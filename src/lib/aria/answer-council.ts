@@ -19,7 +19,8 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { AskBlock } from './ask-types'
 import type { AgentKey } from './types'
 import { classifyOutcome, truncationSignal, type ModelOutcome } from './truncation'
-import { renderAdvisorSection, lostAdvisors, lostAdvisorRule } from './council-advisors'
+import { renderAdvisorSection, lostAdvisors, lostAdvisorRule, gatherAdvisors, STATUS_ANSWER_RULE } from './council-advisors'
+import { groundBlocks } from './block-grounding'
 import { safeParseJSON } from './safe-json'
 import { runContextBrain, type ContextBrainOutput } from './context-brain'
 import { assessDataQuality, type DataQualityReport, FALLBACK_QUALITY } from './data-quality'
@@ -808,6 +809,8 @@ export async function runAriaCouncil(
      * other callers pass nothing and nothing is emitted.
      */
     onStage?: (stage: string, label?: string) => void
+    /** SPEED-2 — a status question: write the answer from the checked figures, without the four advisers. */
+    status?: boolean
   },
 ): Promise<CouncilOutput | null> {
   const start = Date.now()
@@ -845,7 +848,8 @@ export async function runAriaCouncil(
 
   const questionHash = intentHash(activeQuestion)
   const dataEpoch = mode === 'ask_aria' ? await getDataEpoch(businessId) : 'no-cache'
-  const hash = questionHash + '_' + dataEpoch
+  // SPEED-2 — a status answer is kept apart, so "Think it through" on the same words still gets the advisers.
+  const hash = questionHash + (pre?.status ? '_status' : '') + '_' + dataEpoch
   if (mode === 'ask_aria') {
     const cached = await readCouncilCache(businessId, hash)
     if (cached) {
@@ -1076,7 +1080,7 @@ export async function runAriaCouncil(
   // Gemini chains from bizInfo — starts as soon as the DB call resolves (~50ms), not after brains
   const geminiPromise: Promise<ContextBrainOutput | null> = bizInfoPromise.then(
     (bi: BizInfo | null): Promise<ContextBrainOutput | null> =>
-      bi ? weekStartP.then(weekStart => runContextBrain(bi, weekStart, businessId)).catch((): null => null) : Promise.resolve(null)
+      bi && !pre?.status ? weekStartP.then(weekStart => runContextBrain(bi, weekStart, businessId)).catch((): null => null) : Promise.resolve(null)
   )
 
   // I6 INDUSTRY-KNOWLEDGE Part 3/5 — each advisor adopts the owner-enabled expert lenses mapped to
@@ -1095,19 +1099,24 @@ export async function runAriaCouncil(
   }
 
   // Run all 6 in parallel — 4 brains + bizInfo fetch + gemini chain
-  const [growth, risk, strategy, context, ctxOutput, bizInfo] = await Promise.all([
-    callBrain(HAIKU, buildGrowthPrompt(activeQuestion)   + growthSkills.text,   userPrompt, 'growth',   businessId, 18000, activeQuestion.slice(0, 100)),
-    callBrain(HAIKU, buildRiskPrompt(activeQuestion)     + riskSkills.text,     userPrompt, 'risk',     businessId, 18000, activeQuestion.slice(0, 100)),
-    callBrain(HAIKU, buildStrategyPrompt(activeQuestion) + strategySkills.text, userPrompt, 'strategy', businessId, 18000, activeQuestion.slice(0, 100)),
-    callBrain(HAIKU, CONTEXT_PROMPT                      + contextSkills.text,  userPrompt, 'context',  businessId, 18000, activeQuestion.slice(0, 100)),
+  // SPEED-2 — a status question asks none of the four; otherwise three usable answers are enough (gatherAdvisors).
+  const ROLES: BrainRole[] = ['growth', 'risk', 'strategy', 'context']
+  const absent = (i: number): BrainOutput => ({ role: ROLES[i], observations: [], recommendations: [], confidence: 'low', raw: '', succeeded: false })
+  const [[growth, risk, strategy, context], ctxOutput, bizInfo] = await Promise.all([
+    pre?.status ? Promise.resolve(ROLES.map((_, i) => absent(i))) : gatherAdvisors([
+      callBrain(HAIKU, buildGrowthPrompt(activeQuestion)   + growthSkills.text,   userPrompt, 'growth',   businessId, 18000, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, buildRiskPrompt(activeQuestion)     + riskSkills.text,     userPrompt, 'risk',     businessId, 18000, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, buildStrategyPrompt(activeQuestion) + strategySkills.text, userPrompt, 'strategy', businessId, 18000, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, CONTEXT_PROMPT                      + contextSkills.text,  userPrompt, 'context',  businessId, 18000, activeQuestion.slice(0, 100)),
+    ], absent),
     geminiPromise,
     bizInfoPromise,
   ])
 
-  const brains = [growth, risk, strategy, context]
+  const brains = pre?.status ? [] : [growth, risk, strategy, context]
   const succeeded = brains.filter(b => b.succeeded)
 
-  if (succeeded.length === 0) return null
+  if (succeeded.length === 0 && !pre?.status) return null
 
   // GROUNDING-TEETH-V2 Part 2: clean each advisor's observations/recommendations of numbers that
   // don't trace to the CLEAN anchors BEFORE they enter the synthesis input. Fixes the V1 root cause —
@@ -1238,6 +1247,10 @@ HONESTY: Never state percentage changes with thin data. Use "looks like"/"sugges
   //     silence being mistaken for a finding.
   const advisorsLost = lostAdvisors(brains)
   const lostRule = lostAdvisorRule(advisorsLost)
+  const advisorBlock = pre?.status ? STATUS_ANSWER_RULE : `${renderAdvisorSection('GROWTH', growth)}
+${renderAdvisorSection('RISK', risk)}
+${renderAdvisorSection('STRATEGY', strategy, 'Primary lever: ' + String((strategy.succeeded && strategy.raw && safeParseJSON(strategy.raw)?.primary_lever) ?? 'not identified'))}
+${renderAdvisorSection('CONTEXT', context)}${lostRule}`
 
   const synthesisInput = `
 ${verifiedFiguresBlock ? verifiedFiguresBlock + '\n' : ''}${summarySynthesisBlock}${memorySynthesisBlock}${contradictionBlock}${diagnosticPointer}
@@ -1246,10 +1259,7 @@ ${openLoopsPointer}
 BUSINESS DATA:
 ${cleanContextStr}
 ${qualitySynthesisBlock}
-${renderAdvisorSection('GROWTH', growth)}
-${renderAdvisorSection('RISK', risk)}
-${renderAdvisorSection('STRATEGY', strategy, 'Primary lever: ' + String((strategy.succeeded && strategy.raw && safeParseJSON(strategy.raw)?.primary_lever) ?? 'not identified'))}
-${renderAdvisorSection('CONTEXT', context)}${lostRule}
+${advisorBlock}
 ${ctxOutput && !ctxOutput.failed ? `
 EXTERNAL CONTEXT (from web search — treat as lower confidence than internal data):
 Factors: ${ctxOutput.external_factors.join(', ') || 'none found'}
@@ -1354,7 +1364,7 @@ ${conflictBlock ? conflictBlock + '\n' : ''}MODE: ${mode}
       data_quality_score: quality.overall_score,
       synthesis_model: synthesisModel,
       escalation_reason: escalationReason ?? undefined,
-      ask_blocks: (mode === 'ask_aria' || mode === 'briefing') && Array.isArray(parsed.ask_blocks) ? (parsed.ask_blocks as AskBlock[]).filter(b => {
+      ask_blocks: (mode === 'ask_aria' || mode === 'briefing') && Array.isArray(parsed.ask_blocks) ? groundBlocks((parsed.ask_blocks as AskBlock[]).filter(b => !!b && typeof b === 'object'), [...v2Anchors, ...extractNumbers(verifiedFiguresBlock)]).filter(b => {
         if (!b || !b.type) return false
         if (b.type === 'chart') return Array.isArray((b as {values?:unknown[]}).values) && (b as {values?:unknown[]}).values!.length > 0
         if (b.type === 'brain_readouts') return Array.isArray((b as {items?:unknown[]}).items) && (b as {items?:unknown[]}).items!.length > 0
