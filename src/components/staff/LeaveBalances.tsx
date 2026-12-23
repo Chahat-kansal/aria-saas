@@ -18,7 +18,7 @@ interface Data { balances: Row[]; not_set: Array<{ id: string; name: string }>; 
 const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))' }
 const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
 const lab: React.CSSProperties = { fontSize: 14, color: C.muted, display: 'block' }
-const link: React.CSSProperties = { minHeight: 44, background: 'none', border: 'none', color: 'var(--accent, #7FB897)', fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer', padding: '0 2px', textAlign: 'left', textDecoration: 'underline' }
+const link: React.CSSProperties = { minHeight: 44, background: 'none', border: 'none', color: 'var(--text-primary, #E8EDE7)', fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer', padding: '0 2px', textAlign: 'left', textDecoration: 'underline' }
 const money = (cents: number) => '$' + ((Number(cents) || 0) / 100).toFixed(2)
 const kind = (t: string) => (t === 'annual' ? 'Annual leave' : 'Sick and carer’s leave')
 
@@ -70,7 +70,7 @@ export function LeaveBalances({ businessId }: { businessId: string }) {
       </div>
       {who && who.builds_up.status !== 'accrues' && <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, marginTop: -6 }}>{who.builds_up.reason}</p>}
       {needsDay && <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, marginTop: -6 }}>{who!.name} is part-time, so tell Aria the hours in their usual day. Leave is earned in hours and this turns it into days.</p>}
-      {said && <p role="status" style={{ fontSize: 14, color: 'var(--accent, #7FB897)' }}>{said}</p>}
+      {said && <p role="status" style={{ fontSize: 14, color: 'var(--text-primary, #E8EDE7)' }}>{said}</p>}
 
       {d.balances.map(b => {
         const key = b.staff_member_id + b.leave_type, w = d.working?.[key], annual = b.leave_type === 'annual'

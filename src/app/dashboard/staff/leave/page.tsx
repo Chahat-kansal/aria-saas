@@ -120,7 +120,7 @@ export default function LeavePage() {
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
         {(['requests','balances','calendar'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
+          <button key={t} onClick={() => { setTab(t); if (t === 'requests' && tab !== 'requests') void load() /* a date blocked, or a balance set, on another tab changes the warnings here */ }} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
             {t.charAt(0).toUpperCase()+t.slice(1)}
           </button>
         ))}

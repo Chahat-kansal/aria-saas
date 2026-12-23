@@ -12,7 +12,7 @@ import { formatAuDate, addDaysYmd } from '@/lib/date-au'
 const T = { ink: '#1F2A24', muted: '#55655C', card: '#FFFFFF', line: '#DDE5DF', green: '#2D5240', amber: '#8A5A00', red: '#A32A1F' }
 const card: React.CSSProperties = { background: T.card, border: '1px solid ' + T.line, borderRadius: 14, padding: 14, marginBottom: 12 }
 const btn = (primary = false): React.CSSProperties => ({ minHeight: 46, borderRadius: 10, border: primary ? 'none' : '1px solid #B9C7BE', background: primary ? T.green : '#fff', color: primary ? '#fff' : T.ink, fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', padding: '0 16px' })
-const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid #B9C7BE', background: '#fff', color: T.ink, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
+const field: React.CSSProperties = { width: '100%', minWidth: 0, minHeight: 46, borderRadius: 10, border: '1px solid #B9C7BE', background: '#fff', color: T.ink, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
 const money = (c: number | null | undefined) => (c == null ? null : '$' + (c / 100).toFixed(2))
 const hhmm = (iso: string) => iso.slice(11, 16)
 
@@ -153,11 +153,11 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
             </div>
           )
         })}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
-          <label style={{ fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Add a shift for<select value={f.who} onChange={e => setF(v => ({ ...v, who: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick someone</option>{me.team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-          <label style={{ fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Day<select value={f.day} onChange={e => setF(v => ({ ...v, day: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick a day</option>{days.map(x => <option key={x} value={x}>{formatAuDate(x)}</option>)}</select></label>
-          <label style={{ fontSize: 14, color: T.muted }}>From<input type="time" value={f.from} onChange={e => setF(v => ({ ...v, from: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
-          <label style={{ fontSize: 14, color: T.muted }}>To<input type="time" value={f.to} onChange={e => setF(v => ({ ...v, to: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 8, marginTop: 10 }}>
+          <label style={{ minWidth: 0, fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Add a shift for<select value={f.who} onChange={e => setF(v => ({ ...v, who: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick someone</option>{me.team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          <label style={{ minWidth: 0, fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Day<select value={f.day} onChange={e => setF(v => ({ ...v, day: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick a day</option>{days.map(x => <option key={x} value={x}>{formatAuDate(x)}</option>)}</select></label>
+          <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>From<input type="time" value={f.from} onChange={e => setF(v => ({ ...v, from: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+          <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>To<input type="time" value={f.to} onChange={e => setF(v => ({ ...v, to: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
           <button type="button" disabled={!f.who || !f.day || f.to <= f.from} style={{ ...btn(), gridColumn: '1 / -1' }} onClick={add}>Add this shift</button>
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
@@ -178,9 +178,9 @@ function Pay({ say }: { say: (s: string) => void }) {
     <section style={card} aria-label="Pay runs">
       <b style={{ fontSize: 16 }}>Pay runs</b>
       <p style={{ fontSize: 14.5, color: T.muted, lineHeight: 1.5, margin: '6px 0 10px' }}>A pay run adds up approved timesheets at the rates on file. You cannot change a rate here.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <label style={{ fontSize: 14, color: T.muted }}>First day<input type="date" value={f.period_start} onChange={e => setF(v => ({ ...v, period_start: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
-        <label style={{ fontSize: 14, color: T.muted }}>Last day<input type="date" value={f.period_end} min={f.period_start} onChange={e => setF(v => ({ ...v, period_end: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 8 }}>
+        <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>First day<input type="date" value={f.period_start} onChange={e => setF(v => ({ ...v, period_start: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+        <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>Last day<input type="date" value={f.period_end} min={f.period_start} onChange={e => setF(v => ({ ...v, period_end: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
         <button type="button" disabled={busy || !f.period_start || !f.period_end} style={{ ...btn(true), gridColumn: '1 / -1' }} onClick={() => void post('/api/staff/payroll', f, 'Pay run started as a draft. Check it, then approve.')}>Start a pay run</button>
       </div>
       {(runs ?? []).slice(0, 6).map(r => (

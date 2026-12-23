@@ -4,7 +4,7 @@ Branch `team-3`, worktree `/home/claude/wt/team3`, from main `d1a3efc8`. Not pus
 
 ## SUMMARY
 
-(Written at each hand-back; see the bottom of each batch.)
+Items 1 to 5 are built and committed; items 6 to 10 are not started. TEAM-2 (`1b180e7d`) and main are merged in. Early pay is built and OFF; STP lodging, the payout partner and the bank file are inert until keys or SQL are added. See "Items 1 to 5: merge with TEAM-2, browser pass and gates" at the end.
 
 ## Legal facts used, each read on an official page on 23 Dec 2026
 
@@ -131,9 +131,6 @@ The Fast Food copy the fetcher served was current to 1 July 2026, and the pay en
 - Deputy's auto-approve rounds to the rostered time in some setups. Aria's approves the time actually worked, so the rule saves the owner's time without costing staff a minute.
 - The 38th hour is named on the day it will be crossed, while the roster can still be changed, because the roster and the clock are the same system.
 
-### Batch A in a browser, and the gates on the final tree
-
-(Filled in below.)
 
 
 ## BATCH B (item 5 handed back with Batch A, at the coordinator's request)
@@ -201,3 +198,16 @@ Statuses: `waiting`, `approved`, `declined`, `paid`, `cancelled`. Owner side: `G
 - Dayforce Wallet moves money through a card and a partner bank. Aria's is the employer's own payroll paying earlier, so there is nothing to license, no fee to anyone, and the owner sees the week's takings and bills before saying yes. A payout partner can be plugged in later without changing a screen.
 - The authorisation is per request, in the person's own name, with the amount in it. That is what Fair Work asks for, and it doubles as the record if there is ever a dispute.
 - The pay slip check runs before pay day, so "the ABN is missing" is found by the owner, not by a Fair Work inspector.
+
+
+## Items 1 to 5: merge with TEAM-2, browser pass and gates
+
+**Merge of TEAM-2 `1b180e7d`.** Two conflicts, both sides kept. A question about hours, open or answered, holds a timesheet from "approve the clean ones" and from the owner's auto-approve tolerance. Two races closed: the nightly job now writes only if the row has not changed since it was read, and so does an edit that adds a history line (409 "changed while you were saving"), so a question or a break written in between is not wiped. Two tests; mutation: letting `query` through the tolerance and the later check turned 1 red.
+
+**Roster publish** runs `syncNotices(bid)` inside the publish route, which is what `POST /api/staff/notices {sync:true}` runs. Called there and not from the browser because three screens publish and that route is owner only, so a permitted manager's publish would have been refused. A failure is logged and does not undo the publish.
+
+**One TEAM-2 assertion changed:** 6 h 2 min is stored as 6.04, not 6.03 (item 4, hours round up). Reason written beside it.
+
+**Browser, 384px, the real app against the pretend database** (`scripts/phone-pass/team3-flow.mjs`): leave (balance, working, liability, calendar, blocked date), permissions, award level, pay extras and final pay, roster check and wage target, the timesheet rule, early-pay panel, pay run panel, pay slips page, manager page, wall print. It found three faults, fixed: a request's warnings did not refresh after a date was blocked on another tab; the manager page scrolled sideways by 13px; links were the wrong purple. The early-pay "switch on" step failed because the script checked the box before the save came back; it was corrected but not run again.
+
+**Not exercised.** Anything against the live database. `next build`, the full test suite, the smoke suite. In a browser: a staff member asking for early pay, the owner approving one, a pay slip with a real pay run in it, publishing a roster, a manager login (the manager page was opened as the owner). Any real file import into MYOB, Employment Hero or a super fund. STP lodging and payout against a real service.

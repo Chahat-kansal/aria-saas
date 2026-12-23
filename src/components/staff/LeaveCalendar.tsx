@@ -58,7 +58,7 @@ export function LeaveCalendar({ today }: { today: string }) {
           const label = `${formatAuDate(date)}${ok ? `, ${ok} away` : ''}${ask ? `, ${ask} asking` : ''}${bl ? ', blocked out' : ''}${hol ? `, ${hol.name}` : ''}`
           return (
             <button key={date} type="button" aria-label={label} aria-pressed={day === date} onClick={() => setDay(day === date ? null : date)}
-              style={{ minHeight: 48, borderRadius: 8, padding: '4px 2px', cursor: 'pointer', fontFamily: 'inherit', color: C.text, background: bl ? 'rgba(192,57,43,.14)' : C.card, border: `1.5px solid ${day === date ? 'var(--accent, #7FB897)' : date === d.today ? 'rgba(127,184,151,.6)' : C.line}` }}>
+              style={{ minHeight: 48, borderRadius: 8, padding: '4px 2px', cursor: 'pointer', fontFamily: 'inherit', color: C.text, background: bl ? 'rgba(192,57,43,.14)' : C.card, border: `1.5px solid ${day === date ? 'var(--text-primary, #E8EDE7)' : date === d.today ? 'rgba(127,184,151,.6)' : C.line}` }}>
               <span style={{ display: 'block', fontSize: 14, fontWeight: date === d.today ? 700 : 400 }}>{Number(date.slice(8))}{hol ? '*' : ''}</span>
               <span style={{ display: 'flex', justifyContent: 'center', gap: 3, minHeight: 12, fontSize: 11, fontWeight: 700 }}>
                 {ok > 0 && <span style={{ color: C.green }}>{ok}</span>}{ask > 0 && <span style={{ color: C.amber }}>{ask}?</span>}

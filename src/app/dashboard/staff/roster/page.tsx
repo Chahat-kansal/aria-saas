@@ -366,7 +366,7 @@ export default function RosterPage() {
       {shifts.length > 0 && (
         <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
           <RosterRuleCheck weekStart={weekStart} shifts={shifts} onChecked={setBreaches} />
-          <a href={`/print/roster/${weekStart}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--accent, #7FB897)' }}>Print the saved roster for the wall →</a>
+          <a href={`/print/roster/${weekStart}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print the saved roster for the wall →</a>
         </div>
       )}
 
