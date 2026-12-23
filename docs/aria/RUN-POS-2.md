@@ -4,6 +4,8 @@ Branch `pos-2`, worktree `/home/claude/wt/pos2`, from `main` f090740d, `main` 18
 writes, no LLM call added. Nothing was sent, printed or charged for real.
 
 ## 1. Open tables and tabs
+Commits: `e433535f`, merge `a27f9ab8`, `b6e37cb6`, `030d4d79`.
+
 **Where to tap:** till, **Tables and tabs** (top). Or ring up items, then **Table or tab**, pick a table or type a name, **Send to kitchen**.
 Offered to cafés, restaurants, bakeries, and any venue whose type says bar, pub, club, brewery, hotel, winery or hospitality.
 
@@ -44,13 +46,18 @@ payment is written, so a card that cannot pay leaves the bill open with no payme
 - A joined or emptied bill is not a void: voids are counted against the person who served.
 
 **Proof**
-- `open-bills.test.ts`, `bill-cart.test.ts`: 46 tests on a database that remembers. All POS folders pass.
+- `open-bills.test.ts` 30, `bill-cart.test.ts` 14, one more in `unfinished-bills.test.ts`, on a database that remembers. All POS folders: 85 files, 671 tests.
 - Mutation checks, 11 of 11 red, each restored: paid twice, rest not kept, ticket id random, unpaid lines counted, earlier cash counted
   twice, tab listed as lost, ordinary void allowed, course not held, two tills on one line, table taken by another sale, part payment unnoticed.
 - Replay of the till against `main`: 54 of 54. Ordinary sales send the same bytes and paint the same screens; three new scenarios are for tabs.
-- Browser, real buttons, pretend database (`scripts/phone-pass/tabs-flow.mjs`): 17 steps at 384px in dark and in light, and at 820px. Every
-  control added is 44px or taller.
-- Type check: every changed file and all it imports, 0 errors. **The full-repo check ran out of memory on this box four times; it has not run.**
+- Browser, real buttons, pretend database (`scripts/phone-pass/tabs-flow.mjs`): 17 of 17 steps at 384px dark and 820px dark on the final
+  commit; 384px light passed one commit earlier (before joined bills stopped being voids, which the flow does not touch). Every control
+  added is 44px or taller. The flow covers: order, course, send and hold, fire, part payment, bill, move, pay the rest, a tab sent with no
+  connection, close of day, tables page. It does NOT press: join, put items on another bill, take an item off, same again, split between
+  people, pay for some items, close without paying, name and people. Those are covered by the engine tests and the replay only.
+- Lint: 0 errors. Canon rail: pass.
+- Type check: every changed file (36) and all it imports, 0 errors. **The full-repo check was killed for memory four times in one queued
+  run; it has not passed on this branch.**
 
 **Not exercised:** a real till, a real kitchen screen or printer, two physical devices, the live database (constraints were read, not written to).
 
@@ -60,6 +67,10 @@ payment is written, so a card that cannot pay leaves the bill open with no payme
 - "Same again" uses the price of the last round, not a price that changed since.
 
 **Known limits**
+- Nothing new is awaited between Pay and the receipt: a bill is paid through the same `processSale` and unsaved-sales path as any sale.
+  A part payment, by contrast, needs the server's answer before it shows.
+- A cart opened from a bill can still be parked or put on layby from the till's own buttons; the bill stays open if that is done.
+- Surcharges and tips are not added to a bill yet (items 2 and 4).
 - Two bills on one table: the second must be a named tab.
 - An unpaid bill shows in Sales History as "draft".
 - In light mode the till's own order lines are grey (they were before).
