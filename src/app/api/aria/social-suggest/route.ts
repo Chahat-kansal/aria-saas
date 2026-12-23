@@ -6,7 +6,7 @@ import * as Sentry from '@sentry/nextjs';
 import { parseLLMJsonOr } from '@/lib/ai-json';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '@/lib/supabase-fresh';
 import { getWeatherForecast, getUpcomingHolidays } from '@/lib/external-apis';
 import { trackUsage } from '@/lib/track-usage';
 import { NextResponse } from 'next/server';

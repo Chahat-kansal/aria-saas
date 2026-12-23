@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { createDecision } from '@/lib/decisions/createDecision'
 
 const getSupabase = () => createClient(

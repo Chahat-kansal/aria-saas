@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { loadModifierGroups, type MenuModifierGroup } from '@/lib/ordering/modifier-groups'
 import { isSoldOut } from '@/lib/products/availability'
