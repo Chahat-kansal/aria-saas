@@ -2,14 +2,12 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { isOwn, logTeamUse, OWN_RECORD, deny, routeGate } from '@/lib/staff/team-actor'
+import { isOwn, logTeamUse, OWN_RECORD, deny, routeGate, ownerRoute } from '@/lib/staff/team-actor'
 import { entriesOf } from '@/lib/staff/time-clock'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
 
@@ -90,13 +88,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { user, bid, db: supabase } = g
   // LIVE-REPAIR-4 A1 — scope the delete to the caller's business; supabaseAdmin bypasses RLS,
   // so without the business_id filter any signed-in user could delete any business's timesheet.
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { supabaseAdmin } = await import('@/lib/supabase-admin')
   const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
     .delete().eq('id', params.id).eq('business_id', bid).select('id')

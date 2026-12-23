@@ -1,21 +1,19 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { superGuaranteePct } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateXeroCsv } from '@/lib/staff/payroll-csv'
 import type { PayrollLineItem } from '@/lib/staff/payroll'
-import { getBid } from '@/lib/auth/get-bid'
 import { recordDataExport } from '@/lib/security/export-watch'
 
 async function _GET(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { user, bid, db: supabase } = g
 
   const [runQ, linesQ, bizQ] = await Promise.all([
     supabase.from('payroll_runs').select('period_start, period_end, status').eq('id', params.id).eq('business_id', bid).maybeSingle(),

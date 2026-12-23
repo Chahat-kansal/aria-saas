@@ -9,7 +9,7 @@ import { PAYDAY_SUPER, superDueDate } from '@/lib/staff/pay-extras'
 import { stpLodgingConnected } from '@/lib/staff/pay-connect'
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
-  const g = await teamGate('run_pay', { ownerMustOwn: true })
+  const g = await teamGate('run_pay')
   if ('denied' in g) return g.denied
   const b = await loadRunBundle(g.actor.businessId, params.id)
   if (!b) return NextResponse.json({ error: 'Not found' }, { status: 404 })

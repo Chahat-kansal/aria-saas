@@ -3,7 +3,7 @@ export const runtime = 'nodejs'
 /** TEAM-3 — what the signed-in person may do for the team. The staff app reads this to decide whether to show "Manage". */
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { resolveTeamActor } from '@/lib/staff/team-actor'
+import { OWNER_ONLY, resolveTeamActor } from '@/lib/staff/team-actor'
 import { PERMISSIONS, PERMISSION_WORDS } from '@/lib/staff/person-hr'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -12,6 +12,7 @@ import { venueMonday, venueToday } from '@/lib/staff/schedule-week'
 async function _GET() {
   const a = await resolveTeamActor()
   if (!a) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (a === 'not_owner') return NextResponse.json({ error: OWNER_ONLY }, { status: 403 })
   if (a === 'no_business') return NextResponse.json({ error: 'No business' }, { status: 400 })
   const can = a.kind === 'owner' ? [...PERMISSIONS] : [...a.permissions]
   // Names for the roster's "who" list, only for someone who may edit it. No pay, no contact details.

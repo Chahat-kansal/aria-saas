@@ -150,7 +150,7 @@ describe('approve leave', () => {
     as('u-mia')
     expect((await call(reviewPost, 'POST', { week_start: '2026-12-14', ids: [T_SAM] })).status).toBe(403)
     expect((await call(payPost, 'POST', { period_start: '2026-12-14', period_end: '2026-12-20' })).status).toBe(403)
-    expect((await call(balancePut, 'PUT', { staff_member_id: SAM, leave_type: 'annual', days: 99 })).status).toBe(400)   // owner-only: no business for a staff login
+    expect((await call(balancePut, 'PUT', { staff_member_id: SAM, leave_type: 'annual', days: 99 })).status).toBe(403)   // owner only (was 400 "No business" before the 23 Dec owner gate)
     expect(rowsOf('staff_leave_balances')).toHaveLength(0)
   })
 })
@@ -187,7 +187,7 @@ describe('pay', () => {
   it('no permission lets a manager change a pay rate, their own included', async () => {
     for (const p of ['approve_timesheets', 'approve_leave', 'edit_roster', 'see_pay_rates', 'run_pay']) await grant(p)
     as('u-mia')
-    for (const id of [MIA, SAM]) expect((await call(ratesPost, 'POST', { hourly_rate_dollars: 99, rate_type: 'default' }, { params: { id } })).status).toBe(400)
+    for (const id of [MIA, SAM]) expect((await call(ratesPost, 'POST', { hourly_rate_dollars: 99, rate_type: 'default' }, { params: { id } })).status).toBe(403)   // owner only (was 400 before the 23 Dec owner gate)
     expect(rowsOf('staff_pay_rates')).toHaveLength(0)
     expect(rowsOf('staff_members').map(m => m.pay_rate_cents)).toEqual([3500, 3200])
   })

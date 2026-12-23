@@ -14,30 +14,32 @@ import { logAuditEvent } from '@/lib/audit'
 import { PERMISSION_WORDS, readHr, type Permission } from './person-hr'
 
 export type TeamActor =
-  /** `strict` = this login owns the business. false = a login the existing owner routes already let in (a POS user of the business): unchanged here. */
-  | { kind: 'owner'; strict: boolean; userId: string; businessId: string; staffId: null; name: string; permissions: readonly Permission[] }
-  | { kind: 'manager'; strict: false; userId: string; businessId: string; staffId: string; name: string; permissions: readonly Permission[] }
+  | { kind: 'owner'; userId: string; businessId: string; staffId: null; name: string; permissions: readonly Permission[] }
+  | { kind: 'manager'; userId: string; businessId: string; staffId: string; name: string; permissions: readonly Permission[] }
 
 /**
- * null = nobody signed in. 'no_business' = signed in, but neither an owner nor an active staff member with a login.
- * `checkOwns` false skips the ownership read (strict is then false): the routes that already let a POS user of the business
- * in keep doing exactly that, with not one extra query.
+ * null = nobody signed in. 'no_business' = signed in with nothing to do with any business. 'not_owner' = a till login of a
+ * business: it may sell and clock people on through the till's own routes, and is refused by every route that asks here
+ * (founder, 23 Dec 2026: only the business owner changes pay, approves leave, checks certificates and edits rosters).
  */
-export async function resolveTeamActor(checkOwns = true): Promise<TeamActor | 'no_business' | null> {
+export async function resolveTeamActor(): Promise<TeamActor | 'no_business' | 'not_owner' | null> {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
   const bid = await getBid(supabase, user.id)
   if (bid) {
-    if (!checkOwns) return ownerActor(user.id, bid, false)
     const { data: own, error } = await supabaseAdmin.from('businesses').select('id').eq('id', bid).eq('user_id', user.id).limit(1).maybeSingle()
     if (error) throw new Error('businesses read failed: ' + error.message)
-    return ownerActor(user.id, bid, !!own)
+    if (own) return ownerActor(user.id, bid)
   }
-  return (await staffActor(user.id)) ?? 'no_business'
+  // Not the owner. getBid also answers for a till login (pos_users): that is not the owner, and gets in only as a staff member
+  // the owner has given a permission to.
+  const staff = await staffActor(user.id)
+  if (staff) return staff
+  return bid ? 'not_owner' : 'no_business'
 }
 
-export const ownerActor = (userId: string, businessId: string, strict = true): TeamActor => ({ kind: 'owner', strict, userId, businessId, staffId: null, name: 'Owner', permissions: [] })
+export const ownerActor = (userId: string, businessId: string): TeamActor => ({ kind: 'owner', userId, businessId, staffId: null, name: 'Owner', permissions: [] })
 
 /** The staff record behind a login, as a manager with whatever the owner has switched on (possibly nothing). */
 async function staffActor(userId: string): Promise<TeamActor | null> {
@@ -45,7 +47,7 @@ async function staffActor(userId: string): Promise<TeamActor | null> {
   if (smErr) throw new Error('staff_members read failed: ' + smErr.message)
   const m = sm as { id: string; business_id: string | null; first_name: string; last_name: string; custom_fields: unknown; portal_enabled: boolean | null } | null
   if (!m?.business_id || !m.portal_enabled) return null
-  return { kind: 'manager', strict: false, userId, businessId: m.business_id, staffId: m.id, name: `${m.first_name} ${m.last_name}`.trim(), permissions: readHr(m.custom_fields).permissions }
+  return { kind: 'manager', userId, businessId: m.business_id, staffId: m.id, name: `${m.first_name} ${m.last_name}`.trim(), permissions: readHr(m.custom_fields).permissions }
 }
 
 /**
@@ -63,19 +65,26 @@ export const may = (a: TeamActor, p: Permission): boolean => a.kind === 'owner' 
 export const isOwn = (a: TeamActor, staffId: string | null | undefined): boolean => a.kind === 'manager' && !!staffId && a.staffId === staffId
 
 export const deny = (error: string, status = 403) => NextResponse.json({ error }, { status })
+export const OWNER_ONLY = 'Only the owner can do this.'
 export const OWN_RECORD = 'You cannot do this for yourself. Ask the owner.'
 
-/** The owner, or a staff member holding `permission`. `null` permission = the business owner only. */
-export async function teamGate(permission: Permission | null, opts: { ownerMustOwn?: boolean } = {}): Promise<{ actor: TeamActor } | { denied: NextResponse }> {
-  const mustOwn = !permission || opts.ownerMustOwn === true
-  const actor = await resolveTeamActor(mustOwn)
+/** The business owner, or a staff member holding `permission`. `null` = the business owner only. A till login never passes. */
+export async function teamGate(permission: Permission | null): Promise<{ actor: TeamActor } | { denied: NextResponse }> {
+  const actor = await resolveTeamActor()
   if (!actor) return { denied: deny('Unauthorized', 401) }
   if (actor === 'no_business') return { denied: deny('No business', 400) }
-  // mustOwn: for new owner-side routes, so nobody but the business owner (or a permitted manager) gets in.
-  if (actor.kind === 'owner' && mustOwn && !actor.strict) return { denied: deny('No business', 400) }
+  if (actor === 'not_owner') return { denied: deny(OWNER_ONLY) }
   if (actor.kind === 'owner') return { actor }
   if (permission && actor.permissions.includes(permission)) return { actor }
-  return { denied: deny(permission ? `The owner has not let you ${PERMISSION_WORDS[permission].toLowerCase()}.` : 'Only the owner can do this.') }
+  return { denied: deny(permission ? `The owner has not let you ${PERMISSION_WORDS[permission].toLowerCase()}.` : OWNER_ONLY) }
+}
+
+/** teamGate(null) in the shape an existing owner route used: the owner's id, business and own session client. */
+export async function ownerRoute(): Promise<{ user: { id: string; email?: string }; bid: string; db: SessionDb } | { denied: NextResponse }> {
+  const g = await teamGate(null)
+  if ('denied' in g) return g
+  const db = createServerSupabaseClient(), { data: { user } } = await db.auth.getUser()
+  return { user: { id: g.actor.userId, email: user?.email ?? undefined }, bid: g.actor.businessId, db }
 }
 
 type SessionDb = ReturnType<typeof createServerSupabaseClient>

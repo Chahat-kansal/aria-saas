@@ -208,6 +208,45 @@ Statuses: `waiting`, `approved`, `declined`, `paid`, `cancelled`. Owner side: `G
 
 **One TEAM-2 assertion changed:** 6 h 2 min is stored as 6.04, not 6.03 (item 4, hours round up). Reason written beside it.
 
-**Browser, 384px, the real app against the pretend database** (`scripts/phone-pass/team3-flow.mjs`): leave (balance, working, liability, calendar, blocked date), permissions, award level, pay extras and final pay, roster check and wage target, the timesheet rule, early-pay panel, pay run panel, pay slips page, manager page, wall print. It found three faults, fixed: a request's warnings did not refresh after a date was blocked on another tab; the manager page scrolled sideways by 13px; links were the wrong purple. The early-pay "switch on" step failed because the script checked the box before the save came back; it was corrected but not run again.
+**Browser, 384px, the real app against the pretend database** (`scripts/phone-pass/team3-flow.mjs`): leave (balance, working, liability, calendar, blocked date), permissions, award level, pay extras and final pay, roster check and wage target, the timesheet rule, early-pay panel, pay run panel, pay slips page, manager page, wall print. It found three faults, fixed: a request's warnings did not refresh after a date was blocked on another tab; the manager page scrolled sideways by 13px; links were the wrong purple. The early-pay "switch on" step failed because the script checked the box before the save came back; it was corrected and passed on 24 Dec, with every owner page behind the new lock.
 
 **Not exercised.** Anything against the live database. `next build`, the full test suite, the smoke suite. In a browser: a staff member asking for early pay, the owner approving one, a pay slip with a real pay run in it, publishing a roster, a manager login (the manager page was opened as the owner). Any real file import into MYOB, Employment Hero or a super fund. STP lodging and payout against a real service.
+
+
+## Owner lock: closed before the pay run ships (founder, 23 Dec 12:37 and 12:40)
+
+Only the business owner changes pay, approves leave, checks certificates and edits rosters. A manager passes only with the permission granted in item 2. Enforced in one place (`team-actor.ts`), which now asks whether the login OWNS the business; `getBid` alone also answers for a till login (`pos_users`).
+
+**Before** = who could pass the route's own check. "Till" = a `pos_users` login of the business. Live, `pos_users` has 0 logins (read 24 Dec), so nobody has used this. **No till screen calls any route in this table** (swept `src/app/pos`, `src/lib/pos`, components); every caller is the dashboard, the staff app or a print page.
+
+| Route (methods) | Before | Now |
+|---|---|---|
+| staff/members (GET list with pay rates, POST) | owner, till | owner |
+| staff/members/[id] (PATCH pay, bank, right to work; DELETE) | owner, till | owner |
+| staff/members/[id]/pay-rates GET | owner, till, manager "see pay rates" | owner, that manager |
+| staff/members/[id]/pay-rates POST | owner, till | owner |
+| staff/payroll (GET, POST) | owner, till, manager "run pay" | owner, that manager |
+| staff/payroll/[id] (GET, PATCH), /export | owner, till | owner |
+| staff/roster (GET, POST), /publish, /check POST | owner, till, manager "edit roster" | owner, that manager |
+| staff/roster/templates, /ai-draft, staff/cover, staff/open-shifts, staff/swap/[id], staff/availability | owner, till | owner |
+| staff/timesheets GET, /[id] PATCH, /review | owner, till, manager "approve timesheets" | owner, that manager |
+| staff/timesheets (POST, DELETE), /[id] DELETE, /report; staff/reports/attendance | owner, till | owner |
+| staff/leave/balances PUT | owner, till | owner |
+| staff/attention, staff/workforce-insights, staff/invite | owner, till | owner |
+| staff/documents/file GET (certificate files) | owner, till, the person | owner, the person |
+| pos/staff-leave GET, pos/staff-shifts GET, pos/shift-reports/labour-this-week GET | owner, till; the active-business row was trusted as is | owner |
+| pos/timesheets/export GET | owner, till | owner |
+
+Already owner only, now in the same test: staff, staff/[id], staff/documents, staff/leave (POST, PATCH), staff/hr, pay-items, permissions, early-pay, payroll files/lodge/aba, roster price and ledger. Already owner or permitted manager: staff/leave GET and /[id], leave/calendar GET, payroll run/approve/payslips.
+
+**What the till keeps.** `staff/timesheets/clock-in` and `clock-out` (called by the till, `terminal-store/actions.ts`) are unchanged. `pos/timesheets` (called by `/pos/timesheets`) still lists who is on and clocks people on and off, but wage figures are blank and "approve" is refused unless the owner is signed in; the screen shows a dash.
+
+**Two limits to know.**
+1. **A till signed in with the owner's own account IS the owner to the server.** That is how a till runs today. The PIN picks who is selling; it does not change the login. This lock protects against a separate till or staff login, not against someone using the owner's open session.
+2. A separate till login cannot clock anyone on in production today: the clock routes read `pos_staff` and write `pos_timesheets` with the caller's own session, and those tables' rules admit only the owner. True before this change, not changed here.
+
+**Left as they were, not in the founder's list:** staff/skills, areas, announcements and messages still accept a till login. Messages includes every staff message; worth a decision.
+
+**Proof.** `team3-lock.test.ts`: 78 route-and-method pairs, each called as a till login, a staff login, a manager with every permission and the owner, with the real `getBid`, and a check that a refused call changed no row; plus the till's own reads and clocking. Mutation: treating a till login as the owner turned 52 tests red. Nine older tests about other things now take their owner from `test-owner.ts`; two assertions in `team3-permissions.test.ts` moved from 400 to 403 (still refused, clearer words).
+
+**Roster publish** now has its notice test: sent once, for this business, after the save; not sent when the save fails; a failed notice does not undo the publish.

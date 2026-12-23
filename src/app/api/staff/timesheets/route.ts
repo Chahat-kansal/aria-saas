@@ -2,14 +2,12 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { hidePay, may, routeGate } from '@/lib/staff/team-actor'
+import { hidePay, may, routeGate, ownerRoute } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
-import { getBid } from '@/lib/auth/get-bid'
 import { addDaysYmd } from '@/lib/date-au'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { loadCheckedDays } from '@/lib/staff/timesheet-check-load'
@@ -47,11 +45,10 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid, db: supabase } = g
 
   const parsed = await validateOptionalBody(req, TimesheetCreateBody)
   if ('error' in parsed) return parsed.error
@@ -118,14 +115,13 @@ async function _POST(req: Request) {
 }
 
 async function _DELETE(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   // LIVE-REPAIR-4 A2 — scope the delete to the caller's business (supabaseAdmin bypasses RLS).
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
     .delete().eq('id', id).eq('business_id', bid).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

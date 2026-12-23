@@ -1,11 +1,10 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
 
@@ -19,11 +18,10 @@ const RosterTemplateBody = z.object({
 }).passthrough()
 
 async function _GET(_req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ templates: [] }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ templates: [] })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ templates: [] }) : g.denied
+  const { bid } = g
   const { data } = await supabaseAdmin.from('pos_roster_templates')
     .select('id,name,week_starting,shifts,total_hours,total_cost_cents,status,created_at')
     .eq('business_id', bid).order('created_at', { ascending: false }).limit(20)
@@ -31,11 +29,10 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
 
   const parsed = await validateBody(req, RosterTemplateBody)
   if ('error' in parsed) return parsed.error
@@ -55,11 +52,10 @@ async function _POST(req: Request) {
 }
 
 async function _DELETE(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   await supabaseAdmin.from('pos_roster_templates').delete().eq('id', id).eq('business_id', bid)

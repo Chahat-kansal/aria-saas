@@ -4,7 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { getBid } from '@/lib/auth/get-bid'
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { loadLeaveOverview, setLeaveBalance } from '@/lib/staff/leave-balance'
 import { LONG_SERVICE_NOTE, NES_LEAVE, accrualStatus, dayHoursOf, weekHoursOf } from '@/lib/staff/leave-accrual'
 import { patchHr, readHr } from '@/lib/staff/person-hr'
@@ -55,11 +55,10 @@ async function _GET(req: Request) {
 const BalanceBody = z.object({ staff_member_id: zId.nullish(), leave_type: z.enum(['annual', 'sick']), days: zNumeric.nullish(), as_at: z.string().nullish(), day_hours: zNumeric.nullish(), week_hours: zNumeric.nullish() }).passthrough()
 
 async function _PUT(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const own = await ownerRoute()
+  if ('denied' in own) return own.denied
+  const { bid } = own
   const parsed = await validateBody(req, BalanceBody)
   if ('error' in parsed) return parsed.error
   const { staff_member_id, leave_type, days, as_at, day_hours, week_hours } = parsed.data, value = Number(days)

@@ -9,7 +9,7 @@ import { teamGate } from '@/lib/staff/team-actor'
 import { loadTeamRules, saveTeamRules } from '@/lib/staff/team-rules'
 
 async function _GET() {
-  const g = await teamGate('approve_timesheets', { ownerMustOwn: true })
+  const g = await teamGate('approve_timesheets')
   if ('denied' in g) return g.denied
   const r = await loadTeamRules(g.actor.businessId)
   return NextResponse.json({ auto_approve: r.timesheet_auto_approve, tolerance_min: r.timesheet_tolerance_min, can_change: g.actor.kind === 'owner' })

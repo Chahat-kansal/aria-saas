@@ -45,6 +45,8 @@ const h = vi.hoisted(() => {
   return { state, writes, fakeDb }
 })
 
+// Who may pass the owner gate is tested in lib/staff/team3-lock.test.ts; here the signed-in user is the owner.
+vi.mock('@/lib/staff/team-actor', async orig => (await import('@/lib/staff/test-owner')).ownerGates(orig))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => h.fakeDb() }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: h.fakeDb() }))
 vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1' }))
