@@ -30,16 +30,35 @@ export const COLUMNS: Record<string, string[]> = {
 }
 // The live staff_members columns (read 24 Dec 2026).
 COLUMNS.staff_members = 'id business_id first_name last_name preferred_name date_of_birth gender profile_photo_url personal_email work_email mobile emergency_contact_name emergency_contact_phone emergency_contact_relationship position department employment_type start_date end_date status pay_type pay_rate_cents pay_per_annum_cents pay_frequency superannuation_rate tax_file_number bank_account_name bank_bsb bank_account_number right_to_work_verified right_to_work_verified_date visa_type visa_subclass visa_expiry_date visa_work_restrictions passport_country passport_expiry_date notes custom_fields created_at updated_at user_id pos_staff_id portal_enabled invite_sent_at color bank_account tax_free_threshold ytd_gross_cents ytd_tax_cents ytd_super_cents name award_classification base_rate_cents saturday_multiplier sunday_multiplier ph_multiplier overtime_multiplier leave_balance_days personal_leave_balance_days hourly_rate portal_otp_hash portal_otp_expires_at preferred_language'.split(' ')
+// Read 24 Dec 2026, for the agents that touch staff or stock.
+for (const [t, c] of Object.entries({
+  labour_optimisation_actions: 'id business_id action_type staff_member_id recipient_phone target_date target_hour_start target_hour_end reasoning message_sent status created_at staff_response labour_cost_saving',
+  intelligence_events: 'id business_id event_type severity title body data action_label action_href triggered_at acknowledged acknowledged_at',
+  agent_decisions: 'id business_id agent_type decision_data reasoning status confidence_score projected_impact_cents reviewed_by reviewed_at executed_at outcome created_at expires_at',
+  prep_predictions: 'id business_id product_id prediction_date predicted_units actual_units_sold actual_waste_units actual_waste_value prediction_error_pct waste_reason promotion_id created_at',
+  waste_log: 'id business_id product_id waste_date units_wasted cost_per_unit total_waste_value reason created_at prevented_by_agent logged_by',
+  super_obligations: 'id business_id period_start period_end due_date total_ordinary_time_earnings super_rate super_amount status paid_at created_at staff_member_id staff_name quarter ordinary_time_earnings super_rate_pct super_amount_owed payment_due_date',
+  menu_engineering_actions: 'id business_id action_type product_id previous_state new_state reasoning revenue_impact_actual executed_at reverted_at agent_run_id',
+  product_performance_scores: 'id business_id product_id scored_at period_hours units_sold_this_period units_sold_baseline_same_period velocity_vs_avg margin_pct margin_dollars_per_unit margin_score halo_score halo_products halo_avg_copur_margin composite_score performance_tier recommended_grid_position recommended_upsell_product_id recommended_bundle_product_id recommended_bundle_price revenue_4h_before_change revenue_4h_after_change recommendation_outcome abc_tier',
+  pos_promotions: 'id business_id name type value min_quantity applies_to category_id product_id valid_from valid_until is_active created_at active promotion_type product_ids category_ids buy_quantity get_quantity discount_amount discount_percent bundle_price min_spend starts_at ends_at notes discount_type active_days active_hour_start active_hour_end requires_code max_uses_per_day max_uses_per_customer stacks_with_others updated_at stack_priority customer_group_id min_customer_lifetime_spend min_customer_visits max_total_uses current_uses exclude_discounted idempotency_key trigger_type trigger_config',
+  purchase_order_drafts: 'id business_id draft_type status supplier_id supplier_name supplier_email items total_cost_cents aria_reasoning week_starting approved_at approved_by sent_at notes created_at suggested_qty unit_cost_cents reason',
+  pos_products: 'id business_id category_id supplier_id name sku barcode description price cost_price tax_rate stock_quantity low_stock_threshold track_stock is_active show_online created_at updated_at featured reorder_point reorder_qty category track_inventory margin_pct case_quantity prep_time_seconds shelf_life_days expiry_date grid_position agent_hidden agent_upsell_product_id agent_bundle_product_id agent_bundle_price performance_tier last_scored_at display_order',
+})) COLUMNS[t] = c.split(' ')
 export const CHECKS: Record<string, Record<string, unknown[]>> = {
   staff_leave: { status: ['pending', 'approved', 'rejected', 'cancelled'], leave_type: ['annual', 'sick', 'personal', 'parental', 'long_service', 'unpaid', 'compassionate', 'other', 'accrual'] },
   staff_members: { employment_type: ['full_time', 'part_time', 'casual', 'contractor', 'volunteer'], status: ['active', 'on_leave', 'terminated', 'probation'], pay_type: ['hourly', 'salary', 'daily', 'contractor'], pay_frequency: ['weekly', 'fortnightly', 'monthly'] },
   pos_timesheets: { break_type: ['paid', 'unpaid'] },
+  pos_promotions: { applies_to: ['all', 'category', 'product'], discount_type: ['percentage', 'fixed', 'bogo', 'bundle'], type: ['percentage', 'fixed', 'bogo', 'multibuy'] },
+  product_performance_scores: { performance_tier: ['star', 'plowhouse', 'puzzle', 'dog', 'normal'] },   // the live CHECK spells it "plowhouse"
+  super_obligations: { status: ['pending', 'paid', 'overdue'] },
   agent_settings: { mode: ['suggest', 'copilot', 'auto'], council_priority: ['growth', 'margin', 'retention', 'balanced'] },
   staff_pay_rates: { rate_type: ['default', 'weekday', 'weekend', 'evening', 'public_holiday', 'overtime', 'custom'] },
 }
 export const UNIQUE: Record<string, string[][]> = {
   staff_leave_balances: [['staff_member_id', 'year', 'leave_type']],
   agent_settings: [['business_id', 'agent_type']],
+  labour_demand_forecast: [['business_id', 'forecast_date', 'hour_of_day']],
+  super_obligations: [['business_id', 'staff_member_id', 'period_start'], ['business_id', 'period_start']],
   pos_rosters: [['business_id', 'outlet_id', 'week_start']],
   staff_skills: [['business_id', 'name']],
   staff_areas: [['business_id', 'name']],
@@ -64,7 +83,15 @@ function bad(table: string, p: Row, existing: Row[], self?: Row): string | null 
   return null
 }
 
+/** The live database refuses a whole read when one named column is not there. Embedded tables are not checked. */
+function badRead(table: string, list: unknown): string | null {
+  if (!COLUMNS[table] || typeof list !== 'string') return null
+  for (const c of list.replace(/[\w:!]+\s*\([^()]*(\([^()]*\)[^()]*)*\)/g, '').split(',').map(x => x.trim().split(':').pop()!.split('::')[0].split('->')[0]).filter(x => x && x !== '*')) if (!COLUMNS[table].includes(c)) return `column ${table}.${c} does not exist`
+  return null
+}
+
 export function from(table: string) {
+  let missing: string | null = null
   const tests: Array<(r: Row) => boolean> = []
   let op = 'select', payload: Row[] = [], max = Infinity, skip = 0, conflict: string[] | null = null
   const orders: Array<{ k: string; asc: boolean }> = []
@@ -73,6 +100,7 @@ export function from(table: string) {
     state.log.push({ table, op, payload })
     const forced = state.fail?.(table, op, payload)
     if (forced) return { data: null, error: { message: forced } }
+    if (missing) return { data: null, error: { message: missing, code: '42703' } }
     if (op === 'delete') return { data: null, error: { message: `TEAM-3 fake: deleting from "${table}" is not allowed` } }
     if (op === 'insert' || op === 'upsert') {
       const added: Row[] = []
@@ -93,7 +121,7 @@ export function from(table: string) {
     return { data: hit.slice(skip, skip + max).map(r => ({ ...r })), error: null }
   }
   const q: Record<string, unknown> = {}
-  q.select = () => q
+  q.select = (list?: unknown) => { missing = badRead(table, list); return q }
   q.order = (k: string, o?: { ascending?: boolean }) => { orders.push({ k, asc: o?.ascending !== false }); return q }
   q.limit = (n: number) => { max = n; return q }
   q.range = (a: number, b: number) => { skip = a; max = b - a + 1; return q }
@@ -107,7 +135,7 @@ export function from(table: string) {
   q.lte = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) <= v); return q }
   q.gt = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) > v); return q }
   q.lt = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) < v); return q }
-  q.or = (e: string) => { const parts = e.split(',').map(p => p.split('.')); tests.push(r => parts.some(([k, o, ...v]) => (o === 'is' ? (r[k] ?? null) === null : o === 'eq' ? String(r[k]) === v.join('.') : o === 'gte' ? String(r[k] ?? '') >= v.join('.') : o === 'lte' ? String(r[k] ?? '') <= v.join('.') : false))); return q }
+  q.or = (e: string) => { const parts = e.split(',').map(p => p.split('.')); tests.push(r => parts.some(([k, o, ...v]) => (o === 'is' ? (r[k] ?? null) === null : o === 'gt' ? r[k] != null && Number(r[k]) > Number(v[0]) : o === 'not' ? (r[k] ?? null) !== null : o === 'eq' ? String(r[k]) === v.join('.') : o === 'gte' ? String(r[k] ?? '') >= v.join('.') : o === 'lte' ? String(r[k] ?? '') <= v.join('.') : false))); return q }
   q.insert = (p: Row | Row[]) => { op = 'insert'; payload = Array.isArray(p) ? p : [p]; return q }
   q.upsert = (p: Row | Row[], o?: { onConflict?: string }) => { op = 'upsert'; payload = Array.isArray(p) ? p : [p]; conflict = o?.onConflict ? o.onConflict.split(',').map(s => s.trim()) : null; return q }
   q.update = (p: Row) => { op = 'update'; payload = [p]; return q }

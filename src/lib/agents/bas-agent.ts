@@ -1,3 +1,5 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { payForSheets, type PaidSheet } from '@/lib/staff/rates-on-file'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
@@ -190,23 +192,30 @@ export class BasAgent extends BaseAgent {
     const netGst = field1aGstOnSales - field1bGstCredits
 
     // STEP 7: PAYG Withholding from timesheets
-    const { data: timesheets } = await supabaseAdmin
+    // LABOUR-TRUTH-1 — this multiplied hours by staff_members.hourly_rate, a column whose DEFAULT is 25, and by 25 again when it was empty. A BAS
+    // figure cannot rest on that. Each sheet now costs what was recorded on it, else the person's own rate that day; one nobody can price is left
+    // out, and the draft says so.
+    const { data: timesheets, error: sheetErr } = await supabaseAdmin
       .from('pos_timesheets')
-      .select('hours_worked, staff_members(hourly_rate, first_name, last_name, id)')
+      .select('clock_in, hours_worked, staff_member_id, staff_id, staff_name, total_pay_cents, pay_rate_cents, staff_members(first_name, last_name, id)')
       .eq('business_id', business_id)
       .gte('clock_in', startStr)
       .lte('clock_in', endStr)
 
+    if (sheetErr) throw new Error('timesheets could not be read: ' + sheetErr.message)
+    const sheets = (timesheets ?? []) as unknown as Array<PaidSheet & { staff_name: string | null; staff_members: { id?: string; first_name?: string; last_name?: string } | null }>
+    const priced = await payForSheets(business_id, sheets, await resolveBusinessTimezone(business_id))
+
     let w1TotalSalaryWages = 0
+    const noRate = new Map<string, string>()
     const staffEarnings: Record<string, { name: string; staff_member_id: string; earnings: number }> = {}
 
-    for (const ts of timesheets ?? []) {
-      const rate = Number((ts.staff_members as { hourly_rate?: number } | null)?.hourly_rate ?? 25)
-      const hours = Number(ts.hours_worked ?? 0)
-      const earnings = hours * rate
+    for (const [i, ts] of sheets.entries()) {
+      const sm = ts.staff_members, cents = priced.cents[i]
+      if (cents === null) { noRate.set(sm?.id ?? ts.staff_name ?? '', `${sm?.first_name ?? ''} ${sm?.last_name ?? ''}`.trim() || ts.staff_name || 'someone not on the team list'); continue }
+      const earnings = cents / 100
       w1TotalSalaryWages += earnings
 
-      const sm = ts.staff_members as { id?: string; first_name?: string; last_name?: string } | null
       if (sm?.id) {
         const name = (sm.first_name ?? '') + ' ' + (sm.last_name ?? '')
         if (!staffEarnings[sm.id]) staffEarnings[sm.id] = { name, staff_member_id: sm.id, earnings: 0 }
@@ -223,6 +232,7 @@ export class BasAgent extends BaseAgent {
 
     const superUnsaved: string[] = []
     for (const [staffId, staff] of Object.entries(staffEarnings)) {
+      if (noRate.has(staffId)) continue   // part of their pay is unknown, so what they are owed is too
       const superOwed = staff.earnings * superRate
       const { error: superErr } = await supabaseAdmin
         .from('super_obligations')
@@ -250,6 +260,7 @@ export class BasAgent extends BaseAgent {
 
     // STEP 9: Reconciliation gaps
     const gaps: string[] = []
+    if (noRate.size > 0) gaps.push('Wages leave out ' + priced.unknown_hours + ' hours: no pay rate on file for ' + [...noRate.values()].join(', ') + '. W1, W2 and super are too low until it is added')
     if (superUnsaved.length > 0) gaps.push('Super was not recorded for ' + superUnsaved.join(', ') + ' — check their super by hand')
     if (unclassifiedCount > 0) gaps.push(unclassifiedCount + ' sale items without GST classification — affects accuracy')
     if (field1bGstCredits === 0 && g11NoncapitalPurchases === 0) gaps.push('No supplier invoices found — GST credits may be understated')
@@ -290,6 +301,7 @@ export class BasAgent extends BaseAgent {
           'Net GST: $' + netGst.toFixed(0) + netGstLabel(netGst) + '\n' +
           'W1 Wages: $' + w1TotalSalaryWages.toFixed(0) + '\n' +
           'W2 PAYG: $' + w2AmountsWithheld.toFixed(0) + '\n' +
+          (noRate.size > 0 ? 'W1 and W2 are incomplete: ' + priced.unknown_hours + ' hours have no pay rate on file and are left out.\n' : '') +
           'Total payable: $' + totalPayable.toFixed(0) + '\n' +
           (unclassifiedCount > 0 ? unclassifiedCount + ' products need GST classification.\n' : '') +
           'Tone: professional, factual, suitable for accountant review.',

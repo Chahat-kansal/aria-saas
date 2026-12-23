@@ -36,7 +36,7 @@ export async function resolveHourlyRateCents(
   const dateStr = wall ? wall.slice(0, 10) : onDate.toISOString().slice(0, 10)
   const dayIndex = wall ? new Date(dateStr + 'T12:00:00Z').getUTCDay() : onDate.getDay()
 
-  const { data: rates } = await supabase
+  const { data: rates, error: ratesErr } = await supabase
     .from('staff_pay_rates')
     .select('*')
     .eq('business_id', businessId)
@@ -45,9 +45,13 @@ export async function resolveHourlyRateCents(
     .or(`effective_until.is.null,effective_until.gte.${dateStr}`)
     .order('effective_from', { ascending: false })
 
+  // The profile rate is still the best answer when this read fails, but it must not look like "no dated rate".
+  if (ratesErr) console.error('[pay-rates] staff_pay_rates read failed, using the profile rate:', ratesErr.message)
+
   if (!rates || rates.length === 0) {
-    const { data: sm } = await supabase.from('staff_members')
+    const { data: sm, error: smErr } = await supabase.from('staff_members')
       .select('pay_rate_cents').eq('id', staffMemberId).maybeSingle()
+    if (smErr) console.error('[pay-rates] staff_members rate read failed:', smErr.message)
     return Number(sm?.pay_rate_cents) || 0
   }
 
