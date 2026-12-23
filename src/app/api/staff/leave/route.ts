@@ -92,8 +92,9 @@ async function _GET(req: Request) {
   const status = searchParams.get('status');
 
   // Get business_id for this owner
-  const { data: ownBiz } = await supabase.from('businesses').select('id')
+  const { data: ownBiz, error: ownErr } = await supabase.from('businesses').select('id')
     .eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle();
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 });
   // TEAM-3 — not the owner: a staff member gets in only if the owner has let them approve leave.
   const mgr = ownBiz ? null : await managerFor(user.id, 'approve_leave')
   if (!ownBiz && !mgr) return NextResponse.json({ error: 'No business' }, { status: 404 });

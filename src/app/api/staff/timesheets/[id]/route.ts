@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { isOwn, logTeamUse, OWN_RECORD, deny, routeGate } from '@/lib/staff/team-actor'
+import { entriesOf } from '@/lib/staff/time-clock'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -62,6 +63,13 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     // TEAM-1 — payroll pays from hours_worked. An edited time changed the pay shown here but not the hours paid.
     update.hours_worked = hours
     update.status = 'pending'
+  }
+
+  // TEAM-3 — edit history: what the clock said before a person changed it, who changed it and when, kept on the timesheet itself.
+  const was = { clock_in: existing.clock_in ?? null, clock_out: existing.clock_out ?? null, break_minutes: Number(existing.break_minutes) || 0 }
+  const now = { clock_in: update.clock_in ?? was.clock_in, clock_out: update.clock_out ?? was.clock_out, break_minutes: update.break_minutes !== undefined ? Number(update.break_minutes) || 0 : was.break_minutes }
+  if (was.clock_in !== now.clock_in || was.clock_out !== now.clock_out || was.break_minutes !== now.break_minutes) {
+    update.allowances = [...entriesOf(existing.allowances), { type: 'edit', at: new Date().toISOString(), by: user.id, ...(actor.kind === 'manager' ? { by_name: actor.name } : {}), was, now }]
   }
 
   if (body.approved === true) {

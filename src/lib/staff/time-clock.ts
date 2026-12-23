@@ -25,7 +25,8 @@ export const isFromPhone = (raw: unknown) => entriesOf(raw).some(e => e.type ===
 export const finishedLater = (raw: unknown) => entriesOf(raw).some(e => e.type === 'finish_entered_later')
 
 export function breakMinutes(raw: unknown, until: string): number {
-  return Math.round(breaksOf(raw).reduce((m, b) => m + Math.max(0, Date.parse(b.end ?? until) - Date.parse(b.start)), 0) / 60_000)
+  // TEAM-3 — an unpaid break is counted in whole minutes, rounded DOWN: 29 min 40 s off the floor is 29 unpaid minutes, not 30.
+  return Math.floor(breaksOf(raw).reduce((m, b) => m + Math.max(0, Date.parse(b.end ?? until) - Date.parse(b.start)), 0) / 60_000 + 1e-6)
 }
 export function clockState(row: Pick<ClockRow, 'clock_in' | 'clock_out' | 'allowances'> | null, now: string): 'out' | 'working' | 'on_break' | 'missed_out' {
   if (!row || row.clock_out) return 'out'

@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { GET as timesheetAutoApprove } from '@/app/api/cron/timesheet-auto-approve/route'
 import { runDispatcher } from '@/lib/cron/dispatch'
 import { GET as hypothesisEngineBatchSubmit } from '@/app/api/cron/hypothesis-engine-batch-submit/route'
 import { GET as marketPriceRefresh } from '@/app/api/cron/market-price-refresh/route'
@@ -19,4 +20,6 @@ export const GET = (req: Request) => runDispatcher(req, 'h15', [
   { name: 'standing-jobs-scan', fn: standingJobsScan },
   // PARITY-12 P3 — owner rules/approvals, decision nudges, morning brief, weekly recap (venue clock, opt-in, idempotent).
   { name: 'proactive-tick', fn: proactiveTick },
+  // TEAM-3 — clean timesheets approve themselves overnight, only where the owner switched that on (02:00 AEDT).
+  { name: 'timesheet-auto-approve', fn: timesheetAutoApprove },
 ])

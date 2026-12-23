@@ -1,10 +1,11 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
-import { priceShiftPay, type PayFlag } from './award-pay'
+import { localWallClock, priceShiftPay, type PayFlag } from './award-pay'
+import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayWindow } from './schedule-week'
-import { awardContextFor, DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
+import { awardContextFor, DEFAULT_AWARD_CONTEXT, loadPayPersons, type AwardContext } from './roster'
 
 export interface PayrollLineItem {
   staff_member_id: string | null
@@ -64,10 +65,12 @@ export function applyPenaltyRates(
     clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number
     /** FIX-MONEY-1 P8/P10 — the timesheet's own rate and paid hours; the pay is computed from these. */
     pay_rate_cents?: number | null; hours_worked?: number | null
+    /** TEAM-3 — the unpaid break recorded, so a meal break that was needed and not given is paid the award's extra. */
+    break_minutes?: number | null; break_type?: string | null
   }>,
   /** The business's award(s) + state, and its timezone (so a Sunday-morning shift in Melbourne is a
    *  Sunday, not the Saturday its UTC timestamp reads as). Omitted timezone = the timestamp's own clock. */
-  opts: { ctx?: AwardContext; timezone?: string | null } = {},
+  opts: { ctx?: AwardContext; timezone?: string | null; /** TEAM-3 — each person's award details by staff id (roster.loadPayPersons). */ persons?: Record<string, PayPerson> } = {},
 ): PayrollLineItem[] {
   const ctx = opts.ctx ?? DEFAULT_AWARD_CONTEXT
   return lines.map(line => {
@@ -83,11 +86,16 @@ export function applyPenaltyRates(
     for (const shift of staffShifts) {
       if (!shift.clock_out) continue
       const rate = Number(shift.pay_rate_cents) || line.hourly_rate_cents || null
+      // TEAM-3 — the same extras the timesheet review shows (timesheet-check.payFor), so the pay run pays what the owner approved:
+      // this person's own award minimum, pay up to the award's shortest shift, and the missed-meal-break loading.
+      const tz = 'timezone' in opts ? (opts.timezone ?? 'Australia/Melbourne') : null
+      const worked = shift.hours_worked != null && Number(shift.hours_worked) > 0 ? Number(shift.hours_worked) : Math.max(0, (Date.parse(shift.clock_out) - Date.parse(shift.clock_in)) / 3_600_000 - (shift.break_type === 'paid' ? 0 : Number(shift.break_minutes) || 0) / 60)
+      const x = payExtras(line.staff_member_id ? opts.persons?.[line.staff_member_id] ?? null : null, line.employment_type, ctx.awards, localWallClock(shift.clock_in, tz).slice(0, 10), { workedHours: worked, breakMinutes: Number(shift.break_minutes) || 0 })
       const pay = priceShiftPay({
         start: shift.clock_in, end: shift.clock_out,
         paidHours: shift.hours_worked != null ? Number(shift.hours_worked) : undefined,
         rateCents: rate, employmentType: line.employment_type, awards: ctx.awards, state: ctx.state,
-        timezone: 'timezone' in opts ? (opts.timezone ?? 'Australia/Melbourne') : null,
+        timezone: tz, floor: x.floor, minEngagementHours: x.minEngagementHours, missedMeal: x.missedMeal,
       })
       enginePay += pay.cents
       for (const f of pay.flags) flags.add(f)
@@ -220,6 +228,7 @@ export async function buildPayrollRun(
     total_pay_cents: Number(t.total_pay_cents) || 0,
     pay_rate_cents: t.pay_rate_cents != null ? Number(t.pay_rate_cents) : null,
     hours_worked: t.hours_worked != null ? Number(t.hours_worked) : null,
+    break_minutes: t.break_minutes != null ? Number(t.break_minutes) : null, break_type: t.break_type != null ? String(t.break_type) : null,
   }))
 
   // FIX-MONEY-1 P2 — the business's award, state and timezone, read once (RULE 7: a failed read
@@ -232,6 +241,7 @@ export async function buildPayrollRun(
   return applyPenaltyRates(lines, timesheetsForPenalty, {
     ctx: awardContextFor(b.industry, b.business_state),
     timezone: b.timezone ?? null,
+    persons: await loadPayPersons(businessId, memberIds),
   })
 }
 

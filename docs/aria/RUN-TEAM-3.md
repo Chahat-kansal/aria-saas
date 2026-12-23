@@ -104,3 +104,58 @@ The Fast Food copy the fetcher served was current to 1 July 2026, and the pay en
 - Their compliance engines say "non-compliant". Aria's sentence carries the two clock times, the gap and what the award asks, so it can be fixed without opening the award.
 - The wage target is one number the owner already thinks in, and the same number steers the auto-roster. Deputy asks for a sales-per-labour-hour ratio; Aria works that out from the target and the real average wage.
 - The printed roster says "if a time here differs from your phone, your phone is right", so the wall copy never beats a later change.
+
+### Item 4: timesheet rules
+
+**What it does.**
+- **A tolerance the owner sets.** On the timesheets page: "Approve clean timesheets by themselves overnight", off until switched on, with 5, 10, 15, 20 or 30 minutes. A timesheet approves itself only when it matches a published shift, start and finish are each within the tolerance, the break is there, a pay rate is on file, it was clocked at the time (not typed in later), it finished at least an hour ago, and it does not take the person past 38 hours that week. Overtime always waits for a person. It is marked "Approved by your rule" with no person's name. The job runs nightly (dispatcher h15) and touches only businesses that switched it on.
+- **Never rounded against the employee.** Hours were rounded to the nearest hundredth, which could shave up to 18 seconds off a shift; a part hundredth now rounds up. An unpaid break timed on the phone is counted in whole minutes rounded down (29 min 40 s is 29, not 30). A timesheet that approves itself is paid the hours clocked, never trimmed to the roster. Pay in cents is still rounded to the nearest cent: half a cent cannot be paid.
+- **Breaks by the award's own table** (row 30), replacing "30 minutes past 5 hours" for everyone. No break: "Worked 7h with no break recorded. The award asks for an unpaid meal break of at least 30 minutes on a shift that long." A short one: "Took a 15-minute break on a 7h shift. The award asks for at least 30 minutes." The old flat rule still flags where the award asks for nothing.
+- **The award's extras are in the pay** (row 149), in the review and in the pay run, from the one engine: a shift under the award's shortest is paid up to it ("1 more hour is paid"; the hours worked are not rewritten), and hospitality and restaurant's 50% for each hour past the sixth with no meal break. A person's classification level and proven junior rate (item 3) apply here too.
+- **Overtime before it happens.** At the top of the timesheet check: "Coming up: Sam Ortiz passes 38 hours on Fri 18 Dec: 32.39 hours so far and 9 hours rostered. 3.39 hours of it would be overtime." From hours clocked this week plus published shifts still to come.
+- **Edit history** (row 61). Changing a start, finish or break keeps what the clock said, who changed it and when, on the timesheet itself; the review shows it in words ("The owner changed finish 15:00 to 15:30, break 30 to 20 min on 17/12/2026").
+
+**Where it is kept.** The rule: the same `team_rules` document as item 1. Edit and auto-approve marks: entries in `pos_timesheets.allowances`, the existing list that already holds break times.
+
+**Proof.** `team3-timesheets.test.ts`, 15 tests: rounding; each award's break sentence; the top-up and missed-meal figures to the cent in both the review and `applyPenaltyRates`; tolerance in and out; the whole path against the fake database (off by default, on, second run changes nothing, a staff login cannot change the rule, an edit's history, the overtime line through the real route). The first run caught a real fault: the rule screen told the real owner they could not change the rule. Mutation: ignoring the tolerance turned 2 tests red. One TEAM-1 test failed on the way (two "missed break" lines for one shift) and the code was changed to say it once; that test was not edited. 817 tests across the staff, API-rail, screen-rail, cron and till-timesheet folders pass.
+
+**Two one-line changes in clocking files (TEAM-2's area), both rounding:** `computeHours` in `lib/staff/timesheets.ts` and `breakMinutes` in `lib/staff/time-clock.ts`.
+
+**Not done.** Paid rest breaks (10 or 20 minutes) are in the table but not checked: the clock records unpaid breaks only. Retail's 200% for a short rest between shifts is not priced on timesheets. History for pay-rate changes: `staff_pay_rates` rows already carry their own dates, and a pay run is not edited after approval. Auto-approval tells nobody; the owner sees the mark next time they look.
+
+**Ideas.**
+- Deputy's auto-approve rounds to the rostered time in some setups. Aria's approves the time actually worked, so the rule saves the owner's time without costing staff a minute.
+- The 38th hour is named on the day it will be crossed, while the roster can still be changed, because the roster and the clock are the same system.
+
+### Batch A in a browser, and the gates on the final tree
+
+(Filled in below.)
+
+---
+
+## EARLY PAY (the owner's "can we build a wallet too", 23 Dec): scope taken into item 5, NOT BUILT YET
+
+Recorded here on arrival so it is not lost. It replaces the plain "pay advance" in item 5 (Batch B). **Nothing below exists in code yet.** The route shapes are the contract TEAM-2 can build the staff screen against; they will be confirmed or corrected in this log when item 5 lands.
+
+**The shape, chosen so that no licence is needed.** Only wages already earned. The employer pays it, from the business's own bank, by the owner. No fees, no interest. Aria never holds or moves money. Off for every venue until the owner switches it on.
+
+- Earned = approved or clocked hours priced by the verified engine (`award-pay.ts`), less estimated tax from `pay-tax.ts`. No rate on file = not available, with the reason.
+- Owner's limits: share of earned pay (default 50%), most per request and per pay period, no requests in the days before a pay run, approve each one or let it through inside the limits.
+- Every early payment is a payroll payment: on the payslip, in the STP data, and taken off the next pay only under a written authorisation. The Fair Work deductions page is to be read on the day it is built; a person under 18 gets no early pay without a parent's or guardian's written authorisation.
+- A pay never goes negative. Someone who leaves mid-period is flagged to the owner, never auto-recovered.
+- Tips: the person's share as its own line where the till records tips and the owner has set a split; "unknown" where the split is not set.
+- Only Aria can do this: before approving, the owner sees the effect on this week's cash from real takings and known bills.
+- A payout adapter (instant bank payout or a partner-issued card), provider-agnostic and inert until a licensed partner's key is added. No partner named on screen.
+
+**Planned routes (owner side `/api/staff/early-pay/**` is TEAM-3's; the staff phone screen is TEAM-2's).**
+
+| Route | Who | Returns or takes |
+|---|---|---|
+| `GET /api/staff/early-pay/me` | the signed-in staff member | `{ on, available_cents \| null, why_not: string \| null, earned_cents, tax_estimate_cents, already_taken_cents, limit: { share_pct, max_request_cents, max_period_cents }, period: { from, to, pay_day \| null }, authorisation: { signed_at \| null, text }, tips: { cents \| null, note }, history: [{ id, asked_at, amount_cents, status, paid_at \| null }] }` |
+| `POST /api/staff/early-pay/me` | staff | `{ amount_cents, authorise: true, typed_name }` → `{ id, status: 'waiting' \| 'approved' }` or 4xx with a sentence |
+| `POST /api/staff/early-pay/me/withdraw` | staff | withdraws the written authorisation for future pays (always allowed) |
+| `GET /api/staff/early-pay` | owner | settings, waiting requests each with the cash effect line, history |
+| `PUT /api/staff/early-pay` | owner | settings (on, limits, blackout days, auto-approve) |
+| `POST /api/staff/early-pay/[id]` | owner | `{ action: 'approve' \| 'decline' \| 'paid', note? }` |
+
+Statuses: `waiting`, `approved`, `declined`, `paid`, `recovered` (taken off a pay), `flagged` (person left).

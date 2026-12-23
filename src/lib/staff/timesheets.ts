@@ -46,7 +46,9 @@ export interface LabourReportRow {
 export function computeHours(clockIn: string, clockOut: string, breakMinutes: number): number {
   const diffMs = new Date(clockOut).getTime() - new Date(clockIn).getTime()
   const totalMinutes = diffMs / 60_000 - (Number(breakMinutes) || 0)
-  return Math.max(0, +(totalMinutes / 60).toFixed(2))
+  // TEAM-3 — never round against the employee: hours are kept to two places and a part of one-hundredth of an hour (up to
+  // 36 seconds) rounds UP. toFixed(2) rounded to the nearest, which shaved up to 18 seconds off a shift.
+  return Math.max(0, Math.ceil(totalMinutes / 60 * 100 - 1e-6) / 100)
 }
 
 // CANOPY-STAFF-CLOCK-1 — factored out of clockIn()'s own double-clock-in guard so Canopy's PIN

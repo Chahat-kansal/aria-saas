@@ -259,3 +259,21 @@ export function personFloor(p: PayPerson, awards: VerifiedAwardKind[], date: str
   if (age == null) notes.add('Date of birth is not recorded, so the adult rate is used. Junior rates are unknown until it is entered.')
   return { floor, notes: [...notes], age }
 }
+
+export interface PayExtras { floor?: Partial<Record<VerifiedAwardKind, number>>; minEngagementHours: number | null; missedMeal: { pct: number; afterHours: number } | null; notes: string[] }
+/**
+ * Everything beyond the hourly rate that the award adds to one worked shift, for the pay engine (award-pay.ts): this person's
+ * own minimum, the shortest shift they must be paid for, and the extra for a meal break that was needed and not recorded.
+ * With several candidate awards each takes whichever pays the employee more.
+ */
+export function payExtras(person: PayPerson | null, employmentType: string | null, awards: VerifiedAwardKind[], date: string, shift: { workedHours: number; breakMinutes: number }): PayExtras {
+  const kinds = awards.length ? awards : (Object.keys(AWARD_RULES) as VerifiedAwardKind[]), eff = effectiveRules(kinds)
+  const f = person ? personFloor(person, kinds, date) : null
+  const minEngagementHours = employmentType === 'casual' ? eff.min_engagement.casual : employmentType === 'part_time' ? eff.min_engagement.part_time : null
+  let missedMeal: PayExtras['missedMeal'] = null
+  if (mealMinutesNeeded(kinds, shift.workedHours) > (Number(shift.breakMinutes) || 0)) {
+    const rules = kinds.map(k => AWARD_RULES[k].missed_meal).filter((m): m is NonNullable<AwardRules['missed_meal']> => !!m)
+    if (rules.length) missedMeal = { pct: Math.max(...rules.map(m => m.pct)), afterHours: Math.min(...rules.map(m => m.after_hours)) }
+  }
+  return { floor: f?.floor, minEngagementHours, missedMeal, notes: f?.notes ?? [] }
+}

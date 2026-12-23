@@ -53,8 +53,9 @@ async function _PATCH(req: Request, { params }: Params) {
   for (const k of LEAVE_FIELDS) if (k in raw) body[k] = k === 'status' && raw[k] != null ? leaveToStored(raw[k]) : raw[k]
 
   // Verify this leave belongs to a business owned by user
-  const { data: ownBiz } = await supabase.from('businesses').select('id')
+  const { data: ownBiz, error: ownErr } = await supabase.from('businesses').select('id')
     .eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 })
   // TEAM-3 — not the owner: a staff member gets in only if the owner has let them approve leave (team-actor.ts).
   const mgr = ownBiz ? null : await managerFor(user.id, 'approve_leave')
   if (!ownBiz && !mgr) return NextResponse.json({ error: 'No business' }, { status: 404 })
