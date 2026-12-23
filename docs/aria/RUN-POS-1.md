@@ -171,3 +171,53 @@ Not moved, and why: `industry-config.ts` (the dashboard's menu), `industry-featu
 which already reads the product form's answer and so is now right for bottle shops) and the ~70 `?? 'retail'` reads outside the POS are
 other domains. They agree with this list on a missing type; they are listed, not changed.
 Not exercised yet: the 18+ default through a real "add product"; the ask-once banner and the switches in a browser (the sweep below).
+
+## 10. The till as each kind of business (real app, pretend database, 23 Dec 2026)
+`scripts/pos/type-sweep.mjs`: the real app in a real browser against `scripts/phone-pass`, the business set to each type in turn, at
+1024 px and 384 px. D = on by default, A = available (off until the owner switches it on in Setup > Business Type), n/a = not a switch.
+Every cell was read off the screen, not from the list.
+
+| on the menu or till | café | restaurant | bakery | bottle shop | convenience | grocery | general retail |
+|---|---|---|---|---|---|---|---|
+| till's starting layout | Search-first | Search-first | Shelf | Fast grid | Fast grid | Fast grid | Fast grid |
+| Kitchen button on the till, Kitchen (Expo), Kitchen Stations | D | D | D | A | A | A | A |
+| order type on the till; Dine-in opens the floor plan | D, opened | D, opened | D, opened | A | A | A | A |
+| Modifiers, Sale Keys, Surcharging, Split Groups | D | D | D | A | A | A | A |
+| Recipes & Costing, Production Plan | D | D | D | A | A | A | A |
+| Waste Log, Expiry Tracking | D | D | D | A | D | D | A |
+| EOD Markdown | D | A | D | A | D | D | A |
+| Laybys | A | A | A | D | A | A | D |
+| Shelf Tickets, Mobile Scanner | A | A | A | D | D | D | D |
+| Future Prices | A | A | A | D | D | D | A |
+| Fitting Rooms | A | A | A | A | A | A | A |
+| a new item starts as 18+ | no | no | no | yes | no | no | no |
+| ID is asked before an 18+ item is paid for (n/a) | asked | asked | asked | asked | asked | asked | asked |
+| a scanned barcode adds the item (n/a) | added | added | added | added | added | added | added |
+| a weighed item asks for the weight (n/a) | asked | asked | asked | asked | asked | asked | asked |
+| fits a 384 px phone (px wider than the screen) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| items with no photo drawn as a bottle or can (of 40) | 0 | 0 | 0 | 41 | 12 | 12 | 12 |
+
+Also exercised, on a phone and a tablet:
+- A business with no type: the till asks once; choosing "Liquor / Bottle shop" saved `liquor` and the question went away.
+- A bottle shop switching Kitchen screen on: stored as `pos_features.kitchen`; Kitchen (Expo) joined its menu, Laybys stayed, and the till
+  showed the Kitchen button and the order type. So nothing is locked by the type.
+- Changing the type on the settings page saved the new one. The setup screen saved a grocery shop's name and type (it saved nothing before).
+- Sign-up as a swim school is accepted (status 200) and saved as `professional`, with "swim school" kept as its subtype.
+
+Found by looking, and fixed:
+- An item with no photo was drawn as a beer bottle in every kind of business. In a café the words were guessed too: a flat white as white
+  wine, an Americano as a can. Now only a bottle shop gets the bottle; a food venue only draws a bottle or can the owner set.
+- The Shelf layout, a bakery's starting layout, drew every item as a bottle. Fixed the same way. This last fix was type-checked; it
+  was not opened in the browser again.
+- The till's live price channel could be made twice (seen as an error on every load in the test app). It is made once now.
+
+Found, NOT fixed (each changes what the till does for existing shops, so each needs its own commit and replay scenario):
+1. **Promotions never apply at a non-food till.** The discount bar says "all industries get discounts" but the till only shows it for
+   food venues. A bottle shop's promotion would not come off the bill. Live today: no non-food business has a promotion.
+2. **The online-order bell on the till is food-only.** A shop taking online orders sees them on Online Orders, not on the till.
+3. In grocery, convenience and general retail 12 of 40 made-up items are still drawn as a bottle or can because of a word in the name
+   ("Americano" contains "can"). That guess is older than this work and was left for bottle shops' sake.
+4. `/pos/setup/welcome` collects an outlet name and a team it does not save; it now sends the owner to the page that does.
+Not exercised: price-label barcodes, laybys and surcharges at the till (POS-2 is building them); the 18+ default through the Add Product
+screen (it was exercised through the same route the screen calls). The auth "Lock broken" message in the sweep comes from reloading the
+page quickly in the test, not from the app.

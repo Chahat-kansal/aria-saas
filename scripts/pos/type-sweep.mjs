@@ -81,8 +81,9 @@ if (part === 'types') {
     await step(r, 'id_prompt_for_an_18_plus_item', async () => {
       await fresh(); await p.getByText('Shiraz 750ml').first().click(); await p.waitForTimeout(1200)
       const add = p.getByRole('button', { name: /^Add( to (order|cart))?/ }).first(); if (await add.count()) await add.click({ timeout: 2000 }).catch(() => {})
-      await p.keyboard.press('Escape').catch(() => {}); await p.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {})
-      await p.keyboard.press('F10'); await p.getByRole('button', { name: /Confirm Payment|Complete \(Training\)/ }).first().click({ timeout: 8000 })
+      // Not Escape here: on the till it asks to clear the cart.
+      await p.getByRole('button', { name: /Charge A\$/ }).first().click({ timeout: 8000 }); await p.keyboard.press('F9')
+      await p.getByRole('button', { name: /Confirm Payment|Complete \(Training\)/ }).first().click({ timeout: 8000 }).catch(async e => { await p.screenshot({ path: `${out}/${type}-id-step.png` }); throw e })
       await p.getByText('Age verification required').waitFor({ timeout: 8000 }); return true
     })
     await step(r, 'barcode_adds_the_item', async () => {
@@ -136,7 +137,14 @@ if (part === 'flows') {
   ;({ p, errors } = await open(1024, 768))
   await step(r, 'kitchen_on_shows_on_menu_and_till', async () => {
     await rest(`/rest/v1/businesses?id=eq.${(await business()).id}`, 'PATCH', { industry: 'liquor' })
-    await till(p); return { order_type_on_till: (await has(p, 'Dine-in')) || (await has(p, 'Takeaway')), kitchen_on_menu: await has(p, 'Kitchen (Expo)'), stored: (await business()).enterprise_policies }
+    await till(p)
+    // The menu learns the business a moment after the items arrive: wait for it rather than look once.
+    const menu = await p.getByText('Kitchen (Expo)', { exact: true }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false)
+    const laybysStill = await has(p, 'Laybys')
+    await p.getByText('Shiraz 750ml').first().click(); await p.waitForTimeout(1200)
+    const add = p.getByRole('button', { name: /^Add( to (order|cart))?/ }).first(); if (await add.count()) await add.click({ timeout: 2000 }).catch(() => {})
+    await p.waitForTimeout(600)
+    return { kitchen_on_menu: menu, laybys_still_on_menu: laybysStill, kitchen_button_on_till: (await p.getByRole('button', { name: /Kitchen/ }).count()) > 0, order_type_on_till: await p.getByText(/Takeaway|Dine-in/).first().waitFor({ timeout: 25_000 }).then(() => true, async () => { await p.screenshot({ path: `${out}/flows-liquor-kitchen.png` }); return false }) }
   })
   await step(r, 'setup_screen_saves', async () => {
     await p.goto(BASE + '/pos/setup/welcome', { waitUntil: 'domcontentloaded', timeout: 240_000 })
