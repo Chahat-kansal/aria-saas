@@ -31,14 +31,14 @@ export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'
 export const OWNER_THREAD = '0a71ce00-0000-4000-8000-000000000002'
 export const NOTICE_THREADS = [NOTICE_THREAD, OWNER_THREAD]
 
-export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details'
+export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'policy' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details' | 'o_recipe'
 export const TITLE: Record<NoticeKind, string> = {
   roster: 'Your roster', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
-  paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check',
+  paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', policy: 'Something to read', o_recipe: 'A recipe to sign off', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check',
 }
 export const LINK: Record<NoticeKind, string> = {
   roster: '/staff/portal/schedule', open: '/staff/portal', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
-  paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup',
+  paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', policy: '/staff/portal/papers', o_recipe: '/staff/papers', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
 
@@ -170,6 +170,10 @@ export interface Facts {
   /** A new super fund or a finished tax form waiting for the owner, and money requests lately decided. */
   money?: Array<{ staff_id: string; what: 'super' | 'tax'; asked_at: string }>
   decided?: Array<{ staff_id: string; what: 'bank' | 'super'; asked_at: string; status: string }>
+  /** Policies put up or changed in the last fortnight, and who has read the version that is current. */
+  policies?: Array<{ id: string; v: number; title: string; at: string; read: string[] }>
+  /** Recipes someone says they can make, waiting for the owner to watch. */
+  recipes?: Array<{ staff_id: string; recipe: string; recipe_id: string; asked_at: string }>
   people: Array<{ id: string; first: string; last: string }>
 }
 const DAY = 86_400_000
@@ -224,6 +228,7 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     if (m.sender_id === me || !recent(m.created_at, 1) || !(m.recipient_id === me || m.is_broadcast || m.members?.includes(me))) continue
     out.push({ key: `message|${m.id}`, kind: 'message', from: m.sender_id, body: `${m.subject === 'Handover' ? 'Handover from ' + first(m.sender_id) : first(m.sender_id)}: ${cut(m.body, 140)}` })
   }
+  for (const p of f.policies ?? []) if (!p.read.includes(me) && recent(p.at, 14)) out.push({ key: `policy|${p.id}|${p.v}`, kind: 'policy', body: p.v > 1 ? `“${cut(p.title, 80)}” has changed. Please read the new version.` : `Please read “${cut(p.title, 80)}”.` })
   for (const n of f.news) if (recent(n.created_at, 7)) out.push({ key: `news|${n.id}`, kind: 'news', urgent: n.priority === 'urgent' ? 'The owner marked this announcement urgent' : null, body: `${cut(n.title, 80)}: ${cut(n.body, 160)}` })
   return out
 }
@@ -240,6 +245,7 @@ export function ownerDrafts(f: Facts): Draft[] {
   }
   for (const l of f.leave) if (l.status === 'pending' && t - Date.parse(l.created_at) < 3 * DAY && l.end_date >= f.today) out.push({ key: `o_leave|${l.id}`, kind: 'o_leave', from: l.staff_id, body: `${full(l.staff_id)} asked for ${LEAVE_WORDS[l.leave_type] ?? 'leave'}, ${span(l.start_date, l.end_date)}.` })
   for (const x of f.money ?? []) out.push({ key: `o_details|${x.staff_id}|${x.what}|${x.asked_at}`, kind: 'o_details', from: x.staff_id, body: x.what === 'super' ? `${full(x.staff_id)} asked to change their super fund. It does not change until you confirm it.` : `${full(x.staff_id)} filled in their tax form. Check it and apply it.` })
+  for (const r of f.recipes ?? []) out.push({ key: `o_recipe|${r.staff_id}|${r.recipe_id}|${r.asked_at}`, kind: 'o_recipe', from: r.staff_id, body: `${full(r.staff_id)} says they can make ${cut(r.recipe, 60)}. Watch them make it, then sign it off.` })
   for (const m of f.messages) if (f.owner_member && m.sender_id !== f.owner_member && (m.recipient_id === f.owner_member || m.members?.includes(f.owner_member)) && t - Date.parse(m.created_at) < DAY) out.push({ key: `o_message|${m.id}`, kind: 'o_message', from: m.sender_id, body: `${full(m.sender_id)}: ${cut(m.body, 140)}` })
   for (const q of f.queries) if (q.answer && t - Date.parse(q.answer.at) < 3 * DAY) out.push({ key: `o_answer|${q.sheet_id}|${q.at}`, kind: 'o_answer', from: q.staff_member_id, body: `${full(q.staff_member_id)} answered your question about ${day(q.day)}: “${cut(q.answer.text, 160)}”` })
   for (const b of f.bank) out.push({ key: `o_bank|${b.staff_id}|${b.asked_at}`, kind: 'o_bank', from: b.staff_id, body: `${full(b.staff_id)} asked to change the bank account their pay goes to. It does not change until you confirm it. Check with them in person or on the number you already have.` })

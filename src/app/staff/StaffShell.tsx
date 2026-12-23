@@ -66,7 +66,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
     || pathname === '/staff/reset-password'
   // TEAM-2 — the wall tablet runs on its own key, not on anybody's login, and has no tabs. The owner's set-up page has no staff tabs either.
   const isKiosk = pathname === '/staff/kiosk'
-  const isBare = isKiosk || pathname === '/staff/setup' || pathname === '/staff/team'
+  const isBare = isKiosk || pathname === '/staff/setup' || pathname === '/staff/papers' || pathname === '/staff/team'
 
   useEffect(() => {
     // Lets the app open with no signal and send a clock tap made offline. It also shows notices when the venue can send them.

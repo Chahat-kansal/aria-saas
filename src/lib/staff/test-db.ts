@@ -23,6 +23,7 @@ function clause(e: string): (r: Row) => boolean {
   if (o === 'is') return r => (r[k] ?? null) === null
   if (o === 'eq') return r => String(r[k]) === v
   if (o === 'gte') return r => r[k] != null && String(r[k]) >= v
+  if (o === 'gt') return r => r[k] != null && String(r[k]) > v
   if (o === 'not') { const list = v.replace(/^in\.\(|\)$/g, '').split(','); return r => r[k] != null && !list.includes(String(r[k])) }
   throw new Error('test db: unknown or() clause ' + e)
 }
@@ -71,7 +72,7 @@ export function from(table: string) {
   q.then = (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no)
   return q
 }
-export const storage = { from: () => ({ upload: async (p: string, b: unknown) => { db.files.set(p, b); return { error: null } }, createSignedUrl: async (p: string) => ({ data: db.files.has(p) ? { signedUrl: 'https://signed/' + p } : null, error: null }) }) }
+export const storage = { from: () => ({ upload: async (p: string, b: unknown) => { db.files.set(p, b); return { error: null } }, download: async (p: string) => ({ data: db.files.get(p) ?? null, error: db.files.has(p) ? null : { message: 'not found' } }), createSignedUrl: async (p: string) => ({ data: db.files.has(p) ? { signedUrl: 'https://signed/' + p } : null, error: null }) }) }
 export const B = 'b1'
 export function seed() {
   const p = (id: string, first: string, last: string, user: string | null, more: Row = {}): Row => ({ id, business_id: B, first_name: first, last_name: last, preferred_name: null, user_id: user, portal_enabled: !!user && user !== 'owner1', status: 'active', custom_fields: {}, pos_staff_id: null, employment_type: 'casual', pay_rate_cents: 3000, color: '#111111', ...more })

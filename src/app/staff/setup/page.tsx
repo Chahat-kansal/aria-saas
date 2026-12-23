@@ -5,6 +5,7 @@
  * Owner only: every request is checked on the server.
  */
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { noticeWords, RADIUS_MAX, RADIUS_MIN, type ClockSettings } from '@/lib/staff/clock-checks'
 import { WorkRules } from '@/components/staff-app/WorkRules'
 import { MoneyDetails, SkillsList } from '@/components/staff-app/OwnerExtras'
@@ -92,6 +93,9 @@ export default function StaffAppSetup() {
 
       <MoneyDetails />
       <SkillsList />
+
+      <Title>Policies, first days and recipes</Title>
+      <Card><p style={{ margin: 0, fontSize: 15, color: T.ink, lineHeight: 1.5 }}>Put up a policy and see who has read it, set up a new person&apos;s first days, and sign people off on recipes.</p><Link href="/staff/papers" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 12, borderRadius: 13, border: '1px solid #cfd9d3', color: T.ink, fontSize: 15, fontWeight: 600, textDecoration: 'none' }}>Open</Link></Card>
 
       <WorkRules />
 

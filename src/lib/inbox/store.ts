@@ -12,7 +12,7 @@ import { capMessages, newThreadState, normaliseSettings, normaliseStateDoc, prun
 
 // STEAL-1 — 'loyalty_extras' (lib/loyalty/extras-settings.ts) shares this CAS writer rather than copying it.
 // TEAM-3 — 'team_rules' (lib/staff/team-rules.ts) shares it too.
-type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports'
+type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports' | 'team_papers'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

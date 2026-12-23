@@ -47,7 +47,11 @@ export type AuditAction =
   | 'team.document_signed'
   | 'team.hiring'
   // TEAM-3 — someone left: their last day, how it ended and who ended it (Fair Work asks for both on record).
-  | 'team.left';
+  | 'team.left'
+  // TEAM-2 — a policy put up, changed or taken down, and a recipe signed off or undone.
+  | 'team.policy'
+  | 'team.stop_policy'
+  | 'team.sign_off';
 
 interface AuditEventParams {
   businessId: string;
