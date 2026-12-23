@@ -96,6 +96,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/staff/inventory-team': 'Inventory team',
   '/dashboard/staff/leave': 'Leave',
   '/dashboard/staff/onboarding': 'New starters',
+  '/dashboard/staff/hiring': 'Hiring',
   '/dashboard/staff/permissions': 'Manager permissions',
   '/dashboard/staff/messages': 'Staff messages',
   '/dashboard/staff/new': 'Add staff member',

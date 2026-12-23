@@ -296,3 +296,15 @@ Already owner only, now in the same test: staff, staff/[id], staff/documents, st
 1. **Privacy policy (L19).** Before an owner switches the AI part on, the policy should say what it does. The wording is legal, so it is not changed here.
 2. **Removing an applicant's details.** Deletion is on the PARK list. Today an application stays until someone removes it; the job page says to contact the business. It needs a rule: how long, and who presses the button.
 3. **Job boards** need a partner account; nothing is wired.
+
+## Items 6 and 7: proof and what was not done
+
+**Browser, 384px, the real app against the pretend database.** Hiring: 10 of 10 steps, from switching it on to adding the person to the team, applicant's side included. Onboarding: 8 of 9 steps, including a drawn signature. The ninth (the owner ticking right to work) failed because the made-up person already had it ticked; the script is corrected but was not run again. That tick is covered by a unit test. After those passes, small wording, spacing and heading-weight changes were made and not looked at again on the onboarding screens.
+
+**Found by the browser:** the "below the award" warning on a job ad never showed, because no level is set on a job. Fixed, with a test.
+
+**Found on the way:** TEAM-2's notices read the real clock instead of the time they were given, so `team2.test.ts` began failing at midnight on 24 December. The time is now passed through (`shift-requests-store`, `notices-store`, `portal-home`, `attention`). Nothing changes for staff.
+
+**Not run.** Full `tsc`, the full test suite, `next build`, the smoke suite (RULE 13 applies: two public forms were added), the pre-push hook. A real model call. A real file upload or signed copy against live storage. Dark mode on the light public pages (they are always light).
+
+**Not built.** A person's own copy of signed papers inside the staff app (they have it on the link while it works). A second signature from the owner on a contract. Reminders for someone who has not finished. Hiring per outlet. Job boards. "We're hiring" on receipts and the customer app.
