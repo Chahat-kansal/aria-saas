@@ -62,7 +62,7 @@ import CartLineMenu from '@/components/pos/CartLineMenu';
 import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
-import { docketLabel } from '@/lib/pos/kitchen-text';
+import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 import { addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
@@ -84,6 +84,12 @@ import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
 import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
 import { isSoldOut, isStockTracked } from '@/lib/products/availability';
+// POS-2 — open tables and tabs
+import { useOpenBills, type Bill, type Target } from '@/components/pos/open-bills/useOpenBills';
+import OpenBillsSheet from '@/components/pos/open-bills/OpenBillsSheet';
+import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
+import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
+import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface Product {
@@ -124,6 +130,8 @@ interface CartItem {
   variant_id?: string | null; variant_name?: string | null;
   /** Special instructions, word for word. They go on the sale line and the kitchen ticket. */
   item_notes?: string;
+  /** POS-2 — where it goes at the table, and which lines of an open bill it pays for. */
+  seat?: number | null; course?: number | null; bill?: BillRef; bill_lines?: Array<{ id: string; qty: number }>;
 }
 interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spent: number; points_balance?: number; stamps_count?: number; preload_balance?: number; tags?: string[]; visit_count?: number; last_visit_at?: string | null; }
 interface ParkedSale { id: string; label: string | null; items: CartItem[]; total: number; customer_id: string | null; created_at: string; }
@@ -1336,7 +1344,7 @@ export default function TerminalPage() {
   const loyaltyCustomer = customer && (customer.points_balance ?? customer.loyalty_points ?? 0) > 0;
 
   /* ─── Cart calculations ──────────────────────────────────────── */
-  const cartKey    = (i: CartItem) => `${i.product.id}::${i.label ?? i.product.name}` + (i.item_notes ? '::' + i.item_notes : '');
+  const cartKey    = (i: CartItem) => `${i.product.id}::${i.label ?? i.product.name}` + (i.item_notes ? '::' + i.item_notes : '') + (i.bill_lines ? '::' + i.bill_lines[0]?.id : i.seat || i.course ? `::${i.seat ?? ''}/${i.course ?? ''}` : '');
   const subtotal   = cart.reduce((s, i) => s + i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), 0);
   // BUGFIX-POS-4 FIX 1 — the sale-level promo discount (the "% Disc" quick discount + applied promotions) was
   // displayed but NEVER subtracted from the charged total (customers overcharged). Fold it in HERE, before the
@@ -1399,8 +1407,32 @@ export default function TerminalPage() {
   /** POS-1 — these belonged to the last customer: their table, their gift card, their deposit reference. */
   function forgetPayment() {
     setOrderType('takeaway'); setSelectedTable(null); setCustomerDetails(null);
+    bills.setTarget(null);
     splitRef.current = null; giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
     setDirectDepositRef(''); setDirectDepositName('');
+  }
+  /* ─── POS-2 — open tables and tabs (components/pos/open-bills) ─── */
+  const bills = useOpenBills({ on: posFeatures.tables ?? takesTabs(businessType), businessId, servedBy, outletId: activeOutletId, posUserId, sessionId: registerSession?.id ?? null, sales: unsavedRef.current! });
+  function payBill(bill: Bill, how: 'all' | 'split', take?: Record<string, number>) {
+    setCart(toPay({ id: bill.id, label: bill.label, table_id: bill.table_id, paid: bill.part_payments.map(p => ({ method: p.method, amount: p.amount, tip: p.tip })) }, bill.lines, products, take));
+    if (bill.table_id) { setSelectedTable({ id: bill.table_id, name: bill.label }); setOrderType('dine_in'); }
+    bills.setSheet(null); bills.setTarget(null);
+    if (window.innerWidth < 768) setMobileTab('cart');
+    if (how === 'split') setShowSplitModal(true);
+  }
+  function repeatRound(bill: Bill) {
+    const { order, soldOut } = lastRound(bill.lines, products, isSoldOut);
+    if (soldOut.length) alert('Sold out, so left off: ' + soldOut.join(', '));
+    setCart(order); takeOrderFor({ bill_id: bill.id, table_id: bill.table_id, name: bill.name, label: bill.label });
+    if (window.innerWidth < 768) setMobileTab('cart');
+  }
+  function takeOrderFor(to: Target) { bills.setTarget(to); bills.setSheet(null); setSelectedTable(null); if (to.table_id) setOrderType('dine_in'); }
+  function sendOrder(to: Target, rule: HoldRule) { if (bills.send(cart, to, rule, customerDetails?.notes)) { SFX.add(); clearSale(); } }
+  const paidBefore = (): SplitShare[] => (billOf(cart)?.paid ?? []).map(p => ({ label: 'Paid earlier', amount: p.amount, tip: p.tip, method: p.method === 'cash' ? 'cash' : 'card', prior: true }));
+  function payRest(method: 'cash' | 'card') {
+    const left = Math.round((total - alreadyPaid(billOf(cart))) * 100) / 100;
+    splitRef.current = [...paidBefore(), { label: 'Rest', amount: method === 'cash' ? roundCash(left) : left, tip: 0, method }];
+    processSale();
   }
   function clearSale() {
     // POS-INTEGRITY-1 §2.3 — the cart's sale ref dies with the cart, so the NEXT customer can never
@@ -1881,6 +1913,8 @@ export default function TerminalPage() {
       alert('Cannot process a $0 sale. Please set prices on all items.');
       return;
     }
+    const bill = billOf(cart);
+    if (alreadyPaid(bill) > 0 && !splitRef.current) { alert(`A$${alreadyPaid(bill).toFixed(2)} of this bill is already paid. Go back to the order and use "Rest in cash" or "Rest by card".`); return; }
     // Age restriction gate — require ID check confirmation before proceeding
     const hasAgeRestricted = cart.some(i => i.product.is_age_restricted);
     if (hasAgeRestricted && !ageVerified && !idJustChecked) {
@@ -1981,7 +2015,7 @@ export default function TerminalPage() {
     } : {};
     const saleBody = JSON.stringify({
       idempotency_key: capturedIdempotencyKey,
-      items: cartSnapshot.map(i => ({
+      items: withBillLines(cartSnapshot, cartSnapshot.map(i => ({
         product_id: i.product.id, product_name: i.label ?? i.product.name, product_sku: i.product.sku,
         quantity: i.qty, unit_price: i.unitPrice, tax_rate: i.product.tax_rate ?? 10,
         tax_code_id: i.product.tax_code_id ?? null,
@@ -1994,7 +2028,8 @@ export default function TerminalPage() {
         variant_name: i.variant_name ?? null,
         modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
         ...(i.item_notes ? { item_notes: i.item_notes } : {}),
-      })),
+        ...(i.seat ? { seat_number: i.seat } : {}), ...(i.course ? { course: i.course } : {}),
+      }))),
       customer_id: customerSnapshot?.id ?? null, payment_method: capturedPayMethod,
       served_by: capturedServedBy,
       pos_user_id: capturedPosUserId,
@@ -2010,7 +2045,8 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
-      ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label })) } : {}),
+      ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label, ...(x.prior ? { prior: true } : {}) })) } : {}),
+      ...(bill ? { open_bill: { id: bill.id } } : {}),
       ...orderContext,
     });
 
@@ -2078,6 +2114,7 @@ export default function TerminalPage() {
         ? { rule_id: capturedPendingRedemption.rule_id, points_delta: capturedPendingRedemption.points_delta, stamps_delta: capturedPendingRedemption.stamps_delta, reward_redeemed: capturedPendingRedemption.reward_redeemed }
         : null,
       ...(shares ? { shares } : {}),
+      ...(bill ? { bill_id: bill.id } : {}),
     });
   }
 
@@ -2171,6 +2208,8 @@ export default function TerminalPage() {
         // is a strictly stronger guarantee than the moneyMoveFailures warning this replaces.
         //
         // /api/pos/sale-payments is NOT removed — it remains for out-of-band tender corrections.
+
+        if (after.bill_id) await bills.load(); // off the list of unpaid bills before this sale leaves the device
 
         if (moneyMoveFailures.length) {
           console.error('[POS money-move] failed:', moneyMoveFailures);
@@ -2304,6 +2343,8 @@ export default function TerminalPage() {
               onTableSelect={table => {
                 // A table that is already seated can order again (coffee after lunch); that tap did nothing.
                 if (table.status !== 'cleaning') {
+                  const open = bills.billForTable(table.id);
+                  if (open && !cart.length) { setShowFloorPlan(false); bills.setSheet({ view: 'bill', id: open.id }); return }
                   setOrderType('dine_in')
                   setSelectedTable({ id: table.id, name: table.name })
                   setShowFloorPlan(false)
@@ -2877,6 +2918,7 @@ export default function TerminalPage() {
         {/* Register quick actions — right side of top bar */}
         {/* FIX-ROUND-3B — `pos-term-actions`: on a phone this row wraps under the title instead of clipping "Close reg." */}
         <div className="pos-term-actions flex gap-1 items-center overflow-x-auto" style={{ flexShrink: 0, flexWrap: 'nowrap', maxWidth: '60%', scrollbarWidth: 'none' }}>
+          <TabsButton bills={bills} />
           {!registerLoading && parkedSales.length > 0 && (
             <button onClick={() => setShowParked(true)} className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0" style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)' }}>
               Parked ({parkedSales.length})
@@ -3463,6 +3505,7 @@ export default function TerminalPage() {
                   <button onClick={() => { setSelectedTable(null); setCustomerDetails(null) }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 13 }}>×</button>
                 </div>
               )}
+              <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} />
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar
@@ -3551,6 +3594,7 @@ export default function TerminalPage() {
                       <div className="cart-line-info">
                         <div className="cart-line-name">{item.label ?? item.product.name}</div>
                         {item.item_notes && <div data-added="pos-1" style={{ fontSize: 11, fontWeight: 600, color: 'var(--violet)', overflowWrap: 'anywhere' }}>📝 {item.item_notes}</div>}
+                        {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
                         <div className="cart-line-meta">
                           {item.modifierDetails && item.modifierDetails.length > 0
                             ? item.modifierDetails.map(m => m.name).join(', ')
@@ -3581,6 +3625,7 @@ export default function TerminalPage() {
                         canOverride={canOverridePrice}
                         onOverridePrice={() => setPriceOverride({ index: cart.indexOf(item), line: item })}
                         onEditNotes={() => setEditNotesState({ index: cart.indexOf(item), line: item })}
+                        onSetSeat={bills.on && !item.bill ? () => bills.setLineAt(cart.indexOf(item)) : undefined}
                         onRemove={() => { updateQty(key, 0); }}
                       />
                     </div>
@@ -4022,7 +4067,7 @@ export default function TerminalPage() {
       {/* ── FLOATING ASK ARIA BUTTON — removed in v4 (replaced by inline cart card) */}
 
       {/* Mobile bottom tab bar */}
-      <div className="sm:hidden flex-shrink-0 h-16 grid grid-cols-3" style={{ background: 'var(--bg-base)', borderTop: '1px solid var(--border-subtle)' }}>
+      <div data-pos="tab-bar" className="sm:hidden flex-shrink-0 h-16 grid grid-cols-3" style={{ background: 'var(--bg-base)', borderTop: '1px solid var(--border-subtle)' }}>
         {([
           { tab: 'products' as const, label: 'Products', icon: '🛍️' },
           { tab: 'cart' as const, label: `Cart${cart.length > 0 ? ` (${cart.reduce((s,i)=>s+i.qty,0)})` : ''}`, icon: '🛒' },
@@ -4151,6 +4196,7 @@ export default function TerminalPage() {
               </p>
             </div>
             <div className="px-6 py-5 space-y-4">
+              {bills.on && <OpenBillsAtClose />}
               <div>
                 <label className="text-xs font-medium text-gray-500 block mb-1.5">Closing float counted (A$)</label>
                 <input type="number" min="0" step="0.01" value={closingFloat}
@@ -4386,15 +4432,17 @@ export default function TerminalPage() {
         </div>
       )}
 
+      <OpenBillsSheet bills={bills} businessName={businessName} canVoid={canVoid} cartCount={cart.length} onChoose={takeOrderFor} onPay={payBill} onRepeat={repeatRound} />
+      <SeatAndCourse bills={bills} line={bills.lineAt === null ? undefined : cart[bills.lineAt]} onSet={o => { const at = bills.lineAt; setCart(c => c.map((l, i) => i === at ? { ...l, ...o } : l)); }} />
       {/* Split Bill modal */}
       {showSplitModal && (
         <SplitModal
           saleId={splitSaleId ?? ''}
-          saleTotal={+total.toFixed(2)}
+          saleTotal={+(total - alreadyPaid(billOf(cart))).toFixed(2)}
           saleTax={+((total / 11)).toFixed(2)}
           cartItems={cart.map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
-          onPay={shares => { splitRef.current = shares; setShowSplitModal(false); processSale(); }}
+          onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}
         />
       )}

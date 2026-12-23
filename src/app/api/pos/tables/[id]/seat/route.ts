@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { openBillOnTable } from '@/lib/pos/open-bills'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
 
@@ -23,6 +24,7 @@ async function _POST(req: Request, { params }: Params) {
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { data: _tableCheck } = await supabase.from('pos_tables').select('id').eq('id', id).eq('business_id', bid).maybeSingle()
   if (!_tableCheck) return NextResponse.json({ error: 'Table not found' }, { status: 404 })
+  if (await openBillOnTable(bid, id)) return NextResponse.json({ error: 'This table has an unpaid bill. Pay it, move it or close it first.' }, { status: 409 })
 
   const parsed = await validateBody(req, SeatTableBody)
   if ('error' in parsed) return parsed.error
