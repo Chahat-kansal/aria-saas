@@ -61,7 +61,7 @@ async function costChange(businessId: string, r: ShiftRequest): Promise<{ change
 }
 
 export async function loadAttention(businessId: string, now = new Date()): Promise<Attention> {
-  const pic = await loadPicture(businessId), { today, timezone: tz } = pic
+  const pic = await loadPicture(businessId, undefined, undefined, now), { today, timezone: tz } = pic
   const monday = venueMonday(tz, now), lastMonday = addDaysYmd(monday, -7)
   const [requests, checked, docs, staffQ, sales] = await Promise.all([
     loadRequests(businessId, today), loadCheckedDays(businessId, lastMonday, today, { now }), loadStaffDocs(businessId),

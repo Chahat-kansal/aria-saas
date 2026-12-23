@@ -85,6 +85,61 @@ if (run('pay')) {
   await step('pay: a staff member’s own pay slips', async () => { await see(/My pay slips/); await see(/No pay slips yet|Net pay, to your bank|Paid /) })
 }
 
+if (run('join')) {
+  const id = uuid('staff_members', 5)
+  await rest('staff_members', `?id=eq.${id}`, 'PATCH', { employment_type: 'casual', pay_rate_cents: 3200, start_date: '2027-01-04', right_to_work_verified: false, bank_account_number: null, bank_account: null, bank_bsb: null, end_date: null, status: 'active' })
+  await rest('businesses', '?id=not.is.null', 'PATCH', { abn: '51824753556', legal_name: 'Sip Pty Ltd' })
+  await go('/dashboard/staff/onboarding')
+  let link = ''
+  await step('starters: pick a person and documents, make the link', async () => {
+    await tap('Start someone’s paperwork'); await p.getByLabel(/^Who/).selectOption(id); await p.getByLabel('Casual employment letter').click(); await p.getByLabel(/First shift: when/).fill('Monday 7am, back door. Black shoes.')
+    await tap('Make the link'); await tap('Send the link'); link = (await p.getByText(/https?:.*\/join\//).first().innerText()).match(/\/join\/\S+/)[0]
+  })
+  await step('starters: documents the owner can edit', async () => { await p.getByRole('tab', { name: 'Documents' }).click(); await tap('Casual employment letter'); await see(/not legal advice/) })
+  await step('starters: Fair Work dates and casuals', async () => { await p.getByRole('tab', { name: 'Fair Work dates' }).click(); await see(/fewer than 15 employees/); await p.getByLabel(/fewer than 15/).selectOption('yes'); await see(/no date on file/) })
+  await go(link)
+  await step('join: the starter’s own page', async () => { await see(/Welcome, /) ; await see(/6 things to do|5 things to do/) })
+  await step('join: details', async () => { const d = { 'Date of birth': '2004-03-02', Mobile: '0400 000 000', Email: 'sam@example.com', 'Their name': 'Jo', 'Their phone': '0400 000 001' }; for (const [k, v] of Object.entries(d)) await p.getByLabel(k, { exact: true }).fill(v); await tap('Save my details'); await see(/explain your rights/) })
+  await step('join: Fair Work statements, dated', async () => { for (let i = 0; i < 2; i++) { const pop = p.waitForEvent('popup').then(x => x.close()).catch(() => {}); await p.getByRole('link', { name: /fairwork/ }).nth(i).click(); await pop; await p.getByRole('button', { name: 'I have it' }).first().click(); await p.waitForTimeout(900) } await p.getByLabel('Your full name').waitFor() })
+  await step('join: read and sign with a finger', async () => {
+    await p.getByLabel('Your full name').fill('Emily Smith'); const c = p.getByLabel('Draw your signature here'); await c.scrollIntoViewIfNeeded(); const r = await c.boundingBox()
+    await p.mouse.move(r.x + 30, r.y + 90); await p.mouse.down(); for (let i = 1; i < 20; i++) await p.mouse.move(r.x + 30 + i * 12, r.y + 80 + 35 * Math.sin(i)); await p.mouse.up()
+    await shot('join-signature'); await p.getByRole('checkbox').click(); await tap('Sign this document'); await p.getByLabel('Name on the account').waitFor()
+  })
+  await step('join: bank, tax, super, all done', async () => {
+    await p.getByLabel('Name on the account').fill('E Smith'); await p.getByLabel(/BSB/).fill('063-000'); await p.getByLabel('Account number', { exact: true }).fill('12345678'); await p.getByLabel('Account number again').fill('12345678'); await tap('Save my account')
+    await see(/Never type your tax file number here/); await shot('join-tax'); await p.getByRole('radio').first().click(); await tap('Save'); await p.getByText('I don’t know.').click(); await tap('Save my choice'); await see(/All done, /)
+  })
+  await go('/dashboard/staff/onboarding')
+  await step('starters: what is left for the owner', async () => { await see(/They are done/); await see(/Open the signed copy/); await tap('I have checked it'); await see(/✓ Right to work/) })
+}
+if (run('hiring')) {
+  await go('/dashboard/staff/hiring')
+  await step('hiring: off to begin with, switch it on', async () => { await see(/nobody can see your jobs page/); await p.getByRole('switch', { name: /Switch hiring on/ }).click(); await see(/No applications waiting/) })
+  await step('hiring: write a job; a question about age is stopped', async () => {
+    await p.getByRole('tab', { name: 'Jobs' }).click(); await tap('Write a job'); await p.getByLabel('Job title').fill('Weekend barista'); await p.getByLabel(/About the job/).fill('Make coffee, serve customers, close up on Sundays.'); await p.getByLabel(/Pay from/).fill('20'); await see(/under the lowest adult rate/); await p.getByLabel(/Pay from/).fill('34')
+    await p.getByLabel(/What you are looking for/).fill('Has made coffee in a busy cafe\nCan work weekends'); await p.getByLabel(/Questions to ask/).fill('How old are you?'); await tap('Save and open this job'); await see(/touches on age/); await p.getByLabel(/Questions to ask/).fill('Tell us about a busy shift'); await shot('hiring-job-form'); await tap('Save and open this job'); await see(/Your jobs page/)
+  })
+  const slug = (await p.getByText(/\/jobs\//).first().innerText()).match(/\/jobs\/\S+/)[0]
+  await go('/print/hiring'); await step('hiring: the window poster', async () => { await see(/We’re hiring/); await p.getByAltText(/jobs page/).waitFor() })
+  await go(slug)
+  await step('jobs: the public page', async () => { await see(/Work with us/); await see(/What we are looking for/) })
+  let mine = ''
+  await step('jobs: apply', async () => {
+    await tap('Apply for this job'); await p.getByLabel('Your name').fill('Priya Nair'); await p.getByLabel('Phone').fill('0400 000 000'); await p.getByLabel('Email').fill('priya@example.com'); await p.getByLabel(/Tell us about the work/).fill('Two years making coffee at a busy cafe.'); await tap('Sat morning'); await tap('Sun afternoon'); await p.getByRole('radio', { name: 'Yes' }).first().check(); await shot('jobs-apply-form')
+    await tap('Send my application'); await see(/Your application is in/); mine = (await p.getByRole('link', { name: 'Open my application' }).getAttribute('href')).match(/\/jobs\/my\/\S+/)[0]
+  })
+  await go('/dashboard/staff/hiring')
+  await step('hiring: read it, offer interview times', async () => { await p.getByRole('button', { name: /Priya Nair/ }).click(); await see(/Can work: Sat morning, Sun afternoon/); await tap('Interview'); await p.getByLabel('Time 1').fill('2027-03-02T10:00'); await p.getByLabel(/Where, and who/).fill('In store, ask for Jo'); await tap('Offer these times'); await see(/Text it from my phone/) })
+  await go(mine)
+  await step('applicant: pick a time', async () => { await see(/Pick a time below/); await p.getByRole('radio').first().check(); await tap('Book this time'); await see(/interview is booked/) })
+  await go('/dashboard/staff/hiring')
+  await step('hiring: make an offer', async () => { await p.getByRole('button', { name: /Priya Nair/ }).click(); await tap('Offer the job'); await p.getByLabel('First day').fill('2027-03-08'); await tap('Make this offer'); await see(/no answer yet/) })
+  await go(mine)
+  await step('applicant: say yes', async () => { await tap('Yes, I want the job'); await see(/You said yes/) })
+  await go('/dashboard/staff/hiring')
+  await step('hiring: onto the team', async () => { await p.getByRole('button', { name: /Priya Nair/ }).click(); await tap('Add to my team'); await see(/Closed \(1\)/) })
+}
 if (run('manage')) {
   await go('/staff/manage')
   await step('manage: the manager page shows what is switched on', async () => { await see(/Manage/); await p.getByText(/Nobody is waiting on an answer|Decline/).first().waitFor({ timeout: 120000 }) })

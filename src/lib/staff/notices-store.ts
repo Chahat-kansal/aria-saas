@@ -31,7 +31,7 @@ export const quietModeOf = (custom: unknown): QuietMode => ((custom as { notices
 export async function loadFacts(businessId: string, now = new Date()): Promise<StoredFacts> {
   const monday = mondayOf(venueToday(await resolveBusinessTimezone(businessId), now))
   // Whole weeks, from this Monday: a week half in view would look like shifts were added when the rest came into view.
-  const pic = await loadPicture(businessId, monday, addDaysYmd(monday, WEEKS_AHEAD * 7 - 1))
+  const pic = await loadPicture(businessId, monday, addDaysYmd(monday, WEEKS_AHEAD * 7 - 1), now)
   const since = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
   const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ] = await Promise.all([
     loadRequests(businessId, addDaysYmd(pic.today, -7)), loadStaffDocs(businessId),

@@ -1042,6 +1042,7 @@ export default function StaffPage() {
         <Link href="/dashboard/staff/training" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Training</Link>
         {/* TEAM-3 — the owner side of leave and of what managers may do. */}
         <Link href="/dashboard/staff/leave" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Leave</Link>
+        <Link href="/dashboard/staff/onboarding" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>New starters</Link>
         <Link href="/dashboard/staff/permissions" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Permissions</Link>
       </div>
       {tab === 'schedule' && bid && <ScheduleTab bid={bid} />}

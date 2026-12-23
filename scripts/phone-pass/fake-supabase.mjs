@@ -192,7 +192,7 @@ const server = http.createServer(async (req, res) => {
   if (!path.startsWith('/rest/v1/')) return send(404, {})
   const t = path.slice(9), q = url.searchParams, one = (req.headers.accept ?? '').includes('pgrst.object')
   try {
-    if (t.startsWith('rpc/')) { log.push({ rpc: t.slice(4), body }); return send(200, []) }
+    if (t.startsWith('rpc/')) { log.push({ rpc: t.slice(4), body }); return send(200, t === 'rpc/rate_limit_hit' ? [{ allowed: true, current_count: 1, retry_after: 0 }] : []) }
     if (!typeOf[t]) throw new PgError(404, 'PGRST205', `Could not find the table 'public.${t}' in the schema cache`)
     let rows
     if (req.method === 'POST') {

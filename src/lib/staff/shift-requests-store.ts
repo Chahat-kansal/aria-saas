@@ -31,8 +31,8 @@ async function awardRestHours(businessId: string): Promise<number | null> {
   return effectiveRules((await loadAwardContext(businessId)).awards).rest_hours
 }
 export interface TeamPicture extends FreeCheck { leave: LeaveSpan[]; days: TeamDays; timezone: string; today: string }
-export async function loadPicture(businessId: string, from?: string, to?: string): Promise<TeamPicture> {
-  const timezone = await resolveBusinessTimezone(businessId), today = venueToday(timezone)
+export async function loadPicture(businessId: string, from?: string, to?: string, now = new Date()): Promise<TeamPicture> {
+  const timezone = await resolveBusinessTimezone(businessId), today = venueToday(timezone, now)
   const a = from ?? today, b = to ?? addDaysYmd(today, AHEAD)
   // A day either side, so a late finish or an early start next door counts as rest.
   const [days, absences] = await Promise.all([loadTeamDays(businessId, addDaysYmd(a, -1), addDaysYmd(b, 1), timezone), loadAbsences(businessId, a, b)])

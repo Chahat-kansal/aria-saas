@@ -14,7 +14,7 @@ const RESERVED = new Set([
   'dashboard', 'admin', 'api', 'auth', 'book', 'businesses', 'community', 'contact', 'about',
   'demo', 'kiosk', 'login', 'loyalty', 'menu', 'monitoring', 'onboarding', 'pickup-display',
   'pos', 'pricing', 'print', 'privacy', 'profile', 'quote', 'receipt', 'security', 'share',
-  'signup', 'staff', 'terms', 'track', 'visa', 'vs', 'in-store', 'data-deletion',
+  'signup', 'staff', 'terms', 'track', 'visa', 'vs', 'in-store', 'data-deletion', 'join', 'jobs',
   'forgot-password', 'goodbye', 'install-chat', 'sitemap.xml', 'robots.txt', 'favicon.ico',
 ])
 
