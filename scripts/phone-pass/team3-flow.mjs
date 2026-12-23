@@ -140,6 +140,27 @@ if (run('hiring')) {
   await go('/dashboard/staff/hiring')
   await step('hiring: onto the team', async () => { await p.getByRole('button', { name: /Priya Nair/ }).click(); await tap('Add to my team'); await see(/Closed \(1\)/) })
 }
+if (run('people')) {
+  await rest('staff_members', `?user_id=eq.${s.user.id}`, 'PATCH', { user_id: null })   // one login, one person
+  await rest('staff_members', `?id=eq.${uuid('staff_members', 5)}`, 'PATCH', { status: 'active', end_date: null, first_name: 'Emily', last_name: 'Smith', start_date: '2026-07-01', user_id: s.user.id, portal_enabled: true })
+  await go('/dashboard/staff/people')
+  await step('people: a private note, health details refused', async () => { await p.getByRole('button', { name: /Emily Smith/ }).click(); await tap('Private note'); await p.getByLabel(/Only you can read this/).fill('Off with an injury'); await tap('Keep this note'); await see(/does not keep health details/); await p.getByLabel(/Only you can read this/).fill('Covered two shifts at short notice'); await tap('Keep this note'); await see(/Your private notes/) })
+  await step('people: a check-in, shared', async () => { await p.getByRole('button', { name: 'Check-in', exact: true }).click(); await p.getByLabel('What is going well').fill('Great with regulars'); await p.getByLabel('What to work on').fill('Closing the till'); await p.getByLabel(/Share it with/).check(); await shot('people-checkin-form'); await tap('Save'); await see(/Shared with Emily/) })
+  await step('people: a goal and a probation date', async () => { await tap('Goal'); await p.getByLabel(/What they are aiming for/).fill('Learn latte art'); await p.getByLabel(/Share it with/).check(); await tap('Save goal'); await see(/shared with them/); await tap('Probation'); await p.getByLabel('Probation ends').fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10)); await tap('Save'); await see(/Probation ends. Decide/) })
+  await step('people: coming up', async () => { await p.getByRole('tab', { name: 'Coming up' }).click(); await see(/Probation ends. Decide/) })
+  await step('people: who reports to whom', async () => { await p.getByRole('tab', { name: 'Who reports to whom' }).click(); await see(/gives nobody permission/); await p.getByLabel('Reports to').nth(1).selectOption({ index: 1 }); await p.waitForTimeout(800) })
+  await go('/staff/portal/checkins')
+  await step('staff app: my check-ins, and my side of it', async () => { await see(/Great with regulars/); if (await p.getByText(/Covered two shifts/).count()) throw new Error('a private note is showing'); await p.getByLabel(/Add your side/).fill('Happy to do more closes'); await tap('Send'); await see(/Your words/) })
+  await go('/dashboard/staff/people')
+  await step('people: leaving, how and who', async () => { await p.getByRole('button', { name: /Emily Smith/ }).click(); await see(/Emily says:/); await tap('They are leaving'); await p.getByLabel('Last day').fill(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' })); await p.getByLabel(/How it ended/).selectOption('They resigned'); await p.getByLabel(/Who ended it/).fill('Emily Smith'); await tap('Start their leaving list'); await see(/Keys and access cards back/); await tap('They have left'); await see(/no longer open their pay slips/); await tap('Yes, they have left'); await see(/People who left/) })
+}
+if (run('reports')) {
+  await go('/dashboard/staff/reports')
+  await step('reports: the ready ones', async () => { await see(/Attendance and lateness/); await see(/Build a report/) })
+  for (const name of ['Attendance and lateness', 'Wages against sales by hour', 'Certificates running out', 'Who joined, who left', 'Leave owed']) await step('report: ' + name, async () => { await p.getByRole('button', { name: new RegExp(name) }).click(); await p.getByRole('region', { name: 'Report', exact: true }).waitFor(); await shot('report-' + name.slice(0, 12)); await tap('All reports') })
+  await step('reports: build one, see it, save it', async () => { await tap('Build a report'); await p.getByLabel('Add up by').selectOption('person'); await p.getByLabel('Name', { exact: true }).fill('Hours by person'); await tap('See it'); await p.getByRole('region', { name: 'Report', exact: true }).waitFor(); await shot('report-builder'); await tap('Save this report'); await p.getByRole('button', { name: 'Email it to me' }).waitFor() })
+  await step('reports: email it to myself, then stop', async () => { await tap('Email it to me'); await see(/Only to you/); await tap('Start emailing it'); await p.getByRole('button', { name: /Emailed weekly/ }).click(); await tap('Stop emailing it'); await p.getByRole('button', { name: 'Email it to me' }).waitFor() })
+}
 if (run('manage')) {
   await go('/staff/manage')
   await step('manage: the manager page shows what is switched on', async () => { await see(/Manage/); await p.getByText(/Nobody is waiting on an answer|Decline/).first().waitFor({ timeout: 120000 }) })
