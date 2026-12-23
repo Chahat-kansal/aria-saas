@@ -219,7 +219,7 @@ export default function CloseRegisterPage() {
       </div>
 
       {/* Two-column body */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 420px', minHeight: 'calc(100vh - 73px)' }}>
+      <div className="pos-close-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 420px', minHeight: 'calc(100vh - 73px)' }}>
 
         {/* LEFT: Payment reconciliation */}
         <div style={{ padding: '24px 28px', borderRight: '1px solid ' + C.border, display: 'flex', flexDirection: 'column', gap: 20 }}>

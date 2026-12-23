@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { feedKey, takeCode, emptyWedge, IDLE_RESET_MS, type WedgeState } from '@/lib/pos/wedge-buffer'
+import { feedKey, takeCode, emptyWedge, IDLE_RESET_MS, type WedgeState, isSameScan } from '@/lib/pos/wedge-buffer'
 
 // ARIA-ATTACH-CUSTOMER-1 — the regression test for "the first keystroke after an idle gap is
 // retained". A wedge scan's first character ALWAYS arrives after a long idle gap; if the gap check
@@ -75,5 +75,13 @@ describe('takeCode', () => {
     const first = takeCode(scan('1111111111').state).next
     const { state } = scan('2636627747', { from: first, startAt: 50_000 })
     expect(state.buffer).toBe('2636627747')
+  })
+})
+
+// POS-2 — one scan was rung up twice when a scanner was registered: two listeners heard it.
+describe('isSameScan', () => {
+  it('is the same code in the same moment, and nothing else', () => {
+    const heard = { code: '9300675024235', at: 1000 }
+    expect([isSameScan(heard, '9300675024235', 1001), isSameScan(heard, '9300675024235', 1500), isSameScan(heard, '9300675024236', 1001), isSameScan(null, '9300675024235', 1001)]).toEqual([true, false, false, false])
   })
 })

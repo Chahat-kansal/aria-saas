@@ -896,6 +896,13 @@ html[data-theme="light"] .pos-shell [style*="isolation: isolate"] {
     bottom: calc(64px + 10px + env(safe-area-inset-bottom, 0px)) !important; left: 10px !important;
     height: 36px !important; padding: 0 12px !important; font-size: 12px !important;
   }
+  /* POS-2 — on a phone they sat on Cash and Layby (cart) and on the change due (checkout). They live on Products there. */
+  .pos-term-scango:not([data-tab="products"]), .pos-term-askfab:not([data-tab="products"]),
+  body:has([data-pos="checkout"]) :is(.pos-term-scango, .pos-term-askfab) { display: none !important; }
+  /* POS-2 — a notice covered the Products and Cart tabs, and an error stays until it is dismissed. At the top it covers no button that is needed to sell. */
+  .an-bouncy-toast { top: calc(8px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; right: 8px !important; }
+  /* POS-2 — the weight or price on a scale label is at the end of the name, so a long name takes two lines. */
+  .cart-line-name { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .pos-term-askfab {
     bottom: calc(64px + 10px + env(safe-area-inset-bottom, 0px)) !important; right: 10px !important;
     width: 44px !important; height: 44px !important;
@@ -919,3 +926,9 @@ svg[viewBox="0 0 32 32"] > path[stroke="#8B5CF6"] { stroke: #7FB897; }
 svg[viewBox="0 0 32 32"] > path[fill="rgba(139,92,246,0.15)"] { fill: rgba(127,184,151,0.15); }
 svg[viewBox="0 0 32 32"] > path[fill="rgba(139,92,246,0.25)"] { fill: rgba(127,184,151,0.25); }
 svg[viewBox="0 0 32 32"] > circle[fill="#8B5CF6"] { fill: #7FB897; }
+
+/* POS-2 — closing the register: the count sits under the totals when both do not fit side by side. */
+@media (max-width: 900px) {
+  .pos-close-cols { grid-template-columns: minmax(0, 1fr) !important; }
+  .pos-close-cols > div { min-width: 0; padding: 16px 12px !important; border-right: none !important; overflow-x: auto; }
+}
