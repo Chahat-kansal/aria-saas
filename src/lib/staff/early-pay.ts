@@ -34,17 +34,22 @@ export interface EarlyPayRequest {
   authorisation: { text: string; typed_name: string; at: string; hash: string }
   decided_at: string | null; decided_by: string | null; note: string | null
   paid_at: string | null; paid_how: 'own_bank' | 'cash' | 'partner' | null; payout_reference: string | null
+  /** The venue date the person withdrew THIS agreement. Stays on the request for good: signing a new one never brings it back. */
+  withdrawn_on: string | null
+  /** The owner and the person sorted out what was still out, outside pay (paid back, or let go). Nothing is owed after this. */
+  settled: { at: string; by: string; note: string } | null
 }
-export interface EarlyPayDoc { settings: EarlyPaySettings; requests: EarlyPayRequest[]; withdrawn: Record<string, string> }
+export interface EarlyPayDoc { settings: EarlyPaySettings; requests: EarlyPayRequest[] }
 
 export const DEFAULT_SETTINGS: EarlyPaySettings = { on: false, share_pct: 50, max_request_cents: null, max_period_cents: null, blackout_days: 0, auto_approve: false, pay_day_anchor: null, pay_every_days: null, tips_split: null }
 const YMD = /^\d{4}-\d{2}-\d{2}$/
 const cents = (v: unknown) => { const n = Math.round(Number(v)); return v != null && v !== '' && Number.isFinite(n) && n > 0 ? n : null }
 export const money = (c: number) => '$' + (c / 100).toFixed(2)
 
+/** Documents written before 24 Dec 2026 kept one withdrawal per person; it belongs to every request they had signed by then. */
 export function normaliseEarlyPay(raw: unknown): EarlyPayDoc {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, s = (r.settings && typeof r.settings === 'object' ? r.settings : {}) as Record<string, unknown>
-  const share = Number(s.share_pct), every = Number(s.pay_every_days)
+  const share = Number(s.share_pct), every = Number(s.pay_every_days), old = (r.withdrawn && typeof r.withdrawn === 'object' ? r.withdrawn : {}) as Record<string, string>
   return {
     settings: {
       on: s.on === true, share_pct: Number.isFinite(share) && share >= 1 && share <= 100 ? Math.round(share) : DEFAULT_SETTINGS.share_pct,
@@ -53,8 +58,8 @@ export function normaliseEarlyPay(raw: unknown): EarlyPayDoc {
       pay_day_anchor: typeof s.pay_day_anchor === 'string' && YMD.test(s.pay_day_anchor) ? s.pay_day_anchor : null,
       pay_every_days: every === 7 || every === 14 || every === 28 ? every : null, tips_split: s.tips_split === 'by_hours' ? 'by_hours' : null,
     },
-    requests: (Array.isArray(r.requests) ? r.requests : []).filter((q): q is EarlyPayRequest => !!q && typeof q === 'object' && typeof (q as EarlyPayRequest).id === 'string' && (q as EarlyPayRequest).amount_cents > 0).slice(-400),
-    withdrawn: (r.withdrawn && typeof r.withdrawn === 'object' ? r.withdrawn : {}) as Record<string, string>,
+    requests: (Array.isArray(r.requests) ? r.requests : []).filter((q): q is EarlyPayRequest => !!q && typeof q === 'object' && typeof (q as EarlyPayRequest).id === 'string' && (q as EarlyPayRequest).amount_cents > 0).slice(-400)
+      .map(q => ({ ...q, withdrawn_on: q.withdrawn_on !== undefined ? q.withdrawn_on : old[q.staff_member_id] ?? null, settled: q.settled ?? null })),
   }
 }
 
@@ -80,8 +85,8 @@ export interface AvailabilityInput {
   tax_estimate_cents: number
   /** Early pay asked for or paid and not yet taken off a pay. */
   out_cents: number
-  /** The date this person withdrew their authorisation, if they have and have not signed again. */
-  withdrawn_on?: string | null
+  /** Paid early under an agreement they have since withdrawn, and not sorted out yet. */
+  withdrawn_out_cents?: number
 }
 export interface Availability { available_cents: number | null; why_not: string | null; after_tax_cents: number | null; pay_day: string | null }
 
@@ -97,6 +102,7 @@ export function availability(i: AvailabilityInput): Availability {
     const days = Math.round((Date.parse(pay_day + 'T12:00:00Z') - Date.parse(i.today + 'T12:00:00Z')) / 86_400_000)
     if (days <= s.blackout_days) return no(days === 0 ? 'Today is pay day, so early pay is closed.' : `Pay day is in ${days} ${days === 1 ? 'day' : 'days'}, so early pay is closed until then.`)
   }
+  if ((i.withdrawn_out_cents ?? 0) > 0) return no(`You withdrew your agreement with ${money(i.withdrawn_out_cents!)} still out. Sort that out with your manager first, then you can ask again.`)
   const afterTax = Math.max(0, i.earned_cents - i.tax_estimate_cents)
   let cap = Math.floor(afterTax * s.share_pct / 100) - i.out_cents
   if (s.max_period_cents != null) cap = Math.min(cap, s.max_period_cents - i.out_cents)
@@ -115,7 +121,7 @@ export function authorisationText(p: { employee: string; employer: string; amoun
 
 /** What is still to come off a pay, per request: the amount paid less what approved pay runs have already taken. */
 export function owing(requests: EarlyPayRequest[], recovered: Record<string, number>): Array<EarlyPayRequest & { owing_cents: number }> {
-  return requests.filter(r => r.status === 'paid').map(r => ({ ...r, owing_cents: Math.max(0, r.amount_cents - (recovered[r.id] ?? 0)) })).filter(r => r.owing_cents > 0)
+  return requests.filter(r => r.status === 'paid' && !r.settled).map(r => ({ ...r, owing_cents: Math.max(0, r.amount_cents - (recovered[r.id] ?? 0)) })).filter(r => r.owing_cents > 0)
 }
 
 /** The owner's line before approving: this moves pay forward, it does not add to it. Unknown stays unknown. */

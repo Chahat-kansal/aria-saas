@@ -351,3 +351,21 @@ Already owner only, now in the same test: staff, staff/[id], staff/documents, st
 **Not built.** Reminders pushed to the owner's phone for people dates (they are on the page and under Needs you). A manager writing check-ins (owner only today). Charts. Reports emailed to anyone but the owner. Choosing the time of day: the job that sends them runs once a day.
 
 **Found on the way, not changed.** The live 'daily_summary' schedule (1 row) is set for 8 am, but the job that reads it runs once a day at 08:00 UTC, which it counts as hour 18, so that sender never matches it. The other sender (20:00 UTC) reads the same row, but returns early when no `scheduled_pdf_reports` row is due. So that daily summary may not be going out. Read from code, not from a log. The same job deletes expired staff announcements at midnight, which never runs either.
+
+## Early pay: two faults fixed (reviewer, 24 Dec), and the daily summary
+
+Early pay is still off by default. No column was needed: it is all in the existing `agent_settings` document.
+
+**1. A withdrawn agreement came back to life.** Signing for a new advance wiped the person's earlier withdrawal, so the old advance would have come off pay again. Now the withdrawal sits on the request it was made for and nothing clears it. While money under a withdrawn agreement is still out, a new request is refused, in the staff app and again at the moment of saving. The owner clears it by saying how it was sorted out ("paid back in cash", "let go"); that is logged, and is allowed only when the money can no longer come off a pay. Older documents, which kept one withdrawal per person, are read as applying to every request signed by then.
+
+**Found beside it.** A pay run is worked out first and approved later. If the person withdrew in between, or a second draft held the same early pay, approving still took it. Both approve routes now check at that moment and refuse with "make the pay run again". Between the check and the approval there is still a gap of milliseconds.
+
+**2. Tax was worked out as if all unpaid hours were one pay.** Each shift is now put in the pay it belongs to and each pay taxed alone (`early-pay-tax.ts`). Pays follow on from the last approved run of the same frequency; without one, weeks start on Monday and fortnights count from the earliest unpaid week. That start is an estimate and only changes the tax estimate. The old way took too much tax off, so it offered people less than it should have.
+
+**3. The live daily summary has never been sent.** One schedule, on since 5 June 2026, 8 am, `last_sent_at` empty (read 24 Dec). The job runs once a day at hour 18 and asked for exactly 8. The other sender returns early because `scheduled_pdf_reports` has 0 rows. Now a schedule goes with that day's one run whatever hour it was set for, once a day as before, and the screen says "about 6pm AEST".
+Fixing only the hour would have sent **$0.00** every night: the email read through a signed-in session, which a cron does not have, and also counted unfinished sales. It now uses the service client and the shared revenue helper, and sends nothing if a read fails.
+**When this ships, that owner starts getting a nightly email they set up in June.** To avoid it, switch the schedule off first.
+
+**Same fault, not fixed:** the weekly labour email is set for Monday 8 am in the same job, so it has never been sent either. Fixing it would start a new email to every business with an address on file, which is the founder's call.
+
+**Mutations, each red then restored:** signing again wipes the withdrawal; no refusal while withdrawn money is out; all hours taxed as one pay; approval not checked; exact-hour match.

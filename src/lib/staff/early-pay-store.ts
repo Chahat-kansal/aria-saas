@@ -1,7 +1,7 @@
 /**
  * TEAM-3 — early pay, stored and read. One document per business (agent_settings, agent_type 'early_pay', through the shared
- * compare-and-swap writer): the owner's settings, every request with the authorisation the person signed word for word, and
- * who has withdrawn theirs. What has come off a pay is NOT stored here: it is read from approved pay runs, so the two can
+ * compare-and-swap writer): the owner's settings, and every request with the authorisation the person signed word for word and,
+ * if they withdrew it, when. A withdrawal belongs to the request it was made for. What has come off a pay is NOT stored here: it is read from approved pay runs, so the two can
  * never disagree. Server only. Every read checks its error (RULE 7).
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -10,7 +10,7 @@ import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
-import { withholdingCents } from './pay-tax'
+import { taxByPeriod, type EarnedShift } from './early-pay-tax'
 import { readHr } from './person-hr'
 import { venueToday } from './schedule-week'
 import { loadCheckedDays } from './timesheet-check-load'
@@ -21,9 +21,9 @@ import { authorisationText, availability, cashEffect, DEFAULT_SETTINGS, normalis
 const LOOK_BACK_DAYS = 35
 export const loadEarlyPay = async (businessId: string): Promise<EarlyPayDoc> => normaliseEarlyPay((await loadDoc(businessId, 'early_pay')).config)
 
-interface RunRow { status: string; period_end: string; line_items: unknown }
+interface RunRow { status: string; pay_frequency?: string | null; period_end: string; line_items: unknown }
 async function recentRuns(businessId: string, since: string): Promise<RunRow[]> {
-  const { data, error } = await supabaseAdmin.from('payroll_runs').select('status,period_end,line_items').eq('business_id', businessId).gte('period_end', since)
+  const { data, error } = await supabaseAdmin.from('payroll_runs').select('status,pay_frequency,period_end,line_items').eq('business_id', businessId).gte('period_end', since)
   if (error) throw new Error('payroll_runs read failed: ' + error.message)
   return (data ?? []) as RunRow[]
 }
@@ -43,7 +43,7 @@ export async function owedByStaff(businessId: string): Promise<Map<string, Early
   const doc = await loadEarlyPay(businessId), out = new Map<string, EarlyOwed[]>()
   if (!doc.requests.some(r => r.status === 'paid')) return out
   for (const r of owing(doc.requests, await recoveredById(businessId))) {
-    if (doc.withdrawn[r.staff_member_id]) continue
+    if (r.withdrawn_on) continue
     out.set(r.staff_member_id, [...(out.get(r.staff_member_id) ?? []), { id: r.id, cents: r.owing_cents, paid_on: (r.paid_at ?? r.asked_at).slice(0, 10) }])
   }
   return out
@@ -56,8 +56,29 @@ const outFor = (doc: EarlyPayDoc, staffId: string, recovered: Record<string, num
   doc.requests.filter(r => r.staff_member_id === staffId && (r.status === 'waiting' || r.status === 'approved')).reduce((s, r) => s + r.amount_cents, 0)
   + owing(doc.requests.filter(r => r.staff_member_id === staffId), recovered).reduce((s, r) => s + r.owing_cents, 0)
 
+const withdrawnOut = (doc: EarlyPayDoc, staffId: string, recovered: Record<string, number>) => owing(doc.requests, recovered).filter(r => r.staff_member_id === staffId && r.withdrawn_on).reduce((s, r) => s + r.owing_cents, 0)
+/** What the staff app says: an unsorted withdrawal first, else whether the last thing they signed was withdrawn. */
+const lastWithdrawal = (doc: EarlyPayDoc, staffId: string, recovered: Record<string, number>) => { const mine = doc.requests.filter(r => r.staff_member_id === staffId); return owing(mine, recovered).find(r => r.withdrawn_on)?.withdrawn_on ?? mine.at(-1)?.withdrawn_on ?? null }
+
+/**
+ * Before a pay run is approved: is every early-pay amount on it still allowed to come off? A run is worked out first and
+ * approved later; in between, the person may have withdrawn, or another run may have taken it. A sentence to refuse, or null.
+ */
+export async function earlyPayStillGood(businessId: string, lineItems: unknown): Promise<string | null> {
+  const want: Record<string, number> = {}
+  for (const l of (Array.isArray(lineItems) ? lineItems : []) as Array<{ early_pay?: Array<{ id: string; cents: number }> }>) for (const e of l.early_pay ?? []) want[e.id] = (want[e.id] ?? 0) + (Number(e.cents) || 0)
+  if (!Object.keys(want).length) return null
+  const [doc, recovered] = await Promise.all([loadEarlyPay(businessId), recoveredById(businessId)]), open = new Map(owing(doc.requests, recovered).map(r => [r.id, r]))
+  for (const [id, cents] of Object.entries(want)) {
+    const r = open.get(id), name = doc.requests.find(q => q.id === id)?.name ?? 'Someone'
+    if (r?.withdrawn_on) return `${name} withdrew their agreement after this pay run was made, so their early pay cannot be taken off it. Make the pay run again, then approve that one.`
+    if (!r || r.owing_cents < cents) return `The early pay on ${name}’s line has already been sorted out or taken off another pay. Make the pay run again, then approve that one.`
+  }
+  return null
+}
+
 /** Finished hours not yet in an approved pay run, priced by the award engine. earned_cents null = a shift could not be priced. */
-export async function earnedFor(businessId: string, staffId: string, now: Date): Promise<{ earned_cents: number | null; hours: number; from: string; today: string; all_hours: number }> {
+export async function earnedFor(businessId: string, staffId: string, now: Date): Promise<{ earned_cents: number | null; hours: number; from: string; today: string; all_hours: number; shifts: EarnedShift[]; last_run_end: (frequency: string) => string | null }> {
   const today = venueToday(await resolveBusinessTimezone(businessId), now), from = addDaysYmd(today, -LOOK_BACK_DAYS)
   const [runs, checked] = await Promise.all([recentRuns(businessId, addDaysYmd(from, -10)), loadCheckedDays(businessId, from, today, { now })])
   const paid = new Set(runs.filter(r => r.status === 'approved').flatMap(r => linesOf(r).flatMap(l => l.timesheet_ids ?? [])))
@@ -66,6 +87,8 @@ export async function earnedFor(businessId: string, staffId: string, now: Date):
     earned_cents: mine.some(s => s.pay_cents == null) ? null : mine.reduce((t, s) => t + (s.pay_cents ?? 0), 0),
     hours: +mine.reduce((t, s) => t + (s.hours ?? 0), 0).toFixed(2), all_hours: +unpaid.reduce((t, s) => t + (s.hours ?? 0), 0).toFixed(2),
     from: mine.length ? mine.reduce((m, s) => (s.date < m ? s.date : m), today) : today, today,
+    shifts: mine.map(s => ({ date: s.date, cents: s.pay_cents ?? 0 })),
+    last_run_end: f => runs.filter(r => r.status === 'approved' && (r.pay_frequency ?? 'weekly') === f).map(r => r.period_end.slice(0, 10)).sort().pop() ?? null,
   }
 }
 
@@ -83,8 +106,9 @@ async function employerName(businessId: string): Promise<string> {
 async function position(businessId: string, staffId: string, now: Date) {
   const [doc, p, earned, recovered] = await Promise.all([loadEarlyPay(businessId), person(businessId, staffId), earnedFor(businessId, staffId, now), recoveredById(businessId)])
   if (!p) return null
-  const tax = earned.earned_cents == null ? 0 : withholdingCents(earned.earned_cents, p.pay_frequency ?? 'weekly', p.tax_free_threshold !== false)
-  const input = (d: EarlyPayDoc) => ({ settings: d.settings, today: earned.today, person: { active: isActive(p), date_of_birth: p.date_of_birth, guardian_agreed_on: readHr(p.custom_fields).guardian_agreed_on }, earned_cents: earned.earned_cents, tax_estimate_cents: tax, out_cents: outFor(d, staffId, recovered), withdrawn_on: d.withdrawn[staffId] ?? null })
+  const often = p.pay_frequency ?? 'weekly'
+  const tax = earned.earned_cents == null ? 0 : taxByPeriod(earned.shifts, often, p.tax_free_threshold !== false, earned.last_run_end(often))
+  const input = (d: EarlyPayDoc) => ({ settings: d.settings, today: earned.today, person: { active: isActive(p), date_of_birth: p.date_of_birth, guardian_agreed_on: readHr(p.custom_fields).guardian_agreed_on }, earned_cents: earned.earned_cents, tax_estimate_cents: tax, out_cents: outFor(d, staffId, recovered), withdrawn_out_cents: withdrawnOut(d, staffId, recovered) })
   return { doc, p, earned, tax, recovered, input }
 }
 
@@ -104,7 +128,7 @@ export async function staffView(businessId: string, staffId: string, now = new D
     already_taken_cents: outFor(doc, staffId, recovered),
     limit: { share_pct: doc.settings.share_pct, max_request_cents: doc.settings.max_request_cents, max_period_cents: doc.settings.max_period_cents },
     period: { from: earned.from, to: earned.today, pay_day: a.pay_day },
-    authorisation: { withdrawn_on: doc.withdrawn[staffId] ?? null, amount_cents: amount, text: amount > 0 ? authorisationText({ employee: name, employer: await employerName(businessId), amount_cents: amount, today: earned.today }) : null },
+    authorisation: { withdrawn_on: lastWithdrawal(doc, staffId, recovered), amount_cents: amount, text: amount > 0 ? authorisationText({ employee: name, employer: await employerName(businessId), amount_cents: amount, today: earned.today }) : null },
     tips, fees: 'There is no fee and no interest. It is your own pay, early.',
     history: doc.requests.filter(r => r.staff_member_id === staffId).slice(-30).reverse().map(r => ({ id: r.id, asked_at: r.asked_at, amount_cents: r.amount_cents, status: r.status, paid_at: r.paid_at, taken_off_pay_cents: Math.min(r.amount_cents, recovered[r.id] ?? 0) })),
   }
@@ -126,9 +150,8 @@ export async function askEarlyPay(businessId: string, staffId: string, body: { a
     if (a.available_cents == null || a.why_not && !a.available_cents) { refused = a.why_not ?? 'Early pay is not available.'; return { doc } }
     if (amount > a.available_cents) { refused = `The most you can take now is $${(a.available_cents / 100).toFixed(2)}.`; return { doc } }
     made = { id: randomUUID(), staff_member_id: staffId, name, amount_cents: amount, asked_at: at, status: doc.settings.auto_approve ? 'approved' : 'waiting', earned_cents: s.earned.earned_cents ?? 0, tax_estimate_cents: s.tax,
-      authorisation: { text, typed_name: typed, at, hash: createHash('sha256').update(`${text}|${typed}|${at}`).digest('hex') }, decided_at: doc.settings.auto_approve ? at : null, decided_by: doc.settings.auto_approve ? 'rule' : null, note: null, paid_at: null, paid_how: null, payout_reference: null }
-    const withdrawn = { ...doc.withdrawn }; delete withdrawn[staffId]   // signing again replaces an earlier withdrawal
-    return { doc: { ...doc, requests: [...doc.requests, made], withdrawn } }
+      authorisation: { text, typed_name: typed, at, hash: createHash('sha256').update(`${text}|${typed}|${at}`).digest('hex') }, decided_at: doc.settings.auto_approve ? at : null, decided_by: doc.settings.auto_approve ? 'rule' : null, note: null, paid_at: null, paid_how: null, payout_reference: null, withdrawn_on: null, settled: null }
+    return { doc: { ...doc, requests: [...doc.requests, made] } }
   })
   if (refused || !made) return { ok: false, error: refused ?? 'Early pay is not available.', status: 409 }
   return { ok: true, id: (made as EarlyPayRequest).id, status: (made as EarlyPayRequest).status as 'waiting' | 'approved' }
@@ -136,11 +159,12 @@ export async function askEarlyPay(businessId: string, staffId: string, body: { a
 
 /** The person withdraws their written authorisation. Always allowed. Nothing more comes off their pay under it. */
 export async function withdrawAuthorisation(businessId: string, staffId: string, now = new Date()): Promise<{ withdrawn_on: string; cancelled: number }> {
-  const on = venueToday(await resolveBusinessTimezone(businessId), now); let cancelled = 0
+  const [tz, recovered] = await Promise.all([resolveBusinessTimezone(businessId), recoveredById(businessId)]), on = venueToday(tz, now); let cancelled = 0
   await mutateDoc<EarlyPayDoc>(businessId, 'early_pay', normaliseEarlyPay, doc => {
     cancelled = 0
-    const requests = doc.requests.map(r => { if (r.staff_member_id === staffId && (r.status === 'waiting' || r.status === 'approved')) { cancelled++; return { ...r, status: 'cancelled' as const, decided_at: now.toISOString(), note: 'Authorisation withdrawn before it was paid.' } } return r })
-    return { doc: { ...doc, requests, withdrawn: { ...doc.withdrawn, [staffId]: on } } }
+    const out = new Set(owing(doc.requests, recovered).map(r => r.id))
+    const requests = doc.requests.map(r => { if (r.staff_member_id === staffId && out.has(r.id) && !r.withdrawn_on) return { ...r, withdrawn_on: on }; if (r.staff_member_id === staffId && (r.status === 'waiting' || r.status === 'approved')) { cancelled++; return { ...r, status: 'cancelled' as const, withdrawn_on: on, decided_at: now.toISOString(), note: 'Authorisation withdrawn before it was paid.' } } return r })
+    return { doc: { ...doc, requests } }
   })
   return { withdrawn_on: on, cancelled }
 }
@@ -178,11 +202,11 @@ export async function ownerView(businessId: string, now = new Date()) {
     settings: doc.settings, payout_connected: payoutConnected(), today,
     requests: [...doc.requests].reverse().slice(0, 100).map(r => {
       const p = people.get(r.staff_member_id), stillOwing = owed.find(o => o.id === r.id)?.owing_cents ?? 0
-      const flags = [p && !isActive(p) && stillOwing > 0 ? `${r.name} has left with $${(stillOwing / 100).toFixed(2)} not yet taken off a pay. Aria will not take it by itself.` : null, doc.withdrawn[r.staff_member_id] && stillOwing > 0 ? `${r.name} withdrew their authorisation on ${doc.withdrawn[r.staff_member_id]}, so the $${(stillOwing / 100).toFixed(2)} still out cannot be taken from their pay. Talk to them.` : null].filter((f): f is string => !!f)
+      const flags = [p && !isActive(p) && stillOwing > 0 ? `${r.name} has left with $${(stillOwing / 100).toFixed(2)} not yet taken off a pay. Aria will not take it by itself.` : null, r.withdrawn_on && stillOwing > 0 ? `${r.name} withdrew their authorisation on ${r.withdrawn_on.split('-').reverse().join('/')}, so the $${(stillOwing / 100).toFixed(2)} still out cannot be taken from their pay, and they cannot ask for more early pay until it is sorted out. Talk to them.` : null].filter((f): f is string => !!f)
       return {
         id: r.id, staff_member_id: r.staff_member_id, name: r.name, amount_cents: r.amount_cents, asked_at: r.asked_at, status: r.status, earned_cents: r.earned_cents, tax_estimate_cents: r.tax_estimate_cents,
         signed_by: r.authorisation.typed_name, signed_at: r.authorisation.at, authorisation_text: r.authorisation.text, authorisation_hash: r.authorisation.hash,
-        paid_at: r.paid_at, paid_how: r.paid_how, taken_off_pay_cents: Math.min(r.amount_cents, recovered[r.id] ?? 0), owing_cents: stillOwing, flags,
+        paid_at: r.paid_at, paid_how: r.paid_how, taken_off_pay_cents: Math.min(r.amount_cents, recovered[r.id] ?? 0), owing_cents: stillOwing, flags, can_settle: stillOwing > 0 && (!!r.withdrawn_on || !!(p && !isActive(p))), settled: r.settled,
         bank: r.status === 'approved' && p ? { bsb: p.bank_bsb, account: p.bank_account_number ?? p.bank_account } : null,
         cash: r.status === 'waiting' || r.status === 'approved' ? cashEffect({ amount_cents: r.amount_cents, takings_7d_cents: takings, bills_7d_cents: bills, other_waiting_cents: live.filter(o => o.id !== r.id).reduce((t, o) => t + o.amount_cents, 0) }) : null,
       }
@@ -192,7 +216,7 @@ export async function ownerView(businessId: string, now = new Date()) {
 }
 
 export type DecideResult = { ok: true; status: EarlyPayRequest['status'] } | { ok: false; error: string; status: number }
-export async function decideEarlyPay(businessId: string, userId: string, id: string, action: 'approve' | 'decline' | 'paid', opts: { how?: 'own_bank' | 'cash' | 'partner'; note?: string | null } = {}, now = new Date()): Promise<DecideResult> {
+export async function decideEarlyPay(businessId: string, userId: string, id: string, action: 'approve' | 'decline' | 'paid' | 'settled', opts: { how?: 'own_bank' | 'cash' | 'partner'; note?: string | null } = {}, now = new Date()): Promise<DecideResult> {
   const cur = (await loadEarlyPay(businessId)).requests.find(r => r.id === id)
   if (!cur) return { ok: false, error: 'That request was not found.', status: 404 }
   let reference: string | null = null
@@ -204,9 +228,17 @@ export async function decideEarlyPay(businessId: string, userId: string, id: str
     if (sent.status === 'failed') return { ok: false, error: `The payout service did not take it, so nothing was paid: ${sent.error}`, status: 502 }
     reference = sent.reference
   }
+  const recovered = action === 'settled' ? await recoveredById(businessId) : {}, left = action === 'settled' ? !isActive((await person(businessId, cur.staff_member_id)) ?? { status: 'terminated', end_date: null } as Person) : false
+  if (action === 'settled' && String(opts.note ?? '').trim().length < 3) return { ok: false, error: 'Say how it was sorted out, for example “paid back in cash”.', status: 400 }
   let res: DecideResult = { ok: false, error: 'That request has already been dealt with.', status: 409 }
   await mutateDoc<EarlyPayDoc>(businessId, 'early_pay', normaliseEarlyPay, doc => {
     const r = doc.requests.find(q => q.id === id), at = now.toISOString()
+    // Settling is only for money that can no longer come off a pay: the agreement was withdrawn, or the person has left.
+    if (action === 'settled') {
+      if (!r || !owing([r], recovered).length || !(r.withdrawn_on || left)) { res = { ok: false, error: r && !r.withdrawn_on && !left ? 'This still comes off their next pay, so there is nothing to sort out.' : 'That request has already been dealt with.', status: 409 }; return { doc } }
+      res = { ok: true, status: r.status }
+      return { doc: { ...doc, requests: doc.requests.map(q => (q.id === id ? { ...q, settled: { at, by: userId, note: String(opts.note).trim().slice(0, 200) } } : q)) } }
+    }
     const ok = !!r && (action === 'approve' ? r.status === 'waiting' : action === 'decline' ? r.status === 'waiting' || r.status === 'approved' : r.status === 'approved')
     if (!r || !ok) { res = { ok: false, error: 'That request has already been dealt with.', status: 409 }; return { doc } }
     const next: EarlyPayRequest = action === 'paid' ? { ...r, status: 'paid', paid_at: at, paid_how: opts.how ?? 'own_bank', payout_reference: reference } : { ...r, status: action === 'approve' ? 'approved' : 'declined', decided_at: at, decided_by: userId, note: opts.note ? String(opts.note).slice(0, 200) : r.note }
