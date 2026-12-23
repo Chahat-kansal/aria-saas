@@ -107,6 +107,7 @@ describe('POS-1 — promotions follow the cart', () => {
     const only = p('m', 3, { stacks_with_others: false })
     expect(syncPromotions([only], { auto: [p('b', 4)], manual: [only] })).toEqual({ remove: [], put: [] })
   })
+  it('one staff took off by hand does not come back', () => expect(syncPromotions([], { auto: [p('b', 4)] }, new Set(['b']))).toEqual({ remove: [], put: [] }))
   it('a code stays unless the server says it no longer fits', () => {
     const code = p('c', 2, { requires_code: true, code: 'HI' })
     expect(syncPromotions([code], {})).toEqual({ remove: [], put: [] }); expect(syncPromotions([code], { coupons: [] }).remove).toEqual(['c'])

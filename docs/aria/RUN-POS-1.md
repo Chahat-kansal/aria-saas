@@ -232,4 +232,6 @@ page quickly in the test, not from the app.
 3. **Pictures.** Outside a bottle shop a word counts only as a whole word: "Americano" is not a can, "Ginger Nuts" is not gin.
 Proof: unit tests; 2 new replay scenarios as a bottle shop; replay 56/56 against `1f82a10a`. The replay tool had two faults of its own, fixed: the
 pretend server for tabs kept its memory from OLD to NEW, and a part that loads on first use made whichever side ran first look different.
-Known: a promotion staff take off by hand comes back when the cart next changes (as before). Not opened in a browser yet: that is part of the flow table.
+A promotion staff take off by hand stays off for that sale, and can be put back from the Promo list; the next sale gets it again. (Reloading the
+page mid-sale forgets that.) The bell clearing has its own replay scenario. Note: the replay tool compares the till PAGE with the old one; both
+sides use today's components. Not opened in a browser yet: that is part of the flow table.

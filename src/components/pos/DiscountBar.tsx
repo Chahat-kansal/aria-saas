@@ -21,6 +21,8 @@ interface Props {
   businessType?: string
   /** Marks the bar where it is new, so the replay tool can tell it from what was there. */
   outsideFood?: boolean
+  /** Promotions staff took off this sale. The till owns it and empties it with the cart. */
+  takenOff?: Set<string>
 }
 
 function toEngineCart(cart: DiscountBarCartItem[]): EngineCartItem[] {
@@ -36,7 +38,9 @@ function toEngineCart(cart: DiscountBarCartItem[]): EngineCartItem[] {
 
 const REASONS = ['Staff discount', 'Manager override', 'Customer complaint', 'Damaged goods', 'Promotional', 'Other']
 
-export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove, manualDiscountAmount, onManualDiscount, businessType, outsideFood }: Props) {
+export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove, manualDiscountAmount, onManualDiscount, businessType, outsideFood, takenOff: given }: Props) {
+  const own = useRef(new Set<string>())
+  const takenOff = given ?? own.current
   const [autoDiscounts, setAutoDiscounts]   = useState<AppliedDiscount[]>([])
   const [manualDiscounts, setManualDiscounts] = useState<AppliedDiscount[]>([])
   // PROMO-EXCLUSIVE-UI-1 — one line near the total, never a modal: a modal in a queue gets
@@ -75,12 +79,15 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   // Auto-apply detections when they appear; POS-1 — and take off or re-price what the cart no longer earns.
   useEffect(() => {
     if (!answer) return
-    const { remove, put } = syncPromotions(appliedDiscounts, answer)
+    const { remove, put } = syncPromotions(appliedDiscounts, answer, takenOff)
     remove.forEach(onRemove)
     put.forEach(onApply)
   }, [answer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // No gate — all industries get discounts
+
+  // One taken off by hand can be put back from the list.
+  const offered = [...manualDiscounts, ...autoDiscounts.filter(d => takenOff.has(d.promotion_id))]
 
   const totalOff = appliedDiscounts.reduce((s, d) => s + d.amount_off, 0) + manualDiscountAmount
 
@@ -93,6 +100,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
     })
     const d = await res.json()
     if (!d.valid || !d.discount) { setError(d.error ?? 'Invalid code'); setLoading(false); return }
+    takenOff.delete(d.discount.promotion_id)
     onApply(d.discount)
     setCodeInput(''); setShowPicker(false); setLoading(false)
   }
@@ -126,6 +134,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   // vanishing button reads as a bug) and not warn-then-allow (that is today's behaviour with a
   // label on it, and the flag would still mean nothing).
   function applyPromo(d: AppliedDiscount) {
+    takenOff.delete(d.promotion_id)
     const decision = decideManualApply(appliedDiscounts, d)
     if (decision.action === 'refuse') {
       setNotice(decision.notice)     // button stays visible and clickable; the refusal IS the response
@@ -155,7 +164,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
               background: 'rgba(127,184,151,0.12)', color: '#7FB897', border: '1px solid rgba(127,184,151,0.25)',
             }}>
               {d.promotion_name} −A${d.amount_off.toFixed(2)}
-              <button onClick={() => { setNotice(''); onRemove(d.promotion_id) }} style={{ background: 'none', border: 'none', color: '#7FB897', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 }}>×</button>
+              <button aria-label={'Take off ' + d.promotion_name} onClick={() => { setNotice(''); if (!d.promotion_id.startsWith('loyalty-redeem-')) takenOff.add(d.promotion_id); onRemove(d.promotion_id) }} style={{ background: 'none', border: 'none', color: '#7FB897', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 }}>×</button>
             </span>
           ))}
           {notice && (
@@ -223,9 +232,9 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
 
           {pickerMode === 'promo' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {manualDiscounts.length === 0 ? (
+              {offered.length === 0 ? (
                 <p style={{ fontSize: 12, color: 'var(--text-tertiary)', textAlign: 'center', padding: '8px 0' }}>No applicable promotions for current cart.</p>
-              ) : manualDiscounts.map(d => (
+              ) : offered.map(d => (
                 <button key={d.promotion_id} onClick={() => applyPromo(d)}
                   style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--divider)', background: 'var(--bg-base)', cursor: 'pointer', fontFamily: 'inherit' }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
