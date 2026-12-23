@@ -15,6 +15,7 @@ import { filterNavByIndustry, normalizeIndustry } from '@/components/pos/sidebar
 import { defaultLayoutForBusiness } from '@/lib/terminal/layouts'
 import { getIndustryIdentity } from '@/lib/pos/industry-theme'
 import { servesFood } from '@/lib/pos/kitchen-text'
+import { pickTemplate } from '@/components/terminal/product-shape'
 
 const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => ({ from: (t: string) => h.db.client.from(t), auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) } }) }))
@@ -89,6 +90,18 @@ describe('defaults, never locks', () => {
   it('a bottle shop starts new items as 18+; nothing else does', () => expect(BUSINESS_TYPES.filter(t => featureOn(t, 'age_check'))).toEqual(['liquor']))
   it('ignores stored choices that are not a yes or no for a known feature', () => {
     expect(readFeatureChoices({ pos_features: { kitchen: true, laybys: 'yes', nonsense: true } })).toEqual({ kitchen: true }); expect(readFeatureChoices(null)).toEqual({})
+  })
+})
+
+describe('an item with no photo', () => {
+  const draw = (name: string, kind: BusinessType, more = {}) => pickTemplate({ id: 'p', name, ...more } as never, kind)
+  it('is a beer bottle only in a bottle shop', () => {
+    expect(draw('Banana Bread', 'liquor')).toBe('beer-longneck'); expect(BUSINESS_TYPES.filter(t => t !== 'liquor').map(t => draw('Banana Bread', t))).toEqual(Array(11).fill('generic'))
+  })
+  it('a café\'s flat white is not white wine and its Americano is not a can; a bottle the owner set is still a bottle', () => {
+    expect(draw('Flat White', 'cafe', { category: 'Flat White' })).toBe('generic'); expect(draw('Americano', 'cafe')).toBe('generic')
+    expect(draw('Flat White', 'liquor', { category: 'White wine' })).toBe('wine-burgundy'); expect(draw('Cola', 'cafe', { container_type: 'can' })).toBe('can-355')
+    expect(draw('Shiraz', 'grocery')).toBe('wine-bordeaux')
   })
 })
 

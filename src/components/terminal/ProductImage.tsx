@@ -1,4 +1,6 @@
 'use client'
+import { useBusinessKind } from '@/lib/pos/feature-choices'
+import { pickTemplate } from './product-shape'
 import { useMemo } from 'react'
 
 interface ProductLike {
@@ -73,29 +75,6 @@ function pickColors(product: ProductLike): Colors {
   }
   const cat = (product.category ?? 'other').toLowerCase()
   return CATEGORY[cat] ?? CATEGORY['other']
-}
-
-function pickTemplate(product: ProductLike): string {
-  const cat = (product.category ?? '').toLowerCase()
-  const ct  = (product.container_type ?? '').toLowerCase()
-  const name = product.name.toLowerCase()
-  if (ct === 'can')    return name.match(/440|500|big/) ? 'can-440' : 'can-355'
-  if (ct === 'bottle' || ct === 'longneck') {
-    if (cat.includes('wine')) return cat.includes('white') ? 'wine-burgundy' : 'wine-bordeaux'
-    if (cat.match(/whisky|spirit|vodka|gin/)) return 'spirit-wide'
-    return 'beer-longneck'
-  }
-  if (ct === 'stubby') return 'beer-stubby'
-  if (cat.match(/energy|soft drink|rtd/)) return 'can-355'
-  if (cat.includes('white')) return 'wine-burgundy'
-  if (cat.match(/wine-red|wine/)) return 'wine-bordeaux'
-  if (cat.match(/whisky|spirit|vodka|gin/)) return 'spirit-wide'
-  if (cat.includes('beer')) return 'beer-longneck'
-  if (cat === 'snacks') return 'generic'
-  if (name.match(/can|red bull|monster|energy/)) return 'can-355'
-  if (name.match(/wine|sauv|chard|shiraz|cab/)) return 'wine-bordeaux'
-  if (name.match(/whisky|whiskey|bourbon|scotch/)) return 'spirit-wide'
-  return 'beer-longneck'
 }
 
 function gradientId(base: string, pid: string) { return `${base}-${pid.replace(/[^a-z0-9]/gi, '')}` }
@@ -226,7 +205,8 @@ function GenericBlock({ colors, label, size }: { colors: Colors; label: string; 
 export function ProductImage({ product, size = 110, showShadow = true }: Props) {
   // Hooks must be called unconditionally before any early return
   const colors = useMemo(() => pickColors(product), [product.id, product.name, product.category, product.brand])
-  const template = useMemo(() => pickTemplate(product), [product.id, product.category, product.container_type, product.name])
+  const kind = useBusinessKind()
+  const template = useMemo(() => pickTemplate(product, kind), [product.id, product.category, product.container_type, product.name, kind])
 
   if (product.image_url && product.image_source !== 'pending') {
     return (
@@ -267,7 +247,7 @@ export function ProductImage({ product, size = 110, showShadow = true }: Props) 
   }
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'hidden' }}>
+    <div data-redrawn="item-picture" style={{ width: '100%', height: '100%', position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'hidden' }}>
       {visual}
       {showShadow && (
         <div style={{

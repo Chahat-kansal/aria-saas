@@ -646,8 +646,9 @@ export default function TerminalPage() {
     if (typeof window === 'undefined') return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let channel: any = null;
+    let gone = false; // POS-1: the till closed before this loaded. A second channel of the same name cannot take a listener.
     import('@/lib/supabase').then(({ supabase: sb }) => {
-      if (!sb) return;
+      if (!sb || gone) return;
       const today = new Date().toISOString().split('T')[0];
       channel = sb.channel('pos_future_prices_terminal')
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -663,8 +664,8 @@ export default function TerminalPage() {
           }
         })
         .subscribe();
-    });
-    return () => { channel?.unsubscribe(); };
+    }).catch(e => console.warn('[non-fatal] live price changes are off:', (e as Error)?.message));
+    return () => { gone = true; channel?.unsubscribe(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
