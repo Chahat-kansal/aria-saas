@@ -7,6 +7,7 @@ import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture
 import { logger } from '@/lib/observability/logger'
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
+import { MAX_TIP } from '@/lib/pos/tips'
 import { isUuid } from '@/lib/pos/open-bills'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
 import { paysFor, pointReward, rewardItems, rewardValue, POINT_REWARD_TYPE, STAMP_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
@@ -234,6 +235,8 @@ async function _POST(req: Request) {
     // Sent by the till and dropped here until now.
     directDepositRef: direct_deposit_ref ?? null,
     tableLabel: typeof table_label === 'string' && table_label.trim() ? table_label.trim().slice(0, 60) : null,
+    // A tip on a bill paid one way. On a shared bill each person's own tip is on their payment.
+    tipAmount: tenders.length === 0 && ['cash', 'card', 'eftpos'].includes(payment_method) ? Math.min(MAX_TIP, Math.max(0, Number(body.tip_amount) || 0)) : 0,
     sessionHint: session_id ?? null,
     openBill: isUuid(body.open_bill?.id) ? { id: body.open_bill.id } : null,
     customerName: typeof customer_name === 'string' ? customer_name.trim().slice(0, 120) || null : null,

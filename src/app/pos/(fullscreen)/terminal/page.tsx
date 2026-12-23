@@ -86,6 +86,8 @@ import { useOpenBills, type Bill, type Target } from '@/components/pos/open-bill
 import OpenBillsSheet from '@/components/pos/open-bills/OpenBillsSheet';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
+import LaybyDeposit, { useLaybyDeposit } from '@/components/pos/LaybyDeposit';
+import TipPicker, { useTips } from '@/components/pos/TipPicker';
 import { asCart, isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
 import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
 
@@ -422,11 +424,12 @@ export default function TerminalPage() {
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
+  const tips = useTips(); // POS-2 — off unless the owner turned tips on
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -1388,7 +1391,9 @@ export default function TerminalPage() {
   }, []);
   const canVoid = posUserPerms.can_void !== false;
   const roundedTotal = payMethod === 'cash' ? roundCash(total) : total;
-  const change     = payMethod === 'cash' && tendered >= roundedTotal ? tendered - roundedTotal : 0;
+  const tipAmt     = payMethod === 'cash' || payMethod === 'card' ? tips.of(roundedTotal, payMethod === 'cash') : 0;
+  const due        = tipAmt > 0 ? Math.round((roundedTotal + tipAmt) * 100) / 100 : roundedTotal; // what is handed over; the sale itself is roundedTotal
+  const change     = payMethod === 'cash' && tendered >= due ? tendered - due : 0;
   const splitCardAmt = payMethod === 'split' ? Math.max(0, total - (parseFloat(splitCash) || 0)) : 0;
 
   /* ─── Cart helpers ───────────────────────────────────────────── */
@@ -1407,7 +1412,7 @@ export default function TerminalPage() {
   /** POS-1 — these belonged to the last customer: their table, their gift card, their deposit reference. */
   function forgetPayment() {
     setOrderType('takeaway'); setSelectedTable(null); setCustomerDetails(null);
-    bills.setTarget(null);
+    bills.setTarget(null); tips.clear();
     splitRef.current = null; giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
     setDirectDepositRef(''); setDirectDepositName('');
   }
@@ -1431,7 +1436,7 @@ export default function TerminalPage() {
   const paidBefore = (): SplitShare[] => (billOf(cart)?.paid ?? []).map(p => ({ label: 'Paid earlier', amount: p.amount, tip: p.tip, method: p.method === 'cash' ? 'cash' : 'card', prior: true }));
   function payRest(method: 'cash' | 'card') {
     const left = Math.round((total - alreadyPaid(billOf(cart))) * 100) / 100;
-    splitRef.current = [...paidBefore(), { label: 'Rest', amount: method === 'cash' ? roundCash(left) : left, tip: 0, method }];
+    splitRef.current = [...paidBefore(), { label: 'Rest', amount: method === 'cash' ? roundCash(left) : left, tip: tips.of(left, method === 'cash'), method }];
     processSale();
   }
   function clearSale() {
@@ -1826,14 +1831,18 @@ export default function TerminalPage() {
   }
 
   /* ─── Save as Layby — additive ───────────────────────────────── */
+  const layby = useLaybyDeposit();
   const laybyTotal = total - dayAmt; // a layby is paid off over many days: the day it is started on adds nothing
   async function saveLayby() {
     if (!customer) { alert('Please select a customer before creating a layby.'); return; }
     if (!cart.length) return;
+    // POS-2 — the deposit is money: how it was paid goes with it, and the cart stays until the layby is saved.
+    if (!layby.method) { layby.setError('Choose cash or card for the deposit.'); return; }
     setLaybyLoading(true);
     const depositAmt = parseFloat(laybyDeposit) || laybyTotal * 0.2;
     const dueDefault = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
-    await terminalActions.createLayby({
+    const saved = await terminalActions.createLayby({
+        id: layby.id(), deposit_method: layby.method,
         customer_id: customer.id,
         deposit_cents: Math.round(depositAmt * 100),
         paid_cents: Math.round(depositAmt * 100),
@@ -1842,8 +1851,10 @@ export default function TerminalPage() {
         notes: laybyNotes || null,
         items: cart.map(i => ({ product_id: i.product.id, product_name: i.label ?? i.product.name, qty: i.qty, unit_price: i.unitPrice })),
         status: 'active',
-      }).catch(() => {});
+      }).then(async r => r.ok ? null : ((await r.json().catch(() => ({}))).error ?? 'The layby was not saved. Try again.'), () => 'No connection, so the layby was not saved. Press Save again when the till is online.');
     setLaybyLoading(false);
+    if (saved) { layby.setError(saved); return; }
+    layby.done();
     setShowLaybyModal(false);
     setLaybyDeposit('');
     setLaybyDueDate('');
@@ -1973,6 +1984,7 @@ export default function TerminalPage() {
     const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
     const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
+    const capturedTip = shares ? addUp(shares, x => x.tip) : gift ? 0 : tipAmt;
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
     const capturedSplitCardAmt = shares ? shared('card') : gift ? (gift.restOn === 'card' ? gift.rest : 0) : splitCardAmt;
     const capturedPayMethod: PayMethod = shares || gift?.restOn ? 'split' : payMethod;
@@ -2043,6 +2055,7 @@ export default function TerminalPage() {
       split_card: capturedPayMethod === 'split' ? +capturedSplitCardAmt.toFixed(2) : null,
       outlet_id: capturedOutletId, session_id: capturedSessionId,
       age_verified: capturedAgeVerified,
+      ...(!shares && capturedTip > 0 ? { tip_amount: capturedTip } : {}),
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
@@ -2063,6 +2076,7 @@ export default function TerminalPage() {
       setShowReceipt({
         id: receiptId,
         total_amount: capturedTotal,
+        ...(capturedTip > 0 ? { tip_total: capturedTip } : {}),
         payment_method: capturedPayMethod,
         sale_number: '…',
         cartSnapshot,
@@ -2486,7 +2500,7 @@ export default function TerminalPage() {
 
       {/* ══ CHECKOUT OVERLAY ════════════════════════════════════════ */}
       {terminalView === 'checkout' && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', backdropFilter: 'blur(20px)' }}>
+        <div data-pos="checkout" style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', backdropFilter: 'blur(20px)' }}>
           {/* Left: Summary */}
           <div style={{ width: 300, display: 'flex', flexDirection: 'column', background: 'var(--bg-surface)', borderRight: '1px solid var(--violet-dim)' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--violet-dim)', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2560,6 +2574,7 @@ export default function TerminalPage() {
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: 24 }}>
               {payMethod === 'card' && (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+                  <TipPicker tips={tips} total={roundedTotal} cash={false} />
                   {/* 3D EFTPOS terminal */}
                   <div style={{ width: 220, background: 'linear-gradient(160deg,rgba(17,22,40,0.97),rgba(6,9,22,0.99))', border: '1px solid rgba(0,106,255,0.10)', borderRadius: 24, padding: 20, boxShadow: '0 22px 64px rgba(0,0,0,0.65), 0 0 50px rgba(0,106,255,0.08), inset 0 1px 0 rgba(0,106,255,0.06)', transform: 'perspective(600px) rotateX(6deg)' }}>
                     {/* Screen */}
@@ -2574,7 +2589,7 @@ export default function TerminalPage() {
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--violet)" strokeWidth="1.5" strokeLinecap="round"><path d="M6 8.32a7.43 7.43 0 0 0 0 7.36"/><path d="M9.46 6.21a11.76 11.76 0 0 0 0 11.58"/><path d="M12.91 4.1a15.91 15.91 0 0 1 0 15.8"/></svg>
                         </div>
                       </div>
-                      <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.04em' }}>A${roundedTotal.toFixed(2)}</div>
+                      <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.04em' }}>A${due.toFixed(2)}</div>
                       <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--violet)', letterSpacing: '0.08em' }}>ON YOUR CARD MACHINE</div>
                       {/* Indicator dots */}
                       <div style={{ display: 'flex', gap: 5 }}>
@@ -2586,15 +2601,16 @@ export default function TerminalPage() {
                   {/* Confirm Payment */}
                   <button onClick={() => { processSale(); }} disabled={processing}
                     style={{ height: 52, padding: '0 36px', borderRadius: 14, border: 'none', background: '#006AFF', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: processing ? 'not-allowed' : 'pointer', boxShadow: '0 2px 8px rgba(0,106,255,0.35)', transition: 'all 200ms', opacity: processing ? 0.6 : 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {processing ? 'Processing…' : trainingMode ? `Complete (Training) · A$${roundedTotal.toFixed(2)}` : `Confirm Payment · A$${roundedTotal.toFixed(2)}`}
+                    {processing ? 'Processing…' : trainingMode ? `Complete (Training) · A$${roundedTotal.toFixed(2)}` : `Confirm Payment · A$${due.toFixed(2)}`}
                   </button>
                 </div>
               )}
 
               {payMethod === 'cash' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 280 }}>
+                  <TipPicker tips={tips} total={roundedTotal} cash />
                   <div style={{ display: 'flex', gap: 6 }}>
-                    {[...new Set([roundedTotal, Math.ceil(roundedTotal/5)*5, Math.ceil(roundedTotal/10)*10, 50, 100].filter(a=>a>=roundedTotal))].slice(0,4).map(a => (
+                    {[...new Set([due, Math.ceil(due/5)*5, Math.ceil(due/10)*10, 50, 100].filter(a=>a>=due))].slice(0,4).map(a => (
                       <button key={a} onClick={() => setCashTendered(a.toFixed(2))} aria-label={'Tender A$' + a.toFixed(0)} style={{ flex: 1, height: 44, borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-ghost)', color: 'var(--text-primary)', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: "'JetBrains Mono',monospace" }}>A${a.toFixed(0)}</button>
                     ))}
                   </div>
@@ -2607,15 +2623,15 @@ export default function TerminalPage() {
                         style={{ background: 'none', border: 'none', outline: 'none', fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', width: '100%', textAlign: 'right' }} />
                     </div>
                   </div>
-                  {tendered >= roundedTotal && (
+                  {tendered >= due && (
                     <div style={{ background: 'var(--success-bg)', border: '1px solid rgba(34,197,94,0.25)', borderRadius: 10, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--success)' }}>Change due</span>
                       <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 800, color: 'var(--success)' }}>A${change.toFixed(2)}</span>
                     </div>
                   )}
-                  <button onClick={() => processSale()} disabled={processing || tendered < roundedTotal}
-                    style={{ height: 50, borderRadius: 12, border: 'none', background: 'var(--success)', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: (processing || tendered < roundedTotal) ? 'not-allowed' : 'pointer', opacity: (processing || tendered < roundedTotal) ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 2px 8px rgba(0,177,64,0.3)' }}>
-                    {processing ? 'Processing…' : `Confirm Cash · A$${roundedTotal.toFixed(2)}`}
+                  <button onClick={() => processSale()} disabled={processing || tendered < due}
+                    style={{ height: 50, borderRadius: 12, border: 'none', background: 'var(--success)', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: (processing || tendered < due) ? 'not-allowed' : 'pointer', opacity: (processing || tendered < roundedTotal) ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 2px 8px rgba(0,177,64,0.3)' }}>
+                    {processing ? 'Processing…' : `Confirm Cash · A$${due.toFixed(2)}`}
                   </button>
                 </div>
               )}
@@ -2823,6 +2839,7 @@ export default function TerminalPage() {
                     items: inv.lines.map(l => ({ name: l.name + mark(inv, l), qty: l.qty, price: l.total })),
                     discount: inv.discount || undefined,
                     subtotal: inv.total - inv.gst,
+                    tip: inv.tip,
                     tax: inv.gst,
                     total: inv.total,
                     paymentMethod: showReceipt.payment_method ?? 'card',
@@ -3506,7 +3523,7 @@ export default function TerminalPage() {
                   <button onClick={() => { setSelectedTable(null); setCustomerDetails(null) }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 13 }}>×</button>
                 </div>
               )}
-              <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} />
+              <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} tips={tips} />
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar
@@ -4289,6 +4306,7 @@ export default function TerminalPage() {
                   placeholder="Customer notes…"
                   style={{ width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 9, padding: '10px 13px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
               </div>
+              <LaybyDeposit d={layby} />
             </div>
             <div style={{ padding: '14px 22px', borderTop: '1px solid var(--border-subtle)', display: 'flex', gap: 10 }}>
               <button onClick={() => setShowLaybyModal(false)} style={{ flex: 1, padding: '11px', borderRadius: 10, border: '1px solid var(--border-default)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
@@ -4443,6 +4461,7 @@ export default function TerminalPage() {
           saleTotal={+(total - alreadyPaid(billOf(cart))).toFixed(2)}
           saleTax={+((total / 11)).toFixed(2)}
           cartItems={[...cart, ...dayCart].map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
+          tips={tips.on}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
           onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}

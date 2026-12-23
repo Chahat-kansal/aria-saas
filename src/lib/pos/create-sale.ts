@@ -87,10 +87,7 @@ export interface CreateSaleParams {
   /**
    * POS-INTEGRITY-1 — additive. Gratuity in DOLLARS for this sale. Written to the tender line's
    * `tip_amount` and summed onto `pos_sales.tip_total`.
-   *
-   * NOTE, deliberately: no surface collects a tip today, so every caller omits this and `tip_total`
-   * is a truthful 0 — not a fabricated one. The wiring is real and tested; the till UX that asks
-   * for a tip is a separate piece of work.
+   * POS-2 — the till offers one when the owner has turned tips on (lib/pos/tips.ts).
    */
   tipAmount?: number | null
   outletId?: string | null
@@ -127,6 +124,8 @@ export interface CreateSaleParams {
   skipKds?: boolean
   /** POS-2 — these items are (all or part of) an open table or tab. Its own row becomes this sale. */
   openBill?: { id: string } | null
+  /** POS-2 — a finished layby: the goods were put aside when it began, so today's shelf count does not refuse them. */
+  setAside?: boolean
 }
 
 export interface CreateSaleResult {
@@ -460,7 +459,7 @@ export async function createSale(
   for (const item of items) {
     if (!catalogueId(item.product_id)) continue
     const p = productMap[item.product_id]
-    if (served.has(item.product_id)) continue // on the bill already: it has been eaten or drunk, so it is charged
+    if (params.setAside || served.has(item.product_id)) continue // on the bill already: it has been eaten or drunk, so it is charged
     if (!p) return { sale: null, error: `Product not found: ${item.product_id}`, status: 400, voided: false }
     if (!p.is_active) return { sale: null, error: `Product inactive: ${p.name}`, status: 400, voided: false }
     if (isStockTracked(p) && p.stock_quantity != null && p.stock_quantity < item.quantity) {
@@ -555,6 +554,9 @@ export async function createSale(
     salePayload.gift_card_id = giftCard?.id ?? params.giftCard.id ?? null
   }
   if (params.directDepositRef) salePayload.direct_deposit_ref = params.directDepositRef
+  // POS-2 — with the sale itself, so a sale that is retried half-way has its tips too.
+  const tipSum = addUp(buildPaymentRows(params, '', businessId), r => r.tip_amount)
+  if (tipSum > 0) salePayload.tip_total = +tipSum.toFixed(2)
 
   // A bill the server has not heard of yet (rung up and paid while offline) is an ordinary sale under the bill's id.
   if (params.openBill && !bill?.before && isUuid(params.openBill.id)) salePayload.id = params.openBill.id
@@ -665,13 +667,6 @@ export async function createSale(
       logger.error('createSale bill payment not written', { businessId, saleId: sale.id, error: failed })
       return { sale: null, error: failed, status: 500, voided: false }
     }
-  }
-
-  // Tips ride on the tender lines; the sale carries their sum for shift/staff attribution.
-  // Written only when non-zero so the column's DEFAULT 0 stands for every ordinary sale.
-  const tipTotal = paymentRows.reduce((s, r) => s + (Number(r.tip_amount) || 0), 0)
-  if (tipTotal > 0) {
-    await supabase.from('pos_sales').update({ tip_total: +tipTotal.toFixed(2) }).eq('id', sale.id)
   }
 
   // Canonical stock decrement — pos_outlet_inventory.items_on_hand (awaited, logged on failure),

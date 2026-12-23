@@ -386,6 +386,7 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
               <div style={{ width: CW, margin: '0 auto', padding: '6px 8px 10px', textAlign: 'center', fontSize: 10, lineHeight: 1.5, color: '#000', fontFamily: 'Arial,sans-serif' }}>
                 <strong>{inv.title}</strong>{inv.abn ? ` · ${inv.seller.name} · ABN ${inv.abn}` : ''}
                 {inv.discount > 0 && <div>Discount given: A${inv.discount.toFixed(2)}</div>}
+                {inv.tip > 0 && <div>Tip: A${inv.tip.toFixed(2)}. Paid: A${(total + inv.tip).toFixed(2)}</div>}
                 {inv.buyer && <div>Sold to: {inv.buyer}</div>}
                 {inv.mixed && <div>{TAXABLE_NOTE}</div>}
               </div>
@@ -592,6 +593,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
                 <span>TOTAL</span>
                 <span>A${total.toFixed(2)}</span>
               </div>
+              {inv.tip > 0 && [['Tip', inv.tip], ['Paid', total + inv.tip]].map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 2 }}><span>{k}</span><span>A${Number(v).toFixed(2)}</span></div>)}
               {inv.mixed && <div style={{ fontSize: 10, color: '#555', marginBottom: 6 }}>{TAXABLE_NOTE}</div>}
 
               <div style={{ borderTop: '1px dashed #ccc', margin: '8px 0' }} />

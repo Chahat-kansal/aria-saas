@@ -52,6 +52,7 @@ export interface ReceiptData {
   subtotal: number
   tax: number
   total: number
+  tip?: number
   paymentMethod: string
   amountTendered?: number
   change?: number
@@ -130,7 +131,8 @@ export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; er
     push(CMD.FEED_LINE)
 
     // Payment
-    line(twoCol(`${data.paymentMethod.toUpperCase()}:`, `$${data.total.toFixed(2)}`))
+    if ((data.tip ?? 0) > 0) line(twoCol('Tip:', `$${data.tip!.toFixed(2)}`))
+    line(twoCol(`${data.paymentMethod.toUpperCase()}:`, `$${(data.total + (data.tip ?? 0)).toFixed(2)}`))
     if (data.amountTendered) line(twoCol('Tendered:', `$${data.amountTendered.toFixed(2)}`))
     if (data.change && data.change > 0) line(twoCol('Change:', `$${data.change.toFixed(2)}`))
 

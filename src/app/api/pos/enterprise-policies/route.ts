@@ -50,7 +50,11 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   const raw = parsed.data as Record<string, unknown>
   const policies: Record<string, unknown> = {}
   for (const k of ENTERPRISE_POLICY_KEYS) if (k in raw) policies[k] = raw[k]
-  const { error } = await supabase.from('businesses').update({ enterprise_policies: policies }).eq('id', bid)
+  // POS-2 — other till choices (tips, label barcodes) are kept here too; saving this page must not wipe them.
+  const { data: now, error: readErr } = await supabase.from('businesses').select('enterprise_policies').eq('id', bid).maybeSingle()
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
+  const kept = Object.fromEntries(Object.entries((now?.enterprise_policies as Record<string, unknown> | null) ?? {}).filter(([k]) => !(ENTERPRISE_POLICY_KEYS as readonly string[]).includes(k)))
+  const { error } = await supabase.from('businesses').update({ enterprise_policies: { ...kept, ...policies } }).eq('id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

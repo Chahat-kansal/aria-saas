@@ -147,6 +147,7 @@ export const NAV_STRUCTURE: NavSection[] = [
       { label: 'Inventory', href: '/pos/reports/inventory', icon: Package },
       { label: 'Cashier', href: '/pos/reports/cashier', icon: UserCheck },
       { label: 'Commission', href: '/pos/reports/commission', icon: TrendingUp },
+      { label: 'Tips', href: '/pos/reports/tips', icon: TrendingUp },
       { label: 'Closures', href: '/pos/reports/closures', icon: BookOpen },
       { label: 'Actions', href: '/pos/reports/actions', icon: Zap },
       { label: 'Advanced', href: '/pos/reports/advanced', icon: BarChart3 },

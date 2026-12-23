@@ -106,6 +106,7 @@ function test(t, r, c, expr) {
   let ok = true
   if (op === 'is') ok = raw === 'null' ? v == null : String(v) === raw
   else if (op === 'in') ok = split(raw.slice(1, -1)).map(unq).some(x => v != null && cmp(v, x) === 0)
+  else if (op === 'cs' && raw.startsWith('{"')) ok = v != null && Object.entries(JSON.parse(raw)).every(([k, x]) => JSON.stringify(v[k]) === JSON.stringify(x))
   else if (op === 'cs' || op === 'cd' || op === 'ov') ok = true
   else if (op === 'like' || op === 'ilike') ok = v != null && new RegExp('^' + unq(raw).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '[\\s\\S]*') + '$', op === 'ilike' ? 'i' : '').test(String(v))
   else if (op === 'fts' || op === 'plfts' || op === 'wfts') ok = true
