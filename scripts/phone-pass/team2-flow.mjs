@@ -1,0 +1,145 @@
+// TEAM-2 — press the real buttons against the pretend database, at 384px (phone) and 820px (wall tablet).
+//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
+// One part per run: each resets the pretend database and sets up what it needs, so a part never depends on another.
+// Service workers are blocked here, so "sent when back" is the app's own send, not the browser's background sync.
+import { mkdirSync } from 'node:fs'
+import chromiumPack from '@sparticuz/chromium'
+import { chromium } from 'playwright-core'
+const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }
+const part = opt('part', 'clock'), out = opt('out', '/tmp/team2-flow'), BASE = opt('base', 'http://127.0.0.1:3199'), FAKE = opt('fake', 'http://127.0.0.1:54399')
+mkdirSync(out, { recursive: true })
+await fetch(FAKE + '/__reset', { method: 'POST', body: '{}' })
+const s = await (await fetch(FAKE + '/__session')).json()
+const H = { apikey: 'stub', authorization: 'Bearer stub', 'content-type': 'application/json', prefer: 'return=representation,resolution=merge-duplicates' }
+const rows = async (table, q = '') => (await fetch(`${FAKE}/rest/v1/${table}?select=*${q}`, { headers: H })).json()
+const put = async (table, body, conflict = '') => { const r = await fetch(`${FAKE}/rest/v1/${table}${conflict ? '?on_conflict=' + conflict : ''}`, { method: 'POST', headers: H, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`set-up write to ${table} refused: ${await r.text()}`) }
+const patch = async (table, q, body) => { const r = await fetch(`${FAKE}/rest/v1/${table}?${q}`, { method: 'PATCH', headers: H, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`set-up change to ${table} refused: ${await r.text()}`) }
+let b, c, p
+async function open(viewport = { width: 384, height: 832 }) {
+  await b?.close().catch(() => {})
+  b = await chromium.launch({ executablePath: await chromiumPack.executablePath(), args: chromiumPack.args.filter(a => !/disable-web-security|single-process|no-zygote/.test(a)), headless: true })
+  c = await b.newContext({ viewport, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, timezoneId: 'Australia/Perth', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: 'block', permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
+  await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(s)).toString('base64url'), url: BASE }])
+  await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
+  p = await c.newPage(); p.setDefaultTimeout(45000)
+}
+let n = 0, bad = 0
+const shot = async name => { await p.waitForTimeout(400); await p.screenshot({ path: `${out}/${part}-${String(++n).padStart(2, '0')}-${name}.png` }) }
+const onPage = () => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 260)).catch(() => '(page gone)')
+const step = async (name, f) => { try { await f(); console.log('ok  ', name) } catch (e) { bad++; console.log('FAIL', name, '::', String(e.message).split('\n')[0], '|| on the page:', await onPage()) } await shot(name.replace(/\W+/g, '-').slice(0, 44)).catch(() => {}) }
+const btn = (text, exact = false) => p.getByRole('button', { name: text, exact })
+const tap = async (text, nth = 0, exact = false) => { const l = btn(text, exact).nth(nth); await l.scrollIntoViewIfNeeded(); await l.click() }
+const see = t => p.getByText(t).first().waitFor()
+const gone = t => p.getByText(t).first().waitFor({ state: 'detached' })
+const go = path => p.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 240000 })
+const wide = async () => { const w = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (w > 1) throw new Error(`page is ${w}px wider than the screen`) }
+const small = async () => { const s = await p.evaluate(() => [...document.querySelectorAll('main button, main a[href], main [role=switch]')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => `${(e.innerText || e.getAttribute('aria-label') || '?').slice(0, 24)} ${Math.round(e.getBoundingClientRect().height)}px`)); if (s.length) throw new Error('controls under 44px: ' + s.join('; ')) }
+const online = async yes => { await c.setOffline(!yes); await p.evaluate(y => window.dispatchEvent(new Event(y ? 'online' : 'offline')), yes) }
+const me = (await rows('staff_members', '&portal_enabled=eq.true'))[0], BIZ = me.business_id, first = me.preferred_name || me.first_name
+const mySheets = async () => rows('pos_timesheets', `&staff_member_id=eq.${me.id}&order=clock_in.desc`)
+const openSheet = async () => (await mySheets()).filter(r => !r.clock_out)
+// The made-up team has one person part-way through a shift. Start every part with nobody on the clock.
+for (const r of await openSheet()) await patch('pos_timesheets', `id=eq.${r.id}`, { clock_out: new Date(Date.parse(r.clock_in) + 4 * 3600_000).toISOString(), hours_worked: 4, status: 'pending' })
+
+if (part === 'clock') {
+  await open()
+  await go('/staff/portal')
+  await step('phone: home loads with nobody on the clock', async () => { await btn('Clock in').waitFor({ timeout: 240000 }); await wide(); await small() })
+  await step('phone: no signal, clock in is kept on the phone', async () => { await online(false); await tap('Clock in'); await see(/Saved on this phone with no signal/); await see(/Working since/); await wide() })
+  await step('phone: still no signal, a break and back are kept too, in order', async () => { await tap('Start break'); await see(/On a break since/); await tap('Back to work'); await see(/3 taps saved on this phone/); await see(/Working since/) })
+  await step('phone: back in range, all three are sent once and marked offline', async () => {
+    await online(true); await gone(/saved on this phone/i); await see(/Working since/)
+    const mine = await openSheet()
+    if (mine.length !== 1) throw new Error(`expected 1 open timesheet, found ${mine.length}`)
+    const all = mine[0].allowances ?? [], off = all.filter(e => e.type === 'offline'), breaks = all.filter(e => e.type === 'break')
+    if (off.length !== 3 || off.some(e => !e.device_at || !e.received_at) || breaks.length !== 1 || !breaks[0].end) throw new Error('expected 3 offline entries with both times and one finished break: ' + JSON.stringify(all))
+    console.log('     stored:', JSON.stringify(off[0]))
+  })
+  await step('phone: the same queue sent again changes nothing', async () => {
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(1500)
+    const mine = await openSheet(); if (mine.length !== 1 || (mine[0].allowances ?? []).filter(e => e.type === 'offline').length !== 3) throw new Error('the queue was applied twice')
+  })
+  // The owner switches the location check on (written straight to the pretend database; the owner's own switch is in the tablet part).
+  await put('agent_settings', { business_id: BIZ, agent_type: 'team_app', enabled: false, config: { clock: { location: true, radius_m: 150, lat: -37.8136, lng: 144.9631, photo: false, version: 2 }, kiosks: [] } }, 'business_id,agent_type')
+  await go('/staff/portal')
+  await step('phone: the notice is read before the first tap that would take a location', async () => { await btn('Clock out').waitFor({ timeout: 120000 }); await p.waitForTimeout(1500); await tap('Clock out'); await see('Before you clock'); await see(/Only how far that is from work is kept/); await wide(); await small() })
+  await step('phone: agree, and the clock-out goes through', async () => { await tap('I agree'); await see(/Clocked out at/) })
+  await step('phone: a distance was kept, the place was not', async () => {
+    const last = (await mySheets())[0], w = (last.allowances ?? []).find(e => e.type === 'where')
+    if (!last.clock_out || !w || w.inside !== true || 'lat' in w || 'lng' in w || !(w.distance_m <= 50)) throw new Error('where entry wrong: ' + JSON.stringify(last.allowances))
+    const own = (await rows('staff_members', `&id=eq.${me.id}`))[0].custom_fields?.clock_consent
+    if (!own?.agreed_at || own.version !== 2 || !own.notice?.title) throw new Error('the agreement was not kept: ' + JSON.stringify(own))
+    console.log('     stored:', JSON.stringify(w))
+  })
+}
+
+if (part === 'tablet') {
+  await open()
+  await go('/staff/setup')
+  await step('owner: the set-up page', async () => { await see('Staff app set-up'); await see(/Both are off unless you switch them on/); await wide(); await small() })
+  await step('owner: set a tablet PIN for someone', async () => { await p.locator('div', { hasText: new RegExp('^' + first) }).getByRole('button', { name: /Set PIN|Change/ }).first().click(); await p.getByLabel('4 to 6 digits').fill('4071'); await tap('Save PIN'); await see(/Tablet PIN set for/) })
+  await step('owner: set the venue point and switch the location check on', async () => { await tap('Use where I am now'); await see('Saved. This spot is the venue.'); await p.getByRole('switch', { name: /Location check/ }).click(); await see(/Location check is on/); await see(/The location itself is not kept/); await wide() })
+  await step('owner: make this device the wall clock', async () => { await p.setViewportSize({ width: 820, height: 1180 }); await tap('Make this tablet the clock'); await p.waitForURL(/\/staff\/kiosk/, { timeout: 240000 }); await see('Tap your name.'); await wide() })
+  const mine = () => p.getByRole('button', { name: new RegExp('^' + first) }).first()
+  await step('tablet: a wrong PIN is refused', async () => { await mine().click(); for (const d of '9999') await tap(d, 0, true); await tap('OK', 0, true); await tap('Clock in'); await see('That PIN is not right.') })
+  await step('tablet: name, PIN, clock in', async () => { for (const d of '4071') await tap(d, 0, true); await tap('OK', 0, true); await tap('Clock in'); await see(/Clocked in, /) })
+  await step('tablet: no connection, a break is kept on the tablet with no PIN asked', async () => {
+    await online(false); await p.waitForTimeout(300)
+    await mine().click(); if (await btn('OK', true).count()) { for (const d of '4071') await tap(d, 0, true); await tap('OK', 0, true) }
+    await tap('Start break'); await see(/Kept on this tablet until the connection is back/); await see(/No connection\. You can still clock/)
+  })
+  await step('tablet: connection back, the break is sent once and marked "PIN not checked"', async () => {
+    await online(true); await gone(/waiting on this tablet to be sent/)
+    const o = await openSheet(), all = o[0]?.allowances ?? []
+    if (o.length !== 1 || all.filter(e => e.type === 'break').length !== 1 || !all.some(e => e.type === 'offline' && e.pin_checked === false) || all.some(e => e.type === 'where')) throw new Error('expected one open sheet, one break, "PIN not checked" and no location asked of the tablet: ' + JSON.stringify(all))
+    console.log('     stored:', JSON.stringify(all))
+  })
+  await step('owner: the set-up page now shows the tablet and the offline line', async () => { await p.setViewportSize({ width: 384, height: 832 }); await go('/staff/setup'); await see('Wall tablet'); await see(/Clocked offline/); await wide() })
+}
+
+if (part === 'inbox') {
+  await open()
+  await go('/staff/portal/messages')
+  await step('staff: notices sit above messages in the inbox', async () => { await p.getByText(/Your roster for the week of/).first().waitFor({ timeout: 240000 }); await wide(); await small() })
+  await step('staff: a notice opens the screen it is about', async () => { await p.getByRole('button', { name: /Your roster/ }).first().click(); await p.waitForURL(/\/staff\/portal\/schedule/, { timeout: 240000 }) })
+  await go('/staff/portal/availability')
+  await step("staff: a can't-work on a rostered day says so, and can be taken back", async () => {
+    const shifts = (await rows('pos_rosters', '&published=eq.true')).flatMap(r => r.shifts).filter(x => x.staff_member_id === me.id).map(x => x.start_time.slice(0, 10)).sort()
+    const day = shifts.find(d => d > new Date().toISOString().slice(0, 10)) ?? shifts.at(-1)
+    await btn('+ Add date').waitFor({ timeout: 240000 }); await tap('+ Add date'); await p.locator('input[type="date"]').fill(day); await tap('Add unavailability')
+    await see(/You are already rostered on/); await wide(); await tap('Remove this date'); await see('Removed')
+  })
+  await go('/staff/portal/more')
+  await step('staff: set a tablet PIN; a weak one is refused in words', async () => { await p.getByLabel(/New PIN/).fill('1234'); await tap('Save', 0, true); await see(/not all the same and not a run like 1234/); await p.getByLabel(/New PIN/).fill('4071'); await tap('Save', 0, true); await see(/Saved\. Use it on the tablet/); await wide() })
+}
+
+if (part === 'hours') {
+  // The owner asked about the latest finished timesheet (the owner's own button is pressed below, on the dashboard).
+  const sheet = (await mySheets()).find(r => r.clock_out)
+  await patch('pos_timesheets', `id=eq.${sheet.id}`, { allowances: [{ type: 'query', text: 'Did you stay back to close?', at: new Date().toISOString(), by: 'owner' }] })
+  await open()
+  await go('/staff/portal/timesheets')
+  await step('staff: the question shows on Hours', async () => { await p.getByText(/Your manager asked about/).first().waitFor({ timeout: 240000 }); await see(/Did you stay back to close\?/); await wide(); await small() })
+  await step('staff: answer it', async () => {
+    await p.getByLabel('Your answer').fill('Yes, the dishwasher flooded.'); await tap('Send my answer'); await gone(/Your manager asked about/)
+    const all = (await rows('pos_timesheets', `&id=eq.${sheet.id}`))[0].allowances
+    if (all.length !== 2 || all[1].type !== 'query_answer' || all[1].about !== all[0].at) throw new Error('answer not kept beside the question: ' + JSON.stringify(all))
+  })
+  await go('/staff/portal/messages')
+  await step('staff: a new question raises a notice in the inbox', async () => {
+    const other = (await mySheets()).filter(r => r.clock_out)[1]
+    await patch('pos_timesheets', `id=eq.${other.id}`, { allowances: [{ type: 'query', text: 'Was the break 30 minutes?', at: new Date().toISOString(), by: 'owner' }] })
+    await p.reload({ waitUntil: 'domcontentloaded' }); await p.getByText(/Your manager has a question about your hours/).first().waitFor({ timeout: 240000 }); await wide()
+  })
+  if (process.argv.includes('--owner')) {
+    await open()
+    await go('/dashboard/staff/timesheets')
+    await step('owner: the answer is on the timesheet check, and another person can be asked', async () => {
+      await p.getByText(/They answered: “Yes, the dishwasher flooded\.”/).first().waitFor({ timeout: 240000 })
+      await p.getByRole('button', { name: /^Ask / }).first().click(); await p.getByPlaceholder(/did you stay back/).fill('Which register were you on?'); await tap('Ask', 0, true); await see(/Their answer will show here/); await wide()
+    })
+  }
+}
+await b?.close()
+console.log(bad ? `${bad} step(s) failed` : 'all steps passed', '· screenshots in', out)
+process.exit(bad ? 1 : 0)

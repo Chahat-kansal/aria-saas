@@ -80,6 +80,16 @@ export default function StaffAvailabilityPage() {
   const [showOneOff,   setShowOneOff]   = useState(false)
   const [oneOff,       setOneOff]       = useState({ specific_date: '', unavailable_from: '', unavailable_until: '', reason: '' })
   const [savingOneOff, setSavingOneOff] = useState(false)
+  // TEAM-2 — shifts already on the roster that a new entry lands on, and taking a one-off back.
+  const [landsOn, setLandsOn] = useState<string[]>([])
+  const [removing, setRemoving] = useState('')
+  const failed = async (r: Response) => { const j = await r.json().catch(() => ({})) as { error?: string }; showToast(r.status < 500 && j.error ? j.error : 'That did not save. Try again.') }
+  const removeOneOff = async (id: string) => {
+    setRemoving(id)
+    const r = await fetch('/api/staff/portal/availability', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null)
+    if (r?.ok) { showToast('Removed'); load() } else if (r) await failed(r); else showToast('No connection. Try again.')
+    setRemoving('')
+  }
 
   // ── load() — PRESERVED EXACTLY ──────────────────────────────────────────
   const load = useCallback(() => {
@@ -133,8 +143,8 @@ export default function StaffAvailabilityPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ replace_recurring: true, recurring }),
     })
-    if (r.ok) { showToast('Recurring availability saved'); load() }
-    else showToast('Save failed — try again')
+    if (r.ok) { const j = await r.json().catch(() => ({})) as { lands_on?: string[] }; setLandsOn(j.lands_on ?? []); showToast('Recurring availability saved'); load() }
+    else await failed(r)
     setSaving(false)
   }
 
@@ -153,12 +163,14 @@ export default function StaffAvailabilityPage() {
       }),
     })
     if (r.ok) {
+      const j = await r.json().catch(() => ({})) as { lands_on?: string[] }
+      setLandsOn(j.lands_on ?? [])
       setOneOff({ specific_date: '', unavailable_from: '', unavailable_until: '', reason: '' })
       setShowOneOff(false)
       showToast('Unavailability added')
       load()
     } else {
-      showToast('Save failed — try again')
+      await failed(r)
     }
     setSavingOneOff(false)
   }
@@ -193,6 +205,12 @@ export default function StaffAvailabilityPage() {
           Let your manager know when you can't work
         </p>
       </div>
+
+      {landsOn.length > 0 && (
+        <div role="status" style={{ background: '#fbf3e6', color: '#8f5a10', borderRadius: 14, padding: '12px 14px', fontSize: 14.5, lineHeight: 1.5, marginBottom: 20 }}>
+          <b>Saved. You are already rostered on {landsOn.join(', ')}.</b> This does not take you off {landsOn.length === 1 ? 'that shift' : 'those shifts'}. Open <a href="/staff/portal/schedule" style={{ color: '#8f5a10', fontWeight: 700 }}>Shifts</a> and tap “I can’t” on {landsOn.length === 1 ? 'it' : 'each one'} so your manager can find cover.
+        </div>
+      )}
 
       {/* ── Weekly recurring section ──────────────────────────────────────── */}
       <div style={{ marginBottom: 32 }}>
@@ -458,6 +476,10 @@ export default function StaffAvailabilityPage() {
                       )}
                     </div>
                   </div>
+                  <button type="button" onClick={() => void removeOneOff(a.id)} disabled={removing === a.id} aria-label="Remove this date"
+                    style={{ flexShrink: 0, minHeight: 44, padding: '0 12px', borderRadius: 11, border: '1px solid #cfd9d3', background: '#fff', color: INK, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', opacity: removing === a.id ? 0.55 : 1 }}>
+                    {removing === a.id ? 'Removing…' : 'Remove'}
+                  </button>
                 </div>
               )
             })}
@@ -474,7 +496,7 @@ export default function StaffAvailabilityPage() {
             padding: '10px 20px', borderRadius: 12,
             fontSize: 13, fontWeight: 500,
             boxShadow: '0 8px 24px rgba(45,82,64,.3)',
-            whiteSpace: 'nowrap',
+            whiteSpace: 'normal', maxWidth: 'calc(100vw - 32px)', width: 'max-content', textAlign: 'center', lineHeight: 1.4,
           }}>
           {toast}
         </div>

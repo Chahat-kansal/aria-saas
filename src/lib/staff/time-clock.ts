@@ -55,7 +55,15 @@ export type ClockAction =
   | { action: 'out'; break_minutes?: number | null }
   | { action: 'missed_out'; finished_at: string; break_minutes?: number | null }
 
-export async function runClock(who: Who, a: ClockAction, now = new Date()): Promise<Result> {
+/**
+ * TEAM-2 — how a punch arrived. `id` makes a clock-in safe to send twice (the same id cannot be saved twice); `extra`
+ * entries (clocked offline, distance from the venue, a photo) are written in the same save as the punch itself.
+ */
+export interface ClockOpts { source?: 'phone' | 'kiosk'; device?: string | null; id?: string; extra?: Array<Record<string, unknown>> }
+export const DUPLICATE = 'duplicate'
+
+export async function runClock(who: Who, a: ClockAction, now = new Date(), opts: ClockOpts = {}): Promise<Result> {
+  const extra = opts.extra ?? []
   const at = now.toISOString(), open = await openSheet(who), state = clockState(open, at), tz = await resolveBusinessTimezone(who.business_id)
   if (a.action === 'in') {
     if (state === 'missed_out') return no(`You did not clock out on ${venueYmd(open!.clock_in, tz)}. Add that finish time first.`)
@@ -65,9 +73,11 @@ export async function runClock(who: Who, a: ClockAction, now = new Date()): Prom
     const rate = await resolveHourlyRateCents(who.business_id, who.staff_member_id, now, venueHm(at, tz), tz, supabaseAdmin)
     const { data, error } = await supabaseAdmin.from('pos_timesheets').insert({
       business_id: who.business_id, staff_id: m.pos_staff_id ?? who.staff_member_id, staff_member_id: who.staff_member_id, staff_name: `${m.first_name} ${m.last_name}`.trim(),
-      clock_in: at, pay_rate_cents: rate, status: 'active', break_minutes: 0, allowances: [{ type: 'source', value: 'phone' }], updated_at: at,
+      clock_in: at, pay_rate_cents: rate, status: 'active', break_minutes: 0, allowances: [{ type: 'source', value: opts.source ?? 'phone', ...(opts.device ? { device: opts.device } : {}) }, ...extra], updated_at: at,
+      ...(opts.id ? { id: opts.id } : {}),
     }).select(COLS).single()
-    return error ? no(error.message, 500) : { ok: true, row: data as ClockRow }
+    if (error) return (error as { code?: string }).code === '23505' ? no(DUPLICATE, 409) : no(error.message, 500)
+    return { ok: true, row: data as ClockRow }
   }
   if (!open) return no('You are not clocked in.')
   const entries = entriesOf(open.allowances)
@@ -77,12 +87,12 @@ export async function runClock(who: Who, a: ClockAction, now = new Date()): Prom
     const row = ((data ?? []) as ClockRow[])[0]
     return row ? { ok: true, row } : no('This shift has already been finished.')
   }
-  if (a.action === 'break_start') return state === 'working' ? save({ allowances: [...entries, { type: 'break', start: at, end: null }] }) : no(state === 'on_break' ? 'You are already on a break.' : 'Add your finish time for the last shift first.')
+  if (a.action === 'break_start') return state === 'working' ? save({ allowances: [...entries, { type: 'break', start: at, end: null }, ...extra] }) : no(state === 'on_break' ? 'You are already on a break.' : 'Add your finish time for the last shift first.')
   const closed = (end: string) => entries.map(e => (e.type === 'break' && !(e as BreakEntry).end ? { ...e, end } : e))
   if (a.action === 'break_end') {
     if (state !== 'on_break') return no('You are not on a break.')
     const next = closed(at)
-    return save({ allowances: next, break_minutes: breakMinutes(next, at) })
+    return save({ allowances: [...next, ...extra], break_minutes: breakMinutes(next, at) })
   }
   let out = at
   if (a.action === 'missed_out') {
@@ -99,5 +109,5 @@ export async function runClock(who: Who, a: ClockAction, now = new Date()): Prom
   if (a.action === 'missed_out') next = [...next, { type: 'finish_entered_later', at }]
   const hours = computeHours(open.clock_in, out, mins)
   // Hours × the rate on file, the same contract every other clock-out has: payroll applies the award to it once.
-  return save({ clock_out: out, allowances: next, break_minutes: mins, hours_worked: hours, total_pay_cents: Math.round(hours * (Number(open.pay_rate_cents) || 0)), status: 'pending' })
+  return save({ clock_out: out, allowances: [...next, ...extra], break_minutes: mins, hours_worked: hours, total_pay_cents: Math.round(hours * (Number(open.pay_rate_cents) || 0)), status: 'pending' })
 }
