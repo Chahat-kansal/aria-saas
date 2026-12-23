@@ -1047,6 +1047,7 @@ export default function StaffPage() {
         <Link href="/dashboard/staff/hiring" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Hiring</Link>
         <Link href="/dashboard/staff/reports" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Reports</Link>
         <Link href="/dashboard/staff/sites" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Sites</Link>
+        <Link href="/dashboard/staff/handbook" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Handbook</Link>
         <Link href="/dashboard/staff/away" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Someone is away</Link>
         <Link href="/dashboard/staff/rules" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Roster rules</Link>
         <Link href="/dashboard/staff/permissions" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Permissions</Link>
