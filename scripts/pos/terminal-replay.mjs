@@ -87,6 +87,9 @@ w.confirm = globalThis.confirm = m => { log.push('confirm ' + m); return true; }
 w.prompt = globalThis.prompt = m => { log.push('prompt ' + m); return 'Table 4'; };
 class BC { constructor(n) { this.n = n; } postMessage(m) { log.push(`channel ${this.n} ${JSON.stringify(m)}`); } close() {} addEventListener() {} removeEventListener() {} }
 w.BroadcastChannel = globalThis.BroadcastChannel = BC;
+const WIDE = process.argv.includes('--wide');
+// --wide: a screen wide enough for a shop's three-column scan screen (jsdom has no matchMedia of its own)
+if (WIDE) w.matchMedia = q => ({ matches: /min-width: 1000px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
 const setItem = w.Storage.prototype.setItem, removeItem = w.Storage.prototype.removeItem;
 w.Storage.prototype.setItem = function (k, v) { log.push(`store ${k}=${v}`); setItem.call(this, k, v); };
 w.Storage.prototype.removeItem = function (k) { log.push(`unstore ${k}`); removeItem.call(this, k); };
@@ -228,14 +231,14 @@ function CAFE_TAB() {
 /* ── scenarios ────────────────────────────────────────────────────── */
 const visible = e => !e.disabled;
 /** What a control is called in the variant, where it is not called the same. */
-const RENAMED = { 'terminal-next': [['Charge A$', 'Take payment'], ['Direct Dep.', 'Direct deposit'], ['Gift Card', 'Gift card'], ['Store Credit', 'Store credit'], ['New Sale', 'New sale'],
-  ['📧 Email', 'Email'], ['🎓', 'Training mode'], ['≡', 'All tools'], ['Close reg.', 'Close Register'], ['Split Bill', 'Split bill'], ['+ Cust.', 'Add customer'], ['^Layby$', '^Lay-by$']] };
+const RENAMED = { 'terminal-next': [['Charge A$', 'Take payment'], ['Direct Dep.', 'Direct deposit'], ['Gift Card', 'Gift card'], ['Store Credit', 'Store credit'], ['New Sale', 'Next customer'],
+  ['📧 Email', 'Email'], ['🎓', 'Training mode'], ['≡', 'All tools'], ['Close reg.', 'Close Register'], ['Split Bill', 'Split bill'], ['^EFTPOS$', '^Card$'], ['+ Cust.', 'Add customer'], ['^Layby$', '^Lay-by$']] };
 let onVariant = false, reopened = 0;
 const there = t => {
   if (!onVariant) return t;
   for (const [a, b] of RENAMED[VARIANT] ?? []) {
     if (t instanceof RegExp) { if (t.source === a) return new RegExp(b, t.flags); }
-    else if (t === a || (a === 'Charge A$' && t.startsWith(a))) return b;
+    else if (t === a || (a === 'Charge A$' && t.startsWith(a))) return b === 'Take payment' && WIDE && document.querySelector('[data-view="scan"]') ? 'Take $' : b;
   }
   return t;
 };
@@ -245,7 +248,12 @@ function hand(host) {
   const find = (t0, tag = 'button', t = there(t0)) => all(tag).filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
   const need = (list, what) => { if (!list.length) throw new Error('control not on screen: ' + what + ' — inputs: ' + [...host.querySelectorAll('input')].map(e => e.placeholder || e.type).join(' / ') + ' — buttons: ' + [...host.querySelectorAll('button')].map(b => b.title || b.textContent.trim().slice(0, 18)).join(' / ')); return list; };
   /** On the variant a control may be inside "All tools": open it, as a person would. No till time passes. */
-  const reach = async t => { if (!onVariant || find(t).length) return; const b = all('button').find(e => e.textContent.trim() === 'All tools'); if (!b) return; b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); reopened++; await drain(); };
+  const press = async e => { e?.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await drain(); };
+  const reach = async t => { if (!onVariant) return;
+    if (WIDE && t instanceof RegExp && ['^EFTPOS$', '^Cash$'].includes(t.source) && !host.querySelector('.tn-over')) { await press(find(t)[0]); await press((find('Charge A$')[0] ?? find('Take payment')[0])); return; } // the scan screen has the ways to pay beside the total
+    if (find(t).length) return; if (t instanceof RegExp && ['^EFTPOS$', '^Cash$'].includes(t.source)) { find('Take payment')[0]?.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await drain(); return; } // the payment buttons are one step in, beside the sale
+    const grid = all('button').find(e => e.textContent.trim() === 'Grid'); if (WIDE && grid && !find(t).length && (t === 'Coffee' || PRODUCTS.some(p => typeof t === 'string' && t.startsWith(p.name)))) { await press(grid); await drain(); if (find(t).length) return; } // an item with no quick key: the grid has everything
+    const b = all('button').find(e => e.textContent.trim() === 'All tools'); if (!b) return; b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); reopened++; await drain(); };
   const snap = name => log.push(`— ${name} —`, 'html ' + host.innerHTML);
   const api = {
     snap,
@@ -263,7 +271,7 @@ function hand(host) {
     async wait(ms) { await advance(ms); snap('wait ' + ms); },
     must(t) { t = there(t); if (!text().includes(t)) throw new Error('not on screen: ' + t); },
     mustNot(t) { t = there(t); if (text().includes(t)) throw new Error('still on screen: ' + t); },
-    async hold(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })); await settle(host); snap('hold ' + t); },
+    async hold(t) { await reach(t); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })); await settle(host); snap('hold ' + t); },
     sent: re => log.filter(l => l.startsWith('fetch') && re.test(l)),
     kept: () => { const out = []; for (let i = 0; i < w.localStorage.length; i++) { const k = w.localStorage.key(i); if (k.startsWith('aria_pos_unsaved_sale:')) out.push(JSON.parse(w.localStorage.getItem(k))); } return out; },
     is(what, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); },
@@ -431,14 +439,14 @@ async function play(Page, sc) {
 }
 for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison
 let bad = 0, requests = new Set();
-const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
+const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only'))).filter(n => !(WIDE && n === 'a free coffee on its own')); // it takes away "the first line"; the scan screen lists the newest first, so that is another item
 /** A refund's key is a random number: which key is which is compared, not its digits. */
 const plainKeys = () => { const ids = new Map(); return l => l.replace(/"idempotency_key":"([^"]+)"/g, (_, k) => { if (!ids.has(k)) ids.set(k, ids.size); return `"idempotency_key":"#${ids.get(k)}"`; }); };
 for (const name of names) {
   const a = await play(Old, S[name]); const b = await play(New, S[name]);
   if (VARIANT) {
     // What it draws is meant to differ; what it does is not. Step names and screens are left out, everything else must match in order.
-    const does = x => x.log.filter(l => !l.startsWith('html') && !/^— .* —$/s.test(l)).map(plainKeys()), [x, y] = [does(a), does(b)];
+    const does = x => x.log.filter(l => !(WIDE && /aria.pos.layout/i.test(l)) && !l.startsWith('html') && !/^— .* —$/s.test(l)).map(plainKeys()), [x, y] = [does(a), does(b)];
     const at = Array.from({ length: Math.max(x.length, y.length) }, (_, i) => i).find(i => x[i] !== y[i]);
     const ok = at === undefined && !a.error && !b.error; if (!ok) bad++;
     for (const l of y) if (l.startsWith('fetch')) requests.add(l.split(' ').slice(1, 3).join(' ').split('?')[0]);

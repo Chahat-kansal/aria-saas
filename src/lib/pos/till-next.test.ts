@@ -17,7 +17,7 @@ const logic = (s: string) => {
   const from = s.indexOf('export default function TerminalPage'), to = s.indexOf('if (!registerLoading && !registerIsOpen) {', from)
   expect(from).toBeGreaterThan(0); expect(to).toBeGreaterThan(from)
   return s.slice(from, to)
-    .replace(/^.*TILL-NEXT.*\n/gm, '').replace(" ?? 'grid'", '')
+    .replace(/^.*TILL-NEXT.*\n/gm, '').replace(" ?? (scansFirst(businessId, foodVenue) ? 'search-first' : 'grid')", '').replace('[businessType, terminalLayoutOverride, businessId]', '[businessType, terminalLayoutOverride]')
     .replace(/^\s*change_shown:.*\n/gm, '').replace(', change_shown: prev.change_shown', '')
 }
 

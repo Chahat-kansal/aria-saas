@@ -1,6 +1,7 @@
 'use client'
 /** TILL-NEXT — small pieces used only by /pos/terminal-next, the copy of the till in the new design. */
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { LAYOUTS, type TerminalLayout } from '@/lib/terminal/layouts'
 import type { OrderType } from '@/components/pos/OrderTypeSelector'
 import { ProductImage } from '@/components/terminal/ProductImage'
 
@@ -35,20 +36,57 @@ interface Scanned {
   image_url?: string | null; image_source?: string | null; pos_categories?: { name: string } | null
 }
 
+/** True on screens wide enough for three columns. False until measured, so a phone never flashes the wide layout. */
+export function useWide(px: number) {
+  const [wide, setWide] = useState(false)
+  useEffect(() => { const m = window.matchMedia?.(`(min-width: ${px}px)`); if (!m) return; const f = () => setWide(m.matches); f(); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f) }, [px])
+  return wide
+}
+
+/** A shop on a screen wide enough opens on the scan screen; until the business is known, nobody does. */
+export const scansFirst = (businessId: string | null | undefined, food: boolean) => !!businessId && !food && !!window.matchMedia?.('(min-width: 1000px)').matches
+
+export const PAY_WAYS = [
+  { id: 'card', label: 'Card' }, { id: 'cash', label: 'Cash' }, { id: 'split', label: 'Split' },
+  { id: 'gift_card', label: 'Gift card' }, { id: 'direct_deposit', label: 'Direct deposit' }, { id: 'preload', label: 'Store credit' },
+] as const
+
+/** The latest birthday of someone who is 18 today. */
+export function bornBy(now = new Date()) {
+  return new Date(now.getFullYear() - 18, now.getMonth(), now.getDate()).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+export const AriaMark = () => <svg width="22" height="22" viewBox="0 0 100 100" fill="none" stroke="var(--violet)" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 85 50 15l30 70M35 61h30" /></svg>
+
+const TABS: TerminalLayout[] = ['search-first', 'grid', 'shelf', 'carousel', 'masonry']
+export function LayoutTabs({ value, onChange }: { value: TerminalLayout; onChange: (l: TerminalLayout) => void }) {
+  return <div role="group" aria-label="Layout" className="tn-tabs">{TABS.map(l => <button key={l} type="button" className="tn-plain" aria-pressed={value === l} onClick={() => onChange(l)}>{l === 'search-first' ? 'Scan' : l === 'grid' ? 'Grid' : LAYOUTS[l].label}</button>)}</div>
+}
+
+export function QuickKeys({ items, onPick, onAll }: { items: { id: string; name: string; price: number }[]; onPick: (p: { id: string }) => void; onAll: () => void }) {
+  return (
+    <div className="tn-keys">
+      <p><span>Quick keys</span><button type="button" onClick={onAll}>See everything</button></p>
+      <div>{items.map(p => <button key={p.id} type="button" data-product-id={p.id} onClick={() => onPick(p)}><b>{p.name}</b><small>${(Number(p.price) || 0).toFixed(2)}</small></button>)}</div>
+    </div>
+  )
+}
+
 /** Shops scan more than they tap, so the last item in the sale is shown big enough to check at a glance. */
-export function LastScanned({ product, name, unitPrice, qty, onEditPrice, onNote }: {
-  product: Scanned; name: string; unitPrice: number; qty: number; onEditPrice?: () => void; onNote: () => void
+export function LastScanned({ product, name, unitPrice, qty, onEditPrice, onNote, onDiscount, discount }: {
+  product: Scanned; name: string; unitPrice: number; qty: number; onEditPrice?: () => void; onNote: () => void; onDiscount: () => void; discount: string
 }) {
   const left = product.track_stock && product.stock_quantity != null ? Number(product.stock_quantity) : null
   return (
     <aside className="tn-last" aria-label="Last item added">
-      <div className="tn-last-pic"><ProductImage size={220} showShadow={false} product={{ id: product.id, name: product.name, category: product.pos_categories?.name ?? null, image_url: product.image_url ?? null, image_source: product.image_source ?? null }} /></div>
+      <div className="tn-last-pic"><ProductImage size={250} showShadow={false} product={{ id: product.id, name: product.name, category: product.pos_categories?.name ?? null, image_url: product.image_url ?? null, image_source: product.image_source ?? null }} /></div>
       <h2>{name}</h2>
       {product.pos_categories?.name && <p>{product.pos_categories.name}</p>}
-      <div className="tn-last-row"><strong>${(Number(unitPrice) || 0).toFixed(2)}</strong><span>{qty} in this sale{left !== null && <><br />{left} in stock</>}</span></div>
+      <div className="tn-last-row"><strong>${(Number(unitPrice) || 0).toFixed(2)}</strong><span>{left !== null ? <>{left} left<br /></> : null}{qty} in this sale</span></div>
       <div className="tn-last-acts">
-        {onEditPrice && <button type="button" onClick={onEditPrice}>Change price</button>}
-        <button type="button" onClick={onNote}>Add note</button>
+        {onEditPrice && <button type="button" onClick={onEditPrice}>Edit price</button>}
+        <button type="button" onClick={onDiscount} title="Discount on the whole sale">{discount}</button>
+        <button type="button" onClick={onNote}>Note</button>
       </div>
     </aside>
   )

@@ -13,8 +13,8 @@ import type { CustomerDetails } from '@/components/pos/CustomerCaptureModal';
 import type { ConfiguredCartItem } from '@/types/pos-modifiers';
 import type { ModifierGroup as PrefetchedModifierGroup } from '@/lib/pos/modifier-engine';
 import Link from 'next/link';
-import { Archive, ArrowLeftRight, BarChart3, Bell, ChefHat, Clock, Gift, GraduationCap, Grid3x3, House, LayoutGrid, Lock, MapPin, Menu, Monitor, Package, PlusCircle, ScanBarcode, ScanLine, Search, ShoppingBag, ShoppingCart, Sparkles, Tag, Undo2, User, Users, Wallet } from 'lucide-react';
-import { LastScanned, OrderTypes, TileMarks, ToolGroup } from '@/components/pos/till-next/parts';
+import { Archive, Check, IdCard, ArrowLeftRight, BarChart3, Bell, ChefHat, Clock, Gift, GraduationCap, Grid3x3, House, LayoutGrid, Lock, MapPin, Menu, Monitor, Package, PlusCircle, ScanBarcode, ScanLine, Scissors, Search, ShoppingBag, ShoppingCart, Sparkles, StickyNote, Tag, Undo2, User, Users, Wallet } from 'lucide-react';
+import { AriaMark, bornBy, LastScanned, LayoutTabs, OrderTypes, PAY_WAYS, QuickKeys, scansFirst, TileMarks, ToolGroup, useWide } from '@/components/pos/till-next/parts';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
 import { SFX } from '@/lib/pos-utils';
 import { feedKey, takeCode, emptyWedge, type WedgeState } from '@/lib/pos/wedge-buffer';
@@ -69,6 +69,8 @@ import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
+const FloorPicker = dynamic(() => import('@/components/pos/till-next/FloorPicker'), { ssr: false });
+const Basket = dynamic(() => import('@lucasmarkes/hairline/react').then(m => m.Basket), { ssr: false });
 import { addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
@@ -792,9 +794,9 @@ export default function TerminalPage() {
 
   /* ── Layout init from business_type + localStorage — additive ── */
   useEffect(() => {
-    // TILL-NEXT — with nothing chosen on this device or by the owner, the new till opens on the photo grid.
-    setLayout(getCurrentLayout(businessType, terminalLayoutOverride ?? 'grid'));
-  }, [businessType, terminalLayoutOverride]);
+    // TILL-NEXT — with nothing chosen on this device or by the owner, the new till opens on the photo grid, or the scan screen in a shop.
+    setLayout(getCurrentLayout(businessType, terminalLayoutOverride ?? (scansFirst(businessId, foodVenue) ? 'search-first' : 'grid')));
+  }, [businessType, terminalLayoutOverride, businessId]);
 
   /* ── businessId-gated fetches — merged to avoid waterfall ──────── */
   useEffect(() => {
@@ -2248,6 +2250,8 @@ export default function TerminalPage() {
   const registerIsOpen = !!registerSession;
 
   /* ── Session gate — must open register before using terminal ─── */
+  const wide = useWide(1000); // TILL-NEXT
+  const scanView = !foodVenue && wide && currentLayout === 'search-first'; // TILL-NEXT — a shop's scan screen: the sale is in the middle
   if (!registerLoading && !registerIsOpen) {
     return (
       <div className="till-next" style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
@@ -2293,8 +2297,80 @@ export default function TerminalPage() {
   /* ── Quick helpers for checkout overlay ────────────────────────── */
   const loyaltyPoints = Math.floor(total);
 
+  const lastLine = cart.find(i => i.product.id === recentProductIds[0]) ?? cart[cart.length - 1];
+  const quickKeys = [...recentProductIds.map(id => products.find(p => p.id === id)), ...products].filter((p, i, a): p is Product => !!p && p.id !== lastLine?.product.id && a.indexOf(p) === i).slice(0, 4);
+  const pctOff = Math.round(manualDiscountAmt / Math.max(subtotal, 0.01) * 100);
+  const discountWord = manualDiscountAmt > 0 ? `${pctOff}% off` : 'Discount';
+  const nextDiscount = () => {
+    const steps = [0, 5, 10, 15, 20];
+    const cur = steps.indexOf(Math.round(manualDiscountAmt / Math.max(subtotal, 0.01) * 100));
+    const next = steps[(cur + 1) % steps.length];
+    setManualDiscountAmt(subtotal * next / 100);
+  };
+  const saleLines = (
+              <div className="cart-items">
+                {cart.length === 0 ? (
+                  <div className="tn-empty">
+                    {!scanView && <div style={{ width: 220, margin: '0 auto' }}><Basket theme={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'} intensity={0.7} /></div>}
+                    <p>{scanView ? 'Scan something to start' : 'Nothing in the basket'}</p>
+                    {scanView ? 'Or type a name, or use a quick key' : foodVenue ? 'Tap something to start the sale' : 'Scan or tap something to start'}
+                  </div>
+                ) : (scanView ? [...cart].reverse() : cart).map(item => {
+                  const key = cartKey(item);
+                  const lineTotal = item.unitPrice * item.qty * (1 - (item.discount_percent ?? 0) / 100);
+                  return (
+                    <div key={key}
+                      className="cart-line"
+                      onClick={() => setSelectedItem(item.product.id)}
+                      >
+                      <div className="cart-thumb">
+                        <ProductImage product={{ id: item.product.id, name: item.label ?? item.product.name, category: item.product.pos_categories?.name ?? null, image_url: (item.product as any).image_url ?? null, image_source: (item.product as any).image_source ?? null }} size={56} showShadow={false} />
+                      </div>
+                      <div className="cart-line-info">
+                        <div className="cart-line-name">{item.label ?? item.product.name}</div>
+                        {item.item_notes && <div data-added="pos-1" style={{ fontSize: 13, color: 'var(--violet)', overflowWrap: 'anywhere' }}>{item.item_notes}</div>}
+                        {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
+                        <div className="cart-line-meta">
+                          {item.modifierDetails && item.modifierDetails.length > 0
+                            ? item.modifierDetails.map(m => m.name).join(', ')
+                            : `$${item.unitPrice.toFixed(2)} each`}
+                        </div>
+                      </div>
+                      <div className="qty-control">
+                        <button className="qty-btn" onClick={e => { e.stopPropagation(); updateQty(key, item.qty - 1); }}>−</button>
+                        <span className="qty-num">{item.qty}</span>
+                        <button className="qty-btn" onClick={e => { e.stopPropagation(); updateQty(key, item.qty + 1); }}>+</button>
+                      </div>
+                      <div className="cart-line-price" style={item.unitPrice === 0 ? { color: '#f87171' } : {}}>
+                        {item.unitPrice === 0 ? (
+                          <span style={{ fontSize: 13 }} title="No price set — edit this product in Products">⚠ $0.00</span>
+                        ) : (
+                          <>
+                            {(item.discount_percent ?? 0) > 0 && (
+                              <span style={{ fontSize: 13, textDecoration: 'line-through', color: 'var(--text-tertiary)', display: 'block', textAlign: 'right' }}>
+                                ${(item.unitPrice * item.qty).toFixed(2)}
+                              </span>
+                            )}
+                            ${lineTotal.toFixed(2)}
+                          </>
+                        )}
+                      </div>
+                      {/* Sprint H: per-line kebab menu */}
+                      <CartLineMenu
+                        canOverride={canOverridePrice}
+                        onOverridePrice={() => setPriceOverride({ index: cart.indexOf(item), line: item })}
+                        onEditNotes={() => setEditNotesState({ index: cart.indexOf(item), line: item })}
+                        onSetSeat={bills.on && !item.bill ? () => bills.setLineAt(cart.indexOf(item)) : undefined}
+                        onRemove={() => { updateQty(key, 0); }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+  );
+
   return (
-    <div className="till-next flex flex-col overflow-hidden" data-kind={foodVenue ? 'food' : 'shop'} data-tab={mobileTab} style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
+    <div className="till-next flex flex-col overflow-hidden" data-kind={foodVenue ? 'food' : 'shop'} data-view={scanView ? 'scan' : 'tiles'} data-tab={mobileTab} style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
       <TileMarks cart={cart} />
       <ToastContainer />
       <TillTypeAsk />
@@ -2329,19 +2405,32 @@ export default function TerminalPage() {
         />
       )}
       {/* Floor plan — Sprint D, cafe dine-in */}
-      {showFloorPlan && foodVenue && (
-        <div onClick={() => setShowFloorPlan(false)}
+      {showFloorPlan && foodVenue && !floorPlanEditMode && (
+        <FloorPicker businessId={businessId ?? ''} chosen={selectedTable?.id ?? null} onEdit={() => setFloorPlanEditMode(true)} onClose={() => setShowFloorPlan(false)}
+              onPick={table => {
+                // A table that is already seated can order again (coffee after lunch); that tap did nothing.
+                if (table.status !== 'cleaning') {
+                  const open = bills.billForTable(table.id);
+                  if (open && !cart.length) { setShowFloorPlan(false); bills.setSheet({ view: 'bill', id: open.id }); return }
+                  setOrderType('dine_in')
+                  setSelectedTable({ id: table.id, name: table.name })
+                  setShowFloorPlan(false)
+                }
+              }} />
+      )}
+      {showFloorPlan && foodVenue && floorPlanEditMode && (
+        <div onClick={() => { setShowFloorPlan(false); setFloorPlanEditMode(false) }}
           style={{ position: 'fixed', inset: 0, zIndex: 299, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', flexDirection: 'column' }}>
           <div onClick={e => e.stopPropagation()}
             style={{ background: '#090e0b', border: '1px solid rgb(var(--tn-rgb) / 0.12)', borderRadius: '0 0 16px 16px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid rgb(var(--tn-rgb) / 0.10)' }}>
-              <span style={{ color: 'var(--violet)', fontWeight: 700, fontSize: 14, fontFamily: "var(--font-fraunces, 'Fraunces'), serif" }}>Floor Plan — Select Table</span>
+              <span style={{ color: 'var(--violet)', fontWeight: 700, fontSize: 14, fontFamily: "var(--font-fraunces, 'Fraunces'), serif" }}>Edit tables</span>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button onClick={() => setFloorPlanEditMode(v => !v)}
                   style={{ fontSize: 13, padding: '3px 10px', borderRadius: 6, border: "1px solid " + (floorPlanEditMode ? 'rgb(var(--tn-rgb) / 0.4)' : 'rgb(var(--tn-fg) / 0.1)'), background: floorPlanEditMode ? 'var(--violet-dim)' : 'transparent', color: floorPlanEditMode ? 'var(--violet)' : 'rgb(var(--tn-fg) / 0.4)', cursor: 'pointer', fontFamily: 'inherit' }}>
-                  {floorPlanEditMode ? '✓ Done editing' : '⚙ Edit layout'}
+                  Done
                 </button>
-                <button onClick={() => setShowFloorPlan(false)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 20 }}>×</button>
+                <button onClick={() => { setShowFloorPlan(false); setFloorPlanEditMode(false) }} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 20 }}>×</button>
               </div>
             </div>
             <FloorPlan
@@ -2491,60 +2580,14 @@ export default function TerminalPage() {
 
       {/* ══ CHECKOUT OVERLAY ════════════════════════════════════════ */}
       {terminalView === 'checkout' && (
-        <div className="tn-over">
-          {/* Left: Summary */}
-          <div className="tn-over-left">
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--violet-dim)', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <button className="tn-btn" onClick={() => setTerminalView('pos')} style={{ background: 'var(--tn-raised)' }}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg> Back
-              </button>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', flex: 1, textAlign: 'right' }}>This sale</span>
-            </div>
-            <div className="tn-over-lines" style={{ flex: 1, overflowY: 'auto', padding: '4px 20px', display: 'flex', flexDirection: 'column' }}>
-              {cart.map(item => {
-                return (
-                  <div key={cartKey(item)} style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--tn-line)' }}>
-                    <span style={{ color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>{item.qty}</span>
-                    <span style={{ flex: 1, minWidth: 0, color: 'var(--text-primary)' }}>{item.label ?? item.product.name}</span>
-                    <span style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>${(item.unitPrice * item.qty).toFixed(2)}</span>
-                  </div>
-                );
-              })}
-            </div>
-            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--violet-dim)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loyalty earned</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'var(--violet-dim)', border: '1px solid var(--border-default)', borderRadius: 20, padding: '3px 10px' }}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--violet)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                  <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 13, fontWeight: 600, color: 'var(--violet)' }}>{loyaltyPoints}</span>
-                  <span style={{ fontSize: 13, color: 'var(--text-tertiary)', fontWeight: 600 }}>PTS</span>
-                </div>
-              </div>
-              {surchargeAmt > 0 && (
-                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', padding:'4px 0', borderTop:'1px solid rgb(var(--tn-fg) / 0.06)', marginTop:2 }}>
-                  <span style={{ fontSize: 13, color:'var(--text-secondary)' }}>Surcharge ({surchargeRules.find(r => r.is_active)?.amount_type === 'percent' ? `${surchargeRules.find(r => r.is_active)?.amount}%` : 'flat'})</span>
-                  <span style={{ fontSize:13, fontWeight:600, color:'var(--text-secondary)', fontFamily:"'JetBrains Mono',monospace" }}>+A${surchargeAmt.toFixed(2)}</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>Total</span>
-                <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 24, fontWeight: 600, color: trainingMode ? '#F59E0B' : 'var(--text-primary)', letterSpacing: '-0.04em' }}>A${roundedTotal.toFixed(2)}{trainingMode ? ' (TRAINING)' : ''}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Payment */}
-          <div className="tn-over-right">
-            <div className="tn-total" aria-hidden="true">${roundedTotal.toFixed(2)}</div>
+        <>
+        <button className="tn-scrim" aria-label="Back to sale" onClick={() => setTerminalView('pos')} />
+        <div className="tn-over" role="region" aria-label="Payment">
+          <div className="tn-over-top"><button className="tn-btn" onClick={() => setTerminalView('pos')}>Back to sale</button><span>{cart.reduce((n, i) => n + i.qty, 0)} item{cart.reduce((n, i) => n + i.qty, 0) === 1 ? '' : 's'}</span></div>
+            <div className="tn-total" aria-label={`To pay A$${roundedTotal.toFixed(2)}`}>${roundedTotal.toFixed(2)}</div>
+            {(surchargeAmt > 0 || trainingMode || loyaltyPoints > 0) && <p className="tn-extra">{[trainingMode && 'Training, nothing is recorded', surchargeAmt > 0 && `Includes surcharge ${surchargeRules.find(r => r.is_active)?.amount_type === 'percent' ? `${surchargeRules.find(r => r.is_active)?.amount}% ` : ''}$${surchargeAmt.toFixed(2)}`, loyaltyPoints > 0 && `Earns ${loyaltyPoints} points`].filter(Boolean).join('. ')}</p>}
             <div role="group" aria-label="How they are paying" className="tn-seg">
-              {([
-                { id: 'card'           as const, label: 'Card',           show: true },
-                { id: 'cash'           as const, label: 'Cash',           show: true },
-                { id: 'split'          as const, label: 'Split',          show: true },
-                { id: 'gift_card'      as const, label: 'Gift card',      show: true },
-                { id: 'direct_deposit' as const, label: 'Direct deposit', show: true },
-                { id: 'preload'        as const, label: 'Store credit',   show: !!(customer && (customer.preload_balance ?? 0) > 0) },
-              ].filter(m => m.show)).map(m => (
+              {PAY_WAYS.filter(m => m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)).map(m => (
                 <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.label}</button>
               ))}
             </div>
@@ -2715,12 +2758,12 @@ export default function TerminalPage() {
               )}
             </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* ══ CONFIRM OVERLAY ═════════════════════════════════════════ */}
       {showReceipt && terminalView === 'confirm' && (
-        <div className="tn-paid">
+        <div className="tn-paid" role="region" aria-label="Sale complete">
           <div>
             <svg width="68" height="68" viewBox="0 0 72 72" fill="none" stroke="var(--violet)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="tn-tick" d="m14 38 15 15 30-34"/></svg>
             <div>
@@ -2728,7 +2771,7 @@ export default function TerminalPage() {
               <p>
                 {showReceipt.is_training
                   ? 'Not recorded. Training mode is on.'
-                  : `Sale complete. ${(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => s + i.qty, 0)} items, ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'}, receipt R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
+                  : `${(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => s + i.qty, 0)} items, ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'}. Receipt R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
               </p>
             </div>
             {Number(showReceipt.change_shown) > 0 && <div className="tn-change"><span>Change to give</span><strong>${Number(showReceipt.change_shown).toFixed(2)}</strong></div>}
@@ -2804,7 +2847,7 @@ export default function TerminalPage() {
             {/* New Sale button */}
             <button onClick={() => { setShowReceipt(null); setTerminalView('pos'); setShowReceiptModal(false); if (window.innerWidth < 768) setMobileTab('products'); }}
               className="tn-pay">
-              New sale
+              Next customer
             </button>
           </div>
         </div>
@@ -2838,14 +2881,16 @@ export default function TerminalPage() {
       {/* ── TOP BAR, then the products on the left and the sale down the right ── */}
       <div className="tn-stage">
       <header className="pos-term-topbar tn-top">
-        <button aria-label="Open menu" title="Open menu" onClick={() => window.dispatchEvent(new CustomEvent('pos-open-sidebar'))} style={{ padding: '0 12px' }}><Menu size={20} aria-hidden /></button>
+        <button aria-label="Open menu" title="Open menu" onClick={() => window.dispatchEvent(new CustomEvent('pos-open-sidebar'))} style={{ padding: '0 12px' }}><AriaMark /></button>
+        {!foodVenue && wide && <><LayoutTabs value={currentLayout} onChange={setLayout} /><span style={{ marginLeft: 'auto' }} /></>}
         <div className="tn-search">
           {foodVenue ? <Search size={18} strokeWidth={1.6} aria-hidden /> : <ScanBarcode size={30} strokeWidth={1.6} aria-hidden />}
               <input
+                className="tn-q"
                 ref={searchRef}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder={foodVenue ? 'Search or scan' : 'Scan, or type a name or code'}
+                placeholder={foodVenue ? 'Search or scan' : 'Scan, or type a name, code or price'}
                                 aria-label="Search or scan"
               />
               {search && (
@@ -2860,7 +2905,7 @@ export default function TerminalPage() {
           <button className="tn-hot" onClick={() => setShowOnlineBell(v => !v)}><Bell size={18} aria-hidden />{pendingOnlineOrders.length} online</button>
         )}
         {foodVenue && (
-          <button className={kdsReadyOrders.length > 0 ? 'tn-hot' : undefined} onClick={() => setShowKdsTracker(v => !v)}><ChefHat size={18} aria-hidden />{kdsReadyOrders.length > 0 ? `${kdsReadyOrders.length} ready` : 'Kitchen'}</button>
+          <button className={kdsReadyOrders.length > 0 ? 'tn-hot' : undefined} onClick={() => setShowKdsTracker(v => !v)}>{kdsReadyOrders.length > 0 ? `${kdsReadyOrders.length} ready` : 'Kitchen'}</button>
         )}
         {!registerLoading && parkedSales.length > 0 && (
           <button onClick={() => setShowParked(true)}>Parked ({parkedSales.length})</button>
@@ -2893,8 +2938,9 @@ export default function TerminalPage() {
                 )}
               </div>
             )}
-        <button className="hidden sm:inline-flex" aria-expanded={ariaOpen} onClick={() => setAriaOpen(v => !v)}><Sparkles size={18} aria-hidden />Ask Aria</button>
-        <button aria-expanded={showQuickPanel} onClick={() => { setShowQuickPanel(v => !v); setMobileTab('products'); }}><LayoutGrid size={18} aria-hidden />{showQuickPanel ? 'Close tools' : 'All tools'}</button>
+        {(foodVenue || !wide) && <div className="tn-layout"><LayoutSwitcher current={currentLayout} onChange={setLayout} /></div>}
+        <button className="hidden sm:inline-flex" aria-expanded={ariaOpen} onClick={() => setAriaOpen(v => !v)}>Ask Aria</button>
+        <button aria-expanded={showQuickPanel} onClick={() => { setShowQuickPanel(v => !v); setMobileTab('products'); }}>{showQuickPanel ? 'Close tools' : 'All tools'}</button>
       </header>
 
       <div className="pos-terminal-layout-root flex-1 min-h-0 flex overflow-hidden" style={{ position: 'relative', zIndex: 1 }}>
@@ -2929,6 +2975,9 @@ export default function TerminalPage() {
               <div className="tn-tools-grid">
                 <ToolGroup name="This sale">
                   <button title="Custom item" onClick={() => { setShowQuickPanel(false); setCustomItemForm(f => ({ ...f, isNote: false })); setShowCustomItem(true); }}><PlusCircle size={19} aria-hidden />Custom item</button>
+                  <button title="Add note to sale" disabled={cart.length === 0} onClick={() => { setShowQuickPanel(false); setCustomItemForm(f => ({ ...f, isNote: true, price: '0' })); setShowCustomItem(true); }}><StickyNote size={19} aria-hidden />Note on the sale</button>
+                  <button disabled={cart.length === 0} onClick={() => { setShowQuickPanel(false); setShowLaybyModal(true); }}><Package size={19} aria-hidden />Lay-by</button>
+                  {!registerLoading && <button disabled={cart.length === 0} onClick={() => { setShowQuickPanel(false); setShowSplitModal(true); setSplitSaleId(null) }}><Scissors size={19} aria-hidden />Split bill</button>}
                   <button title="Price check mode" aria-pressed={priceCheckMode} onClick={() => { setShowQuickPanel(false); setPriceCheckMode(v => !v); }}><ScanLine size={19} aria-hidden />{priceCheckMode ? 'Stop price check' : 'Price check'}</button>
                   <button title="Scan customer cart" onClick={() => { setShowQuickPanel(false); setScanGoOpen(true); }}><ScanBarcode size={19} aria-hidden />Scan customer cart</button>
                   <button onClick={() => { setShowQuickPanel(false); setShowParked(true); }}><Archive size={19} aria-hidden />Parked sales{parkedSales.length > 0 ? ` (${parkedSales.length})` : ''}</button>
@@ -2986,15 +3035,15 @@ export default function TerminalPage() {
           )}
 
           {/* Category tabs */}
-          <div className="tn-catrow">
+          {!scanView && <div className="tn-catrow">
           <div className="tn-cats" role="group" aria-label="Categories">
             <button aria-pressed={!activeCategory} onClick={() => setActiveCategory(null)}>All</button>
             {categories.map(c => (
               <button key={c.name} aria-pressed={activeCategory === c.name} onClick={() => setActiveCategory(activeCategory === c.name ? null : c.name)}>{c.name}</button>
             ))}
           </div>
-          <div className="tn-catside"><AvailabilityButton products={products} onToggle={setSoldOut} /><LayoutSwitcher current={currentLayout} onChange={setLayout} /></div>
-          </div>
+          <div className="tn-catside"><AvailabilityButton products={products} onToggle={setSoldOut} /></div>
+          </div>}
 
           {priceCheckMode && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 20px 10px', padding: '6px 6px 6px 16px', borderRadius: 12, background: 'var(--violet-dim)' }}>
@@ -3079,13 +3128,12 @@ export default function TerminalPage() {
 
           {/* Product grid */}
           <div className="tn-body">
-          {!foodVenue && !search && cart.length > 0 && (() => {
-            const line = cart.find(i => i.product.id === recentProductIds[0]) ?? cart[cart.length - 1];
-            const index = cart.indexOf(line);
-            return <LastScanned product={line.product as any} name={line.label ?? line.product.name} unitPrice={line.unitPrice} qty={line.qty}
-              onEditPrice={canOverridePrice ? () => setPriceOverride({ index, line }) : undefined} onNote={() => setEditNotesState({ index, line })} />;
-          })()}
-          <div className="pos-product-grid flex-1 overflow-y-auto p-2" {...pressHandlers}>
+          {scanView && search.trim().length < 2 ? (() => {
+            const line = lastLine, index = line ? cart.indexOf(line) : -1;
+            return line ? <LastScanned product={line.product as any} name={line.label ?? line.product.name} unitPrice={line.unitPrice} qty={line.qty}
+                onEditPrice={canOverridePrice ? () => setPriceOverride({ index, line }) : undefined} onNote={() => setEditNotesState({ index, line })} onDiscount={nextDiscount} discount={discountWord} />
+              : <aside className="tn-last tn-last-none"><ScanBarcode size={120} strokeWidth={0.8} aria-hidden /><h2>Ready to scan</h2><p>The last item shows here, big enough to check.</p></aside>;
+          })() : <div className="pos-product-grid flex-1 overflow-y-auto p-2" {...pressHandlers}>
             {loading ? (
               <div className="grid grid-cols-2 gap-2">
                 {[...Array(8)].map((_, i) => (
@@ -3211,7 +3259,8 @@ export default function TerminalPage() {
 
               // unreachable — kept for fallback reference
             })()}
-          </div>
+          </div>}
+          {scanView && <div className="tn-mid" {...pressHandlers}>{saleLines}<QuickKeys items={quickKeys} onPick={p => { const f = products.find(x => x.id === p.id); if (!f) return; if (priceCheckMode) setPriceCheckProd(f); else checkAndAddToCart(f); }} onAll={() => setLayout('grid')} /></div>}
           </div>
         </div>
 
@@ -3244,15 +3293,15 @@ export default function TerminalPage() {
                 }} />
               )}
               {/* Table + customer context bar — cafe, additive */}
-              {foodVenue && (selectedTable || customerDetails?.name) && (
+              {foodVenue && customerDetails?.name && (
                 <div style={{ display: 'flex', gap: 8, padding: '5px 12px', background: 'var(--violet-dim)', borderBottom: '1px solid rgb(var(--tn-rgb) / 0.10)', fontSize: 13, alignItems: 'center' }}>
-                  {selectedTable && <span style={{ color: 'var(--violet)' }}>🪑 {selectedTable.name}</span>}
-                  {customerDetails?.name && <span style={{ color: 'var(--text-secondary)' }}>👤 {customerDetails.name}</span>}
-                  {customerDetails?.pickup_time && <span style={{ color: 'var(--text-secondary)' }}>⏰ {new Date(customerDetails.pickup_time).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</span>}
+                  {customerDetails?.name && <span style={{ color: 'var(--text-secondary)' }}>For {customerDetails.name}</span>}
+                  {customerDetails?.pickup_time && <span style={{ color: 'var(--text-secondary)' }}>at {new Date(customerDetails.pickup_time).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</span>}
                   <button onClick={() => { setSelectedTable(null); setCustomerDetails(null) }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 13 }}>×</button>
                 </div>
               )}
-              <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} />
+              {/* The strip has news only once the order is going somewhere; before that the Table or tab button says it all. */}
+              {(selectedTable || bills.target || bills.notice || bills.waiting.length > 0 || cart.some(i => i.bill)) && <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} />}
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar
@@ -3284,7 +3333,11 @@ export default function TerminalPage() {
                 />
               )}
             {/* Compact customer search — right in action bar */}
-              <div className="relative tn-who" style={{ display: 'block' }}>
+              <div className="tn-row">
+              {foodVenue && orderType === 'dine_in' && <button onClick={() => setShowFloorPlan(true)}>{selectedTable ? `Table ${selectedTable.name}` : 'Choose table'}</button>}
+              {selectedTable && <button className="tn-x" aria-label="Take this sale off the table" onClick={() => { setSelectedTable(null); setCustomerDetails(null) }}>×</button>}
+              {foodVenue && bills.on && !selectedTable && !bills.target && !trainingMode && cart.some(i => !i.bill) && !cart.some(i => i.bill) && <button onClick={() => bills.setSheet({ view: 'choose' })}>Table or tab</button>}
+              <div className="relative tn-who">
                 {customer ? (
                   <div className="flex items-center gap-1 rounded-lg px-2 py-1" style={{ border: '1px solid rgb(var(--tn-rgb) / 0.25)', background: 'var(--violet-dim)', minHeight: 44 }}>
                     <span className="text-xs truncate" style={{ color: 'var(--violet)', flex: 1 }}>{customer.name}</span>
@@ -3327,89 +3380,10 @@ export default function TerminalPage() {
                   </>
                 )}
               </div>
-              {/* What can be done with this sale */}
-              <div ref={cartAnchor}>
-                {cart.length > 0 && (
-                  <div className="tn-acts">
-                    <button
-                      onClick={() => {
-                        const steps = [0, 5, 10, 15, 20];
-                        const cur = steps.indexOf(Math.round(manualDiscountAmt / Math.max(subtotal, 0.01) * 100));
-                        const next = steps[(cur + 1) % steps.length];
-                        setManualDiscountAmt(subtotal * next / 100);
-                      }}
-                      title={manualDiscountAmt > 0 ? `Discount: ${(manualDiscountAmt / Math.max(subtotal, 0.01) * 100).toFixed(0)}% — click to change` : 'Apply quick discount'}>
-                      {manualDiscountAmt > 0 ? `${(manualDiscountAmt / Math.max(subtotal, 0.01) * 100).toFixed(0)}% off` : 'Discount'}
-                    </button>
-                    <button title="Add note to sale" onClick={() => { setCustomItemForm(f => ({ ...f, isNote: true, price: '0' })); setShowCustomItem(true); }}>Note</button>
-                    <button onClick={() => parkSale()}>Park</button>
-                    <button onClick={() => setShowLaybyModal(true)}>Lay-by</button>
-                    {!registerLoading && <button onClick={() => { setShowSplitModal(true); setSplitSaleId(null) }}>Split bill</button>}
-                    <button onClick={confirmClear}>Clear</button>
-                  </div>
-                )}
+              {scanView && cart.length > 0 && <><button onClick={() => parkSale()}>Park</button><button onClick={() => setShowLaybyModal(true)}>Lay-by</button></>}
               </div>
-
-              {/* Cart items — scrollable region, flex-1 fills remaining height */}
-              <div className="cart-items">
-                {cart.length === 0 ? (
-                  <div className="tn-empty">
-                    <ShoppingBag size={44} strokeWidth={1.2} aria-hidden style={{ margin: '0 auto' }} />
-                    <p>Nothing in the sale yet</p>
-                    {foodVenue ? 'Tap something to start' : 'Scan something to start'}
-                  </div>
-                ) : cart.map(item => {
-                  const key = cartKey(item);
-                  const lineTotal = item.unitPrice * item.qty * (1 - (item.discount_percent ?? 0) / 100);
-                  return (
-                    <div key={key}
-                      className="cart-line"
-                      onClick={() => setSelectedItem(item.product.id)}
-                      >
-                      <div className="cart-thumb">
-                        <ProductImage product={{ id: item.product.id, name: item.label ?? item.product.name, category: item.product.pos_categories?.name ?? null, image_url: (item.product as any).image_url ?? null, image_source: (item.product as any).image_source ?? null }} size={56} showShadow={false} />
-                      </div>
-                      <div className="cart-line-info">
-                        <div className="cart-line-name">{item.label ?? item.product.name}</div>
-                        {item.item_notes && <div data-added="pos-1" style={{ fontSize: 13, color: 'var(--violet)', overflowWrap: 'anywhere' }}>{item.item_notes}</div>}
-                        {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
-                        <div className="cart-line-meta">
-                          {item.modifierDetails && item.modifierDetails.length > 0
-                            ? item.modifierDetails.map(m => m.name).join(', ')
-                            : (item.product.pos_categories?.name ?? '')}
-                        </div>
-                      </div>
-                      <div className="qty-control">
-                        <button className="qty-btn" onClick={e => { e.stopPropagation(); updateQty(key, item.qty - 1); }}>−</button>
-                        <span className="qty-num">{item.qty}</span>
-                        <button className="qty-btn" onClick={e => { e.stopPropagation(); updateQty(key, item.qty + 1); }}>+</button>
-                      </div>
-                      <div className="cart-line-price" style={item.unitPrice === 0 ? { color: '#f87171' } : {}}>
-                        {item.unitPrice === 0 ? (
-                          <span style={{ fontSize: 13 }} title="No price set — edit this product in Products">⚠ $0.00</span>
-                        ) : (
-                          <>
-                            {(item.discount_percent ?? 0) > 0 && (
-                              <span style={{ fontSize: 13, textDecoration: 'line-through', color: 'var(--text-tertiary)', display: 'block', textAlign: 'right' }}>
-                                ${(item.unitPrice * item.qty).toFixed(2)}
-                              </span>
-                            )}
-                            ${lineTotal.toFixed(2)}
-                          </>
-                        )}
-                      </div>
-                      {/* Sprint H: per-line kebab menu */}
-                      <CartLineMenu
-                        canOverride={canOverridePrice}
-                        onOverridePrice={() => setPriceOverride({ index: cart.indexOf(item), line: item })}
-                        onEditNotes={() => setEditNotesState({ index: cart.indexOf(item), line: item })}
-                        onSetSeat={bills.on && !item.bill ? () => bills.setLineAt(cart.indexOf(item)) : undefined}
-                        onRemove={() => { updateQty(key, 0); }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+              {!scanView && saleLines}
+              <div ref={cartAnchor} />
 
               {/* Agent upsell prompt — shown after adding a product with a linked upsell */}
               {agentUpsellProduct && (
@@ -3467,13 +3441,21 @@ export default function TerminalPage() {
                   const discountAmt = cart.reduce((s, i) => s + i.unitPrice * i.qty * ((i.discount_percent ?? 0) / 100), 0) + promoOff;
                   return (
                     <>
+                      {/* What can be done with this sale */}
+                      {!scanView && <div className="tn-acts">
+                        <button title={manualDiscountAmt > 0 ? `Discount: ${pctOff}% — click to change` : 'Apply quick discount'} onClick={nextDiscount}>{discountWord}</button>
+                        <button title="Add note to sale" onClick={() => { setCustomItemForm(f => ({ ...f, isNote: true, price: '0' })); setShowCustomItem(true); }}>Note</button>
+                        <button onClick={() => parkSale()}>Park</button>
+                        {foodVenue ? !registerLoading && <button title="Split bill" onClick={() => { setShowSplitModal(true); setSplitSaleId(null) }}>Split</button> : <button onClick={() => setShowLaybyModal(true)}>Lay-by</button>}
+                      </div>}
                       <div className="tn-sum">
                         <span>
                           <small>{cart.reduce((n, i) => n + i.qty, 0)} item{cart.reduce((n, i) => n + i.qty, 0) === 1 ? '' : 's'}{customer ? `, ${customer.name?.split(' ')[0]}` : ''}</small>
-                          <small>Subtotal A${subtotal.toFixed(2)}</small>
-                          {discountAmt > 0 && <small style={{ color: 'var(--violet)' }}>Discount −A${discountAmt.toFixed(2)}</small>}
-                          <small>Includes A${taxAmount.toFixed(2)} GST</small>
+                          {discountAmt > 0 && <small>Before discount ${(subtotal + discountAmt).toFixed(2)}</small>}
+                          <small>Includes ${taxAmount.toFixed(2)} GST</small>
+                          <button className="tn-clear" onClick={confirmClear}>Clear</button>
                         </span>
+                        {discountAmt > 0 && <span className="tn-saved">Saved ${discountAmt.toFixed(2)}</span>}
                         <span className="tn-total" aria-label={`Total A$${total.toFixed(2)}`}>${total.toFixed(2)}</span>
                       </div>
                       {/* Loyalty earn/redeem preview — Sprint G, cafe + loyalty, additive */}
@@ -3510,7 +3492,15 @@ export default function TerminalPage() {
                         );
                       })()}
                       {!foodVenue && cart.some(i => i.product.is_age_restricted) && (
-                        <div className="tn-id"><User size={26} strokeWidth={1.6} aria-hidden /><span>Check ID<small>The till asks you to confirm it before the sale goes through.</small></span></div>
+                        <button className="tn-id" aria-pressed={ageVerified} onClick={() => setAgeVerified(!ageVerified)}>
+                          {ageVerified ? <Check size={32} strokeWidth={1.8} aria-hidden /> : <IdCard size={32} strokeWidth={1.5} aria-hidden />}
+                          <span>{ageVerified ? 'ID checked' : 'Check ID first'}<small>{ageVerified ? 'Saved with this sale' : `Born on or before ${bornBy()}`}</small></span>
+                        </button>
+                      )}
+                      {scanView && registerIsOpen && (
+                        <div role="group" aria-label="How they are paying" className="tn-seg" style={{ marginBottom: 12 }}>
+                          {PAY_WAYS.filter(m => m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)).map(m => <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.label}</button>)}
+                        </div>
                       )}
                       <div className="cart-action">
                         {!registerIsOpen && !registerLoading ? (
@@ -3527,21 +3517,8 @@ export default function TerminalPage() {
                               }}
                               disabled={!registerIsOpen || processing || (roundedTotal <= 0 && !rewardPaysAll)}
                               style={{ opacity: (!registerIsOpen || (roundedTotal <= 0 && !rewardPaysAll)) ? 0.4 : 1 }}>
-                              <span>Take payment</span>
-                              <span className="arrow">→</span>
+                              <span>{scanView ? `Take $${roundedTotal.toFixed(2)}${payMethod === 'card' ? ' by card' : payMethod === 'cash' ? ' in cash' : ''}` : 'Take payment'}</span>
                             </button>
-                            <div className="cart-quick-actions">
-                              <button className="quick-action"
-                                onClick={() => { setPayMethod('card'); setTerminalView('checkout'); }}>
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-                                Card
-                              </button>
-                              <button className="quick-action"
-                                onClick={() => { setPayMethod('cash'); setTerminalView('checkout'); }}>
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M9 9h6M9 15h6"/></svg>
-                                Cash
-                              </button>
-                            </div>
                           </>
                         )}
                       </div>
