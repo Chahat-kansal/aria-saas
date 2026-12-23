@@ -114,7 +114,7 @@ describe('changing', () => {
     await add([L(20, { quantity: 3 }), L(21)])
     const r = await partBill('b1', { bill_id: BILL, new_bill_id: BILL2, name: 'Sam', take: [{ line_id: u(20), from: 3, quantity: 1, new_line_id: u(30) }] })
     expect(items(BILL).map(i => i.quantity)).toEqual([2, 1]); expect(items(r.new_bill_id)).toMatchObject([{ quantity: 1, line_total: 5 }])
-    expect(t().pos_kds_tickets.reduce((s, k) => s + Number(k.quantity), 0)).toBe(4)
+    expect(addUp(t().pos_kds_tickets, k => Number(k.quantity))).toBe(4)
   })
   it('the ordinary void does not touch an open bill: it would leave the table busy and the food cooking', async () => {
     await add([L(20)])
@@ -162,7 +162,7 @@ describe('paying', () => {
   it('part of a quantity: the rest stays, cooked once', async () => {
     await add([L(20, { quantity: 3 })]); await pay([{ id: u(20), qty: 1 }])
     expect((await listBills('b1'))[0]).toMatchObject({ total: 10, lines: [{ quantity: 2 }] })
-    expect(t().pos_kds_tickets.reduce((s, k) => s + Number(k.quantity), 0)).toBe(3)
+    expect(addUp(t().pos_kds_tickets, k => Number(k.quantity))).toBe(3)
   })
   it('a held item left on the bill is not sent because someone else paid', async () => {
     await add([L(20), L(21, { hold: true })]); await pay([{ id: u(20), qty: 1 }])
