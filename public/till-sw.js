@@ -32,8 +32,9 @@ async function asset(req) {
   const c = await caches.open(CACHE)
   try {
     const res = await fetch(req)
-    if (res.ok) c.put(req, res.clone()).catch(() => {})
-    return res
+    if (res.ok) { c.put(req, res.clone()).catch(() => {}); return res }
+    // After a new release the old page's code is gone from the server (404). The saved copy keeps that page working.
+    return (await c.match(req)) || res
   } catch (e) {
     const saved = await c.match(req)
     if (saved) return saved
