@@ -14,7 +14,8 @@ async function _POST(_req: Request, ctx: Ctx) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: sale } = await supabase.from('pos_sales').select('id, status, business_id, source').eq('id', sale_id).maybeSingle()
+  const { data: sale, error: readErr } = await supabase.from('pos_sales').select('id, status, business_id, source').eq('id', sale_id).maybeSingle()
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
   if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
   if (isOpen(sale)) return NextResponse.json({ error: NOT_HERE }, { status: 409 })
   if (sale.status !== 'draft') return NextResponse.json({ error: 'Sale not in draft state' }, { status: 400 })

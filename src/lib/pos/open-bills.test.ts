@@ -11,6 +11,7 @@ vi.mock('@/lib/inventory/record-sale-movement', async o => ({ ...(await o<object
 import { createSale } from './create-sale'
 import { addToBill, closeUnpaid, fireHeld, joinBills, listBills, moveBill, partBill, payPart, setQuantity, type NewLine } from './open-bills'
 import { readTillMoney } from './till-money'
+import { addUp } from './sale-lines'
 import { voidSale } from './void-sale'
 
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -21,7 +22,7 @@ const add = (lines: NewLine[], over: Record<string, unknown> = {}) => addToBill(
 const t = () => h.db.tables
 const items = (sale: string) => t().pos_sale_items.filter(i => i.sale_id === sale)
 const pay = async (lines: Array<{ id?: string; qty: number; price?: number; product?: string }>, over: Record<string, unknown> = {}) => {
-  const total = lines.reduce((s, l) => s + l.qty * (l.price ?? 5), 0)
+  const total = addUp(lines, l => l.qty * (l.price ?? 5))
   const r = await createSale(h.db.client as never, {
     businessId: 'b1', userId: 'u1', paymentMethod: 'card', subtotal: total, taxAmount: total / 11, totalAmount: total, idempotencyKey: 'k1', openBill: { id: BILL }, tableId: T4,
     items: lines.map(l => ({ line_id: l.id, product_id: l.product ?? COFFEE, product_name: 'Flat White', quantity: l.qty, unit_price: l.price ?? 5, line_total: l.qty * (l.price ?? 5) })), ...over,
@@ -103,6 +104,8 @@ describe('changing', () => {
     expect(t().pos_kds_tickets[0].table_label).toBe('Table 5')
     await add([L(21)], { bill_id: BILL2 }); await moveBill('b1', BILL2, { table_id: T5 })
     expect(items(BILL).map(i => i.id)).toEqual([u(20), u(21)])
+    // Joining is not voiding: voids are counted against the person who served.
+    expect(t().pos_sales.find(s => s.id === BILL2)).toMatchObject({ status: 'draft', source: 'moved_bill', parent_sale_id: BILL, total_amount: 0 })
     // A device still holding the old bill sends more: it arrives on the joined one.
     await add([L(22)], { bill_id: BILL2 })
     expect(items(BILL)).toHaveLength(3)

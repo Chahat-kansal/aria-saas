@@ -20,7 +20,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildTickets, type KitchenItem } from '@/lib/pos/kds-fire'
 import { nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
 import { addUp } from '@/lib/pos/sale-lines'
-import { isOpen, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
+import { isOpen, MOVED_BILL, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
 import { writeAuditLog } from '@/lib/pos/check-permission'
 
 export { isOpen, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
@@ -75,7 +75,7 @@ export async function findOpen(biz: string, id: string): Promise<BillHead | null
   for (let hop = 0; at && hop < 6; hop++) {
     const h = await head(biz, at)
     if (isOpen(h)) return h
-    at = h?.status === 'voided' ? h.parent_sale_id : null
+    at = h?.source === MOVED_BILL ? h.parent_sale_id : null
   }
   return null
 }
@@ -140,7 +140,7 @@ async function freeTable(biz: string, tableId: string | null, billId: string) {
   must(await db().from('pos_tables').update({ current_sale_id: null, status: 'available', occupied_since: null, seated_at: null, updated_at: new Date().toISOString() }).eq('id', tableId).eq('business_id', biz).eq('current_sale_id', billId).select('id'))
 }
 async function sayIn(biz: string, h: BillHead, reason: string, into: string | null) {
-  must(await db().from('pos_sales').update({ status: 'voided', void_reason: reason, parent_sale_id: into, total_amount: 0, subtotal: 0, tax_amount: 0 }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))
+  must(await db().from('pos_sales').update({ status: 'draft', source: MOVED_BILL, internal_comment: reason, parent_sale_id: into, total_amount: 0, subtotal: 0, tax_amount: 0 }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))
 }
 
 /** Keeps the header's figures true for anything that shows them. The lines are what counts. */

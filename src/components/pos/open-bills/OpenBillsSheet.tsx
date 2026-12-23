@@ -130,6 +130,7 @@ function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoos
     <Head title={bill.label} sub={`${opened(bill.opened_at)}${bill.covers ? ` · ${bill.covers} people` : ''}${bill.number ? ` · ${bill.number}` : ''}`} back={() => mode ? enter(null) : b.setSheet({ view: 'list' })} close={() => b.setSheet(null)} />
     <div style={{ flex: 1, overflowY: 'auto', padding: '0 12px 16px' }}>
       <Late b={b} />
+      {busy && <p role="status" style={{ ...dim, margin: '10px 0 0' }}>Saving…</p>}
       {said && <p role="alert" style={{ margin: '10px 0 0', padding: 10, borderRadius: 10, background: '#5B1F1A', color: '#fff', fontSize: 14 }}>{said}</p>}
       {mode === 'pay' && <p style={{ fontSize: 15, margin: '12px 0 0' }}>Tap what this person pays for. The rest stays on the bill.</p>}
       {mode === 'part' && <p style={{ fontSize: 15, margin: '12px 0 0' }}>Tap what goes on the other bill.</p>}

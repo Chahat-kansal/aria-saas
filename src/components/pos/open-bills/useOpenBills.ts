@@ -113,7 +113,8 @@ export function useOpenBills(o: { on: boolean; businessId: string | null; served
     try {
       const r = await fetch('/api/pos/open-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pos_user_id: opts.current.posUserId, session_id: opts.current.sessionId, ...body }) })
       const d = await r.json().catch(() => ({}))
-      await load()
+      // It is saved. Wait a moment for the new list so the screen is right, but a slow list must not lock the buttons.
+      await Promise.race([load(), new Promise(ok => setTimeout(ok, 2500))])
       return r.ok ? { error: null, data: d } : { error: d.error ?? 'This was not saved. Try again.', data: d }
     } catch { return { error: 'No connection, so this was not done. Orders and payments still work: try this again when the till is online.', data: {} } }
   }, [load])

@@ -30,22 +30,22 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
   if (!to && extra.length === 0 && !b.notice && stuck.length === 0 && late.length === 0) return null
   return (
     <div data-added="pos-2" style={{ flexShrink: 0 }}>
-      {b.notice && <div role="status" style={{ ...strip, background: b.notice.bad ? '#5A3B0C' : '#2D5240', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1 }}>{b.notice.text}</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={() => b.setNotice(null)}>OK</button></div>}
-      {late.length > 0 && <div role="alert" style={{ ...strip, background: '#5A3B0C', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1 }}>{late.length === 1 ? `${late[0].label}: the order has not reached the kitchen.` : `${late.length} orders have not reached the kitchen.`} Kept here and sent when the till is online. Tell the kitchen now.</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={b.retry}>Try now</button></div>}
-      {stuck.map(w => <div key={w.ref} role="alert" style={{ ...strip, background: '#5B1F1A', color: '#fff' }}><span>{w.label}: not sent. {w.reason}</span><div style={{ display: 'flex', gap: 8 }}>
+      {b.notice && <div role="status" style={{ ...strip, background: b.notice.bad ? '#5A3B0C' : '#2D5240', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1, color: '#fff' }}>{b.notice.text}</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={() => b.setNotice(null)}>OK</button></div>}
+      {late.length > 0 && <div role="alert" style={{ ...strip, background: '#5A3B0C', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1, color: '#fff' }}>{late.length === 1 ? `${late[0].label}: the order has not reached the kitchen.` : `${late.length} orders have not reached the kitchen.`} Kept here and sent when the till is online. Tell the kitchen now.</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={b.retry}>Try now</button></div>}
+      {stuck.map(w => <div key={w.ref} role="alert" style={{ ...strip, background: '#5B1F1A', color: '#fff' }}><span style={{ color: '#fff' }}>{w.label}: not sent. {w.reason}</span><div style={{ display: 'flex', gap: 8 }}>
         <button type="button" disabled={cart.length > 0} style={{ ...btn, flex: 1, color: '#fff', borderColor: 'rgba(255,255,255,0.5)', opacity: cart.length ? 0.5 : 1 }} onClick={() => { const o = b.takeBack(w.ref); if (o) onTakeBack(o.cart as OrderLine[]) }}>Put back on the till</button>
         <button type="button" style={{ ...btn, flex: 1, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={b.retry}>Try again</button></div></div>)}
 
       {paying ? (
         <div style={strip}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1, minWidth: 0 }}>Paying <strong>{paying.label}</strong>{paid > 0 && <>. {money(paid)} is already paid, <strong>{money(total - paid)}</strong> to go.</>}</span><button type="button" style={btn} onClick={onLeave}>Not now</button></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1, minWidth: 0, color: 'var(--text-primary)' }}>Paying <strong>{paying.label}</strong>{paid > 0 && <>. {money(paid)} is already paid, <strong>{money(total - paid)}</strong> to go.</>}</span><button type="button" style={btn} onClick={onLeave}>Not now</button></div>
           {paid > 0 && extra.length === 0 && total - paid > 0.005 && <div style={{ display: 'flex', gap: 8 }}><button type="button" style={{ ...main, flex: 1 }} onClick={() => onRest('cash')}>Rest in cash {money(Math.round((total - paid) * 20) / 20)}</button><button type="button" style={{ ...main, flex: 1 }} onClick={() => onRest('card')}>Rest by card {money(total - paid)}</button></div>}
           {extra.length > 0 && <button type="button" style={btn} onClick={() => onSend(to!, 'none')}>Send the {extra.reduce((n, i) => n + i.qty, 0)} new to the kitchen, pay later</button>}
         </div>
       ) : (to || extra.length > 0) && !training && (
         <div style={strip}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{to ? <>For <strong>{to.label}</strong></> : 'Pay now, or put it on a table or tab.'}</span>
+            <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', color: 'var(--text-primary)' }}>{to ? <>For <strong>{to.label}</strong></> : 'Pay now, or put it on a table or tab.'}</span>
             <button type="button" style={btn} onClick={() => b.setSheet({ view: 'choose' })}>{to ? 'Change' : 'Table or tab'}</button>
           </div>
           {to && extra.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
