@@ -518,7 +518,7 @@ Two breaks allowed at once (1); break after the award's limit (1); a started shi
 
 **Browser, 384px, the real app against the pretend database.** 9 of 9 on the last pass: break times, a typed change, the handbook from both sides, asking for a paper, pause and back, the staff import, a pay rise from a date, and the course notes tab. The pass before was 7 of 8: the script pressed the wrong button on the training page. No model was reachable there, so a typed change was seen only saying it could not be read. The good path, the job ad and the course draft are covered by unit tests with a made-up reply.
 
-**Gates.** Type check of the staff area and everything it uses: 0 errors on the final code. Lint clean. Canon rail pass.
+**Gates.** Type check of the staff area and everything it uses: 0 errors on the final code. Lint clean. The canon rail failed once, on a line in the pay-rates route that did not read its error: a failed read would have said "Not found". Fixed with a test, then it passed.
 
 **Not run.** The full type check, the full test suite, `next build`, the smoke suite, the hook. No real model call was made, so how well Haiku reads a typed roster change is not known yet. Nothing ran over live data.
 

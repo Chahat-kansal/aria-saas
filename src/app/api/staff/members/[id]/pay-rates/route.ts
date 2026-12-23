@@ -45,7 +45,8 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   if ('denied' in g) return g.denied
   const { bid, db: supabase } = g
 
-  const { data: member } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name').eq('id', params.id).eq('business_id', bid).maybeSingle()
+  const { data: member, error: memberErr } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name').eq('id', params.id).eq('business_id', bid).maybeSingle()
+  if (memberErr) return NextResponse.json({ error: memberErr.message }, { status: 500 })
   if (!member) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const parsed = await validateOptionalBody(req, PayRateBody)
