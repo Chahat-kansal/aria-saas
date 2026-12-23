@@ -235,3 +235,12 @@ pretend server for tabs kept its memory from OLD to NEW, and a part that loads o
 A promotion staff take off by hand stays off for that sale, and can be put back from the Promo list; the next sale gets it again. (Reloading the
 page mid-sale forgets that.) The bell clearing has its own replay scenario. Note: the replay tool compares the till PAGE with the old one; both
 sides use today's components. Not opened in a browser yet: that is part of the flow table.
+
+## 12. Aria's suggestion on the till is the shop's own data
+The card showed products and prices written into the code ("Schweppes Soda 1L $4.99", "24-pack costs 18% less") and its Add button wrote to the console.
+Now: "12 of 40 sales with Flat White also had Muffin, last 60 days", counted from completed sales (`lib/pos/bought-together.ts`), with the till's
+own price, only when the item is listed, in stock, not sold out and not in the cart. Add goes through the normal add path. It needs 20 sales with the
+item, 5 together, 10% of them, and more than the other item's own popularity explains; otherwise nothing is shown. Read once an hour in the
+background from `/api/pos/basket-analysis`; no model, nothing awaited by a sale. That route also read only the first 1,000 lines; it reads all now.
+Live check (24 Dec 2026): Sip has no pair in the last 60 days that passes, so its till shows no card. That is the intended answer.
+Proof: `bought-together.test.ts`; a replay scenario (61/61); mutations red: out of stock, popularity, Add does nothing.

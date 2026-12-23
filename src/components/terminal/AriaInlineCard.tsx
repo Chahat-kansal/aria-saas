@@ -1,58 +1,41 @@
 'use client'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { offerFor, type CardProduct, type Together } from '@/lib/pos/bought-together'
 
-interface CartItem {
-  name: string
-  category?: string | null
-}
-
+/**
+ * Aria's suggestion on the till. POS-1 — it used to show products and prices that were written into this file
+ * ("Schweppes Soda 1L $4.99"), and Add did nothing. It now shows only what this shop's own completed sales say
+ * is bought together, at the till's own price, when it can be sold now; otherwise it shows nothing.
+ * The counts are read once an hour in the background. Nothing here is awaited by a sale.
+ */
 interface Props {
-  cartItems: CartItem[]
+  cartItems: Array<{ product_id?: string; name: string; category?: string | null }>
+  /** What the till sells right now. Without it there is nothing to offer. */
+  products?: CardProduct[]
   customer?: { name: string; visits?: number } | null
-  onAddSuggestion?: (productName: string) => void
+  onAddSuggestion?: (product: CardProduct) => void
 }
 
-interface Suggestion {
-  text: string
-  productName: string
-  price: number
-  productId: string
-  color: [string, string]
+interface Counts { days: number; by_product: Record<string, Together> }
+const HOUR = 3_600_000, RETRY = 300_000
+/** On the window, so it lasts exactly as long as the page does. */
+type Page = { ariaPairs?: { until: number; counts: Promise<Counts | null> } | null; ariaPairsListening?: boolean }
+
+function counts(): Promise<Counts | null> {
+  const page = window as unknown as Page
+  if (!page.ariaPairsListening) { page.ariaPairsListening = true; window.addEventListener('aria:business-changed', () => { page.ariaPairs = null }) }
+  if (page.ariaPairs && page.ariaPairs.until > Date.now()) return page.ariaPairs.counts
+  const mine = { until: Date.now() + HOUR, counts: fetch('/api/pos/basket-analysis').then(r => r.ok ? r.json() as Promise<Counts> : null).catch(() => null)
+    .then(c => { if (!c) mine.until = Date.now() + RETRY; return c?.by_product && Object.keys(c.by_product).length ? c : null }) }
+  page.ariaPairs = mine
+  return mine.counts
 }
 
-function pickSuggestion(items: CartItem[], customer: Props['customer']): Suggestion | null {
-  if (items.length === 0) return null
-  const cats = new Set(items.map(i => i.category?.toLowerCase() ?? ''))
-
-  if (cats.has('whisky') || cats.has('spirits') || cats.has('bourbon')) {
-    return {
-      text: customer
-        ? `${customer.name.split(' ')[0]} often grabs a mixer with spirits.`
-        : 'Soda water pairs well with whisky — high attach rate.',
-      productName: 'Schweppes Soda 1L', price: 4.99, productId: 'sug-soda',
-      color: ['#1a3a6a', '#3a6abc'],
-    }
-  }
-  if (cats.has('wine') || cats.has('wine-red') || cats.has('wine-white')) {
-    return {
-      text: 'Cheese platter pairs nicely — high margin add-on.',
-      productName: 'Brie & Crackers Platter', price: 18.50, productId: 'sug-cheese',
-      color: ['#8a6a3a', '#C8A464'],
-    }
-  }
-  if (cats.has('beer') || cats.has('beer & cider')) {
-    return {
-      text: 'Upsell to a slab — 24-pack costs 18% less per unit.',
-      productName: 'Same brand · Slab (24)', price: 58.99, productId: 'sug-slab',
-      color: ['#3a2615', '#A8662F'],
-    }
-  }
-  return null
-}
-
-export function AriaInlineCard({ cartItems, customer, onAddSuggestion }: Props) {
-  const suggestion = useMemo(() => pickSuggestion(cartItems, customer), [cartItems, customer])
-  if (!suggestion) return null
+export function AriaInlineCard({ cartItems, products, onAddSuggestion }: Props) {
+  const [data, setData] = useState<Counts | null>(null)
+  useEffect(() => { let on = true; void counts().then(c => { if (on && c) setData(c) }); return () => { on = false } }, [])
+  const offer = useMemo(() => data && products ? offerFor(cartItems, data.by_product, products) : null, [data, cartItems, products])
+  if (!offer || !data) return null
 
   return (
     <div className="aria-insight">
@@ -60,25 +43,13 @@ export function AriaInlineCard({ cartItems, customer, onAddSuggestion }: Props) 
         <div className="aria-insight-mark">A</div>
         <span className="aria-insight-label">Aria · suggestion</span>
       </div>
-      <div className="aria-insight-text">"{suggestion.text}"</div>
+      <div className="aria-insight-text">{offer.together} of {offer.sales} sales with {offer.because} also had {offer.product.name}, last {data.days} days.</div>
       <div className="aria-insight-action">
         <div className="aria-insight-suggest">
-          <svg viewBox="0 0 60 100" xmlns="http://www.w3.org/2000/svg" style={{ width: 16, height: 20, flexShrink: 0 }}>
-            <defs>
-              <linearGradient id={`sug-${suggestion.productId}`} x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%"   stopColor={suggestion.color[0]} />
-                <stop offset="50%"  stopColor={suggestion.color[1]} />
-                <stop offset="100%" stopColor={suggestion.color[0]} />
-              </linearGradient>
-            </defs>
-            <rect x="16" y="14" width="28" height="78" rx="2"
-              fill={`url(#sug-${suggestion.productId})`} />
-          </svg>
-          <span>{suggestion.productName}</span>
-          <span className="price">${suggestion.price.toFixed(2)}</span>
+          <span>{offer.product.name}</span>
+          <span className="price">${Number(offer.product.price).toFixed(2)}</span>
         </div>
-        <button className="aria-insight-quick"
-          onClick={() => onAddSuggestion?.(suggestion.productName)}>
+        <button className="aria-insight-quick" onClick={() => onAddSuggestion?.(offer.product)}>
           + Add
         </button>
       </div>

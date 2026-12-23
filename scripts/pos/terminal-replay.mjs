@@ -106,7 +106,7 @@ function framesOnly(t) {
 }
 function known(l) {
   // POS-2 — a venue that serves food also reads its open tables and tabs, and keeps a copy. (The floor plan's own read names the business.)
-  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/(open-bills|tables) /.test(l) || /^fetch POST \/api\/pos\/promotions\/applicable /.test(l)) { /* the promotions question is asked in every shop now (POS-1) */ setAside++; return null; }
+  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/(open-bills|tables) /.test(l) || /^fetch POST \/api\/pos\/promotions\/applicable /.test(l) || /^fetch GET \/api\/pos\/basket-analysis /.test(l)) { /* the promotions question is asked in every shop now (POS-1) */ setAside++; return null; }
   let t = l.replace(/ data-(product-id|pos)="[^"]*"/g, '');
   for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
   t = framesOnly(t);
@@ -332,6 +332,8 @@ const S = {
     r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Cellar', business_type: 'liquor', takes_online_orders: true, products: PRODUCTS }), 'POST /api/pos/promotions/applicable': b => { const c = b?.cart ?? []; const n = c.find(i => i.product_id === 'p2')?.quantity ?? 0; return { auto: n ? [{ promotion_id: 'pr1', promotion_name: 'Two for less', type: 'bogo', amount_off: n * 2, description: '', requires_code: false, stacks_with_others: true, stack_priority: 0 }] : [], manual: [], coupons: [] }; } },
     run: async h => { await h.tap('Muffin'); await h.tapTitle('Take off Two for less'); h.mustNot('Two for less −A$'); await h.tapTwice('Muffin'); await h.wait(300); h.mustNot('Two for less −A$'); await pay(h); h.mustNot('Two for less −A$'); await h.tap('New Sale'); await h.tap('Muffin'); h.must('Two for less −A$2.00'); } },
   'bottle shop: an online order rings on the till': { intended: 'the bell is for any shop that takes online orders', r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Cellar', business_type: 'liquor', takes_online_orders: true, products: PRODUCTS }), 'GET /api/pos/online-orders': () => ({ orders: [{ id: 'on1', order_number: '#7', customer_name: 'Kit', total: 12 }] }) }, run: async h => { h.must('Incoming online orders'); await h.tap(/^Confirm$/); h.mustSend(/online-orders\/on1/); } },
+  'Aria suggests what this shop really sells together': { intended: 'the counts and the price are the shop\'s own, and Add puts the item in the cart', r: { 'GET /api/pos/basket-analysis': () => ({ days: 60, by_product: { p1: { sales: 40, with: [{ id: 'gone', together: 20 }, { id: 'p2', together: 12 }] } } }) },
+    run: async h => { await h.tap('Flat White'); await h.wait(50); h.must('12 of 40 sales with Flat White also had Muffin'); h.mustNot('Schweppes'); await h.tap(/^\+ Add$/); h.must('Charge A$11.50'); h.mustNot('also had Muffin'); } },
   'bottle shop: the bell clears when the order was dealt with elsewhere': { intended: 'an order confirmed on another screen leaves this till at its next look',
     r: () => { let asked = 0; return { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Cellar', business_type: 'liquor', takes_online_orders: true, products: PRODUCTS }), 'GET /api/pos/online-orders': () => ({ orders: asked++ ? [] : [{ id: 'on1', order_number: '#7', customer_name: 'Kit', total: 12 }] }) }; },
     run: async h => { h.must('Incoming online orders'); await h.wait(30100); h.mustNot('Incoming online orders'); h.mustNot('1 online'); } },
@@ -409,7 +411,7 @@ const S = {
 
 /* ── run ──────────────────────────────────────────────────────────── */
 async function play(Page, sc) {
-  log = []; w.localStorage.clear(); w.sessionStorage.clear(); log = [];
+  log = []; w.localStorage.clear(); w.sessionStorage.clear(); delete w.ariaPairs; log = [];
   for (const [k, v] of Object.entries(sc.ls ?? {})) setItem.call(w.localStorage, k, v);
   table = { ...routes(), ...(typeof sc.r === 'function' ? sc.r() : sc.r) }; // a pretend server with a memory starts empty for each side
   let passes = 0; const paints = []; now = sc.at ?? 0; seq = 0; seed = 1; timers = new Map();

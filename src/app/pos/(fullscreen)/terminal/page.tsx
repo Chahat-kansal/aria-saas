@@ -1337,7 +1337,7 @@ export default function TerminalPage() {
   })), [orderedProducts]);
 
   const cartForAria = useMemo(
-    () => cart.map(c => ({ name: c.label ?? c.product.name, category: c.product.pos_categories?.name ?? null })),
+    () => cart.map(c => ({ product_id: c.product.id, name: c.label ?? c.product.name, category: c.product.pos_categories?.name ?? null })),
     [cart]
   );
 
@@ -3688,8 +3688,9 @@ export default function TerminalPage() {
                 {cart.length > 0 && (
                   <AriaInlineCard
                     cartItems={cartForAria}
+                    products={products}
                     customer={customer ? { name: customer.name } : null}
-                    onAddSuggestion={(name) => console.log('[Aria] suggestion accepted:', name)}
+                    onAddSuggestion={p => { void checkAndAddToCart(p as Product); }}
                   />
                 )}
 
