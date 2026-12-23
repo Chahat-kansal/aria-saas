@@ -951,7 +951,7 @@ html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .t
 html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(button, a):is([style*="background: var(--violet)"], [style*="background:var(--violet)"]) * { color: inherit; }
 /* A picture of printed paper is white in both themes, so its words stay dark. */
 .pos-shell .pos-paper { color: #222; }
-.pos-shell .pos-paper :is(p, span, label, strong, b, h1, h2, h3, div) { color: inherit; }
+.pos-shell .pos-paper * { color: inherit; }
 
 /* POS-1 — on a phone every button in the back-office pages is tall enough for a thumb. Switches keep their shape
    (they are rounded-full or role=switch), and the till sets its own sizes. */
@@ -964,6 +964,12 @@ html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .t
   .pos-designer { flex-direction: column; overflow-y: auto !important; }
   .pos-designer > div { width: 100% !important; flex: none !important; border-left: none !important; border-right: none !important; overflow: visible !important; }
   .pos-designer > div:first-child > div:last-child { flex-direction: row !important; flex-wrap: wrap; }
-  /* A table wider than the phone inside a card with rounded corners was simply cut off: let it slide sideways. */
+}
+
+/* A table wider than the screen inside a card with rounded corners was simply cut off, with its buttons: on a tablet
+   the Balances page lost "+ Credit". Let it slide sideways. */
+@media (max-width: 1100px) {
   .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.overflow-hidden, [style*="overflow: hidden"], [style*="overflow:hidden"]):has(> table) { overflow-x: auto !important; }
 }
+/* The handheld till: the round Aria button hung half off the screen, over Charge. */
+@media (max-width: 639px) { body:has([data-pos="handheld"]) :is(.aria-fab-brain, .aria-brain-drawer) { display: none !important; } }

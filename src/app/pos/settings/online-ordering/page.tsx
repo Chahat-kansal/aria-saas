@@ -257,7 +257,7 @@ export default function OnlineOrderingPage() {
 
       {modGroups.length > 0 && (
         <div style={{ marginTop: 36 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: '0 0 4px' }}>Modifier Group Slots</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>Modifier Group Slots</h2>
           <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px' }}>
             Assign a semantic slot to each modifier group so the ordering interface can organise options intelligently.
           </p>

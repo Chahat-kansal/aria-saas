@@ -174,7 +174,7 @@ export default function PromotionalTicketsPage() {
                   <span style={{ fontSize: 28, fontWeight: 900, color: '#EF4444' }}>A${salePrice > 0 ? salePrice.toFixed(2) : (previewProduct.price * 0.9).toFixed(2)}</span>
                 </div>
                 {(previewProduct.barcode || previewProduct.sku) && (
-                  <div style={{ fontSize: 8, color: '#bbb', fontFamily: 'monospace' }}>{previewProduct.barcode || `SKU: ${previewProduct.sku}`}</div>
+                  <div style={{ fontSize: 8, color: '#777', fontFamily: 'monospace' }}>{previewProduct.barcode || `SKU: ${previewProduct.sku}`}</div>
                 )}
               </div>
 

@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 
-const C = { bg:"rgba(17,15,26,0.95)", card:"rgba(26,23,40,0.9)", border:"transparent", text:"#EDE8FF", muted:"#8B85A8", dim:"#4A4565", violet:"#006AFF", green:"#00B140", red:"#EF4444", amber:"#F59E0B", cyan:"#006AFF" };
+const C = { bg:"var(--bg-base)", card:"var(--bg-surface)", border:"transparent", text:"var(--text-primary)", muted:"var(--text-secondary)", dim:"var(--text-tertiary)", violet:"#006AFF", green:"#00B140", red:"#EF4444", amber:"#F59E0B", cyan:"#006AFF" };
 
 const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const BREAK_OPTS = [0,15,30,45,60];
@@ -131,7 +131,7 @@ export default function RosterPage(){
           <h1 style={{fontSize:20,fontWeight:700,color:C.text,marginBottom:2}}>Staff Roster</h1>
           <p style={{fontSize:12,color:C.muted}}>AI-generated weekly schedule with Fair Work compliance</p>
         </div>
-        <div style={{display:"flex",alignItems:"center",gap:8}}>
+        <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}}>
           <button onClick={()=>shiftWeek(-1)} style={{padding:"7px 12px",borderRadius:8,border:`1px solid ${C.border}`,background:"transparent",color:C.muted,fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>◄</button>
           <span style={{fontSize:13,fontWeight:700,color:C.text,minWidth:180,textAlign:"center"}}>Week of {fmt(weekStart)}</span>
           <button onClick={()=>shiftWeek(1)} style={{padding:"7px 12px",borderRadius:8,border:`1px solid ${C.border}`,background:"transparent",color:C.muted,fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>►</button>
