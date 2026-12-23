@@ -66,6 +66,17 @@ export function resolveCheapModelId(env: Record<string, string | undefined> = pr
 }
 
 /**
+ * MIND-1 (24 Dec 2026) — the model that answers a real question in Ask. Sonnet 5.5: $2 in / $10 out per MTok,
+ * cheaper than Sonnet 4.6 and stronger. `ARIA_MIND_MODEL` moves it to Opus 5.5 or back to Sonnet 4.6; any other
+ * value falls back, so a typo cannot become a 404.
+ */
+export const MIND_MODEL_ID = 'claude-sonnet-5-5'
+export function resolveMindModelId(env: Record<string, string | undefined> = process.env): string {
+  const v = (env.ARIA_MIND_MODEL ?? '').trim()
+  return v === OPUS_MODEL_ID || v === 'claude-sonnet-4-6' ? v : MIND_MODEL_ID
+}
+
+/**
  * Ids a CLIENT may still send after the model behind them changed. A conversation started on Opus 4.5
  * stored that id in `conversations.aimodel`; `ChatWindow` reads it back and sends it on the next turn,
  * and an installed browser tab may be running a bundle that predates this change. Without this map the

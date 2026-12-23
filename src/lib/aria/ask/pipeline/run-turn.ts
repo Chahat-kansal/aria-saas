@@ -34,6 +34,7 @@
  * the constitution is not moved onto the council lane, no anchors are added to any turn, and not
  * one of the 25 regexes is deleted or reworded (M19).
  */
+import { oneMindOn } from '@/lib/aria/mind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { classifyIntent, detectOutputFormat } from '@/lib/aria/ask/intent'
 import { classifyAriaIntent } from '@/lib/aria/ask/aria-intent'
@@ -305,7 +306,10 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // tool, made in the same lane. Pure and strict (decision-route.ts); words stay the default. Not offered when
   // the owner chose another way of answering (Think, web search, an @-mention, an attachment) or asked for a file.
   const plainAsk = input.webMode !== true && input.depth !== 'think' && !(input.mentions?.length) && !u.hasAttachments
-  const decision = plainAsk && !workshop ? detectDecisionTool(u.message) : null
+  // MIND-1 — "should I…?" is thought through in words; a calculator is made when the owner asks for one (the mind
+  // offers it when the amounts are worth playing with). It used to be the fixed form for every such question.
+  const asksForTool = /\b(calculator|tool|simulator|model|slider|planner)\b/i.test(u.message)
+  const decision = plainAsk && !workshop && (asksForTool || !oneMindOn()) ? detectDecisionTool(u.message) : null
   if (artifactAsk && !(decision === 'tool' && (artifactAsk.layout === 'tool_app' || artifactAsk.layout === 'mini_app'))) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
   // "add a weekend penalty rate" right after a tool: the lane declines unless Aria's last reply WAS one.
   if (!artifactAsk && !workshop && input.conversationId && plainAsk && looksLikeToolChange(u.message, f.planTrigger)) out.push(candidate('deliverable', 'TOOL_CHANGE', fired))
@@ -333,8 +337,11 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // route.ts:743 — `classifyInventoryIntent(message) !== 'none'`. Pure and synchronous, so it is
   // called HERE rather than the lane being offered every turn. The lane still DECLINES when
   // handleInventoryQuestion() reports handled:false, and falls through on a thrown error.
+  // MIND-1 — with one mind on, a stock QUESTION is thought about by the main lane, which has the same reads as
+  // tools; the fixed inventory replies answered every one the same way. Approving an order keeps this lane.
+  const mind = oneMindOn()
   const invIntent = classifyInventoryIntent(u.message)
-  if (invIntent !== 'none') {
+  if (invIntent !== 'none' && (!mind || invIntent === 'approve_po')) {
     out.push(candidate('inventory_agent', 'classifyInventoryIntent=' + invIntent, fired))
   }
 
@@ -379,7 +386,9 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   const onRecord = !!input.pageRecord
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice && !onRecord
+  // MIND-1 — it cannot see the business, so a misread question here came back "I cannot see your business
+  // records". With one mind on it keeps only a plain hello or thanks.
+  if ((!mind || isPleasantry(u.message)) && !f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice && !onRecord
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || (u.ariaIntent.intent_type === 'smalltalk' && isPleasantry(u.message)))) {
     out.push(candidate(
       'general',
@@ -391,7 +400,7 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   }
 
   // route.ts:930 — falls through on error.
-  if (f.isMultiDomain) out.push(candidate('multi_domain', 'MULTI_DOMAIN_TRIGGERS', fired))
+  if (f.isMultiDomain && !mind) out.push(candidate('multi_domain', 'MULTI_DOMAIN_TRIGGERS', fired))
 
   // route.ts:964 — `deliverableKind && !isMultiDomain && ariaIntent==='artifact_request' &&
   // !SPREADSHEET_RE`. classifyDeliverableKind() is pure, so the full condition is evaluated here.
@@ -410,6 +419,8 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // plain lookup or a keep-it-brief question. Quick (and every client that sends nothing) leaves the
   // gate exactly as it was.
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
+  // MIND-1 — with one mind on, Quick never opens the four advisers: only "Think it through" does, plus the $0
+  // setup coach, which declines to main once the business is trading (answer-council.ts).
   // PARITY-RESEARCH P2 — "Search the web" on: the council has no web tools, so a web-mode turn skips
   // it and is answered by the main tool loop, which searches. Off (every existing client) → unchanged.
   // ASK-LOOK-1 — "How does today compare to my average?" took 52 s and four advisors because it contains
@@ -419,7 +430,7 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
     // no council candidate; fall through to the remaining lanes (PARITY-10 P3: nor for an @-mention)
   } else if (setupStep && !setupOverview) {
     out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))
-  } else if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical' || thinkCouncil))) {
+  } else if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (((f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical') && !mind) || thinkCouncil))) {
     out.push(candidate(
       'council',
       setupOverview ? 'SETUP_OVERVIEW_RE' : f.isStrategicQuestion ? 'isStrategicQuestion' : u.ariaIntent.intent_type === 'analytical' ? 'ariaIntent=analytical' : 'depth=think',

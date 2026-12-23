@@ -2,6 +2,11 @@ import { describe, it, expect, vi } from 'vitest'
 import type { ClassifiedIntent } from '@/lib/aria/ask/intent'
 import type { AriaIntent } from '@/lib/aria/ask/aria-intent'
 
+// MIND-1 (24 Dec 2026): this file pins the lanes as they are with one mind OFF, which stays a supported switch and is
+// still how "Think it through" runs. The routes with it ON are pinned in src/lib/aria/ask/pipeline/one-mind-routing.test.ts.
+process.env.ARIA_ONE_MIND = 'off'
+
+
 /**
  * ASK-QUALITY-2 P3 — business-intent messages never reach the context-free general lane, even when
  * BOTH classifiers say 'general'; genuinely general questions still do. Runs the real understand() +

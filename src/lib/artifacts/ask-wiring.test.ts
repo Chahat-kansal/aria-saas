@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ClassifiedIntent } from '@/lib/aria/ask/intent'
 import type { AriaIntent } from '@/lib/aria/ask/aria-intent'
 
+// MIND-1: pinned with one mind OFF (still supported). With it on see ask/pipeline/one-mind-routing.test.ts.
+process.env.ARIA_ONE_MIND = 'off'
+
 /**
  * BRAIN-8 P3 — "make me a …" in Ask, driven by running the real stages:
  *   decide() offers the artifact maker (inside the `deliverable` lane) right after a pending

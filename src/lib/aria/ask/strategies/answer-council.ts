@@ -61,6 +61,7 @@ import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence
 import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
 import { HOW_TO_QUESTION_RE } from '../pipeline/features'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { oneMindOn } from '@/lib/aria/mind'
 import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
@@ -352,6 +353,9 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
         console.error('[aria/ask] setup-stage check failed — answering with the council:', (e as Error).message)
       }
     }
+
+    // MIND-1 — past the setup stage a Quick overview belongs to the one mind, which looks and answers freely.
+    if (oneMindOn() && input.depth !== 'think') return null
 
     // ASK-LATENCY-1 item 3 — tell a streaming client what is happening now. Additive `stage` frames
     // (the label is a new optional field old bundles ignore — they read only `type`), and each one
