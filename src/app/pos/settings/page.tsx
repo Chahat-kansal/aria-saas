@@ -20,7 +20,7 @@ const SETTING_SECTIONS = [
   { label: 'Tax Rates', href: '/pos/settings/tax', desc: 'Manage GST and custom tax rates' },
   { label: 'Loyalty Program', href: '/pos/settings/loyalty', desc: 'Points per dollar, redemption thresholds' },
   { label: 'Users & Permissions', href: '/pos/settings/users', desc: 'Manage register staff and access levels' },
-  { label: 'Surcharging', href: '/pos/settings/surcharging', desc: 'Apply card surcharges or rounding rules' },
+  { label: 'Surcharging', href: '/pos/settings/surcharging', desc: 'Weekend and public holiday surcharges' },
   { label: 'Integrations', href: '/pos/settings/integrations', desc: 'Xero, accounting, and third-party connections' },
 ];
 

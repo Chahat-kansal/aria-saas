@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
-import { addUp } from '@/lib/pos/sale-lines'
+import { DAY_SKU, addUp } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
 import { isUuid } from '@/lib/pos/open-bills'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
@@ -141,7 +141,8 @@ async function _POST(req: Request) {
     let maxLinePct = 0
     let preDiscountGross = 0
     let actualGross = 0
-    for (const it of (items as Array<{ unit_price?: number; quantity?: number; discount_percent?: number }>) ?? []) {
+    for (const it of (items as Array<{ unit_price?: number; quantity?: number; discount_percent?: number; product_sku?: string }>) ?? []) {
+      if (it.product_sku === DAY_SKU) continue // not something to discount
       const pct = Number(it.discount_percent) || 0
       const unit = Number(it.unit_price) || 0
       const qty = Number(it.quantity) || 0

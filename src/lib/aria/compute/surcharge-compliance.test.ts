@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { menuNotice } from '@/lib/pos/day-surcharge'
 import { surchargingAllowedOn, SURCHARGE_BAN_FACTS } from './card-cost'
 
 /**
@@ -80,7 +81,10 @@ const CUSTOMER_FACING = [
   'src/app/api/public',
 ]
 
-const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+// POS-2 (23 Dec 2026) — a WEEKEND or HOLIDAY surcharge is lawful, and the ACCC's words for it must be on the menu.
+// Its module is named day-surcharge; only that name is let through, never a claim about cards.
+const strip = (s: string) => s.replace(/day-surcharge(-server|\.ts)?/g, '')
+  .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
 
 describe('M14 phase 5 · no ungated surcharge claim reaches a customer', () => {
   const files = CUSTOMER_FACING.flatMap(d => {
@@ -121,6 +125,12 @@ describe('M14 phase 5 · no ungated surcharge claim reaches a customer', () => {
     // It lives outside the customer-facing tree, which is why the sweep never sees it.
     expect(CUSTOMER_FACING.some(d => 'src/app/dashboard/staff/payroll'.startsWith(d))).toBe(false)
     expect(CUSTOMER_FACING.some(d => 'src/app/api/staff/award-rates'.startsWith(d))).toBe(false)
+  })
+
+  it('a weekend rule never reaches the card path, and the menu words name days, not cards', () => {
+    const terminal = read('src/app/pos/(fullscreen)/terminal/page.tsx')
+    expect(terminal).toContain('day.take(d);')
+    expect(menuNotice({ saturday: null, sunday: 10, public_holiday: 15 })).not.toMatch(/card|eftpos/i)
   })
 
   it('the POS terminal stops CHARGING, not merely displaying', () => {

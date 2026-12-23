@@ -1,4 +1,7 @@
 'use client';
+import { isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
+import { DAY_SKU } from '@/lib/pos/sale-lines';
+import { remembered } from '@/lib/pos/till-memory';
 import { isSoldOut } from '@/lib/products/availability';
 import { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
@@ -98,6 +101,7 @@ export default function MobileTerminal() {
   const [newCost,       setNewCost]       = useState('')
   const [newShelf,      setNewShelf]      = useState('')
   const [invLoading,    setInvLoading]    = useState(false)
+  const day = useDaySurcharge(null);
 
   /* ── Bootstrap ────────────────────────────────────────────────── */
   useEffect(() => {
@@ -135,6 +139,8 @@ export default function MobileTerminal() {
       await syncOfflineQueue();
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { remembered('/api/pos/surcharge-rules').then(r => r.json()).then(d => day.take(d)).catch(() => {}); }, [businessId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Re-fetch open session once businessId is resolved (session query is server-side auth'd)
   useEffect(() => {
@@ -253,8 +259,12 @@ export default function MobileTerminal() {
 
   /* ── Calculations ─────────────────────────────────────────────── */
   const subtotalCents = cart.reduce((s, i) => s + i.price_cents * i.quantity, 0);
-  const gstCents      = Math.round(subtotalCents - subtotalCents / 1.1);
-  const totalCents    = subtotalCents;
+  // POS-2 — weekend or public-holiday surcharge, off unless the owner turned the day on. GST-free items are looked up in the saved list.
+  const freeIds       = new Set(day.now ? ((loadProductsFromCache()?.products ?? []) as Array<{ id: string; gst_exempt?: boolean | null; tax_rate?: number | null }>).filter(isGstFree).map(p => p.id) : []);
+  const dayExtra      = day.linesFor(cart.map(i => ({ total: (i.price_cents * i.quantity) / 100, gstFree: freeIds.has(i.id) })));
+  const dayItems      = dayExtra.map((l, n) => ({ product_id: 'custom-day-' + n, product_name: l.name, product_sku: DAY_SKU, quantity: 1, unit_price: l.amount, tax_rate: l.gstFree ? 0 : 10, discount_percent: 0, line_total: l.amount }));
+  const totalCents    = subtotalCents + dayExtra.reduce((c, l) => c + Math.round(l.amount * 100), 0);
+  const gstCents      = Math.round(subtotalCents - subtotalCents / 1.1 + dayExtra.reduce((c, l) => c + (l.gstFree ? 0 : (l.amount - l.amount / 1.1) * 100), 0));
   const roundedTotal  = payMethod === 'cash' ? roundToFiveCents(totalCents) : totalCents;
   const tenderedCents = Math.round(parseFloat(cashTendered || '0') * 100);
   const changeCents   = payMethod === 'cash' && tenderedCents >= roundedTotal
@@ -310,9 +320,9 @@ export default function MobileTerminal() {
             tax_rate:         10,
             discount_percent: 0,
             line_total:       (i.price_cents * i.quantity) / 100,
-          })),
+          })).concat(dayItems as never[]),
           payment_method: payMethod,
-          subtotal:       subtotalCents / 100,
+          subtotal:       totalCents / 100,
           tax_amount:     gstCents / 100,
           discount_amount: 0,
           total_amount:   totalCents / 100,
@@ -345,9 +355,9 @@ export default function MobileTerminal() {
           line_total:       (i.price_cents * i.quantity) / 100,
           tax_rate:         10,
           discount_percent: 0,
-        })),
+        })).concat(dayItems as never[]),
         payment_method:  payMethod,
-        subtotal:        subtotalCents / 100,
+        subtotal:        totalCents / 100,
         tax_amount:      gstCents / 100,
         discount_amount: 0,
         total_amount:    totalCents / 100,
@@ -1129,6 +1139,7 @@ export default function MobileTerminal() {
               <span className="text-gray-400">Subtotal (inc. GST)</span>
               <span className="text-white">{fmt(subtotalCents)}</span>
             </div>
+            {dayExtra.map(l => <div key={l.name} className="flex justify-between text-sm"><span className="text-gray-300">{l.name}</span><span className="text-white">{fmt(Math.round(l.amount * 100))}</span></div>)}
             <div className="flex justify-between text-xs">
               <span className="text-gray-600">GST included</span>
               <span className="text-gray-600">{fmt(gstCents)}</span>

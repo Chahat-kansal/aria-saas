@@ -12,7 +12,7 @@ import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/cre
 import { spendPreload } from '@/lib/loyalty/preload'
 import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
 import { nameWithoutOptions, optionTexts, servesFood } from '@/lib/pos/kitchen-text'
-import { addUp, netLines } from '@/lib/pos/sale-lines'
+import { DAY_SKU, addUp, netLines } from '@/lib/pos/sale-lines'
 import { backToBill, BillRefused, FINAL_LINE_NO, fireLines, idFrom, isUuid, keepTheRest, openBillOnTable, readBillToPay, turnIntoSale, type Settling } from '@/lib/pos/open-bills'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
@@ -752,7 +752,7 @@ export async function createSale(
       if (!params.skipKds && !bill?.before) {
         const { error: kdsErr } = await supabase.from('pos_kds_orders').insert({
           business_id: businessId, sale_id: sale.id, table_number: tableLabel,
-          items: items.map(i => {
+          items: items.filter(i => i.product_sku !== DAY_SKU).map(i => {
             const options = optionTexts(i.modifiers)
             return { name: nameWithoutOptions(i.product_name, options), qty: i.quantity, modifiers: options, ...(i.item_notes ? { special_instructions: i.item_notes } : {}) }
           }),

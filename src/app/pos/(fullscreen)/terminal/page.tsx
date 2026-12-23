@@ -86,6 +86,7 @@ import { useOpenBills, type Bill, type Target } from '@/components/pos/open-bill
 import OpenBillsSheet from '@/components/pos/open-bills/OpenBillsSheet';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
+import { asCart, isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
 import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
@@ -541,6 +542,7 @@ export default function TerminalPage() {
   // Outlet awareness — additive
   const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
+  const day = useDaySurcharge(activeOutletId);
 
   // Bill splitting
   const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
@@ -808,6 +810,7 @@ export default function TerminalPage() {
     const surchargeFetch = terminalActions.loadSurchargeRules()
       .then(r => r.json())
       .then((d: { rules?: Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }> }) => {
+        day.take(d);
         // M14 phase 5 — from 1 October the card networks are expected to forbid surcharging under
         // their scheme rules, so no rule is applied from that instant. Filtering here stops the
         // CHARGE, not merely the line on screen; the surcharge row below renders only when
@@ -1356,7 +1359,10 @@ export default function TerminalPage() {
   const promoDiscount = Math.min(subtotal, Math.max(0, manualDiscountAmt + allDiscounts.reduce((s, d) => s + (d.amount_off ?? 0), 0)));
   const discountedSubtotal = Math.max(0, subtotal - promoDiscount);
   // Sprint E: engine computes authoritative tax on finalize. Display uses flat 1.1 estimate.
-  const taxAmount  = discountedSubtotal - discountedSubtotal / 1.1;
+  // POS-2 — weekend or public-holiday surcharge: off unless the owner turned the day on. Its own line on the bill.
+  const dayExtra = day.linesFor(cart.map(i => ({ total: i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), gstFree: isGstFree(i.product as Product & { gst_exempt?: boolean | null }) })), promoDiscount);
+  const dayCart = asCart<CartItem>(dayExtra), dayAmt = addUp(dayExtra, l => l.amount);
+  const taxAmount  = discountedSubtotal - discountedSubtotal / 1.1 + addUp(dayExtra, l => l.gstFree ? 0 : l.amount - l.amount / 1.1);
   const netAmount  = discountedSubtotal / 1.1;
   // Surcharge: apply first matching active rule for current payment method — on the DISCOUNTED subtotal.
   const surchargeAmt = useMemo(() => {
@@ -1373,7 +1379,7 @@ export default function TerminalPage() {
       : rule.amount;
   }, [surchargeRules, payMethod, discountedSubtotal, cart.length]);
 
-  const total      = discountedSubtotal + surchargeAmt;
+  const total      = discountedSubtotal + surchargeAmt + dayAmt;
   const tendered   = parseFloat(cashTendered) || 0;
 
   // POS user permission gates (set at cashier login, stored in localStorage)
@@ -1820,17 +1826,18 @@ export default function TerminalPage() {
   }
 
   /* ─── Save as Layby — additive ───────────────────────────────── */
+  const laybyTotal = total - dayAmt; // a layby is paid off over many days: the day it is started on adds nothing
   async function saveLayby() {
     if (!customer) { alert('Please select a customer before creating a layby.'); return; }
     if (!cart.length) return;
     setLaybyLoading(true);
-    const depositAmt = parseFloat(laybyDeposit) || total * 0.2;
+    const depositAmt = parseFloat(laybyDeposit) || laybyTotal * 0.2;
     const dueDefault = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
     await terminalActions.createLayby({
         customer_id: customer.id,
         deposit_cents: Math.round(depositAmt * 100),
         paid_cents: Math.round(depositAmt * 100),
-        total_cents: Math.round(total * 100),
+        total_cents: Math.round(laybyTotal * 100),
         due_date: laybyDueDate || dueDefault,
         notes: laybyNotes || null,
         items: cart.map(i => ({ product_id: i.product.id, product_name: i.label ?? i.product.name, qty: i.qty, unit_price: i.unitPrice })),
@@ -1941,7 +1948,7 @@ export default function TerminalPage() {
     // Training mode — skip API entirely, show success animation only
     if (trainingMode) {
       SFX.ching();
-      const cartSnapshot = [...cart];
+      const cartSnapshot = [...cart, ...dayCart];
       const customerSnapshot = customer;
       setShowReceipt({
         id: 'TRAINING-' + Date.now(),
@@ -1961,7 +1968,7 @@ export default function TerminalPage() {
 
     // Capture all ephemeral values before clearSale zeros them
     const t0Sale = performance.now();
-    const cartSnapshot = [...cart];
+    const cartSnapshot = [...cart, ...dayCart];
     const customerSnapshot = customer;
     const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
     const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
@@ -1969,7 +1976,7 @@ export default function TerminalPage() {
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
     const capturedSplitCardAmt = shares ? shared('card') : gift ? (gift.restOn === 'card' ? gift.rest : 0) : splitCardAmt;
     const capturedPayMethod: PayMethod = shares || gift?.restOn ? 'split' : payMethod;
-    const capturedSubtotal = subtotal;
+    const capturedSubtotal = subtotal + dayAmt;
     const capturedDiscount = promoDiscount; // BUGFIX-POS-4 FIX 1 — real $ off, now charged + recorded
     const capturedTaxAmount = taxAmount;
     const capturedTendered = tendered;
@@ -2101,7 +2108,7 @@ export default function TerminalPage() {
     // sent again with the same key. This used to be one try whose failure nobody was told about.
     unsavedRef.current?.add(capturedIdempotencyKey, saleBody, {
       business_id: capturedBusinessId, receipt_id: receiptId, total: capturedTotal,
-      item_count: cartSnapshot.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
+      item_count: cart.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
       customer: customerSnapshot?.id ? { id: customerSnapshot.id, name: customerSnapshot.name ?? null } : null,
       served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: orderContext.table_label ?? null,
       redemption: capturedPendingRedemption && customerSnapshot?.id
@@ -2515,6 +2522,7 @@ export default function TerminalPage() {
                   <span style={{ fontSize: 9, color: 'var(--text-tertiary)', fontWeight: 600 }}>PTS</span>
                 </div>
               </div>
+              {dayExtra.map(l => <div key={l.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '4px 0', fontSize: 13, color: 'var(--text-primary)' }}><span>{l.name}</span><span>A${l.amount.toFixed(2)}</span></div>)}
               {surchargeAmt > 0 && (
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', padding:'4px 0', borderTop:'1px solid rgba(255,255,255,0.06)', marginTop:2 }}>
                   <span style={{ fontSize:12, color:'var(--text-secondary)' }}>Surcharge ({surchargeRules.find(r => r.is_active)?.amount_type === 'percent' ? `${surchargeRules.find(r => r.is_active)?.amount}%` : 'flat'})</span>
@@ -3693,6 +3701,7 @@ export default function TerminalPage() {
                           <span>GST (10% inc.)</span>
                           <span className="value">A${taxAmount.toFixed(2)}</span>
                         </div>
+                        {dayExtra.map(l => <div key={l.name} className="totals-row"><span>{l.name}</span><span className="value">A${l.amount.toFixed(2)}</span></div>)}
                         {discountAmt > 0 && (
                           <div className="totals-row discount">
                             <span>Discount</span>
@@ -4256,14 +4265,14 @@ export default function TerminalPage() {
             <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-secondary)' }}>
                 <span>Cart total</span>
-                <span style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: 'var(--text-primary)' }}>A${total.toFixed(2)}</span>
+                <span style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: 'var(--text-primary)' }}>A${laybyTotal.toFixed(2)}</span>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                  Deposit (default 20% = A${(total * 0.2).toFixed(2)})
+                  Deposit (default 20% = A${(laybyTotal * 0.2).toFixed(2)})
                 </label>
                 <input type="number" value={laybyDeposit} onChange={e => setLaybyDeposit(e.target.value)}
-                  placeholder={`${(total * 0.2).toFixed(2)}`}
+                  placeholder={`${(laybyTotal * 0.2).toFixed(2)}`}
                   style={{ width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 9, padding: '10px 13px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
               </div>
               <div>
@@ -4425,7 +4434,7 @@ export default function TerminalPage() {
         </div>
       )}
 
-      <OpenBillsSheet bills={bills} businessName={businessName} canVoid={canVoid} cartCount={cart.length} onChoose={takeOrderFor} onPay={payBill} onRepeat={repeatRound} />
+      <OpenBillsSheet bills={bills} businessName={businessName} canVoid={canVoid} cartCount={cart.length} extras={lines => day.linesFor(lines.map(l => ({ total: l.line_total, gstFree: l.tax_rate === 0 }))).map(l => ({ label: l.name, amount: l.amount }))} onChoose={takeOrderFor} onPay={payBill} onRepeat={repeatRound} />
       <SeatAndCourse bills={bills} line={bills.lineAt === null ? undefined : cart[bills.lineAt]} onSet={o => { const at = bills.lineAt; setCart(c => c.map((l, i) => i === at ? { ...l, ...o } : l)); }} />
       {/* Split Bill modal */}
       {showSplitModal && (
@@ -4433,7 +4442,7 @@ export default function TerminalPage() {
           saleId={splitSaleId ?? ''}
           saleTotal={+(total - alreadyPaid(billOf(cart))).toFixed(2)}
           saleTax={+((total / 11)).toFixed(2)}
-          cartItems={cart.map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
+          cartItems={[...cart, ...dayCart].map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
           onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}

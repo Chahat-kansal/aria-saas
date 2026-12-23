@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import DaySurcharge from '@/components/pos/settings/DaySurcharge'
 
 interface Rule { id: string; name: string; payment_type: string; amount_type: string; amount: number; is_active: boolean }
 const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px solid var(--divider)', borderRadius: 8, padding: '7px 10px', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: '100%', boxSizing: 'border-box' }
@@ -12,7 +13,7 @@ export default function SurchargingPage() {
 
   async function load() {
     const d = await fetch('/api/pos/surcharge-rules').then(r => r.json()).catch(() => ({ rules: [] }))
-    setRules(d.rules ?? []); setLoading(false)
+    setRules((d.rules ?? []).filter((r: Rule) => r.payment_type !== 'day' && r.payment_type !== 'public_holiday')); setLoading(false)
   }
   useEffect(() => { load() }, [])
 
@@ -35,10 +36,13 @@ export default function SurchargingPage() {
   }
 
   return (
-    <div style={{ padding: '24px 28px', maxWidth: 760, color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif" }}>
+    <div style={{ padding: '24px 16px', maxWidth: 760, color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif" }}>
       <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 4px' }}>Surcharging</h1>
-      <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 4px' }}>Configure payment surcharges applied at checkout. Australia: surcharges must not exceed cost of acceptance.</p>
-      <p style={{ fontSize: 11, color: '#F59E0B', margin: '0 0 24px' }}>⚠ ACCC rules apply — card surcharges may not exceed your merchant fee rate.</p>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 4px' }}>Weekend and public holiday surcharges, and your old card surcharge rules.</p>
+      <div style={{ height: 16 }} />
+      <DaySurcharge />
+      <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 4px' }}>Card surcharge</h2>
+      <p style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary)', margin: '0 0 16px' }}>Card surcharges ended on 1 October 2026, so the till does not charge these rules, whether they are on or off. They are kept here as a record.</p>
 
       <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '18px 20px', marginBottom: 24 }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 14px' }}>Add Surcharge Rule</h2>
