@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { hidePay, logTeamUse, routeGate } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import { skippedNote, usableShifts } from '@/lib/staff/roster-shape'
@@ -26,11 +27,10 @@ const RosterBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ roster: null, shifts: [], summary: { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] } })
+  // TEAM-3 — the owner as before, or a staff member the owner has let edit the roster. Wage costs are blanked without "see pay rates".
+  const g = await routeGate('edit_roster')
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ roster: null, shifts: [], summary: { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] } }) : g.denied
+  const { db: supabase, bid, actor } = g
 
   const url = new URL(req.url)
   const qp = validateQuery(req, RouteQuery)
@@ -46,18 +46,16 @@ async function _GET(req: Request) {
   if (!week.row) {
     return NextResponse.json({ roster: null, shifts: [], summary: { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] } })
   }
-  return NextResponse.json({
+  return NextResponse.json(hidePay(actor, {
     roster: { ...week.row, shifts: week.shifts }, shifts: week.shifts, summary: summariseRoster(week.shifts, { timezone }),
     skipped: week.skipped, skipped_note: skippedNote(week.skipped),
-  })
+  }))
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const g = await routeGate('edit_roster')
+  if ('denied' in g) return g.denied
+  const { db: supabase, bid, actor } = g
 
   const parsed = await validateBody(req, RosterBody)
   if ('error' in parsed) return parsed.error
@@ -65,6 +63,7 @@ async function _POST(req: Request) {
   const weekStart = String(body.week_start ?? '')
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
+  { const refused = await logTeamUse(actor, 'edit_roster', `Saved the roster for the week of ${weekStart}`, { type: 'pos_rosters' }); if (refused) return refused }
   const timezone = await resolveBusinessTimezone(bid)
   const { shifts: rawShifts, skipped } = usableShifts(body.shifts, timezone)
   if (skipped) return NextResponse.json({ error: `${skipped} of these shifts have no person or no valid start and end time. Fix them, then save.` }, { status: 400 })
@@ -88,7 +87,7 @@ async function _POST(req: Request) {
       ? NextResponse.json({ error: existsMessage(saved.exists), code: 'roster_exists', exists: saved.exists }, { status: 409 })
       : NextResponse.json({ error: saved.error }, { status: 500 })
   }
-  return NextResponse.json({ roster: saved.roster, shifts, summary })
+  return NextResponse.json(hidePay(actor, { roster: saved.roster, shifts, summary }))
 }
 
 export const GET = withErrorCapture('staff/roster', _GET)

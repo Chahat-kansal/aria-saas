@@ -341,7 +341,7 @@ describe('the clock with no signal', () => {
     const out = { action: 'out' as const, source: 'phone' as const, client_id: id2, device_at: '2026-12-23T04:00:00Z' }
     expect(await punch(who, out, OFF, new Date('2026-12-23T04:30:00Z'))).toMatchObject({ ok: true, already: false })
     expect(await punch(who, out, OFF, new Date('2026-12-23T04:31:00Z'))).toMatchObject({ ok: true, already: true })
-    expect(h.t.pos_timesheets[0]).toMatchObject({ clock_out: '2026-12-23T04:00:00.000Z', hours_worked: 6.03 })
+    expect(h.t.pos_timesheets[0]).toMatchObject({ clock_out: '2026-12-23T04:00:00.000Z', hours_worked: 6.04 }) // 6 h 2 min = 6.033. TEAM-3 item 4: part of a hundredth of an hour rounds up, never against the employee (was 6.03)
     expect(h.t.pos_timesheets).toHaveLength(1)
   })
   it('two copies of one clock-in arriving together: the second finds the first, and never somebody else\'s row', async () => {

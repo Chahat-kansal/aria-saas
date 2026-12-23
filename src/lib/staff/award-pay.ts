@@ -147,6 +147,9 @@ export type PayFlag =
   | 'cell_unknown'
   | 'award_floor_applied'
   | 'rate_unknown'
+  // TEAM-3 — extra the award adds that is not a rate: paid up to the minimum shift, and the loading for a meal break not given.
+  | 'min_engagement_topup'
+  | 'missed_meal_extra'
 
 export const PAY_FLAG_TEXT: Record<PayFlag, string> = {
   employment_type_unknown: 'employment type not recorded — check (paid at the higher of the full/part-time and casual rates)',
@@ -155,6 +158,8 @@ export const PAY_FLAG_TEXT: Record<PayFlag, string> = {
   cell_unknown: 'an award rate could not be verified — check (paid at no less than 2× the ordinary rate)',
   award_floor_applied: 'the stored rate was below the award minimum for this time — raised to the award minimum',
   rate_unknown: 'no pay rate on file — priced at the award minimum',
+  min_engagement_topup: 'shorter than the award’s minimum shift — paid for the minimum',
+  missed_meal_extra: 'no meal break was recorded — the award’s extra for a missed break is added',
 }
 
 /** Which award(s) may cover a business, from businesses.industry. More than one = not confirmed. */
@@ -213,6 +218,15 @@ export interface ShiftPayInput {
   awards: VerifiedAwardKind[]
   state: AuState
   timezone?: string | null
+  /**
+   * TEAM-3 — this person's lowest ordinary hourly rate under each candidate award, dollars (their classification level, and a
+   * junior percentage only when award-rules.ts could prove it). Missing = the award's lowest adult classification, as before.
+   */
+  floor?: Partial<Record<VerifiedAwardKind, number>>
+  /** The award's minimum shift for this person, hours. A shorter shift is paid up to it, at the rate of its last hour. */
+  minEngagementHours?: number | null
+  /** No meal break was given: `pct` of the ordinary hourly rate is added for each hour worked past `afterHours`. */
+  missedMeal?: { pct: number; afterHours: number } | null
 }
 
 export interface ShiftPay {
@@ -224,13 +238,16 @@ export interface ShiftPay {
   unknown_dates: string[]
   /** Day kind of the shift's start date (for display). */
   start_day: DayKind
+  /** TEAM-3 — hours added to reach the award's minimum shift, and cents added for a meal break not given. Both are inside `cents`. */
+  topup_hours?: number
+  missed_meal_cents?: number
 }
 
 /** Price one (award, column) combination of a shift. */
 function priceOne(slices: Array<{ date: string; hour: number; hours: number }>, award: VerifiedAward, col: PayEmployment,
-  rateCents: number | null, state: AuState, flags: Set<PayFlag>, unknownDates: Set<string>): number {
+  rateCents: number | null, state: AuState, flags: Set<PayFlag>, unknownDates: Set<string>, floorHourly?: number): number {
   const c = award[col]
-  const minCents = award.min_hourly * 100
+  const minCents = (floorHourly != null && floorHourly > 0 ? floorHourly : award.min_hourly) * 100
   // Relative scaling of the stored rate: stored rate is this person's ORDINARY rate for this column.
   const rel = (pct: number) => (rateCents != null ? rateCents * (pct / c.ordinary) : 0)
   const hourCents = (pct: Pct, flat: number): number => {
@@ -293,6 +310,9 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
   }
   const rate = input.rateCents != null && Number.isFinite(input.rateCents) && input.rateCents > 0 ? input.rateCents : null
   const flags = new Set<PayFlag>()
+  // TEAM-3 — a shift shorter than the award's minimum is paid up to it: the missing time is priced as more of its last hour.
+  const topup = input.minEngagementHours != null && paid > 0 && input.minEngagementHours > paid + 1e-9 ? input.minEngagementHours - paid : 0
+  if (topup > 0 && slices.length) { const last = slices[slices.length - 1]; slices.push({ date: last.date, hour: last.hour, hours: topup }); flags.add('min_engagement_topup') }
   const unknownDates = new Set<string>()
   if (rate == null) flags.add('rate_unknown')
   const emp = employmentColumns(input.employmentType)
@@ -305,11 +325,18 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
   let bestFlags = new Set<PayFlag>()
   for (const k of awards) for (const col of emp.cols) {
     const f = new Set<PayFlag>()
-    const v = priceOne(slices, VERIFIED_AWARDS[k], col, rate, input.state, f, unknownDates)
+    const v = priceOne(slices, VERIFIED_AWARDS[k], col, rate, input.state, f, unknownDates, input.floor?.[k])
     if (v > best) { best = v; bestFlags = f }
   }
   for (const f of bestFlags) flags.add(f)
   best = Math.max(0, best)
+  // TEAM-3 — a meal break not given: the award's extra on the ORDINARY hourly rate (the stored rate, never under the award's own).
+  let missed = 0
+  if (input.missedMeal && input.missedMeal.pct > 0 && paid > input.missedMeal.afterHours + 1e-9) {
+    const ordinary = Math.max(rate ?? 0, ...awards.flatMap(k => emp.cols.map(col => (input.floor?.[k] ?? VERIFIED_AWARDS[k].min_hourly) * 100 * VERIFIED_AWARDS[k][col].ordinary)))
+    missed = Math.round(ordinary * input.missedMeal.pct * (paid - input.missedMeal.afterHours))
+    best += missed; flags.add('missed_meal_extra')
+  }
   const startDay = dayKindOf(startWall.slice(0, 10), input.state)
   return {
     cents: Math.round(best),
@@ -318,6 +345,8 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
     flags: [...flags],
     unknown_dates: [...unknownDates].sort(),
     start_day: startDay.kind,
+    ...(topup > 0 ? { topup_hours: +topup.toFixed(2) } : {}),
+    ...(missed > 0 ? { missed_meal_cents: missed } : {}),
   }
 }
 

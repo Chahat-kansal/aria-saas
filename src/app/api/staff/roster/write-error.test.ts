@@ -31,6 +31,8 @@ const fakeClient = {
 }
 const writeOp = (ops: string[]) => ops.find((o) => ['update', 'delete', 'insert', 'upsert'].includes(o))
 
+// Who may pass the owner gate is tested in lib/staff/team3-lock.test.ts; here the signed-in user is the owner.
+vi.mock('@/lib/staff/team-actor', async orig => (await import('@/lib/staff/test-owner')).ownerGates(orig))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => fakeClient }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeClient }))
 vi.mock('@/lib/api/with-error-capture', () => ({

@@ -1,13 +1,12 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { buildLabourReport } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayWindow } from '@/lib/staff/schedule-week'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 
@@ -15,11 +14,10 @@ import { validateQuery } from '@/lib/api/validate'
 const RouteQuery = z.object({ format: z.string().optional(), from: z.string().optional(), to: z.string().optional() }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ report: [] })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ report: [] }) : g.denied
+  const { bid } = g
 
   const url = new URL(req.url)
   const qp = validateQuery(req, RouteQuery)

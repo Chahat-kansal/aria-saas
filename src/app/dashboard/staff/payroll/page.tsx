@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
+import { EarlyPayPanel } from '@/components/staff/EarlyPayPanel'
 import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
@@ -396,6 +397,8 @@ export default function PayrollPage() {
           )}
         </div>
       )}
+      {/* TEAM-3 — early pay: off until switched on; each request shows its effect on this week's cash before you say yes. */}
+      <EarlyPayPanel />
     </div>
   )
 }

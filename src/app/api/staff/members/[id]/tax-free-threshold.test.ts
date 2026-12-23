@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 
 const h = vi.hoisted(() => ({ updates: [] as Record<string, unknown>[], failUpdate: false }))
 
+// Who may pass the owner gate is tested in lib/staff/team3-lock.test.ts; here the signed-in user is the owner.
+vi.mock('@/lib/staff/team-actor', async orig => (await import('@/lib/staff/test-owner')).ownerGates(orig))
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },

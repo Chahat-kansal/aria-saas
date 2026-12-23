@@ -2,11 +2,10 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateRosterDraft } from '@/lib/aria/agents/rostering-agent'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
 
@@ -17,11 +16,10 @@ const AiDraftBody = z.object({
 }).passthrough()
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
 
   const parsed = await validateBody(req, AiDraftBody)
   if ('error' in parsed) return parsed.error

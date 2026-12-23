@@ -6,7 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents } from '@/lib/staff/pay-rates'
-import { getBid } from '@/lib/auth/get-bid'
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 import { changesBankDetails } from '@/lib/auth/sensitive-change'
@@ -77,11 +77,10 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
 }
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const own = await ownerRoute()
+  if ('denied' in own) return own.denied
+  const { user, bid, db: supabase } = own
 
   const { data: existing, error: existingErr } = await supabase.from('staff_members').select('id, business_id, bank_bsb, bank_account_number, bank_account_name').eq('id', params.id).maybeSingle()
   if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
@@ -120,11 +119,10 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const own = await ownerRoute()
+  if ('denied' in own) return own.denied
+  const { user, bid, db: supabase } = own
 
   const { data: existing } = await supabase.from('staff_members').select('id, business_id').eq('id', params.id).maybeSingle()
   if (!existing || existing.business_id !== bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })

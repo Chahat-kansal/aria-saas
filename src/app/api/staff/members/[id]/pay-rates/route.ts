@@ -1,11 +1,10 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { logTeamUse, routeGate, ownerRoute } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents, centsToDisplay } from '@/lib/staff/pay-rates'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 
@@ -23,16 +22,16 @@ const PayRateBody = z.object({
 }).passthrough()
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let see pay rates (team-actor.ts).
+  const g = await routeGate('see_pay_rates')
+  if ('denied' in g) return g.denied
+  const { db: supabase, user, bid, actor } = g
 
   const { data: member } = await supabaseAdmin.from('staff_members').select('id').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!member) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  { const refused = await logTeamUse(actor, 'see_pay_rates', 'Looked at pay rates', { type: 'staff_members', id: params.id }); if (refused) return refused }
 
-  const { data, error } = await supabase.from('staff_pay_rates').select('*').eq('staff_member_id', params.id).order('effective_from', { ascending: false })
+  const { data, error } = await supabase.from('staff_pay_rates').select('*').eq('staff_member_id', params.id).eq('business_id', bid).order('effective_from', { ascending: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const rates = (data ?? []).map(r => ({ ...r, hourly_rate_dollars: centsToDisplay(Number(r.hourly_rate_cents)) }))
@@ -40,11 +39,10 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
 }
 
 async function _POST(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid, db: supabase } = g
 
   const { data: member } = await supabaseAdmin.from('staff_members').select('id').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!member) return NextResponse.json({ error: 'Not found' }, { status: 404 })

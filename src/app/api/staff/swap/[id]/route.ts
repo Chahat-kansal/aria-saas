@@ -1,10 +1,9 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { getBid } from '@/lib/auth/get-bid'
 import { decideRequest } from '@/lib/staff/shift-requests-store'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -16,11 +15,10 @@ const SwapDecisionBody = z.object({
 
 // TEAM-1 — the owner's yes or no to a swap, an offered shift or a claim on an open one. Yes moves the roster in the same step.
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
 
   const parsed = await validateOptionalBody(req, SwapDecisionBody)
   if ('error' in parsed) return parsed.error

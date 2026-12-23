@@ -32,6 +32,10 @@ const fakeClient = {
 const writeOp = (ops: string[]) => ops.find((o) => ['update', 'delete', 'insert', 'upsert'].includes(o))
 
 const sms = vi.fn(async () => ({ ok: true }))
+// Who may pass the owner gate is tested in lib/staff/team3-lock.test.ts; here the signed-in user is the owner.
+vi.mock('@/lib/staff/team-actor', async orig => (await import('@/lib/staff/test-owner')).ownerGates(orig))
+const sync = vi.fn(async (_bid: string) => ({}))
+vi.mock('@/lib/staff/notices-store', () => ({ syncNotices: (bid: string) => sync(bid) }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: (...a: unknown[]) => sms(...(a as [])) }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => fakeClient }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeClient }))
@@ -49,7 +53,7 @@ const post = async () => {
 }
 const staffRow = { id: 's1', first_name: 'Sam', mobile: '+61400000000', work_email: 'sam@aria.test' }
 beforeEach(() => {
-  calls.length = 0; sms.mockClear(); fetchSpy.mockClear()
+  calls.length = 0; sms.mockClear(); sync.mockClear(); fetchSpy.mockClear()
   vi.stubGlobal('fetch', fetchSpy)
   process.env.RESEND_API_KEY = 'test'
 })
@@ -104,6 +108,27 @@ describe('POST /api/staff/roster/publish', () => {
   it('an SMS-only staff member who received it counts as notified', async () => {
     resolve = (t) => (t === 'staff_members' ? { data: [{ id: 's1', first_name: 'Sam', mobile: '+61400000000' }], error: null } : { data: null, error: null })
     const res = await post()
+    expect((await res.json()).notified).toBe(1)
+  })
+  // TEAM-3 — the in-app notice goes out with the publish, not within 15 minutes.
+  it('sends the in-app notice once, for this business, after the roster is saved', async () => {
+    resolve = (t) => (t === 'staff_members' ? { data: [staffRow], error: null } : { data: null, error: null })
+    let savedFirst = false
+    sync.mockImplementationOnce(async () => { savedFirst = calls.some(c => c.table === 'pos_rosters' && !!writeOp(c.ops)); return {} })
+    expect((await post()).status).toBe(200)
+    expect(sync.mock.calls).toEqual([['b1']])
+    expect(savedFirst).toBe(true)
+  })
+  it('sends no notice for a roster that was not saved', async () => {
+    resolve = (t, ops) => (t === 'pos_rosters' && writeOp(ops) ? { data: null, error: { message: 'boom' } } : { data: null, error: null })
+    expect((await post()).status).toBe(500)
+    expect(sync).not.toHaveBeenCalled()
+  })
+  it('a notice that fails does not undo or hide the publish', async () => {
+    resolve = (t) => (t === 'staff_members' ? { data: [staffRow], error: null } : { data: null, error: null })
+    sync.mockRejectedValueOnce(new Error('push is down'))
+    const res = await post()
+    expect(res.status).toBe(200)
     expect((await res.json()).notified).toBe(1)
   })
 })
