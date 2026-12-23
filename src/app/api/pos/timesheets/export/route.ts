@@ -2,14 +2,13 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { recordDataExport } from '@/lib/security/export-watch'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 
@@ -153,12 +152,11 @@ function buildPdfHtml(rows: PayrollRow[], startDate: string, endDate: string): s
 }
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { user, bid } = g
 
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 })
 
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error

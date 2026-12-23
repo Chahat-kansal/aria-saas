@@ -2,7 +2,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 import { createServerSupabaseClient } from '@/lib/supabase-server';
-import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server'
+import { getBid } from '@/lib/auth/get-bid'
+import { ownerRoute } from '@/lib/staff/team-actor';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveHourlyRateCents } from '@/lib/staff/pay-rates'
@@ -27,11 +29,10 @@ const TimesheetPatchBody = z.object({
   approve: zFlag.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle();
-  return data?.id ?? null;
+
+/** The saved row, with the wage columns blanked unless the owner is asking. */
+async function withoutPay<T extends object>(row: T): Promise<T> {
+  return 'denied' in await ownerRoute() ? { ...row, pay_rate_cents: null, total_pay_cents: null } : row
 }
 
 async function _GET(req: Request) {
@@ -68,6 +69,8 @@ async function _GET(req: Request) {
       : null;
     return { ...s, total_minutes };
   });
+  // The till's own screen: who is on and for how long. What people are paid is the owner's (founder, 23 Dec 2026).
+  if ('denied' in await ownerRoute()) return NextResponse.json({ sessions: sessions.map(s => ({ ...s, pay_rate_cents: null })) });
 
   return NextResponse.json({ sessions });
 }
@@ -141,7 +144,7 @@ async function _POST(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ session: data, pay_rate_resolved: payRateCents > 0 });
+  return NextResponse.json({ session: await withoutPay(data), pay_rate_resolved: payRateCents > 0 });
 }
 
 async function _PATCH(req: Request) {
@@ -160,6 +163,9 @@ async function _PATCH(req: Request) {
 
   // Approval: manager approves a completed timesheet
   if (body.approve) {
+    // Clocking on and off is the till's; approving hours for pay is the owner's.
+    const g = await ownerRoute()
+    if ('denied' in g) return g.denied
     // APPROVE-FIX-1 — zero rows is not a success: an unfinished or unknown shift must not answer ok:true.
     const { data: approvedRows, error } = await supabase.from('pos_timesheets')
       .update({ approved: true, approved_at: new Date().toISOString(), status: 'approved' })
@@ -203,7 +209,7 @@ async function _PATCH(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ session: data });
+  return NextResponse.json({ session: await withoutPay(data) });
 }
 
 export const GET = withErrorCapture('pos/timesheets', _GET)

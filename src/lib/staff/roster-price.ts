@@ -18,7 +18,7 @@
  * is itself unknown; the known part is reported beside it, labelled as partial.
  */
 import { computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, shiftWallClock, type AwardContext } from './roster'
-import { priceShiftPay, type PayFlag } from './award-pay'
+import { priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
 
 export interface DraftShift {
   id: string
@@ -128,6 +128,8 @@ export function overtimeHoursOf(hours: number, multiplier: number): number {
 export function priceShift(
   s: DraftShift, baseRateCents: number | null, ctx: AwardContext = DEFAULT_AWARD_CONTEXT,
   employmentType: string | null = null,
+  /** TEAM-3 — this person's own award minimum per candidate award (award-rules.personFloor). Omitted = the lowest adult level. */
+  floor?: Partial<Record<VerifiedAwardKind, number>>,
 ): PricedShift {
   const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
   const pen = penaltyFor(s.start_time, ctx)
@@ -137,7 +139,7 @@ export function priceShift(
   // unknown, each flagged. An unknown RATE still leaves the cost unknown here (the card says so).
   const pay = priceShiftPay({
     start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: rate,
-    employmentType, awards: ctx.awards, state: ctx.state, timezone: ctx.timezone ?? null,
+    employmentType, awards: ctx.awards, state: ctx.state, timezone: ctx.timezone ?? null, floor,
   })
   // FIX-ROSTER-TZ — the date and times the owner sees are the venue's wall clock, not a UTC slice.
   const startWall = shiftWallClock(s.start_time, ctx), endWall = shiftWallClock(s.end_time, ctx)
@@ -196,8 +198,10 @@ export function priceRoster(
   ctx: AwardContext = DEFAULT_AWARD_CONTEXT,
   /** FIX-MONEY-1 P8 — staff_members.employment_type by staff id. Missing = unknown → the higher rate, flagged. */
   employmentByStaff: Record<string, string | null> = {},
+  /** TEAM-3 — each person's own award minimum by staff id, per shift date (see roster-price-load). */
+  floorOf?: (s: DraftShift) => Partial<Record<VerifiedAwardKind, number>> | undefined,
 ): PricedRoster {
-  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx, employmentByStaff[s.staff_member_id] ?? null))
+  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx, employmentByStaff[s.staff_member_id] ?? null, floorOf?.(s)))
   const confidence = forecastMape(history)
 
   const fByDay = new Map<string, { sales: number; ideal: number; idealKnown: boolean }>()

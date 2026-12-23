@@ -57,6 +57,8 @@ export function NeedsYou({ venue }: { venue: string }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{rows.length ? 'Needs you' : 'Nothing about the team needs you'}</h2>
         <button type="button" style={btn()} onClick={() => setAdding(true)}>+ Open shift</button>
+        {/* TEAM-2 — the wall tablet, clock checks, tablet PINs and notices waiting to go out. */}
+        <Link href="/staff/setup" style={{ ...btn(), display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Staff app set-up</Link>
       </div>
       {said && <p role="status" style={{ margin: '8px 0 0', fontSize: 14, color: C.green }}>{said}</p>}
       {rows.length > 0 && <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{shown}</ul>}

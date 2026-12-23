@@ -1,4 +1,5 @@
 'use client'
+import { DAY_SKU } from '@/lib/pos/sale-lines'
 import { useState, useRef } from 'react'
 import { addUp } from '@/lib/pos/sale-lines'
 import { refundWorth } from '@/lib/pos/refund-math'
@@ -37,6 +38,7 @@ interface SaleItemForReturn {
   id: string
   product_id: string | null
   product_name: string
+  product_sku?: string | null
   quantity: number
   returned_quantity: number
   unit_price: number
@@ -60,7 +62,8 @@ interface LineState {
 }
 
 export default function ReturnModal({ saleId, saleItems, paymentMethod: _paymentMethod, customerId, onClose, onSuccess, sale }: Props) {
-  const returnable = saleItems.filter(i => ((Number(i.quantity) || 0) - (Number(i.returned_quantity) || 0)) > 0)
+  // POS-2 — a weekend or holiday surcharge goes back with the items, in proportion; it is not an item.
+  const returnable = saleItems.filter(i => i.product_sku !== DAY_SKU && ((Number(i.quantity) || 0) - (Number(i.returned_quantity) || 0)) > 0)
   const [lines, setLines] = useState<Record<string, LineState>>(
     Object.fromEntries(returnable.map(i => [i.id, {
       selected: false,

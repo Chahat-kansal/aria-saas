@@ -141,7 +141,8 @@ async function _GET(req: Request) {
 
   const { data: biz, error: bizErr } = await supabase.from('businesses').select('name,industry,industry_subtype,terminal_layout,enterprise_policies').eq('id', bid).maybeSingle();
   if (bizErr) console.error('[pos/products] business not read, the till falls back to general retail:', bizErr.message);
-  const [{ data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
+  const [{ data: online, error: onlineErr }, { data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
+    supabase.from('pos_online_settings').select('enabled, accept_orders').eq('business_id', bid).maybeSingle(),
 supabase
       .from('pos_products')
       .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
@@ -178,12 +179,15 @@ supabase
     }
   } catch (e) { console.error('[pos/products] items_on_hand overlay failed (non-fatal):', (e as Error).message); }
 
+  if (onlineErr) console.error('[pos/products] online settings not read:', onlineErr.message);
   return NextResponse.json({
     business_id:       bid,
     business_name:     biz?.name ?? 'AriaPOS',
     business_type:     (biz as any)?.industry ?? null,
     // POS-1 — with the items, so the till reads the type and the owner's switches fresh each time it loads them.
     business_subtype:  (biz as any)?.industry_subtype ?? null,
+    // POS-1 — the till listens for online orders when the shop takes them, whatever kind of shop it is.
+    takes_online_orders: !!online?.enabled && !!online?.accept_orders,
     business_type_missing: !!biz && isTypeMissing((biz as any)?.industry),
     pos_features:      readFeatureChoices((biz as any)?.enterprise_policies),
     terminal_layout:   (biz as any)?.terminal_layout ?? null,

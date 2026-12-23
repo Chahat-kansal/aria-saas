@@ -2,18 +2,16 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { runWorkforceInsights } from '@/lib/staff/workforce-brain'
-import { getBid } from '@/lib/auth/get-bid'
 
 async function _GET(_req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ insights: [] })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ insights: [] }) : g.denied
+  const { bid, db: supabase } = g
 
   const { data } = await supabase.from('aria_actions')
     .select('id, title, recommendation, expected_impact, confidence, priority, status, created_at, payload')
@@ -24,11 +22,10 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(_req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
 
   await runWorkforceInsights(bid)
   return NextResponse.json({ ok: true })

@@ -1040,6 +1040,9 @@ export default function StaffPage() {
         <Link href="/dashboard/staff/messages" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Messages</Link>
         <Link href="/dashboard/staff/announcements" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Announcements</Link>
         <Link href="/dashboard/staff/training" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Training</Link>
+        {/* TEAM-3 — the owner side of leave and of what managers may do. */}
+        <Link href="/dashboard/staff/leave" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Leave</Link>
+        <Link href="/dashboard/staff/permissions" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Permissions</Link>
       </div>
       {tab === 'schedule' && bid && <ScheduleTab bid={bid} />}
       {tab === 'timesheets' && bid && <TimesheetTab bid={bid} />}

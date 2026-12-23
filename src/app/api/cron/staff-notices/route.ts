@@ -1,0 +1,33 @@
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 120
+
+import { NextResponse } from 'next/server'
+import { verifyCronAuth } from '@/lib/auth/cron'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { syncNotices } from '@/lib/staff/notices-store'
+
+/**
+ * TEAM-2 — every 15 minutes: for each venue where someone has a staff login, notice what changed (a published roster, an
+ * answered leave request, a certificate about to lapse) and release the notices whose time has come. No model call.
+ * One venue failing never stops the next.
+ */
+async function _GET(req: Request) {
+  const denied = verifyCronAuth(req)
+  if (denied) return denied
+  const started = new Date().toISOString()
+  const { data, error } = await supabaseAdmin.from('staff_members').select('business_id').not('user_id', 'is', null).eq('portal_enabled', true).eq('status', 'active').limit(5000)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  const venues = [...new Set(((data ?? []) as Array<{ business_id: string }>).map(r => r.business_id))]
+  let created = 0, released = 0, pushed = 0
+  const errors: string[] = []
+  for (const id of venues) {
+    try { const r = await syncNotices(id); created += r.created; released += r.released; pushed += r.pushed } catch (e) { errors.push(`${id}: ${(e as Error).message}`) }
+  }
+  const { error: logErr } = await supabaseAdmin.from('cron_logs').insert({ job_name: 'staff-notices', started_at: started, finished_at: new Date().toISOString(), businesses_processed: venues.length, status: errors.length === venues.length && venues.length ? 'failed' : 'completed', errors: errors.length })
+  if (logErr) console.error('[staff-notices] cron_logs insert refused:', logErr.message)
+  if (errors.length) console.error('[staff-notices]', errors.join(' | '))
+  return NextResponse.json({ venues: venues.length, created, released, pushed, errors: errors.length })
+}
+
+export const GET = _GET

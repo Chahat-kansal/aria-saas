@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { Notices } from '@/components/staff-app/Notices'
 
 interface Message {
   id: string
@@ -170,6 +171,8 @@ export default function StaffMessagesPage() {
           Inbox
         </h1>
       </div>
+      {/* TEAM-2 — notices (roster out, leave answered) sit above messages. */}
+      <Notices />
       <div style={{
         background: CARD, borderRadius: 20, boxShadow: SHADOW,
         border: '1px solid ' + LINE, padding: '40px 24px', textAlign: 'center',
@@ -230,6 +233,9 @@ export default function StaffMessagesPage() {
           </div>
         )}
       </div>
+
+      {/* TEAM-2 — notices (roster out, leave answered) sit above messages. */}
+      <Notices />
 
       {/* ── Announcements section ─────────────────────────────────────────── */}
       {announcements.length > 0 && (

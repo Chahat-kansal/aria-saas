@@ -103,6 +103,11 @@ describe('an item with no photo', () => {
     expect(draw('Flat White', 'liquor', { category: 'White wine' })).toBe('wine-burgundy'); expect(draw('Cola', 'cafe', { container_type: 'can' })).toBe('can-355')
     expect(draw('Shiraz', 'grocery')).toBe('wine-bordeaux')
   })
+  it('in a shop a word counts only as a whole word', () => {
+    for (const n of ['Americano Beans', 'Ginger Nuts', 'Cabbage', 'Pecan Pie', 'Energy Bar', 'Winegum Mix']) expect([n, draw(n, 'grocery')]).toEqual([n, 'generic'])
+    expect(draw('Kettle', 'retail', { category: 'Whitegoods' })).toBe('generic')
+    expect(draw('Baked Beans Can', 'grocery')).toBe('can-355'); expect(draw('Pinot Grigio', 'convenience')).toBe('wine-burgundy'); expect(draw('Gin 700ml', 'retail')).toBe('spirit-wide')
+  })
 })
 
 describe('every choice saves a value the database accepts', () => {

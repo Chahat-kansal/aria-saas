@@ -1,0 +1,107 @@
+/**
+ * TEAM-3 — a small in-memory database for tests that refuses what the live one refuses. Columns, CHECK values and unique keys
+ * below were read from production on 23 Dec 2026 (information_schema.columns, pg_constraint). A write to a column that does
+ * not exist, a value a CHECK rejects, or a second row on a unique key fails here the way it fails there. Deleting is refused
+ * outright: nothing in this sprint may delete a row.
+ */
+type Row = Record<string, unknown>
+
+export const COLUMNS: Record<string, string[]> = {
+  staff_leave_balances: ['id', 'business_id', 'staff_member_id', 'year', 'leave_type', 'opening_balance_days', 'accrued_days', 'taken_days', 'adjusted_days', 'created_at', 'updated_at'],
+  staff_leave: ['id', 'business_id', 'staff_id', 'leave_type', 'start_date', 'end_date', 'days_taken', 'status', 'notes', 'created_at', 'swap_with_staff_id', 'swap_shift_date', 'swap_type', 'approved_by', 'approved_at', 'return_date', 'staff_name'],
+  agent_settings: ['business_id', 'agent_type', 'enabled', 'auto_approve_below_cents', 'config', 'updated_at', 'council_priority', 'mode', 'halo'],
+  audit_logs: ['id', 'business_id', 'user_id', 'action', 'resource_type', 'resource_id', 'ip_address', 'user_agent', 'metadata', 'created_at'],
+  pos_timesheets: ['id', 'business_id', 'staff_id', 'staff_name', 'clock_in', 'clock_out', 'break_minutes', 'pay_rate_cents', 'notes', 'created_at', 'staff_member_id', 'outlet_id', 'shift_id', 'total_pay_cents', 'status', 'approved', 'approved_by', 'approved_at', 'updated_at', 'break_type', 'is_overtime', 'overtime_cents', 'allowances', 'hours_worked'],
+  staff_pay_rates: ['id', 'business_id', 'staff_member_id', 'rate_type', 'hourly_rate_cents', 'applies_to_days', 'applies_from_time', 'applies_until_time', 'effective_from', 'effective_until', 'notes', 'created_at', 'updated_at'],
+  payroll_runs: ['id', 'business_id', 'period_start', 'period_end', 'status', 'pay_frequency', 'total_gross_cents', 'total_super_cents', 'total_net_estimate_cents', 'staff_count', 'approved_by', 'approved_at', 'notes', 'created_by', 'created_at', 'updated_at', 'total_tax_cents', 'aba_generated_at', 'stp_lodged_at', 'line_items'],
+  staff_documents: ['id', 'business_id', 'staff_id', 'document_type', 'document_name', 'file_url', 'file_size', 'expiry_date', 'notes', 'uploaded_at', 'is_verified', 'verified_by', 'verified_at'],
+  staff_availability: ['id', 'business_id', 'staff_member_id', 'day_of_week', 'specific_date', 'unavailable_from', 'unavailable_until', 'reason', 'is_recurring', 'created_at'],
+  staff_skills: ['id', 'business_id', 'name', 'description', 'color', 'sort_order', 'created_at'],
+  staff_member_skills: ['staff_member_id', 'skill_id', 'certified_at'],
+}
+export const CHECKS: Record<string, Record<string, unknown[]>> = {
+  staff_leave: { status: ['pending', 'approved', 'rejected', 'cancelled'], leave_type: ['annual', 'sick', 'personal', 'parental', 'long_service', 'unpaid', 'compassionate', 'other', 'accrual'] },
+  staff_members: { employment_type: ['full_time', 'part_time', 'casual', 'contractor', 'volunteer'], status: ['active', 'on_leave', 'terminated', 'probation'], pay_type: ['hourly', 'salary', 'daily', 'contractor'], pay_frequency: ['weekly', 'fortnightly', 'monthly'] },
+  pos_timesheets: { break_type: ['paid', 'unpaid'] },
+  agent_settings: { mode: ['suggest', 'copilot', 'auto'], council_priority: ['growth', 'margin', 'retention', 'balanced'] },
+  staff_pay_rates: { rate_type: ['default', 'weekday', 'weekend', 'evening', 'public_holiday', 'overtime', 'custom'] },
+}
+export const UNIQUE: Record<string, string[][]> = {
+  staff_leave_balances: [['staff_member_id', 'year', 'leave_type']],
+  agent_settings: [['business_id', 'agent_type']],
+  staff_skills: [['business_id', 'name']],
+  staff_member_skills: [['staff_member_id', 'skill_id']],
+}
+// resource_id is the one a route can get wrong (it is handed whatever id the caller sent). business_id and user_id are always real ids in production; tests use short ones.
+const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export const state = { t: {} as Record<string, Row[]>, n: 0, fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
+export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
+export const rowsOf = (table: string) => (state.t[table] ??= [])
+
+function bad(table: string, p: Row, existing: Row[], self?: Row): string | null {
+  for (const k of Object.keys(p)) if (COLUMNS[table] && !COLUMNS[table].includes(k)) return `column "${k}" of relation "${table}" does not exist`
+  for (const [k, ok] of Object.entries(CHECKS[table] ?? {})) if (k in p && p[k] != null && !ok.includes(p[k])) return `new row for relation "${table}" violates check constraint "${table}_${k}_check"`
+  for (const k of UUID_COLS[table] ?? []) if (p[k] != null && !UUID.test(String(p[k]))) return `invalid input syntax for type uuid: "${String(p[k])}"`
+  for (const key of UNIQUE[table] ?? []) {
+    const merged = { ...(self ?? {}), ...p }
+    if (key.every(k => merged[k] != null) && existing.some(r => r !== self && key.every(k => r[k] === merged[k]))) return `duplicate key value violates unique constraint "${table}_${key.join('_')}_key"`
+  }
+  return null
+}
+
+export function from(table: string) {
+  const tests: Array<(r: Row) => boolean> = []
+  let op = 'select', payload: Row[] = [], max = Infinity, skip = 0, conflict: string[] | null = null
+  const orders: Array<{ k: string; asc: boolean }> = []
+  const run = (): { data: Row[] | null; error: { message: string; code?: string } | null } => {
+    const rows = rowsOf(table)
+    state.log.push({ table, op, payload })
+    const forced = state.fail?.(table, op, payload)
+    if (forced) return { data: null, error: { message: forced } }
+    if (op === 'delete') return { data: null, error: { message: `TEAM-3 fake: deleting from "${table}" is not allowed` } }
+    if (op === 'insert' || op === 'upsert') {
+      const added: Row[] = []
+      for (const p of payload) {
+        const hit = op === 'upsert' && conflict ? rows.find(r => conflict!.every(k => r[k] === p[k])) : undefined
+        const why = bad(table, p, rows, hit)
+        if (why) return { data: null, error: { message: why, code: why.startsWith('duplicate') ? '23505' : '23514' } }
+        if (hit) { Object.assign(hit, p); added.push(hit) } else { const r = { id: `00000000-0000-4000-8000-${String(++state.n).padStart(12, '0')}`, created_at: new Date().toISOString(), ...p }; rows.push(r); added.push(r) }
+      }
+      return { data: added.map(r => ({ ...r })), error: null }
+    }
+    let hit = rows.filter(r => tests.every(t => t(r)))
+    if (op === 'update') {
+      for (const r of hit) { const why = bad(table, payload[0], rows, r); if (why) return { data: null, error: { message: why, code: '23514' } } }
+      hit.forEach(r => Object.assign(r, payload[0]))
+    }
+    for (const o of [...orders].reverse()) hit = [...hit].sort((a, b) => (String(a[o.k] ?? '') < String(b[o.k] ?? '') ? -1 : String(a[o.k] ?? '') > String(b[o.k] ?? '') ? 1 : 0) * (o.asc ? 1 : -1))
+    return { data: hit.slice(skip, skip + max).map(r => ({ ...r })), error: null }
+  }
+  const q: Record<string, unknown> = {}
+  q.select = () => q
+  q.order = (k: string, o?: { ascending?: boolean }) => { orders.push({ k, asc: o?.ascending !== false }); return q }
+  q.limit = (n: number) => { max = n; return q }
+  q.range = (a: number, b: number) => { skip = a; max = b - a + 1; return q }
+  q.eq = (k: string, v: unknown) => { tests.push(r => r[k] === v); return q }
+  q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }
+  q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
+  q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }
+  q.not = (k: string, o: string, v: unknown) => { tests.push(r => (o === 'is' ? (r[k] ?? null) !== v : o === 'in' ? !String(v).replace(/[()]/g, '').split(',').includes(String(r[k])) : r[k] !== v)); return q }
+  q.gte = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) >= v); return q }
+  q.lte = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) <= v); return q }
+  q.gt = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) > v); return q }
+  q.lt = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) < v); return q }
+  q.or = (e: string) => { const parts = e.split(',').map(p => p.split('.')); tests.push(r => parts.some(([k, o, ...v]) => (o === 'is' ? (r[k] ?? null) === null : o === 'eq' ? String(r[k]) === v.join('.') : o === 'gte' ? String(r[k] ?? '') >= v.join('.') : o === 'lte' ? String(r[k] ?? '') <= v.join('.') : false))); return q }
+  q.insert = (p: Row | Row[]) => { op = 'insert'; payload = Array.isArray(p) ? p : [p]; return q }
+  q.upsert = (p: Row | Row[], o?: { onConflict?: string }) => { op = 'upsert'; payload = Array.isArray(p) ? p : [p]; conflict = o?.onConflict ? o.onConflict.split(',').map(s => s.trim()) : null; return q }
+  q.update = (p: Row) => { op = 'update'; payload = [p]; return q }
+  q.delete = () => { op = 'delete'; return q }
+  q.maybeSingle = async () => { const r = run(); return r.error ? r : (r.data!.length > 1 && op === 'select' && max === Infinity ? { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned' } } : { data: r.data![0] ?? null, error: null }) }
+  q.single = async () => { const r = run(); return r.error ? r : r.data!.length === 1 ? { data: r.data![0], error: null } : { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned' } } }
+  q.then = (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no)
+  return q
+}
+
+export const fakeDb = { from, auth: { getUser: async () => ({ data: { user: state.user }, error: null }) } }

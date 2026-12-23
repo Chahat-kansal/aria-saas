@@ -24,6 +24,8 @@ interface Props {
    * all apply. Before, "Save split" parked the bill as an open sale that no screen could ever take money for.
    */
   onPay?: (shares: SplitShare[]) => void
+  /** POS-2 — tips are off until the owner turns them on. */
+  tips?: boolean
 }
 
 export interface SplitShare { label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null; /** POS-2 — taken earlier, already on the open bill. */ prior?: boolean }
@@ -48,7 +50,7 @@ const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px so
 const OVERLAY: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
 const PANEL: React.CSSProperties = { background: 'var(--bg-elevated)', borderRadius: 16, width: 'min(680px, 96vw)', maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.5)' }
 
-export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSaved, onClose, onPay }: Props) {
+export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSaved, onClose, onPay, tips = true }: Props) {
   // ── Draft bootstrapping ────────────────────────────────────────────
   const [resolvedSaleId, setResolvedSaleId] = useState(saleId || '')
   const [bootstrapping, setBootstrapping] = useState(!saleId && !onPay)
@@ -430,10 +432,10 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
               </div>
 
               {splits.map((s, i) => (
-                <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '1fr 100px 80px auto', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+                <div key={s.id} style={{ display: 'grid', gridTemplateColumns: tips ? '1fr 100px 80px auto' : '1fr 100px auto', gap: 8, marginBottom: 8, alignItems: 'center' }}>
                   <input style={inp} value={s.label} onChange={e => setSplits(p => p.map(r => r.id === s.id ? { ...r, label: e.target.value } : r))} placeholder={`Person ${i + 1}`} />
                   <input style={{ ...inp, textAlign: 'right' }} type="number" step="0.01" value={s.amount} onChange={e => setSplits(p => p.map(r => r.id === s.id ? { ...r, amount: e.target.value } : r))} placeholder="0.00" disabled={method === 'even'} />
-                  <input style={{ ...inp, textAlign: 'right' }} type="number" step="0.01" min="0" value={s.tip} onChange={e => setSplits(p => p.map(r => r.id === s.id ? { ...r, tip: e.target.value } : r))} placeholder="Tip" />
+                  {tips && <input aria-label={`Tip from ${s.label}`} style={{ ...inp, textAlign: 'right' }} type="number" step="0.01" min="0" value={s.tip} onChange={e => setSplits(p => p.map(r => r.id === s.id ? { ...r, tip: e.target.value } : r))} placeholder="Tip" />}
                   <button onClick={() => removeSplit(s.id)} style={{ background: 'none', border: 'none', color: 'var(--destructive)', cursor: 'pointer', fontSize: 18 }}>×</button>
                 </div>
               ))}

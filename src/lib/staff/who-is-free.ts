@@ -14,6 +14,8 @@ export interface FreeCheck {
   shifts: Array<Pick<ShiftEntry, 'id' | 'staff_member_id' | 'start_time' | 'end_time'>>
   leave: Array<{ staff_id: string; start_date: string; end_date: string; status: string }>
   unavailable: AvailabilityRow[]
+  /** TEAM-3 — hours off between shifts the award asks for (award-rules.ts). Omitted = REST_HOURS. */
+  rest_hours?: number | null
 }
 const ms = (naive: string) => Date.parse(naive.slice(0, 16) + ':00Z')
 
@@ -28,7 +30,8 @@ export function whyNotFree(staffId: string, start: string, end: string, c: FreeC
     if (s.staff_member_id !== staffId || ignore.includes(s.id)) continue
     if (ms(s.start_time) < ms(end) && ms(s.end_time) > ms(start)) return `already working ${s.start_time.slice(11, 16)}–${s.end_time.slice(11, 16)}`
     const gap = ms(s.start_time) >= ms(end) ? ms(s.start_time) - ms(end) : ms(start) - ms(s.end_time)
-    if (gap < REST_HOURS * 3600_000 && s.start_time.slice(0, 10) !== day) return `would have less than ${REST_HOURS} hours off between shifts`
+    const rest = c.rest_hours && c.rest_hours > 0 ? c.rest_hours : REST_HOURS
+    if (gap < rest * 3600_000 && s.start_time.slice(0, 10) !== day) return `would have less than ${rest} hours off between shifts`
   }
   return null
 }

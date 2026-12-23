@@ -16,6 +16,8 @@ export interface PortalIdentity {
   color: string
   pay_type: string
   portal_enabled: boolean
+  /** TEAM-2 — the login behind this person, for their own devices (push). */
+  user_id: string
 }
 
 export async function resolvePortalIdentity(): Promise<PortalIdentity | null> {
@@ -42,6 +44,7 @@ export async function resolvePortalIdentity(): Promise<PortalIdentity | null> {
     color: String(sm.color ?? '#6366f1'),
     pay_type: String((sm as Record<string,unknown>).pay_type ?? 'hourly'),
     portal_enabled: Boolean(sm.portal_enabled),
+    user_id: user.id,
   }
 }
 

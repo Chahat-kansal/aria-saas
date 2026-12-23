@@ -2,13 +2,12 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { hidePay, may, routeGate, ownerRoute } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
-import { getBid } from '@/lib/auth/get-bid'
 import { addDaysYmd } from '@/lib/date-au'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { loadCheckedDays } from '@/lib/staff/timesheet-check-load'
@@ -26,11 +25,10 @@ const TimesheetCreateBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ timesheets: [], totalHours: 0, totalPayCents: 0, activeCount: 0 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let approve timesheets. Wage figures are blanked without "see pay rates".
+  const g = await routeGate('approve_timesheets')
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ timesheets: [], totalHours: 0, totalPayCents: 0, activeCount: 0 }) : g.denied
+  const { bid, actor } = g
 
   const url = new URL(req.url)
   const weekStart = url.searchParams.get('week_start') ?? new Date().toISOString().slice(0, 10)
@@ -43,15 +41,14 @@ async function _GET(req: Request) {
   // hours x rate: payroll starts from it.
   const from = mondayOf(weekStart), checked = new Map((await loadCheckedDays(bid, from, addDaysYmd(from, 6))).sheets.map(s => [s.id, s]))
   const withPay = timesheets.map(t => ({ ...t, award_pay_cents: checked.get(t.id)?.pay_cents ?? null, issues: checked.get(t.id)?.issues.length ?? 0 }))
-  return NextResponse.json({ timesheets: withPay, totalHours: +totalHours.toFixed(2), totalPayCents, activeCount })
+  return NextResponse.json(may(actor, 'see_pay_rates') ? { timesheets: withPay, totalHours: +totalHours.toFixed(2), totalPayCents, activeCount } : hidePay(actor, { timesheets: withPay.map(t => ({ ...t, award_pay_cents: null })), totalHours: +totalHours.toFixed(2), totalPayCents: null, activeCount }))
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid, db: supabase } = g
 
   const parsed = await validateOptionalBody(req, TimesheetCreateBody)
   if ('error' in parsed) return parsed.error
@@ -118,14 +115,13 @@ async function _POST(req: Request) {
 }
 
 async function _DELETE(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   // LIVE-REPAIR-4 A2 — scope the delete to the caller's business (supabaseAdmin bypasses RLS).
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
     .delete().eq('id', id).eq('business_id', bid).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

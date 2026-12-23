@@ -138,7 +138,7 @@ export async function processReturn(
   // 2. The sale's own lines. Read by sale, never by the ids the till sent alone: an id from another
   // business's sale is simply not found here.
   const { data: saleLines, error: linesErr } = await supabase.from('pos_sale_items')
-    .select('id, product_id, product_name, quantity, returned_quantity, unit_price, discount_percent, line_total, tax_rate, tax_code_id')
+    .select('id, product_id, product_name, product_sku, quantity, returned_quantity, unit_price, discount_percent, line_total, tax_rate, tax_code_id')
     .eq('sale_id', original_sale_id)
   if (linesErr) return { ok: false, error: linesErr.message, status: 500 }
   const byId = new Map((saleLines ?? []).map((i: { id: string }) => [i.id, i as RefundItemRow & { product_id: string | null; product_name: string; tax_rate: number | null; tax_code_id: string | null }]))

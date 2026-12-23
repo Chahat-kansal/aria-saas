@@ -3,10 +3,11 @@
  * passes a business and (for staff) a person it has already proved. Each write says what it expects to find, so two taps or
  * two people cannot both win.
  */
+import { effectiveRules } from './award-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { hydrateShiftCosts, summariseRoster, type ShiftEntry } from './roster'
+import { hydrateShiftCosts, loadAwardContext, summariseRoster, type ShiftEntry } from './roster'
 import { editWeek, saveWeek, readWeek } from './roster-store'
 import { loadAbsences, loadTeamDays, type LeaveSpan, type OpenShift, type TeamDays } from './rostered'
 import { mondayOf, venueToday } from './schedule-week'
@@ -25,13 +26,18 @@ export async function loadRequests(businessId: string, from: string): Promise<Sh
   return ((data ?? []) as RequestRow[]).map(parseRequest).filter((r): r is ShiftRequest => r !== null)
 }
 
+/** The strictest rest between shifts among the awards that may cover the business; null when none states one (the flat rule then stands). */
+async function awardRestHours(businessId: string): Promise<number | null> {
+  return effectiveRules((await loadAwardContext(businessId)).awards).rest_hours
+}
 export interface TeamPicture extends FreeCheck { leave: LeaveSpan[]; days: TeamDays; timezone: string; today: string }
-export async function loadPicture(businessId: string, from?: string, to?: string): Promise<TeamPicture> {
-  const timezone = await resolveBusinessTimezone(businessId), today = venueToday(timezone)
+export async function loadPicture(businessId: string, from?: string, to?: string, now = new Date()): Promise<TeamPicture> {
+  const timezone = await resolveBusinessTimezone(businessId), today = venueToday(timezone, now)
   const a = from ?? today, b = to ?? addDaysYmd(today, AHEAD)
   // A day either side, so a late finish or an early start next door counts as rest.
   const [days, absences] = await Promise.all([loadTeamDays(businessId, addDaysYmd(a, -1), addDaysYmd(b, 1), timezone), loadAbsences(businessId, a, b)])
-  return { days, shifts: days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today }
+  // TEAM-3 — swaps, offers and open shifts keep the award's own rest between shifts (12 hours in retail), not a flat 10.
+  return { days, shifts: days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours: await awardRestHours(businessId) }
 }
 
 const refOf = (s: { id: string; start_time: string; end_time: string; role: string | null; break_minutes: number }): ShiftRef => ({ shift_id: s.id, break_minutes: s.break_minutes, week_start: mondayOf(s.start_time.slice(0, 10)), start: s.start_time, end: s.end_time, role: s.role })

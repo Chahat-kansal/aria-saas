@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { addDaysYmd } from '@/lib/date-au'
 import { venueHm, venueYmd } from '@/lib/ui/venue-time'
+import { HoursQuestions, type HoursQuestion } from '@/components/staff-app/HoursQuestions'
 
 interface Timesheet {
   id: string; clock_in: string; clock_out: string | null
@@ -75,18 +76,23 @@ export default function StaffTimesheetsPage() {
   const [tz, setTz] = useState<string | null>(null)
   const [loading,    setLoading]    = useState(true)
 
+  // TEAM-2 — questions the manager asked about a timesheet, answered here. `again` reloads after an answer is sent.
+  const [questions, setQuestions] = useState<HoursQuestion[]>([])
+  const [again, setAgain] = useState(0)
+
   // ── Data fetch — PRESERVED EXACTLY ───────────────────────────────────────
   useEffect(() => {
     fetch('/api/staff/portal/timesheets?weeks=4')
       .then(r => r.json())
-      .then((j: { timesheets?: Timesheet[]; totalHours?: number; timezone?: string }) => {
+      .then((j: { timesheets?: Timesheet[]; totalHours?: number; timezone?: string; questions?: HoursQuestion[] }) => {
+        setQuestions(j.questions ?? [])
         setTimesheets(j.timesheets ?? [])
         setTz(j.timezone ?? null)
         setTotalHours(Number(j.totalHours) || 0)
         setLoading(false)
       })
       .catch(() => setLoading(false))
-  }, [])
+  }, [again])
 
   // ── Loading skeleton ──────────────────────────────────────────────────────
   if (loading) return (
@@ -143,6 +149,8 @@ export default function StaffTimesheetsPage() {
           </div>
         </div>
       </div>
+
+      <HoursQuestions questions={questions} tz={tz} onAnswered={() => setAgain(n => n + 1)} />
 
       {/* ── Empty state ──────────────────────────────────────────────────── */}
       {timesheets.length === 0 && (

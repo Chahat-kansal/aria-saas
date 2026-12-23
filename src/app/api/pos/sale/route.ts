@@ -5,8 +5,9 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
-import { addUp } from '@/lib/pos/sale-lines'
+import { DAY_SKU, addUp } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
+import { MAX_TIP } from '@/lib/pos/tips'
 import { isUuid } from '@/lib/pos/open-bills'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
 import { paysFor, pointReward, rewardItems, rewardValue, POINT_REWARD_TYPE, STAMP_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
@@ -141,7 +142,8 @@ async function _POST(req: Request) {
     let maxLinePct = 0
     let preDiscountGross = 0
     let actualGross = 0
-    for (const it of (items as Array<{ unit_price?: number; quantity?: number; discount_percent?: number }>) ?? []) {
+    for (const it of (items as Array<{ unit_price?: number; quantity?: number; discount_percent?: number; product_sku?: string }>) ?? []) {
+      if (it.product_sku === DAY_SKU) continue // not something to discount
       const pct = Number(it.discount_percent) || 0
       const unit = Number(it.unit_price) || 0
       const qty = Number(it.quantity) || 0
@@ -233,6 +235,8 @@ async function _POST(req: Request) {
     // Sent by the till and dropped here until now.
     directDepositRef: direct_deposit_ref ?? null,
     tableLabel: typeof table_label === 'string' && table_label.trim() ? table_label.trim().slice(0, 60) : null,
+    // A tip on a bill paid one way. On a shared bill each person's own tip is on their payment.
+    tipAmount: tenders.length === 0 && ['cash', 'card', 'eftpos'].includes(payment_method) ? Math.min(MAX_TIP, Math.max(0, Number(body.tip_amount) || 0)) : 0,
     sessionHint: session_id ?? null,
     openBill: isUuid(body.open_bill?.id) ? { id: body.open_bill.id } : null,
     customerName: typeof customer_name === 'string' ? customer_name.trim().slice(0, 120) || null : null,

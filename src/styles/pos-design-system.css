@@ -870,6 +870,15 @@ html[data-theme="light"] .pos-shell [style*="isolation: isolate"] {
   /* POS-2 — the till's Products / Cart / Aria bar. The page's background glow is painted over anything that is
      not positioned, so on a phone the bar was there, could be tapped, and could not be seen. */
   [data-pos="tab-bar"] { position: relative; z-index: 1; }
+  /* POS-2 — the checkout: a 300px summary beside the payment left the payment about 80px on a phone. One under the
+     other here, scrolling as one page, with room at the end for the round buttons that float over it. */
+  [data-pos="checkout"] { flex-direction: column; overflow-y: auto; padding-bottom: 88px; }
+  [data-pos="checkout"] > div:first-child { width: 100% !important; max-height: 40dvh; flex-shrink: 0; border-right: none !important; }
+  [data-pos="checkout"] > div:first-child button { min-height: 44px; }
+  [data-pos="checkout"] > div:last-child { flex: none !important; overflow: visible !important; }
+  [data-pos="checkout"] > div:last-child > div:first-child { flex-wrap: wrap; padding: 12px !important; }
+  [data-pos="checkout"] > div:last-child > div:first-child > button { flex: 1 1 30% !important; }
+  [data-pos="checkout"] > div:last-child > div:last-child { overflow: visible !important; padding: 16px 12px !important; }
   /* Terminal top bar: the register actions wrap onto their own full-width row under the title
      instead of scrolling inside a 60%-wide strip that clipped "Close reg." at the edge. */
   .pos-term-actions {

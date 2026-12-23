@@ -70,5 +70,19 @@ describe('the staff app screens', () => {
   it('no button sits inside a <label>: it would lose its own name to a screen reader', () => {
     for (const t of files) for (const m of t.matchAll(/<Label\b[\s\S]*?<\/Label>/g)) expect(m[0]).not.toMatch(/<button|<BreakPicker/)
   })
-  it('never asks for a location or a camera', () => { for (const t of files) expect(t).not.toMatch(/geolocation|getUserMedia|capture=/) })
+  // TEAM-2 changed what this asserts, on purpose. It was "never asks for a location or a camera" while neither existed. The owner may now
+  // switch on a location check and a photo at the clock (both OFF by default; the person agrees to a notice once). What must still hold:
+  // nothing ever WATCHES a location or opens a live camera, only the clock card asks at all, and there only behind the switch and the agreement.
+  it('never watches a location or opens a live camera; only the clock card asks, behind the owner\'s switch and the person\'s agreement', () => {
+    for (const t of files) expect(t).not.toMatch(/watchPosition|getUserMedia/)
+    const asking = files.filter(t => /geolocation|capture=/.test(t))
+    expect(asking).toHaveLength(1)
+    const clock = asking[0]
+    expect(clock).toContain("const on = checks.agreed && (checks.location || checks.photo)")
+    expect(clock).toContain('const where = on && checks.location ? await whereNow() : undefined')
+    expect(clock).toContain("if (checks.photo && checks.agreed && (action === 'in' || action === 'out') && cam.current)")
+    expect(clock).toContain("const NO_CHECKS: Checks = { location: false, photo: false, agreed: true, notice: null }")
+    // One read at the tap, never a cached position from earlier.
+    expect(clock).toMatch(/getCurrentPosition\([\s\S]*maximumAge: 0/)
+  })
 })

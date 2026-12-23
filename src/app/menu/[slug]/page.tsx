@@ -1,3 +1,4 @@
+import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -50,7 +51,7 @@ export default async function MenuPage({ params }: Props) {
   const bid = await resolveBusinessId(supabaseAdmin, slug)
   if (!bid) notFound()
 
-  const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes] = await Promise.all([
+  const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes, dayNotice] = await Promise.all([
     supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, timezone').eq('id', bid).maybeSingle(),
     loadPublicOrdering(bid),
     supabaseAdmin
@@ -76,6 +77,7 @@ export default async function MenuPage({ params }: Props) {
       .from('business_hours')
       .select('day_of_week, open_time, close_time, is_closed')
       .eq('business_id', bid),
+    readMenuNotice(bid),
   ])
 
   if (!bizRes.data || !bizRes.data.is_active) notFound()
@@ -210,6 +212,7 @@ export default async function MenuPage({ params }: Props) {
         locationSubtitle={locationSubtitle}
         greeting={currentGreeting(biz.timezone as string | null | undefined)}
         opening={opening}
+        dayNotice={dayNotice}
         ordering={onlineRes}
         menuKey={menuConfig?.menu_key ?? null}
         productModifiers={productModifiers}

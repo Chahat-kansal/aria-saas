@@ -97,10 +97,29 @@ export interface ScheduleInput {
   salesPerPersonHour?: number
   /** Public holidays the owner says the venue is open on. */
   openHolidays?: string[]
+  /**
+   * TEAM-3 — the award's own limits and the owner's wage target, from award-rules.ts and team-rules.ts. Anything left out
+   * keeps the scheduler's long-standing value, which is never looser than any of the four awards.
+   */
+  limits?: ScheduleLimits
   /** Days before this venue date are over and are left alone. */
   fromDate?: string
   outletId?: string | null
   newId?: () => string
+}
+
+export interface ScheduleLimits {
+  /** Hours off between one day's finish and the next start. */
+  restHours?: number | null
+  /** Most ordinary hours in a day; a drafted shift never runs past it (plus its meal break). */
+  maxOrdinaryDayHours?: number | null
+  /** Shortest shift the award pays for; a drafted shift is never shorter. */
+  minShiftHours?: number | null
+  /** Unpaid meal-break minutes a shift of this many minutes on site needs (award-rules.mealMinutesNeeded). */
+  mealMinutes?: (onSiteMin: number) => number
+  /** Wages as a share of sales the owner is aiming for (1 to 100), and the average ordinary wage an hour in cents. Both needed. */
+  labourTargetPct?: number | null
+  avgHourCents?: number | null
 }
 
 export type DayStatus = 'open' | 'closed' | 'holiday' | 'unknown_hours' | 'past'
@@ -164,8 +183,18 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const { timezone, staff, sales } = input
   const week = weekDatesFrom(input.weekStart)
   const minCover = Math.max(1, Math.round(input.minCover ?? DEFAULT_MIN_COVER))
-  const perPerson = input.salesPerPersonHour && input.salesPerPersonHour > 0 ? input.salesPerPersonHour : DEFAULT_SALES_PER_PERSON_HOUR
-  const restMs = (input.awards.includes('retail') || input.awards.length === 0 ? 12 : 10) * 3_600_000
+  // TEAM-3 — the award's limits where they are known. Each one only ever tightens the scheduler's own.
+  const lim = input.limits ?? {}
+  const MIN_SHIFT_MIN = Math.max(3 * 60, Math.round((lim.minShiftHours ?? 0) * 60))
+  const mealFor = lim.mealMinutes
+  const breakFor = (onSiteMin: number): number => Math.max(onSiteMin > BREAK_AFTER_MIN ? BREAK_MIN : 0, mealFor ? mealFor(onSiteMin) : 0)
+  const maxDayOnSite = lim.maxOrdinaryDayHours && lim.maxOrdinaryDayHours > 0 ? Math.round(lim.maxOrdinaryDayHours * 60) : null
+  const MAX_ON_SITE_MIN = maxDayOnSite != null ? Math.min(10 * 60, maxDayOnSite + breakFor(maxDayOnSite + BREAK_MIN)) : 10 * 60
+  const PLANNED_ON_SITE_MIN = Math.min(8 * 60 + 30, MAX_ON_SITE_MIN)
+  // The owner's wage target turns into "one person per $X of sales an hour": X = the average wage an hour ÷ the target share.
+  const targetPerPerson = lim.labourTargetPct && lim.avgHourCents && lim.labourTargetPct > 0 && lim.avgHourCents > 0 ? (lim.avgHourCents / 100) / (lim.labourTargetPct / 100) : null
+  const perPerson = input.salesPerPersonHour && input.salesPerPersonHour > 0 ? input.salesPerPersonHour : targetPerPerson ?? DEFAULT_SALES_PER_PERSON_HOUR
+  const restMs = (lim.restHours && lim.restHours > 0 ? lim.restHours : input.awards.includes('retail') || input.awards.length === 0 ? 12 : 10) * 3_600_000
   const newId = input.newId ?? (() => crypto.randomUUID())
   const approved = input.leave.filter(l => l.status === 'approved')
   const holidayName = new Map(auPublicHolidaysFor(input.state).map(h => [h.date, h.name]))
@@ -400,6 +429,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const pending = input.leave.filter(l => l.status === 'pending' && people.some(p => p.s.id === l.staff_id && p.placed.some(x => x.drafted && x.date >= l.start_date && x.date <= l.end_date)))
   for (const l of pending) warnings.push(`${people.find(p => p.s.id === l.staff_id)?.s.name} is rostered on days they have asked for as leave (${dayLabel(l.start_date)} to ${dayLabel(l.end_date)}). Answer the request first.`)
 
+  if (lim.labourTargetPct && !lim.avgHourCents) warnings.push(`Your ${lim.labourTargetPct}% wage target was not used: no pay rates are on file, so Aria cannot turn it into people per hour.`)
   const basis: ScheduleResult['basis'] = open.some(d => (sales.tradedDays[d.dow] ?? 0) >= MIN_SAMPLES) ? 'sales' : 'opening_hours'
   const total = +shifts.reduce((a, s) => a + s.hours, 0).toFixed(2)
   const used = new Set(shifts.map(s => s.staff_member_id)).size
@@ -412,7 +442,8 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
         : unknownHours.length ? 'I need your opening hours before I can roster this week.' : 'There are no open days left to roster this week.',
     !open.length ? '' : basis === 'opening_hours'
       ? 'There are no recent sales to go on, so this is based on your opening hours only.'
-      : `Busier hours have more people, based on your last 4 weeks of sales (one person for every $${perPerson} an hour).`
+      : `Busier hours have more people, based on your last 4 weeks of sales (one person for every $${Math.round(perPerson)} an hour).`
+        + (targetPerPerson != null && perPerson === targetPerPerson ? ` That is your ${lim.labourTargetPct}% wage target at an average of $${((lim.avgHourCents ?? 0) / 100).toFixed(2)} an hour before weekend and evening rates.` : '')
         + (thin.length ? ` ${list(thin.map(d => DAY_NAMES[d.dow]))} ${thin.length === 1 ? 'has' : 'have'} too few recent sales, so ${thin.length === 1 ? 'it uses' : 'they use'} opening hours only.` : ''),
     closedDays.length ? `Nothing on ${list(closedDays.map(d => dayLabel(d.date)))}: your opening hours say you're closed.` : '',
     pastDays.length ? `${list(pastDays.map(d => dayLabel(d.date)))} ${pastDays.length === 1 ? 'has' : 'have'} already started or finished, so nothing new was added there.` : '',

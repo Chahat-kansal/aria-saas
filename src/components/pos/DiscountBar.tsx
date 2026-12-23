@@ -1,7 +1,7 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { CartItem as EngineCartItem, AppliedDiscount } from '@/lib/pos/discount-engine'
-import { decideManualApply } from '@/lib/pos/manual-discount-policy'
+import { decideManualApply, syncPromotions } from '@/lib/pos/manual-discount-policy'
 
 export interface DiscountBarCartItem {
   product_id: string
@@ -19,6 +19,8 @@ interface Props {
   manualDiscountAmount: number
   onManualDiscount: (amount: number, reason: string) => void
   businessType?: string
+  /** Marks the bar where it is new, so the replay tool can tell it from what was there. */
+  outsideFood?: boolean
 }
 
 function toEngineCart(cart: DiscountBarCartItem[]): EngineCartItem[] {
@@ -34,7 +36,7 @@ function toEngineCart(cart: DiscountBarCartItem[]): EngineCartItem[] {
 
 const REASONS = ['Staff discount', 'Manager override', 'Customer complaint', 'Damaged goods', 'Promotional', 'Other']
 
-export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove, manualDiscountAmount, onManualDiscount, businessType }: Props) {
+export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove, manualDiscountAmount, onManualDiscount, businessType, outsideFood }: Props) {
   const [autoDiscounts, setAutoDiscounts]   = useState<AppliedDiscount[]>([])
   const [manualDiscounts, setManualDiscounts] = useState<AppliedDiscount[]>([])
   // PROMO-EXCLUSIVE-UI-1 — one line near the total, never a modal: a modal in a queue gets
@@ -50,7 +52,10 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
 
   void businessType // all industries get discounts
 
+  const asked = useRef(0)
+  const [answer, setAnswer] = useState<{ auto?: AppliedDiscount[]; manual?: AppliedDiscount[]; coupons?: AppliedDiscount[] } | null>(null)
   const fetchAuto = useCallback(async () => {
+    const mine = ++asked.current // an older cart's answer must not land on this one
     if (!cart.length) { setAutoDiscounts([]); setManualDiscounts([]); return }
     try {
       const res = await fetch('/api/pos/promotions/applicable', {
@@ -58,21 +63,22 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
         body: JSON.stringify({ cart: toEngineCart(cart), customer_id: (typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('aria_pos_customer') || 'null')?.id ?? null) : null) }),
       })
       const d = await res.json()
+      if (mine !== asked.current || !res.ok) return
+      setAnswer(d)
       setAutoDiscounts(d.auto ?? [])
       setManualDiscounts(d.manual ?? [])
     } catch { /* silent */ }
-  }, [cart.map(i => `${i.product_id}:${i.qty}`).join(',')])
+  }, [cart.map(i => `${i.product_id}:${i.qty}:${i.unit_price}`).join(',')])
 
   useEffect(() => { fetchAuto() }, [fetchAuto])
 
-  // Auto-apply detections when they appear
+  // Auto-apply detections when they appear; POS-1 — and take off or re-price what the cart no longer earns.
   useEffect(() => {
-    for (const d of autoDiscounts) {
-      if (!appliedDiscounts.some(a => a.promotion_id === d.promotion_id)) {
-        onApply(d)
-      }
-    }
-  }, [autoDiscounts])
+    if (!answer) return
+    const { remove, put } = syncPromotions(appliedDiscounts, answer)
+    remove.forEach(onRemove)
+    put.forEach(onApply)
+  }, [answer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // No gate — all industries get discounts
 
@@ -138,7 +144,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   }
 
   return (
-    <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--divider)', background: 'var(--bg-surface)' }}>
+    <div data-promos={outsideFood ? '' : undefined} style={{ padding: '8px 12px', borderBottom: '1px solid var(--divider)', background: 'var(--bg-surface)' }}>
       {/* Applied chips */}
       {(appliedDiscounts.length > 0 || manualDiscountAmount > 0) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>

@@ -5,6 +5,7 @@ import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
+import { deny, isOwn, logTeamUse, managerFor, OWN_RECORD, ownerActor } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
@@ -52,9 +53,28 @@ async function _PATCH(req: Request, { params }: Params) {
   for (const k of LEAVE_FIELDS) if (k in raw) body[k] = k === 'status' && raw[k] != null ? leaveToStored(raw[k]) : raw[k]
 
   // Verify this leave belongs to a business owned by user
-  const { data: biz } = await supabase.from('businesses').select('id')
+  const { data: ownBiz, error: ownErr } = await supabase.from('businesses').select('id')
     .eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
-  if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 })
+  // TEAM-3 — not the owner: a staff member gets in only if the owner has let them approve leave (team-actor.ts).
+  const mgr = ownBiz ? null : await managerFor(user.id, 'approve_leave')
+  if (!ownBiz && !mgr) return NextResponse.json({ error: 'No business' }, { status: 404 })
+  if (mgr && 'denied' in mgr) return mgr.denied
+  const actor = mgr ? mgr.actor : ownerActor(user.id, String(ownBiz!.id)), biz = { id: actor.businessId }
+  if (actor.kind === 'manager') {
+    // A manager decides a request and nothing else, and never their own. The use is recorded before it is done.
+    const extra = Object.keys(body).filter(k => k !== 'status')
+    if (extra.length || !['approved', 'rejected'].includes(String(body.status))) return deny('You can approve or decline a request. Ask the owner to change anything else.')
+    const { data: mine, error: mineErr } = await supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date').eq('id', id).eq('business_id', biz.id).limit(1).maybeSingle()
+    if (mineErr) return NextResponse.json({ error: mineErr.message }, { status: 500 })
+    if (!mine) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const row = mine as { staff_id: string | null; start_date: string; end_date: string }
+    if (isOwn(actor, row.staff_id)) return deny(OWN_RECORD)
+    const refused = await logTeamUse(actor, 'approve_leave', `${body.status === 'approved' ? 'Approved' : 'Declined'} leave ${row.start_date} to ${row.end_date}`, { type: 'staff_leave', id })
+    if (refused) return refused
+    // Who said yes and when is part of the record.
+    if (body.status === 'approved') { body.approved_at = new Date().toISOString(); body.approved_by = actor.userId }
+  }
 
   // Re-pointing the leave (staff_id) or the swap partner (swap_with_staff_id) at another staff
   // member: that staff member must be in this business.
