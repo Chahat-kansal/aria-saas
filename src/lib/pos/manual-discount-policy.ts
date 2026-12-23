@@ -53,6 +53,13 @@ export function decideManualApply(
 }
 
 /**
+ * POS-1 — what is on the bill, plus what this bar has just put there and the screen has not shown yet. Two items
+ * rung up quickly gave two answers in one go: the second did not see the first one's promotion, so the first amount stayed.
+ */
+export const withJustPut = (applied: AppliedDiscount[], justPut: AppliedDiscount[]): AppliedDiscount[] =>
+  [...applied, ...justPut.filter(j => !applied.some(a => a.promotion_id === j.promotion_id))]
+
+/**
  * POS-1 — the promotions on the bill, brought up to date with what the cart qualifies for NOW.
  * A promotion used to be put on once and kept as it was: buy two get one free stayed on after items came out,
  * and its amount did not grow when more went in. Loyalty rewards are not promotions and are left alone.

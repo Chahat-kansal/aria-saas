@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { CartItem as EngineCartItem, AppliedDiscount } from '@/lib/pos/discount-engine'
-import { decideManualApply, syncPromotions } from '@/lib/pos/manual-discount-policy'
+import { decideManualApply, syncPromotions, withJustPut } from '@/lib/pos/manual-discount-policy'
 
 export interface DiscountBarCartItem {
   product_id: string
@@ -57,6 +57,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   void businessType // all industries get discounts
 
   const asked = useRef(0)
+  const justPut = useRef<AppliedDiscount[]>([])
   const [answer, setAnswer] = useState<{ auto?: AppliedDiscount[]; manual?: AppliedDiscount[]; coupons?: AppliedDiscount[] } | null>(null)
   const fetchAuto = useCallback(async () => {
     const mine = ++asked.current // an older cart's answer must not land on this one
@@ -79,9 +80,10 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   // Auto-apply detections when they appear; POS-1 — and take off or re-price what the cart no longer earns.
   useEffect(() => {
     if (!answer) return
-    const { remove, put } = syncPromotions(appliedDiscounts, answer, takenOff)
+    const { remove, put } = syncPromotions(withJustPut(appliedDiscounts, justPut.current), answer, takenOff)
     remove.forEach(onRemove)
     put.forEach(onApply)
+    justPut.current = put
   }, [answer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // No gate — all industries get discounts
@@ -134,6 +136,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   // vanishing button reads as a bug) and not warn-then-allow (that is today's behaviour with a
   // label on it, and the flag would still mean nothing).
   function applyPromo(d: AppliedDiscount) {
+    justPut.current = []
     takenOff.delete(d.promotion_id)
     const decision = decideManualApply(appliedDiscounts, d)
     if (decision.action === 'refuse') {
@@ -164,7 +167,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
               background: 'rgba(127,184,151,0.12)', color: '#7FB897', border: '1px solid rgba(127,184,151,0.25)',
             }}>
               {d.promotion_name} −A${d.amount_off.toFixed(2)}
-              <button aria-label={'Take off ' + d.promotion_name} onClick={() => { setNotice(''); if (!d.promotion_id.startsWith('loyalty-redeem-')) takenOff.add(d.promotion_id); onRemove(d.promotion_id) }} style={{ background: 'none', border: 'none', color: '#7FB897', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 }}>×</button>
+              <button aria-label={'Take off ' + d.promotion_name} onClick={() => { setNotice(''); if (!d.promotion_id.startsWith('loyalty-redeem-')) takenOff.add(d.promotion_id); justPut.current = []; onRemove(d.promotion_id) }} style={{ background: 'none', border: 'none', color: '#7FB897', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 }}>×</button>
             </span>
           ))}
           {notice && (
