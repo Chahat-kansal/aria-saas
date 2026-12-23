@@ -324,6 +324,34 @@ checklist, ticked by the owner. 117: a policy signed by someone new, once. **Not
 - Fixed on the way: dates were cut from a UTC time, so before mid-morning "put up" and "read" showed yesterday. They now show the reader's own day (`dayOf`).
 - Limits: the refusals are word lists, so some harmless questions are refused. English only.
 
+## Day line: a third view of the roster (24 Dec)
+
+`/dashboard/staff/roster`, "Day line". The grid and the by-area view are kept. A phone opens on Day line; a wide screen opens on the grid the
+first time and afterwards on whichever was used last. No DDL. No AI call: +$0.0000/business/day. Nothing is sent to anyone.
+
+- **People along the hours.** Phone (under 820px): one day, swipe or tap a day, people stacked, whoever starts first at the top. From 820px:
+  the whole week slides sideways, names, the open-shift row and the hour strip held still. Break as a gap; a break with no time set is a dotted line.
+  Can't-work hours hatched. A shift at another site shows as "Elsewhere". A line marks now.
+- **Hour strip.** People on, people needed, and short stretches in words. The need comes from the scheduler itself (`peopleNeeded`), so the strip
+  and the auto-built week cannot disagree: cover rules, then recent sales, then the usual minimum of 2. The page says which. Closed days, public
+  holidays, days with no opening hours and weeks that are over say they are not known.
+- **Who is free.** One list for a stored gap and for a short stretch (`candidatesFor` in `cover.ts`), checked against the shifts on screen. A shift
+  is made at least as long as the award's shortest. One tap puts it on the draft.
+- **Hours wanted.** `staff_members.custom_fields.wants`, `{person, owner}`. The owner's answer is the one used; the person's is kept and shown beside
+  it, and the person sees the owner's. In the auto-built week it is a preference: past their most goes last, under their least goes first. Cover,
+  skill and work rules come before it. If the owner chose "lowest cost" or "equal hours", that still comes first and hours wanted only settles ties.
+- **Moving.** Mouse drag, or hold then slide with a finger; pull the end to change the length. On a phone: earlier, later, longer, shorter, day before,
+  day after, give to. While moving: rest, clash, leave, availability, certificates, 38 hours, hours wanted, cost change. A problem asks before it lands.
+  The full award check runs again after each change.
+- **Privacy.** The roster says "On leave", or "Away sick" to the owner only. The grid, the clash lines and the price card used to print the kind of
+  leave; they no longer do. No phone number is sent with the roster. The owner's call button fetches one person's number when their sheet opens.
+- **Also fixed.** An edited shift counted as 0 hours until saved; it now counts its real hours. A manager with the roster permission had no names in
+  the grid or the shift form, because the member list is owner only; names and jobs now come from Day line.
+
+Checks: 1,203 tests in the staff folders; 13 mutations, all red in the end (the orderings under "lowest cost" and "past pattern" stayed green
+until a test that could fail was written; the "equal hours" ordering has no test of its own); 24 browser steps at 384 and 820. Pictures in `/home/claude/reports/dayline/`. All against a pretend database.
+Not run: a real phone, a real tablet, Safari, `next build`, the full suite.
+
 ## For batch B, already in place
 
 - A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.
