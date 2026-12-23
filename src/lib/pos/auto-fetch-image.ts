@@ -95,7 +95,7 @@ function buildProductSearchQuery(
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function normalizeAndUpload(
-  supabase: ReturnType<typeof createClient<any, any, any>>,
+  supabase: ReturnType<typeof createClient>,
   buffer: Buffer,
   storagePath: string,
   contentType: string,

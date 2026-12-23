@@ -18,11 +18,11 @@ export async function changeFile(bid: string, staffId: string, change: (f: Perso
   return result || null
 }
 
-export interface Person { id: string; name: string; first: string; position: string | null; employment_type: string | null; status: string | null; start_date: string | null; end_date: string | null; date_of_birth: string | null; reports_to: string | null; outlets: string[] }
+export interface Person { id: string; name: string; first: string; position: string | null; employment_type: string | null; status: string | null; start_date: string | null; end_date: string | null; date_of_birth: string | null; visa_ends: string | null; reports_to: string | null; outlets: string[] }
 export async function loadTeam(bid: string): Promise<Person[]> {
-  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,employment_type,status,start_date,end_date,date_of_birth,custom_fields').eq('business_id', bid).order('first_name')
+  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,employment_type,status,start_date,end_date,date_of_birth,visa_expiry_date,custom_fields').eq('business_id', bid).order('first_name')
   if (error) throw new Error('staff_members read failed: ' + error.message)
-  return ((data ?? []) as Array<Record<string, unknown>>).map(r => { const hr = readHr(r.custom_fields), s = (k: string) => (r[k] == null ? null : String(r[k])); return { id: String(r.id), name: `${s('first_name') ?? ''} ${s('last_name') ?? ''}`.trim(), first: s('preferred_name') || s('first_name') || '', position: s('position'), employment_type: s('employment_type'), status: s('status'), start_date: s('start_date'), end_date: s('end_date'), date_of_birth: s('date_of_birth'), reports_to: hr.reports_to, outlets: hr.outlets } })
+  return ((data ?? []) as Array<Record<string, unknown>>).map(r => { const hr = readHr(r.custom_fields), s = (k: string) => (r[k] == null ? null : String(r[k])); return { id: String(r.id), name: `${s('first_name') ?? ''} ${s('last_name') ?? ''}`.trim(), first: s('preferred_name') || s('first_name') || '', position: s('position'), employment_type: s('employment_type'), status: s('status'), start_date: s('start_date'), end_date: s('end_date'), date_of_birth: s('date_of_birth'), visa_ends: s('visa_expiry_date'), reports_to: hr.reports_to, outlets: hr.outlets } })
 }
 export const working = (p: Person) => p.status !== 'terminated' && !p.end_date
 

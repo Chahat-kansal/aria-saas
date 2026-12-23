@@ -305,9 +305,11 @@ routes use the service-role client, 69 of them crons. Those that also read the l
 **What TEAM-3's New starters already covered.** 119: details with emergency contact, Fair Work statements, signing, bank, tax and super, on a private link. 121: a first-day
 checklist, ticked by the owner. 117: a policy signed by someone new, once. **Not covered, built here:**
 
-- **117, policies for the whole team** (`/staff/papers`, `/staff/portal/papers`). Put up once; each person taps "I have read this"; the owner sees who has and has not. A read is
-  tied to the exact words (a fingerprint). New words ask everyone again; old words and old reads are kept. "Read" is not a signature, and both screens say so. House rules from
-  New starters can be used as a start. No DDL: one `agent_settings` document, `team_papers`.
+- **117: folded into TEAM-3's Handbook** (`/dashboard/staff/handbook`, `/staff/portal/handbook`), so there is one list of rules, one read record and one kind of notice ("todo").
+  My separate policy pages, storage and notice never shipped and are gone; nothing had been stored in them. The handbook now also: asks everyone again by default when words
+  change (the owner can untick it for a small fix, and the record then says they read the earlier words); keeps every earlier wording and every earlier read; ties a read to a
+  fingerprint of the exact words; says on both sides that "read" is not a signature; can start from the House rules in New starters and refuses one with a gap left in; says who has
+  no staff login; leaves the owner's own staff record off the list; and shows what is left to read on the staff home page. Pages and reads saved before this still count.
 - **119, the rest of it:** unfinished paperwork shows on Home with its link, and a person can open their own signed copies (TEAM-3 listed that as not built).
 - **121, first days:** the owner's words, a video link, a buddy and a list the new person ticks, from a week before to three weeks after. The buddy is told.
 - **143, recipe sign-off:** the owner's table on the Recipes page existed; staff could not see any of it. Off until the owner turns it on. Staff see amounts and method, never cost,
@@ -316,9 +318,9 @@ checklist, ticked by the owner. 117: a policy signed by someone new, once. **Not
   timesheets, pay slips and leave. Only when the rules cannot place a question does Haiku pick a topic and a day from a fixed list; anything else it says is thrown away.
   Allergens, prices, stock, sales, recipes and other people are refused before any call. Questions are not stored. 15 model calls a person a day.
   **Cost (RULE 11): `team2_ask_me`, +$0.0006/business/day (high $0.0135), an estimate.** No real call has been made.
-- Two new notices: "Something to read" (staff) and "A recipe to sign off" (owner), under the same quiet hours.
+- One new notice: "A recipe to sign off" (owner), under the same quiet hours.
 - `my-payslips.ts`: TEAM-3's own-pay-slips read, moved so Ask and the pay slip page share one copy.
-- Tests: `team2-papers.test.ts` (18), 9 mutations red. Browser at 384px: 10 of 10.
+- Tests: `team2-papers.test.ts` and one more in `team3-handbook.test.ts`. Mutations red: 7 on the rows above, 7 on the joined handbook. Browser at 384px: 10 of 10, run again after the join.
 - Fixed on the way: dates were cut from a UTC time, so before mid-morning "put up" and "read" showed yesterday. They now show the reader's own day (`dayOf`).
 - Limits: the refusals are word lists, so some harmless questions are refused. English only.
 

@@ -46,11 +46,15 @@ export type AuditAction =
   | 'team.onboarding'
   | 'team.document_signed'
   | 'team.hiring'
+  | 'team.roster_rules_changed'
+  | 'team.swap_by_rule'
+  | 'team.staff_imported'
+  | 'team.paused'
+  | 'team.pay_changed'
   // TEAM-3 — someone left: their last day, how it ended and who ended it (Fair Work asks for both on record).
   | 'team.left'
-  // TEAM-2 — a policy put up, changed or taken down, and a recipe signed off or undone.
-  | 'team.policy'
-  | 'team.stop_policy'
+  // TEAM-2 — a handbook page written or changed, and a recipe signed off or undone.
+  | 'team.handbook'
   | 'team.sign_off';
 
 interface AuditEventParams {

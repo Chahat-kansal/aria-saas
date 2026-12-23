@@ -8,8 +8,9 @@ import { staffView } from './early-pay-store'
 import { myPayslips } from './my-payslips'
 import type { PortalIdentity } from './portal'
 import { loadHome } from './portal-home'
-import { policiesFor } from './team-papers'
-import { loadPapers, teamOf } from './team-papers-store'
+import { pagesFor } from './handbook'
+import { loadHandbook } from './handbook-store'
+import { teamOf } from './team-papers-store'
 
 export const MODEL_ASKS_A_DAY = 15
 /** Only when the rules cannot place it. It sorts; it never answers. Any failure is simply "not understood". */
@@ -33,7 +34,7 @@ export async function askMe(me: PortalIdentity, question: string, now = new Date
     pay: t === 'pay' ? await payFor(...x, home.shifts.map(s => ({ id: s.shift_id, start: s.start_time, end: s.end_time, break_minutes: s.break_minutes, role: s.role }))) : new Map(),
     wallet: t === 'pay_day' ? await staffView(...x, now) : null,
     slip: t === 'super' || t === 'pay_slip' ? (await myPayslips(...x))[0] ?? null : null,
-    policies: t === 'policies' ? policiesFor(await loadPapers(me.business_id), me.staff_member_id).map(p => ({ title: p.title, read: !!p.read_at })) : null,
+    policies: t === 'policies' ? pagesFor(await loadHandbook(me.business_id), me.staff_member_id).filter(p => p.must_read).map(p => ({ title: p.title, read: !!p.read_at })) : null,
   }
   return answer(asked, data)
 }

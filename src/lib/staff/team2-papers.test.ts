@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 /**
- * TEAM-2 — policies and who read which words, first days, recipe sign-off, and "Ask about me".
- * MUTATION CHECKS (each red, see RUN-TEAM-2.md): a read of old words counts; saving the same words asks again; "I can make this" signs off;
+ * TEAM-2 — the handbook's record of who read which words, first days, recipe sign-off, and "Ask about me".
+ * MUTATION CHECKS (each red, see RUN-TEAM-2.md): a read of old words counts; the earlier read is lost; the owner is asked to read; "I can make this" signs off;
  * someone else's signed copy opens; a colleague's pay answered with mine; an allergen question reaches the model; a topic the model made up
  * is used; a missing rate priced as a number; a switched-off login kept in the welcome.
  */
@@ -18,8 +18,12 @@ import { askMe } from './ask-me-store'
 import { hasAllergenContent } from '@/lib/aria/language/staff-translate'
 import type { PortalIdentity } from './portal'
 import type { HomeData } from './portal-home'
-import { latest, normalisePapers, policiesFor, videoLink } from './team-papers'
-import { askSignOff, loadPapers, myPapers, ownerPapers, readPolicy, recipesFor, savePolicy, saveWelcome, setRecipes, setStart, signOff, stopPolicy, tickFirstDay } from './team-papers-store'
+import { editPage, hasGap, markRead, pagesFor, readEarlier, toRead, type Page } from './handbook'
+import { changeHandbook, loadHandbook, print } from './handbook-store'
+import { loadFacts } from './notices-store'
+import { staffDrafts } from './notices'
+import { videoLink } from './team-papers'
+import { askSignOff, myPapers, ownerPapers, recipesFor, saveWelcome, setRecipes, setStart, signOff, tickFirstDay } from './team-papers-store'
 import { B, db, seed } from './test-db'
 
 const NOW = new Date('2026-12-23T03:00:00Z'), TODAY = '2026-12-23', R = '00000000-0000-4000-8000-0000000000c1'   // Wednesday
@@ -31,30 +35,39 @@ beforeEach(() => {
   Object.assign(db.t, { agent_settings: [], recipes: [{ id: R, business_id: B, name: 'Flat white', category: 'Coffee', serves: 1, prep_time_minutes: 2, notes: 'Stretch the milk', is_active: true, deleted_at: null, cost_cents: 90, allergens: ['dairy'] }], recipe_ingredients: [{ recipe_id: R, business_id: B, ingredient_name: 'Milk', quantity: 150, unit: 'ml', notes: null, cost_cents: 30, allergens: ['dairy'] }], staff_recipe_training: [] })
 })
 
-describe('policies', () => {
-  const up = async (body = 'Phones stay in your locker.') => { expect(await savePolicy(B, { id: null, title: 'Phones', body }, NOW)).toBeNull(); return (await loadPapers(B)).policies.at(-1)! }
-  it('a read is of these exact words; new words ask everyone again and the old read is kept', async () => {
-    const p = await up()
-    expect(await readPolicy(B, 's1', p.id, latest(p).hash, NOW)).toBeNull()
-    expect(policiesFor(await loadPapers(B), 's1')[0]).toMatchObject({ read_at: NOW.toISOString(), changed: false })
-    expect(policiesFor(await loadPapers(B), 's2')[0].read_at).toBeNull()
-    await savePolicy(B, { id: p.id, title: 'Phones', body: 'Phones stay in your bag.' }, NOW)
-    expect(policiesFor(await loadPapers(B), 's1')[0]).toMatchObject({ v: 2, read_at: null, changed: true })
-    // Their screen still had the old words.
-    expect(await readPolicy(B, 's1', p.id, latest(p).hash, NOW)).toMatch(/changed while you had it open/)
-    const d = await loadPapers(B); expect(d.reads[p.id].s1).toHaveLength(1); expect(d.policies[0].versions.map(v => v.body)).toEqual(['Phones stay in your locker.', 'Phones stay in your bag.'])
+describe('the handbook is the one record of who read which words', () => {
+  const write = (o: Partial<Page> = {}) => changeHandbook(B, h => ({ ...h, pages: [...h.pages, { id: 'p1', title: 'Phones', body: 'Phones stay in your locker.', v: 1, must_read: true, on: true, updated_at: NOW.toISOString(), ...o }] }))
+  const edit = (body: string, again = true, on = true) => changeHandbook(B, h => ({ ...h, pages: h.pages.map(p => editPage(p, { title: p.title, body, must_read: p.must_read, on }, again, NOW.toISOString(), print)) }))
+  const read = async (who: string, hash?: string, v = 1, at = 'T1') => changeHandbook(B, h => markRead(h, 'p1', who, { v, hash }, at)), page = async () => (await loadHandbook(B)).pages[0]
+  it('new words ask everyone again; the old words and the old read are kept', async () => {
+    await write(); const one = (await page()).hash!; expect(await read('s1', one)).toBeNull()
+    expect(pagesFor(await loadHandbook(B), 's1')[0]).toMatchObject({ read_at: 'T1', changed: false }); expect(toRead(await loadHandbook(B), 's2')).toHaveLength(1)
+    await edit('Phones stay in your bag.')
+    expect(pagesFor(await loadHandbook(B), 's1')[0]).toMatchObject({ v: 2, read_at: null, changed: true })
+    expect(await read('s1', one)).toMatch(/just changed/)   // their screen still had the old words
+    expect(await read('s1', (await page()).hash, 2, 'T2')).toBeNull()
+    const h2 = await loadHandbook(B); expect(h2.read.p1.s1).toMatchObject({ v: 2, at: 'T2', before: [{ v: 1, at: 'T1', hash: one }] }); expect(h2.pages[0].past).toMatchObject([{ v: 1, body: 'Phones stay in your locker.', hash: one }])
   })
-  it('saving the same words asks nobody again; taken down, it goes but the record stays', async () => {
-    const p = await up(); await readPolicy(B, 's1', p.id, latest(p).hash, NOW); await savePolicy(B, { id: p.id, title: ' Phones ', body: 'Phones stay in your locker. ' }, NOW)
-    expect(policiesFor(await loadPapers(B), 's1')[0]).toMatchObject({ v: 1, changed: false }); expect(policiesFor(await loadPapers(B), 's1')[0].read_at).not.toBeNull()
-    await stopPolicy(B, p.id, NOW)
-    const d = await loadPapers(B); expect(policiesFor(d, 's1')).toEqual([]); expect(d.reads[p.id].s1).toHaveLength(1)
-    expect(await readPolicy(B, 's2', p.id, latest(p).hash, NOW)).toMatch(/no longer in use/)
+  it('a small fix asks nobody again, but the record says they read the earlier words', async () => {
+    await write(); await read('s1', (await page()).hash); const old = (await page()).hash!; await edit('Phones stay in your locker!', false)
+    const h1 = await loadHandbook(B); expect(toRead(h1, 's1')).toEqual([]); expect(readEarlier(h1, h1.pages[0], 's1')).toBe(true); expect(h1.pages[0].past).toHaveLength(1)
+    expect(await read('s2', old)).toMatch(/just changed/)
+    await edit('Phones stay in your locker!'); expect((await page()).past).toHaveLength(1)   // the same words again are not a change
   })
-  it('the owner sees who has and who has not, and is not asked themselves', async () => {
-    const p = await up(); await readPolicy(B, 's1', p.id, latest(p).hash, NOW)
-    const o = (await ownerPapers(B, TODAY, 'owner1')).policies[0]
-    expect(o.read.map(x => x.name)).toEqual(['Sam Lee']); expect(o.waiting.map(x => x.name)).toEqual(['Alex Wu', 'Kim Ng'])
+  it('switched off it goes, but its record stays; reading twice keeps the first date; an old phone with no fingerprint still counts', async () => {
+    await write(); await read('s1'); await read('s1', (await page()).hash, 1, 'T9'); expect((await loadHandbook(B)).read.p1.s1.at).toBe('T1')
+    await edit('Phones stay in your locker.', false, false); const h1 = await loadHandbook(B); expect(pagesFor(h1, 's1')).toEqual([]); expect(h1.read.p1.s1.v).toBe(1); expect(await read('s2')).toMatch(/no longer in the handbook/)
+  })
+  it('one kind of notice, worded for a change, and never to the owner who wrote it', async () => {
+    db.t.staff_members.find(x => x.id === 'own')!.user_id = 'owner1'; await write()
+    const told = async (id: string) => staffDrafts(await loadFacts(B, NOW), id, new Map()).filter(d => /Phones/.test(d.body)).map(d => [d.kind, d.key, d.body])
+    expect(await told('s1')).toEqual([['todo', 'todo|page|p1|1', 'Please read “Phones” in the handbook.']]); expect(await told('own')).toEqual([])
+    await edit('Phones stay in your bag.'); expect(await told('s1')).toEqual([['todo', 'todo|page|p1|2', '“Phones” in the handbook has changed. Please read it again.']])
+    expect((await myPapers(B, 's1', TODAY)).to_read).toEqual(['Phones'])
+  })
+  it('Ask about me reads the same list, and a gap in a template is caught', async () => {
+    await write(); expect(await askMe(me('s1'), 'any policies to read?', NOW)).toEqual({ text: 'You still have one handbook page to read: Phones.', link: { href: '/staff/portal/handbook', label: 'Handbook' } })
+    expect([hasGap('How we work at {{business}}.'), hasGap('How we work here.')]).toEqual([true, false])
   })
 })
 

@@ -31,14 +31,14 @@ export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'
 export const OWNER_THREAD = '0a71ce00-0000-4000-8000-000000000002'
 export const NOTICE_THREADS = [NOTICE_THREAD, OWNER_THREAD]
 
-export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'policy' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details' | 'o_recipe'
+export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'todo' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details' | 'o_recipe'
 export const TITLE: Record<NoticeKind, string> = {
   roster: 'Your roster', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
-  paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', policy: 'Something to read', o_recipe: 'A recipe to sign off', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check',
+  paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', todo: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check', o_recipe: 'A recipe to sign off',
 }
 export const LINK: Record<NoticeKind, string> = {
   roster: '/staff/portal/schedule', open: '/staff/portal', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
-  paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', policy: '/staff/portal/papers', o_recipe: '/staff/papers', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup',
+  paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', todo: '/staff/portal/handbook', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup', o_recipe: '/staff/papers',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
 
@@ -159,6 +159,8 @@ export interface Facts {
   unfit?: (staffId: string, shift: { id: string; start_time: string }) => string | null
   leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string }>
   /** Certificates that are close to their expiry date or past it (the newest of each kind only). */
+  /** TEAM-3 — handbook pages to read and papers the owner asked for (handbook.ts), already worded. */
+  todo?: Array<{ staff_id: string; key: string; body: string }>
   papers: Array<{ id: string; staff_id: string; label: string; state: 'soon' | 'expired'; words: string }>
   news: Array<{ id: string; title: string; body: string; priority: string; created_at: string }>
   messages: Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string; /** TEAM-2 — a group chat's members. */ members?: string[] }>
@@ -170,8 +172,6 @@ export interface Facts {
   /** A new super fund or a finished tax form waiting for the owner, and money requests lately decided. */
   money?: Array<{ staff_id: string; what: 'super' | 'tax'; asked_at: string }>
   decided?: Array<{ staff_id: string; what: 'bank' | 'super'; asked_at: string; status: string }>
-  /** Policies put up or changed in the last fortnight, and who has read the version that is current. */
-  policies?: Array<{ id: string; v: number; title: string; at: string; read: string[] }>
   /** Recipes someone says they can make, waiting for the owner to watch. */
   recipes?: Array<{ staff_id: string; recipe: string; recipe_id: string; asked_at: string }>
   people: Array<{ id: string; first: string; last: string }>
@@ -220,6 +220,7 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     out.push({ key: `leave|${l.id}|${l.status}`, kind: 'leave', body: l.status === 'approved' ? `Your ${what} was approved.` : `Your ${what} was not approved. Your roster stays as it is.` })
   }
   for (const q of f.queries) if (q.staff_member_id === me && !q.answered && recent(q.at, 14)) out.push({ key: `query|${q.sheet_id}|${q.at}`, kind: 'query', body: `Your manager has a question about your hours on ${day(q.day)}: “${cut(q.text, 160)}” Answer it under Hours.` })
+  for (const x of f.todo ?? []) if (x.staff_id === me) out.push({ key: x.key, kind: 'todo', body: x.body })
   for (const d of f.papers) if (d.staff_id === me) out.push({ key: `paper|${d.id}|${d.state}`, kind: 'paper', body: `Your ${d.label}: ${d.words.toLowerCase()}. Add the new one under Certificates.` })
   // The person is always told about their own money details, so a request they did not make is seen.
   for (const b of f.bank) if (b.staff_id === me) out.push({ key: `details|bank|${b.asked_at}`, kind: 'details', body: 'You asked to change the bank account your pay goes to. It changes when your manager confirms it. If this was not you, tell your manager in person now.' })
@@ -228,7 +229,6 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     if (m.sender_id === me || !recent(m.created_at, 1) || !(m.recipient_id === me || m.is_broadcast || m.members?.includes(me))) continue
     out.push({ key: `message|${m.id}`, kind: 'message', from: m.sender_id, body: `${m.subject === 'Handover' ? 'Handover from ' + first(m.sender_id) : first(m.sender_id)}: ${cut(m.body, 140)}` })
   }
-  for (const p of f.policies ?? []) if (!p.read.includes(me) && recent(p.at, 14)) out.push({ key: `policy|${p.id}|${p.v}`, kind: 'policy', body: p.v > 1 ? `“${cut(p.title, 80)}” has changed. Please read the new version.` : `Please read “${cut(p.title, 80)}”.` })
   for (const n of f.news) if (recent(n.created_at, 7)) out.push({ key: `news|${n.id}`, kind: 'news', urgent: n.priority === 'urgent' ? 'The owner marked this announcement urgent' : null, body: `${cut(n.title, 80)}: ${cut(n.body, 160)}` })
   return out
 }

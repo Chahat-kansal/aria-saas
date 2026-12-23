@@ -18,6 +18,13 @@ export const COLUMNS: Record<string, string[]> = {
   staff_availability: ['id', 'business_id', 'staff_member_id', 'day_of_week', 'specific_date', 'unavailable_from', 'unavailable_until', 'reason', 'is_recurring', 'created_at'],
   team_kudos: ['id', 'business_id', 'from_staff_id', 'to_staff_id', 'shift_date', 'created_at'],
   aria_scheduled_reports: ['id', 'business_id', 'name', 'report_type', 'frequency', 'send_at_hour', 'send_on_days', 'recipients', 'format', 'last_sent_at', 'is_active', 'created_at', 'deliverable_spec'],
+  pos_rosters: ['id', 'business_id', 'outlet_id', 'week_start', 'shifts', 'total_hours', 'total_cost_cents', 'published', 'published_at', 'generated_by_agent', 'created_at', 'status', 'aria_reasoning', 'approved_by', 'updated_at'],
+  labour_demand_forecast: ['id', 'business_id', 'forecast_date', 'hour_of_day', 'day_of_week', 'predicted_revenue', 'weather_adjustment_pct', 'event_adjustment_pct', 'school_holiday_adjustment_pct', 'adjusted_predicted_revenue', 'required_staff_count', 'optimal_labour_cost', 'created_at', 'predicted_transactions', 'predicted_basket_avg', 'actual_transactions', 'actual_revenue', 'actual_staff_count', 'actual_labour_cost', 'forecast_accuracy_pct'],
+  training_courses: ['id', 'business_id', 'title', 'description', 'tier', 'role_tags', 'is_mandatory', 'pass_mark', 'cert_skill_id', 'est_minutes', 'expires_months', 'status', 'created_by', 'created_at', 'updated_at'],
+  training_lessons: ['id', 'course_id', 'business_id', 'sort_order', 'type', 'title', 'content', 'url', 'recipe_id', 'game_round', 'duration_seconds', 'created_at'],
+  training_enrolments: ['id', 'business_id', 'course_id', 'staff_member_id', 'assigned_at', 'due_at', 'status', 'progress_pct', 'score', 'completed_at', 'certified'],
+  pos_staffing_rules: ['id', 'business_id', 'outlet_id', 'day_of_week', 'hour_of_day', 'min_staff', 'required_role'],
+  staff_areas: ['id', 'business_id', 'outlet_id', 'name', 'description', 'color', 'sort_order', 'is_active', 'created_at'],
   staff_skills: ['id', 'business_id', 'name', 'description', 'color', 'sort_order', 'created_at'],
   staff_member_skills: ['staff_member_id', 'skill_id', 'certified_at'],
 }
@@ -33,7 +40,9 @@ export const CHECKS: Record<string, Record<string, unknown[]>> = {
 export const UNIQUE: Record<string, string[][]> = {
   staff_leave_balances: [['staff_member_id', 'year', 'leave_type']],
   agent_settings: [['business_id', 'agent_type']],
+  pos_rosters: [['business_id', 'outlet_id', 'week_start']],
   staff_skills: [['business_id', 'name']],
+  staff_areas: [['business_id', 'name']],
   staff_member_skills: [['staff_member_id', 'skill_id']],
 }
 // resource_id is the one a route can get wrong (it is handed whatever id the caller sent). business_id and user_id are always real ids in production; tests use short ones.
@@ -88,7 +97,8 @@ export function from(table: string) {
   q.order = (k: string, o?: { ascending?: boolean }) => { orders.push({ k, asc: o?.ascending !== false }); return q }
   q.limit = (n: number) => { max = n; return q }
   q.range = (a: number, b: number) => { skip = a; max = b - a + 1; return q }
-  q.eq = (k: string, v: unknown) => { tests.push(r => r[k] === v); return q }
+  // A JSON path the way PostgREST writes it: config->>key compares as text.
+  q.eq = (k: string, v: unknown) => { const [col, key] = k.split('->>'); tests.push(key ? r => { const x = (r[col] as Row | null)?.[key]; return x != null && String(x) === v } : r => r[k] === v); return q }
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }
   q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
   q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }

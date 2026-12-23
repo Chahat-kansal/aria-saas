@@ -45,6 +45,6 @@ export async function feedFor(token: string, now = new Date()): Promise<string |
   const venue = String((biz.data as { name?: string } | null)?.name ?? '').trim() || 'work'
   return buildIcs(ownShifts(team, sid).filter(s => !s.declined_at).map(s => {
     const start = shiftInstant(s.start_time, tz)
-    return { uid: `shift-${s.shift_id}`, title: `Shift at ${venue}`, start: start.toISOString(), durationMin: Math.round((shiftInstant(s.end_time, tz).getTime() - start.getTime()) / 60_000), location: venue, description: [s.role, s.break_minutes ? `${s.break_minutes} min break` : null, 'Check the My shifts app for changes on the day.'].filter(Boolean).join('. '), alarmMin: null }
+    return { uid: `shift-${s.shift_id}`, title: `Shift at ${venue}`, start: start.toISOString(), durationMin: Math.round((shiftInstant(s.end_time, tz).getTime() - start.getTime()) / 60_000), location: venue, description: [s.role, s.break_minutes ? `${s.break_minutes} min break${s.break_at ? ` at ${s.break_at}` : ''}` : null, 'Check the My shifts app for changes on the day.'].filter(Boolean).join('. '), alarmMin: null }
   }), now)
 }

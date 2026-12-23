@@ -34,7 +34,7 @@ beforeEach(() => {
   sent.calls = []; vi.useFakeTimers({ now: new Date('2026-12-24T01:00:00Z'), toFake: ['Date'] })
   const p = { business_id: 'b1', status: 'active', end_date: null, position: 'Barista', employment_type: 'casual', custom_fields: {}, updated_at: 'x' }
   reset({
-    businesses: [{ id: 'b1', user_id: 'u-owner', name: 'Sip', industry: 'cafe' }], pos_outlets: [{ id: 'o1', business_id: 'b1', name: 'Fitzroy' }], staff_documents: [], training_certificates: [],
+    businesses: [{ id: 'b1', user_id: 'u-owner', name: 'Sip', industry: 'cafe' }], pos_outlets: [{ id: 'o1', business_id: 'b1', name: 'Fitzroy', is_active: true }], staff_documents: [], training_certificates: [],
     staff_members: [{ ...p, id: SAM, first_name: 'Sam', last_name: 'Ortiz', pay_rate_cents: 3500, start_date: '2026-11-20' }, { ...p, id: MIA, first_name: 'Mia', last_name: 'Chen', pay_rate_cents: null, start_date: null }, { ...p, id: 'gone', first_name: 'Al', last_name: 'Fox', status: 'terminated', start_date: '2025-01-01', end_date: '2026-12-16' }],
     pos_rosters: [{ business_id: 'b1', week_start: '2026-12-14', published: true, status: 'published', shifts: [shift('r1', SAM, 'Sam Ortiz', '2026-12-14', '07:00', '11:00'), shift('r2', SAM, 'Sam Ortiz', '2026-12-15', '07:00', '11:00'), shift('r3', MIA, 'Mia Chen', '2026-12-14', '09:00', '12:00')] }],
     pos_timesheets: [sheet('t1', SAM, 'Sam Ortiz', '2026-12-13T20:20:00Z', '2026-12-14T00:00:00Z', 3500), sheet('t2', MIA, 'Mia Chen', '2026-12-13T22:00:00Z', '2026-12-14T01:00:00Z', null)],
@@ -89,7 +89,9 @@ describe('the ready reports, from records', () => {
     expect(b.notes.join(' ')).toMatch(/1 left out of an average of 2 on the team: 50% turnover/)
   })
   it('certificates and leave run with nothing on file, and say so', async () => { expect((await build(def('papers'))).notes.join()).toMatch(/Nothing on file for Mia Chen, Sam Ortiz/); expect((await build(def('leave'))).notes.join()).toMatch(/2 casual people are left out/) })
-  it('names the site of a shift, or says it is not on record', async () => { expect(table(await build({ dataset: 'shifts', fields: ['person', 'outlet'], filters: [], group_by: null, sort: { field: 'person', desc: false }, period: week.period }))).toEqual([{ person: 'Mia Chen', outlet: null }, { person: 'Sam Ortiz', outlet: 'Fitzroy' }]) })
+  it('names the site of a shift, or says it is not on record', async () => { expect(table(await build({ dataset: 'shifts', fields: ['person', 'outlet'], filters: [], group_by: null, sort: { field: 'person', desc: false }, period: week.period }))).toEqual([{ person: 'Mia Chen', outlet: 'Fitzroy' }, { person: 'Sam Ortiz', outlet: 'Fitzroy' }])   // one site: it can only be there
+    rowsOf('pos_outlets').push({ id: 'o2', business_id: 'b1', name: 'Carlton', is_active: true })                          // two sites: nothing says where Mia was
+    expect(table(await build({ dataset: 'shifts', fields: ['person', 'outlet', 'outlet_how'], filters: [], group_by: null, sort: { field: 'person', desc: false }, period: week.period }))).toEqual([{ person: 'Mia Chen', outlet: null, outlet_how: null }, { person: 'Sam Ortiz', outlet: 'Fitzroy', outlet_how: 'The clock' }]) })
 })
 
 describe('saving, files and email', () => {

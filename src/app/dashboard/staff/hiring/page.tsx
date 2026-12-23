@@ -55,12 +55,20 @@ function Gaps({ d }: { d: Data }) {
 
 function JobForm({ job, d, busy, save, cancel }: { job: Job | null; d: Data; busy: boolean; save: (b: Record<string, unknown>) => void; cancel: () => void }) {
   const [f, setF] = useState({ title: job?.title ?? '', kind: job?.kind ?? 'casual' as JobKind, about: job?.about ?? '', from: job?.pay_from_cents ? (job.pay_from_cents / 100).toFixed(2) : '', to: job?.pay_to_cents ? (job.pay_to_cents / 100).toFixed(2) : '', criteria: job?.criteria.join('\n') ?? '', questions: job?.questions.map(q => q.text).join('\n') ?? '', over_18: job?.over_18 ?? false })
+  const [writing, setWriting] = useState(false), [wrote, setWrote] = useState('')
+  const write = async () => {
+    setWriting(true); const r = await send('/api/staff/hiring', 'POST', { action: 'draft_job', title: f.title, kind: f.kind, notes: f.about }) as { draft?: { about: string; criteria: string[]; questions: string[]; dropped: number } } | null; setWriting(false)
+    if (!r?.draft) return
+    const n = r.draft, own = (typed: string, made: string[]) => typed.trim() || made.join('\n')
+    setF(v => ({ ...v, about: n.about, criteria: own(v.criteria, n.criteria), questions: own(v.questions, n.questions) })); setWrote(`Check every line before you save.${n.dropped ? ` ${n.dropped} ${n.dropped === 1 ? 'line was' : 'lines were'} left out because your notes did not say it.` : ''}`)
+  }
   const set = (p: Partial<typeof f>) => setF(v => ({ ...v, ...p })), from = toCents(f.from), low = from ? d.floors.filter(x => from < x.cents) : [], lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean)
   return (
     <section aria-label="Job" style={card}>
       <label style={{ ...lab, marginTop: 0 }}>Job title<input value={f.title} maxLength={80} onChange={e => set({ title: e.target.value })} style={field} /></label>
       <label style={lab}>Kind of job<select value={f.kind} onChange={e => set({ kind: e.target.value as JobKind })} style={field}>{Object.entries(KIND_WORDS).map(([k, w]) => <option key={k} value={k}>{w}</option>)}</select></label>
       <label style={lab}>About the job: what they do, the days, what a shift is like<textarea value={f.about} rows={6} maxLength={3000} onChange={e => set({ about: e.target.value })} style={{ ...field, resize: 'vertical' }} /></label>
+      {d.settings.ai_on && <><button type="button" disabled={busy || writing || f.title.trim().length < 2 || f.about.trim().length < 20} style={{ ...btn(), marginTop: 8, opacity: f.about.trim().length < 20 ? 0.55 : 1 }} onClick={() => void write()}>{writing ? 'Writing…' : 'Tidy my notes into an ad'}</button><p style={para}>{wrote || 'Jot the job down in the box above first. This rewrites it and fills the lists below for you to check. Nothing is saved until you press Save.'}</p></>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><label style={lab}>Pay from, $ an hour<input inputMode="decimal" value={f.from} onChange={e => set({ from: e.target.value })} style={field} /></label><label style={lab}>To (optional)<input inputMode="decimal" value={f.to} onChange={e => set({ to: e.target.value })} style={field} /></label></div>
       {low.length > 0 && <p style={{ ...para, color: C.amber }}>That is under the lowest adult rate: {low.map(x => `${money(x.cents)} in the ${x.award}`).join('; ')}. A job cannot be advertised below the award. Casual loading is on top.</p>}
       <label style={lab}>What you are looking for, one thing per line (up to 8)<textarea value={f.criteria} rows={4} placeholder={'Has made coffee in a busy cafe\nCan work Saturday mornings'} onChange={e => set({ criteria: e.target.value })} style={{ ...field, resize: 'vertical' }} /></label>

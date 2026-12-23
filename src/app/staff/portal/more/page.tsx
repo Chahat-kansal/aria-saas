@@ -27,13 +27,14 @@ function TabletPin() {
 const LINKS = [
   { href: '/staff/portal/details', label: 'My details', note: 'Phone, emergency contact, bank, super and tax' },
   { href: '/staff/portal/ask', label: 'Ask about me', note: 'Shifts, pay, hours and leave, in your own words' },
-  { href: '/staff/portal/papers', label: 'My papers', note: 'Policies to read and what you have signed' },
+  { href: '/staff/portal/papers', label: 'My papers', note: 'Paperwork to finish and what you have signed' },
   { href: '/staff/portal/recipes', label: 'Recipes', note: 'How to make it, and what you are signed off on' },
   { href: '/staff/payslips', label: 'My pay slips', note: 'Every pay run you were in' },
   { href: '/staff/portal/chat', label: 'Team chat', note: 'Everyone, groups and one-to-one' },
   { href: '/staff/portal/leave', label: 'Leave', note: 'Ask for time off, see what was approved' },
   { href: '/staff/portal/availability', label: "When I can't work", note: 'So you are not rostered or offered those times' },
   { href: '/staff/portal/documents', label: 'Certificates', note: 'RSA, food safety, first aid' },
+  { href: '/staff/portal/handbook', label: 'Handbook', note: 'How things are done here, what to read, and papers to bring' },
   { href: '/staff/portal/checkins', label: 'Check-ins and goals', note: 'What your manager has shared with you' },
   { href: '/staff/portal/training', label: 'Training', note: 'Courses and quizzes' },
 ]

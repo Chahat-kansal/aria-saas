@@ -23,6 +23,7 @@ export const OVERRIDES = {
   profiles: { count: 1, row: { id: USER } },
   pos_outlets: { count: 2, row: i => ({ id: i ? id('pos_outlets', 1) : OUTLET, name: i ? 'Queen Victoria Market Weekend Stall' : 'Main', is_default: !i, is_active: true, active: true, timezone: 'Australia/Melbourne' }) },
   feature_flags: { count: 0 },
+  pos_staffing_rules: { count: 0 },
   business_hours: { count: 7, row: i => ({ day_of_week: i, open_time: '07:00:00', close_time: '16:00:00', is_closed: i === 0 }) },
   staff_members: { count: 9, row: i => ({ status: 'active', name: null, preferred_name: null, pay_rate_cents: 3500, base_rate_cents: 3500, hourly_rate: 35, pay_type: 'hourly', department: i % 2 ? 'Front of House & Events' : 'Kitchen', position: i % 2 ? 'Senior Barista & Shift Supervisor' : 'Barista', employment_type: 'casual', end_date: null, profile_photo_url: null, user_id: i ? null : USER, portal_enabled: !i }) },
   pos_staff: { count: 6, row: i => ({ name: NAMES[i], is_active: true }) },

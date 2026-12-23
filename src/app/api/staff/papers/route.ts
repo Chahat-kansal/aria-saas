@@ -1,21 +1,17 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-/** TEAM-2 — the owner's policies, first days and recipe sign-offs. Owner only. */
+/** TEAM-2 — the owner's first days and recipe sign-offs. Owner only. */
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { validateBody } from '@/lib/api/validate'
 import { logAuditEvent } from '@/lib/audit'
-import { noticeNow } from '@/lib/staff/notices-store'
 import { todayFor } from '@/lib/staff/onboarding-store'
 import { requireOwner } from '@/lib/staff/owner-only'
-import { POLICY_MAX } from '@/lib/staff/team-papers'
-import { ownerPapers, savePolicy, saveWelcome, setRecipes, setStart, signOff, stopPolicy, teamOf } from '@/lib/staff/team-papers-store'
+import { ownerPapers, saveWelcome, setRecipes, setStart, signOff, teamOf } from '@/lib/staff/team-papers-store'
 
 const Body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('policy'), id: z.string().uuid().nullable(), title: z.string().trim().min(2).max(80), body: z.string().trim().min(10).max(POLICY_MAX) }),
-  z.object({ action: z.literal('stop_policy'), id: z.string().uuid() }),
   z.object({ action: z.literal('welcome'), words: z.string().max(1000), video: z.string().max(500), tasks: z.array(z.object({ id: z.string().min(1).max(40), title: z.string().trim().min(1).max(120) })).max(15) }),
   z.object({ action: z.literal('start'), staff_id: z.string(), buddy_id: z.string().nullable(), on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
   z.object({ action: z.literal('end_start'), staff_id: z.string() }),
@@ -37,15 +33,14 @@ async function _POST(req: Request) {
   const b = parsed.data, bid = o.business_id, team = b.action === 'start' || b.action === 'end_start' || b.action === 'sign_off' ? await teamOf(bid) : []
   if ('staff_id' in b && !team.some(p => p.id === b.staff_id)) return no('That person is not on your team.', 404)
   if (b.action === 'start' && b.buddy_id && (b.buddy_id === b.staff_id || !team.some(p => p.id === b.buddy_id))) return no('Pick someone else on the team as the buddy.')
-  const err = b.action === 'policy' ? await savePolicy(bid, b) : b.action === 'stop_policy' ? await stopPolicy(bid, b.id) : b.action === 'welcome' ? await saveWelcome(bid, b)
+  const err = b.action === 'welcome' ? await saveWelcome(bid, b)
     : b.action === 'start' ? await setStart(bid, b.staff_id, { buddy_id: b.buddy_id, on: b.on }) : b.action === 'end_start' ? await setStart(bid, b.staff_id, null) : b.action === 'recipes' ? await setRecipes(bid, b.on)
       : await signOff(bid, { staff_id: b.staff_id, recipe_id: b.recipe_id, yes: b.yes, words: b.words, by: team.find(p => p.user_id === o.user_id)?.id ?? null })
   if (err) return no(err, 409)
-  if (b.action === 'policy' || b.action === 'stop_policy' || b.action === 'sign_off') {
-    const l = await logAuditEvent(supabaseAdmin, { businessId: bid, userId: o.user_id, action: `team.${b.action}` as const, resourceType: b.action === 'sign_off' ? 'staff_member' : 'policy', resourceId: b.action === 'sign_off' ? b.staff_id : b.id ?? undefined, request: req, metadata: b.action === 'sign_off' ? { recipe_id: b.recipe_id, yes: b.yes } : {} })
+  if (b.action === 'sign_off') {
+    const l = await logAuditEvent(supabaseAdmin, { businessId: bid, userId: o.user_id, action: 'team.sign_off', resourceType: 'staff_member', resourceId: b.staff_id, request: req, metadata: { recipe_id: b.recipe_id, yes: b.yes } })
     if (l.error) console.error('[staff/papers] not logged:', l.error)
   }
-  if (b.action === 'policy') await noticeNow(bid)
   return NextResponse.json({ ok: true })
 }
 export const GET = withErrorCapture('staff/papers', _GET)
