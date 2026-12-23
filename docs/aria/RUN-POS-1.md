@@ -244,3 +244,187 @@ item, 5 together, 10% of them, and more than the other item's own popularity exp
 background from `/api/pos/basket-analysis`; no model, nothing awaited by a sale. That route also read only the first 1,000 lines; it reads all now.
 Live check (24 Dec 2026): Sip has no pair in the last 60 days that passes, so its till shows no card. That is the intended answer.
 Proof: `bought-together.test.ts`; a replay scenario (61/61); mutations red: out of stock, popularity, Add does nothing.
+
+## 13. The flow table (24 Dec 2026)
+Every /pos page, in the real app against the pretend database (the made-up cafe): 144 pages at phone width (384) and tablet width (820). On the
+phone, one of each kind of button per page was pressed on a fresh page, up to 8, 10 or 14 a page: "work" means it asked the server, changed the
+words, moved or opened something. It does not prove the saved result is right; that is what the unit tests and the till replay are for.
+**543 presses: 509 worked, 25 were switched off as they should be, 9 are named in the table. No button did nothing.** Buttons were not pressed at tablet width.
+
+What was wrong and is fixed, by commit:
+| | before | now |
+|---|---|---|
+| Paid screen | counted surcharge lines as items | counts goods |
+| Balances | broke with the first customer who had a balance; said saved whatever happened | works; two people at once: the second is told |
+| Tax, Payments, Loyalty, general settings | the form showed defaults first; a change made then was overwritten, and a save could put defaults over real values | the form waits, saves its own values only, and says when it did not save |
+| Dark theme (the standard one) | pale words on white cards on about 15 pages: sessions, cash, tables, settings, groups, price lists | readable; the sweep now measures contrast |
+| Sales, cashier, commission and closure reports | added up only the newest 500 to 1,000 sales | every sale; a failed read is an error, not $0 |
+| Sales by day and by hour | London's day: a Melbourne sale before 11 am counted on the day before | the shop's own day and hour |
+| Commission | Add Rule never saved, and no rule could pay | both work: a percentage or a fixed amount, a smallest sale, one person or everyone. The choices "% of margin", "per item", "tiered", "category", "brand" and "supplier" are gone from the form: the table cannot hold them and none ever saved |
+| Stock report | NaN in five columns; search and both filters did nothing | units a day, days left, value, dead stock; no recorded cost says "No cost" |
+| Expiry warnings on Purchase Orders | "Invalid Date" | the batch's date |
+| Media | never showed a social picture | shows them |
+| Customer display | drew itself twice on load; the owner's Aria button floated on it | once; the button is off |
+| Phone and tablet | buttons off the screen on 14 pages; small buttons; wide tables cut with their buttons (tablet: "+ Credit") | reachable |
+
+Proof: type check 0, 761 POS tests, till replay 63 of 63 after merging main 5763b5fa, canon rail clean. Mutations red: page reading, failed read, shop's day,
+names, rule without a business, person before everyone, expiry date, voided sale, unknown cost, both balance checks, own fields, failed save. One mutation
+(settings: a refused read) stayed green because a second check below it catches the same case; the test does cover the case.
+
+### Still open
+- **Payments settings**: Accept cash, Accept split, Default method and Rounding save, but the till reads none of them (it always rounds cash to 5 cents). **Tax settings**: GST rate, tax-inclusive and apply-to-all save, but no selling code reads them. Wiring these changes what a customer is charged or may pay with, so it needs the owner's word.
+- Commission counts GST in the sale total and takes a percentage back on a refund, not a fixed amount. No shop had a rule, so nobody's figure changed.
+- The Advanced report shows a database query at the bottom; its product list stops at 500 products.
+- The receipt editor (`/pos/settings/receipts/[id]`) works on a phone by sliding sideways; it is a tablet or desktop tool.
+- Vendor connections says "Coming Soon" for EDI and the supplier portal.
+- Generate Roster and the free-trial button were refused in the test (no staff availability, no payment service) and showed the reason; their results were not seen.
+- Not exercised at all: a real card, printer, scanner, email or text message; the live site.
+- Earlier open items stand: unpaid online card orders hold stock until voided; `/api/gift-cards` uses the owner's first business; `20_pos1_fractional_stock.sql` is a draft, not run; reloading mid-sale forgets a promotion taken off by hand.
+
+### Page by page
+| page | phone 384 | tablet 820 | buttons pressed | fixed | still open |
+|---|---|---|---|---|---|
+| /pos/sales | fits | fits | 6 work | The error seen once was the development server's first load, not the app: two later runs clean | |
+| /pos/balances | fits | fits | 1 work | Broke with the first balance; now lists and saves, says when it did not; + Credit reachable on a tablet | |
+| /pos/settings/tax | fits | fits | 1 work | Waits for saved values, own fields only | GST rate, inclusive and apply-to-all save, but no selling code reads them |
+| /pos/settings/payments | fits | fits | 5 work | Waits for saved values, own fields only | Accept cash/split, default method and rounding save, but the till does not read them |
+| /pos/settings/loyalty | fits | fits | 3 work | Waits for saved values, own fields only | |
+| /pos/settings | fits | fits | 5 work | Waits for saved values, own fields only | |
+| /pos | fits | fits | 1 work |  | |
+| /pos/agents | fits | fits | 3 work |  | |
+| /pos/agents/activity | fits | fits | 5 work |  | |
+| /pos/agents/pricing | fits | fits | 2 work |  | |
+| /pos/agents/reorder | fits | fits | 6 work |  | |
+| /pos/agents/schedule | fits | fits | 3 work |  | |
+| /pos/ask | fits | fits | 9 work, 1 off | Chat list pushed Send off the phone | |
+| /pos/audit-log | fits | fits | 3 work |  | |
+| /pos/barcodes | fits | fits | 3 work, 1 off |  | |
+| /pos/cash | fits | fits | 3 work | White cards with pale text | |
+| /pos/categories | fits | fits | 8 work |  | |
+| /pos/classifications | fits | fits | 6 work, 1 off | White cards with pale text | |
+| /pos/close | fits | fits | 1 work |  | |
+| /pos/competitors | fits | fits | 3 work |  | |
+| /pos/customer-groups | fits | fits | 4 work | White on white; names overlapped | |
+| /pos/customers | fits | fits | 5 work |  | |
+| /pos/customers/[id] | fits | fits | 9 work |  | |
+| /pos/customers/new | fits | fits | 1 work |  | |
+| /pos/customers/return-policies | fits | fits | 2 work |  | |
+| /pos/customers/segments | fits | fits | 2 work |  | |
+| /pos/dashboard | fits | fits | 1 work | Was cut off on a phone | |
+| /pos/display | fits | fits (moving background stops the screenshot tool; opened and pictured on an earlier run) | 0 work | Clock and page no longer redraw on load; owner's Aria button removed from the customer's screen | |
+| /pos/end-of-day | fits | fits | 2 work |  | |
+| /pos/eod-markdown | fits | fits | 4 work |  | |
+| /pos/expiry | fits | fits | 7 work | Mark disposed was off the screen | |
+| /pos/fitting-room | fits | fits | 4 work |  | |
+| /pos/future-prices | fits | fits | 1 work, 1 off |  | |
+| /pos/gift-cards | fits | fits | 4 work, 1 off |  | |
+| /pos/history | fits | fits | 1 work | Every sale of the period (was the newest 500) | |
+| /pos/import | fits | fits | 5 work |  | |
+| /pos/import/scan | fits | fits | 2 work |  | |
+| /pos/inventory-scan | fits | fits | 7 work |  | |
+| /pos/inventory/dead-stock | fits | fits | 5 work |  | |
+| /pos/inventory/stocktake/new | fits | fits | 1 work, 1 off |  | |
+| /pos/invoices | fits | fits | 2 work |  | |
+| /pos/kds/all | fits | fits | 1 work |  | |
+| /pos/kds/expo | fits | fits | 1 work |  | |
+| /pos/keep-back | fits | fits | 2 work |  | |
+| /pos/kitchen | fits | fits | 6 work |  | |
+| /pos/launch-checklist | fits | fits | 2 work |  | |
+| /pos/laybys | fits | fits | 7 work |  | |
+| /pos/login | fits | fits | 1 work |  | |
+| /pos/loyalty | fits | fits | 1 work |  | |
+| /pos/loyalty/scan | fits | fits | 1 work, 1 off |  | |
+| /pos/manage-cash | fits | fits | 2 work |  | |
+| /pos/media | fits | fits | 1 work | Never showed social pictures | |
+| /pos/menu | fits | fits | 8 work | Settings tab out of reach | |
+| /pos/mobile | fits | fits | 8 work, 1 off | Title cut, id shown for the person, Aria button over Charge | |
+| /pos/modifiers | fits | fits | 4 work |  | |
+| /pos/online | fits | fits | 3 work | White cards with pale text | |
+| /pos/online-orders | fits | fits | 4 work |  | |
+| /pos/orders | fits | fits | 6 work | Expiry warnings said Invalid Date | |
+| /pos/orders/[id] | fits | fits | 3 work; Delete not reached |  | |
+| /pos/orders/new | fits | fits | 5 work, 2 off |  | |
+| /pos/outlets | fits | fits | 7 work | Deactivate was off the screen | |
+| /pos/parcel-tracking | fits | fits | 5 work; Bulk import, Add parcel, Dismiss not reached |  | Opens the dashboard's page; its buttons not pressed |
+| /pos/price-lists | fits | fits | 8 work | White cards with pale text | |
+| /pos/price-sets | fits | fits | 1 work, 3 off |  | |
+| /pos/price-tickets | fits | fits | 1 work | White cards with pale text | |
+| /pos/price-tickets/everyday | fits | fits | 1 work, 1 off | White cards with pale text | |
+| /pos/price-tickets/promotional | fits | fits | 1 work, 1 off | White cards with pale text | |
+| /pos/production-plan | fits | fits | 3 work | AI plan was off the screen | |
+| /pos/products | fits | fits | 8 work |  | |
+| /pos/products/[id] | fits | fits | 1 work |  | |
+| /pos/products/[id]/edit | fits | fits | 8 work |  | |
+| /pos/products/[id]/transfer-history | fits | fits | 1 work |  | |
+| /pos/products/[id]/variants | fits | fits | 5 work |  | |
+| /pos/products/new | fits | fits | 4 work; Cancel stopped by the payment script the test blocks |  | |
+| /pos/promotions | fits | fits | 3 work | New Promotion was off the screen | |
+| /pos/promotions/attribution | fits | fits | 1 work |  | |
+| /pos/promotions/new | fits | fits | 2 work | Steps cut off | |
+| /pos/receipt-templates | fits | fits | 10 work | Three slivers on a phone; preview unreadable | |
+| /pos/recipes | fits | fits | 3 work | Buttons were off the screen | |
+| /pos/reports | fits | fits | 1 work |  | |
+| /pos/reports/actions | fits | fits | 10 work |  | |
+| /pos/reports/advanced | fits | fits | 8 work |  | Shows a database query at the bottom |
+| /pos/reports/bas | fits | fits | 2 work |  | |
+| /pos/reports/cashier | fits | fits | 10 work | Every sale; a failed read is an error, not $0 | |
+| /pos/reports/closures | fits | fits | 10 work | Every sale; names, not database ids | |
+| /pos/reports/closures/[id] | fits | fits | 3 work |  | |
+| /pos/reports/commission | fits | fits | 10 work | Add Rule never saved and rules paid nothing; both work | |
+| /pos/reports/inventory | fits | fits | 6 work | Printed NaN, filters and search did nothing; now real figures | |
+| /pos/reports/purchases | fits | fits | 1 work |  | |
+| /pos/reports/sales | fits | fits | 10 work | Every sale (was the first 1,000), shop's day (was London's) | |
+| /pos/reports/tips | fits | fits | 3 work |  | |
+| /pos/reports/transfers | fits | fits | 1 work |  | |
+| /pos/returns | fits | fits | 3 work |  | |
+| /pos/sale-keys | fits | fits | 8 work | Key text ignored its own colour | |
+| /pos/sales-history | fits | fits | 1 work |  | Opens /pos/history |
+| /pos/sales-history/[id] | fits | fits | 4 work (menu button is under the open sale panel, as intended) |  | |
+| /pos/select | fits | fits | 4 work | White cards with pale text | |
+| /pos/sessions | fits | fits | 1 work, 1 off | White cards with pale text | |
+| /pos/settings/aria-controls | fits | fits | 7 work |  | |
+| /pos/settings/billing | fits | fits | 1 work; Start 14-day free trial refused |  | Free trial not exercised (payment service absent) |
+| /pos/settings/business-type | fits | fits | 8 work |  | |
+| /pos/settings/enterprise | fits | fits | 2 work |  | |
+| /pos/settings/future-costs | fits | fits | 1 work, 1 off |  | |
+| /pos/settings/general | fits | fits | 5 work |  | |
+| /pos/settings/hardware | fits | fits | 3 work | White cards with pale text | |
+| /pos/settings/integrations | fits | fits | 1 work |  | |
+| /pos/settings/kds-stations | fits | fits | 3 work |  | |
+| /pos/settings/labels | fits | fits | 5 work |  | |
+| /pos/settings/modifiers | fits | fits | 2 work |  | |
+| /pos/settings/online-ordering | fits | fits | 1 work | White cards with pale text | |
+| /pos/settings/outlet-tax | fits | fits | 1 work |  | |
+| /pos/settings/receipt-templates | fits | fits | 4 work | White cards with pale text | |
+| /pos/settings/receipts | fits | fits | 2 work | Broke on a template with no list of parts | |
+| /pos/settings/receipts/[id] | fits | fits | 1 work |  | |
+| /pos/settings/registers | fits | fits | 1 work |  | |
+| /pos/settings/reorder-schedule | fits | fits | 8 work |  | |
+| /pos/settings/roles | fits | fits | 4 work |  | |
+| /pos/settings/surcharging | fits | fits | 5 work, 1 off |  | |
+| /pos/settings/tax-codes | fits | fits | 2 work | White cards with pale text | |
+| /pos/settings/tax-holidays | fits | fits | 2 work | White cards with pale text | |
+| /pos/settings/tips | fits | fits | 3 work |  | |
+| /pos/settings/users | fits | fits | 4 work |  | |
+| /pos/settings/vendors | fits | fits | 1 work |  | |
+| /pos/setup/integrations | fits | fits | 3 work |  | |
+| /pos/setup/migrate | fits | fits | 1 work |  | |
+| /pos/setup/migrate/lightspeed | fits | fits | 1 work |  | |
+| /pos/setup/migrate/shopfront | fits | fits | 1 work, 1 off |  | |
+| /pos/setup/migrate/square | fits | fits | 5 work |  | |
+| /pos/setup/suppliers | fits | fits | 4 work |  | |
+| /pos/setup/welcome | fits | fits | 2 work |  | |
+| /pos/shelf-tickets | fits | fits | 5 work, 1 off |  | |
+| /pos/split-groups | fits | fits | 2 work |  | |
+| /pos/split-groups/[id] | fits | fits | 5 work, 1 off |  | |
+| /pos/stocktake | fits | fits | 1 work, 2 off |  | |
+| /pos/suppliers | fits | fits | 2 work |  | |
+| /pos/tables | fits | fits | 4 work | White cards with pale text | |
+| /pos/timesheets | fits | fits | 3 work, 1 off | White cards with pale text | |
+| /pos/timesheets/roster | fits | fits | 3 work; ✨ Generate Roster refused | Unreadable headings, button off the screen | Generate was refused by the pretend data; result not seen |
+| /pos/transfers | fits | fits | 2 work |  | |
+| /pos/utilities/barcodes | fits | fits | 3 work, 1 off |  | |
+| /pos/utilities/mail-log | fits | fits | 1 work |  | |
+| /pos/utilities/trash | fits | fits | 1 work |  | |
+| /pos/void | fits | fits | 1 work |  | |
+| /pos/waste | fits | fits | 1 work, 1 off |  | |
