@@ -20,7 +20,7 @@ const cash5 = (n: number) => Math.round(n * 20) / 20
 interface Props {
   bills: OpenBills; businessName: string; canVoid: boolean; cartCount: number
   /** Surcharge or other lines the till would add to this bill now, so the printed bill matches what is charged. */
-  extras?: (bill: Bill) => Array<{ label: string; amount: number }>
+  extras?: (lines: BillLineView[]) => Array<{ label: string; amount: number }>
   onChoose: (t: Target) => void
   onPay: (bill: Bill, how: 'all' | 'split', take?: Record<string, number>) => void
   onRepeat: (bill: Bill) => void
@@ -108,12 +108,13 @@ function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoos
   const [off, setOff] = useState<{ line: BillLineView; reason: string } | null>(null)
   const [text, setText] = useState(''), [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false), [said, setSaid] = useState<string | null>(null)
-  const more = useMemo(() => extras?.(bill) ?? [], [extras, bill])
+  const more = useMemo(() => extras?.(bill.lines) ?? [], [extras, bill])
   const due = bill.total + more.reduce((s, x) => s + x.amount, 0) - bill.paid
   const held = bill.lines.filter(l => !l.sent_at && !l.pending)
   const courses = [...new Set(held.map(l => l.course).filter((c): c is number => !!c))].sort((x, y) => x - y)
   const groups = [...new Set(bill.lines.map(l => l.course ?? 0))].sort((x, y) => x - y)
   const taken = bill.lines.reduce((s, l) => s + (take[l.id] ?? 0), 0), takenWorth = bill.lines.reduce((s, l) => s + (l.line_total * (take[l.id] ?? 0)) / l.quantity, 0)
+  const takenDue = takenWorth + (extras?.(bill.lines.filter(l => take[l.id] > 0).map(l => ({ ...l, line_total: (l.line_total * take[l.id]) / l.quantity }))) ?? []).reduce((s, x) => s + x.amount, 0)
   const choosing = mode === 'pay' || mode === 'part'
   const enter = (m: Mode) => { setMode(m); setTake({}); setText(''); setAmount(''); setSaid(null); setOff(null) }
   const run = async (body: Record<string, unknown>, then?: (d: Record<string, unknown>) => void) => {
@@ -175,6 +176,7 @@ function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoos
         </div>
       )}
 
+      {mode === null && more.length > 0 && <div style={{ ...card, padding: 12, marginTop: 12, fontSize: 14 }}>{more.map(x => <div key={x.label} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{x.label}</span><span>{money(x.amount)}</span></div>)}</div>}
       {mode === null && bill.paid > 0 && <div style={{ ...card, padding: 12, marginTop: 12, fontSize: 14 }}>{bill.part_payments.map((x, i) => <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}><span>Paid {clock(x.at)}, {x.method}</span><span>{money(x.amount)}</span></div>)}</div>}
 
       {mode === null && held.length > 0 && <>
@@ -260,7 +262,7 @@ function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoos
         <button type="button" style={{ ...btn, flex: 1 }} onClick={() => onChoose({ bill_id: bill.id, table_id: bill.table_id, name: bill.name, label: bill.label })}>Add items</button>
         <button type="button" style={{ ...main, flex: 1.4, opacity: cartCount > 0 || bill.lines.length === 0 ? 0.5 : 1 }} disabled={cartCount > 0 || bill.lines.length === 0} onClick={() => onPay(bill, 'all')}>Pay {money(due)}</button>
       </>}
-      {mode === 'pay' && <button type="button" style={{ ...main, flex: 1, opacity: taken ? 1 : 0.5 }} disabled={!taken} onClick={() => onPay(bill, 'all', take)}>Pay {money(takenWorth)}</button>}
+      {mode === 'pay' && <button type="button" style={{ ...main, flex: 1, opacity: taken ? 1 : 0.5 }} disabled={!taken} onClick={() => onPay(bill, 'all', take)}>Pay {money(takenDue)}</button>}
       {mode !== null && mode !== 'pay' && <button type="button" style={{ ...btn, flex: 1 }} onClick={() => enter(null)}>Cancel</button>}
     </div>
   </>

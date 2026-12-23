@@ -10,6 +10,7 @@ interface SaleData {
   sale_number?: string
   created_at?: string
   total_amount?: number
+  tip_total?: number | null
   payment_method?: string
   cash_tendered?: number
   change_given?: number
@@ -75,7 +76,7 @@ function compToHTML(comp: Comp, sale: SaleData, businessName: string, inv: Invoi
       return `${line}${inv.discount ? row('Discount:', '-' + fmt(inv.discount)) : ''}${inv.gstLabel ? row('Before GST:', fmt(sub)) : ''}${inv.mixed ? `<div style="font-size:9px">${TAXABLE_NOTE}</div>` : ''}<div style="display:flex;justify-content:space-between;font-weight:bold;font-size:14px"><span>TOTAL:</span><span>${fmt(total)}</span></div>`
 
     case 'payments': {
-      const lines = [row(`${pm}:`, fmt(total))]
+      const lines = [...(inv.tip > 0 ? [row('Tip:', fmt(inv.tip))] : []), row(`${pm}:`, fmt(total + inv.tip))]
       if (sale.cash_tendered) lines.push(row('Cash tendered:', fmt(sale.cash_tendered)))
       if (sale.change_given)  lines.push(row('Change:', fmt(sale.change_given)))
       return `${line}${lines.join('')}`

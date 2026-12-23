@@ -30,7 +30,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
   // PII policy: name only (no email/phone). Voided sales are excluded.
   const { data: sale } = await supabaseAdmin
     .from('pos_sales')
-    .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, business_id, receipt_token, customer_name, pos_customers(name)')
+    .select('id, sale_number, total_amount, tax_amount, discount_amount, tip_total, payment_method, status, created_at, business_id, receipt_token, customer_name, pos_customers(name)')
     .eq('id', sale_id)
     // revenue-rail: not-revenue — one receipt by id: a refund receipt is a real receipt
     .neq('status', 'voided')
@@ -78,6 +78,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
       id: sale.id,
       sale_number: sale.sale_number,
       total_amount: sale.total_amount,
+      tip: Number(sale.tip_total) || 0,
       tax_amount: sale.tax_amount,
       discount_amount: sale.discount_amount,
       payment_method: sale.payment_method,

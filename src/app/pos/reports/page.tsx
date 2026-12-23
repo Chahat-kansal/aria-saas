@@ -8,6 +8,7 @@ const CARDS = [
   { label: 'Inventory', desc: 'Stock levels, dead stock, reorder alerts', href: '/pos/reports/inventory', icon: '📦' },
   { label: 'Cashier', desc: 'Per-staff KPIs, voids, hourly performance', href: '/pos/reports/cashier', icon: '👤' },
   { label: 'Commission', desc: 'Commission rules, per-staff earnings', href: '/pos/reports/commission', icon: '💰' },
+  { label: 'Tips', desc: 'Tips by the person who served, cash and card', href: '/pos/reports/tips', icon: '🪙' },
   { label: 'Closures', desc: 'Register sessions, cash variance', href: '/pos/reports/closures', icon: '🔒' },
   { label: 'Actions', desc: 'Full audit log — voids, overrides, logins', href: '/pos/reports/actions', icon: '📋' },
   { label: 'Advanced', desc: 'Custom builder with group-by and export', href: '/pos/reports/advanced', icon: '🎯' },

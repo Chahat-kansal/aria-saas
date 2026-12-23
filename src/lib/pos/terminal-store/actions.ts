@@ -37,6 +37,8 @@ type Maybe<T> = T | null | undefined;
 /* ─── Request bodies ─────────────────────────────────────────────── */
 export interface ParkSaleRequest { label: string | undefined; items: unknown[]; customer_id: Id | null; subtotal: number; total: number }
 export interface LaybyRequest {
+  /** POS-2 — made on the till, so pressed twice is one layby. */
+  id: Id; deposit_method: 'cash' | 'card';
   customer_id: Id; deposit_cents: number; paid_cents: number; total_cents: number;
   due_date: string; notes: string | null;
   items: Array<{ product_id: Id; product_name: string; qty: number; unit_price: number }>;

@@ -60,6 +60,8 @@ const ADDED = ['setAvailability', 'recordShares'];
 const INTENDED: Record<string, (old: { url: string; init: RequestInit }, vars: Vars) => { url: string; init: RequestInit }> = {
   setProductPrice: (o, v) => ({ ...o, url: '/api/pos/products?id=' + (v.contextMenu as { product: { id: string } }).product.id }),
   loadSale: (_o, v) => ({ url: '/api/pos/sales/' + (v.sale as { id: string }).id, init: 'none' as never }),
+  // POS-2: a layby has its own id (pressed twice is one) and says how the deposit was paid.
+  createLayby: (o) => ({ ...o, init: { ...o.init, body: JSON.stringify({ id: 'lay1', deposit_method: 'cash', ...JSON.parse(String(o.init.body)) }) } }),
   redeemLoyalty: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), rule_id: (v.capturedPendingRedemption as { rule_id: string | null }).rule_id }) } }),
   emailReceipt: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), email: v.email }) } }),
 };
@@ -75,7 +77,7 @@ const full: Vars = {
   sendable: [{ ref: 'r1', total: 5 }], cart: [{ product: { id: 'p1', name: 'Flat White' }, label: 'Large', qty: 2, unitPrice: 5.5, name: 'n', price: 3 }, { product: { id: 'p2', name: 'Muffin' }, qty: 1, unitPrice: 6 }],
   selectedItems: [{ product_id: 'p1', product_name: 'Flat White', quantity: 2, unit_price: 5, tax_rate: 0, line_total: 10 }, { product_id: null, product_name: 'x', quantity: -1, unit_price: 1 }],
   sale: { id: 'old1' }, refundSale: { id: 's1', sale_number: 'S-1', payment_method: 'cash' }, grossRefund: 11, refundTotal: 9.9, proratedDiscount: 1.1,
-  registerSession: { id: 'ses1' }, cashierName: ' Ada ', label: 'Table 4', customer: { id: 'c1', email: 'a@b.test' }, subtotal: 17.005, total: 18.129,
+  registerSession: { id: 'ses1' }, cashierName: ' Ada ', label: 'Table 4', customer: { id: 'c1', email: 'a@b.test' }, subtotal: 17.005, total: 18.129, layby: { id: () => 'lay1', method: 'cash' }, laybyTotal: 18.129 /* POS-2: the total without a weekend surcharge */,
   depositAmt: 3.626, laybyDueDate: '2027-02-01', dueDefault: '2027-01-22', laybyNotes: 'hold', openingFloat: '150.5', activeOutletId: 'o1', closingFloat: '310',
   giftCardCode: ' AB C/1 ', saleBody: '{"items":[1],"total_amount":5}', d: { sale: { id: 's9' } }, capturedOutletId: 'o1', capturedCustomerDetails: { name: 'Kit' },
   customerSnapshot: { id: 'c1' }, capturedBusinessId: 'b1', capturedTotal: 18.13, capturedPendingRedemption: { points_delta: -50, stamps_delta: 0, reward_redeemed: 'Coffee', rule_id: 'rw1' },
@@ -151,6 +153,7 @@ describe('M22 sale path — processSale never waits for the network', () => {
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
       businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
+      dayCart: [], dayAmt: 0, // POS-2: no weekend or holiday surcharge today
       billOf, alreadyPaid, withBillLines, // POS-2: an ordinary order goes through them untouched
       paysFor, addUp: () => 0, splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
       subtotal: 5, taxAmount: 0.45, promoDiscount: 0, tendered: 0, change: 0, splitCardAmt: 0,

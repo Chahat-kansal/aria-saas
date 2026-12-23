@@ -126,6 +126,8 @@ interface Props {
   greeting: string
   /** EXTERNAL-1 — open/closed from business_hours, in the venue's zone. */
   opening?: OpeningStatus | null
+  /** POS-2 — the words the menu must carry when the venue charges more on a weekend or holiday. */
+  dayNotice?: string | null
   /** EXTERNAL-1 — what this venue really offers: delivery, fee, minimum, PayID, points. */
   ordering: PublicOrdering
   menuKey?: string | null
@@ -138,7 +140,7 @@ export default function MenuClient({
   businessId, slug: _slug, businessName, logoUrl: _logoUrl, orderingEnabled, menuUrl,
   sectionOrder: _sectionOrder, itemOverrides, templateId, brandKit, backgroundId,
   initialCategories, initialProducts,
-  locationSubtitle, opening, ordering: venue, menuKey, productModifiers, greeting,
+  locationSubtitle, opening, dayNotice, ordering: venue, menuKey, productModifiers, greeting,
 }: Props) {
   // Keep theme for ArchetypeRenderer compatibility — override colors to Pipel
   const baseTheme = deriveTheme(templateId ?? 'editorial', brandKit ?? null, backgroundId ?? null)
@@ -655,6 +657,8 @@ export default function MenuClient({
           </div>
         ) : (
           <>
+            {/* At least as prominent as the most prominent price (20px, 900). See lib/pos/day-surcharge.ts. */}
+            {dayNotice && <p style={{ margin: '4px 20px 16px', fontSize: 20, fontWeight: 900, lineHeight: 1.3, color: INK, fontFamily: SANS }}>{dayNotice}</p>}
             {/* Chef's pick hero card */}
             {heroProduct && !searchLow && (
               <div

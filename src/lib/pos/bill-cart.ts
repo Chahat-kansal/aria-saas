@@ -2,7 +2,7 @@
  * POS-2 — between the till's order and an open bill. Pure: the order becomes lines with their own ids, a bill's
  * lines become an order to pay, and what is paid says which lines it covers.
  */
-export interface OrderProduct { id: string; name: string; price: number; tax_rate?: number | null; tax_code_id?: string | null; sku?: string | null }
+export interface OrderProduct { id: string; name: string; price: number; tax_rate?: number | null; tax_code_id?: string | null; sku?: string | null; gst_exempt?: boolean | null }
 export interface BillRef { id: string; label: string; table_id: string | null; paid: Array<{ method: string; amount: number; tip: number }> }
 /** The parts of the till's cart line this needs. */
 export interface OrderLine<P extends OrderProduct = OrderProduct> {
@@ -32,7 +32,7 @@ export function toSend(cart: OrderLine[], rule: HoldRule): SentLine[] {
   const first = coursesOf(cart)[0] ?? 0
   return fresh.map(i => ({
     id: newId(), product_id: i.product.id, product_name: i.label ?? i.product.name, product_sku: i.product.sku ?? null, quantity: i.qty, unit_price: r2(i.unitPrice), discount_percent: i.discount_percent ?? 0,
-    tax_rate: i.product.tax_rate ?? 10, tax_code_id: i.product.tax_code_id ?? null, modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
+    tax_rate: i.product.gst_exempt ? 0 : i.product.tax_rate ?? 10, tax_code_id: i.product.tax_code_id ?? null, modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
     item_notes: i.item_notes ?? null, variant_id: i.variant_id ?? null, variant_name: i.variant_name ?? null, seat_number: i.seat ?? null, course: i.course ?? null,
     hold: rule === 'all' || (rule === 'later' && (i.course ?? 0) > first),
   }))
