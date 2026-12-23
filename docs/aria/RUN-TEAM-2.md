@@ -277,6 +277,29 @@ No DDL, no production write, nobody messaged. No key set, so no real translation
      agreement covers only the new amount "and nothing else". The Wallet does not offer more early pay while such an amount is out; the route itself still allows it.
   2. Tax is worked out as if all unpaid hours were one pay. With two or more pays' worth unpaid, tax looks too high and the amount on offer too low.
 
+## B9 install and wall tablet, and six checklist rows (24 Dec)
+
+**URGENT, wider than this branch: Next keeps database reads in GET-only routes.** Found when a stopped calendar address still answered. Next 14.2.35 stores `fetch`
+answers for up to a year in a route that exports only GET and never touches `cookies()` or `headers()`, even with `dynamic = 'force-dynamic'`. The service-role client uses
+that `fetch`. Seen here: `cron/staff-notices` left 20 stored reads after one run. My two routes are fixed with `fetchCache = 'force-no-store'`. By a text search, 236 GET-only
+routes use the service-role client, 69 of them crons. Those that also read the login are safe; the rest are not checked one by one. One-line fix for all: give the client in
+`src/lib/supabase-lazy.ts` a `fetch` with `cache: 'no-store'`. That file is shared, so it is not changed here. Seen on the dev server only, not on Vercel.
+
+- **Install:** a card on Home (once, "Not now" remembered) and under More. Android gets a button, iPhone the Safari steps, other browsers the menu words. An offline strip on
+  every page but Home, which already had one. Wallet added to the icon's shortcuts.
+- **Wall tablet (row 43):** its own app (`/staff/kiosk/manifest.webmanifest`): opens on the clock, fills the screen, any way up. The screen stays on. Uses the full width on its
+  side. "Clocked in, Sam" clears after 12 seconds. It reloads itself between 3 and 5 am so it picks up fixes, only when idle, connected and with nothing waiting to be sent.
+- **Rows 51, 52, 54, clock rules (all off):** how early, short night (the award's rest hours), full break. **Nobody is refused.** The clock says the rule; the person waits, or
+  goes ahead and says why, and the owner reads it on the timesheet. A hard refusal would leave worked hours unrecorded. A tap made offline is never held up.
+- **Row 56, questions at the clock:** the owner's own yes or no questions, up to four each way, and which answer they want to hear about. A question about health is refused.
+  The usual "were you hurt?" is therefore not offered; the screen says to tell the manager in person.
+- **Row 82, job lists:** written once; opening goes to the first to start, closing to the last to finish, daily to everyone. Ticks are kept on the shift and survive the owner
+  saving the roster. The owner sees today and yesterday on `/staff/setup`. No photo proof on a job, and the till's own audit checks are not joined to it.
+- **Row 36, calendar:** a private address with this person's published shifts only: no pay, notes or other names. Shown once, kept as a hash, replaced or stopped by them, and
+  dead when they leave. A roster that cannot be read answers 503, so a phone never wipes its copy.
+- Row 17 was already met by the notices of batch A (needs the push keys). Rows 47, 48, 49, 75, 93 are not to be built (table (a)).
+- Tests: `team2-rules.test.ts` (19), 10 mutations red. Browser: 11 of 11.
+
 ## For batch B, already in place
 
 - A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.

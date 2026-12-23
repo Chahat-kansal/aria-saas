@@ -24,7 +24,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
   const [breakMins, setBreakMins] = useState(String(initialShift?.break_minutes ?? 30))
   const [areaId, setAreaId] = useState(initialShift?.area_id ?? '')
   const [notes, setNotes] = useState(initialShift?.notes ?? '')
-  const [jobs, setJobs] = useState((initialShift?.tasks ?? []).map(t => t.title).join('\n'))
+  const [jobs, setJobs] = useState((initialShift?.tasks ?? []).filter(t => !t.list).map(t => t.title).join('\n'))
 
   const startMs = new Date(`${day}T${startTime}`).getTime()
   const endMs = new Date(`${day}T${endTime}`).getTime()
@@ -48,7 +48,8 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
       break_minutes: Number(breakMins) || 0,
       notes: notes || null,
       // TEAM-1 — a job keeps its id when its words are unchanged, so one already ticked stays ticked.
-      tasks: jobs.split('\n').map(t => t.trim()).filter(Boolean).slice(0, 15).map(title => initialShift?.tasks?.find(t => t.title === title) ?? { id: crypto.randomUUID(), title, done_at: null }),
+      // TEAM-2 — ticks on a job list are kept as they are; only the jobs typed here change.
+      tasks: [...(initialShift?.tasks ?? []).filter(t => t.list), ...jobs.split('\n').map(t => t.trim()).filter(Boolean).slice(0, 15).map(title => initialShift?.tasks?.find(t => !t.list && t.title === title) ?? { id: crypto.randomUUID(), title, done_at: null })],
       ai_generated: false,
       confirmed_by_staff: false,
       status: 'scheduled',

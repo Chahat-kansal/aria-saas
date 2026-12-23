@@ -1,0 +1,30 @@
+'use client'
+/** TEAM-2 — my shifts in my phone's own calendar. */
+import { useEffect, useState } from 'react'
+import { Btn, Card, FIELD, Label, Note, send, T, Title } from './ui'
+
+const URL = '/api/staff/portal/calendar'
+export function CalendarCard() {
+  const [on, setOn] = useState<boolean | null>(null), [link, setLink] = useState(''), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState('')
+  useEffect(() => { fetch(URL).then(async r => { if (r.ok) setOn(((await r.json()) as { on: boolean }).on) }).catch(() => undefined) }, [])
+  if (on === null) return null
+  const make = async () => { setBusy('make'); setErr(''); setSaid(''); const r = await send(URL, 'POST'); setBusy(''); if (r.ok) { setOn(true); setLink(window.location.origin + String(r.data.path)) } else setErr(r.error) }
+  const stop = async () => { setBusy('stop'); setErr(''); const r = await send(URL, 'DELETE'); setBusy(''); if (r.ok) { setOn(false); setLink(''); setSaid('Off. The old address no longer works. Remove the calendar from your phone too.') } else setErr(r.error) }
+  const copy = async () => { try { await navigator.clipboard.writeText(link); setSaid('Copied.') } catch { setErr('Hold the address to copy it.') } }
+  return (
+    <>
+      <Title>Shifts in your calendar</Title>
+      <Card>
+        <p style={{ margin: 0, fontSize: 15, color: T.ink, lineHeight: 1.5 }}>{on && !link ? 'Your shifts are shared with your calendar. Lost the address, or shared it by mistake? Make a new one and the old one stops.' : 'See your shifts in the calendar you already use. It has your shift times only: no pay and nobody else’s name.'}</p>
+        {link && <>
+          <a href={link.replace(/^https?:/, 'webcal:')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 12, borderRadius: 13, background: T.deep, color: '#fff', fontSize: 15, fontWeight: 600, textDecoration: 'none' }}>Add to this phone&apos;s calendar</a>
+          <Label text="Or add this address as a calendar in another app"><input readOnly value={link} onFocus={e => e.target.select()} style={{ ...FIELD, fontSize: 14 }} /></Label>
+          <Btn kind="soft" style={{ marginTop: 10 }} onClick={() => void copy()}>Copy the address</Btn>
+          <p style={{ fontSize: 14, color: T.muted, lineHeight: 1.45, margin: '10px 0 0' }}>Keep it to yourself: anyone with it can see your shifts. It is shown once. Your calendar decides how often it checks, so look here for changes on the day.</p>
+        </>}
+        <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>{!link && <Btn kind={on ? 'plain' : 'main'} busy={busy === 'make'} onClick={() => void make()}>{on ? 'Make a new address' : 'Set it up'}</Btn>}{on && <Btn kind="plain" busy={busy === 'stop'} onClick={() => void stop()}>Turn it off</Btn>}</div>
+        {said && <Note tone="good">{said}</Note>}{err && <Note>{err}</Note>}
+      </Card>
+    </>
+  )
+}

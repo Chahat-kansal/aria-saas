@@ -7,6 +7,8 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { normaliseRule, type OpenRule } from './open-rules'
+import { normaliseRules, RULES_OFF, type ClockRules } from './clock-rules'
+import { normaliseLists, type JobList } from './job-lists'
 import { CLOCK_DEFAULTS, normaliseClock, type ClockSettings } from './clock-checks'
 
 const ROW_TYPE = 'team_app'
@@ -14,7 +16,7 @@ export const BANK_WORDS = 'Hi {name}, someone asked to change the bank account y
 export interface Kiosk { id: string; name: string; hash: string; created_at: string; revoked_at: string | null }
 /** TEAM-2 — a chat group: who is in it. Its messages are staff_messages rows whose thread_id is this id. */
 export interface ChatGroup { id: string; name: string; members: string[]; created_by: string; created_at: string }
-export interface TeamSettings { clock: ClockSettings; kiosks: Kiosk[]; groups: ChatGroup[]; /** Per open shift: what it needs and who picks. */ open_rules: Record<string, OpenRule>; /** The text to a person's old number when their bank details are asked to change. Off until the owner turns it on. */ bank_text: { on: boolean; words: string }; readable: boolean }
+export interface TeamSettings { clock: ClockSettings; /** Early starts, short nights, short breaks, and questions at the clock. */ clock_rules: ClockRules; /** Open, close and daily job lists. */ job_lists: JobList[]; kiosks: Kiosk[]; groups: ChatGroup[]; /** Per open shift: what it needs and who picks. */ open_rules: Record<string, OpenRule>; /** The text to a person's old number when their bank details are asked to change. Off until the owner turns it on. */ bank_text: { on: boolean; words: string }; readable: boolean }
 
 export function normaliseTeam(config: unknown): Omit<TeamSettings, 'readable'> {
   const c = (config && typeof config === 'object' ? config : {}) as Record<string, unknown>
@@ -24,13 +26,13 @@ export function normaliseTeam(config: unknown): Omit<TeamSettings, 'readable'> {
     .map(g => ({ id: g.id, name: String(g.name ?? 'Group').slice(0, 60), members: g.members.map(String), created_by: String(g.created_by ?? ''), created_at: String(g.created_at ?? '') }))
   const text = (c.bank_text && typeof c.bank_text === 'object' ? c.bank_text : {}) as { on?: unknown; words?: unknown }
   const raw = c.open_rules && typeof c.open_rules === 'object' && !Array.isArray(c.open_rules) ? (c.open_rules as Record<string, unknown>) : {}
-  return { clock: normaliseClock(c.clock), kiosks, groups, open_rules: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, normaliseRule(v)])), bank_text: { on: text.on === true, words: String(text.words ?? '').trim().slice(0, 300) || BANK_WORDS } }
+  return { clock: normaliseClock(c.clock), clock_rules: normaliseRules(c.clock_rules), job_lists: normaliseLists(c.job_lists), kiosks, groups, open_rules: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, normaliseRule(v)])), bank_text: { on: text.on === true, words: String(text.words ?? '').trim().slice(0, 300) || BANK_WORDS } }
 }
 
 export async function readTeamSettings(businessId: string): Promise<TeamSettings> {
   const { data, error } = await supabaseAdmin.from('agent_settings').select('config').eq('business_id', businessId).eq('agent_type', ROW_TYPE).limit(1).maybeSingle()
   // Unreadable means "checks off", never "checks on": nothing is asked of a phone on a guess.
-  if (error) { console.error('[team-settings] read failed, using defaults:', error.message); return { clock: { ...CLOCK_DEFAULTS }, kiosks: [], groups: [], open_rules: {}, bank_text: { on: false, words: BANK_WORDS }, readable: false } }
+  if (error) { console.error('[team-settings] read failed, using defaults:', error.message); return { clock: { ...CLOCK_DEFAULTS }, clock_rules: { ...RULES_OFF }, job_lists: [], kiosks: [], groups: [], open_rules: {}, bank_text: { on: false, words: BANK_WORDS }, readable: false } }
   return { ...normaliseTeam((data as { config?: unknown } | null)?.config), readable: true }
 }
 
@@ -98,4 +100,12 @@ export async function saveBankText(businessId: string, on: boolean, words: strin
   const cur = await readTeamSettings(businessId)
   if (!cur.readable) throw new Error('staff app settings could not be read; nothing changed')
   await write(businessId, { ...cur, bank_text: { on, words: words.trim().slice(0, 300) || BANK_WORDS } })
+}
+
+export async function saveWorkRules(businessId: string, patch: { rules?: Partial<ClockRules>; lists?: JobList[] }): Promise<TeamSettings> {
+  const cur = await readTeamSettings(businessId)
+  if (!cur.readable) throw new Error('staff app settings could not be read; nothing changed')
+  const next = { ...cur, clock_rules: normaliseRules({ ...cur.clock_rules, ...patch.rules }), job_lists: patch.lists ? normaliseLists(patch.lists) : cur.job_lists }
+  await write(businessId, next)
+  return next
 }

@@ -27,7 +27,7 @@ export async function loadRequests(businessId: string, from: string): Promise<Sh
 }
 
 /** The strictest rest between shifts among the awards that may cover the business; null when none states one (the flat rule then stands). */
-async function awardRestHours(businessId: string): Promise<number | null> {
+export async function awardRestHours(businessId: string): Promise<number | null> {
   return effectiveRules((await loadAwardContext(businessId)).awards).rest_hours
 }
 export interface TeamPicture extends FreeCheck { leave: LeaveSpan[]; days: TeamDays; timezone: string; today: string }

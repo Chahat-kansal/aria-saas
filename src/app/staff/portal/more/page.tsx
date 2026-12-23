@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { CalendarCard } from '@/components/staff-app/CalendarCard'
+import { InstallCard } from '@/components/staff-app/Install'
 import { Btn, Card, FIELD, Label, Note, PageTop, send, T, Title } from '@/components/staff-app/ui'
 
 /** TEAM-2 — a person's own PIN for the wall tablet at work. It is kept as a scrambled value; nobody, the owner included, can read it back. */
@@ -43,8 +45,9 @@ export default function MorePage() {
       <Card style={{ padding: '2px 16px' }}>
         {links.map((l, i) => <Link key={l.href} href={l.href} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 66, textDecoration: 'none', borderTop: i ? '1px solid ' + T.line : 'none' }}><span><b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: T.ink }}>{l.label}</b><span style={{ fontSize: 14, color: T.muted }}>{l.note}</span></span><span aria-hidden="true" style={{ color: T.muted, fontSize: 20 }}>›</span></Link>)}
       </Card>
+      <CalendarCard />
       <TabletPin />
-      <p style={{ fontSize: 14, color: T.muted, lineHeight: 1.5, margin: '18px 4px 0' }}>To put this on your phone, open your browser&apos;s menu and choose Add to Home Screen.</p>
+      <div style={{ marginTop: 18 }}><InstallCard always /></div>
     </div>
   )
 }
