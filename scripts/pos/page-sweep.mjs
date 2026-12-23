@@ -35,7 +35,7 @@ const inPage = () => {
 }
 const facts = `(() => { const inPage = ${inPage}; const { list, seen } = inPage(); const vw = innerWidth
   const wide = [...document.querySelectorAll('main *, .pos-shell *, body > div *')].filter(e => seen(e) && e.getBoundingClientRect().right > vw + 2 && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).filter(e => { for (let p = e.parentElement; p; p = p.parentElement) { const s = getComputedStyle(p); if ((/(auto|scroll)/.test(s.overflowX) || (/(hidden|clip)/.test(s.overflowX) && !e.closest('table') && s.textOverflow === 'ellipsis')) && p.scrollWidth > p.clientWidth + 1 && !p.querySelector('h1')) return false } return true })
-  const rgb = c => { const m = c.match(/[\\d.]+/g); return m ? [+m[0], +m[1], +m[2], m[3] === undefined ? 1 : +m[3]] : [0, 0, 0, 0] }
+  const rgb = c => { const m = c.match(/[\\d.]+/g); if (m && c.startsWith('color(')) return [+m[0] * 255, +m[1] * 255, +m[2] * 255, m[3] === undefined ? 1 : +m[3]]; return m ? [+m[0], +m[1], +m[2], m[3] === undefined ? 1 : +m[3]] : [0, 0, 0, 0] }
   const lum = c => { const f = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2] }
   const over2 = (t, b) => [0, 1, 2].map(i => t[i] * t[3] + b[i] * (1 - t[3]))
   const behind = e => { const st = []; for (let p = e; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.backgroundImage !== 'none') return null; const c = rgb(s.backgroundColor); if (c[3] > 0) st.push(c); if (c[3] === 1) break } let b = [14, 20, 18]; for (const c of st.reverse()) b = over2(c, b); return b }
