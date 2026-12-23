@@ -3674,9 +3674,11 @@ export default function TerminalPage() {
 
 
                 {/* Discount Bar — Sprint I, cafe-only, additive */}
-                {foodVenue && cart.length > 0 && (
+                {/* POS-1 — every business: a bottle shop's promotions never came off the bill */}
+                {cart.length > 0 && (
                   <DiscountBar
                     businessType={businessType}
+                    outsideFood={!foodVenue}
                     cart={cartForDiscount}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}

@@ -221,3 +221,15 @@ Found, NOT fixed (each changes what the till does for existing shops, so each ne
 Not exercised: price-label barcodes, laybys and surcharges at the till (POS-2 is building them); the 18+ default through the Add Product
 screen (it was exercised through the same route the screen calls). The auth "Lock broken" message in the sweep comes from reloading the
 page quickly in the test, not from the app.
+
+## 11. Three open items from section 10
+1. **Promotions in every business.** The till's promotions bar was shown to food venues only. It is shown to all now. Two faults came with it and are
+   fixed for cafés too: a promotion kept its first amount when the cart changed, and stayed on after the cart no longer earned it. Now each
+   answer brings the bill up to date (`syncPromotions`); an answer to an older cart is dropped, and if promotions cannot be read
+   nothing is taken off. An automatic promotion no longer joins one the owner marked "does not combine". The sale never waits for any of this.
+2. **Online orders ring on any till** whose shop takes online orders (`takes_online_orders`, sent with the items). The bell also clears when the
+   orders were dealt with on another screen; it used to stay.
+3. **Pictures.** Outside a bottle shop a word counts only as a whole word: "Americano" is not a can, "Ginger Nuts" is not gin.
+Proof: unit tests; 2 new replay scenarios as a bottle shop; replay 56/56 against `1f82a10a`. The replay tool had two faults of its own, fixed: the
+pretend server for tabs kept its memory from OLD to NEW, and a part that loads on first use made whichever side ran first look different.
+Known: a promotion staff take off by hand comes back when the cart next changes (as before). Not opened in a browser yet: that is part of the flow table.
