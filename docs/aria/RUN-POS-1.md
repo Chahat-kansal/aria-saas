@@ -249,7 +249,7 @@ Proof: `bought-together.test.ts`; a replay scenario (61/61); mutations red: out 
 Every /pos page, in the real app against the pretend database (the made-up cafe): 144 pages at phone width (384) and tablet width (820). On the
 phone, one of each kind of button per page was pressed on a fresh page, up to 8, 10 or 14 a page: "work" means it asked the server, changed the
 words, moved or opened something. It does not prove the saved result is right; that is what the unit tests and the till replay are for.
-**543 presses: 509 worked, 25 were switched off as they should be, 9 are named in the table. No button did nothing.** Buttons were not pressed at tablet width.
+**543 presses: 509 worked, 26 were switched off at that moment, 8 are named in the table. No button did nothing.** Buttons were not pressed at tablet width.
 
 What was wrong and is fixed, by commit:
 | | before | now |
@@ -265,7 +265,7 @@ What was wrong and is fixed, by commit:
 | Expiry warnings on Purchase Orders | "Invalid Date" | the batch's date |
 | Media | never showed a social picture | shows them |
 | Customer display | drew itself twice on load; the owner's Aria button floated on it | once; the button is off |
-| Phone and tablet | buttons off the screen on 14 pages; small buttons; wide tables cut with their buttons (tablet: "+ Credit") | reachable |
+| Phone and tablet | buttons off the screen on about a dozen pages; small buttons; wide tables cut with their buttons (tablet: "+ Credit") | reachable |
 
 Proof: type check 0, 761 POS tests, till replay 63 of 63 after merging main 5763b5fa, canon rail clean. Mutations red: page reading, failed read, shop's day,
 names, rule without a business, person before everyone, expiry date, voided sale, unknown cost, both balance checks, own fields, failed save. One mutation
@@ -277,7 +277,7 @@ names, rule without a business, person before everyone, expiry date, voided sale
 - The Advanced report shows a database query at the bottom; its product list stops at 500 products.
 - The receipt editor (`/pos/settings/receipts/[id]`) works on a phone by sliding sideways; it is a tablet or desktop tool.
 - Vendor connections says "Coming Soon" for EDI and the supplier portal.
-- Generate Roster and the free-trial button were refused in the test (no staff availability, no payment service) and showed the reason; their results were not seen.
+- Generate Roster and the free-trial button were refused in the test (400 on the made-up staff data; 503, no payment service); their results were not seen.
 - Not exercised at all: a real card, printer, scanner, email or text message; the live site.
 - Earlier open items stand: unpaid online card orders hold stock until voided; `/api/gift-cards` uses the owner's first business; `20_pos1_fractional_stock.sql` is a draft, not run; reloading mid-sale forgets a promotion taken off by hand.
 
