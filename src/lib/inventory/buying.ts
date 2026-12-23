@@ -30,7 +30,7 @@ async function productSupplierMap(sb: SupabaseClient, businessId: string, produc
     const { data: lines } = await sb.from('pos_purchase_order_items')
       .select('product_id, pos_purchase_orders!inner(supplier_id, business_id, created_at)')
       .in('product_id', missing).eq('pos_purchase_orders.business_id', businessId)
-      .order('created_at', { ascending: false, foreignTable: 'pos_purchase_orders' }).limit(2000)
+      .order('pos_purchase_orders(created_at)', { ascending: false }).limit(2000)
     for (const l of lines ?? []) {
       const pid = l.product_id as string
       const sid = (l.pos_purchase_orders as { supplier_id?: string } | null)?.supplier_id ?? null

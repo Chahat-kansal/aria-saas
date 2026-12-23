@@ -122,3 +122,21 @@ machine and confirm it there, then "Sale complete". Same on the customer display
 (3) Options loaded per item (variants) are kept only once opened; fetch all variants in bulk as options already are.
 (4) Timed prices do not change while offline: send the day's windows with the catalogue and apply them with `venue-clock.ts`.
 (5) Kitchen screen and printers on the same network: needs a local device link, a project of its own.
+
+## The found list
+| found | was | now |
+|---|---|---|
+| delete a product | always failed (the database refuses it) and the screen removed the row anyway | hidden from every list, its sales keep it; a failure is shown |
+| POS media upload | wrote a column that does not exist | works (`file_url`); a failed list or delete is an error |
+| add an item to a stock transfer | same | works |
+| latest supplier and cost (`buying`, `resolve-cost`, `replenishment-agent`) | sorted inside the joined order, so "latest" was any order | sorted by the order's date |
+| selling or topping up a gift card | nothing said how it was paid; cash made the drawer look over | staff choose Cash, Card or No payment. Cash is counted in the drawer; card is explained at register close. It is money held: no sale is written, so no report counts it until the card is spent |
+| an unfinished split bill | no screen listed it | comes up with the held bills after an hour; opening it puts it in the cart and closes the draft. One with part paid is left alone |
+| Hold a bill, server says no | the cart was cleared and the bill was gone | stays in the cart, and says so |
+| a held bill opened on two tills | both could charge it | the second is told |
+| recipe ingredients, weighed stock | whole numbers only | SQL draft and plan: `ddl-pack/20_pos1_fractional_stock.sql`. Not run |
+
+Proof: `gift-card-money`, `unfinished-bills`, `product-delete` tests, each red without its fix; replay 51/51. The four sort changes and the media
+and transfer columns are checked against the live schema and by types, not by a request to a live server.
+Seen, not changed: `/api/gift-cards` (dashboard) always uses the owner's FIRST business, not the active one. An online card order that is never
+paid takes its stock at placement and nothing gives it back (none exist now). `role in (…, 'admin')` matches nobody and does no harm.

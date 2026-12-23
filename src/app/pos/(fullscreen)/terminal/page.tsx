@@ -1777,9 +1777,13 @@ export default function TerminalPage() {
   async function parkSale() {
     if (!cart.length) return;
     const label = prompt('Label for parked sale (optional):') ?? undefined;
-    await terminalActions.parkSale({ label, items: cart, customer_id: customer?.id ?? null, subtotal: +subtotal.toFixed(2), total: +total.toFixed(2) });
-    const r = await terminalActions.loadParked().then(r => r.json());
-    setParkedSales(r.parked_sales || []);
+    // POS-1 — the cart is cleared only once the bill is held. A refusal used to clear it anyway, and the bill was gone.
+    try {
+      const held = await terminalActions.parkSale({ label, items: cart, customer_id: customer?.id ?? null, subtotal: +subtotal.toFixed(2), total: +total.toFixed(2) });
+      if (!held.ok) { alert('This bill was not held. It is still in the cart: try again.'); return; }
+    } catch { alert('No connection, so this bill was not held. It is still in the cart.'); return; }
+    const r = await terminalActions.loadParked().then(r => r.json()).catch(() => null);
+    if (r?.parked_sales) setParkedSales(r.parked_sales);
     clearSale();
   }
 
@@ -1808,10 +1812,17 @@ export default function TerminalPage() {
     clearSale();
   }
   async function restoreParked(p: ParkedSale) {
+    if (cart.length && !confirm('The cart has items in it. Replace them with this held bill?')) return;
+    // POS-1 — if it cannot be taken off the list, another till has it: put the cart back, or it is paid twice.
+    const before = cart;
     setCart(p.items);
-    await terminalActions.deleteParked(p.id);
-    const r = await terminalActions.loadParked().then(r => r.json());
-    setParkedSales(r.parked_sales || []);
+    const undo = (why: string) => { setCart(before); alert(why); };
+    try {
+      const taken = await terminalActions.deleteParked(p.id);
+      if (!taken.ok) { const d = await taken.json().catch(() => ({})); undo(d.error ?? 'This bill could not be opened. Try again.'); return; }
+    } catch { undo('No connection, so this bill could not be opened.'); return; }
+    const r = await terminalActions.loadParked().then(r => r.json()).catch(() => null);
+    if (r?.parked_sales) setParkedSales(r.parked_sales);
     setShowParked(false);
   }
 

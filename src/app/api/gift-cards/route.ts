@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { readPaidBy, recordGiftCardMoney } from '@/lib/pos/gift-card-money'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -120,15 +121,16 @@ async function _POST(req: Request) {
 
   if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 500 })
 
-  await supabaseAdmin.from('gift_card_transactions').insert({
-    business_id: biz.id,
-    gift_card_id: card.id,
-    type: 'issue',
-    amount,
-    balance_after: amount,
-    staff_name: staffName,
+  const failed = await recordGiftCardMoney(supabaseAdmin, {
+    businessId: biz.id, cardId: card.id, code, type: 'issue', amount, balanceAfter: amount, paidBy: readPaidBy(body.paid_by), staffName,
     note: body.recipient_name ? 'Issued to ' + body.recipient_name : (body.note ?? null),
   })
+  if (failed) {
+    console.error('[gift-cards] payment not recorded, card switched off:', failed)
+    const { error: offErr } = await supabaseAdmin.from('pos_gift_cards').update({ is_active: false, balance: 0 }).eq('id', card.id).eq('business_id', biz.id)
+    if (offErr) console.error('[gift-cards] card could NOT be switched off:', card.id, offErr.message)
+    return NextResponse.json({ error: 'The gift card was not saved. Please try again.' }, { status: 500 })
+  }
 
   return NextResponse.json({ gift_card: card })
 }

@@ -1,9 +1,10 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { readPaidBy, recordGiftCardMoney } from '@/lib/pos/gift-card-money'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
-import { waitUntil } from '@vercel/functions'
 import { businessToday } from '@/lib/date-au'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -75,6 +76,7 @@ async function _POST(req: Request) {
 
   const body = await req.json()
   const amount = parseFloat(body.amount || body.balance || '0')
+  if (!(amount > 0) || !Number.isFinite(amount)) return NextResponse.json({ error: 'Enter an amount above $0.' }, { status: 400 })
   const code = (body.code || generateCode()).toUpperCase().trim()
 
   const { data, error } = await supabase.from('pos_gift_cards').insert({
@@ -88,8 +90,14 @@ async function _POST(req: Request) {
   }).select().single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  // WIRE-2 — canonical ledger = gift_card_transactions (+staff_name for audit)
-  waitUntil((async () => { try { await supabase.from('gift_card_transactions').insert({ gift_card_id: data.id, business_id: biz.id, type: 'issue', amount, balance_after: amount, staff_name: user.email ?? null, note: body.recipient_name ? `Issued to ${body.recipient_name}` : 'Issued' }) } catch (e) { console.error('[silent-catch]', e) } })())
+  // WIRE-2 — canonical ledger = gift_card_transactions. Awaited (POS-1): a card with no record of its payment is not handed over.
+  const failed = await recordGiftCardMoney(supabaseAdmin, { businessId: biz.id, cardId: data.id, code, type: 'issue', amount, balanceAfter: amount, paidBy: readPaidBy(body.paid_by), staffName: user.email ?? null, note: null })
+  if (failed) {
+    console.error('[gift-cards] payment not recorded, card switched off:', failed)
+    const { error: offErr } = await supabase.from('pos_gift_cards').update({ is_active: false, balance: 0 }).eq('id', data.id).eq('business_id', biz.id)
+    if (offErr) console.error('[gift-cards] card could NOT be switched off:', data.id, offErr.message)
+    return NextResponse.json({ error: 'The gift card was not saved. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ gift_card: data })
 }
 
@@ -119,9 +127,9 @@ async function _PATCH(req: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     if (!data) return NextResponse.json({ error: 'The card was used somewhere else just now. Check its balance and try again.' }, { status: 409 })
     // 'reload' is not a type the ledger accepts: the top-up changed the balance and left no history.
-    const { error: ledgerErr } = await supabase.from('gift_card_transactions').insert({ gift_card_id: id, business_id: biz.id, type: 'topup', amount: reload, balance_after: newBalance, staff_name: user.email ?? null, note: body.note || null })
+    const ledgerErr = await recordGiftCardMoney(supabaseAdmin, { businessId: biz.id, cardId: id, code: String(data.code ?? ''), type: 'topup', amount: reload, balanceAfter: newBalance, paidBy: readPaidBy(body.paid_by), staffName: user.email ?? null, note: null })
     if (ledgerErr) {
-      console.error('[gift-cards] top-up not in the ledger, balance put back:', ledgerErr.message)
+      console.error('[gift-cards] top-up not in the ledger, balance put back:', ledgerErr)
       const { error: backErr } = await supabase.from('pos_gift_cards').update({ balance: card.balance }).eq('id', id).eq('business_id', biz.id).eq('balance', newBalance)
       if (backErr) console.error('[gift-cards] balance could NOT be put back for', id, backErr.message)
       return NextResponse.json({ error: 'The top-up was not saved — please try again.' }, { status: 500 })

@@ -24,8 +24,9 @@ async function _GET() {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ media: [] });
-  const { data } = await supabase.from('pos_media').select('*').eq('business_id', bid).order('created_at', { ascending: false });
-  return NextResponse.json({ media: data ?? [] });
+  const { data, error } = await supabase.from('pos_media').select('*').eq('business_id', bid).order('created_at', { ascending: false });
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ media: (data ?? []).map(m => ({ ...m, url: m.file_url })) });
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
@@ -52,12 +53,12 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   }
 
   const { data, error } = await supabase.from('pos_media').insert({
-    business_id: bid, url, file_name: file.name,
+    business_id: bid, file_url: url, file_name: file.name,
     file_size: file.size, file_type: file.type,
   }).select().single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ media: data });
+  return NextResponse.json({ media: { ...data, url: data.file_url } });
 }
 
 async function _DELETE(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
@@ -66,11 +67,12 @@ async function _DELETE(req: Request, _context: unknown, { supabase, businessId: 
   const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  const { data: item } = await supabase.from('pos_media').select('url').eq('id', id).eq('business_id', bid).single();
-  if (item?.url && process.env.BLOB_READ_WRITE_TOKEN) {
-    try { const { del } = await import('@vercel/blob'); await del(item.url); } catch (e) { console.warn('[non-fatal]', e) }
+  const { data: item } = await supabase.from('pos_media').select('file_url').eq('id', id).eq('business_id', bid).maybeSingle();
+  if (item?.file_url && process.env.BLOB_READ_WRITE_TOKEN) {
+    try { const { del } = await import('@vercel/blob'); await del(item.file_url); } catch (e) { console.warn('[non-fatal]', e) }
   }
-  await supabase.from('pos_media').delete().eq('id', id).eq('business_id', bid);
+  const { error: delErr } = await supabase.from('pos_media').delete().eq('id', id).eq('business_id', bid);
+  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
 

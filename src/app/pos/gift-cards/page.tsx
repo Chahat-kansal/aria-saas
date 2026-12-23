@@ -1,4 +1,6 @@
 'use client';
+import PaidByPicker from '@/components/pos/PaidByPicker'
+import type { PaidBy } from '@/lib/pos/gift-card-money'
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useState, useEffect } from 'react';
 import { readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -29,6 +31,8 @@ export default function GiftCardsPage() {
   const [checking, setChecking] = useState(false);
   const [reloadCard, setReloadCard] = useState<GiftCard | null>(null);
   const [reloadAmount, setReloadAmount] = useState('');
+  const [paidBy, setPaidBy] = useState<PaidBy | null>(null);
+  const [reloadError, setReloadError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   const [ariaInsight, setAriaInsight] = useState('');
   const [checkingAria, setCheckingAria] = useState(false);
@@ -41,16 +45,17 @@ export default function GiftCardsPage() {
   };
   async function reloadGiftCard() {
     if (!reloadCard || !reloadAmount || parseFloat(reloadAmount) <= 0) return;
-    setReloading(true);
+    if (!paidBy) { setReloadError('Choose how they paid.'); return; }
+    setReloading(true); setReloadError(null);
     const res = await fetch(`/api/pos/gift-cards?id=${reloadCard.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reload_amount: parseFloat(reloadAmount) }),
+      body: JSON.stringify({ reload_amount: parseFloat(reloadAmount), paid_by: paidBy }),
     });
     const d = await res.json();
     if (d.gift_card) {
       setCards(c => c.map(card => card.id === reloadCard.id ? { ...card, balance: d.gift_card.balance, is_active: true } : card));
-      setReloadCard(null); setReloadAmount('');
-    }
+      setReloadCard(null); setReloadAmount(''); setPaidBy(null);
+    } else setReloadError(d.error || 'The top-up was not saved. Please try again.');
     setReloading(false);
   }
 
@@ -76,6 +81,7 @@ export default function GiftCardsPage() {
 
   async function issueCard() {
     if (!amount || parseFloat(amount) <= 0) return;
+    if (!paidBy) { setIssueError('Choose how they paid.'); return; }
     const amt = parseFloat(amount);
     if (amt > giftCardWarnAmount + 0.005 && scamAckFor !== amt) { setScamPause(true); return; }
     setIssuing(true);
@@ -88,6 +94,7 @@ export default function GiftCardsPage() {
           amount: parseFloat(amount),
           recipient_name: recipientName.trim() || null,
           expires_at: expiry || null,
+          paid_by: paidBy,
         }),
       });
       const d = await res.json();
@@ -96,7 +103,7 @@ export default function GiftCardsPage() {
         setCards(c => [d.gift_card, ...c]);
         setAmount('');
         setRecipientName('');
-        setExpiry('');
+        setExpiry(''); setPaidBy(null);
         setShowIssue(false);
       } else {
         setIssueError(d.error || 'Failed to issue gift card');
@@ -294,6 +301,7 @@ export default function GiftCardsPage() {
                   <input type="date" value={expiry} onChange={e => setExpiry(e.target.value)}
                     style={iStyle} />
                 </div>
+                <PaidByPicker value={paidBy} onChange={v => { setPaidBy(v); setIssueError(null); }} />
                 <p style={{ fontSize: 11, color: C.dim }}>A unique code (e.g. AB12CD34) will be auto-generated and shown after issuing.</p>
               </div>
               {issueError && (
@@ -345,11 +353,13 @@ export default function GiftCardsPage() {
               <label style={lStyle}>Reload amount ($)</label>
               <input style={iStyle} type="number" min="1" value={reloadAmount} onChange={e => setReloadAmount(e.target.value)} placeholder="50.00" />
             </div>
+            <PaidByPicker value={paidBy} onChange={v => { setPaidBy(v); setReloadError(null); }} />
+            {reloadError && <p role="alert" style={{ fontSize: 13, color: C.red }}>{reloadError}</p>}
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={reloadGiftCard} disabled={reloading} style={{ flex: 1, background: '#2D5240', color: '#006AFF', border: 'none', borderRadius: 8, padding: '10px 0', cursor: 'pointer', fontWeight: 600 }}>
                 {reloading ? 'Adding…' : 'Add funds'}
               </button>
-              <button onClick={() => { setReloadCard(null); setReloadAmount(''); }} style={{ flex: 1, background: 'transparent', color: C.muted, border: `1px solid transparent`, borderRadius: 8, padding: '10px 0', cursor: 'pointer' }}>
+              <button onClick={() => { setReloadCard(null); setReloadAmount(''); setPaidBy(null); setReloadError(null); }} style={{ flex: 1, background: 'transparent', color: C.muted, border: `1px solid transparent`, borderRadius: 8, padding: '10px 0', cursor: 'pointer' }}>
                 Cancel
               </button>
             </div>
