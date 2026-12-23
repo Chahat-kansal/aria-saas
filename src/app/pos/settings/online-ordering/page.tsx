@@ -167,7 +167,7 @@ export default function OnlineOrderingPage() {
 
   return (
     <div style={{ maxWidth: 820, margin: '0 auto', padding: '24px 16px', fontFamily: 'Inter, sans-serif' }}>
-      <h1 style={{ fontSize: 20, fontWeight: 700, color: '#111827', margin: '0 0 4px' }}>
+      <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>
         Online Ordering — Product Archetypes
       </h1>
       <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 28px' }}>
@@ -257,7 +257,7 @@ export default function OnlineOrderingPage() {
 
       {modGroups.length > 0 && (
         <div style={{ marginTop: 36 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: '0 0 4px' }}>Modifier Group Slots</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>Modifier Group Slots</h2>
           <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px' }}>
             Assign a semantic slot to each modifier group so the ordering interface can organise options intelligently.
           </p>

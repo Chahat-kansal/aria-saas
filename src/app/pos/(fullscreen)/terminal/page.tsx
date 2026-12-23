@@ -64,7 +64,7 @@ import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
-import { addUp } from '@/lib/pos/sale-lines';
+import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
 import GiftCardRest from '@/components/pos/GiftCardRest';
@@ -2809,7 +2809,7 @@ export default function TerminalPage() {
             {/* Receipt card */}
             <div style={{ background: 'rgba(10,14,30,0.85)', border: '1px solid rgba(0,229,255,0.12)', borderRadius: 20, padding: '20px 28px', minWidth: 320, maxWidth: 380, backdropFilter: 'blur(24px)', animation: 'fade-up 0.4s 0.2s cubic-bezier(0.16,1,0.3,1) both', boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 30px rgba(0,106,255,0.06)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => s + i.qty, 0)} items</span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => i.product.sku === DAY_SKU ? s : s + i.qty, 0)} items</span>
                 <span style={{ fontSize: 12, fontFamily: "'JetBrains Mono',monospace", color: 'var(--text-secondary)' }}>A${showReceipt.total_amount?.toFixed(2) ?? roundedTotal.toFixed(2)}</span>
               </div>
               <div style={{ height: 1, background: 'var(--violet-dim)', margin: '10px 0' }} />

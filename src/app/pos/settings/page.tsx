@@ -1,4 +1,6 @@
 'use client';
+import SettingsWait from '@/components/pos/SettingsWait';
+import { savePosSettings } from '@/lib/pos/settings-form';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 
@@ -42,12 +44,16 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
   const [saved,   setSaved]   = useState(false);
+  const [failed,  setFailed]  = useState(false);   // the saved values did not load: showing the form would let Save write defaults over them
+  const [error,   setError]   = useState<string | null>(null);
   const [tab,     setTab]     = useState<'general' | 'receipt'>('general');
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true); setFailed(false);
+    const read = async (u: string) => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); };
     Promise.all([
-      fetch('/api/pos/settings').then(r => r.json()),
-      fetch('/api/loyalty/config').then(r => r.json()),
+      read('/api/pos/settings'),
+      read('/api/loyalty/config'),
     ]).then(([sd, ld]) => {
       const merged: Settings = { ...DEFAULT, ...(sd.settings ?? {}) };
       // program_enabled on pos_loyalty_config is canonical; override loyalty_enabled from it
@@ -56,15 +62,17 @@ export default function SettingsPage() {
       }
       setForm(merged);
       setLoading(false);
-    }).catch(() => setLoading(false));
-  }, []);
+    }).catch(() => { setFailed(true); setLoading(false); });
+  };
+  useEffect(load, []);
 
   async function save() {
     setSaving(true);
     // loyalty_enabled excluded from pos_settings write — pos_loyalty_config.program_enabled is canonical
     const { loyalty_enabled, ...posSettingsBody } = form;
-    await fetch('/api/pos/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(posSettingsBody) });
-    await fetch('/api/loyalty/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ program_enabled: loyalty_enabled }) });
+    setError(null);
+    const problem = await savePosSettings(posSettingsBody) ?? await savePosSettings({ program_enabled: loyalty_enabled }, '/api/loyalty/config');
+    if (problem) { setError(problem); setSaving(false); return; }
     // ARIA-DISPLAY-2B — push the backdrop change to an already-open display so nobody has to walk
     // over and reload the screen. Same-origin BroadcastChannel, the transport the display already
     // listens on. Fire-and-forget: if no display is open, nothing listens and nothing breaks.
@@ -89,6 +97,7 @@ export default function SettingsPage() {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [key]: e.target.checked })),
   });
 
+  if (failed) return <SettingsWait failed onRetry={load} />;
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif", padding: '20px 24px', maxWidth: 720, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
@@ -97,6 +106,7 @@ export default function SettingsPage() {
           <p style={{ fontSize: 12, color: C.muted }}>POS configuration and receipt template</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {error && <span role="alert" style={{ fontSize: 13, color: '#EF4444', fontWeight: 600 }}>{error}</span>}
           {saved && <span style={{ fontSize: 12, color: C.green, fontWeight: 600 }}>Saved!</span>}
           <button onClick={save} disabled={saving}
             style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.6 : 1 }}>

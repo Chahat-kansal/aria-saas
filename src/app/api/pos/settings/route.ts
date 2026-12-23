@@ -48,7 +48,8 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ settings: null });
 
-  const { data } = await supabase.from('pos_settings').select('*').eq('business_id', bid).maybeSingle();
+  const { data, error: readErr } = await supabase.from('pos_settings').select('*').eq('business_id', bid).maybeSingle();
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 }); // POS-1: "nothing saved" and "could not read" are different answers
 
   // ADDRESS-1 (Part B.4b) — pos_settings.business_address is a manual receipt
   // override; when the owner never filled it in, fall back to the resolved

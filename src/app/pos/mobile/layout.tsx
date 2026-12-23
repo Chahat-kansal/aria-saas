@@ -28,5 +28,5 @@ export const metadata: Metadata = {
 }
 
 export default function MobileLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <div data-pos="handheld" style={{ display: 'contents' }}>{children}</div>;
 }

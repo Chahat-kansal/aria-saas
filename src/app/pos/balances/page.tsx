@@ -10,19 +10,23 @@ export default function BalancesPage() {
   const [modal, setModal] = useState<{ customer: Customer; type: 'credit' | 'debit' } | null>(null)
   const [amount, setAmount] = useState('')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
 
   async function load() {
-    setLoading(true)
-    const d = await fetch('/api/pos/balances').then(r => r.json()).catch(() => ({ customers: [] }))
-    setCustomers(d.customers ?? []); setLoading(false)
+    setLoading(true); setFailed(false)
+    try { const r = await fetch('/api/pos/balances'); if (!r.ok) throw new Error(); setCustomers((await r.json()).customers ?? []) } catch { setFailed(true) }
+    setLoading(false)
   }
   useEffect(() => { load() }, [])
 
   async function apply() {
     if (!modal || !amount) return
-    setSaving(true)
-    await fetch('/api/pos/balances', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: modal.customer.id, amount: parseFloat(amount), type: modal.type }) })
-    setModal(null); setAmount(''); load(); setSaving(false)
+    setSaving(true); setError(null)
+    const res = await fetch('/api/pos/balances', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: modal.customer.id, amount: parseFloat(amount), type: modal.type }) }).catch(() => null)
+    setSaving(false)
+    if (!res?.ok) { setError((await res?.json().catch(() => null))?.error ?? 'Not saved. Try again.'); return }
+    setModal(null); setAmount(''); load()
   }
 
   return (
@@ -37,8 +41,9 @@ export default function BalancesPage() {
             <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 16px' }}>{modal.customer.name} · Balance: A${modal.customer.account_balance.toFixed(2)}</p>
             <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Amount (A$) *</label>
             <input style={{ ...inp, marginBottom: 16 }} type="number" step="0.01" min="0" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" autoFocus />
+            {error && <p role="alert" style={{ fontSize: 13, color: '#ef4444', margin: '0 0 12px' }}>{error}</p>}
             <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => setModal(null)} style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
+              <button onClick={() => { setModal(null); setError(null) }} style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
               <button onClick={apply} disabled={saving || !amount} style={{ flex: 2, padding: '8px 0', borderRadius: 8, border: 'none', background: modal.type === 'credit' ? '#22c55e' : '#ef4444', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Saving…' : modal.type === 'credit' ? 'Add Credit' : 'Deduct'}
               </button>
@@ -48,6 +53,7 @@ export default function BalancesPage() {
       )}
 
       {loading ? <div style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>Loading…</div>
+      : failed ? <div style={{ fontSize: 14 }}>The balances could not be loaded. <button onClick={() => void load()} style={{ minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid currentColor', background: 'none', color: 'inherit', cursor: 'pointer', fontFamily: 'inherit' }}>Try again</button></div>
       : customers.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text-tertiary)', fontSize: 13 }}>
           <div style={{ fontSize: 36, marginBottom: 12 }}>💰</div>

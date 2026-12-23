@@ -401,7 +401,7 @@ export default function ProductsPage() {
                     {/* Category */}
                     <td data-label="Category" style={{ padding: '10px 12px' }}>
                       {p.pos_categories
-                        ? <span style={{ fontSize: 10, padding: '3px 8px', borderRadius: 99, background: `${p.pos_categories.color}20`, color: p.pos_categories.color, border: `1px solid ${p.pos_categories.color}40`, fontWeight: 700 }}>{p.pos_categories.name}</span>
+                        ? <span style={{ fontSize: 10, padding: '3px 8px', borderRadius: 99, background: `${p.pos_categories.color}20`, color: `color-mix(in srgb, ${p.pos_categories.color} 45%, var(--text-primary))`, border: `1px solid ${p.pos_categories.color}40`, fontWeight: 700 }}>{p.pos_categories.name}</span>
                         : <span style={{ fontSize: 11, color: C.dim }}>—</span>}
                     </td>
                     {/* Cost + margin */}

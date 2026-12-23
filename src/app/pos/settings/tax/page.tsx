@@ -1,17 +1,26 @@
 'use client';
 import { useState, useEffect } from 'react';
+import SettingsWait from '@/components/pos/SettingsWait';
+import { loadPosSettings, savePosSettings } from '@/lib/pos/settings-form';
 interface S { gst_rate: number; tax_inclusive: boolean; apply_gst_to_all: boolean; }
 const DEF: S = { gst_rate: 10, tax_inclusive: true, apply_gst_to_all: true };
 export default function TaxRatesPage() {
   const [s, setS] = useState<S>(DEF);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  useEffect(() => { fetch('/api/pos/settings').then(r=>r.json()).then(d=>{ if(d.settings) setS({...DEF,...d.settings}); }); }, []);
+  // POS-1 — no form until the saved values are here (lib/pos/settings-form).
+  const [ready, setReady] = useState<'no' | 'yes' | 'failed'>('no');
+  const [error, setError] = useState<string | null>(null);
+  const load = () => { setReady('no'); loadPosSettings(DEF).then(v => { setS(v); setReady('yes'); }).catch(() => setReady('failed')); };
+  useEffect(load, []);
   async function save() {
-    setSaving(true);
-    await fetch('/api/pos/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)});
-    setSaving(false); setSaved(true); setTimeout(()=>setSaved(false),2000);
+    setSaving(true); setError(null);
+    const failed = await savePosSettings(s);
+    setSaving(false);
+    if (failed) { setError(failed); return; }
+    setSaved(true); setTimeout(()=>setSaved(false),2000);
   }
+  if (ready !== 'yes') return <SettingsWait failed={ready === 'failed'} onRetry={load} />;
   return (
     <div className="p-6 max-w-2xl mx-auto">
       <div className="mb-6"><h1 className="text-xl font-semibold text-[#1a1a16]">Tax Rates</h1><p className="text-xs text-[rgba(26,26,22,.45)] mt-0.5">Configure GST and tax display settings</p></div>
@@ -35,6 +44,7 @@ export default function TaxRatesPage() {
           <p className="text-xs text-[rgba(26,26,22,.5)] mt-1">Tax settings are fixed to Australian tax law. GST registration required for businesses with turnover &gt; $75,000.</p>
         </div>
       </div>
+      {error && <p role="alert" className="mt-4 text-sm font-medium text-red-600">{error}</p>}
       <div className="mt-6"><button onClick={save} disabled={saving} className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#1a1a16] text-white disabled:opacity-50">{saving?'Saving…':saved?'✓ Saved':'Save changes'}</button></div>
     </div>
   );

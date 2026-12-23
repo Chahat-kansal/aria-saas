@@ -51,7 +51,7 @@ describe('pulseFromSeries', () => {
 const h = vi.hoisted(() => ({ salesErr: null as null | { message: string }, sales: [] as unknown[], filters: [] as Array<[string, string, unknown]> }))
 function chain(table: string) {
   const self: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'limit', 'not']) self[m] = () => self
+  for (const m of ['select', 'order', 'limit', 'range', 'not']) self[m] = () => self
   for (const m of ['eq', 'in', 'gte', 'lte']) self[m] = (c: string, v: unknown) => { if (table === 'pos_sales') h.filters.push([m, c, v]); return self }
   self.maybeSingle = async () => ({ data: table === 'user_active_business' ? { business_id: 'b1' } : null, error: null })
   self.then = (f: (v: unknown) => unknown) => Promise.resolve({ data: h.salesErr ? null : h.sales, error: h.salesErr }).then(f)

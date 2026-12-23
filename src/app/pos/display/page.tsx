@@ -63,7 +63,7 @@ export default function CustomerDisplayPage() {
     customerName?: string; total: number; pointsEarned: number;
   } | null>(null);
   const [time, setTime]     = useState(
-    new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })
+    '' // set on the screen itself: the server's clock is in another time zone, and the two did not match
   );
 
   // Aria customer greeting
@@ -130,9 +130,9 @@ export default function CustomerDisplayPage() {
 
   // Clock
   useEffect(() => {
-    const id = setInterval(() => {
-      setTime(new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }));
-    }, 15000);
+    const tick = () => setTime(new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }));
+    tick();
+    const id = setInterval(tick, 15000);
     return () => clearInterval(id);
   }, []);
 

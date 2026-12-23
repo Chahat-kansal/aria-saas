@@ -72,8 +72,8 @@ export default function SaleKeysPage() {
             <button key={k.id} onClick={() => openEdit(k)}
               className={`h-16 rounded-xl flex flex-col items-center justify-center text-center px-1 transition-all hover:scale-105 active:scale-100 ${!k.is_active ? 'opacity-40' : ''}`}
               style={{ background: k.color, color: k.text_color }}>
-              <span className="text-[11px] font-semibold leading-tight">{k.label}</span>
-              <span className="text-[9px] opacity-70 mt-0.5">{k.type}</span>
+              <span className="text-[11px] font-semibold leading-tight line-clamp-2" style={{ color: 'inherit' }}>{k.label}</span>
+              <span className="text-[9px] opacity-70 mt-0.5" style={{ color: 'inherit' }}>{k.type}</span>
             </button>
           ))}
         </div>

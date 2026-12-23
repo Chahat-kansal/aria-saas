@@ -220,7 +220,7 @@ export default function ReceiptTemplatesPage() {
       </div>
 
       {/* Three columns */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
+      <div className="pos-designer" style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
 
         {/* Palette */}
         <div style={{ width: 196, borderRight: `1px solid ${C.border}`, background: C.surface, overflowY: 'auto', padding: '12px 8px', flexShrink: 0 }}>
@@ -240,7 +240,7 @@ export default function ReceiptTemplatesPage() {
           {loading ? (
             <div style={{ color: '#888', margin: 'auto' }}>Loading template…</div>
           ) : (
-            <div style={{ width: canvasW, background: '#fff', boxShadow: '0 6px 28px rgba(0,0,0,0.18)', padding: '16px 12px', minHeight: 480, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div className="pos-paper" style={{ width: canvasW, maxWidth: '100%', background: '#fff', boxShadow: '0 6px 28px rgba(0,0,0,0.18)', padding: '16px 12px', minHeight: 480, display: 'flex', flexDirection: 'column', gap: 2 }}>
               {blocks.map(b => (
                 <div key={b.id} style={{ position: 'relative' }} onClick={e => { e.stopPropagation(); setSelected(b.id) }}>
                   <BlockPreview block={b} selected={selected === b.id} onClick={() => setSelected(b.id)} />

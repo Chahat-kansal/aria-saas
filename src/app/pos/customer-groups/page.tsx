@@ -62,8 +62,8 @@ export default function CustomerGroupsPage() {
       ) : (
         <div className="space-y-3">
           {groups.map(g => (
-            <div key={g.id} className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] px-5 py-4 shadow-sm flex items-center gap-4">
-              <div className="flex-1 min-w-0">
+            <div key={g.id} className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] px-5 py-4 shadow-sm flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex-1 min-w-0 basis-full sm:basis-0">
                 <p className="font-semibold text-[#1a1a16]">{g.name}</p>
                 {g.description && <p className="text-xs text-[rgba(26,26,22,.4)] mt-0.5">{g.description}</p>}
               </div>

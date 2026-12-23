@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { readAll } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { generateInsight } from '@/lib/aria-insights';
@@ -34,27 +36,19 @@ async function _GET(req: Request) {
   const to   = searchParams.get('to')   ?? new Date().toISOString().split('T')[0];
 
   // INTEL-COMPUTE-3 — naive UTC boundary (no offset) fixed to AEST via toAESTStart/toAESTEnd.
-  const { data: sales, error } = await supabase
-    .from('pos_sales')
-    .select('total_amount, payment_method, status, served_by, discount_amount')
-    .eq('business_id', bid)
-    .gte('created_at', toAESTStart(from))
-    .lte('created_at', toAESTEnd(to))
-    .limit(2000);
-
-  let saleRows: Array<{ total_amount: number; payment_method: string; status: string; served_by?: string | null; discount_amount?: number | null }> = [];
-  if (error) {
-    const { data: fallback } = await supabase
+  const tz = await resolveBusinessTimezone(bid);
+  type Sale = { total_amount: number | null; payment_method: string; status: string; served_by: string | null; discount_amount: number | null };
+  let saleRows: Sale[];
+  try {
+    saleRows = await readAll<Sale>((a, b) => supabase
       .from('pos_sales')
-      .select('total_amount, payment_method, status, discount_amount')
+      .select('id, total_amount, payment_method, status, served_by, discount_amount')
       .eq('business_id', bid)
-      .gte('created_at', toAESTStart(from))
-      .lte('created_at', toAESTEnd(to))
-      .limit(2000);
-    saleRows = fallback ?? [];
-  } else {
-    saleRows = sales ?? [];
-  }
+      .in('status', ['completed', 'refunded'])
+      .gte('created_at', toAESTStart(from, tz))
+      .lte('created_at', toAESTEnd(to, tz))
+      .order('id').range(a, b));
+  } catch (e) { return NextResponse.json({ error: 'The sales could not be read: ' + (e as Error).message }, { status: 500 }); }
 
   // Also load action log for voids / no-sale-opens
   const { data: actionLogRaw } = await supabase

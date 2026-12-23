@@ -172,7 +172,7 @@ export default function ExpiryPage() {
           {batches.length === 0 ? 'No expiry-tracked stock. Track expiry dates when adding products at the POS terminal.' : 'No items match this filter.'}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div style={{ overflowX: 'auto' }}><div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 620 }}>
           {/* Header row */}
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 12, padding: '8px 16px', fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             <span>Product</span><span>Expiry date</span><span>Status</span><span>Qty remaining</span><span>Action</span>
@@ -200,7 +200,7 @@ export default function ExpiryPage() {
               </div>
             )
           })}
-        </div>
+        </div></div>
       )}
     </div>
   )

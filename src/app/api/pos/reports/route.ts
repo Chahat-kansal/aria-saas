@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { toAESTStart, toAESTEnd, businessToday, addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { readAll } from '@/lib/pos/read-all'
 import { venueDailySeries } from '@/lib/pos/daily-series'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 import { z } from 'zod'
@@ -57,7 +58,8 @@ async function _GET(req: Request) {
   // INTEL-COMPUTE-2 — status filter was already canonical; boundary was a naive UTC-day string
   // (no offset). toAESTStart/toAESTEnd give the real local trading day, the same canonical boundary
   // getRevenueSnapshot() uses — this feeds RetailDashboard's top-of-page "Revenue today/this week" KPI.
-  const { data: sales, error: salesErr } = await supabase
+  let rows: Array<{ id: string; total_amount: number | null; tax_amount: number | null; discount_amount: number | null; payment_method: string | null; created_at: string; status: string }>;
+  try { rows = await readAll((a, b) => supabase
     .from('pos_sales')
     .select('id, total_amount, tax_amount, discount_amount, payment_method, created_at, status')
     .eq('business_id', bid)
@@ -65,11 +67,10 @@ async function _GET(req: Request) {
     .not('sale_number', 'is', null)
     .gte('created_at', toAESTStart(from, tz))
     .lte('created_at', toAESTEnd(to, tz))
-    .order('created_at');
+    .order('created_at').order('id').range(a, b)); }
   // FIX-SWEEP-A P12 (RULE 7) — a failed read used to report $0 for the period.
-  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
+  catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }); }
 
-  const rows = sales ?? [];
   const totalRevenue = rows.reduce((s, r) => s + (r.total_amount ?? 0), 0);
   const totalTax = rows.reduce((s, r) => s + (r.tax_amount ?? 0), 0);
   const totalDiscount = rows.reduce((s, r) => s + (r.discount_amount ?? 0), 0);
