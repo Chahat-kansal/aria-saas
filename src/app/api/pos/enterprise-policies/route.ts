@@ -50,6 +50,11 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   const raw = parsed.data as Record<string, unknown>
   const policies: Record<string, unknown> = {}
   for (const k of ENTERPRISE_POLICY_KEYS) if (k in raw) policies[k] = raw[k]
+  // POS-1 — the owner's feature switches live in the same column and are saved by /api/pos/features: keep them.
+  const { data: was, error: wasErr } = await supabase.from('businesses').select('enterprise_policies').eq('id', bid).maybeSingle()
+  if (wasErr) return NextResponse.json({ error: wasErr.message }, { status: 500 })
+  const kept = (was?.enterprise_policies as Record<string, unknown> | null)?.pos_features
+  if (kept !== undefined) policies.pos_features = kept
   const { error } = await supabase.from('businesses').update({ enterprise_policies: policies }).eq('id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

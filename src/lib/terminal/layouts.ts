@@ -1,3 +1,5 @@
+import { typeInfo } from '@/lib/industry/business-type'
+
 export type TerminalLayout =
   | 'grid'
   | 'shelf'
@@ -57,16 +59,9 @@ export const LAYOUTS: Record<TerminalLayout, LayoutConfig> = {
   },
 }
 
+/** POS-1 — each type's starting layout lives with the type (lib/industry/business-type). No type = general retail. */
 export function defaultLayoutForBusiness(business_type: string): TerminalLayout {
-  switch (business_type) {
-    case 'liquor': return 'grid'
-    case 'convenience': return 'grid'
-    case 'bakery': return 'shelf'
-    case 'cafe': return 'search-first'
-    case 'restaurant': return 'search-first'
-    case 'other': return 'grid'
-    default: return 'grid'
-  }
+  return typeInfo(business_type).layout
 }
 
 const STORAGE_KEY = 'aria-terminal-layout'

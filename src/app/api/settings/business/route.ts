@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { storedIndustryFor } from '@/lib/industry/business-type'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -86,7 +87,12 @@ async function _PATCH(req: Request) {
   if (body.place_id   !== undefined) payload.place_id    = body.place_id || null
   if (body.formatted_address !== undefined) payload.formatted_address = body.formatted_address || null
   if (body.phone      !== undefined) payload.phone       = body.phone
-  if (body.industry   !== undefined) payload.industry    = body.industry
+  if (body.industry   !== undefined) {
+    // POS-1 — only a type the database accepts; anything else used to come back as a database error.
+    const stored = storedIndustryFor(body.industry)
+    if (body.industry && !stored.industry) return NextResponse.json({ error: 'Choose a business type from the list.' }, { status: 400 })
+    payload.industry = stored.industry
+  }
   if (body.industry_subtype !== undefined) payload.industry_subtype = body.industry_subtype || null
   if (body.google_place_id     !== undefined) payload.google_place_id     = body.google_place_id || null
   if (body.facebook_page_id    !== undefined) payload.facebook_page_id    = body.facebook_page_id || null

@@ -141,3 +141,33 @@ and transfer columns are checked against the live schema and by types, not by a 
 Seen, not changed: `/api/gift-cards` (dashboard) always uses the owner's FIRST business, not the active one. An online card order that is never
 paid takes its stock at placement (none exist now). Voiding it now gives the stock back; nothing does so by itself, and a timer to cancel
 unpaid orders is a decision about how long to wait. `role in (…, 'admin')` matches nobody and does no harm.
+
+## 9. One source for the business type
+**The owner's question: do Aria and the POS know what kind of business this is?** Partly, and inconsistently. The type is
+`businesses.industry`. It was read from ten separate lists that disagreed. What that did, checked against the live database (23 Dec 2026):
+| found | effect |
+|---|---|
+| the product form wanted `retail` + a subtype for a bottle shop; live bottle shops are saved as `liquor` | both live bottle shops got the general retail form, never the liquor one |
+| options (modifiers) were refused by the server to every business that was not a café | a restaurant or bakery could see the Modifiers page and save nothing |
+| a business with no type: the till started as a bottle shop, everything else called it retail | one live business has no type |
+| the six service choices at sign-up ('swim school', 'tutoring'…) are not values the database accepts | every service business was refused at the last step of sign-up, with a raw database error |
+| `/pos/setup/welcome` offered five labels and posted them to a route that does not exist | nothing was saved; the till opened as if it had been |
+| no item in either live bottle shop is marked 18+ (4 items, 0 marked) | the till has never asked a bottle shop for ID |
+| saving the POS policies page replaced the whole policies column | fine until something else is kept there |
+
+**Now.** `src/lib/industry/business-type.ts` is the one list: 12 POS types, their names, the till's starting layout, and what each
+switches on. The menu, the till, the product form, the layout, the switcher colours, the kitchen check, the settings page and the setup
+screen all read it. The type sets DEFAULTS and never locks: Setup > Business Type now has a switch for every feature, kept in
+`businesses.enterprise_policies.pos_features` (no new column), and the owner's choice wins both ways. A business with no type is general
+retail everywhere and is asked once, on the till and on every POS page. A change reaches an open till with its next item refresh (5 minutes
+at most) because the type and the switches now travel with the item list. Every screen saves a value the database accepts.
+A bottle shop's new items start as 18+ unless the caller says otherwise (a switch the owner can turn off).
+
+Proof: `business-type.test.ts`, 15 checks, including the menu for each of the 12 types against the old hand-written lists, the three routes,
+and a rail that goes red when a POS file names business types of its own (80 such lines before, 18 now, each listed with its reason).
+Mutations red: no type = bottle shop (3), choice ignored (2), service choice not mapped (1), switches wiped by the policies page (1),
+a new list in a POS file (1), raw text saved as the type (1). Replay 51/51; saved sale rows identical (9 cases).
+Not moved, and why: `industry-config.ts` (the dashboard's menu), `industry-features.ts` (sign-up's feature list), `vertical-copy` (wording,
+which already reads the product form's answer and so is now right for bottle shops) and the ~70 `?? 'retail'` reads outside the POS are
+other domains. They agree with this list on a missing type; they are listed, not changed.
+Not exercised yet: the 18+ default through a real "add product"; the ask-once banner and the switches in a browser (the sweep below).

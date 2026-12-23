@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { storedIndustryFor } from '@/lib/industry/business-type'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -87,7 +88,9 @@ async function _PATCH(request: NextRequest) {
     updatePayload.terminal_layout = body.terminal_layout
   }
   if ('business_type' in body && typeof body.business_type === 'string') {
-    updatePayload.industry = body.business_type
+    const stored = storedIndustryFor(body.business_type) // POS-1: only a value the database accepts
+    if (!stored.industry) return NextResponse.json({ error: 'Choose a business type from the list.' }, { status: 400 })
+    updatePayload.industry = stored.industry
   }
   if ('booking_link_slug' in body && typeof body.booking_link_slug === 'string') {
     updatePayload.booking_link_slug = body.booking_link_slug.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 60) || null

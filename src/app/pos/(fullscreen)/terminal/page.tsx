@@ -62,7 +62,7 @@ import CartLineMenu from '@/components/pos/CartLineMenu';
 import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
-import { docketLabel, servesFood } from '@/lib/pos/kitchen-text';
+import { docketLabel } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 import { addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
@@ -76,6 +76,9 @@ import { terminalActions } from '@/lib/pos/terminal-store/actions';
 // TILL-FIX-1
 import { AvailabilityButton, hasAvailabilityButton } from '@/components/pos/Availability';
 import { forgetTill } from '@/lib/pos/till-memory';
+import { TillTypeAsk } from '@/components/pos/BusinessTypeAsk';
+import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
+import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
@@ -280,7 +283,7 @@ export default function TerminalPage() {
         const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
-        if (prod.business_type)  setBusinessType(prod.business_type);
+        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
         if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
         const prods: Product[] = prod.products || [];
         setProducts(prods);
@@ -501,9 +504,11 @@ export default function TerminalPage() {
   // Layout system — additive
   const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
   const [recentProductIds, setRecentProductIds] = posStore.slice<string[]>('recentProductIds', []);
-  const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'liquor');
+  const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'retail');
   // Tables, order type, kitchen and online orders were shown to cafés only; restaurants need them as much.
-  const foodVenue = servesFood(businessType);
+  // POS-1 — the type gives the default; the owner's own switches (Setup > Business Type) win.
+  const posFeatures = useFeatureChoices();
+  const foodVenue = tillServesFood(toBusinessType(businessType), posFeatures);
   const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
   const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
@@ -690,7 +695,7 @@ export default function TerminalPage() {
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
       if (prod.business_name) setBusinessName(prod.business_name);
-      if (prod.business_type) setBusinessType(prod.business_type);
+      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
       if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
 
       const prods: Product[] = prod.products || [];
@@ -720,7 +725,7 @@ export default function TerminalPage() {
       }).catch(() => {});
 
       // Cafe-only side effects (NON-blocking — must not prevent setLoading)
-      if (servesFood(prod.business_type)) {
+      if (tillServesFood(toBusinessType(prod.business_type, prod.business_subtype), readFeatureChoices({ pos_features: prod.pos_features }))) {
         // KDS BroadcastChannel listener
         try {
           kdsChannel = new BroadcastChannel('aria-kds');
@@ -1751,7 +1756,7 @@ export default function TerminalPage() {
   }
   /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
   function refreshProducts() {
-    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); }).catch(() => {});
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } }).catch(() => {});
   }
   // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
   useEffect(() => {
@@ -2200,7 +2205,7 @@ export default function TerminalPage() {
     return (
       <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
         {/* TILL-FIX-1 P3 — a sale not saved yet is shown with the register closed too. */}
-        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
+        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillTypeAsk /><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
         <div style={{ position: 'absolute', ...BAKED_GLOWS.terminalTeal, top: '-100px', left: '-100px', borderRadius: '50%', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
         <div style={{ background: 'var(--pos-elevated,#162030)', backdropFilter: 'blur(20px)', border: '1px solid rgba(20,184,166,0.2)', borderRadius: 24, padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'pos-scale-in 0.4s var(--pos-ease,cubic-bezier(0.16,1,0.3,1))' }}>
           <svg width={36} height={36} viewBox="0 0 32 32" fill="none" style={{ margin: '0 auto 12px' }}>
@@ -2245,6 +2250,7 @@ export default function TerminalPage() {
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
       <ToastContainer />
+      <TillTypeAsk />
       <TillOffline />
       <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} />
       <POSAriaInsight page="terminal" businessId={businessId} />

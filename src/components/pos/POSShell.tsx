@@ -1,4 +1,5 @@
 'use client';
+import { ShellTypeAsk } from '@/components/pos/BusinessTypeAsk';
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { usePathname } from 'next/navigation';
 import POSSidebar from './POSSidebar';
@@ -559,6 +560,7 @@ export default function POSShell({ children, businessId, businessName }: {
             }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(251,191,36,0.6)', fontSize: 16, lineHeight: 1, padding: 0 }}>×</button>
           </div>
         )}
+        {pathname !== '/pos/terminal' && <ShellTypeAsk />}{/* POS-1: the till has its own */}
         <POSErrorBoundary><div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>{children}</div></POSErrorBoundary>
         <Suspense fallback={null}><TourSpotlight /></Suspense>
         {sidebarHint && (

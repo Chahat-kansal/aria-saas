@@ -1,9 +1,10 @@
 'use client';
+import { TYPE_CHOICES } from '@/lib/industry/business-type';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@/lib/analytics';
 
-const INDUSTRIES = ['Bottle shop / Liquor', 'Convenience store', 'Café / Coffee', 'Grocery', 'Other retail'];
+// POS-1 — the same list as everywhere else, saved as a value the database accepts (the labels were being sent).
 const STEPS = 5;
 
 const iS: React.CSSProperties = { width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 10, padding: '11px 14px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 12 };
@@ -12,18 +13,29 @@ export default function WelcomePage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ businessName: '', abn: '', industry: INDUSTRIES[0], outletName: '', address: '' });
+  const [form, setForm] = useState({ businessName: '', abn: '', industry: 'retail' as string, outletName: '', address: '' });
   const [staff, setStaff] = useState<Array<{ name: string; email: string; role: string }>>([]);
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'Cashier' });
 
+  const [saveError, setSaveError] = useState<string | null>(null);
   function upd(field: string, value: string) { setForm(f => ({ ...f, [field]: value })); }
 
   async function saveSetup() {
     setSaving(true);
-    await fetch('/api/pos/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, staff }) }).catch(() => {});
+    // POS-1 — this posted to /api/pos/setup, which does not exist, and opened the till as if it had saved.
+    // It now saves what the business settings route takes, and says so when that fails.
+    setSaveError(null);
+    try {
+      const res = await fetch('/api/settings/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        ...(form.businessName.trim() ? { name: form.businessName.trim() } : {}), ...(form.abn.trim() ? { abn: form.abn.trim() } : {}),
+        ...(form.address.trim() ? { address: form.address.trim() } : {}), industry: form.industry,
+      }) });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); setSaveError(d.error ?? 'Your details were not saved. Try again.'); setSaving(false); return; }
+    } catch { setSaveError('No connection, so your details were not saved.'); setSaving(false); return; }
     track('onboarding_step', { step: 5, completed: true });
     setSaving(false);
-    router.push('/pos/terminal');
+    // The outlet name and the team typed here are not saved by this screen: those pages do it.
+    router.push(staff.length ? '/pos/settings/users' : form.outletName.trim() ? '/pos/outlets' : '/pos/terminal');
   }
 
   const progress = ((step - 1) / (STEPS - 1)) * 100;
@@ -65,7 +77,7 @@ export default function WelcomePage() {
             <input value={form.abn} onChange={e => upd('abn', e.target.value)} placeholder="ABN (optional)" style={iS} />
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Industry</label>
             <select value={form.industry} onChange={e => upd('industry', e.target.value)} style={{ ...iS, cursor: 'pointer' }}>
-              {INDUSTRIES.map(i => <option key={i} value={i}>{i}</option>)}
+              {TYPE_CHOICES.map(t => <option key={t.key} value={t.key}>{t.pick}</option>)}
             </select>
             <input value={form.outletName} onChange={e => upd('outletName', e.target.value)} placeholder="Primary outlet name (e.g. Main Street Store)" style={iS} />
             <input value={form.address} onChange={e => upd('address', e.target.value)} placeholder="Address" style={iS} />
@@ -143,6 +155,8 @@ export default function WelcomePage() {
               </p>
               <div style={{ marginTop: 14, fontSize: 13, fontWeight: 700, color: 'var(--violet)' }}>— Aria, your AI business partner</div>
             </div>
+            {saveError && <p role="alert" style={{ fontSize: 14, color: '#EF4444', marginBottom: 12 }}>{saveError}</p>}
+            {(staff.length > 0 || form.outletName.trim()) && <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>Next you will be taken to {staff.length > 0 ? 'Staff & Users to add your team' : 'Outlets to name your outlet'}: this screen does not save that part.</p>}
             <button onClick={saveSetup} disabled={saving} style={{ padding: '14px 40px', borderRadius: 12, border: 'none', background: saving ? 'var(--bg-elevated)' : 'var(--violet)', color: saving ? 'var(--text-secondary)' : '#fff', fontSize: 16, fontWeight: 700, cursor: saving ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
               {saving ? 'Setting up…' : 'Open Aria →'}
             </button>

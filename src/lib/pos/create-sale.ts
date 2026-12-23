@@ -1,3 +1,4 @@
+import { businessType, featureOn, readFeatureChoices } from '@/lib/industry/business-type'
 import type { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
@@ -11,7 +12,7 @@ import { cannotPay, chargeGiftCard, cleanCode, findGiftCard, type GiftCardRow } 
 import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/credit-note'
 import { spendPreload } from '@/lib/loyalty/preload'
 import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
-import { nameWithoutOptions, optionTexts, servesFood } from '@/lib/pos/kitchen-text'
+import { nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
 import { addUp, netLines } from '@/lib/pos/sale-lines'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
@@ -657,8 +658,9 @@ export async function createSale(
   const tableLabel = params.tableLabel ?? (params.tableId ? `Table ${params.tableId}` : (params.orderType === 'dine_in' ? 'Dine-in' : 'Takeaway'))
   waitUntil((async () => {
     try {
-      const { data: biz } = await supabase.from('businesses').select('industry').eq('id', businessId).maybeSingle()
-      if (!servesFood(biz?.industry)) return
+      const { data: biz } = await supabase.from('businesses').select('industry, industry_subtype, enterprise_policies').eq('id', businessId).maybeSingle()
+      // POS-1 — a food venue by default, or any business whose owner switched the kitchen screen on.
+      if (!featureOn(businessType(biz?.industry, biz?.industry_subtype), 'kitchen', readFeatureChoices(biz?.enterprise_policies))) return
       if (!params.skipKds) {
         const { error: kdsErr } = await supabase.from('pos_kds_orders').insert({
           business_id: businessId, sale_id: sale.id, table_number: tableLabel,

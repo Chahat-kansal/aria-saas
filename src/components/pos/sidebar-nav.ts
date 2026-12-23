@@ -15,6 +15,7 @@ import {
   Calculator, CalendarOff, MapPin, ShieldCheck,
   Printer, ScrollText, ListOrdered, ChefHat, UtensilsCrossed,
 } from 'lucide-react'
+import { businessType, featureOn, type FeatureChoices, type PosFeature } from '@/lib/industry/business-type'
 
 export interface NavItem {
   label: string
@@ -25,6 +26,8 @@ export interface NavItem {
   external?: boolean
   /** Industries this item is relevant for. If undefined, item shows for ALL industries. */
   industries?: Industry[]
+  /** POS-1 — shown when this feature is on: by the business type's default, or by the owner's own choice. */
+  feature?: PosFeature
 }
 
 export interface NavSection {
@@ -65,11 +68,11 @@ export const NAV_STRUCTURE: NavSection[] = [
     items: [
       { label: 'Terminal', href: '/pos/terminal', icon: ShoppingCart },
       { label: 'Customer Display', href: '/pos/display', icon: Monitor, external: true },
-      { label: 'Laybys', href: '/pos/laybys', icon: ClipboardList, industries: ['liquor', 'clothing', 'gift', 'electronics', 'other'] },
-      { label: 'Split Groups', href: '/pos/split-groups', icon: Scissors, industries: ['cafe', 'restaurant', 'bakery'] },
+      { label: 'Laybys', href: '/pos/laybys', icon: ClipboardList, feature: 'laybys' },
+      { label: 'Split Groups', href: '/pos/split-groups', icon: Scissors, feature: 'split_groups' },
       { label: 'Returns', href: '/pos/returns', icon: RotateCcw },
       { label: 'Promotions', href: '/pos/promotions', icon: Tag },
-      { label: 'Kitchen (Expo)', href: '/pos/kds/expo', icon: UtensilsCrossed, industries: ['cafe', 'restaurant', 'bakery'] },
+      { label: 'Kitchen (Expo)', href: '/pos/kds/expo', icon: UtensilsCrossed, feature: 'kitchen' },
     ],
   },
   {
@@ -93,8 +96,8 @@ export const NAV_STRUCTURE: NavSection[] = [
     defaultOpen: true,
     items: [
       { label: 'Products', href: '/pos/products', icon: Package },
-      { label: 'Recipes & Costing', href: '/pos/recipes', icon: BookOpen, industries: ['cafe', 'restaurant', 'bakery'] },
-      { label: 'Waste Log', href: '/pos/waste', icon: TrendingDown, industries: ['cafe', 'restaurant', 'bakery', 'grocery', 'convenience', 'pharmacy'] },
+      { label: 'Recipes & Costing', href: '/pos/recipes', icon: BookOpen, feature: 'recipes' },
+      { label: 'Waste Log', href: '/pos/waste', icon: TrendingDown, feature: 'waste' },
       { label: 'Classifications', href: '/pos/categories', icon: FolderOpen },
       { label: 'Suppliers', href: '/pos/suppliers', icon: Truck },
       { label: 'Purchase Orders', href: '/pos/orders', icon: ShoppingBag },
@@ -102,7 +105,7 @@ export const NAV_STRUCTURE: NavSection[] = [
       { label: 'Stocktake', href: '/pos/stocktake', icon: ClipboardList },
       { label: 'New Stocktake', href: '/pos/inventory/stocktake/new', icon: RefreshCw },
       { label: 'Dead Stock', href: '/pos/inventory/dead-stock', icon: TrendingDown },
-      { label: 'Expiry Tracking', href: '/pos/expiry', icon: CalendarOff, industries: ['bakery', 'pharmacy', 'convenience', 'grocery', 'cafe', 'restaurant'] },
+      { label: 'Expiry Tracking', href: '/pos/expiry', icon: CalendarOff, feature: 'expiry' },
       { label: 'Transfers', href: '/pos/transfers', icon: ArrowLeftRight },
       { label: 'Import Products', href: '/pos/import', icon: Import },
     ],
@@ -131,7 +134,7 @@ export const NAV_STRUCTURE: NavSection[] = [
       { label: 'Promotions', href: '/pos/promotions', icon: Tag },
       { label: 'New Promotion', href: '/pos/promotions/new', icon: Tag },
       { label: 'Promo Attribution', href: '/pos/promotions/attribution', icon: TrendingUp },
-      { label: 'Shelf Tickets', href: '/pos/shelf-tickets', icon: Ticket, industries: ['liquor', 'convenience', 'grocery', 'clothing', 'gift', 'pharmacy', 'electronics', 'other'] },
+      { label: 'Shelf Tickets', href: '/pos/shelf-tickets', icon: Ticket, feature: 'shelf_tickets' },
       { label: 'Loyalty', href: '/pos/loyalty', icon: Heart },
     ],
   },
@@ -175,14 +178,14 @@ export const NAV_STRUCTURE: NavSection[] = [
       { label: 'General', href: '/pos/settings', icon: Settings },
       { label: 'Business Type', href: '/pos/settings/business-type', icon: Store },
       { label: 'Outlets & Registers', href: '/pos/outlets', icon: Building },
-      { label: 'Sale Keys', href: '/pos/sale-keys', icon: Key, industries: ['cafe', 'restaurant', 'bakery'] },
+      { label: 'Sale Keys', href: '/pos/sale-keys', icon: Key, feature: 'sale_keys' },
       { label: 'Receipt Designer', href: '/pos/settings/receipts', icon: ScrollText },
       { label: 'Hardware Devices', href: '/pos/settings/hardware', icon: Printer },
-      { label: 'Modifiers', href: '/pos/settings/modifiers', icon: Settings, industries: ['cafe', 'restaurant', 'bakery'] },
-      { label: 'Kitchen Stations', href: '/pos/settings/kds-stations', icon: ChefHat, industries: ['cafe', 'restaurant', 'bakery'] },
+      { label: 'Modifiers', href: '/pos/settings/modifiers', icon: Settings, feature: 'modifiers' },
+      { label: 'Kitchen Stations', href: '/pos/settings/kds-stations', icon: ChefHat, feature: 'kitchen' },
       { label: 'Staff & Users', href: '/pos/settings/users', icon: Users },
       { label: 'Roles & Permissions', href: '/pos/settings/roles', icon: Shield },
-      { label: 'Surcharging', href: '/pos/settings/surcharging', icon: CreditCard, industries: ['cafe', 'restaurant', 'bakery'] },
+      { label: 'Surcharging', href: '/pos/settings/surcharging', icon: CreditCard, feature: 'surcharging' },
       { label: 'Registers & Outlets', href: '/pos/settings/registers', icon: Building },
       { label: 'Barcodes', href: '/pos/barcodes', icon: Barcode },
       { label: 'Price Sets', href: '/pos/price-sets', icon: Tag },
@@ -202,11 +205,11 @@ export const NAV_STRUCTURE: NavSection[] = [
     icon: Wrench,
     defaultOpen: false,
     items: [
-      { label: 'Future Prices', href: '/pos/future-prices', icon: Clock, industries: ['liquor', 'grocery', 'convenience', 'pharmacy'] },
-      { label: 'EOD Markdown', href: '/pos/eod-markdown', icon: Tag, industries: ['bakery', 'grocery', 'convenience', 'cafe'] },
-      { label: 'Production Plan', href: '/pos/production-plan', icon: ClipboardList, industries: ['bakery', 'cafe', 'restaurant'] },
-      { label: 'Fitting Rooms', href: '/pos/fitting-room', icon: Shirt, industries: ['clothing', 'beauty'] },
-      { label: 'Mobile Scanner', href: '/pos/mobile', icon: Smartphone, industries: ['liquor', 'convenience', 'grocery', 'clothing', 'gift', 'pharmacy', 'electronics', 'other'] },
+      { label: 'Future Prices', href: '/pos/future-prices', icon: Clock, feature: 'future_prices' },
+      { label: 'EOD Markdown', href: '/pos/eod-markdown', icon: Tag, feature: 'eod_markdown' },
+      { label: 'Production Plan', href: '/pos/production-plan', icon: ClipboardList, feature: 'production' },
+      { label: 'Fitting Rooms', href: '/pos/fitting-room', icon: Shirt, feature: 'fitting_room' },
+      { label: 'Mobile Scanner', href: '/pos/mobile', icon: Smartphone, feature: 'mobile_scanner' },
       { label: 'Timesheets', href: '/pos/timesheets', icon: Timer },
       { label: 'Void & Refund', href: '/pos/void', icon: Scissors },
     ],
@@ -250,14 +253,16 @@ export function findActiveItem(pathname: string): NavItem | null {
  */
 export function filterNavByIndustry(
   industry: Industry | string | null | undefined,
+  choices?: FeatureChoices | null,
 ): NavSection[] {
   if (!industry) return NAV_STRUCTURE
   const ind = industry as Industry
+  const type = businessType(industry)
   return NAV_STRUCTURE
     .filter(section => !section.industries || section.industries.includes(ind))
     .map(section => ({
       ...section,
-      items: section.items.filter(item => !item.industries || item.industries.includes(ind)),
+      items: section.items.filter(item => (!item.industries || item.industries.includes(ind)) && (!item.feature || featureOn(type, item.feature, choices))),
     }))
     .filter(section => section.items.length > 0)
 }
@@ -267,18 +272,7 @@ export function filterNavByIndustry(
  * Handles legacy/freeform values like 'cafe_or_coffee_shop' → 'cafe'.
  */
 export function normalizeIndustry(raw: string | null | undefined): Industry {
-  if (!raw) return 'other'
-  const s = raw.toLowerCase().trim()
-  if (s.includes('cafe') || s.includes('coffee')) return 'cafe'
-  if (s.includes('restaurant') || s.includes('dining')) return 'restaurant'
-  if (s.includes('bakery') || s.includes('pastry')) return 'bakery'
-  if (s.includes('liquor') || s.includes('bottle') || s.includes('alcohol')) return 'liquor'
-  if (s.includes('convenience') || s.includes('mini')) return 'convenience'
-  if (s.includes('grocery') || s.includes('supermarket')) return 'grocery'
-  if (s.includes('clothing') || s.includes('apparel') || s.includes('fashion') || s.includes('footwear')) return 'clothing'
-  if (s.includes('gift') || s.includes('homeware') || s.includes('florist')) return 'gift'
-  if (s.includes('pharmacy') || s.includes('chemist')) return 'pharmacy'
-  if (s.includes('electronic') || s.includes('phone') || s.includes('computer')) return 'electronics'
-  if (s.includes('beauty') || s.includes('salon') || s.includes('hair')) return 'beauty'
-  return 'other'
+  // POS-1 — one reading of the type for the whole POS (lib/industry/business-type). General retail is 'other' here.
+  const type = businessType(raw)
+  return type === 'retail' ? 'other' : type
 }

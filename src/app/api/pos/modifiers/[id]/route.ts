@@ -28,7 +28,6 @@ async function _PATCH(req: Request, { params }: Params) {
 
   const { data: mod } = await supabase.from('pos_modifiers').select('business_id, businesses!inner(user_id, industry)').eq('id', id).single()
   if (!mod || (mod as any).businesses?.user_id !== user.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if ((mod as any).businesses?.industry !== 'cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const parsed = await validateBody(req, ModifierPatchBody)
   if ('error' in parsed) return parsed.error
@@ -50,7 +49,6 @@ async function _DELETE(_req: Request, { params }: Params) {
 
   const { data: mod } = await supabase.from('pos_modifiers').select('business_id, businesses!inner(user_id, industry)').eq('id', id).single()
   if (!mod || (mod as any).businesses?.user_id !== user.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if ((mod as any).businesses?.industry !== 'cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   await supabase.from('pos_modifiers').delete().eq('id', id)
   return NextResponse.json({ ok: true })
