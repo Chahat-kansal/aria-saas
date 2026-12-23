@@ -299,7 +299,7 @@ Already owner only, now in the same test: staff, staff/[id], staff/documents, st
 
 ## Items 6 and 7: proof and what was not done
 
-**Browser, 384px, the real app against the pretend database.** Hiring: 10 of 10 steps, from switching it on to adding the person to the team, applicant's side included. Onboarding: 8 of 9 steps, including a drawn signature. The ninth (the owner ticking right to work) failed because the made-up person already had it ticked; the script is corrected but was not run again. That tick is covered by a unit test. After those passes, small wording, spacing and heading-weight changes were made and not looked at again on the onboarding screens.
+**Browser, 384px, the real app against the pretend database.** Hiring: 10 of 10 steps, from switching it on to adding the person to the team, applicant's side included. Onboarding: 9 of 9 steps, including a drawn signature. (The first pass was 8 of 9: the made-up person already had right to work ticked. The script was corrected and the whole onboarding pass was run again on 24 Dec at 02:05, on the final screens.)
 
 **Found by the browser:** the "below the award" warning on a job ad never showed, because no level is set on a job. Fixed, with a test.
 
