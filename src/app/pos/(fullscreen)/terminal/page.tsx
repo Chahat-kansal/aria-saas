@@ -88,6 +88,7 @@ import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
 import LaybyDeposit, { useLaybyDeposit } from '@/components/pos/LaybyDeposit';
 import TipPicker, { useTips } from '@/components/pos/TipPicker';
+import { useScaleLabels } from '@/components/pos/useScaleLabels';
 import { asCart, isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
 import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
 
@@ -425,12 +426,13 @@ export default function TerminalPage() {
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   const heardScan = useRef<HeardScan | null>(null); // the last code the registered scanner handled
+  const scaleLabels = useScaleLabels(); // POS-2 — reads nothing until the owner turned it on
   const tips = useTips(); // POS-2 — off unless the owner turned tips on
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); } })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -1125,6 +1127,8 @@ export default function TerminalPage() {
           if (hit && hit.is_active) {
             SFX.scan();
             checkAndAddToCart(hit);
+          } else if (!hit && ringLabel(code)) {
+            // POS-2 — a scale label: rung up at the price or weight printed on it
           } else if (!hit && /^\d{10}$/.test(code)) {
             void resolveCustomerScan(code);
           } else if (!hit) {
@@ -1183,6 +1187,7 @@ export default function TerminalPage() {
       const hit = barcodeMap.get(code);
       console.log('[SCAN-DIAG v3] HARDWARE path fired', JSON.stringify({ code, hasHit: !!hit })); // TEMPORARY
       if (hit && hit.is_active) { SFX.scan(); checkAndAddToCart(hit); return; }
+      if (!hit && ringLabel(code)) return;
       if (!hit && /^\d{10}$/.test(code)) { void resolveCustomerScan(code); return; }
       if (!hit) globalProductLookup(code, false);
     },
@@ -1563,6 +1568,7 @@ export default function TerminalPage() {
     } catch { show(before); showToast(`${p.name} was not changed: no connection.`, 'error'); }
   }
 
+  const ringLabel = (code: string) => scaleLabels.handle(code, products, p => { SFX.scan(); void checkAndAddToCart(p); }, text => showToast(text, 'error', false)); // the next scan is the answer, so it goes by itself
 
   async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null) {
     if (!p.is_active) return;

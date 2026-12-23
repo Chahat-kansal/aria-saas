@@ -2,6 +2,8 @@
 import { isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
 import { DAY_SKU } from '@/lib/pos/sale-lines';
 import { remembered } from '@/lib/pos/till-memory';
+import { useScaleLabels } from '@/components/pos/useScaleLabels';
+import type { LabelProduct } from '@/lib/pos/scale-label';
 import { isSoldOut } from '@/lib/products/availability';
 import { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
@@ -13,6 +15,8 @@ const BarcodeScanner = lazy(() => import('@/components/pos/BarcodeScanner'));
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface CartItem {
   id:          string;
+  /** The product, when the line has an id of its own (a scale label). */
+  product_id?: string;
   name:        string;
   price_cents: number;
   quantity:    number;
@@ -102,6 +106,8 @@ export default function MobileTerminal() {
   const [newShelf,      setNewShelf]      = useState('')
   const [invLoading,    setInvLoading]    = useState(false)
   const day = useDaySurcharge(null);
+  const scaleLabels = useScaleLabels();
+  useEffect(() => { remembered('/api/pos/enterprise-policies').then(r => (r.ok ? r.json() : null)).then(d => { if (d) scaleLabels.take(d.policies); }).catch(e => console.warn('[non-fatal] scale label layout', e)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Bootstrap ────────────────────────────────────────────────── */
   useEffect(() => {
@@ -208,6 +214,12 @@ export default function MobileTerminal() {
   const handleScan = useCallback(async (barcode: string) => {
     setNotFound(null);
 
+    // POS-2 — a scale label is read from the saved list, so it works offline too. An exact barcode comes first.
+    const saved = (loadProductsFromCache()?.products ?? []) as unknown as Array<LabelProduct & Record<string, unknown>>;
+    if (!saved.some(p => p.barcode === barcode || p.sku === barcode) && scaleLabels.handle(barcode, saved,
+      p => { if (!soldOutStop(p)) addToCart({ ...p, cart_id: `${p.id}|${p.name}` }); },
+      text => { setSyncMsg(text); setTimeout(() => setSyncMsg(''), 6000); })) { setView('cart'); return; }
+
     // 1. Try server API
     try {
       const url = `/api/pos/products/scan?barcode=${encodeURIComponent(barcode)}${businessId ? `&business_id=${businessId}` : ''}`;
@@ -234,13 +246,15 @@ export default function MobileTerminal() {
   }, [businessId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addToCart = useCallback((product: Record<string, unknown>) => {
-    const id    = product.id as string;
+    // A weighed item is its own line: two pieces of ham are not two of the first piece.
+    const id    = (product.cart_id ?? product.id) as string;
     const price = typeof product.price === 'number' ? product.price : parseFloat(product.price as string) || 0;
     setCart(prev => {
       const existing = prev.find(i => i.id === id);
       if (existing) return prev.map(i => i.id === id ? { ...i, quantity: i.quantity + 1 } : i);
       return [...prev, {
         id,
+        product_id:  product.id as string,
         name:        product.name as string,
         price_cents: Math.round(price * 100),
         quantity:    1,
@@ -261,7 +275,7 @@ export default function MobileTerminal() {
   const subtotalCents = cart.reduce((s, i) => s + i.price_cents * i.quantity, 0);
   // POS-2 — weekend or public-holiday surcharge, off unless the owner turned the day on. GST-free items are looked up in the saved list.
   const freeIds       = new Set(day.now ? ((loadProductsFromCache()?.products ?? []) as Array<{ id: string; gst_exempt?: boolean | null; tax_rate?: number | null }>).filter(isGstFree).map(p => p.id) : []);
-  const dayExtra      = day.linesFor(cart.map(i => ({ total: (i.price_cents * i.quantity) / 100, gstFree: freeIds.has(i.id) })));
+  const dayExtra      = day.linesFor(cart.map(i => ({ total: (i.price_cents * i.quantity) / 100, gstFree: freeIds.has(i.product_id ?? i.id) })));
   const dayItems      = dayExtra.map((l, n) => ({ product_id: 'custom-day-' + n, product_name: l.name, product_sku: DAY_SKU, quantity: 1, unit_price: l.amount, tax_rate: l.gstFree ? 0 : 10, discount_percent: 0, line_total: l.amount }));
   const totalCents    = subtotalCents + dayExtra.reduce((c, l) => c + Math.round(l.amount * 100), 0);
   const gstCents      = Math.round(subtotalCents - subtotalCents / 1.1 + dayExtra.reduce((c, l) => c + (l.gstFree ? 0 : (l.amount - l.amount / 1.1) * 100), 0));
@@ -279,7 +293,7 @@ export default function MobileTerminal() {
       business_id:           businessId ?? undefined,
       session_id:            session?.id ?? null,
       items:                 cart.map(i => ({
-        product_id:           i.id.startsWith('custom') ? undefined : i.id,
+        product_id:           i.id.startsWith('custom') ? undefined : i.product_id ?? i.id,
         product_name:         i.name,
         quantity:             i.quantity,
         unit_price_cents:     i.price_cents,
@@ -313,7 +327,7 @@ export default function MobileTerminal() {
           business_id:    businessId,
           session_id:     session?.id ?? null,
           items:          cart.map(i => ({
-            product_id:       i.id,
+            product_id:       i.product_id ?? i.id,
             product_name:     i.name,
             quantity:         i.quantity,
             unit_price:       i.price_cents / 100,
@@ -348,7 +362,7 @@ export default function MobileTerminal() {
         business_id:     businessId,
         session_id:      session?.id ?? null,
         items:           cart.map(i => ({
-          product_id:       i.id,
+          product_id:       i.product_id ?? i.id,
           product_name:     i.name,
           quantity:         i.quantity,
           unit_price:       i.price_cents / 100,
