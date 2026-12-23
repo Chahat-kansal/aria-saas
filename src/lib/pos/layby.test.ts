@@ -36,6 +36,11 @@ describe('taking money', () => {
     expect((await pay(20, 3000)).paid_cents).toBe(5000); expect(h.db.tables.pos_cash_movements).toHaveLength(1)
   })
   it('two tills at once: both count', async () => { await Promise.all([pay(20, 1000), pay(21, 1500)]); expect((await readLayby('b1', L)).paid_cents).toBe(4500) })
+  it('a slow request cannot put an older figure back', async () => {
+    const real = h.db.client.from
+    h.db.client.from = t => { const q = real(t) as Record<string, (p: unknown) => unknown>, was = q.update; if (t === 'pos_laybys') q.update = p => { h.db.tables.pos_laybys[0].paid_cents = 8000; return was(p) }; return q } // another till's payment lands first
+    expect((await pay(20, 3000)).paid_cents).toBe(8000)
+  })
   it('two tills at once for more than is left: one is told to give it back, and the drawer agrees', async () => {
     const r = await Promise.allSettled([pay(20, 5000), pay(21, 5000)])
     expect(r.filter(x => x.status === 'rejected').length).toBeGreaterThan(0)

@@ -54,7 +54,7 @@ payment is written, so a card that cannot pay leaves the bill open with no payme
   commit; 384px light passed one commit earlier (before joined bills stopped being voids, which the flow does not touch). Every control
   added is 44px or taller. The flow covers: order, course, send and hold, fire, part payment, bill, move, pay the rest, a tab sent with no
   connection, close of day, tables page. It does NOT press: join, put items on another bill, take an item off, same again, split between
-  people, pay for some items, close without paying, name and people. Those are covered by the engine tests and the replay only.
+  people, pay for some items, close without paying, name and people. (Pressed later, see items 2 to 4: all but same again and name.)
 - Lint: 0 errors. Canon rail: pass.
 - Type check: every changed file (36) and all it imports, 0 errors. **The full-repo check was killed for memory four times in one queued
   run; it has not passed on this branch.**
@@ -74,3 +74,53 @@ payment is written, so a card that cannot pay leaves the bill open with no payme
 - Two bills on one table: the second must be a named tab.
 - An unpaid bill shows in Sales History as "draft".
 - In light mode the till's own order lines are grey (they were before).
+
+## 2. Weekend and public-holiday surcharge (`55b2a2bb`)
+**Off until the owner turns a day on:** Settings, Surcharging. One switch and one percentage (up to 50) for Saturday, Sunday and public holidays.
+
+- It is a line of its own on the bill, the receipt and the sale ("Sunday surcharge 10%"), on what is left after discounts. A GST-free part
+  gets its own line without GST. On the till, on an open bill (also the printed bill and part payments) and on the phone till.
+- The day is the shop's: its own clock, its own state, `au-public-holidays.ts`. A holiday the table does not know is not charged. A holiday on
+  a weekend is charged once, as a holiday. No state set = holidays are not charged, and the page says so.
+- A refund gives back each item's share of it. It never goes to the kitchen and is not something to discount.
+- **The menu words.** The ACCC page "Price displays" (https://www.accc.gov.au/business/pricing/price-displays, dated 26 Nov 2026, read 23 Dec
+  2026) gives the sentence for a menu and says it must be at least as prominent as the most prominent price; a surcharge on every day has to
+  be inside the price. So all seven days cannot be chosen, the sentence is on the Aria menu page (at the size of its largest price) and in the
+  menu PDF, and the settings page gives it to copy for other menus.
+- Card surcharges stay stopped; the old rules are shown as a record.
+- Stored in `pos_surcharge_rules` (`payment_type` 'day' or 'public_holiday'). No database change.
+- **Not surcharged: online, QR and kiosk orders.** The settings page says so.
+- **The GST split follows what was sold. I did not read an ATO page for it: ask the accountant to confirm.**
+
+## 3. Layby payments (`78b3b67f`)
+Laybys page: who, what is left, every payment, take a payment (cash or card), hand over, cancel.
+- A payment's id is its row's id: pressed twice, or after a lost connection, it is one payment. History rows are only ever added.
+- Cash goes through the drawer the day it is taken. Card layby money is named on the close page, because the card machine has it and sales do not.
+- The deposit on the till now asks cash or card, and **the cart stays until the layby is saved** (it used to clear whatever happened).
+- "Hand over" makes ONE ordinary sale through `createSale`: GST by item, stock, points, a payment line. It used to write its own sale row with
+  flat GST and no payment line. The old page could mark a layby complete with no sale, or cancelled with no word about its money; it cannot now.
+- Cancel asks how much is given back. **What is kept is not recorded as income.**
+- Customer names on that page always read "Unknown". Fixed.
+
+## 4. Tips (`78b3b67f`)
+**Off until turned on:** Settings, Tips. Then the till offers up to three percentages or an amount on card and cash sales; nothing is chosen
+beforehand. Also for the rest of a part-paid bill, and per person on a split.
+- Never in the sale's total. On the payment (`tip_amount`) and `tip_total`. Shown on every receipt as Tip and Paid.
+- Cash tips are in the expected cash; card tips are named on the close page. Reports, Tips: by the person who served, cash and card, any days.
+- **The tip boxes on "Split between people" are hidden while tips are off.** They were always there; the owner was told tips are off.
+- Not offered on gift card, store credit, direct deposit or the cash+card tab. A refund does not give back a tip.
+
+## Found on the way (items 2 to 4)
+- **On a phone the checkout gave the payment side about 80px.** Card, Cash and Confirm were cut off. It is one page there now.
+- Saving Settings, Enterprise wiped every other till choice kept beside it. It keeps them now.
+- A GST-free line sold offline on the phone till was saved as 10%.
+
+## Proof (items 2 to 4)
+- POS folders, offline and surcharge rails: 94 files, 777 tests. Replay against `main`: 56 of 56. Scoped types 0, lint 0 errors, rail pass.
+- Mutation checks, all red in the end: 8 for the surcharge, 11 for laybys and tips. Three first stayed green (discount shared with the
+  surcharge, twice; an older layby figure put back); each got a test.
+- Browser at 384px (`scripts/phone-pass/till-flow.mjs`): take an item off, put items on another bill, join, pay for some items, split between
+  people, close without paying, tips on, card tip, cash tip, tips report, layby payment, pay off and hand over, Sunday surcharge on the till.
+  The flow failed once in the middle (the tip choices did not appear; that run did not log why) and passed in full before and after. Unexplained.
+  Not pressed: starting a layby on the till, cancelling a layby, the phone till, the menu page and PDF, the close page (tests and replay only).
+- Still there: the round "Scan customer cart" button floats over the Cash button and the checkout on a phone. It was there before.
