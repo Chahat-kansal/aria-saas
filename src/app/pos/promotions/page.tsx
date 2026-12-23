@@ -186,7 +186,7 @@ export default function PromotionsPage() {
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
       <POSAriaInsight page="pos/promotions" />
       <div style={{ padding: '20px 24px', maxWidth: 960, margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20, gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
           <div>
             <h1 style={{ fontSize: 20, fontWeight: 700, color: C.text, marginBottom: 2 }}>Promotions</h1>
             <p style={{ fontSize: 12, color: C.muted }}>Create discounts and promotional offers</p>

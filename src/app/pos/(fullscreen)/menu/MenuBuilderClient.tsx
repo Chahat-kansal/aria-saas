@@ -535,7 +535,7 @@ function ItemEditor({ product, override, onUpdate, onClose, onUploadPhoto, imgBu
           <div style={{ fontSize: 12, fontWeight: 700, color: '#18181b' }}>Available now</div>
           <div style={{ fontSize: 10.5, color: '#71717a', marginTop: 2 }}>Same flag as your POS · greys the live menu</div>
         </div>
-        <button onClick={() => onUpdate({ hidden: !isHidden })} style={{ width: 36, height: 20, borderRadius: 10, background: isHidden ? '#e4e4e7' : '#18181b', border: 'none', cursor: 'pointer', position: 'relative', flexShrink: 0 }}>
+        <button role="switch" aria-checked={!isHidden} aria-label="Available now" onClick={() => onUpdate({ hidden: !isHidden })} style={{ width: 36, height: 20, borderRadius: 10, background: isHidden ? '#e4e4e7' : '#18181b', border: 'none', cursor: 'pointer', position: 'relative', flexShrink: 0 }}>
           <div style={{ position: 'absolute', top: 3, left: isHidden ? 3 : 17, width: 14, height: 14, borderRadius: '50%', background: '#fff' }} />
         </button>
       </div>
@@ -1130,7 +1130,7 @@ export default function MenuBuilderClient({ businessId, slug: _slug, businessNam
       </div>
 
       {/* Management tab bar */}
-      <div style={{ height: 40, display: 'flex', alignItems: 'stretch', background: C.card, borderBottom: '1px solid ' + C.border, flexShrink: 0, zIndex: 15 }}>
+      <div style={{ height: 40, display: 'flex', alignItems: 'stretch', background: C.card, borderBottom: '1px solid ' + C.border, flexShrink: 0, overflowX: 'auto' as const, zIndex: 15 }}>
         {MGMT_TABS.map(tab => (
           <button key={tab.id} onClick={() => { setActiveTab(tab.id); if (tab.id === 'products') setCatTabFilter(null) }} style={{ padding: '0 16px', border: 'none', background: 'transparent', borderBottom: '2px solid ' + (activeTab === tab.id ? '#d9f54e' : 'transparent'), color: activeTab === tab.id ? C.ink : C.muted, fontSize: 12, fontWeight: activeTab === tab.id ? 700 : 500, cursor: 'pointer', whiteSpace: 'nowrap' as const, flexShrink: 0, transition: 'color 0.15s' }}>
             {tab.label}

@@ -33,7 +33,7 @@ function TemplateThumbnail({ template, onEdit, onDefault, onClone, onDelete }: {
       }}>
         {/* Miniature receipt preview */}
         <div style={{ transform: 'scale(0.46)', transformOrigin: 'top left', width: 302, height: 400, position: 'relative', overflow: 'hidden' }}>
-          {els.slice(0, 20).filter((e: { visible?: boolean }) => e.visible !== false).map((el, i: number) => (
+          {(Array.isArray(els) ? els : []).slice(0, 20).filter((e: { visible?: boolean }) => e.visible !== false).map((el, i: number) => (
             <div key={i} style={{
               position: 'absolute',
               left: 0, top: el.y * 0.5,

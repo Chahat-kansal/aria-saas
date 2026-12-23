@@ -323,9 +323,9 @@ export default function CustomerDetailPage() {
         </div>
 
         {/* Tabs */}
-        <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--divider)' }}>
+        <div style={{ display: 'flex', gap: 0, overflowX: 'auto', borderBottom: '1px solid var(--divider)' }}>
           {TABS.map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)} style={{ padding: '9px 18px', border: 'none', borderBottom: `2px solid ${activeTab === tab ? C.violet : 'transparent'}`, background: 'transparent', color: activeTab === tab ? C.violet : C.muted, fontSize: 13, fontWeight: activeTab === tab ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <button key={tab} onClick={() => setActiveTab(tab)} style={{ flexShrink: 0, whiteSpace: 'nowrap', padding: '9px 18px', border: 'none', borderBottom: `2px solid ${activeTab === tab ? C.violet : 'transparent'}`, background: 'transparent', color: activeTab === tab ? C.violet : C.muted, fontSize: 13, fontWeight: activeTab === tab ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit' }}>
               {tab}
             </button>
           ))}

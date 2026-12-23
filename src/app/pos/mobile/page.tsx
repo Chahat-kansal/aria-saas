@@ -1029,7 +1029,7 @@ export default function MobileTerminal() {
         <div>
           <h1 className="text-white font-semibold text-lg leading-tight">Aria POS</h1>
           <p className="text-xs leading-tight" style={{ color: session ? '#1D9E75' : '#ef4444' }}>
-            {session ? `Register open · ${session.opened_by ?? 'Unknown'}` : '⚠ No open register'}
+            {session ? (session.opened_by && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(session.opened_by) ? `Register open · ${session.opened_by}` : 'Register open') : '⚠ No open register'}
           </p>
         </div>
         <a href="/pos" className="text-gray-500 text-xs px-3 py-1.5 rounded-lg"

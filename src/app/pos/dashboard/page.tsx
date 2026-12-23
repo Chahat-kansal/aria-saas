@@ -86,7 +86,7 @@ export default function POSDashboardPage() {
       </div>
 
       {/* KPI cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 12, marginBottom: 16 }}>
         {[
           { label: "Today's Revenue", value: loading ? '—' : `A$${stats!.today_revenue.toFixed(2)}`, color: C.green,  href: '/pos/reports/sales' },
           { label: 'Transactions',    value: loading ? '—' : String(stats!.today_count),              color: '#38BDF8', href: '/pos/reports/sales' },
@@ -101,7 +101,7 @@ export default function POSDashboardPage() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 14, marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(300px,100%),1fr))', gap: 14, marginBottom: 14 }}>
         {/* 7-day chart */}
         <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: '16px 18px' }}>
           <p style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 14 }}>Revenue — last 7 days</p>
@@ -167,7 +167,7 @@ export default function POSDashboardPage() {
 
       {/* Quick access */}
       <p style={{ fontSize: 10, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Quick Access</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 10 }}>
         {quickLinks.map(l => (
           <Link key={l.href} href={l.href}
             style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: '14px', textDecoration: 'none', display: 'block', textAlign: 'center' }}>

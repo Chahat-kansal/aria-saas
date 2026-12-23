@@ -25,7 +25,7 @@ function nextRunText(s: Schedule): string {
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button onClick={() => onChange(!checked)} type="button" style={{ width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer', flexShrink: 0, background: checked ? 'var(--violet)' : 'var(--bg-elevated)', position: 'relative', transition: 'background 200ms' }}>
+    <button onClick={() => onChange(!checked)} type="button" role="switch" aria-checked={checked} style={{ width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer', flexShrink: 0, background: checked ? 'var(--violet)' : 'var(--bg-elevated)', position: 'relative', transition: 'background 200ms' }}>
       <div style={{ position: 'absolute', top: 2, left: checked ? 20 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 200ms' }} />
     </button>
   )
