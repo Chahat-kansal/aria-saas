@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { allTaps, deviceId, fits, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
 import CameraShot from '@/components/catch/CameraShot'
+import type { Answers, ClockQuestion } from '@/lib/staff/clock-rules'
+import { AskQuestions, StopNote } from './ClockAsk'
 import { venueDay, venueHm, venueYmd } from '@/lib/ui/venue-time'
 import type { HomeData } from '@/lib/staff/portal-home'
 import { Btn, Card, FIELD, Group, hm, hoursWords, Label, Note, send, Sheet, T } from './ui'
@@ -19,7 +21,7 @@ function BreakPicker({ value, onPick }: { value: number | null; onPick: (n: numb
 }
 
 const CLOCK_URL = '/api/staff/portal/clock'
-interface Checks { location: boolean; photo: boolean; agreed: boolean; notice: { title: string; lines: string[] } | null }
+interface Checks { location: boolean; photo: boolean; agreed: boolean; notice: { title: string; lines: string[] } | null; ask_in?: ClockQuestion[]; ask_out?: ClockQuestion[] }
 const NO_CHECKS: Checks = { location: false, photo: false, agreed: true, notice: null }
 
 /** Where the phone is, asked once at the tap. Never watched. */
@@ -87,7 +89,9 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [out, setOut] = useState(false), [brk, setBrk] = useState<number | null>(null), [fin, setFin] = useState('')
   const [now, setNow] = useState(() => Date.parse(d.now))
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t) }, [])
+  const [asking, setAsking] = useState<null | { action: 'in' | 'out'; go: (answers: Answers) => void }>(null), [stop, setStop] = useState<null | { says: string; go: string; again: (why: string) => void }>(null)
   const post = async (action: string, more: Record<string, unknown>, photo: string | null) => {
+    setStop(null)
     setBusy(action); setErr(''); setSaid('')
     // An agreement given a moment ago is saved before this tap is sent, so the server counts it.
     if (agreeing.current) { await agreeing.current; agreeing.current = null }
@@ -106,12 +110,16 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { await queue(); setBusy(''); return }
     const r = await postTap(CLOCK_URL, body)
     if (!r) { await queue(); setBusy(''); return }
-    const j = await r.json().catch(() => ({})) as { error?: string; clock_out?: string }
+    const j = await r.json().catch(() => ({})) as { error?: string; clock_out?: string; stop?: { go: string } }
+    if (j.stop) { setOut(false); setStop({ says: String(j.error), go: j.stop.go, again: why => void post(action, { ...more, anyway: why }, photo) }); setBusy(''); return }
     if (r.ok) { setOut(false); setBrk(null); if (action === 'out') setSaid(`Clocked out at ${venueHm(String(j.clock_out), tz)}. Your manager approves the hours.`); await onDone() }
     else setErr(r.status === 401 ? 'You have been signed out. Sign in and try again.' : r.status < 500 && j.error ? j.error : 'That did not save. Please try again.')
     setBusy('')
   }
   const act = async (action: string, more: Record<string, unknown> = {}) => {
+    // The venue's own questions come first, so the tap that follows can still open the camera.
+    const ask = action === 'in' ? checksNow.current.ask_in : action === 'out' ? checksNow.current.ask_out : null
+    if (ask?.length && !more.answers) { setOut(false); setAsking({ action: action as 'in' | 'out', go: answers => { setAsking(null); void act(action, { ...more, answers }) } }); return }
     const go = () => {
       const checks = checksNow.current
       // The camera has to open from the tap itself, so it goes first; the rest follows once a photo is taken or skipped.
@@ -140,6 +148,8 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
       <CameraShot ref={cam} onShot={async f => { const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }} />
       {waiting.length > 0 && <Note tone="warn">{waiting.length === 1 ? 'Saved on this phone' : `${waiting.length} taps saved on this phone`} with no signal. {waiting.map(t => `${TAP[t.action]} ${venueHm(t.device_at, tz)}`).join(', ')}. It is sent when you are back in range, and your manager will see it was clocked offline.</Note>}
       {refused.map(t => <Note key={t.id}>Your {TAP[t.action].toLowerCase()} at {venueHm(t.device_at, tz)} could not be recorded: {t.said} Tell your manager the time. <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
+      {stop && <StopNote key={stop.says} says={stop.says} go={stop.go} busy={!!busy} onGo={stop.again} onWait={() => setStop(null)} />}
+      {asking && <Sheet title={asking.action === 'in' ? 'Before you start' : 'Before you go'} onClose={() => setAsking(null)}><AskQuestions list={(asking.action === 'in' ? checks.ask_in : checks.ask_out) ?? []} label={TAP[asking.action]} onDone={asking.go} /></Sheet>}
       {ask && checks.notice && (
         <Sheet title="Before you clock" onClose={() => setAsk(null)}>
           <p style={{ fontSize: 15.5, fontWeight: 600, color: T.ink, lineHeight: 1.45, margin: '0 0 8px' }}>{checks.notice.title}.</p>

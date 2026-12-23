@@ -81,7 +81,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const firsts = new Map(((staffQ.data ?? []) as Array<{ id: string; first_name: string; preferred_name: string | null }>).map(p => [p.id, p.preferred_name || p.first_name]))
   const name = (x: string | null) => (x === me ? 'You' : (x && firsts.get(x)) || 'Someone')
   const future = (s: string) => shiftInstant(s, tz).getTime() > now.getTime()
-  const shifts = ownShifts(wide.days, me, await siteNames(bid)).filter(s => future(s.end_time))
+  const shifts = ownShifts(wide.days, me, settings.job_lists, await siteNames(bid)).filter(s => future(s.end_time))
   const mates: Record<string, string[]> = {}
   for (const s of shifts.slice(0, 8)) mates[s.shift_id] = [...new Set(wide.days.shifts.filter(o => o.published && o.staff_member_id !== me && !o.declined_at && o.start_time < s.end_time && o.end_time > s.start_time).map(o => firsts.get(o.staff_member_id) ?? o.staff_name.split(' ')[0]))].slice(0, 6)
   const live = requests.filter(r => stageOf(r) !== 'done' && future(r.detail.shift.start))

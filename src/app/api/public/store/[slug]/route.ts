@@ -1,7 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { openingStatus } from '@/lib/public/opening-status'
 import type { HoursRow } from '@/lib/trading-hours'

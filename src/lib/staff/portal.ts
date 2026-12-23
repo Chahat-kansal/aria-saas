@@ -1,6 +1,8 @@
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { jobsOn, type JobList } from './job-lists'
 import type { ShiftTask } from './roster'
+import { readTeamSettings } from './team-settings'
 import { loadTeamDays, type TeamDays } from './rostered'
 import { venueMonday } from './schedule-week'
 import { loadSites } from './sites'
@@ -76,8 +78,8 @@ export async function getOwnShifts(staffMemberId: string, businessId: string, we
   // ROSTER-ONE — from THIS week's Monday on the venue's clock. It was "week_start >= today (UTC)", so from
   // Tuesday a published roster disappeared from the staff portal for the rest of its own week.
   const firstWeek = venueMonday(timezone)
-  const team = await loadTeamDays(businessId, firstWeek, addDaysYmd(firstWeek, weeksAhead * 7), timezone)
-  return ownShifts(team, staffMemberId, await siteNames(businessId))
+  const [team, settings, sites] = await Promise.all([loadTeamDays(businessId, firstWeek, addDaysYmd(firstWeek, weeksAhead * 7), timezone), readTeamSettings(businessId), siteNames(businessId)])
+  return ownShifts(team, staffMemberId, settings.job_lists, sites)
 }
 
 /** Site names by id; empty with one site, or when they cannot be read (the shift still shows). */
@@ -85,10 +87,11 @@ export async function siteNames(businessId: string): Promise<Record<string, stri
   try { const s = await loadSites(businessId); return s.length > 1 ? Object.fromEntries(s.map(x => [x.id, x.name])) : {} } catch (e) { console.error('[portal] site names not read:', e instanceof Error ? e.message : String(e)); return {} }
 }
 
-export function ownShifts(team: Pick<TeamDays, 'shifts'>, staffMemberId: string, sites: Record<string, string> = {}): OwnShift[] {
+export function ownShifts(team: Pick<TeamDays, 'shifts'>, staffMemberId: string, lists: JobList[] = [], sites: Record<string, string> = {}): OwnShift[] {
+  const sameDay = (at: string) => team.shifts.filter(s => s.published && s.source === 'roster' && s.start_time.slice(0, 10) === at.slice(0, 10))
   return team.shifts.filter(s => s.published && s.staff_member_id === staffMemberId).map(s => ({
     week_start: s.week_start, start_time: s.start_time, end_time: s.end_time, hours: s.hours, role: s.role, area_name: s.area_name, ...(s.outlet_id && sites[s.outlet_id] ? { site_name: sites[s.outlet_id] } : {}),
     confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id, notes: s.notes, break_minutes: s.break_minutes, declined_at: s.declined_at ?? null,
-    decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.tasks ?? [], can_answer: s.source === 'roster',
+    decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.source === 'roster' ? jobsOn(s, sameDay(s.start_time), lists) : s.tasks ?? [], can_answer: s.source === 'roster',
   }))
 }

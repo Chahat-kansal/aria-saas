@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { decryptFieldSafe } from '@/lib/encryption'
 
 // ★ DAILY SCHEDULE (0 3 * * *) = 3am UTC = 1pm Melbourne

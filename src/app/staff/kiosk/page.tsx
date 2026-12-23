@@ -9,10 +9,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { venueHm } from '@/lib/ui/venue-time'
 import { allTaps, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { AskQuestions, StopNote } from '@/components/staff-app/ClockAsk'
+import type { Answers, ClockQuestion } from '@/lib/staff/clock-rules'
+import { mayRestart } from '@/lib/staff/install'
 import { Btn, Note, T } from '@/components/staff-app/ui'
 
 interface Person { id: string; name: string; color: string; has_pin: boolean; state: 'out' | 'working' | 'on_break'; since: string | null; break_minutes: number; today: string | null }
-interface List { tablet: string; venue: string; timezone: string; people: Person[]; now: string }
+interface List { tablet: string; venue: string; timezone: string; people: Person[]; now: string; ask_in?: ClockQuestion[]; ask_out?: ClockQuestion[] }
 const URL = '/api/staff/portal/kiosk', KEY = 'aria-kiosk-key'
 const DONE: Record<TapAction, string> = { in: 'Clocked in', break_start: 'On a break', break_end: 'Back at work', out: 'Clocked out' }
 const BREAKS = [0, 15, 30, 45, 60]
@@ -21,7 +24,8 @@ const big: React.CSSProperties = { minHeight: 84, fontSize: 24, borderRadius: 18
 export default function KioskPage() {
   const [key, setKey] = useState<string | null>(null), [ready, setReady] = useState(false), [list, setList] = useState<List | null>(null), [off, setOff] = useState(false), [gone, setGone] = useState(false)
   const [who, setWho] = useState<Person | null>(null), [pin, setPin] = useState(''), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [said, setSaid] = useState(''), [taps, setTaps] = useState<Tap[]>([]), [brk, setBrk] = useState<number | null>(null), [clock, setClock] = useState('')
-  const idle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null), opened = useRef(Date.now()), [full, setFull] = useState(true)
+  const [asking, setAsking] = useState<null | { action: 'in' | 'out'; brk?: number }>(null), [stop, setStop] = useState<null | { says: string; go: string; again: (why: string) => void }>(null)
 
   const load = useCallback(async (k: string) => {
     try {
@@ -55,9 +59,28 @@ export default function KioskPage() {
     show(); const t = setInterval(show, 10_000); return () => clearInterval(t)
   }, [list?.timezone])
 
-  const close = useCallback(() => { setWho(null); setPin(''); setOpen(false); setErr(''); setBrk(null) }, [])
+  // The screen stays on while the clock is showing. A browser that cannot do this leaves it to the tablet's own settings.
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null, over = false
+    const hold = async () => { if (document.visibilityState !== 'visible') return; try { const l = await (navigator as Navigator & { wakeLock?: { request: (k: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; if (over) void l?.release(); else lock = l } catch { /* low battery, or not allowed */ } }
+    const seen = () => setFull(!!document.fullscreenElement || window.matchMedia?.('(display-mode: fullscreen), (display-mode: standalone)').matches || !document.documentElement.requestFullscreen)
+    void hold(); seen()
+    document.addEventListener('visibilitychange', hold); document.addEventListener('fullscreenchange', seen)
+    return () => { over = true; void lock?.release().catch(() => undefined); document.removeEventListener('visibilitychange', hold); document.removeEventListener('fullscreenchange', seen) }
+  }, [])
+  useEffect(() => {
+    const t = setInterval(() => {
+      const hour = Number(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', timeZone: list?.timezone }).slice(0, 2))
+      if (list && mayRestart({ open_ms: Date.now() - opened.current, venue_hour: hour, someone_open: !!who, waiting: taps.filter(x => !x.done).length, online: !off && navigator.onLine !== false })) window.location.reload()
+    }, 60_000)
+    return () => clearInterval(t)
+  }, [list, who, taps, off])
+  // "Clocked in, Sam" is for Sam, not for whoever walks up next.
+  useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(''), 12_000); return () => clearTimeout(t) }, [said])
+
+  const close = useCallback(() => { setWho(null); setPin(''); setOpen(false); setErr(''); setBrk(null); setAsking(null); setStop(null) }, [])
   // Nobody's name is left open on a wall for the next person.
-  const touch = useCallback(() => { if (idle.current) clearTimeout(idle.current); idle.current = setTimeout(close, 25_000) }, [close])
+  const touch = useCallback(() => { if (idle.current) clearTimeout(idle.current); idle.current = setTimeout(close, 40_000) }, [close])
   useEffect(() => { if (who) touch(); return () => { if (idle.current) clearTimeout(idle.current) } }, [who, pin, open, touch])
 
   if (!ready) return null
@@ -75,12 +98,15 @@ export default function KioskPage() {
   const stateOf = (p: Person) => stateAfter(p.state, mine(p.id)) as Person['state']
   const pick = (p: Person) => { setWho(p); setPin(''); setErr(''); setSaid(''); setBrk(null); setOpen(off) }
 
-  const tap = async (action: TapAction, breakMinutes?: number) => {
+  const tap = async (action: TapAction, breakMinutes?: number, more: { answers?: Answers; anyway?: string } = {}) => {
     if (!who) return
+    const ask = action === 'in' ? list.ask_in : action === 'out' ? list.ask_out : null
+    if (ask?.length && !more.answers) { setAsking({ action: action as 'in' | 'out', brk: breakMinutes }); return }
+    setAsking(null); setStop(null)
     setBusy(true); setErr('')
     const id = newId(), at = new Date().toISOString()
     // A tap kept on the tablet never carries the PIN: nothing a person typed is stored on a shared device.
-    const body = (deviceAt?: string) => ({ action: 'punch', staff_id: who.id, pin: deviceAt ? '' : pin, tap: { action, client_id: id, ...(breakMinutes != null ? { break_minutes: breakMinutes } : {}), ...(deviceAt ? { device_at: deviceAt } : {}) } })
+    const body = (deviceAt?: string) => ({ action: 'punch', staff_id: who.id, pin: deviceAt ? '' : pin, tap: { action, client_id: id, ...more, ...(breakMinutes != null ? { break_minutes: breakMinutes } : {}), ...(deviceAt ? { device_at: deviceAt } : {}) } })
     const keep = async () => {
       const ok = await keepTap({ id, url: URL, headers: { 'x-kiosk-key': key }, action, device_at: at, who: who.id, body: body(at) })
       if (!ok) { setErr('No connection, and this tablet could not keep it. Tell your manager your time.'); return }
@@ -89,8 +115,9 @@ export default function KioskPage() {
     let r: Response | null = null
     if (!off && navigator.onLine !== false) r = await postTap(URL, body(), { 'x-kiosk-key': key })
     if (!r) { setOff(true); await keep(); setBusy(false); return }
-    const j = await r.json().catch(() => ({})) as { error?: string }
-    if (r.ok) { setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}.`); close(); await load(key) }
+    const j = await r.json().catch(() => ({})) as { error?: string; stop?: { go: string } }
+    if (j.stop) setStop({ says: String(j.error), go: j.stop.go, again: why => void tap(action, breakMinutes, { ...more, anyway: why }) })
+    else if (r.ok) { setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}.`); close(); await load(key) }
     else { setErr(r.status < 500 && j.error ? j.error : 'That did not save. Try again.'); if (r.status === 401 || r.status === 429) { setPin(''); setOpen(false) } }
     setBusy(false)
   }
@@ -120,6 +147,7 @@ export default function KioskPage() {
               </button>
             ) })}
           </div>
+          {!full && <Btn kind="plain" style={{ width: '100%', marginTop: 18 }} onClick={() => void document.documentElement.requestFullscreen().catch(() => undefined)}>Fill the screen</Btn>}
           {!list.people.length && <p style={{ fontSize: 17, color: T.muted }}>Nobody is on the team list yet.</p>}
         </>
       )}
@@ -148,6 +176,9 @@ export default function KioskPage() {
         <div style={{ maxWidth: 440, margin: '14px auto 0', textAlign: 'center' }}>
           <h2 style={{ fontFamily: T.display, fontSize: 28, color: T.ink, margin: 0 }}>{who.name}</h2>
           <p style={{ fontSize: 17, color: T.muted, margin: '6px 0 16px' }}>{st === 'working' ? `Working${who.since && !mine(who.id).length ? ' since ' + venueHm(who.since, tz) : ''}` : st === 'on_break' ? 'On a break' : who.today ? `You're on ${who.today} today` : 'Not on the clock'}</p>
+          {stop ? <div style={{ textAlign: 'left' }}><StopNote says={stop.says} go={stop.go} busy={busy} onGo={stop.again} onWait={close} big /></div>
+            : asking ? <div style={{ textAlign: 'left' }}><AskQuestions list={(asking.action === 'in' ? list.ask_in : list.ask_out) ?? []} label={asking.action === 'in' ? 'Clock in' : 'Clock out'} busy={busy} onDone={a => void tap(asking.action, asking.brk, { answers: a })} big /></div>
+            : <>
           {st === 'out' && <Btn style={big} busy={busy} onClick={() => void tap('in')}>Clock in</Btn>}
           {st === 'on_break' && <Btn style={big} busy={busy} onClick={() => void tap('break_end')}>Back to work</Btn>}
           {st === 'working' && (
@@ -162,6 +193,7 @@ export default function KioskPage() {
               <Btn style={{ ...big, marginTop: 14 }} busy={busy} disabled={longNoBreak && brk === null} onClick={() => void tap('out', longNoBreak ? brk ?? 0 : undefined)}>Clock out</Btn>
             </>
           )}
+            </>}
           {err && <Note>{err}</Note>}
           <Btn kind="plain" style={{ width: '100%', marginTop: 14, minHeight: 60, fontSize: 18 }} onClick={close}>Done</Btn>
         </div>

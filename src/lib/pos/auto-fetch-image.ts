@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { getRelevantImage } from '@/lib/images/pixabay'
 import { removeBackgroundAIEngine } from './remove-background'
 

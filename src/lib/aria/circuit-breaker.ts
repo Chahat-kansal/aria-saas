@@ -174,6 +174,11 @@ export async function recordAnthropicFailure(triggerError: string): Promise<{ tr
     const r = await rateLimit(`circuit-fail:${PROVIDER}`, FAIL_THRESHOLD, FAIL_WINDOW_SEC)
     if (r.allowed) return { tripped: false } // still under threshold
 
+    // MIND-1 — SLOW IS NOT DOWN. The dashboard's four advisers each stop at 18 s; three slow ones tripped this for
+    // everybody, and Ask Aria spent the next two minutes on the backup (24 Dec, 01:25 and 01:33). When Claude has
+    // answered anything in the same two minutes, our own deadline passing says nothing about the provider.
+    if (/timed out|timeout/i.test(triggerError) && await answeredRecently()) return { tripped: false }
+
     // Threshold crossed — trip the circuit, but reuse an already-open incident if present.
     const existing = await isAnthropicCircuitOpen()
     if (existing.open) return { tripped: true, incidentId: existing.incidentId }
@@ -189,6 +194,14 @@ export async function recordAnthropicFailure(triggerError: string): Promise<{ tr
     console.error('[circuit-breaker] recordFailure error:', (e as Error).message)
     return { tripped: false }
   }
+}
+
+/** Did Claude answer any call, for any business, in the last OPEN_SEC? A failed read says no (the old behaviour). */
+async function answeredRecently(): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.from('aria_ai_calls').select('id').eq('provider', PROVIDER).eq('success', true)
+    .gte('created_at', new Date(Date.now() - OPEN_SEC * 1000).toISOString()).limit(1)
+  if (error) { console.error('[circuit-breaker] recent-answer read failed:', error.message); return false }
+  return (data ?? []).length > 0
 }
 
 /** Stamp which provider served as the fallback for an open incident (visibility in the incident log). */

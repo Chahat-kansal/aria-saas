@@ -1,0 +1,17 @@
+import { createClient as create, type SupabaseClient, type SupabaseClientOptions } from '@supabase/supabase-js'
+
+/**
+ * MIND-1 (24 Dec 2026) — EVERY DATABASE READ IS FRESH.
+ *
+ * Next 14 keeps the answer to a plain GET fetch, and a Supabase select is one. In a route that only reads and never
+ * touches cookies, it can go on returning the first answer for up to a year, whatever `dynamic` says: a calendar link
+ * just switched off still worked, and 20 reads from one run of a scheduled job were found stored. A menu price, a
+ * trading hour or a roster read that way is wrong with nothing in any log. So no server client here uses that store.
+ */
+export const freshFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' })
+
+/** The same call as @supabase/supabase-js, with fresh reads. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function createClient(url: string, key: string, options: SupabaseClientOptions<'public'> = {}): SupabaseClient<any, 'public', any> {
+  return create(url, key, { ...options, global: { ...options.global, fetch: freshFetch } })
+}

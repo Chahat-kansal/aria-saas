@@ -4,7 +4,7 @@ export const maxDuration = 120
 
 import sharp from 'sharp'
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getImageCreditStatus } from '@/lib/pos/auto-fetch-image'
 import { withErrorCapture } from '@/lib/api/with-error-capture'

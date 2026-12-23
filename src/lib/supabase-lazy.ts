@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
+import { type SupabaseClient } from '@supabase/supabase-js'
 
 // Constructing a Supabase client at MODULE SCOPE (i.e. outside any function,
 // executed the instant the file is imported) crashes Next's build-time

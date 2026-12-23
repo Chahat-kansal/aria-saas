@@ -29,7 +29,7 @@ export async function loadRequests(businessId: string, from: string): Promise<Sh
 }
 
 /** The strictest rest between shifts among the awards that may cover the business; null when none states one (the flat rule then stands). */
-async function awardRestHours(businessId: string): Promise<number | null> {
+export async function awardRestHours(businessId: string): Promise<number | null> {
   return effectiveRules((await loadAwardContext(businessId)).awards).rest_hours
 }
 /** The stops the owner switched on (Staff, Roster rules), for swaps, offers, open shifts and cover. Nothing extra is read while they are off. */
