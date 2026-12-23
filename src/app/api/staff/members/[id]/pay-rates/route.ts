@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logTeamUse, routeGate, ownerRoute } from '@/lib/staff/team-actor'
+import { logAuditEvent } from '@/lib/audit'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents, centsToDisplay } from '@/lib/staff/pay-rates'
 import { z } from 'zod'
@@ -44,7 +45,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   if ('denied' in g) return g.denied
   const { bid, db: supabase } = g
 
-  const { data: member } = await supabaseAdmin.from('staff_members').select('id').eq('id', params.id).eq('business_id', bid).maybeSingle()
+  const { data: member } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!member) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const parsed = await validateOptionalBody(req, PayRateBody)
@@ -53,6 +54,8 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const hourly_rate_cents = body.hourly_rate_dollars ? dollarsToCents(body.hourly_rate_dollars) : Number(body.hourly_rate_cents) || 0
   if (!hourly_rate_cents) return NextResponse.json({ error: 'hourly_rate_dollars or hourly_rate_cents required' }, { status: 400 })
 
+  const logged = await logAuditEvent(supabaseAdmin, { businessId: bid, userId: g.user.id, action: 'team.pay_changed', resourceType: 'staff_member', resourceId: params.id, request: req, metadata: { staff_name: `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim(), what: ['dated_rate'], from: String(body.effective_from ?? '') } })
+  if (logged.error) return NextResponse.json({ error: 'This could not be recorded, so nothing was changed. Try again.' }, { status: 500 })
   const { data, error } = await supabase.from('staff_pay_rates').insert({
     business_id: bid,
     staff_member_id: params.id,
