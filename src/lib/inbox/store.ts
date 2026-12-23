@@ -11,7 +11,8 @@ import { AGENT_TYPES, type InboxMessage, type InboxSettings, type ThreadState, t
 import { capMessages, newThreadState, normaliseSettings, normaliseStateDoc, pruneStateDoc } from './pure'
 
 // STEAL-1 — 'loyalty_extras' (lib/loyalty/extras-settings.ts) shares this CAS writer rather than copying it.
-type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras'
+// TEAM-3 — 'team_rules' (lib/staff/team-rules.ts) shares it too.
+type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

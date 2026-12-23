@@ -2,80 +2,33 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+/**
+ * TEAM-3 — the nightly leave job (dispatcher h01), rebuilt.
+ *
+ * WHAT IT WAS: every night it gave each full-time and part-time person 20/365 of a day of annual leave whatever hours they
+ * worked, by inserting a negative staff_leave row and bumping staff_members.leave_balance_days. No screen read either, the
+ * part-time figure was wrong (leave follows ordinary hours), and its write errors were never checked.
+ *
+ * WHAT IT IS: for each business with at least one balance the owner has set, it works out what has built up since that figure
+ * under the National Employment Standards (leave-accrual.ts) and keeps it in staff_leave_balances.accrued_days. It recomputes
+ * from the owner's date every time, so a missed or repeated night changes nothing. It writes no leave rows.
+ */
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
-import { createClient } from '@supabase/supabase-js'
-
-function adminClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } },
-  )
-}
-
-const ANNUAL_DAYS_PER_YEAR: Record<string, number> = {
-  full_time: 20, part_time: 20, casual: 0, contractor: 0, volunteer: 0,
-}
-const PERSONAL_DAYS_PER_YEAR: Record<string, number> = {
-  full_time: 10, part_time: 10, casual: 0, contractor: 0, volunteer: 0,
-}
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { runLeaveAccrual } from '@/lib/staff/leave-balance'
 
 export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
-
-  const sb = adminClient()
-  const today = new Date().toISOString().slice(0, 10)
-  let totalUpdated = 0
-
-  const { data: businesses } = await sb.from('businesses').select('id').eq('is_active', true)
-  if (!businesses?.length) return NextResponse.json({ ok: true, updated: 0 })
-
-  for (const biz of businesses) {
-    const { data: staff } = await sb.from('staff_members')
-      .select('id, employment_type')
-      .eq('business_id', biz.id).eq('status', 'active')
-
-    if (!staff?.length) continue
-
-    for (const member of staff) {
-      const empType = String(member.employment_type ?? 'casual')
-      const annualDays = ANNUAL_DAYS_PER_YEAR[empType] ?? 0
-      const personalDays = PERSONAL_DAYS_PER_YEAR[empType] ?? 0
-      if (annualDays === 0) continue
-
-      // Check already ran today
-      const { data: existing } = await sb.from('staff_leave')
-        .select('id').eq('business_id', biz.id).eq('staff_id', member.id)
-        .eq('leave_type', 'annual').eq('start_date', today).eq('notes', 'auto-accrual')
-        .maybeSingle()
-      if (existing) continue
-
-      const dailyAnnual = +(annualDays / 365).toFixed(6)
-      const dailyPersonal = +(personalDays / 365).toFixed(6)
-
-      // Insert annual leave accrual (leave_type='annual' is valid in DB constraint)
-      await sb.from('staff_leave').insert({
-        business_id: biz.id, staff_id: member.id,
-        leave_type: 'annual', start_date: today, end_date: today,
-        days_taken: -dailyAnnual, // negative = accrual credit
-        status: 'approved', notes: 'auto-accrual',
-      })
-
-      // Update balance directly on staff_members
-      const { data: current } = await sb.from('staff_members')
-        .select('leave_balance_days, personal_leave_balance_days')
-        .eq('id', member.id).maybeSingle()
-
-      await sb.from('staff_members').update({
-        leave_balance_days: (Number(current?.leave_balance_days) || 0) + dailyAnnual,
-        personal_leave_balance_days: (Number(current?.personal_leave_balance_days) || 0) + dailyPersonal,
-      }).eq('id', member.id)
-
-      totalUpdated++
-    }
+  const { data, error } = await supabaseAdmin.from('staff_leave_balances').select('business_id').limit(5000)
+  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
+  const businesses = [...new Set(((data ?? []) as Array<{ business_id: string }>).map(r => r.business_id))]
+  let updated = 0, unchanged = 0, skipped = 0
+  const failed: Array<{ business_id: string; error: string }> = []
+  for (const bid of businesses) {
+    try { const r = await runLeaveAccrual(bid); updated += r.updated; unchanged += r.unchanged; skipped += r.skipped.length }
+    catch (e) { failed.push({ business_id: bid, error: e instanceof Error ? e.message : String(e) }) }
   }
-
-  return NextResponse.json({ ok: true, date: today, staff_updated: totalUpdated })
+  return NextResponse.json({ ok: failed.length === 0, businesses: businesses.length, updated, unchanged, skipped, failed }, { status: failed.length ? 500 : 200 })
 }

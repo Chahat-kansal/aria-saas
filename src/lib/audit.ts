@@ -32,7 +32,10 @@ export type AuditAction =
   | 'settings.capabilities_changed'
   | 'settings.retention_changed'
   | 'settings.supplier_site_saved'
-  | 'settings.supplier_site_permission';
+  | 'settings.supplier_site_permission'
+  // TEAM-3 — what the owner lets a manager do, and every time a manager uses it (who and when).
+  | 'team.permission_changed'
+  | 'team.permission_used';
 
 interface AuditEventParams {
   businessId: string;

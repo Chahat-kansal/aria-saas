@@ -3,6 +3,7 @@ import { formatAuDate } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { LeaveBalances } from '@/components/staff/LeaveBalances'
+import { LeaveCalendar } from '@/components/staff/LeaveCalendar'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
 
@@ -41,6 +42,8 @@ export default function LeavePage() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ staff_id: '', leave_type: 'annual', start_date: '', end_date: '', notes: '' })
   const [bid, setBid] = useState('')
+  // TEAM-3 — what to know before saying yes (clashes, blocked-out dates, rostered shifts, balance), per waiting request.
+  const [warn, setWarn] = useState<Record<string, string[]>>({})
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -53,6 +56,10 @@ export default function LeavePage() {
     setStaffList(membersData.members ?? [])
     if (membersData.business_id) setBid(membersData.business_id)
     setLoading(false)
+    try {
+      const c = await fetch('/api/staff/leave/calendar')
+      if (c.ok) { const j = await c.json() as { leave?: Array<{ id: string; warnings?: string[] }> }; setWarn(Object.fromEntries((j.leave ?? []).map(l => [l.id, l.warnings ?? []]))) }
+    } catch { /* the requests still show; only the warnings are missing */ }
   }, [filter])
 
   useEffect(() => { load() }, [load])
@@ -81,10 +88,6 @@ export default function LeavePage() {
   const monthPrefix = todayStr.slice(0, 7)
   const approvedThisMonth = leave.filter(l => l.status === 'approved' && l.start_date >= monthPrefix).length
 
-  const [vy, vm] = todayStr.split('-').map(Number)
-  const now = new Date(Date.UTC(vy, vm - 1, 1))   // the venue month; read with timeZone 'UTC' below
-  const daysInMonth = new Date(Date.UTC(vy, vm, 0)).getUTCDate()
-  const approvedLeave = leave.filter(l => l.status === 'approved')
 
   return (
     <div style={{ padding: 24, maxWidth: 900, color: C.text, fontFamily: 'Inter, sans-serif' }}>
@@ -189,6 +192,7 @@ export default function LeavePage() {
                         </div>
                         <p style={{ fontSize: 13, color: C.muted }}>{LEAVE_TYPES[req.leave_type] ?? req.leave_type} · {formatAuDate(req.start_date) || req.start_date} → {formatAuDate(req.end_date) || req.end_date} · <strong style={{ color: C.text }}>{req.days_taken} day{req.days_taken!==1?'s':''}</strong></p>
                         {req.notes && <p style={{ fontSize: 12, color: C.muted, marginTop: 4, fontStyle: 'italic' }}>"{req.notes}"</p>}
+                        {req.status === 'pending' && (warn[req.id] ?? []).map(w => <p key={w} style={{ fontSize: 13.5, color: C.amber, marginTop: 4, lineHeight: 1.45 }}>• {w}</p>)}
                         {req.approved_at && <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Approved {new Date(req.approved_at).toLocaleDateString('en-AU')}</p>}
                       </div>
                       {req.status === 'pending' && (
@@ -209,37 +213,9 @@ export default function LeavePage() {
       {/* BALANCES TAB */}
       {tab === 'balances' && <LeaveBalances businessId={bid || business?.id || ''} />}
 
-      {/* CALENDAR TAB */}
-      {tab === 'calendar' && (
-        <div>
-          <p style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
-            Approved leave — {now.toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4, marginBottom: 8 }}>
-            {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
-              <div key={d} style={{ textAlign: 'center', fontSize: 11, color: C.muted, padding: '4px 0' }}>{d}</div>
-            ))}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4 }}>
-            {Array.from({ length: daysInMonth }, (_, i) => {
-              const dayStr = `${monthPrefix}-${String(i + 1).padStart(2, '0')}`
-              const onLeave = approvedLeave.filter(l => l.start_date <= dayStr && l.end_date >= dayStr)
-              const isToday = dayStr === todayStr
-              return (
-                <div key={i} style={{ minHeight: 56, borderRadius: 8, padding: '6px 8px', background: isToday ? 'rgba(127,184,151,0.1)' : C.card, border: `1px solid ${isToday ? C.green + '44' : C.border}` }}>
-                  <p style={{ fontSize: 11, fontWeight: isToday ? 700 : 400, color: isToday ? C.green : C.muted, marginBottom: 4 }}>{i + 1}</p>
-                  {onLeave.slice(0, 2).map((l, li) => (
-                    <div key={li} style={{ fontSize: 9, padding: '1px 4px', borderRadius: 4, background: 'rgba(127,184,151,0.15)', color: C.green, marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {l.staff_name ?? 'Staff'}
-                    </div>
-                  ))}
-                  {onLeave.length > 2 && <div style={{ fontSize: 9, color: C.muted }}>+{onLeave.length - 2}</div>}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {/* CALENDAR TAB — TEAM-3: its own data (it used to show only what the Requests filter had loaded, so it was empty on
+          "pending"), real weekdays, month by month, blocked-out dates and public holidays. */}
+      {tab === 'calendar' && <LeaveCalendar today={todayStr} />}
     </div>
   )
 }
