@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import type { ImportPlan } from '@/lib/staff/staff-import'
+import { CatchInput } from '@/components/catch'
 import { btn, C, card, field, lab, para, row, send } from '@/components/staff/hr-ui'
 
 export default function ImportPage() {
@@ -16,7 +17,7 @@ export default function ImportPage() {
       <p style={para}>Save your staff list from your other app or spreadsheet as a CSV file. The first line has to be the column names. Nobody is messaged and no logins are made: invite people when you are ready.</p>
       {added > 0 && <p role="status" style={{ ...card, fontSize: 15 }}>{added} {added === 1 ? 'person is' : 'people are'} on your team now. <Link href="/dashboard/staff/onboarding" style={{ color: C.text, fontWeight: 600 }}>Send them their paperwork</Link></p>}
       <section style={card}>
-        <label style={{ ...lab, marginTop: 0 }}>CSV file<input type="file" accept=".csv,text/csv,text/plain" onChange={async e => { const f = e.target.files?.[0]; setPlan(null); setAdded(0); if (f) setCsv(await f.text()) }} style={{ ...field, padding: 10 }} /></label>
+        <CatchInput label="Staff list" padText="Drop your staff list here" busy={busy} accept=".csv,text/csv,text/plain" onChange={async e => { const f = e.target.files?.[0]; setPlan(null); setAdded(0); if (f) setCsv(await f.text()) }} />
         <label style={lab}>Or paste it here<textarea value={csv} rows={5} placeholder={'First name,Last name,Mobile,Job,Type,Hourly rate\nSam,Ortiz,0400 000 000,Barista,Casual,32.50'} onChange={e => { setCsv(e.target.value); setPlan(null) }} style={{ ...field, resize: 'vertical', fontSize: 14 }} /></label>
         <div style={row}><button type="button" disabled={busy || csv.trim().length < 3} style={{ ...btn(true), opacity: busy || csv.trim().length < 3 ? 0.55 : 1 }} onClick={() => void go(false)}>{busy && !plan ? 'Reading…' : 'Look first'}</button></div>
       </section>
