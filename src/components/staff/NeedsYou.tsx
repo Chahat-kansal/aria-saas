@@ -97,7 +97,7 @@ export function OwnerSheet({ title, onClose, children }: { title: string; onClos
   )
 }
 
-function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
+export function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [d, setD] = useState<{ gap: Gap; people: Candidate[] } | null | 'failed'>(null), [busy, setBusy] = useState(''), [done, setDone] = useState<{ p: Candidate | null; published: boolean } | null>(null)
   useEffect(() => { fetch(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(setD).catch(() => setD('failed')) }, [id])
   if (d === null) return <OwnerSheet title="Who is free" onClose={onClose}><p style={{ color: C.muted }}>Checking the roster, leave and availability…</p></OwnerSheet>

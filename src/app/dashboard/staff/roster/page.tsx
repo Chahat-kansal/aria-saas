@@ -8,6 +8,9 @@ import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week
 import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
 import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
+import DayLine from '@/components/staff/DayLine'
+import { awayWord, paidHours } from '@/lib/staff/dayline'
+import type { DayLineData } from '@/lib/staff/dayline-load'
 import RosterByArea from '@/components/staff/RosterByArea'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
@@ -62,6 +65,18 @@ export default function RosterPage() {
   const [conflicts, setConflicts] = useState<string[]>([])
   const [loadNote, setLoadNote] = useState<string | null>(null)
   const [byArea, setByArea] = useState(false)
+  // TEAM-2 — the third view. A phone opens on it, because the grid needs a wide screen; after that it opens on whichever was used last.
+  const [view, setView] = useState<'grid' | 'line'>('grid')
+  const pickView = (v: 'grid' | 'line') => { setView(v); try { localStorage.setItem('aria.roster.view', v) } catch { /* not kept */ } }
+  useEffect(() => { let v: string | null = null; try { v = localStorage.getItem('aria.roster.view') } catch { /* none kept */ } if (v === 'line' || (v === null && window.innerWidth < 820)) setView('line') }, [])
+  const [line, setLine] = useState<DayLineData | null>(null), [lineFailed, setLineFailed] = useState(false)
+  const loadLine = useCallback(async () => {
+    try { const r = await fetch(`/api/staff/roster/dayline?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`); if (!r.ok) throw new Error(); setLine(await r.json() as DayLineData); setLineFailed(false) } catch { setLineFailed(true) }
+  }, [weekStart, site])
+  useEffect(() => { setLine(null); setLineFailed(false); if (linked) void loadLine() }, [loadLine, linked])
+  const isOwner = line?.owner === true
+  // The full member list is the owner's. A manager who may edit the roster gets names and jobs from Day line, so the shift form and grid are not empty.
+  useEffect(() => { if (line && !line.owner) setStaff(prev => (prev.length ? prev : line.people.map(p => ({ id: p.id, first_name: p.name.split(' ')[0], last_name: p.name.split(' ').slice(1).join(' '), position: p.job, color: p.color ?? '#6366f1', employment_type: '' })))) }, [line, staff.length])
   const [breaches, setBreaches] = useState<RuleBreach[]>([])
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
@@ -176,14 +191,14 @@ export default function RosterPage() {
       const shiftDate = s.start_time.slice(0, 10)
       const onLeave = leave.find(l => l.staff_member_id === s.staff_member_id && shiftDate >= l.start_date && shiftDate <= l.end_date)
       if (onLeave) {
-        issues.push(`⚠ ${s.staff_name} is on ${onLeave.leave_type.replace(/_/g, ' ')} leave on ${dayWord(s.start_time)}`)
+        issues.push(`⚠ ${s.staff_name} is ${awayWord(onLeave.leave_type, isOwner).toLowerCase()} on ${dayWord(s.start_time)}`)
       }
     })
     setConflicts([...new Set(issues)])
-  }, [availability, leave])
+  }, [availability, leave, isOwner])
 
   const handleShiftSave = (newShift: Omit<ShiftEntry, 'cost_cents' | 'hours'>) => {
-    const withDefaults: ShiftEntry = { ...newShift, hours: 0, cost_cents: 0 }
+    const withDefaults: ShiftEntry = { ...newShift, hours: paidHours(newShift), cost_cents: 0 }
     setShifts(prev => {
       const existing = prev.findIndex(s => s.id === newShift.id)
       const updated = existing >= 0 ? prev.map((s, i) => i === existing ? withDefaults : s) : [...prev, withDefaults]
@@ -348,7 +363,8 @@ export default function RosterPage() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
           <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
           {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
-          {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea} onClick={() => setByArea(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea ? 'See it by person' : 'See it by area'}</button>}
+          {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea && view === 'grid'} onClick={() => { pickView('grid'); setByArea(v => view === 'line' ? true : !v) }} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea && view === 'grid' ? 'See it by person' : 'See it by area'}</button>}
+          <button type="button" aria-pressed={view === 'line'} onClick={() => pickView(view === 'line' ? 'grid' : 'line')} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{view === 'line' ? 'See the grid' : 'Day line'}</button>
         </div>
         <RosterToolbar
           weekStart={weekStart}
@@ -365,6 +381,11 @@ export default function RosterPage() {
           shiftCount={shifts.length}
         />
       </div>
+
+      {view === 'line' && <div className="px-3 md:px-6 py-3 flex-shrink-0">
+        {loading ? <div aria-busy="true" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <DayLine data={line} failed={lineFailed} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} dirty={isDirty}
+          onChange={(next, said) => { setShifts(next); setIsDirty(true); detectConflicts(next); if (said) showToast(said) }} onEdit={handleShiftEdit} onAdd={handleCellClick} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} />}
+      </div>}
 
       {/* AI Reasoning banner */}
       {aiReasoning && (
@@ -479,7 +500,7 @@ export default function RosterPage() {
       )}
 
       {/* Grid */}
-      <div className="flex-1 overflow-auto px-6 py-4">
+      {view === 'grid' && <div className="flex-1 overflow-auto px-6 py-4">
         {loading ? (
           <div className="flex items-center justify-center h-32">
             <div className="w-6 h-6 rounded-full border-2 border-[#7FB897] border-t-transparent animate-spin" />
@@ -491,6 +512,7 @@ export default function RosterPage() {
             staff={staff.map(m => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, position: m.position, color: m.color }))}
             shifts={shifts}
             leave={leave}
+            owner={isOwner}
             availability={availability}
             onCellClick={handleCellClick}
             onShiftEdit={handleShiftEdit}
@@ -498,7 +520,7 @@ export default function RosterPage() {
             timezone={venueTz}
           />
         )}
-      </div>
+      </div>}
 
       {/* Shift modal */}
       {modal && (
