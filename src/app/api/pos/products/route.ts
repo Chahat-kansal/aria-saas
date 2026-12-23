@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 60;
 
+import { businessType, featureOn, isTypeMissing, readFeatureChoices } from '@/lib/industry/business-type';
 import { bothStockFlags, isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -101,6 +102,12 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
   return data?.id ?? null;
 }
 
+async function newItemsAre18Plus(supabase: ReturnType<typeof createServerSupabaseClient>, bid: string): Promise<boolean> {
+  const { data, error } = await supabase.from('businesses').select('industry, industry_subtype, enterprise_policies').eq('id', bid).maybeSingle()
+  if (error) { console.error('[pos/products] business type not read, item left as not 18+:', error.message); return false }
+  return featureOn(businessType(data?.industry, data?.industry_subtype), 'age_check', readFeatureChoices(data?.enterprise_policies))
+}
+
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -132,7 +139,8 @@ async function _GET(req: Request) {
     });
   }
 
-  const { data: biz } = await supabase.from('businesses').select('name,industry,terminal_layout').eq('id', bid).maybeSingle();
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('name,industry,industry_subtype,terminal_layout,enterprise_policies').eq('id', bid).maybeSingle();
+  if (bizErr) console.error('[pos/products] business not read, the till falls back to general retail:', bizErr.message);
   const [{ data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
 supabase
       .from('pos_products')
@@ -174,6 +182,10 @@ supabase
     business_id:       bid,
     business_name:     biz?.name ?? 'AriaPOS',
     business_type:     (biz as any)?.industry ?? null,
+    // POS-1 — with the items, so the till reads the type and the owner's switches fresh each time it loads them.
+    business_subtype:  (biz as any)?.industry_subtype ?? null,
+    business_type_missing: !!biz && isTypeMissing((biz as any)?.industry),
+    pos_features:      readFeatureChoices((biz as any)?.enterprise_policies),
     terminal_layout:   (biz as any)?.terminal_layout ?? null,
     // One answer for every screen that reads this list: counted, or not.
     products:          productList.map(p => ({ ...p, track_stock: isStockTracked(p as StockFlags) })),
@@ -258,7 +270,9 @@ async function _POST(req: Request) {
     show_online: !!body.show_online,
     case_quantity: body.case_quantity != null ? parseInt(String(body.case_quantity)) || null : null,
     age_restricted: !!body.age_restricted,
-    is_age_restricted: !!body.is_age_restricted,
+    // POS-1 — a bottle shop's new item starts as 18+ unless the caller says otherwise (0 of the live bottle
+    // shops' items were marked, so the till had never asked for ID). The owner can switch this default off.
+    is_age_restricted: body.is_age_restricted === undefined ? await newItemsAre18Plus(supabase, bid) : !!body.is_age_restricted,
     gst_exempt: !!body.gst_exempt,
     image_url: body.image_url || null,
     image_thumb_url: body.image_thumb_url || null,

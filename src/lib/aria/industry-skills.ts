@@ -1,3 +1,4 @@
+import { kindClass } from '@/lib/aria/business-kind'
 // I6 INDUSTRY-KNOWLEDGE — aria_skills has NO industry column (verified live), so the industry→skill
 // mapping lives here as an explicit code constant. Universal skills (null) apply to every industry;
 // industry-specific skills enable only for the listed industries. A null business industry enables
@@ -22,7 +23,9 @@ export function skillEnabledForIndustry(skillName: string, industry: string | nu
   if (inds === undefined) return false           // not a recognised built-in
   if (inds === null) return true                 // universal
   if (!industry) return false                    // unknown industry → only universal
-  return inds.includes(industry)
+  // KIND-1 — the lists above only know 'cafe' and 'retail'. A restaurant or bakery reads as cafe and a bottle
+  // shop, grocer or clothing shop as retail, so they are no longer left with the universal skills alone.
+  return inds.includes(industry) || inds.includes(kindClass(industry))
 }
 
 // I6 PART 3 — which skills each council advisor adopts (max 2 per advisor, per the sprint).

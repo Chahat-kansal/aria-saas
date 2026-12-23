@@ -91,15 +91,30 @@ const REWORDED = [
   ['>TAP TO PAY<', '>ON YOUR CARD MACHINE<'], ['>Payment approved<', '>Sale complete<'],
   [/<div style="font-size: 12px; color: var\(--text-tertiary\); text-align: center;">Tap, insert or swipe card<\/div>/g, '<div style="font-size: 13px; line-height: 1.5; max-width: 300px; color: var(--text-secondary); text-align: center;">Enter this amount on your card machine and take the payment there. This till does not charge the card. When it has gone through, confirm it here.</div>'],
 ];
+const PICTURE = 'width: 100%; height: 100%; position: relative; display: flex; align-items: flex-end; justify-content: center; overflow: hidden;';
+/** POS-1 — an item with no photo is a letter tile now, not a beer bottle (outside bottle shops). Both sides keep the frame, not the drawing. */
+function framesOnly(t) {
+  const frame = `<div style="${PICTURE}">`;
+  t = t.replaceAll(`<div data-redrawn="item-picture" style="${PICTURE}">`, frame);
+  let out = '', at = 0;
+  for (;;) {
+    const i = t.indexOf(frame, at); if (i < 0) return out + t.slice(at);
+    let j = i + frame.length, depth = 1;
+    while (depth > 0) { const o = t.indexOf('<div', j), c = t.indexOf('</div>', j); if (c < 0) return out + t.slice(at); if (o >= 0 && o < c) { depth++; j = o + 4; } else { depth--; j = c + 6; } }
+    out += t.slice(at, i) + frame + '</div>'; at = j;
+  }
+}
 function known(l) {
-  if (/^(un)?store aria_pos_unsaved_sale:/.test(l)) { setAside++; return null; }
-  let t = l.replace(/ data-product-id="[^"]*"/g, '');
+  // POS-2 — a venue that serves food also reads its open tables and tabs, and keeps a copy. (The floor plan's own read names the business.)
+  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/(open-bills|tables) /.test(l)) { setAside++; return null; }
+  let t = l.replace(/ data-(product-id|pos)="[^"]*"/g, '');
   for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
+  t = framesOnly(t);
   if (t.includes('data-added=')) {
     const box = w.document.createElement('template');
-    const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length);
+    const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length).replaceAll(' style="', ' data-s="'); // jsdom cannot read some of the page's styles back
     box.content.querySelectorAll('[data-added]').forEach(e => { setAside++; e.remove(); });
-    t = head + box.innerHTML;
+    t = head + box.innerHTML.replaceAll(' data-s="', ' style="');
   }
   return t;
 }
@@ -189,6 +204,21 @@ w.fetch = globalThis.fetch = (url, init) => {
 const { React, createRoot, flushSync, Old, New } = await import(pathToFileURL(path.join(tmp, 'bundle.mjs')).href);
 const settle = () => advance(150);
 
+/** POS-2 — a café whose server remembers its open bills. */
+function CAFE_TAB() {
+  const bills = [];
+  return {
+    'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'cafe', products: PRODUCTS }),
+    'GET /api/pos/tables': () => ({ tables: [{ id: 't4', name: '4', seats: 2, status: 'available', element_type: 'table' }] }),
+    'GET /api/pos/open-bills': () => ({ business_id: 'b1', bills }),
+    'POST /api/pos/open-bills': b => {
+      let x = bills.find(y => y.id === b.bill_id);
+      if (!x) bills.push(x = { id: b.bill_id, number: 'POS-0001', name: b.name, table_id: b.table_id, label: b.name ?? 'Table 4', covers: null, opened_at: '2026-12-23T01:50:00Z', total: 0, paid: 0, part_payments: [], lines: [] });
+      for (const l of b.lines) if (!x.lines.some(y => y.id === l.id)) { x.lines.push({ ...l, line_total: l.unit_price * l.quantity, created_at: '2026-12-23T02:00:00Z', sent_at: l.hold ? null : '2026-12-23T02:00:00Z', ready: false }); x.total += l.unit_price * l.quantity; }
+      return { bill_id: x.id, sent: b.lines.length };
+    },
+  };
+}
 /* ── scenarios ────────────────────────────────────────────────────── */
 const visible = e => !e.disabled;
 function hand(host) {
@@ -250,6 +280,23 @@ const S = {
   'layby: connection drops': { r: { 'POST /api/pos/laybys': () => DROP }, run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.tap('Save Layby'); } },
   'special instructions': { intended: 'the note is kept on the line, sent word for word, and a plain one of the same item stays its own line', run: async h => { await h.tap('Flat White'); await h.tapTitle('Line options'); await h.tap(/instructions|notes/i); await h.type('No onions', '  extra hot, half strength  '); await h.tap(/^Done$/); h.must('extra hot, half strength'); await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/POST \/api\/pos\/sale.*"quantity":1,.*"item_notes":"extra hot, half strength".*"quantity":1,/); } },
   'café: dine-in at a table': { intended: 'the table and "dine-in" are sent with the sale, and do not follow to the next customer', r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'cafe', products: PRODUCTS }), 'GET /api/pos/products/p1/modifiers': () => ({ data: [] }), 'GET /api/pos/tables': () => ({ tables: [{ id: 't4', name: 'Table 4', table_number: '4', status: 'occupied', section: 'Main', seats: 4, shape: 'square' }] }) }, run: async h => { await h.tap('Flat White'); await h.wait(300); await h.tap(/Dine/); await h.wait(200); await h.tapText('Table 4'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/POST \/api\/pos\/sale.*"order_type":"dine_in","table_id":"t4","table_label":"Table 4"/); await h.tap('New Sale'); h.mustNot('🪑 Table 4'); } },
+  'café: a tab, sent, more sent, paid while the server is down': { intended: 'only new items go to the kitchen; the bill is paid as one sale naming its lines, and is off the list at once', r: CAFE_TAB(), run: async h => {
+    await h.tap('Flat White'); await h.tap('Table or tab'); await h.type('Name on the tab', 'Rosa'); await h.tap('Start'); await h.tap('Send to kitchen'); h.must('Rosa: sent'); h.is('cart', h.has('Charge A$5'), false);
+    const first = JSON.parse(h.sent(/POST \/api\/pos\/open-bills/)[0].match(/\{"op".*\}/)[0]); h.is('first', [first.name, first.lines.map(l => [l.product_name, l.hold])], ['Rosa', [['Flat White', false]]]);
+    await h.tap('Tables and tabs'); await h.tap('Rosa'); await h.tap('Add items'); await h.tap('Muffin'); await h.tap('Send to kitchen');
+    const second = JSON.parse(h.sent(/POST \/api\/pos\/open-bills/)[1].match(/\{"op".*\}/)[0]); h.is('second', [second.bill_id === first.bill_id, second.lines.map(l => l.product_name)], [true, ['Muffin']]);
+    table['POST /api/pos/sale'] = () => HANG;
+    await h.tap('Tables and tabs'); await h.tap('Rosa'); await h.tap('Pay A$11.50'); await h.tap('Charge A$'); await h.tap('Confirm Payment');
+    const sale = JSON.parse(h.sent(/POST \/api\/pos\/sale /)[0].match(/\{"idem.*\}/)[0]); h.is('sale', [sale.open_bill.id === first.bill_id, sale.items.map(i => i.line_id).sort()], [true, [first.lines[0].id, second.lines[0].id].sort()]);
+    await h.tap('Tables and tabs'); h.must('No unpaid bills'); } },
+  'café: the connection drops while an order is sent': { intended: 'the order is kept, staff are told the kitchen does not have it, and it goes once when the connection is back', r: CAFE_TAB(), run: async h => {
+    const up = table['POST /api/pos/open-bills']; table['POST /api/pos/open-bills'] = () => DROP;
+    await h.tap('Flat White'); await h.tap('Table or tab'); await h.type('Name on the tab', 'Kim'); await h.tap('Start'); await h.tap('Send to kitchen'); await h.wait(200); h.must('has not reached the kitchen');
+    await h.tap('Tables and tabs'); await h.tap('Kim'); h.must('Not sent yet'); await h.tap('Close'); table['POST /api/pos/open-bills'] = up; await h.tap('Try now'); await h.wait(200); h.mustNot('has not reached the kitchen');
+    const ids = h.sent(/POST \/api\/pos\/open-bills/).map(l => JSON.parse(l.match(/\{"op".*\}/)[0]).send_id); h.is('one order', new Set(ids).size, 1); } },
+  'café: the till was closed before an order was sent': { intended: 'an order left on the device goes to the kitchen when the till opens again', r: CAFE_TAB(),
+    ls: { 'aria_pos_bill_order:s1': JSON.stringify({ ref: 's1', at: 1, business_id: 'b1', label: 'Rosa', state: 'sending', tries: 1, last_try: 0, reason: null, cart: [], order: { op: 'add', bill_id: 'bill1', send_id: 's1', table_id: null, name: 'Rosa', lines: [{ id: 'l1', product_id: 'p1', product_name: 'Flat White', quantity: 1, unit_price: 5, discount_percent: 0, hold: false }] } }) },
+    run: async h => { await h.wait(300); h.is('sent', h.sent(/POST \/api\/pos\/open-bills/).length, 1); await h.tap('Tables and tabs'); h.must('Rosa'); h.mustNot('not sent yet'); } },
   'split bill between people': { intended: 'each share is paid, then the whole cart is one ordinary sale with options, customer and tips; nothing is parked', r: { 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }), 'POST /api/pos/splits': () => ({ splits: [] }) }, run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await attach(h); await h.tap('Split Bill'); await h.tap(/^Take payments$/); h.must('2 still to pay'); await h.tapTitle('Person 1 paid by cash'); await h.tapTitle('Person 2 paid by card'); await h.tap(/^Complete sale$/); h.mustNotSend(/sales\/draft/); h.mustSend(/POST \/api\/pos\/sale .*"product_id":"p1".*"customer_id":"cu1","payment_method":"split".*"total_amount":11\.5.*"split_cash":5\.75,"split_card":5\.75.*"split_payments":\[\{"method":"cash","amount":5\.75,"tip":0,"reference":"Person 1"\},\{"method":"card","amount":5\.75/); h.mustSend(/POST \/api\/pos\/splits .*"paid":true/); } },
   'split bill left, then paid by card': { intended: 'cancelling writes nothing; the bill is then paid the ordinary way', r: { 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }) }, run: async h => { await h.tap('Flat White'); await h.tap('Split Bill'); await h.tap(/^Take payments$/); await h.tap(/^Back$/); await h.tap(/^Cancel$/); h.mustNotSend(/sales\/draft/); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/"payment_method":"card"/); } },
   'refund': { intended: 'the sale is opened with its real lines and goes through the return engine; "saved" only after the server says so', run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(1); h.mustNotAlert(/saved|processed/); await h.tap(/^Process Return/); h.mustSend(/POST \/api\/pos\/returns.*"original_sale_id":"old-1".*"idempotency_key"/); h.mustNotSend(/POST \/api\/pos\/sale/); h.mustAlert(/Refund of A\$9\.00 saved/); } },
@@ -354,10 +401,11 @@ async function play(Page, sc) {
     log.push('html ' + host.innerHTML); await settle(host); log.push('— booted —', 'html ' + host.innerHTML);
     await sc.run(hand(host));
   } catch (e) { error = e.message; }
-  const out = log.map(clean).map(known).filter(l => l !== null);
+  const ids = new Map(); // which id is which, not what it is: the same sale must keep the same one
+  const out = log.map(clean).map(known).filter(l => l !== null).map(l => l.replace(/uuid-[a-z0-9]+/g, u => { if (!ids.has(u)) ids.set(u, 'uuid#' + ids.size); return ids.get(u); }));
   root.unmount(); host.remove(); await drain();
   const seen = []; for (const p of paints.map(known)) if (p !== seen.at(-1)) seen.push(p);
-  const storeEvents = log.filter(l => /^(un)?store aria_pos_unsaved_sale:/.test(l)).length;
+  const storeEvents = log.filter(l => /^(un)?store aria_pos_unsaved_sale:/.test(l)).length + log.filter(l => /^fetch GET \/api\/pos\/open-bills /.test(l)).length * 3; // one read of the open bills = setting off, the kept copy, the answer. What is painted is compared
   return { log: out, passes: passes - storeEvents, paints: seen, error };
 }
 for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison

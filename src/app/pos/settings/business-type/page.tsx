@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import FeatureSwitches from '@/components/pos/FeatureSwitches'
+import { POS_FEATURES, TYPE_CHOICES, businessType, type BusinessType } from '@/lib/industry/business-type'
 import {
   Coffee, UtensilsCrossed, Cookie, Wine, ShoppingBag, ShoppingCart,
   Shirt, Gift, Pill, Smartphone, Scissors, Store, Check,
@@ -16,92 +18,14 @@ interface Option {
   features: string[]
 }
 
-const INDUSTRIES: Option[] = [
-  {
-    id: 'cafe',
-    label: 'Café / Coffee shop',
-    description: 'Modifiers, kitchen display, table service',
-    Icon: Coffee,
-    features: ['Modifiers & sizes', 'Kitchen display', 'Table/seat tracking', 'Recipes & costing'],
-  },
-  {
-    id: 'restaurant',
-    label: 'Restaurant',
-    description: 'Full-service dining with course tracking',
-    Icon: UtensilsCrossed,
-    features: ['Table layouts', 'Course timing', 'Modifiers', 'Split bills'],
-  },
-  {
-    id: 'bakery',
-    label: 'Bakery / Patisserie',
-    description: 'Recipes, daily production, expiry tracking',
-    Icon: Cookie,
-    features: ['Recipe costing', 'Waste log', 'Modifiers', 'Production planning'],
-  },
-  {
-    id: 'liquor',
-    label: 'Liquor / Bottle shop',
-    description: 'Age verification, supplier integrations',
-    Icon: Wine,
-    features: ['Age verification', 'Laybys', 'Future prices', 'Supplier feeds'],
-  },
-  {
-    id: 'convenience',
-    label: 'Convenience store',
-    description: 'Fast checkout, varied product mix',
-    Icon: ShoppingBag,
-    features: ['Mobile scanner', 'Future prices', 'Shelf tickets'],
-  },
-  {
-    id: 'grocery',
-    label: 'Grocery / Supermarket',
-    description: 'Weight-based items, fresh produce',
-    Icon: ShoppingCart,
-    features: ['Future prices', 'Shelf tickets', 'Waste log'],
-  },
-  {
-    id: 'clothing',
-    label: 'Clothing / Footwear',
-    description: 'Size & colour variants, fitting rooms',
-    Icon: Shirt,
-    features: ['Laybys', 'Shelf tickets', 'Mobile scanner'],
-  },
-  {
-    id: 'gift',
-    label: 'Gift / Homewares',
-    description: 'Gift cards, seasonal inventory',
-    Icon: Gift,
-    features: ['Laybys', 'Gift cards', 'Promotions'],
-  },
-  {
-    id: 'pharmacy',
-    label: 'Pharmacy / Chemist',
-    description: 'Expiry tracking, waste log',
-    Icon: Pill,
-    features: ['Waste log', 'Shelf tickets', 'Mobile scanner'],
-  },
-  {
-    id: 'electronics',
-    label: 'Electronics / Phone shop',
-    description: 'Serial number tracking, high-value items',
-    Icon: Smartphone,
-    features: ['Laybys', 'Shelf tickets', 'Mobile scanner'],
-  },
-  {
-    id: 'beauty',
-    label: 'Beauty / Salon',
-    description: 'Appointments, services, products',
-    Icon: Scissors,
-    features: ['Promotions', 'Loyalty', 'Gift cards'],
-  },
-  {
-    id: 'other',
-    label: 'Other retail',
-    description: 'Generic retail with full feature access',
-    Icon: Store,
-    features: ['All features available'],
-  },
-]
+// POS-1 — the types, their names and what each switches on come from the one list (lib/industry/business-type).
+const ICONS: Record<BusinessType, typeof Coffee> = {
+  cafe: Coffee, restaurant: UtensilsCrossed, bakery: Cookie, liquor: Wine, convenience: ShoppingBag, grocery: ShoppingCart,
+  clothing: Shirt, gift: Gift, pharmacy: Pill, electronics: Smartphone, beauty: Scissors, retail: Store,
+}
+const INDUSTRIES: Option[] = TYPE_CHOICES.map(t => ({
+  id: t.key, label: t.pick, description: t.about, Icon: ICONS[t.key], features: t.on.map(f => POS_FEATURES[f].label),
+}))
 
 const C = {
   bg:    'var(--bg-base)',
@@ -270,6 +194,8 @@ export default function BusinessTypePage() {
         })}
       </div>
 
+      <FeatureSwitches key={currentIndustry ?? 'none'} onChanged={() => { void refreshBusiness() }} />
+
       {/* Save bar */}
       <div style={{
         position: 'sticky', bottom: 16,
@@ -305,20 +231,7 @@ export default function BusinessTypePage() {
   )
 }
 
-// Normalize any DB industry value to a POS industry ID
+// Any saved value, read the one way the whole POS reads it.
 function normalizeIndustryClient(raw: string | null | undefined): string {
-  if (!raw) return 'other'
-  const s = raw.toLowerCase().trim()
-  if (s.includes('cafe') || s.includes('coffee')) return 'cafe'
-  if (s.includes('restaurant') || s.includes('dining')) return 'restaurant'
-  if (s.includes('bakery') || s.includes('pastry')) return 'bakery'
-  if (s.includes('liquor') || s.includes('bottle') || s.includes('alcohol')) return 'liquor'
-  if (s.includes('convenience') || s.includes('mini')) return 'convenience'
-  if (s.includes('grocery') || s.includes('supermarket')) return 'grocery'
-  if (s.includes('clothing') || s.includes('apparel') || s.includes('fashion') || s.includes('footwear')) return 'clothing'
-  if (s.includes('gift') || s.includes('homeware') || s.includes('florist')) return 'gift'
-  if (s.includes('pharmacy') || s.includes('chemist')) return 'pharmacy'
-  if (s.includes('electronic') || s.includes('phone') || s.includes('computer')) return 'electronics'
-  if (s.includes('beauty') || s.includes('salon') || s.includes('hair')) return 'beauty'
-  return 'other'
+  return businessType(raw)
 }

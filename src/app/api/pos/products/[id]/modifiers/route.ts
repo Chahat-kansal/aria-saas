@@ -29,7 +29,8 @@ async function requireCafeProduct(supabase: ReturnType<typeof createServerSupaba
     .eq('id', productId)
     .single()
   if (!data || (data as any).businesses?.user_id !== userId) return null
-  if ((data as any).businesses?.industry !== 'cafe') return 'not_cafe'
+  // POS-1 — options were refused to every business that was not a café (a restaurant, a bakery, a bottle shop
+  // selling gift wrap). The type sets what is shown by default; it does not lock a feature.
   return data
 }
 
@@ -41,7 +42,6 @@ async function _GET(_req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, id)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const [{ data: groups, error }, { data: productDefaults }] = await Promise.all([
     supabase
@@ -67,7 +67,6 @@ async function _POST(req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, id)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const parsed = await validateBody(req, ProductModifierPostBody)
   if ('error' in parsed) return parsed.error
@@ -102,7 +101,6 @@ async function _DELETE(req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, id)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error

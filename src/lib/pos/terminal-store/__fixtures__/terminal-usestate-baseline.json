@@ -678,7 +678,7 @@
    "name": "businessType",
    "setter": "setBusinessType",
    "typeArg": "string",
-   "init": "'liquor'"
+   "init": "'retail'"
   },
   {
    "name": "terminalLayoutOverride",

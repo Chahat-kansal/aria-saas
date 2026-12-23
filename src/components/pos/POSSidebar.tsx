@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { AriaMark } from '@/components/ui/AriaMark'
 import { PulseDot } from '@/components/ui/PulseDot'
+import { readFeatureChoices } from '@/lib/industry/business-type'
 import { NAV_STRUCTURE, findActiveSection, findActiveItem, filterNavByIndustry, normalizeIndustry, type NavSection } from './sidebar-nav'
 import { useBusiness } from '@/components/providers/BusinessProvider'
 import { springs } from '@/lib/motion'
@@ -58,8 +59,9 @@ export default function POSSidebar({
   // Filter nav by business industry — only show relevant sections/items
   // Memoized to avoid recomputing on every render
   const visibleNav = useMemo(
-    () => filterNavByIndustry(normalizeIndustry(business?.industry)),
-    [business?.industry]
+    () => filterNavByIndustry(normalizeIndustry(business?.industry), readFeatureChoices((business as { enterprise_policies?: unknown } | null)?.enterprise_policies)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [business?.industry, JSON.stringify((business as { enterprise_policies?: { pos_features?: unknown } } | null)?.enterprise_policies?.pos_features ?? null)]
   )
 
   const [collapsed,    setCollapsed]    = useState(false)

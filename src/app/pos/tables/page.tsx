@@ -42,11 +42,15 @@ export default function TablesPage() {
   const [selectedTable, setSelectedTable] = useState<Table | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
+  const [problem, setProblem] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/pos/tables');
-      if (res.ok) { const d = await res.json(); setTables(d.tables ?? []); }
+      // POS-2 — what is owed on each table. It was never sent, so a busy table showed no amount.
+      const [res, open] = await Promise.all([fetch('/api/pos/tables'), fetch('/api/pos/open-bills').catch(() => null)]);
+      const bills: Array<{ table_id: string | null; total: number; paid: number; opened_at: string }> = open?.ok ? (await open.json()).bills ?? [] : [];
+      if (res.ok) { const d = await res.json(); setTables((d.tables ?? []).map((t: Table) => { const b = bills.find(x => x.table_id === t.id); return b ? { ...t, running_total: b.total - b.paid, opened_at: b.opened_at } : t; })); }
     } catch { /* silent */ }
     setLoading(false);
   }, []);
@@ -69,12 +73,14 @@ export default function TablesPage() {
 
   async function updateStatus(tableId: string, status: string) {
     setUpdatingStatus(true);
-    await fetch(`/api/pos/tables/${tableId}`, {
+    setProblem(null);
+    const r = await fetch(`/api/pos/tables/${tableId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
-    });
+    }).catch(() => null);
     setUpdatingStatus(false);
+    if (!r?.ok) { setProblem((await r?.json().catch(() => null))?.error ?? 'This was not saved. Check the connection and try again.'); return; }
     setSelectedTable(null);
     load();
   }
@@ -137,7 +143,7 @@ export default function TablesPage() {
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
           {filtered.map(table => (
-            <button key={table.id} onClick={() => setSelectedTable(table)}
+            <button key={table.id} onClick={() => { setProblem(null); setSelectedTable(table); }}
               className="rounded-xl p-4 text-left transition-all hover:shadow-md active:scale-95"
               style={{
                 background: '#fff',
@@ -153,7 +159,7 @@ export default function TablesPage() {
               <p className="text-[10px] text-[rgba(26,26,22,0.35)]">{table.seats} seats · {table.zone}</p>
               {table.status === 'occupied' && table.running_total != null && (
                 <p className="text-xs font-semibold mt-1" style={{ color: STATUS_COLOR.occupied }}>
-                  A${table.running_total.toFixed(2)}
+                  A${table.running_total.toFixed(2)} owed{table.opened_at ? ', since ' + new Date(table.opened_at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : ''}
                 </p>
               )}
             </button>
@@ -176,6 +182,7 @@ export default function TablesPage() {
               </p>
             </div>
             <div className="px-6 py-4 space-y-2">
+              {problem && <p role="alert" className="text-sm rounded-xl p-3" style={{ background: '#5B1F1A', color: '#fff' }}>{problem}</p>}
               {selectedTable.status === 'available' && (
                 <Link href={`/pos/terminal?table_id=${selectedTable.id}&table_label=${encodeURIComponent('Table ' + selectedTable.table_number)}`}
                   className="flex items-center justify-center w-full py-3 rounded-xl text-sm font-bold text-white hover:opacity-90 transition-opacity"
@@ -189,7 +196,7 @@ export default function TablesPage() {
                   className="flex items-center justify-center w-full py-3 rounded-xl text-sm font-bold text-white hover:opacity-90 transition-opacity"
                   style={{ background: '#2563eb' }}
                   onClick={() => setSelectedTable(null)}>
-                  View / Add Items
+                  {selectedTable.running_total != null ? 'Open the bill' : 'View / Add Items'}
                 </Link>
               )}
               <div className="grid grid-cols-2 gap-2">

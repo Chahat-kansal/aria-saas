@@ -16,6 +16,7 @@ import { makeProvenance } from '@/lib/aria/compute/provenance'
 import type { ContractFigure, RecommendedAction, AriaIntelligenceContract } from '@/lib/aria/contract'
 import { z } from 'zod'
 import { validateBody, zFlag } from '@/lib/api/validate'
+import { kindBrief } from '@/lib/aria/business-kind'
 
 // M21 — which business to brief, and whether to skip the cache. The handler keeps 'business_id required'.
 const DailyBriefingBody = z.object({
@@ -170,7 +171,7 @@ async function _POST(req: Request) {
   // Verify ownership + get business details
   const { data: business } = await supabase
     .from('businesses')
-    .select('id, name, owner_name, industry, city, monthly_revenue, staff_count, biggest_challenge, data_source, square_connected, requires_briefing_refresh, latitude:lat, longitude:lng')
+    .select('id, name, owner_name, industry, industry_subtype, enterprise_policies, city, monthly_revenue, staff_count, biggest_challenge, data_source, square_connected, requires_briefing_refresh, latitude:lat, longitude:lng')
     .eq('id', business_id)
     .eq('user_id', user.id)
     .single();
@@ -729,6 +730,8 @@ Each item in the array must have these exact fields:
 Return 3-5 items. Use real numbers from the data. Do not invent data.`,
       userPrompt: `Today: ${todayDate}
 Business: ${business.name as string} (${business.industry as string ?? 'retail'}, Australia)
+
+${kindBrief(business as { industry?: string | null; industry_subtype?: string | null; enterprise_policies?: unknown })}
 
 Business data:
 ${dataStr.slice(0, 3000)}

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { openBillOnTable } from '@/lib/pos/open-bills'
 
 // LIVE-REPAIR-5 A4 — PATCH deleted three keys from the body and wrote the rest. Writable is now an
 // allow-list: live pos_tables columns (18 Dec 2026) minus id, business_id, created_at and
@@ -38,6 +39,10 @@ async function _PATCH(req: Request, { params }: Params) {
   const raw = parsed.data as Record<string, unknown>;
   const body: Record<string, unknown> = {};
   for (const k of TABLE_WRITABLE) if (k in raw) body[k] = raw[k];
+  // POS-2 — a table with an unpaid bill cannot be freed, given another bill, or put away: the bill would be off the plan.
+  if (((body.status && body.status !== 'occupied') || 'current_sale_id' in body || body.archived_at) && await openBillOnTable(bid, id)) {
+    return NextResponse.json({ error: 'This table has an unpaid bill. Pay it, move it or close it first.' }, { status: 409 })
+  }
   // A freed table lets go of its bill and its clock; it kept both, so it still looked busy.
   if (body.status === 'available') Object.assign(body, { current_sale_id: null, occupied_since: null, seated_at: null })
   if (body.status === 'occupied' && !('occupied_since' in body)) body.occupied_since = new Date().toISOString()
@@ -64,6 +69,7 @@ async function _DELETE(_req: Request, { params }: Params) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
+  if (await openBillOnTable(bid, id)) return NextResponse.json({ error: 'This table has an unpaid bill. Pay it, move it or close it first.' }, { status: 409 })
   const { error } = await supabase.from('pos_tables').delete().eq('id', id).eq('business_id', bid);
   // BOOKINGS-MOCKUP-MATCH — never hard-delete a table with historical bookings (RULE0: don't
   // lose data). Postgres 23503 = foreign key violation (bookings.table_id references this row).

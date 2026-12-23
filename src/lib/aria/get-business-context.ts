@@ -4,6 +4,7 @@ import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, zoneAbbreviation 
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { getWeatherContext } from './get-weather-context'
 import { industryFacts, posReadinessFact } from '@/lib/aria/ask/context-facts'
+import { kindOfBusiness } from '@/lib/aria/business-kind'
 import { CANONICAL_COLS } from './schema-registry'
 import { getEffectivePlan } from '@/lib/plans/resolve-plan'
 import { computeGoalContext } from '@/lib/aria/goal-context'
@@ -621,6 +622,8 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       // FIX-ROUND-3A P5 (audit N7 "industry not set") — what the app actually treats the business as.
       industry_effective: identity?.industry_effective,
       industry_note:    identity?.industry_note,
+      // KIND-1 — how this kind of business trades, its words, and what is in use at the till.
+      kind_of_business: kindOfBusiness(biz),
       city:             biz.city ?? biz.suburb ?? 'AU',
       owner_name:       biz.owner_name ?? biz.contact_name ?? 'the owner',
       plan:             biz.plan,

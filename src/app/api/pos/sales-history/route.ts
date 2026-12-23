@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { MOVED_BILL } from '@/lib/pos/open-bill-kind'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -30,6 +31,7 @@ async function _GET(req: Request) {
   let q = supabase.from('pos_sales')
     .select('id, sale_number, total_amount, subtotal, tax_amount, discount_amount, payment_method, status, created_at, customer_name, served_by, last_edited_at', { count: 'exact' })
     .eq('business_id', bid)
+    .or(`source.is.null,source.neq.${MOVED_BILL}`) // POS-2 — an emptied bill: its items are on the one it was joined into
 
   if (status) q = q.eq('status', status)
   if (payment_method) q = q.eq('payment_method', payment_method)

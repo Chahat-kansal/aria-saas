@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 
 const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444', amber:'#F59E0B', cyan:'#006AFF' };
 
@@ -206,6 +207,7 @@ export default function CloseRegisterPage() {
 
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
+      <OpenBillsAtClose style={{ margin: '16px 28px 0' }} />
       {/* Header */}
       <div style={{ padding: '18px 28px', borderBottom: '1px solid ' + C.border }}>
         <h1 style={{ fontSize: 20, fontWeight: 800 }}>Close Register</h1>
