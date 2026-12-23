@@ -103,8 +103,8 @@ export default function OutletsPage() {
           <div style={{display:'flex',flexDirection:'column',gap:14,marginBottom:20}}>
             {outlets.map(outlet => (
               <div key={outlet.id} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,overflow:'hidden'}}>
-                <div style={{display:'flex',alignItems:'center',gap:16,padding:'16px 20px'}}>
-                  <div style={{flex:1}}>
+                <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:16,padding:'16px 20px'}}>
+                  <div style={{flex:'1 1 200px',minWidth:0}}>
                     <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:4}}>
                       <span style={{fontSize:15,fontWeight:700}}>🏪 {outlet.name}</span>
                       {outlet.is_default && <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:99,background:'rgba(34,197,94,0.12)',color:C.green}}>DEFAULT</span>}
@@ -117,7 +117,7 @@ export default function OutletsPage() {
                       {outlet.pos_registers?.filter(r=>r.is_active).length??0} register(s) · {outlet.timezone??'AEST'}
                     </div>
                   </div>
-                  <div style={{display:'flex',gap:8,flexShrink:0}}>
+                  <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
                     <button onClick={() => setExpanded(expanded===outlet.id?null:outlet.id)} style={{padding:'7px 14px',borderRadius:8,border:`1px solid ${C.border}`,background:'transparent',color:C.muted,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>
                       {expanded===outlet.id?'Hide':'Registers'}
                     </button>

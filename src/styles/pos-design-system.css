@@ -952,6 +952,7 @@ html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .t
 /* A picture of printed paper is white in both themes, so its words stay dark. */
 .pos-shell .pos-paper { color: #222; }
 .pos-shell .pos-paper * { color: inherit; }
+.pos-shell .pos-paper :is(table, thead, tr, th, td) { background: transparent; padding-left: 2px; padding-right: 2px; }
 
 /* POS-1 — on a phone every button in the back-office pages is tall enough for a thumb. Switches keep their shape
    (they are rounded-full or role=switch), and the till sets its own sizes. */
@@ -975,3 +976,12 @@ html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .t
 @media (max-width: 639px) { body:has([data-pos="handheld"]) :is(.aria-fab-brain, .aria-brain-drawer) { display: none !important; } }
 /* The customer looks at this screen. The owner's floating buttons (Aria's insights, talk) do not belong on it. */
 body:has([data-pos="customer-display"]) :is(.aria-fab-brain, .aria-brain-drawer, .aria-fab-talk, .ask-aria-fab) { display: none !important; }
+/* Ask Aria on a phone: the list of old chats took two thirds of the screen and pushed Send off it. */
+@media (max-width: 639px) {
+  .pos-ask { flex-direction: column; }
+  .pos-ask > div:first-child { width: 100% !important; max-height: 132px; border-right: none !important; border-bottom: 1px solid var(--divider); }
+  .pos-ask > div:last-child { min-height: 0; }
+  .pos-ask [style*="48px"] { padding-left: 14px !important; padding-right: 14px !important; }
+}
+/* The small delete mark on a chat showed only under a mouse. */
+@media (hover: none) { .pos-ask .del-btn { opacity: 0.6 !important; } }

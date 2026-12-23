@@ -415,7 +415,7 @@ export default function AskAriaPage() {
   const lastProposalIdx = messages.reduce((acc, m, k) => (m.type === 'aria' && m.proposal ? k : acc), -1)
 
   return (
-    <div style={{ display: 'flex', height: 'calc(100vh - 64px)', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', overflow: 'hidden' }}>
+    <div className="pos-ask" style={{ display: 'flex', height: 'calc(100dvh - 64px)', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', overflow: 'hidden' }}>
 
       {/* Left rail */}
       <div style={{ width: 240, flexShrink: 0, borderRight: '1px solid var(--divider)', display: 'flex', flexDirection: 'column', background: 'var(--bg-surface)' }}>
