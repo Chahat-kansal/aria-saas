@@ -13,6 +13,7 @@ import { spendPreload } from '@/lib/loyalty/preload'
 import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
 import { nameWithoutOptions, optionTexts, servesFood } from '@/lib/pos/kitchen-text'
 import { addUp, netLines } from '@/lib/pos/sale-lines'
+import { backToBill, BillRefused, FINAL_LINE_NO, fireLines, idFrom, isUuid, keepTheRest, openBillOnTable, readBillToPay, turnIntoSale, type Settling } from '@/lib/pos/open-bills'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
 // downstream effect fires. Extracted from pos/sale/route.ts (the primary, most complete, most
@@ -44,6 +45,8 @@ export interface CreateSaleItem {
   cost_price?: number | null
   seat_number?: number | null
   course?: number | null
+  /** POS-2 — this line is already on the open bill being paid. */
+  line_id?: string | null
 }
 
 export interface AppliedDiscountEntry {
@@ -80,7 +83,7 @@ export interface CreateSaleParams {
   splitCash?: number | null
   splitCard?: number | null
   /** Additive — pos/sales' arbitrary-length split. When present, takes priority over splitCash/splitCard. */
-  splitPayments?: Array<{ method: string; amount: number; /** This person's own tip. */ tip?: number; reference?: string | null }> | null
+  splitPayments?: Array<{ method: string; amount: number; /** This person's own tip. */ tip?: number; reference?: string | null; /** POS-2 — taken earlier, already on the open bill. */ prior?: boolean }> | null
   /**
    * POS-INTEGRITY-1 — additive. Gratuity in DOLLARS for this sale. Written to the tender line's
    * `tip_amount` and summed onto `pos_sales.tip_total`.
@@ -122,6 +125,8 @@ export interface CreateSaleParams {
    * an order that hasn't been accepted or paid for yet. Every other caller omits this and is
    * unaffected. */
   skipKds?: boolean
+  /** POS-2 — these items are (all or part of) an open table or tab. Its own row becomes this sale. */
+  openBill?: { id: string } | null
 }
 
 export interface CreateSaleResult {
@@ -278,6 +283,40 @@ async function takePrepaid(supabase: ReturnType<typeof createServerSupabaseClien
   return { ok: true }
 }
 
+/**
+ * POS-2 — the lines of an open bill. Every step finds what an earlier try wrote, so it
+ * can be run again after a crash (rows null: the replay).
+ * Returns what went wrong, or null.
+ */
+async function writeBillLines(params: CreateSaleParams, sale: Record<string, unknown>, rows: Array<Record<string, unknown>> | null, bill?: Settling): Promise<string | null> {
+  const saleId = String(sale.id)
+  try {
+    if (rows && bill?.before) {
+      await keepTheRest(params.businessId, { id: saleId }, bill.before, params.items, 'parts')
+      const { error } = await supabaseAdmin.from('pos_sale_items').upsert(rows.map(r => ({ id: globalThis.crypto.randomUUID(), ...r })), { onConflict: 'id' })
+      if (error) return error.message
+    } else {
+      // A replay: the lines a first try did not write are still unpaid-looking (no business) or missing.
+      const rowsNow = params.items.filter(i => isUuid(i.line_id)).map(i => ({ id: i.line_id, sale_id: saleId, business_id: params.businessId, product_id: catalogueId(i.product_id), product_name: i.product_name, quantity: i.quantity, unit_price: +Number(i.unit_price).toFixed(2), line_total: +Number(i.line_total).toFixed(2), discount_percent: i.discount_percent ?? 0 }))
+      if (rowsNow.length > 0) { const { error } = await supabaseAdmin.from('pos_sale_items').upsert(rowsNow, { onConflict: 'id' }); if (error) return error.message }
+      await keepTheRest(params.businessId, { id: saleId }, sale as never, params.items, 'lines')
+    }
+    return null
+  } catch (e) { return (e as Error).message }
+}
+/** The bill's last payments, each once. Payments are only ever added: nothing here changes or removes one. */
+async function writeBillPayments(params: CreateSaleParams, saleId: string): Promise<string | null> {
+  try {
+    const all = buildPaymentRows(params, saleId, params.businessId)
+    const last = all.map((r, i) => ({ ...r, line_no: FINAL_LINE_NO + i })).filter((_, i) => !params.splitPayments?.[i]?.prior)
+    const { data: had, error: hadErr } = await supabaseAdmin.from('pos_sale_payments').select('line_no').eq('sale_id', saleId).gte('line_no', FINAL_LINE_NO)
+    if (hadErr) return hadErr.message
+    const missing = last.filter(r => !(had ?? []).some((h: { line_no: number }) => h.line_no === r.line_no))
+    if (missing.length > 0) { const { error } = await supabaseAdmin.from('pos_sale_payments').insert(missing); if (error) return error.message }
+    return null
+  } catch (e) { return (e as Error).message }
+}
+
 /** TILL-FIX-1 P3 — a write this recent may still be running; the retry is told to come back, not to repair it. */
 const STILL_WRITING_MS = 60_000
 const stillWriting = (sale: { created_at?: string | null }) => {
@@ -291,6 +330,8 @@ export async function createSale(
   supabase: ReturnType<typeof createServerSupabaseClient>,
   params: CreateSaleParams,
 ): Promise<CreateSaleResult> {
+  // Every line of a bill has an id, so writing them twice writes them once.
+  if (params.openBill) params = { ...params, items: (params.items ?? []).map((i, n) => isUuid(i.line_id) ? i : { ...i, line_id: idFrom('new', params.openBill!.id, params.idempotencyKey ?? '', String(n)) }) }
   const { businessId, items } = params
   if (!items?.length) return { sale: null, error: 'No items', status: 400, voided: false }
 
@@ -320,6 +361,21 @@ export async function createSale(
       const { error: keyErr } = await supabase.from('pos_sales').update({ idempotency_key: null }).eq('id', existing.id)
       if (keyErr) return { sale: null, error: keyErr.message, status: 500, voided: false }
       existing = null
+    }
+    if (existing && params.openBill && existing.status === 'completed') {
+      // POS-2 — the bill became this sale. Whatever a first attempt did not get to is done now; what it did is left alone.
+      let done = await writeBillLines(params, existing, null)
+      const onCard = Number(existing.gift_card_amount) || 0, onAcct = existing.payment_subtype === 'preload' ? Number(existing.total_amount) || 0 : 0
+      if (!done && (onCard > 0 || onAcct > 0)) { // once per sale, like the ordinary replay below
+        const charged = await takePrepaid(supabase, {
+          businessId, saleId: String(existing.id), amount: onCard, staff: existing.served_by ?? null, customerId: existing.customer_id ?? null, onAccount: onAcct,
+          noteCode: onCard > 0 && isCreditNoteCode(existing.gift_card_code) ? String(existing.gift_card_code) : null,
+          giftCard: onCard > 0 && existing.gift_card_id ? { id: String(existing.gift_card_id), code: existing.gift_card_code ?? null, balance: null, is_active: null, expires_at: null } : null,
+        })
+        if (!charged.ok) return { sale: null, error: charged.error, status: charged.status, voided: false }
+      }
+      done ??= await writeBillPayments(params, String(existing.id))
+      return done ? { sale: null, error: done, status: 500, voided: false } : { sale: existing, error: null, status: 200, voided: false }
     }
     if (existing) {
       // POS-INTEGRITY-1 §2.4 — THE RETRY-PATH GUARD.
@@ -371,6 +427,17 @@ export async function createSale(
     }
   }
 
+  // POS-2 — an open table or tab. Refused before anything is written when it is already paid.
+  let bill: Settling | null = null
+  if (params.openBill) {
+    try {
+      bill = await readBillToPay(businessId, params.openBill, items, addUp(params.splitPayments ?? [], p => p.prior ? Number(p.amount) || 0 : 0))
+    } catch (e) {
+      return { sale: null, error: (e as Error).message, status: e instanceof BillRefused ? e.status : 500, voided: false }
+    }
+  }
+  const served = new Set((bill?.existing ?? []).map(l => l.product_id))
+
   // TILL-FIX-1 P3 — one `custom-…` id in this list made the whole query fail, so every sale with a
   // "+ Item" line was refused. Those lines are stored by name and price, with no product.
   const productIds = items.map(i => catalogueId(i.product_id)).filter((id): id is string => id !== null)
@@ -384,6 +451,7 @@ export async function createSale(
   for (const item of items) {
     if (!catalogueId(item.product_id)) continue
     const p = productMap[item.product_id]
+    if (served.has(item.product_id)) continue // on the bill already: it has been eaten or drunk, so it is charged
     if (!p) return { sale: null, error: `Product not found: ${item.product_id}`, status: 400, voided: false }
     if (!p.is_active) return { sale: null, error: `Product inactive: ${p.name}`, status: 400, voided: false }
     if (isStockTracked(p) && p.stock_quantity != null && p.stock_quantity < item.quantity) {
@@ -479,7 +547,11 @@ export async function createSale(
   }
   if (params.directDepositRef) salePayload.direct_deposit_ref = params.directDepositRef
 
-  const { data: sale, error: saleErr } = await supabase.from('pos_sales').insert(salePayload).select().single()
+  // A bill the server has not heard of yet (rung up and paid while offline) is an ordinary sale under the bill's id.
+  if (params.openBill && !bill?.before && isUuid(params.openBill.id)) salePayload.id = params.openBill.id
+  const { data: sale, error: saleErr } = bill?.before
+    ? await turnIntoSale(businessId, bill, salePayload) as { data: any; error: { message: string; code?: string } | null }
+    : await supabase.from('pos_sales').insert(salePayload).select().single()
   if (saleErr?.code === '23505' && params.idempotencyKey) {
     // The same sale is being written by another request right now. The next try finds it.
     return { sale: null, error: 'This sale is still being saved.', status: 409, voided: false }
@@ -503,7 +575,13 @@ export async function createSale(
     catch (e) { console.error('[createSale] promotion redemptions insert (non-fatal):', e) }
   }
 
+  // POS-2 — a sale that cannot be finished is voided; an open bill goes back to being open.
+  const undoSale = async (why: string) => bill?.before
+    ? backToBill(businessId, bill, items.map(i => i.line_id).filter(isUuid))
+    : supabase.from('pos_sales').update({ status: 'voided', notes: why, idempotency_key: null }).eq('id', sale.id)
+
   const saleItems = items.map(i => ({
+    ...(params.openBill && isUuid(i.line_id) ? { id: i.line_id } : {}),
     sale_id: sale.id, business_id: businessId,
     product_id: catalogueId(i.product_id), product_name: i.product_name, product_sku: i.product_sku ?? null,
     quantity: i.quantity, unit_price: +Number(i.unit_price).toFixed(2),
@@ -523,9 +601,10 @@ export async function createSale(
   // one. pos/sale/route.ts already had this compensating void; pos/sales/route.ts did not (it just
   // returned an error and left the completed sale row orphaned with zero items). Every caller of
   // this shared service now gets the same guarantee.
-  const { error: itemsErr } = await supabase.from('pos_sale_items').insert(saleItems)
+  const billErr = bill?.before ? await writeBillLines(params, sale, saleItems, bill) : null
+  const { error: itemsErr } = bill?.before ? { error: billErr ? { message: billErr } : null } : await supabase.from('pos_sale_items').insert(saleItems)
   if (itemsErr) {
-    const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:items_insert_failed', idempotency_key: null }).eq('id', sale.id)
+    const { error: voidErr } = await undoSale('system:items_insert_failed')
     if (voidErr) logger.error('createSale could not void a sale without items', { businessId, saleId: sale.id, error: voidErr.message })
     logger.error('createSale items insert failed — sale voided', { businessId, saleId: sale.id, error: itemsErr.message })
     return { sale: null, error: itemsErr.message, status: 500, voided: true }
@@ -543,7 +622,7 @@ export async function createSale(
   // close it. The real fix is sale + items + payments in a single Postgres function — POS-ATOMIC-1.
   // Deliberately not attempted here.
   const paymentRows = buildPaymentRows(params, sale.id, businessId)
-  if (paymentRows.length) {
+  if (paymentRows.length && !bill?.before) {
     const { error: paymentsErr } = await supabase.from('pos_sale_payments').insert(paymentRows)
     if (paymentsErr) {
       const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed', idempotency_key: null }).eq('id', sale.id)
@@ -560,10 +639,21 @@ export async function createSale(
       businessId, saleId: String(sale.id), giftCard, noteCode, amount: giftAmount, customerId: params.customerId ?? null, onAccount, staff: params.servedBy ?? null,
     })
     if (!charged.ok) {
-      const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:prepaid_not_charged', idempotency_key: null }).eq('id', sale.id)
+      const { error: voidErr } = await undoSale('system:prepaid_not_charged')
       if (voidErr) logger.error('createSale could not void an unpaid sale', { businessId, saleId: sale.id, error: voidErr.message })
       logger.error('createSale prepaid balance not charged — sale voided', { businessId, saleId: sale.id, error: charged.error })
       return { sale: null, error: charged.error, status: charged.status, voided: true }
+    }
+  }
+
+  if (bill?.before) {
+    // After the gift card, so a card that cannot pay leaves no payment behind on a bill that is open again.
+    const failed = await writeBillPayments(params, String(sale.id))
+    if (failed) {
+      // Nothing was written (one statement). With a card already charged the sale stands and the retry adds the payment.
+      if (!giftCard && !noteCode && !onAccount) { const { error: e } = await undoSale('system:payments_insert_failed'); if (e) logger.error('createSale could not reopen a bill', { businessId, saleId: sale.id, error: e.message }) }
+      logger.error('createSale bill payment not written', { businessId, saleId: sale.id, error: failed })
+      return { sale: null, error: failed, status: 500, voided: false }
     }
   }
 
@@ -649,7 +739,7 @@ export async function createSale(
     try {
       const { data: biz } = await supabase.from('businesses').select('industry').eq('id', businessId).maybeSingle()
       if (!servesFood(biz?.industry)) return
-      if (!params.skipKds) {
+      if (!params.skipKds && !bill?.before) {
         const { error: kdsErr } = await supabase.from('pos_kds_orders').insert({
           business_id: businessId, sale_id: sale.id, table_number: tableLabel,
           items: items.map(i => {
@@ -682,6 +772,8 @@ export async function createSale(
   waitUntil((async () => {
     try {
       if (params.skipKds) return
+      // An open bill: the kitchen has most of it. Only what was never sent goes now.
+      if (bill?.before) { await fireLines(businessId, { ...bill.before, id: String(sale.id) }, items.map(i => i.line_id).filter(isUuid), String(sale.id), null); return }
       const result = await fireKdsTickets(supabase, { business_id: businessId, outlet_id: params.outletId ?? null, sale_id: sale.id, table_label: tableLabel, order_note: params.notes ?? null })
       if (result.errors.length > 0) {
         logger.error('createSale fireKdsTickets failed', { businessId, saleId: sale.id, errors: result.errors })
@@ -695,13 +787,21 @@ export async function createSale(
   })())
 
   // POS-1 — the table shows as seated, with this bill on it, until staff clear it on the Tables page.
-  if (params.tableId && earnsNow) {
+  if (params.tableId && earnsNow && !bill?.before) {
     const now = new Date().toISOString()
     waitUntil((async () => {
+      // POS-2 — a table with an unpaid bill keeps it: this sale was rung up beside it.
+      if (await openBillOnTable(businessId, params.tableId).catch(() => null)) return
       const { error } = await supabase.from('pos_tables').update({ status: 'occupied', current_sale_id: sale.id, occupied_since: now, seated_at: now, updated_at: now })
         .eq('id', params.tableId).eq('business_id', businessId)
       if (error) logger.error('createSale table not marked seated', { businessId, tableId: params.tableId, error: error.message })
     })())
+  }
+
+  // POS-2 — whatever was not paid stays open on the table. Last: a repeat of this sale does only this step again.
+  if (bill?.before) {
+    try { await keepTheRest(businessId, sale, bill.before, items, 'lines') }
+    catch (e) { logger.error('createSale: the rest of a bill was not moved, the till will ask again', { businessId, saleId: sale.id, error: (e as Error).message }); return { sale: null, error: 'The bill is saved, but its unpaid items are not yet. Trying again.', status: 500, voided: false } }
   }
 
   // BRAIN-1 P1 — refresh the business snapshot AFTER the sale is written. waitUntil: the sale's

@@ -7,6 +7,7 @@ import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture
 import { logger } from '@/lib/observability/logger'
 import { addUp } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
+import { isUuid } from '@/lib/pos/open-bills'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
 import { pointReward, rewardValue, POINT_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 
@@ -168,12 +169,12 @@ async function _POST(req: Request) {
   }
 
   // POS-1 — a bill paid by more than one tender, one of which may be a gift card.
-  type Tender = { method: string; amount: number; tip?: number; reference?: string | null }
+  type Tender = { method: string; amount: number; tip?: number; reference?: string | null; prior?: boolean }
   const code = typeof gift_card_code === 'string' ? gift_card_code.trim() : ''
   // A credit note (SC-…) is typed into the gift-card box and spent the same way.
   const byCode = isCreditNoteCode(code) ? 'store_credit' : 'gift_card'
   let tenders: Tender[] = Array.isArray(split_payments)
-    ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, tip: Math.max(0, Number(t?.tip) || 0), reference: t?.method === 'gift_card' ? code : typeof t?.reference === 'string' ? t.reference.slice(0, 60) : null })).filter(t => t.amount > 0 || (t.tip ?? 0) > 0)
+    ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, tip: Math.max(0, Number(t?.tip) || 0), reference: t?.method === 'gift_card' ? code : typeof t?.reference === 'string' ? t.reference.slice(0, 60) : null, ...(t?.prior === true ? { prior: true } : {}) })).filter(t => t.amount > 0 || (t.tip ?? 0) > 0)
     : []
   if (tenders.length > 0) {
     const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit'])
@@ -181,7 +182,7 @@ async function _POST(req: Request) {
     let paid = addUp(tenders, t => t.amount)
     // The reward check above may have put money back on the bill: the part not on the gift card carries it.
     const more = verifiedTotalAmount - (Number(total_amount) || 0)
-    const rest = tenders.find(t => t.method !== byCode)
+    const rest = tenders.find(t => t.method !== byCode && !t.prior)
     if (more > 0.005 && rest) { rest.amount = Math.round((rest.amount + more) * 100) / 100; paid += more }
     if (Math.abs(paid - verifiedTotalAmount) > 0.011) return NextResponse.json({ error: `The payments add up to A$${paid.toFixed(2)}, but the bill is A$${verifiedTotalAmount.toFixed(2)}.` }, { status: 400 })
   } else if (payment_method === 'gift_card') {
@@ -221,6 +222,7 @@ async function _POST(req: Request) {
     directDepositRef: direct_deposit_ref ?? null,
     tableLabel: typeof table_label === 'string' && table_label.trim() ? table_label.trim().slice(0, 60) : null,
     sessionHint: session_id ?? null,
+    openBill: isUuid(body.open_bill?.id) ? { id: body.open_bill.id } : null,
     customerName: typeof customer_name === 'string' ? customer_name.trim().slice(0, 120) || null : null,
     customerPhone: typeof customer_phone === 'string' ? customer_phone.trim().slice(0, 40) || null : null,
     pickupTime: typeof pickup_time === 'string' && !Number.isNaN(Date.parse(pickup_time)) ? new Date(pickup_time).toISOString() : null,

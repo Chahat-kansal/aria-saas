@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import CashSessionPanel from '@/components/pos/CashSessionPanel'
 import ZReportView from '@/components/pos/ZReportView'
+import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose'
 
 interface Sale { id: string; sale_number: string; total_amount: number; payment_method: string | null; status: string; created_at: string }
 
@@ -49,6 +50,7 @@ export default function EndOfDayPage() {
       <h1 className="text-xl font-semibold mb-1">End of Day</h1>
       <p className="text-xs mb-6" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Close your till, reconcile cash, and generate the Z-report.</p>
 
+      <OpenBillsAtClose style={{ marginBottom: 20 }} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
         {/* Cash session panel */}
         <CashSessionPanel onSessionClosed={handleSessionClosed} />

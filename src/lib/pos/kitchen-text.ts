@@ -23,6 +23,8 @@ export function nameWithoutOptions(name: string, options: string[]): string {
 
 /** Venues that seat people and send orders to a kitchen. */
 export const servesFood = (industry: string | null | undefined): boolean => ['cafe', 'restaurant', 'bakery'].includes(String(industry ?? '').toLowerCase())
+/** POS-2 — venues offered open tables and tabs. A pub or bar often signs up under another name for itself. */
+export const takesTabs = (industry: string | null | undefined): boolean => servesFood(industry) || /bar|pub|club|brew|hotel|tavern|hospitality|winery/i.test(String(industry ?? '')) && !/barber/i.test(String(industry ?? ''))
 
 const TYPE: Record<string, string> = { dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup', drive_thru: 'Drive-thru', phone: 'Phone', catering: 'Catering', takeaway: 'Takeaway' }
 /** The line at the top of a docket: the table, or how it leaves and for whom. */

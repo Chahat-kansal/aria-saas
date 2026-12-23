@@ -20,6 +20,8 @@ export interface TillMoney {
   cashTips: number; tips: number
   /** Cash in, minus cash out and drops. */
   cashMoved: number
+  /** POS-2 — cash taken towards open bills, less what was taken earlier for bills finished on this register. Not revenue. */
+  partCash: number
   /** What the drawer should hold on top of the opening float. */
   cashTakings: number
   expectedCash: number
@@ -29,7 +31,7 @@ export interface TillMoney {
 const OUT = new Set(['cash_out', 'cash_drop', 'float_out'])
 const c = (n: unknown) => Math.round((Number(n) || 0) * 100)
 
-export function countTill(openingFloat: number | string | null, sales: TillSaleRow[], moves: CashMove[]): TillMoney {
+export function countTill(openingFloat: number | string | null, sales: TillSaleRow[], moves: CashMove[], partCash = 0): TillMoney {
   const net: Record<string, number> = {}
   let cashSales = 0, other = 0, refunds = 0, cashRefunds = 0, cashTips = 0, tips = 0, saleCount = 0, refundCount = 0
   for (const s of sales) {
@@ -48,12 +50,12 @@ export function countTill(openingFloat: number | string | null, sales: TillSaleR
     cashTips += s.payment_method === 'cash' ? tip : c(s.cash_tip)
   }
   const moved = addUp(moves, m => OUT.has(m.type) ? -c(m.amount) : c(m.amount))
-  const inDrawer = cashSales - cashRefunds + cashTips + moved
+  const inDrawer = cashSales - cashRefunds + cashTips + moved + c(partCash)
   const d = (n: number) => n / 100
   return {
     tenders: Object.fromEntries(Object.entries(net).map(([m, v]) => [m, d(v)])),
     cashSales: d(cashSales), otherSales: d(other), refunds: d(refunds), cashRefunds: d(cashRefunds), cashTips: d(cashTips), tips: d(tips),
-    cashMoved: d(moved), cashTakings: d(inDrawer), expectedCash: d(c(openingFloat) + inDrawer),
+    cashMoved: d(moved), partCash: d(c(partCash)), cashTakings: d(inDrawer), expectedCash: d(c(openingFloat) + inDrawer),
     saleCount, refundCount, takings: d(cashSales + other - refunds),
   }
 }
@@ -95,5 +97,20 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
     if (error) throw new Error(error.message)
     for (const l of (data ?? []) as Array<{ sale_id: string; tip_amount: number | null }>) { const s = tipped.get(l.sale_id)!; s.cash_tip = (s.cash_tip ?? 0) + (Number(l.tip_amount) || 0) }
   }
-  return countTill(session.opening_float ?? 0, sales, moves)
+  // POS-2 — money towards an open table or tab is in the drawer when it is handed over, not when the bill is
+  // finished. The finished sale counts all of its cash, so what was handed over before comes off again.
+  type Part = { sale_id: string; amount: number | null; tip_amount: number | null }
+  const worth = (l: Part) => (Number(l.amount) || 0) + (Number(l.tip_amount) || 0)
+  let q = db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('business_id', businessId).eq('method', 'cash').in('reference', ['part:', 'part:' + session.id]).gte('created_at', from)
+  if (to) q = q.lte('created_at', to)
+  const taken = await q.limit(1000)
+  if (taken.error) throw new Error(taken.error.message)
+  let part = addUp((taken.data ?? []) as Part[], worth)
+  const split = sales.filter(s => s.payment_method === 'split' && s.status === 'completed').map(s => String(s.id))
+  for (let i = 0; i < split.length; i += 100) {
+    const { data, error } = await db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('method', 'cash').like('reference', 'part:%').in('sale_id', split.slice(i, i + 100))
+    if (error) throw new Error(error.message)
+    part -= addUp((data ?? []) as Part[], worth)
+  }
+  return countTill(session.opening_float ?? 0, sales, moves, part)
 }

@@ -56,3 +56,8 @@ Object.assign(OVERRIDES, {
   staff_messages: { count: 3, row: (i, now) => ({ is_broadcast: i < 2, recipient_id: i < 2 ? null : id('staff_members', 0), sender_id: id('staff_members', 1), subject: ['Handover', 'Christmas Eve', 'Your shirt'][i], body: ['Low on oat milk, two cartons left. Fridge repair is coming at 2 pm.', 'We close at 2 on Christmas Eve. Thanks for a great year.', 'New shirts are in the back room.'][i], read_at: null, created_at: new Date(now - (i + 2) * 3600000).toISOString() }) },
   staff_message_reads: { count: 0 }, staff_announcements: { count: 0 }, staff_pay_rates: { count: 0 },
 })
+// POS-2 — a small floor, and nothing sold or sent on it yet.
+Object.assign(OVERRIDES, {
+  pos_tables: { count: 6, row: i => ({ name: String(i + 1), table_number: String(i + 1), display_name: null, seats: 2 + (i % 3) * 2, status: 'available', current_sale_id: null, element_type: 'table', archived_at: null, section: i < 4 ? 'Main' : 'Courtyard', occupied_since: null, seated_at: null }) },
+  pos_kds_tickets: { count: 0 }, pos_kds_orders: { count: 0 }, pos_sale_payments: { count: 0 }, pos_parked_sales: { count: 0 },
+})

@@ -36,6 +36,8 @@ export interface AfterSaleContext {
   table_label: string | null
   redemption: { rule_id: string | null; points_delta: number; stamps_delta: number; reward_redeemed: string | null } | null
   /** A bill split between people: recorded after the sale, for the group's history. */
+  /** POS-2 — the open table or tab this sale paid. */
+  bill_id?: string | null
   shares?: Array<{ label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null }>
 }
 
@@ -226,8 +228,12 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
     } catch { console.error('[unsaved-sales] could not change how a sale was paid:', ref) }
   }
 
+  /** POS-2 — a bill two tills took money for. The money went back to the customer, so there is no sale to keep. */
+  function givenBack(ref: string) { const s = read(ref); if (s?.state === 'refused' && s.after.bill_id) drop(ref) }
+
   return {
     payAnotherWay,
+    givenBack,
     /** Called by the sale after the receipt is up. Stores, then sends, in the same tick. */
     add(ref: string, body: string, after: AfterSaleContext) {
       write({ ref, body, sold_at: new Date().toISOString(), state: 'waiting', attempts: 0, last_try: 0, reason: null, sale: null, after })
