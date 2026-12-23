@@ -24,15 +24,17 @@ export const newId = (): string => typeof crypto !== 'undefined' && crypto.rando
 const r2 = (n: number) => Math.round(n * 100) / 100
 export type HoldRule = 'none' | 'all' | 'later' // later = everything after the first course on the order
 
+/** The courses on an order, first to last. An item without a course (0) is not waiting for anything, so it comes first. */
+export const coursesOf = (cart: Array<{ course?: number | null; bill?: unknown }>): number[] => [...new Set(cart.filter(i => !i.bill).map(i => i.course ?? 0))].sort((a, b) => a - b)
+
 export function toSend(cart: OrderLine[], rule: HoldRule): SentLine[] {
   const fresh = cart.filter(i => !i.bill)
-  const courses = fresh.map(i => i.course).filter((c): c is number => !!c)
-  const first = courses.length ? Math.min(...courses) : 0
+  const first = coursesOf(cart)[0] ?? 0
   return fresh.map(i => ({
     id: newId(), product_id: i.product.id, product_name: i.label ?? i.product.name, product_sku: i.product.sku ?? null, quantity: i.qty, unit_price: r2(i.unitPrice), discount_percent: i.discount_percent ?? 0,
     tax_rate: i.product.tax_rate ?? 10, tax_code_id: i.product.tax_code_id ?? null, modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
     item_notes: i.item_notes ?? null, variant_id: i.variant_id ?? null, variant_name: i.variant_name ?? null, seat_number: i.seat ?? null, course: i.course ?? null,
-    hold: rule === 'all' || (rule === 'later' && !!i.course && i.course > first),
+    hold: rule === 'all' || (rule === 'later' && (i.course ?? 0) > first),
   }))
 }
 

@@ -1,4 +1,4 @@
--- TEAM-1 — what a signed-in staff member may change in the database. NOT APPLIED. For Chahat to approve; applied in chat (RULE 10a).
+-- TEAM-1 — what a signed-in staff member may change in the database. Steps 1-4 and 6 APPLIED 23 Dec 2026 as 20261223013809_staff_login_lock_and_super_12. Step 5 (index) is NOT applied.
 --
 -- WHY (read from pg_policies and column_privileges on production, 23 Dec 2026; not exercised, to avoid a write):
 --   staff_members_self_portal      UPDATE using (user_id = auth.uid()), no column limit, no WITH CHECK. Authenticated holds UPDATE on

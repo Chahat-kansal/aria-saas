@@ -85,10 +85,17 @@ const setItem = w.Storage.prototype.setItem, removeItem = w.Storage.prototype.re
 w.Storage.prototype.setItem = function (k, v) { log.push(`store ${k}=${v}`); setItem.call(this, k, v); };
 w.Storage.prototype.removeItem = function (k) { log.push(`unstore ${k}`); removeItem.call(this, k); };
 let setAside = 0;
+/** Words changed on purpose: old → new. Both sides are read with the new ones, so everything around them is still compared. */
+const REWORDED = [
+  // POS-1 7 — the till never charges a card; its screen said it did.
+  ['>TAP TO PAY<', '>ON YOUR CARD MACHINE<'], ['>Payment approved<', '>Sale complete<'],
+  [/<div style="font-size: 12px; color: var\(--text-tertiary\); text-align: center;">Tap, insert or swipe card<\/div>/g, '<div style="font-size: 13px; line-height: 1.5; max-width: 300px; color: var(--text-secondary); text-align: center;">Enter this amount on your card machine and take the payment there. This till does not charge the card. When it has gone through, confirm it here.</div>'],
+];
 function known(l) {
   // POS-2 — a venue that serves food also reads its open tables and tabs, and keeps a copy. (The floor plan's own read names the business.)
   if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/(open-bills|tables) /.test(l)) { setAside++; return null; }
   let t = l.replace(/ data-product-id="[^"]*"/g, '');
+  for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
   if (t.includes('data-added=')) {
     const box = w.document.createElement('template');
     const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length).replaceAll(' style="', ' data-s="'); // jsdom cannot read some of the page's styles back
@@ -278,7 +285,8 @@ const S = {
   'refund': { intended: 'the sale is opened with its real lines and goes through the return engine; "saved" only after the server says so', run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(1); h.mustNotAlert(/saved|processed/); await h.tap(/^Process Return/); h.mustSend(/POST \/api\/pos\/returns.*"original_sale_id":"old-1".*"idempotency_key"/); h.mustNotSend(/POST \/api\/pos\/sale/); h.mustAlert(/Refund of A\$9\.00 saved/); } },
   'refund: connection drops, pressed again': { intended: 'nobody is told it worked; the second press sends the same key', r: { 'POST /api/pos/returns': () => DROP }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Return/); h.must('may not be saved yet'); await h.tap(/^Process Return/); h.mustNotAlert(/saved|processed/); h.sameKey(/POST \/api\/pos\/returns/, /"idempotency_key":"([^"]+)"/); } },
   'refund refused by the server': { intended: 'the reason stays on screen', r: { 'POST /api/pos/returns': () => status(400, { error: 'Return window expired' }) }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Return/); h.must('Return window expired'); h.mustNotAlert(/saved|processed/); } },
-  'cashier switch, close and reopen the register': { run: async h => { await h.tap('Sam'); await h.type('Enter name', 'Ada'); await h.tap(/^Switch$/); await h.tap('Close reg.'); await h.type('0.00', '310'); await h.tap(/^Close Register$/); h.must('Register is closed'); await h.type('number', '150'); await h.tap(/Open/); h.mustSend(/"opening_float":150/); } },
+  // POS-1: the register list has a saved copy now, so its first answer lands one tick later: one more pass, same screens.
+  'cashier switch, close and reopen the register': { morePasses: 1, run: async h => { await h.tap('Sam'); await h.type('Enter name', 'Ada'); await h.tap(/^Switch$/); await h.tap('Close reg.'); await h.type('0.00', '310'); await h.tap(/^Close Register$/); h.must('Register is closed'); await h.type('number', '150'); await h.tap(/Open/); h.mustSend(/"opening_float":150/); } },
   'register close refused': { r: { 'PATCH /api/pos/sessions': () => status(403, { error: 'Not allowed' }) }, run: async h => { await h.tap('Close reg.'); await h.tap(/^Close Register$/); h.must('Not allowed'); } },
   'variant product, product barcode, unknown barcode, loyalty code': { run: async h => { await h.tap('Magazine'); await h.tap('Monthly'); await h.scan('93p1'); await h.scan('9300000000017'); await h.scan('0412345678'); h.mustSend(/scan-lookup/); h.mustSend(/barcode-lookup\?barcode=9300000000017/); } },
   'every load fails': { r: Object.fromEntries(['products', 'park', 'receipt-templates', 'settings', 'surcharge-rules', 'eod-markdown', 'hardware-devices', 'layout-preferences', 'enterprise-policies', 'users/me-permissions', 'loyalty/config'].map(k => ['GET /api/pos/' + k, () => DROP])), run: async h => { await h.wait(50); } },
@@ -347,14 +355,14 @@ const S = {
       table['PATCH /api/pos/products/availability'] = () => DROP; await h.tap('Availability'); await h.tap(/^Available$/); h.must('was not changed'); h.mustNot('Sold out (');
     } },
   'a reward bought with points': { intended: 'only what the balance pays for is offered, one item comes off, the rule is named so the server takes its price',
-    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1' }, { id: 'rw2', label: 'Free Lunch', cost: 500, product_id: 'p2' }] } }) },
+    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1', items: { product_ids: ['p1'], category_ids: [] } }, { id: 'rw2', label: 'Free Lunch', cost: 500, product_id: 'p2', items: { product_ids: ['p2'], category_ids: [] } }] } }) },
     run: async h => {
       await attach(h); h.mustNot('Free Lunch'); await h.tap('Free Flat White (−200 pts)'); h.must('add Flat White to the order'); await h.tap('Muffin'); h.must('add Flat White to the order');
       await h.tap('Flat White'); h.must('−$5.00'); await h.tap('Charge A$'); await h.tap('Confirm Payment');
       h.mustSend(/POST \/api\/pos\/sale .*"promotion_id":"loyalty-redeem-rw1".*"amount_off":5.*"discount_amount":5/); h.mustSend(/loyalty\/redeem.*"points_delta":-200.*"rule_id":"rw1"/);
     } },
   'a free coffee on its own': { intended: 'a $0 bill paid by a reward goes through; the item taken out again uses no points',
-    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1' }] } }) },
+    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1', items: { product_ids: ['p1'], category_ids: [] } }] } }) },
     run: async h => {
       await h.tap('Flat White'); await attach(h); await h.tap('Free Flat White (−200 pts)'); await h.tap('Charge A$0.00'); await h.tap('Confirm Payment'); h.mustSend(/"total_amount":0,/); h.is('redeemed', h.sent(/loyalty\/redeem/).length, 1); await h.tap('New Sale');
       await h.tap('Flat White'); await attach(h); await h.tap('Free Flat White (−200 pts)'); await h.tap('Muffin'); await h.tap(/^−$/); await h.tap('Charge A$'); await h.tap('Confirm Payment'); h.is('redeemed after the item left', h.sent(/loyalty\/redeem/).length, 1);
@@ -403,7 +411,7 @@ for (const name of names) {
   const painted = a.paints.length === b.paints.length && a.paints.every((p, i) => p === b.paints[i]);
   // React may run one extra pass, painting nothing, when useState is set to the value it already has;
   // the store skips it. Fewer passes with identical paints is fine; more is not.
-  const ok = same && painted && !a.error && !b.error && b.passes <= a.passes;
+  const ok = same && painted && !a.error && !b.error && b.passes <= a.passes + (S[name].morePasses ?? 0);
   if (!ok) bad++;
   realConsole.log(`${ok ? '✓' : '✗'} ${name} — ${b.log.filter(l => l.startsWith('fetch')).length} requests, ${b.log.filter(l => l.startsWith('html')).length} screens, ${a.paints.length}/${b.paints.length} paints, ${a.passes}/${b.passes} render passes`);
   if (a.error || b.error) realConsole.log(`    OLD: ${a.error ?? 'ok'} | NEW: ${b.error ?? 'ok'}`);

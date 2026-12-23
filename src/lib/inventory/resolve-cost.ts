@@ -149,7 +149,7 @@ async function latestPoLinePrice(supabase: SupabaseClient, businessId: string, p
     .select('unit_cost, pos_purchase_orders!inner(business_id, created_at)')
     .eq('product_id', productId)
     .eq('pos_purchase_orders.business_id', businessId)
-    .order('created_at', { ascending: false, referencedTable: 'pos_purchase_orders' })
+    .order('pos_purchase_orders(created_at)', { ascending: false })
     .limit(1).maybeSingle()
   // A received PO line's unit_cost is a price actually paid, so it maps to the same tier as a
   // confirmed_price rather than to the softer last_purchase_price.
@@ -252,7 +252,7 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
         .select('product_id, unit_cost, pos_purchase_orders!inner(business_id, created_at)')
         .in('product_id', missingFromLines)
         .eq('pos_purchase_orders.business_id', businessId)
-        .order('created_at', { ascending: false, referencedTable: 'pos_purchase_orders' })
+        .order('pos_purchase_orders(created_at)', { ascending: false })
         .limit(5000)
       for (const it of items ?? []) {
         const pid = it.product_id as string

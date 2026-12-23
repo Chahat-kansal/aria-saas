@@ -22,7 +22,7 @@ export default function CloseRegisterPage() {
   const [session, setSession] = useState<any>(null);
   const [paymentTotals, setPaymentTotals] = useState<Record<string, number>>({});
   // POS-1 — the server's count: cash refunds off, cash put in and taken out, the cash half of split bills.
-  const [till, setTill] = useState<{ cashTakings: number; cashRefunds: number; cashMoved: number; cashTips: number; cashSales: number } | null>(null);
+  const [till, setTill] = useState<{ cashTakings: number; cashRefunds: number; cashMoved: number; cashTips: number; cashSales: number; giftCardsByCard?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [float, setFloat] = useState('200.00');
@@ -283,6 +283,7 @@ export default function CloseRegisterPage() {
               {till.cashTips > 0 && ` + tips A$${till.cashTips.toFixed(2)}`}
               {till.cashMoved !== 0 && ` ${till.cashMoved > 0 ? '+ put in' : '− taken out'} A$${Math.abs(till.cashMoved).toFixed(2)}`}
               {' = '}A${till.cashTakings.toFixed(2)}, on top of the A${floatAmt.toFixed(2)} float.
+              {(till.giftCardsByCard ?? 0) > 0 && ` Your card machine also took A$${(till.giftCardsByCard ?? 0).toFixed(2)} for gift cards, which is not in the card sales above.`}
             </p>
           )}
 

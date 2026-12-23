@@ -4,6 +4,7 @@ import { shareOfEnrolled } from '@/lib/aria/insight-window'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { TIER_BADGE, type LoyaltyTier } from '@/lib/loyalty'
 import { TiersTab, ReferralsTab, RewardRulesTab, RevenueForecastCard, BrandingSection, OffersTab, MemberPricingSection, ChallengesSection, TierPerksSection, PreloadSection, WhatsAppSection, CommunityLevelsSection, CommunityLeaderboardRewardsSection } from '@/components/dashboard/LoyaltyExtensions'
+import { RewardShop } from '@/components/loyalty/RewardShop'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
@@ -133,6 +134,7 @@ export default function LoyaltyPage() {
       {tab === 'tiers' && <TiersTab />}
       {tab === 'referrals' && <ReferralsTab />}
       {tab === 'rewards' && <RewardCalendarPanel slug={(business as { slug?: string | null } | null)?.slug ?? null} />}
+      {tab === 'rewards' && <RewardShop />}
       {tab === 'rewards' && <RewardRulesTab />}
       {tab === 'offers' && <OffersTab />}
 

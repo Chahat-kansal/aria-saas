@@ -27,7 +27,7 @@ export default function PWARegister() {
     installChunkErrorSelfHeal()
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
     navigator.serviceWorker.getRegistrations()
-      .then(regs => Promise.all(regs.filter(r => !r.scope.includes('/community/') && !r.scope.includes('/inventory/')).map(r => r.unregister())))
+      .then(regs => Promise.all(regs.filter(r => !r.scope.includes('/community/') && !r.scope.includes('/inventory/') && !r.scope.includes('/pos/terminal')).map(r => r.unregister())))
       .catch(() => {})
     if ('caches' in window) {
       caches.keys()

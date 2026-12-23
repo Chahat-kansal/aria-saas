@@ -20,10 +20,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildTickets, type KitchenItem } from '@/lib/pos/kds-fire'
 import { nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
 import { addUp } from '@/lib/pos/sale-lines'
+import { isOpen, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
 import { writeAuditLog } from '@/lib/pos/check-permission'
 
-export const OPEN_BILL = 'open_bill'
-export const OPEN_STATES = ['draft', 'partial_paid']
+export { isOpen, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
 /** The final payments of a bill start here; the part payments before them have no line number. */
 export const FINAL_LINE_NO = 100
 /** Marks money taken before the bill was finished, and on which register. */
@@ -59,7 +59,6 @@ const HEAD = 'id, status, sale_number, table_id, customer_name, parent_sale_id, 
 const LINE = 'id, sale_id, product_id, product_name, product_sku, quantity, unit_price, discount_percent, tax_rate, tax_code_id, line_total, modifiers, item_notes, seat_number, course, variant_id, variant_name, created_at'
 export interface BillLine { id: string; sale_id: string; product_id: string | null; product_name: string; product_sku: string | null; quantity: number; unit_price: number; discount_percent: number | null; tax_rate: number | null; tax_code_id: string | null; line_total: number; modifiers: unknown[] | null; item_notes: string | null; seat_number: number | null; course: number | null; variant_id: string | null; variant_name: string | null; created_at: string }
 
-export const isOpen = (s: { status?: string | null; source?: string | null } | null | undefined): boolean => !!s && s.source === OPEN_BILL && OPEN_STATES.includes(String(s.status))
 const worth = (l: { quantity: number; unit_price: number; discount_percent?: number | null }) => r2(Number(l.unit_price) * Number(l.quantity) * (1 - (Number(l.discount_percent) || 0) / 100))
 /** "4" → "Table 4"; "Window" stays "Window". */
 export const tableName = (t: { display_name?: string | null; name?: string | null; table_number?: string | null } | null | undefined): string | null => {

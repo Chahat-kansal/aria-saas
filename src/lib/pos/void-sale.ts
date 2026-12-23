@@ -7,6 +7,7 @@ import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale'
 import { refundPreload } from '@/lib/loyalty/preload'
 import { moveCreditNote } from '@/lib/pos/credit-note'
 import { creditGiftCard } from '@/lib/pos/gift-card'
+import { isOpen, NOT_HERE } from '@/lib/pos/open-bill-kind'
 import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
 
 /**
@@ -16,11 +17,12 @@ import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
  */
 export type VoidResult = { ok: true; warnings: string[] } | { ok: false; status: number; error: string }
 
-type VoidableSale = RefundSaleRow & { id: string; status: string | null; sale_number?: string | null; outlet_id?: string | null; customer_id?: string | null; gift_card_id?: string | null }
+type VoidableSale = RefundSaleRow & { id: string; source?: string | null; status: string | null; sale_number?: string | null; outlet_id?: string | null; customer_id?: string | null; gift_card_id?: string | null }
 
 export async function voidSale(db: SupabaseClient, p: { businessId: string; sale: VoidableSale; userId: string; reason: string | null; writtenBy: string }): Promise<VoidResult> {
   const { businessId, sale } = p
   if (sale.status === 'voided') return { ok: false, status: 400, error: 'already_voided' }
+  if (isOpen(sale)) return { ok: false, status: 409, error: NOT_HERE }
   if (sale.status === 'refunded') return { ok: false, status: 400, error: 'A refund cannot be voided.' }
   const { data: refunds, error: refundsErr } = await db.from('pos_sales').select('id').eq('business_id', businessId).eq('status', 'refunded')
     .or(`original_sale_id.eq.${sale.id},parent_sale_id.eq.${sale.id}`).limit(1)
@@ -35,8 +37,9 @@ export async function voidSale(db: SupabaseClient, p: { businessId: string; sale
   if (voidErr) return { ok: false, status: 500, error: voidErr.message }
   if (mine && mine.length === 0) return { ok: false, status: 409, error: 'This sale was changed by someone else just now. Open it again.' }
 
-  // A held, open or unpaid bill moved no stock, points or money: there is nothing more to undo.
-  if (was !== 'completed') return { ok: true, warnings: [] }
+  // A held or open bill moved no stock, points or money: there is nothing more to undo. An online card order that
+  // is not paid yet ('pending') did take its stock when it was placed.
+  if (was !== 'completed' && was !== 'pending') return { ok: true, warnings: [] }
   const warnings: string[] = []
 
   const { data: items, error: itemsErr } = await db.from('pos_sale_items').select('product_id, quantity').eq('sale_id', sale.id)
@@ -57,6 +60,7 @@ export async function voidSale(db: SupabaseClient, p: { businessId: string; sale
     lines.push({ itemId: i.product_id, quantitySold: qty, newStock: await adjustOutletStock(db, { businessId, outletId, productId: i.product_id, delta: qty }) })
   }
   await recordSaleMovements(db, { businessId, saleId: sale.id, saleNumber: sale.sale_number ?? null, lines, movementType: VOID_MOVEMENT_TYPE, outletId, writtenBy: p.writtenBy })
+  if (was === 'pending') return { ok: true, warnings }
 
   try { await reverseEarnOnSale({ businessId, saleId: sale.id, totalAmount: Number(sale.total_amount ?? 0) }) }
   catch (e) { console.error('[void-sale] points not reversed:', (e as Error).message) }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { paidFromNote } from '@/lib/pos/gift-card-money'
 import { addUp } from '@/lib/pos/sale-lines'
 import { tendersOf, type RefundSaleRow, type Tenders } from '@/lib/pos/refund-math'
 
@@ -26,6 +27,8 @@ export interface TillMoney {
   cashTakings: number
   expectedCash: number
   saleCount: number; refundCount: number; takings: number
+  /** Taken on the card machine for gift cards: money held, so not in the takings, but on the machine's own total. */
+  giftCardsByCard?: number
 }
 
 const OUT = new Set(['cash_out', 'cash_drop', 'float_out'])
@@ -112,5 +115,10 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
     if (error) throw new Error(error.message)
     part -= addUp((data ?? []) as Part[], worth)
   }
-  return countTill(session.opening_float ?? 0, sales, moves, part)
+  let cards = db.from('gift_card_transactions').select('amount, note').eq('business_id', businessId).in('type', ['issue', 'topup']).gte('created_at', from)
+  if (to) cards = cards.lte('created_at', to)
+  const { data: sold, error: soldErr } = await cards.limit(PAGE)
+  if (soldErr) throw new Error(soldErr.message)
+  const byCard = addUp((sold ?? []) as Array<{ amount: number; note: string | null }>, t => paidFromNote(t.note) === 'card' ? c(t.amount) : 0)
+  return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100 }
 }

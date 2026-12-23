@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { inWindow, venueClock } from '@/lib/pos/venue-clock';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
@@ -29,14 +30,6 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
   return data?.id ?? null;
 }
 
-function nowLocal(): { dow: number; hhmm: string } {
-  const s = new Date().toLocaleString('en-AU', { timeZone: 'Australia/Melbourne', weekday: 'short', hour12: false, hour: '2-digit', minute: '2-digit' });
-  const m = s.match(/^(\w+),?\s*(\d{2}):(\d{2})/);
-  const dowMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  if (!m) return { dow: new Date().getDay(), hhmm: new Date().toISOString().slice(11, 16) };
-  return { dow: dowMap[m[1]] ?? 0, hhmm: m[2] + ':' + m[3] };
-}
-
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -46,12 +39,11 @@ async function _GET(req: Request) {
   const { data } = await supabase.from('scheduled_price_changes')
     .select('id, business_id, product_id, category_id, product_name, original_price, timed_price, discount_pct, days_of_week, start_time, end_time, label, is_active')
     .eq('business_id', bid).order('created_at', { ascending: false });
-  const { dow, hhmm } = nowLocal();
+  const { data: shop, error: shopErr } = await supabase.from('businesses').select('timezone').eq('id', bid).maybeSingle();
+  if (shopErr) console.error('[timed-prices] venue timezone unread, Melbourne used:', shopErr.message);
+  const clock = venueClock(shop?.timezone as string | null | undefined);
   const schedules = (data ?? []).map(s => {
-    const inDay = Array.isArray(s.days_of_week) && s.days_of_week.includes(dow);
-    const start = String(s.start_time ?? '').slice(0, 5);
-    const end = String(s.end_time ?? '').slice(0, 5);
-    const is_active_now = Boolean(s.is_active) && inDay && hhmm >= start && hhmm <= end;
+    const is_active_now = Boolean(s.is_active) && inWindow(clock, s.days_of_week as number[] | null, s.start_time, s.end_time);
     return { ...s, is_active_now };
   });
   return NextResponse.json({ schedules });

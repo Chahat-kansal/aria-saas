@@ -1,4 +1,6 @@
 'use client'
+import PaidByPicker from '@/components/pos/PaidByPicker'
+import type { PaidBy } from '@/lib/pos/gift-card-money'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -61,6 +63,7 @@ export default function GiftCardsPage() {
   const [issueAmount, setIssueAmount] = useState('')
   const [issueRecipient, setIssueRecipient] = useState('')
   const [issueNote, setIssueNote] = useState('')
+  const [paidBy, setPaidBy] = useState<PaidBy | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [issuedCard, setIssuedCard] = useState<GiftCard | null>(null)
   const [issueError, setIssueError] = useState('')
@@ -122,6 +125,7 @@ export default function GiftCardsPage() {
   }
 
   async function handleIssue() {
+    if (!paidBy) { setIssueError('Choose how they paid.'); return }
     setIssuing(true)
     setIssueError('')
     setIssuedCard(null)
@@ -129,12 +133,12 @@ export default function GiftCardsPage() {
       const res = await fetch('/api/gift-cards', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: parseFloat(issueAmount), recipient_name: issueRecipient || null, note: issueNote || null }),
+        body: JSON.stringify({ amount: parseFloat(issueAmount), recipient_name: issueRecipient || null, note: issueNote || null, paid_by: paidBy }),
       })
       const d = await res.json()
       if (!res.ok) { setIssueError(d.error ?? 'Failed'); return }
       setIssuedCard(d.gift_card)
-      setIssueAmount(''); setIssueRecipient(''); setIssueNote('')
+      setIssueAmount(''); setIssueRecipient(''); setIssueNote(''); setPaidBy(null)
     } finally {
       setIssuing(false)
     }
@@ -160,19 +164,20 @@ export default function GiftCardsPage() {
     if (!lookupResult) return
     const amount = parseFloat(actionAmount)
     if (isNaN(amount) || amount <= 0) { setActionError('Enter a valid amount'); return }
+    if (action === 'topup' && !paidBy) { setActionError('Choose how they paid for the top-up.'); return }
     setActionLoading(true)
     setActionError(''); setActionSuccess('')
     try {
       const res = await fetch('/api/gift-cards/' + lookupResult.id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, amount }),
+        body: JSON.stringify({ action, amount, ...(action === 'topup' ? { paid_by: paidBy } : {}) }),
       })
       const d = await res.json()
       if (!res.ok) { setActionError(d.error ?? 'Failed'); return }
       setLookupResult(d.gift_card ? { ...d.gift_card, status: d.gift_card.is_active ? 'active' : 'voided' } : null)
       setActionSuccess(action === 'redeem' ? 'Redeemed ' + fmt(amount) : 'Topped up ' + fmt(amount))
-      setActionAmount('')
+      setActionAmount(''); setPaidBy(null)
     } finally {
       setActionLoading(false)
     }
@@ -395,6 +400,7 @@ export default function GiftCardsPage() {
                   <label style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 6 }}>Note (optional)</label>
                   <input style={INPUT_STYLE} placeholder="e.g. Birthday gift" value={issueNote} onChange={e => setIssueNote(e.target.value)} />
                 </div>
+                <div style={{ marginBottom: 20 }}><PaidByPicker dark value={paidBy} onChange={v => { setPaidBy(v); setIssueError('') }} /></div>
                 {issueError && <div style={{ fontSize: 12, color: '#ef4444', marginBottom: 12 }}>{issueError}</div>}
                 <button
                   onClick={handleIssue}
@@ -457,9 +463,10 @@ export default function GiftCardsPage() {
 
                 {lookupResult.status === 'active' && (
                   <div>
-                    <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                    <div style={{ marginBottom: 12 }}><PaidByPicker dark value={paidBy} onChange={v => { setPaidBy(v); setActionError('') }} /></div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                       <input
-                        style={{ ...INPUT_STYLE, flex: 1 }}
+                        style={{ ...INPUT_STYLE, flex: '1 1 120px' }}
                         type="number" min="0.01" placeholder="Amount"
                         value={actionAmount}
                         onChange={e => { setActionAmount(e.target.value); setActionError(''); setActionSuccess('') }}

@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
+import { readUnfinished, UNFINISHED } from '@/lib/pos/unfinished-bills'
+import { voidSale } from '@/lib/pos/void-sale'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
 
 // M21 — a parked cart from the terminal. items is stored whole, so it stays open.
@@ -40,13 +42,13 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ parked_sales: [] });
 
-  const { data } = await supabase
-    .from('pos_parked_sales')
-    .select('*')
-    .eq('business_id', bid)
-    .order('created_at', { ascending: false });
+  const [{ data, error }, unfinished] = await Promise.all([
+    supabase.from('pos_parked_sales').select('*').eq('business_id', bid).order('created_at', { ascending: false }),
+    readUnfinished(supabase, bid),
+  ]);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ parked_sales: data || [] });
+  return NextResponse.json({ parked_sales: [...(data ?? []), ...unfinished] });
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
@@ -64,12 +66,24 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   return NextResponse.json({ parked_sale: data });
 }
 
-async function _DELETE(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
+async function _DELETE(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
   const { searchParams } = new URL(req.url);
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  await supabase.from('pos_parked_sales').delete().eq('id', id).eq('business_id', bid);
+  // POS-1 — an unfinished split bill shown with the held ones: it is in the cart now, so its old draft is closed.
+  if (id.startsWith(UNFINISHED)) {
+    const { data: sale, error } = await supabase.from('pos_sales').select('*').eq('id', id.slice(UNFINISHED.length)).eq('business_id', bid).eq('status', 'draft').maybeSingle();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!sale) return NextResponse.json({ error: 'That bill was already finished or closed.' }, { status: 409 });
+    const done = await voidSale(supabase, { businessId: bid, sale, userId, reason: 'Unfinished split bill opened again in the till', writtenBy: 'pos/park' });
+    return done.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: done.error }, { status: done.status });
+  }
+
+  const { data: gone, error } = await supabase.from('pos_parked_sales').delete().eq('id', id).eq('business_id', bid).select('id');
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Two tills opening the same held bill: only the one that takes it off the list has it.
+  if (!gone?.length) return NextResponse.json({ error: 'That bill was already opened somewhere else.' }, { status: 409 });
   return NextResponse.json({ ok: true });
 }
 

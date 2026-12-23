@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { pointRewards, POINT_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
+import { paysFor, pointRewards, rewardItems, POINT_REWARD_TYPE, STAMP_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -46,11 +46,14 @@ async function _GET() {
     supabaseAdmin
       .from('loyalty_reward_rules')
       .select('id, rule_type, threshold_value, config')
-      .eq('business_id', bid).eq('rule_type', POINT_REWARD_TYPE).eq('is_active', true),
+      .eq('business_id', bid).in('rule_type', [POINT_REWARD_TYPE, STAMP_REWARD_TYPE]).eq('is_active', true),
   ])
   if (rulesErr) console.error('[pos/loyalty/config] rewards could not be read:', rulesErr.message)
 
   if (!data) return NextResponse.json({ config: null })
+
+  const stampRule = ((rules ?? []) as RewardRuleRow[]).find(r => r.rule_type === STAMP_REWARD_TYPE)
+  const stampItems = stampRule ? rewardItems(stampRule.config) : null
 
   return NextResponse.json({
     config: {
@@ -59,6 +62,8 @@ async function _GET() {
       point_value_cents: Number((data as { point_value_cents?: number | null }).point_value_cents    ?? 1),
       stamps_to_reward:  Number((data as { stamps_to_reward?: number | null }).stamps_to_reward      ?? 10),
       stamp_reward_text: (data as { stamp_reward_text?: string | null }).stamp_reward_text ?? 'Free item',
+      // What a full stamp card pays for; null = the owner has not said, and nothing comes off by itself.
+      stamp_items: paysFor(stampItems) ? stampItems : null,
       rewards: pointRewards((rules ?? []) as RewardRuleRow[]),
     },
   })

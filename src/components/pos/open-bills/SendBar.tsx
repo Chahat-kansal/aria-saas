@@ -1,7 +1,7 @@
 'use client'
 /** POS-2 — the order's own strip: where it goes, send it now or hold it, and what is still on its way. */
 import type { OpenBills, Target } from './useOpenBills'
-import { alreadyPaid, billOf, type HoldRule, type OrderLine } from '@/lib/pos/bill-cart'
+import { alreadyPaid, billOf, coursesOf, type HoldRule, type OrderLine } from '@/lib/pos/bill-cart'
 import { btn, main } from './OpenBillsSheet'
 
 const money = (n: number) => 'A$' + (Number(n) || 0).toFixed(2)
@@ -25,7 +25,7 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
   const paying = billOf(cart), extra = cart.filter(i => !i.bill), paid = alreadyPaid(paying)
   const to: Target | null = paying ? { bill_id: paying.id, table_id: paying.table_id, name: null, label: paying.label }
     : b.target ?? (table ? { bill_id: null, table_id: table.id, name: null, label: b.tables.find(t => t.id === table.id)?.label ?? table.name } : null)
-  const courses = [...new Set(extra.map(i => i.course).filter((c): c is number => !!c))].sort((x, y) => x - y)
+  const courses = coursesOf(cart)
   const stuck = b.waiting.filter(w => w.state === 'refused'), late = b.waiting.filter(w => w.state !== 'refused' && (w.state === 'waiting' || w.tries > 1) && w.tries > 0)
   if (!to && extra.length === 0 && !b.notice && stuck.length === 0 && late.length === 0) return null
   return (
@@ -49,8 +49,8 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
             <button type="button" style={btn} onClick={() => b.setSheet({ view: 'choose' })}>{to ? 'Change' : 'Table or tab'}</button>
           </div>
           {to && extra.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {courses.length > 1 || (courses.length === 1 && extra.some(i => !i.course))
-              ? <><button type="button" style={{ ...main, flex: '1 1 100%' }} onClick={() => onSend(to, 'later')}>Send course {courses[0]}, hold the rest</button><button type="button" style={{ ...btn, flex: 1 }} onClick={() => onSend(to, 'none')}>Send all</button></>
+            {courses.length > 1
+              ? <><button type="button" style={{ ...main, flex: '1 1 100%' }} onClick={() => onSend(to, 'later')}>{courses[0] === 0 ? (courses.length === 2 ? `Send now, hold course ${courses[1]}` : 'Send now, hold the courses') : `Send course ${courses[0]}, hold the rest`}</button><button type="button" style={{ ...btn, flex: 1 }} onClick={() => onSend(to, 'none')}>Send all</button></>
               : <button type="button" style={{ ...main, flex: 2 }} onClick={() => onSend(to, 'none')}>Send to kitchen</button>}
             <button type="button" style={{ ...btn, flex: 1 }} onClick={() => onSend(to, 'all')}>Hold</button>
           </div>}

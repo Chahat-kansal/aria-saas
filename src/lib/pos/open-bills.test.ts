@@ -7,10 +7,11 @@ vi.mock('@vercel/functions', () => ({ waitUntil: (p: Promise<unknown>) => { h.bg
 vi.mock('@/lib/aria/brain', () => ({ logActivity: async () => {}, ariaObserve: async () => {} }))
 vi.mock('@/lib/aria/snapshot/business-snapshot', () => ({ refreshBusinessSnapshotAfterSale: async () => {} }))
 vi.mock('@/lib/inventory/outlet-stock', () => ({ resolveOutletId: async () => 'o1', adjustOutletStock: async () => 3 }))
-vi.mock('@/lib/inventory/record-sale-movement', () => ({ recordSaleMovements: async () => {} }))
+vi.mock('@/lib/inventory/record-sale-movement', async o => ({ ...(await o<object>()), recordSaleMovements: async () => {} }))
 import { createSale } from './create-sale'
 import { addToBill, closeUnpaid, fireHeld, joinBills, listBills, moveBill, partBill, payPart, setQuantity, type NewLine } from './open-bills'
 import { readTillMoney } from './till-money'
+import { voidSale } from './void-sale'
 
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [BILL, BILL2, T4, T5, COFFEE, STEAK] = [u(1), u(2), u(4), u(5), u(10), u(11)]
@@ -111,6 +112,11 @@ describe('changing', () => {
     const r = await partBill('b1', { bill_id: BILL, new_bill_id: BILL2, name: 'Sam', take: [{ line_id: u(20), from: 3, quantity: 1, new_line_id: u(30) }] })
     expect(items(BILL).map(i => i.quantity)).toEqual([2, 1]); expect(items(r.new_bill_id)).toMatchObject([{ quantity: 1, line_total: 5 }])
     expect(t().pos_kds_tickets.reduce((s, k) => s + Number(k.quantity), 0)).toBe(4)
+  })
+  it('the ordinary void does not touch an open bill: it would leave the table busy and the food cooking', async () => {
+    await add([L(20)])
+    expect(await voidSale(h.db.client as never, { businessId: 'b1', sale: t().pos_sales[0] as never, userId: 'u', reason: 'x', writtenBy: 't' })).toMatchObject({ ok: false, status: 409 })
+    expect(t().pos_sales[0].status).toBe('draft')
   })
   it('an unpaid bill is closed with a reason, by someone who can', async () => {
     await add([L(20)])
