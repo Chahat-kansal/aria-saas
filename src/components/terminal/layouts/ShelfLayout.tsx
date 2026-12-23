@@ -55,7 +55,7 @@ function ShelfTileImage({ product, cat }: { product: ProductForTerminal; cat: st
       <div style={{
         width: 60, height: 80, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'rgba(127,184,151,0.18)', border: '1px solid rgba(127,184,151,0.28)',
-        fontSize: 26, fontStyle: 'italic', fontWeight: 700, color: '#9AD0B2', fontFamily: "'Fraunces',Georgia,serif",
+        fontSize: 26, fontStyle: 'italic', fontWeight: 700, color: '#9AD0B2', fontFamily: "var(--font-fraunces, 'Fraunces'),Georgia,serif",
       }}>{cat !== 'other' && CAT_EMOJI[cat] ? CAT_EMOJI[cat] : product.name.trim().charAt(0).toUpperCase()}</div>
     )
   }
