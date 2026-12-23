@@ -45,6 +45,9 @@ export function isDeliverableSchedule(reportType: unknown): boolean {
   return String(reportType ?? '') === 'deliverable'
 }
 
+/** TEAM-3 — a staff report (lib/staff/report-store.ts) is built and sent by api/crons/aria-intelligence only. */
+export const STAFF_REPORT = 'staff_report'
+
 /** BRAIN-8: `artifact_id` (additive) — a scheduled artifact is REFRESHED (same design, today's figures). */
 export type DeliverableSpec = { task_prompt: string; output_kind?: string; artifact_id?: string }
 

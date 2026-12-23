@@ -1,0 +1,141 @@
+/**
+ * TEAM-3 — the rows behind each staff report, read fresh from the records every time. Every read checks its error and pages
+ * past the 1,000-row limit, so a long period is never quietly cut short. Notes say what is missing. Server only.
+ */
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { addDaysYmd } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { REVENUE_PAGE_SIZE } from '@/lib/aria/revenue-snapshot'
+import { localWallClock } from './award-pay'
+import { loadLeaveOverview } from './leave-balance'
+import { loadPeople, loadTeam, working, type Person } from './people-store'
+import { shiftForClockIn } from './rostered'
+import { mondayOf, venueDayWindow, venueToday } from './schedule-week'
+import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
+import { loadCheckedDays } from './timesheet-check-load'
+import type { Checked } from './timesheet-check'
+import type { RosteredShift } from './rostered'
+import { ymdDiffDays } from '@/lib/date-au'
+import { periodDates, WEEKDAYS, type ReportDef, type Row } from './report-builder'
+
+const KIND: Record<string, string> = { full_time: 'Full-time', part_time: 'Part-time', casual: 'Casual', contractor: 'Contractor', volunteer: 'Volunteer' }
+const weekday = (ymd: string) => WEEKDAYS[(new Date(ymd + 'T12:00:00Z').getUTCDay() + 6) % 7]
+const LATE = 5
+export interface ReportData { rows: Row[]; notes: string[]; period: { from: string; to: string } | null }
+
+const about = (p: Person | undefined, fallback: string | null = null) => ({ person: p?.name ?? fallback, position: p?.position ?? null, kind: p?.employment_type ? KIND[p.employment_type] ?? p.employment_type : null })
+
+/** Two weeks at a time: loadCheckedDays reads at most 1,000 timesheets in one go. */
+async function days(bid: string, from: string, to: string, now: Date): Promise<{ sheets: Checked[]; shifts: RosteredShift[] }> {
+  const sheets: Checked[] = [], shifts = new Map<string, RosteredShift>()
+  for (let a = from; a <= to; a = addDaysYmd(a, 14)) {
+    const b = addDaysYmd(a, 13) < to ? addDaysYmd(a, 13) : to, d = await loadCheckedDays(bid, a, b, { now })
+    if (d.sheets.length >= 1000) throw new Error('too many timesheets in two weeks to report without missing some')
+    sheets.push(...d.sheets)
+    for (const s of d.team.shifts) if (s.published && s.start_time.slice(0, 10) >= from && s.start_time.slice(0, 10) <= to) shifts.set(s.week_start + s.id, s)
+  }
+  return { sheets, shifts: [...shifts.values()] }
+}
+async function sitesOf(bid: string, from: string, to: string, tz: string): Promise<Map<string, string | null>> {
+  const w = venueDayWindow(from, to, tz), out = new Map<string, string | null>()
+  const { data: o, error } = await supabaseAdmin.from('pos_outlets').select('id,name').eq('business_id', bid)
+  if (error) throw new Error('pos_outlets read failed: ' + error.message)
+  const name = new Map(((o ?? []) as Array<{ id: string; name: string }>).map(x => [x.id, x.name]))
+  for (let last = ''; ;) {
+    let q = supabaseAdmin.from('pos_timesheets').select('id,outlet_id').eq('business_id', bid).gte('clock_in', w.from).lte('clock_in', w.to)
+    if (last) q = q.gt('id', last)
+    const { data, error: e } = await q.order('id').limit(REVENUE_PAGE_SIZE)
+    if (e) throw new Error('pos_timesheets read failed: ' + e.message)
+    const rows = (data ?? []) as Array<{ id: string; outlet_id: string | null }>
+    for (const r of rows) out.set(r.id, r.outlet_id ? name.get(r.outlet_id) ?? null : null)
+    if (rows.length < REVENUE_PAGE_SIZE) return out
+    last = rows[rows.length - 1].id
+  }
+}
+/** Completed sales by venue date and hour, in cents. Same rule as revenue-snapshot.ts (status 'completed', every page read). */
+async function salesByHour(bid: string, from: string, to: string, tz: string): Promise<Map<string, number>> {
+  const w = venueDayWindow(from, to, tz), out = new Map<string, number>()
+  for (let last = ''; ;) {
+    let q = supabaseAdmin.from('pos_sales').select('id,total_amount,created_at').eq('business_id', bid).eq('status', 'completed').gte('created_at', w.from).lte('created_at', w.to)
+    if (last) q = q.gt('id', last)
+    const { data, error } = await q.order('id').limit(REVENUE_PAGE_SIZE)
+    if (error) throw new Error('pos_sales read failed: ' + error.message)
+    const rows = (data ?? []) as Array<{ id: string; total_amount: number | string | null; created_at: string }>
+    for (const r of rows) { const k = localWallClock(r.created_at, tz).slice(0, 13); out.set(k, (out.get(k) ?? 0) + Math.round(Number(r.total_amount ?? 0) * 100)) }
+    if (rows.length < REVENUE_PAGE_SIZE) return out
+    last = rows[rows.length - 1].id
+  }
+}
+/** A shift's hours and wages shared over the clock hours it touched, by the minute. */
+export function spread(date: string, from: string, to: string, hours: number, cents: number | null): Array<{ key: string; hours: number; cents: number | null }> {
+  const a = Date.parse(`${date}T${from}:00Z`); let b = Date.parse(`${date}T${to}:00Z`); if (b <= a) b += 86_400_000
+  const out: Array<{ key: string; hours: number; cents: number | null }> = []
+  for (let t = a; t < b;) { const next = Math.min(b, (Math.floor(t / 3600_000) + 1) * 3600_000), part = (next - t) / (b - a); out.push({ key: new Date(t).toISOString().slice(0, 13), hours: hours * part, cents: cents === null ? null : cents * part }); t = next }
+  return out
+}
+
+export async function loadReport(bid: string, def: ReportDef, now = new Date()): Promise<ReportData | { error: string }> {
+  const tz = await resolveBusinessTimezone(bid), today = venueToday(tz, now), team = await loadTeam(bid), by = new Map(team.map(p => [p.id, p])), notes: string[] = []
+  if (def.dataset === 'leave') {
+    const o = await loadLeaveOverview(bid, now), value = new Map(o.liability.people.map(p => [p.staff_member_id, p]))
+    const set = new Set(o.balances.map(b => b.staff_member_id)), none = team.filter(p => working(p) && !set.has(p.id) && p.employment_type !== 'casual')
+    if (none.length) notes.push(`No leave balance is set for ${none.map(p => p.name).join(', ')}, so they are not here. Set it under Leave, Balances.`)
+    const casual = team.filter(p => working(p) && p.employment_type === 'casual').length
+    if (casual) notes.push(`${casual} casual ${casual === 1 ? 'person is' : 'people are'} left out: casuals do not build up annual or sick leave.`)
+    notes.push('Cost to pay out is annual leave at the base rate, without loading. Sick leave is not paid out when someone leaves.')
+    return { period: null, notes, rows: o.balances.map(b => { const v = b.leave_type === 'annual' ? value.get(b.staff_member_id) : undefined; return { ...about(by.get(b.staff_member_id)), leave: b.leave_type === 'annual' ? 'Annual' : b.leave_type === 'sick' || b.leave_type === 'personal' ? 'Sick and carer’s' : b.leave_type.replace(/_/g, ' '), days: b.remaining_days, hours: v ? v.hours : null, value: v ? v.cents : null } }) }
+  }
+  if (def.dataset === 'papers') {
+    const docs = currentDocs(await loadStaffDocs(bid)).filter(d => { const p = by.get(d.staff_id); return p && working(p) })
+    const without = team.filter(p => working(p) && !docs.some(d => d.staff_id === p.id))
+    if (without.length) notes.push(`Nothing on file for ${without.map(p => p.name).join(', ')}.`)
+    return { period: null, notes, rows: docs.map(d => { const e = expiryState(d.expiry, today); return { ...about(by.get(d.staff_id)), what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, expiry: d.expiry?.slice(0, 10) ?? null, state: e.words, days_left: d.expiry ? ymdDiffDays(today, d.expiry.slice(0, 10)) : null, checked: d.checked ? 'Yes' : 'No', count: 1 } }) }
+  }
+  const period = periodDates(def.period, today)
+  if (typeof period === 'string') return { error: period }
+  const { from, to } = period
+
+  if (def.dataset === 'people') {
+    const files = (await loadPeople(bid)).people, months = (a: string, b: string) => +(ymdDiffDays(a, b) / 30.4375).toFixed(1)
+    const gone = team.filter(p => p.status === 'terminated' && !p.end_date), noStart = team.filter(p => working(p) && !p.start_date)
+    if (gone.length) notes.push(`${gone.length} ${gone.length === 1 ? 'person' : 'people'} marked as left with no last day on file: not counted.`)
+    if (noStart.length) notes.push(`No start date on file for ${noStart.map(p => p.name).join(', ')}, so how long they have been here is not known.`)
+    const here = team.filter(p => !gone.includes(p) && (!p.start_date || p.start_date <= to) && (!p.end_date || p.end_date >= from))
+    const on = (d: string) => here.filter(p => (!p.start_date || p.start_date <= d) && (!p.end_date || p.end_date > d)).length
+    const left = here.filter(p => p.end_date && p.end_date <= to).length, avg = (on(from) + on(to)) / 2
+    if (avg > 0) notes.push(`${left} left out of an average of ${avg} on the team: ${(left / avg * 100).toFixed(0)}% turnover for these dates.`)
+    return { period, notes, rows: here.map(p => ({ ...about(p), start: p.start_date, end: p.end_date, months: p.start_date ? months(p.start_date, p.end_date && p.end_date < today ? p.end_date : today) : null, how: files[p.id]?.leaving?.how ?? (p.end_date ? null : 'Still here'), joined: p.start_date && p.start_date >= from ? 1 : 0, left: p.end_date && p.end_date <= to ? 1 : 0, count: 1 })) }
+  }
+
+  const { sheets, shifts } = await days(bid, from, to, now), done = sheets.filter(s => s.hours !== null), running = sheets.length - done.length
+  const noRate = done.filter(s => s.pay_cents === null).length
+  if (running) notes.push(`${running} ${running === 1 ? 'timesheet has' : 'timesheets have'} no finish time, so the hours and wages are not counted.`)
+  if (noRate && def.dataset !== 'attendance') notes.push(`${noRate} ${noRate === 1 ? 'shift has' : 'shifts have'} no pay rate on file. Those wages are not on record, not zero.`)
+
+  if (def.dataset === 'shifts') {
+    const site = await sitesOf(bid, from, to, tz)
+    return { period, notes, rows: sheets.map(s => ({ date: s.date, weekday: weekday(s.date), ...about(by.get(s.staff_member_id ?? ''), s.name), outlet: site.get(s.id) ?? null, start: s.from, finish: s.to, planned: s.planned, hours: s.hours, wages: s.pay_cents, late_min: s.late_min == null ? null : Math.max(0, Math.round(s.late_min)), approved: s.approved ? 'Yes' : 'No', look: s.issues.map(i => i.text).join(' ') || null, count: 1 })) }
+  }
+  if (def.dataset === 'attendance') {
+    const nowWall = localWallClock(now.toISOString(), tz), past = shifts.filter(s => s.staff_member_id && s.end_time <= nowWall), clocks = sheets.length > 0
+    if (!past.length) notes.push('No published roster has finished in these dates, so there is nothing to compare with.')
+    else if (!clocks) notes.push('Nobody clocked on in these dates, so Aria cannot say who worked.')
+    notes.push('“No clock-in” means just that. They may have worked and forgotten.')
+    const hit = new Map<string, Checked>()
+    for (const s of sheets) { const m = shiftForClockIn(past, s.staff_member_id, `${s.date}T${s.from}`); if (m && !hit.has(m.week_start + m.id)) hit.set(m.week_start + m.id, s) }
+    return { period, notes, rows: past.map(s => { const c = hit.get(s.week_start + s.id), date = s.start_time.slice(0, 10), late = c ? Math.max(0, Math.round(c.late_min ?? 0)) : null; return { date, weekday: weekday(date), ...about(by.get(s.staff_member_id), s.staff_name), planned: `${s.start_time.slice(11, 16)}–${s.end_time.slice(11, 16)}`, outcome: !clocks ? null : c ? (late! > LATE ? 'Worked, late' : 'Worked') : 'No clock-in', late_min: late, rostered: 1, worked: clocks ? (c ? 1 : 0) : null, late: clocks ? (late !== null && late > LATE ? 1 : 0) : null, no_clock: clocks ? (c ? 0 : 1) : null } }) }
+  }
+  if (def.dataset === 'weeks') {
+    const rows = new Map<string, Row & { set: Set<string>; gap: boolean }>()
+    const at = (week: string, id: string | null, name: string) => { const k = week + '|' + (id ?? name); let r = rows.get(k); if (!r) { r = { week, ...about(by.get(id ?? ''), name), rostered_hours: 0, worked_hours: 0, over_38: 0, days: 0, wages: 0, set: new Set(), gap: false } as unknown as Row & { set: Set<string>; gap: boolean }; rows.set(k, r) } return r }
+    for (const s of shifts) { if (!s.staff_member_id) continue; const r = at(mondayOf(s.start_time.slice(0, 10)), s.staff_member_id, s.staff_name); r.rostered_hours = Number(r.rostered_hours) + Math.max(0, (Date.parse(s.end_time.slice(0, 16) + ':00Z') - Date.parse(s.start_time.slice(0, 16) + ':00Z')) / 3600_000 - (Number(s.break_minutes) || 0) / 60) }
+    for (const s of done) { const r = at(mondayOf(s.date), s.staff_member_id, s.name); r.worked_hours = Number(r.worked_hours) + (s.hours ?? 0); r.set.add(s.date); if (s.pay_cents === null) r.gap = true; else r.wages = Number(r.wages) + s.pay_cents }
+    if (mondayOf(from) !== from || addDaysYmd(mondayOf(to), 6) !== to) notes.push('The first or last week is only part of a week, so it can look short.')
+    notes.push('Hours past 38 is a plain count for the week. An award can call hours overtime sooner, for example past a long day.')
+    return { period, notes, rows: [...rows.values()].map(({ set, gap, ...r }) => ({ ...r, days: set.size, wages: gap ? null : r.wages, over_38: Math.max(0, +(Number(r.worked_hours) - 38).toFixed(2)) })) as Row[] }
+  }
+  const sales = await salesByHour(bid, from, to, tz), cells = new Map<string, { hours: number; cents: number | null }>()
+  for (const s of done) for (const p of spread(s.date, s.from, s.to!, s.hours!, s.pay_cents)) { const c = cells.get(p.key) ?? { hours: 0, cents: 0 }; cells.set(p.key, { hours: c.hours + p.hours, cents: c.cents === null || p.cents === null ? null : c.cents + p.cents }) }
+  notes.push('A shift’s wages are shared evenly over the hours it covered. Salaried people with no timesheets are not counted.')
+  return { period, notes, rows: [...new Set([...sales.keys(), ...cells.keys()])].sort().map(k => { const c = cells.get(k); return { date: k.slice(0, 10), weekday: weekday(k.slice(0, 10)), hour: k.slice(11, 13) + ':00', sales: sales.get(k) ?? 0, wages: c ? (c.cents === null ? null : Math.round(c.cents)) : 0, staff_hours: +(c?.hours ?? 0).toFixed(2) } }) }
+}
