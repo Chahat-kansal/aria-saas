@@ -20,7 +20,7 @@ export interface RequestDetail {
   /** The colleague's answer. A claim needs none. */
   peer: 'waiting' | 'yes' | 'no' | 'none'
   message: string | null
-  closed?: 'withdrawn' | 'approved' | 'declined' | 'peer_no'
+  closed?: 'withdrawn' | 'approved' | 'declined' | 'peer_no' | 'filled'
   closed_at?: string
 }
 export interface RequestRow { id: string; requester_id: string | null; target_id: string | null; shift_date: string; status: string; notes: string | null; created_at: string }

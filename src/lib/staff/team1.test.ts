@@ -170,7 +170,8 @@ describe('swaps, offers and open shifts', () => {
     expect((await decideRequest('b1', a.id, true)).ok).toBe(true)
     expect(roster().find(s => s.id === o.ids[0])).toMatchObject({ staff_member_id: 'ana', start_time: '2026-12-30T18:00:00' })
     expect(await decideRequest('b1', b.id, true)).toMatchObject({ ok: false })
-    expect(req(b.id).status).toBe('pending') // put back, not lost
+    // TEAM-2 changed this: a claim on a shift that has gone used to wait for ever. It is closed as 'filled' and the person is told.
+    expect(req(b.id).status).toBe('declined'); expect(req(b.id).detail.closed).toBe('filled')
     expect(roster()).toHaveLength(3)
   })
   it('an approval that cannot be saved goes back to waiting and the open shift stays open', async () => {

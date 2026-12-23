@@ -1,5 +1,5 @@
 // TEAM-2 — press the real buttons against the pretend database, at 384px (phone) and 820px (wall tablet).
-//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
+//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
 // One part per run: each resets the pretend database and sets up what it needs, so a part never depends on another.
 // Service workers are blocked here, so "sent when back" is the app's own send, not the browser's background sync.
 import { mkdirSync } from 'node:fs'
@@ -139,6 +139,52 @@ if (part === 'hours') {
       await p.getByRole('button', { name: /^Ask / }).first().click(); await p.getByPlaceholder(/did you stay back/).fill('Which register were you on?'); await tap('Ask', 0, true); await see(/Their answer will show here/); await wide()
     })
   }
+}
+if (part === 'chat') {
+  await open()
+  await go('/staff/portal/chat')
+  await step('chat: the list of conversations', async () => { await see('Everyone'); await wide(); await small() })
+  await step('chat: say something to everyone', async () => { await tap(/^.?\s*Everyone/); await p.getByLabel('Message', { exact: true }).fill('Milk delivery is at 6 tomorrow'); await tap('Send', 0, true); await see('Milk delivery is at 6 tomorrow'); await wide(); await small() })
+  await step('chat: translate one message (saved translation), the original stays', async () => {
+    const m = (await rows('staff_messages', '&is_broadcast=eq.true')).find(x => x.sender_id !== me.id && /oat milk/.test(x.body))
+    await put('message_translations', { message_id: m.id, lang: 'hi', body: 'ओट मिल्क कम है, दो कार्टन बचे हैं।', engine: 'haiku' }, 'message_id,lang')
+    await p.locator('article', { hasText: m.body.slice(0, 20) }).first().getByRole('button', { name: 'Translate' }).click()
+    if (await p.getByText('Your language').count()) await tap('Hindi', 0, true)
+    await see(/ओट मिल्क/); await see(m.body.slice(0, 20)); await wide()
+  })
+  await step('chat: remove my message, it is hidden and kept', async () => {
+    await p.locator('article', { hasText: 'Milk delivery' }).getByRole('button', { name: 'More for this message' }).click(); await tap('Remove for everyone'); await see('Message removed')
+    if (!(await rows('staff_messages')).some(m => /Milk delivery/.test(m.body) && m.held_reason === 'removed')) throw new Error('the row was not kept')
+  })
+  await step('chat: a group and a photo sheet', async () => { await tap('Back to chats'); await tap('New chat'); await tap('Make a group'); await p.getByLabel('Name').fill('Weekend crew'); await p.getByRole('dialog').getByRole('group').getByRole('button').first().click(); await wide(); await tap('Make the group'); await p.getByRole('heading', { name: /Weekend crew/ }).waitFor() })
+  await step('chat: start a poll and vote', async () => { await tap('Back to chats'); await tap('Poll', 0, true); await p.getByLabel('Question').fill('Christmas lunch?'); await p.getByLabel('Answer 1').fill('Monday'); await p.getByLabel('Answer 2').fill('Tuesday'); await tap('Start the poll'); await see('Christmas lunch?'); await tap('Tuesday', 0, true); await see(/✓ Tuesday/); await wide(); await small() })
+  await open()
+  await go('/staff/team')
+  await step('owner: posts a must-read and sees who is left', async () => { await see('Everyone'); await tap('Must-read'); await p.getByLabel('Title').fill('New closing steps'); await p.getByRole('dialog').getByLabel('Message').fill('Lock the back door last.'); await wide(); await tap('Post it'); await see(/Open Everyone to see/); await tap(/^.?\s*Everyone/); await see(/0 confirmed\./); await see(/Waiting for:/); await wide(); await small() })
+}
+if (part === 'bids') {
+  await open()
+  await go('/staff/portal')
+  await step('staff: ask for an open shift with a word to the manager', async () => { await btn('I want it').first().waitFor({ timeout: 240000 }); await tap('I want it'); await p.getByLabel(/Anything to tell/).fill('Can stay to close'); await tap('Ask for it'); await see(/Asked\. Your manager picks/); await wide(); await small() })
+  await step('staff: join the last-minute list', async () => { await tap('Add me'); await see(/You are on the last-minute list/) })
+  const claim = (await rows('shift_swaps')).find(r => /Can stay to close/.test(r.notes ?? ''))
+  console.log('     claim stored:', !!claim)
+}
+if (part === 'self') {
+  await patch('staff_members', `id=eq.${me.id}`, { mobile: '0400 000 001', bank_bsb: '063-000', bank_account_number: '87654321', bank_account_name: 'Aashi', custom_fields: {}, date_of_birth: null, tax_file_number: null })
+  await open()
+  await go('/staff/portal/details')
+  await step('staff: my details, saved', async () => { await p.getByLabel('Mobile').waitFor({ timeout: 240000 }); await wide(); await small(); await p.getByLabel('Mobile').fill('0499 999 999'); await tap('Save', 0, true); await see('Saved.') })
+  await step('staff: ask for a new bank account; pay stays on the old one', async () => {
+    await tap('Change it'); await p.getByLabel('Name on the account').fill('Aashi Gupta'); await p.getByLabel('BSB').fill('062000'); await p.getByLabel('Account number').fill('12345678'); await wide(); await tap('Ask to change it'); await see(/account ending 678/); await wide()
+    const r = (await rows('staff_members', `&id=eq.${me.id}`))[0]; if (r.bank_account_number !== '87654321') throw new Error('the account changed before the owner confirmed')
+  })
+  await step('staff: the tax questions', async () => { await tap('Answer the questions'); await tap('An Australian resident'); await btn('Yes', true).nth(0).click(); await btn('No', true).nth(1).click(); await p.getByRole('checkbox').check(); await wide(); await tap('Send to my manager'); await see('Sent to your manager.') })
+  await go('/staff/setup')
+  await step('owner: the request, the old number to ring, and the warning', async () => { await p.getByText(/Bank, super and tax to check/).waitFor({ timeout: 240000 }); await see('0400 000 001'); await see(/phone or email was changed/); await wide(); await small() })
+  await step('owner: yes needs a fresh proof it is them', async () => { await tap('Confirm…'); await tap('I have asked them. Pay this account'); await p.waitForTimeout(2500); const r = (await rows('staff_members', `&id=eq.${me.id}`))[0]; if (r.bank_account_number !== '87654321') throw new Error('confirmed without a step-up') })
+  await step('owner: refuse it', async () => { await go('/staff/setup'); await p.getByText('Account', { exact: false }).first().waitFor(); await tap('This is not right'); await see(/Nothing changed, and they have been told/) })
+  await step('owner: add a skill and give it to someone', async () => { await p.getByLabel('Add a skill').fill('Latte art'); await tap('Add', 0, true); await p.getByRole('button', { name: /Latte art/ }).click(); await btn(/^Ben/).last().click(); await wide(); await small() })
 }
 await b?.close()
 console.log(bad ? `${bad} step(s) failed` : 'all steps passed', '· screenshots in', out)

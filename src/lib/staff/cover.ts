@@ -10,7 +10,7 @@ import { mondayOf } from './schedule-week'
 import { loadPicture, type TeamPicture } from './shift-requests-store'
 import { whyNotFree } from './who-is-free'
 
-export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean }
+export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean }
 export interface Gap { id: string; kind: 'shift' | 'open'; week_start: string; start: string; end: string; break_minutes: number; role: string | null; from: { id: string; name: string; reason: string | null; cost_cents: number | null } | null }
 
 export function findGap(pic: TeamPicture, id: string): Gap | null {
@@ -43,7 +43,7 @@ export async function whoCanCover(businessId: string, id: string): Promise<{ gap
   const wide = await loadPicture(businessId), g = findGap(wide, id)
   if (!g) return null
   const end = addDaysYmd(g.week_start, 6), pic = await loadPicture(businessId, g.week_start, end)
-  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,mobile,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name').limit(100)
+  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,mobile,custom_fields,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name').limit(100)
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const team = ((data ?? []) as unknown as Array<Record<string, unknown>>).filter(m => m.id !== g.from?.id)
   // The person who was on is priced the same way as everyone else, so "costs more" compares like with like.
@@ -58,7 +58,7 @@ export async function whoCanCover(businessId: string, id: string): Promise<{ gap
       const skills = ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name?.trim().toLowerCase()).filter(Boolean)
       return {
         id: sid, name: `${m.first_name} ${m.last_name}`.trim(), first: String(m.preferred_name || m.first_name), mobile: (m.mobile as string | null) ?? null, busy: whyNotFree(sid, g.start, g.end, pic),
-        cost_cents: cost.get(sid) ?? null, hours_week: hours, has_skill: want && skills.length ? skills.includes(want) : null, over_38: hours + long > 38,
+        cost_cents: cost.get(sid) ?? null, hours_week: hours, has_skill: want && skills.length ? skills.includes(want) : null, over_38: hours + long > 38, on_call: (m.custom_fields as { on_call?: { on?: boolean } } | null)?.on_call?.on === true,
       }
     })),
   }

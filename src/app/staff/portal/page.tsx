@@ -9,13 +9,13 @@ import type { HomeData } from '@/lib/staff/portal-home'
 import { venueDayTime } from '@/lib/ui/venue-time'
 import { Clock } from '@/components/staff-app/Clock'
 import { MyShift } from '@/components/staff-app/MyShift'
-import { Btn, Card, dayWords, FIELD, hm, hoursWords, money, Note, send, T, Title } from '@/components/staff-app/ui'
+import { Btn, Card, dayWords, FIELD, hm, hoursWords, Label, money, Note, send, T, Title } from '@/components/staff-app/ui'
 
 const KEEP = 'aria-staff-home'
 const link: React.CSSProperties = { color: T.deep, fontSize: 14, fontWeight: 600, padding: '12px 4px', margin: '-12px -4px' }
 
 export default function StaffPortalHome() {
-  const [d, setD] = useState<HomeData | null>(null), [state, setState] = useState<'loading' | 'ok' | 'none' | 'failed'>('loading'), [stale, setStale] = useState(false)
+  const [d, setD] = useState<HomeData | null>(null), [state, setState] = useState<'loading' | 'ok' | 'none' | 'failed'>('loading'), [stale, setStale] = useState(false), [said, setSaid] = useState('')
   const load = useCallback(async () => {
     try {
       const r = await fetch('/api/staff/portal/home')
@@ -72,7 +72,8 @@ export default function StaffPortalHome() {
 
       {forMe.length > 0 && <><Title>Someone is asking you</Title>{forMe.map(a => <Ask key={a.id} a={a} onDone={load} />)}</>}
       {waiting.length > 0 && <><Title>Waiting for an answer</Title>{waiting.map(a => <Ask key={a.id} a={a} onDone={load} />)}</>}
-      {d.open.length > 0 && <><Title>Open shifts</Title>{d.open.slice(0, 6).map(o => <Open key={o.id} o={o} onDone={load} />)}</>}
+      {said && <Note tone="good">{said}</Note>}
+      <Title>Open shifts</Title>{d.open.slice(0, 6).map(o => <Open key={o.id} o={o} onDone={m => { setSaid(m); void load() }} />)}{!d.open.length && <p style={{ margin: '0 4px 10px', fontSize: 15, color: T.muted }}>None right now.</p>}<OnCall on={d.on_call} onDone={load} />
 
       <Handover d={d} onDone={load} />
       {d.notices.length > 0 && <><Title>From your manager</Title>{d.notices.map(n => <Card key={n.id} style={{ marginBottom: 10 }}><b style={{ fontSize: 15.5, color: T.ink }}>{n.title}</b><p style={{ margin: '4px 0 0', fontSize: 15, lineHeight: 1.5, color: T.ink, whiteSpace: 'pre-wrap' }}>{n.body}</p></Card>)}</>}
@@ -115,17 +116,31 @@ function Ask({ a, onDone }: { a: HomeData['asks'][number]; onDone: () => void })
   )
 }
 
-function Open({ o, onDone }: { o: HomeData['open'][number]; onDone: () => void }) {
-  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+function Open({ o, onDone }: { o: HomeData['open'][number]; onDone: (said: string) => void }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [ask, setAsk] = useState(false), [why, setWhy] = useState('')
+  const go = async () => {
+    setBusy(true); setErr('')
+    const r = await send('/api/staff/portal/requests', 'POST', { kind: 'claim', shift_id: o.id, message: why || null }); setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    const wait = (r.data.waiting_on as string[] | undefined) ?? []
+    onDone(r.data.got_it ? `It’s yours: ${dayWords(o.start)} ${hm(o.start)}–${hm(o.end)}.` : o.auto && wait.length ? `Asked. Your manager decides this one: ${wait.join(', ')}.` : 'Asked. Your manager picks who gets it.')
+  }
   return (
     <Card style={{ marginBottom: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <div><div style={{ fontSize: 14, color: T.muted }}>{dayWords(o.start)}{o.role ? `, ${o.role}` : ''}</div><div style={{ fontFamily: T.display, fontSize: 22, fontWeight: 600, color: T.ink, fontVariantNumeric: 'lining-nums' }}>{hm(o.start)} – {hm(o.end)}</div>{o.notes && <div style={{ fontSize: 14, color: T.ink }}>{o.notes}</div>}</div>
-        {o.asked ? <span style={{ fontSize: 14, color: T.muted, textAlign: 'right' }}>Asked. Waiting for<br />your manager.</span> : <Btn busy={busy} onClick={async () => { setBusy(true); setErr(''); const r = await send('/api/staff/portal/requests', 'POST', { kind: 'claim', shift_id: o.id }); setBusy(false); if (r.ok) onDone(); else setErr(r.error) }}>I want it</Btn>}
+        {o.asked ? <span style={{ fontSize: 14, color: T.muted, textAlign: 'right' }}>Asked. Waiting for<br />your manager.</span> : !o.lacks && !ask && <Btn onClick={() => (o.auto ? void go() : setAsk(true))} busy={busy}>I want it</Btn>}
       </div>
+      {!o.asked && (o.lacks ? <p style={{ margin: '6px 0 0', fontSize: 14, color: T.muted, lineHeight: 1.45 }}>You can’t ask for this one: {o.lacks}.</p> : o.auto && <p style={{ margin: '6px 0 0', fontSize: 14, color: T.deep }}>First to ask who fits gets it.</p>)}
+      {ask && !o.asked && <><Label text="Anything to tell your manager? (optional)"><input value={why} onChange={e => setWhy(e.target.value.slice(0, 200))} placeholder="I can stay later if you need" style={FIELD} /></Label><Btn style={{ width: '100%', marginTop: 10 }} busy={busy} onClick={() => void go()}>Ask for it</Btn></>}
       {err && <Note>{err}</Note>}
     </Card>
   )
+}
+/** Last-minute shifts: a person can say they are happy to hear about them at any hour. Their own choice, off unless they turn it on. */
+function OnCall({ on, onDone }: { on: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  return <Card style={{ marginBottom: 10 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}><span style={{ fontSize: 15, color: T.ink, lineHeight: 1.45 }}><b>{on ? 'You are on the last-minute list' : 'Want last-minute shifts?'}</b><br /><span style={{ fontSize: 14, color: T.muted }}>{on ? 'Open shifts reach you at any hour, and your manager sees you are keen.' : 'Your manager sees you are happy to be asked.'}</span></span><Btn kind={on ? 'plain' : 'soft'} busy={busy} onClick={async () => { setBusy(true); setErr(''); const r = await send('/api/staff/portal/me', 'POST', { do: 'on_call', on: !on }); setBusy(false); if (r.ok) onDone(); else setErr(r.error) }}>{on ? 'Take me off' : 'Add me'}</Btn></div>{err && <Note>{err}</Note>}</Card>
 }
 
 function Handover({ d, onDone }: { d: HomeData; onDone: () => void }) {

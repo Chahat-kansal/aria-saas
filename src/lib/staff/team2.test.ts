@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * TEAM-2 batch A — notices and the right to disconnect, the offline clock, clock checks and the wall tablet, against a small
@@ -123,6 +123,9 @@ function seed() {
 }
 const publish = (shifts: unknown[], week = '2026-12-21') => { h.t.pos_rosters = [...h.t.pos_rosters.filter(r => r.week_start !== week), { business_id: B, week_start: week, shifts, published: true, status: 'published' }] }
 const notices = () => h.t.staff_messages.filter(m => m.thread_id === NOTICE_THREAD)
+// The clock stands still: these dates are fixed, and "expires in 12 days" is only true on one of them.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: AFTERNOON }) })
+afterAll(() => { vi.useRealTimers() })
 beforeEach(() => { seed(); Object.assign(process.env, { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv' }) })
 
 describe('the roster, told once per week per person', () => {

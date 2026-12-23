@@ -5,8 +5,13 @@ import { NOTICE_THREADS } from './notices'
 /** TEAM-2 — notices (roster out, leave answered) share this table and are told apart by thread_id. They are not messages. */
 const notNotice = `thread_id.is.null,thread_id.not.in.(${NOTICE_THREADS.join(',')})`
 
+/** TEAM-2 — the start of the subject of an owner's must-read. Each person confirms it; the owner sees who has. */
+export const MUST_READ = 'Must read'
 /** The subject a shift handover note is stored under. */
 export const HANDOVER = 'Handover'
+
+/** TEAM-2 — a removed message is hidden, never deleted: the row stays with who removed it and when. */
+export const REMOVED = 'removed'
 
 export async function sendStaffMessage(opts: {
   businessId: string
@@ -35,7 +40,7 @@ export async function getMessagesForBusiness(
   const supabase = createServerSupabaseClient()
   const { data } = await supabase.from('staff_messages')
     .select(`
-      id, subject, body, is_broadcast, recipient_id, read_at, created_at,
+      id, subject, body, is_broadcast, recipient_id, sender_id, held_reason, read_at, created_at,
       sender:sender_id(first_name, last_name, color),
       recipient:recipient_id(first_name, last_name)
     `)
@@ -43,7 +48,12 @@ export async function getMessagesForBusiness(
     .or(notNotice)
     .order('created_at', { ascending: false })
     .limit(limit)
-  return data ?? []
+  // TEAM-2 — staff can now write to each other. Those are between them: the owner's screens list messages to everyone and to or from the owner.
+  const { data: biz } = await supabase.from('businesses').select('user_id').eq('id', businessId).maybeSingle()
+  const { data: own } = await supabase.from('staff_members').select('id').eq('business_id', businessId).eq('user_id', (biz as { user_id?: string } | null)?.user_id ?? '')
+  const mine = new Set(((own ?? []) as Array<{ id: string }>).map(m => m.id))
+  return ((data ?? []) as unknown as Array<{ is_broadcast: boolean; sender_id: string; recipient_id: string | null; held_reason: string | null }>)
+    .filter(m => m.held_reason !== REMOVED && (m.is_broadcast || mine.has(m.sender_id) || (m.recipient_id !== null && mine.has(m.recipient_id))))
 }
 
 export async function getActiveAnnouncements(businessId: string): Promise<unknown[]> {
@@ -66,12 +76,12 @@ export interface InboxMessage { id: string; subject: string | null; body: string
  */
 export async function getInbox(businessId: string, staffId: string, limit = 50): Promise<InboxMessage[]> {
   const { data, error } = await supabaseAdmin.from('staff_messages')
-    .select('id, subject, body, is_broadcast, recipient_id, sender_id, read_at, created_at, sender:sender_id(first_name, last_name, color)')
+    .select('id, subject, body, is_broadcast, recipient_id, sender_id, held_reason, read_at, created_at, sender:sender_id(first_name, last_name, color)')
     // A notice is never a broadcast, so only the "sent to me" half needs the check. Written as one filter.
     .eq('business_id', businessId).or(`and(recipient_id.eq.${staffId},or(${notNotice})),is_broadcast.eq.true`)
     .order('created_at', { ascending: false }).limit(limit)
   if (error) throw new Error('staff_messages read failed: ' + error.message)
-  const rows = (data ?? []) as unknown as Array<InboxMessage & { sender_id: string }>
+  const rows = ((data ?? []) as unknown as Array<InboxMessage & { sender_id: string; held_reason: string | null }>).filter(m => m.held_reason !== REMOVED)
   const team = rows.filter(m => m.is_broadcast).map(m => m.id)
   const mine = new Map<string, string>()
   if (team.length) {
@@ -79,13 +89,15 @@ export async function getInbox(businessId: string, staffId: string, limit = 50):
     if (readErr) throw new Error('staff_message_reads read failed: ' + readErr.message)
     for (const r of (reads ?? []) as Array<{ message_id: string; read_at: string }>) mine.set(r.message_id, r.read_at)
   }
-  return rows.map(({ sender_id, ...m }) => ({ ...m, read_at: m.is_broadcast ? (sender_id === staffId ? m.created_at : mine.get(m.id) ?? null) : m.read_at }))
+  return rows.map(({ sender_id, held_reason: _held, ...m }) => ({ ...m, read_at: m.is_broadcast ? (sender_id === staffId ? m.created_at : mine.get(m.id) ?? null) : m.read_at }))
 }
 
 export async function markRead(businessId: string, staffId: string, messageId: string): Promise<{ error?: string; status?: number }> {
-  const { data, error } = await supabaseAdmin.from('staff_messages').select('id, is_broadcast').eq('id', messageId).eq('business_id', businessId).or(`recipient_id.eq.${staffId},is_broadcast.eq.true`).maybeSingle()
+  const { data, error } = await supabaseAdmin.from('staff_messages').select('id, is_broadcast, subject').eq('id', messageId).eq('business_id', businessId).or(`recipient_id.eq.${staffId},is_broadcast.eq.true`).maybeSingle()
   if (error) return { error: error.message, status: 500 }
   if (!data) return { error: 'Message not found', status: 404 }
+  // TEAM-2 — opening a must-read is not confirming it. The confirm button is in the chat.
+  if (String((data as { subject?: string | null }).subject ?? '').startsWith(MUST_READ)) return {}
   const at = new Date().toISOString()
   const { error: e } = (data as { is_broadcast: boolean }).is_broadcast
     ? await supabaseAdmin.from('staff_message_reads').upsert({ business_id: businessId, message_id: messageId, staff_member_id: staffId, read_at: at }, { onConflict: 'message_id,staff_member_id', ignoreDuplicates: true })

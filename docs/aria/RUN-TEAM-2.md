@@ -175,7 +175,70 @@ Sync in a real Android browser (service workers are blocked in the test browser,
 | A2 fix: the look-up the live database would have refused | `b7dda7fb` | done |
 | A2/A3 fixes from the browser pass | `52e914f3` | done |
 | Rendered test for the question, stored dates read one way, this log | the commit after `52e914f3` | done |
-| Batch B (chat with tap-to-translate, bidding, self-service, Wallet, install and kiosk polish) | | not started |
+| B5 chat, B6 bidding, B7 self-service | see git log after `fa722369` | done |
+| B8 Wallet, B9 install and kiosk polish | | not started |
+
+## BATCH B, first half (24 Dec 2026): chat, bidding, self-service
+
+**Cost of the one AI call: about $0.0028 per business per day** (mid; high $0.028), `team2_chat_translate` in `scripts/ai-cost-model.json`. An estimate, not measured.
+No DDL, no production write, nobody messaged. No key set, so no real translation was made: the call is tested with a stand-in.
+
+### B5 team chat (`/staff/portal/chat`; the owner's side `/staff/team`)
+- Everyone, groups, one-to-one. Old owner messages, replies and handovers are in the same chat, because they are the same table.
+- **Translate** is a tap on one message, into 20 languages. Haiku through the gateway, logged. Saved per message and language, and per
+  identical text within the business. The original always stays. A message about allergens or diets is refused, before the call when the
+  words are English and after it otherwise (RULE 6).
+- Must-read (owner only): opening is not confirming; the owner sees who has confirmed and who has not.
+- Polls: counts only after you vote, never names. The owner can mark one "I will do what wins". Closing posts the result.
+- Thanks: one a day per person (the database holds that). Mood: once a week, stored with the week and nothing else, not even the time;
+  shown only after the week ends and only with four or more answers.
+- Removing hides a message everywhere, its copy in notices included, and keeps the row with who removed it.
+- **Two staff writing to each other is not shown on the owner's screens.** The owner's old message list used to show everything. The owner
+  still owns the database, so the app does not promise secrecy; it says "Only the two of you see this in the app."
+- No text or email is ever sent. (The older dashboard "Messages" page still texts a broadcast by SMS, as before. Not changed.)
+
+### B6 open shifts
+- The owner says per shift: a skill, a certificate, and "I pick" or "First who fits gets it" with an optional cost limit.
+- "First who fits" never fires for someone over 38 hours that week, under 18 or with no birth date on file, with no pay rate, over the cost
+  limit, or with a certificate the owner has not checked. Those come to the owner with the reason. **Today no one at Sip has a birth date on
+  file, so every claim there would come to the owner.** Staff can add their own under My details.
+- The owner's "See who asked" lists everyone with their exact cost, hours that week and anything to look at.
+- When a shift goes, everyone else who asked is told. Before this their request waited for ever (one TEAM-1 test asserted that; rewritten).
+- Last-minute list: a person opts in; then open shifts may buzz them at any hour.
+- Skills had no way to be given to anyone by hand. They do now, on `/staff/setup`.
+
+### B7 my details (`/staff/portal/details`)
+- Phone, email, emergency contact and preferred name save at once. A birth date can be added once; after that only the owner changes it.
+- **A new bank account or super fund is a request.** Pay stays on the old one until the owner confirms on `/staff/setup`, with a fresh proof
+  it is them (the existing step-up), for the exact request they were shown. The owner is warned if the phone or email changed in the last 30
+  days and is given the OLD number to ring. The full number is dropped from the request once decided, and is never in a notice or the audit log.
+- The person is told in the app. **A text to their old number is built and OFF**; the owner turns it on and can edit it:
+  "Hi {name}, someone asked to change the bank account your {business} pay goes to. It has not changed yet. If this was not you, tell your
+  manager in person today."
+- Tax: residency, tax-free threshold and study loan are asked. **The tax file number is not asked for or stored; a request that carries one is
+  refused.** Residency and threshold rules from the ATO's declaration page (ato.gov.au, "Print whole section Tax file number declaration", read
+  23 Dec 2026). `tax_free_threshold` changes only when the owner taps "Use it for their pay". Aria's tax working does not cover foreign
+  residents, working holiday makers or study loans; the owner is told so for that person.
+- The super fund is written to `custom_fields.hr.super_fund`, where TEAM-3's payslip and super file read it. Writes to that json now only land
+  if nothing else changed it in between, so TEAM-3's pay items cannot be lost to one of ours.
+
+### Proof
+- `chat.test.ts` (11) and `bids-self-service.test.ts` (13). 17 mutations red. One stayed green at first (the translation saved to the message was hidden by the
+  second cache); the test was tightened and it went red.
+- Real buttons at 384px, pretend database: chat 7 of 7 (translation shown was a saved one), bids 2 of 2, self-service 7 of 7.
+- **Not seen on a screen:** the owner's "See who asked" and the new fields on the Open shift sheet (on the dashboard, which draws blank under the pretend
+  database), a photo in the chat, a real translation, a confirmed step-up in the browser (refusing without one was seen; confirming is in a test).
+- **Batch A had left one red test** outside the folders it ran: `catch-sweep` forbids a raw file input, and the clock photo used one. Fixed:
+  `src/components/catch/CameraInput.tsx`.
+
+- **One batch A test was a time bomb:** it broke when the date passed midnight on 23 Dec ("expires in 12 days" became 11). `team2.test.ts` and
+  `chat.test.ts` now run with the clock held still. Nothing in the product was wrong.
+- Gates: scoped type-check 0; vitest 119 files, 1300 tests, that one failure, fixed and the staff folder re-run green (259); eslint 0; canon rail pass.
+  The full-repo type-check and `next build` were not run here.
+
+### For you
+- `21_team2.sql` has three more drafts: a staff login can insert a message posing as a must-read or notice; can read a removed message; and can write
+  another person's vote or thanks. No screen offers any of these.
 
 ## For batch B, already in place
 

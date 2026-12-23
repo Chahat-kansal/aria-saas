@@ -23,6 +23,8 @@ function TabletPin() {
 }
 
 const LINKS = [
+  { href: '/staff/portal/details', label: 'My details', note: 'Phone, emergency contact, bank, super and tax' },
+  { href: '/staff/portal/chat', label: 'Team chat', note: 'Everyone, groups and one-to-one' },
   { href: '/staff/portal/leave', label: 'Leave', note: 'Ask for time off, see what was approved' },
   { href: '/staff/portal/availability', label: "When I can't work", note: 'So you are not rostered or offered those times' },
   { href: '/staff/portal/documents', label: 'Certificates', note: 'RSA, food safety, first aid' },

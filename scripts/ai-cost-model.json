@@ -385,6 +385,17 @@
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     },
     {
+      "key": "team2_chat_translate",
+      "label": "TEAM-2 — tap-to-translate in the staff chat (Haiku 4.5 via the gateway, agent_key staff_translate)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0028,
+      "usdPerBusinessPerDayHigh": 0.028,
+      "basis": "Only when a person taps Translate. Per call ~180 system + ~40 message tokens in, ~60 out at Haiku 4.5 $1/$5 per M = ~$0.0005; worst case 2000 characters ~$0.0045. Saved per message and language, and per identical text, so a second reader costs $0. Mid ~5 new translations/business/day, high ~50. English allergen or dietary words are refused before any call.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
       "key": "inbox1_reply_copilot",
       "label": "INBOX-1 P2 — customer-inbox reply copilot + owner-enabled auto-reply (Haiku 4.5 via the gateway, agent_key inbox_copilot)",
       "source": "estimate",
