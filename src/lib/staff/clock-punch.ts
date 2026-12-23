@@ -35,9 +35,11 @@ export type PunchResult = { ok: true; row: ClockRow; already: boolean; offline: 
 type Who = { business_id: string; staff_member_id: string }
 
 async function recorded(who: Who, clientId: string, now: Date): Promise<ClockRow | null> {
+  // The json is passed as TEXT on purpose. Given an array, the Supabase client writes a Postgres array literal (`{[object Object]}`), which the
+  // database refuses for a json column: every tap that carries an id would then fail. Found in the browser pass, 23 Dec 2026.
   const since = new Date(now.getTime() - (OLDEST_OFFLINE_DAYS + 7) * 86_400_000).toISOString()
   const base = () => supabaseAdmin.from('pos_timesheets').select(COLS).eq('business_id', who.business_id).eq('staff_member_id', who.staff_member_id)
-  const [byId, byEntry] = await Promise.all([base().eq('id', clientId).limit(1), base().gte('clock_in', since).contains('allowances', [{ client_id: clientId }]).limit(1)])
+  const [byId, byEntry] = await Promise.all([base().eq('id', clientId).limit(1), base().gte('clock_in', since).contains('allowances', JSON.stringify([{ client_id: clientId }])).limit(1)])
   if (byId.error) throw new Error('pos_timesheets read failed: ' + byId.error.message)
   if (byEntry.error) throw new Error('pos_timesheets read failed: ' + byEntry.error.message)
   return ((byId.data ?? [])[0] ?? (byEntry.data ?? [])[0] ?? null) as ClockRow | null

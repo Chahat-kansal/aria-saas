@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  *
  * MUTATION CHECKS (each turned this file red, see RUN-TEAM-2.md): let an evening notice buzz at once; drop the first-run
  * guard; read staff phones from push_subscriptions; skip the client_id look-up in punch; keep coordinates in whereEntry;
- * count a shared tablet as "same phone"; skip the lock after five wrong PINs.
+ * count a shared tablet as "same phone"; skip the lock after five wrong PINs; hand .contains() an array instead of json text.
  */
 type Row = Record<string, unknown>
 const h = vi.hoisted(() => ({ t: {} as Record<string, Record<string, unknown>[]>, n: 0, pushed: [] as Array<{ endpoint: string; payload: string }>, dead: new Set<string>() }))
@@ -27,9 +27,10 @@ const has = (hay: unknown, needle: unknown): boolean => Array.isArray(needle) ? 
   : needle && typeof needle === 'object' ? !!hay && typeof hay === 'object' && Object.entries(needle).every(([k, v]) => has((hay as Row)[k], v)) : hay === needle
 function from(table: string) {
   const tests: Array<(r: Row) => boolean> = []
-  let op = 'select', payload: Row[] = [], max = Infinity, head = false, conflict = ''
+  let op = 'select', payload: Row[] = [], max = Infinity, head = false, conflict = '', bad = ''
   const rows = () => (h.t[table] ??= [])
   const run = () => {
+    if (bad) return { data: null, error: { message: bad, code: '22P02' } }
     if (op === 'insert' || op === 'update' || op === 'upsert') { const why = payload.map(p => refuses(table, p)).find(Boolean); if (why) return { data: null, error: { message: why } } }
     if (op === 'insert' || op === 'upsert') {
       const out: Row[] = []
@@ -71,7 +72,13 @@ function from(table: string) {
   q.or = (e: string) => { const any = parts(e).map(clause); tests.push(r => any.some(t => t(r))); return q }
   q.gte = (k: string, v: string) => { tests.push(r => String(r[k]) >= v); return q }
   q.lte = (k: string, v: string) => { tests.push(r => r[k] != null && String(r[k]) <= v); return q }
-  q.contains = (k: string, v: unknown) => { tests.push(r => has(r[k], v)); return q }
+  // As the real client and database behave: json containment must be given as json TEXT. An array is written by the client as a Postgres
+  // array literal ('{[object Object]}'), which a json column refuses.
+  q.contains = (k: string, v: unknown) => {
+    if (typeof v !== 'string') { bad = `invalid input syntax for type json (the filter on "${k}" was not json text)`; return q }
+    const want = JSON.parse(v) as unknown
+    tests.push(r => has(r[k], want)); return q
+  }
   for (const m of ['insert', 'update', 'delete']) q[m] = (p?: Row | Row[]) => { op = m; payload = Array.isArray(p) ? p : [p ?? {}]; return q }
   q.upsert = (p: Row | Row[], o?: { onConflict?: string }) => { op = 'upsert'; payload = Array.isArray(p) ? p : [p]; conflict = o?.onConflict ?? ''; return q }
   q.maybeSingle = async () => { const r = run(); return r.error ? r : { data: (r.data as Row[])[0] ?? null, error: null } }

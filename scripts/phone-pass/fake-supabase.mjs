@@ -108,7 +108,7 @@ function test(t, r, c, expr) {
   if (op === 'is') ok = raw === 'null' ? v == null : String(v) === raw
   else if (op === 'in') ok = split(raw.slice(1, -1)).map(unq).some(x => v != null && cmp(v, x) === 0)
   // TEAM-2 — `cs` on a json value is a real containment test (the clock looks a tap up by its id inside `allowances`); anything else stays "matches".
-  else if (op === 'cs' && /^[\[{]/.test(raw)) { let want; try { want = JSON.parse(raw) } catch { want = undefined } ok = want === undefined ? true : holds(v, want) }
+  else if (op === 'cs' && /^jsonb?$/.test(typeOf[t][c.split('->')[0]] ?? '')) { let want; try { want = JSON.parse(raw) } catch { throw new PgError(400, '22P02', `invalid input syntax for type json: ${raw.slice(0, 40)}`) } ok = holds(v, want) }
   else if (op === 'cs' || op === 'cd' || op === 'ov') ok = true
   else if (op === 'like' || op === 'ilike') ok = v != null && new RegExp('^' + unq(raw).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '[\\s\\S]*') + '$', op === 'ilike' ? 'i' : '').test(String(v))
   else if (op === 'fts' || op === 'plfts' || op === 'wfts') ok = true
