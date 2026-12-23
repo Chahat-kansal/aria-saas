@@ -19,8 +19,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildTickets, type KitchenItem } from '@/lib/pos/kds-fire'
 import { nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
-import { addUp } from '@/lib/pos/sale-lines'
+import { DAY_SKU, addUp } from '@/lib/pos/sale-lines'
 import { isOpen, MOVED_BILL, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
+import { dayLines, dayNow } from '@/lib/pos/day-surcharge'
+import { readDaySurcharge } from '@/lib/pos/day-surcharge-server'
 import { writeAuditLog } from '@/lib/pos/check-permission'
 
 export { isOpen, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
@@ -160,7 +162,7 @@ const asRow = (l: NewLine, saleId: string, at: string): Row => ({
 
 /** Sends these lines to the kitchen. One that has been sent already is not sent again. */
 export async function fireLines(biz: string, h: Pick<BillHead, 'id' | 'table_id' | 'customer_name' | 'outlet_id'>, lineIds: string[] | null, sendId: string, note?: string | null): Promise<number> {
-  const lines = (await linesOf([h.id])).filter(l => !lineIds || lineIds.includes(l.id))
+  const lines = (await linesOf([h.id])).filter(l => l.product_sku !== DAY_SKU && (!lineIds || lineIds.includes(l.id)))
   if (lines.length === 0) return 0
   const where = await label(biz, h)
   const had = new Set((must(await db().from('pos_kds_tickets').select('id').in('id', lines.map(l => l.id))) as Array<{ id: string }>).map(t => t.id))
@@ -385,7 +387,9 @@ export async function payPart(biz: string, o: { bill_id: string; payment_id: str
   const h = await need(biz, o.bill_id)
   const paid = await partPaid(h.id)
   if (paid.some(p => p.id === o.payment_id)) return { bill_id: h.id }
-  const total = r2(addUp(await linesOf([h.id]), worth)), left = r2(total - addUp(paid, p => Number(p.amount)))
+  const lines = await linesOf([h.id]), sum = r2(addUp(lines, worth)), day = await readDaySurcharge(biz, h.outlet_id)
+  // Today's weekend or holiday surcharge is part of what is left, as the till shows it.
+  const total = r2(sum + addUp(dayLines(dayNow(day.rules, day.venue), [{ total: sum, gstFree: false }]), l => l.amount)), left = r2(total - addUp(paid, p => Number(p.amount)))
   const amount = r2(o.amount)
   if (amount > left - 0.005) throw new BillRefused(`A$${left.toFixed(2)} is left on this bill. To pay all of it, use Pay.`)
   must(await db().from('pos_sales').update({ status: 'partial_paid' }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))

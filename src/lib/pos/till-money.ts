@@ -29,6 +29,7 @@ export interface TillMoney {
   saleCount: number; refundCount: number; takings: number
   /** Taken on the card machine for gift cards: money held, so not in the takings, but on the machine's own total. */
   giftCardsByCard?: number
+  laybyByCard?: number
 }
 
 const OUT = new Set(['cash_out', 'cash_drop', 'float_out'])
@@ -100,6 +101,12 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
     if (error) throw new Error(error.message)
     for (const l of (data ?? []) as Array<{ sale_id: string; tip_amount: number | null }>) { const s = tipped.get(l.sale_id)!; s.cash_tip = (s.cash_tip ?? 0) + (Number(l.tip_amount) || 0) }
   }
+  // POS-2 — layby money taken by card: the card machine has it, the sales do not until the goods are handed over.
+  let lay = db.from('pos_audit_log').select('amount, metadata').eq('business_id', businessId).eq('action', 'layby_payment').gte('created_at', from)
+  if (to) lay = lay.lte('created_at', to)
+  const laybys = await lay.limit(PAGE)
+  if (laybys.error) throw new Error(laybys.error.message)
+  const laybyByCard = addUp((laybys.data ?? []) as Array<{ amount: number; metadata: { method?: string } | null }>, l => l.metadata?.method === 'card' ? c(l.amount) : 0) / 100
   // POS-2 — money towards an open table or tab is in the drawer when it is handed over, not when the bill is
   // finished. The finished sale counts all of its cash, so what was handed over before comes off again.
   type Part = { sale_id: string; amount: number | null; tip_amount: number | null }
@@ -120,5 +127,5 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const { data: sold, error: soldErr } = await cards.limit(PAGE)
   if (soldErr) throw new Error(soldErr.message)
   const byCard = addUp((sold ?? []) as Array<{ amount: number; note: string | null }>, t => paidFromNote(t.note) === 'card' ? c(t.amount) : 0)
-  return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100 }
+  return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100, laybyByCard }
 }

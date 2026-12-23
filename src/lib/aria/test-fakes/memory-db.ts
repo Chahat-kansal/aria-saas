@@ -51,6 +51,8 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       in: (c: string, v: unknown[]) => { tests.push(r => v.includes(r[c])); return q },
       is: (c: string, v: unknown) => { tests.push(r => (r[c] ?? null) === v); return q },
       not: (c: string, o: string, v: unknown) => { tests.push(r => (o === 'is' ? (r[c] ?? null) !== v : r[c] !== v)); return q },
+      lt: (c: string, v: unknown) => { tests.push(r => Number(r[c] ?? 0) < Number(v)); return q },
+      contains: (c: string, v: Row) => { tests.push(r => Object.entries(v).every(([k, x]) => (r[c] as Row | null)?.[k] === x)); return q },
       gte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') >= String(v)); return q },
       lte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') <= String(v)); return q },
       like: (c: string, v: string) => { const t = v.replace(/%$/, ''); tests.push(r => String(r[c] ?? '').startsWith(t)); return q },

@@ -81,6 +81,7 @@ async function _POST(req: Request) {
       <span style="font-size:16px;font-weight:700;">Total</span>
       <span style="font-size:16px;font-weight:700;">A$${total}</span>
     </div>
+    ${inv.tip > 0 ? note('Tip', 'A$' + inv.tip.toFixed(2)) + note('Paid', 'A$' + (inv.total + inv.tip).toFixed(2)) : ''}
     <p style="font-size:13px;color:#666;margin-top:8px;">Paid by ${esc(tenderLabel(tenderOf(sale)))}</p>
     ${inv.mixed ? `<p style="font-size:12px;color:#666;">${TAXABLE_NOTE}</p>` : ''}
   </div>

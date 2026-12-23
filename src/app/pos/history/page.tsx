@@ -440,7 +440,7 @@ export default function HistoryPage() {
           saleItems={(detail.pos_sale_items ?? []).map(i => ({
             id: i.id,
             product_id: (i as SaleItem).product_id ?? null,
-            product_name: i.product_name,
+            product_name: i.product_name, product_sku: (i as SaleItem & { product_sku?: string | null }).product_sku ?? null,
             quantity: Number(i.quantity) || 0,
             returned_quantity: Number((i as SaleItem).returned_quantity) || 0,
             unit_price: Number(i.unit_price) || 0,

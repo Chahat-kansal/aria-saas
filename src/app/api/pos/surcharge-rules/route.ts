@@ -28,8 +28,16 @@ async function _GET(_req: Request) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ rules: [] })
-  const { data } = await supabase.from('pos_surcharge_rules').select('*').eq('business_id', bid).order('created_at')
-  return NextResponse.json({ rules: data ?? [] })
+  const [{ data, error: rulesErr }, biz, outs] = await Promise.all([
+    supabase.from('pos_surcharge_rules').select('*').eq('business_id', bid).order('created_at'),
+    supabase.from('businesses').select('timezone, business_state').eq('id', bid).maybeSingle(),
+    supabase.from('pos_outlets').select('id, timezone, state').eq('business_id', bid),
+  ])
+  for (const e of [rulesErr, biz.error, outs.error]) if (e) console.error('[pos/surcharge-rules]', e.message)
+  // POS-2 — where the shop is, for the weekend and holiday surcharge: its own clock and its own state's holidays.
+  const venue = { timezone: biz.data?.timezone ?? null, state: biz.data?.business_state ?? null }
+  const outlets = Object.fromEntries((outs.data ?? []).map((o: { id: string; timezone: string | null; state: string | null }) => [o.id, { timezone: o.timezone, state: o.state }]))
+  return NextResponse.json({ rules: data ?? [], venue, outlets })
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
