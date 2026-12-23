@@ -79,9 +79,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     update.status = 'approved'
   }
 
-  const { data, error } = await supabase.from('pos_timesheets')
-    .update(update).eq('id', params.id).eq('business_id', bid).select('*').maybeSingle()
+  let write = supabase.from('pos_timesheets').update(update).eq('id', params.id).eq('business_id', bid)
+  // The history line rewrites `allowances`, which also holds breaks and questions: only if nothing else wrote there since the read.
+  if (update.allowances) write = write.eq('updated_at', existing.updated_at)
+  const { data, error } = await write.select('*').maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data && update.allowances) return NextResponse.json({ error: 'That timesheet changed while you were saving. Reload and try again.' }, { status: 409 })
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json({ timesheet: data })
 }

@@ -20,6 +20,8 @@ import { pickAuto, runAutoApprove } from './timesheet-auto'
 import { loadCheckedDays } from './timesheet-check-load'
 import { applyPenaltyRates, type PayrollLineItem } from './payroll'
 import { saveTeamRules } from './team-rules'
+import { answerQuestion, askAbout } from './timesheet-query'
+import { POST as reviewPost } from '@/app/api/staff/timesheets/review/route'
 import { PATCH as sheetPatch } from '@/app/api/staff/timesheets/[id]/route'
 import { GET as rulesGet, PUT as rulesPut } from '@/app/api/staff/timesheets/rules/route'
 import { GET as reviewGet } from '@/app/api/staff/timesheets/review/route'
@@ -145,6 +147,28 @@ describe('the whole path, against the fake database', () => {
     expect((await runAutoApprove('b1', RUN_AT)).approved).toBe(0)
     const seen = await loadCheckedDays('b1', '2026-12-14', '2026-12-20', { now: RUN_AT })
     expect(seen.sheets.find(s => s.id === T1)!.history).toEqual(['Approved by your rule on 17/12/2026: inside 10 minutes of the roster.'])
+  })
+  it('a question about the hours holds the timesheet from both approvals, before and after it is answered', async () => {
+    rowsOf('pos_timesheets').forEach(t => { t.updated_at = '2026-12-16T00:00:00Z' })
+    await saveTeamRules('b1', { timesheet_auto_approve: true, timesheet_tolerance_min: 10 })
+    expect(await askAbout('b1', T1, 'Did you stay back on Tuesday?', 'u-owner', RUN_AT)).toBeNull()
+    const bulk = async () => (await (reviewPost as (r: Request) => Promise<Response>)(new Request('http://t/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ week_start: '2026-12-14', ids: [T1] }) }))).json()
+    state.user = { id: 'u-owner' }
+    expect((await runAutoApprove('b1', RUN_AT)).approved).toBe(0)
+    expect(await bulk()).toMatchObject({ approved: 0, held: 1 })
+    expect(await answerQuestion('b1', 'sam', T1, 'Yes, the delivery was late', RUN_AT)).toBeNull()
+    expect((await runAutoApprove('b1', RUN_AT)).approved).toBe(0)
+    expect(await bulk()).toMatchObject({ approved: 0, held: 1 })
+    expect(rowsOf('pos_timesheets').find(t => t.id === T1)!.approved).toBe(false)
+  })
+  it('a question asked while the job is running still holds it, and is not wiped', async () => {
+    rowsOf('pos_timesheets').forEach(t => { t.updated_at = '2026-12-16T00:00:00Z' })
+    await saveTeamRules('b1', { timesheet_auto_approve: true, timesheet_tolerance_min: 10 })
+    const row = rowsOf('pos_timesheets').find(t => t.id === T1)!
+    // The question lands at the moment of the job's own write.
+    state.fail = (t, op) => { if (t === 'pos_timesheets' && op === 'update' && row.updated_at === '2026-12-16T00:00:00Z') { row.allowances = [{ type: 'query', text: 'Late?', at: '2026-12-16T12:59:00Z' }]; row.updated_at = '2026-12-16T12:59:00Z' } return null }
+    expect((await runAutoApprove('b1', RUN_AT)).approved).toBe(0)
+    expect(row).toMatchObject({ approved: false, allowances: [{ type: 'query', text: 'Late?' }] })
   })
   it('a staff login cannot change the rule', async () => {
     state.user = { id: 'u-sam' }

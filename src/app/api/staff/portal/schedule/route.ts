@@ -9,6 +9,7 @@ import { editWeek } from '@/lib/staff/roster-store'
 import { applyAnswer, type Answer } from '@/lib/staff/shift-answers'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity, getOwnShifts } from '@/lib/staff/portal'
+import { noticeNow } from '@/lib/staff/notices-store'
 import { z } from 'zod'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
 
@@ -55,6 +56,8 @@ async function _POST(req: Request) {
     published ? applyAnswer(shifts, shiftId, identity.staff_member_id, answer, at) : { error: 'This roster is not published yet.' }
   ))
   if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.status })
+  // TEAM-2 — "I can't" reaches the owner now (their phone too, once push is set up), not when they next open the Staff page.
+  if (answer.kind === 'decline') await noticeNow(identity.business_id)
   return NextResponse.json({ ok: true })
 }
 

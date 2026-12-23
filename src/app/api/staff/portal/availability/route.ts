@@ -6,7 +6,23 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { z } from 'zod'
-import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+import { validateBody, validateOptionalBody, zFlag, zId } from '@/lib/api/validate'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { localWallClock } from '@/lib/staff/award-pay'
+import { checkOneOff, checkRecurring, shiftsHit } from '@/lib/staff/availability-rules'
+import { getOwnShifts } from '@/lib/staff/portal'
+import type { AvailabilityRow } from '@/lib/staff/roster-shape'
+import { venueToday } from '@/lib/staff/schedule-week'
+
+/**
+ * TEAM-2 — which of this person's published shifts a new "can't work" lands on. Saying you can't work does not take you
+ * off a shift you already have, so the app says so and points at "I can't" on that shift. A failed look-up is no warning,
+ * never a failed save.
+ */
+async function landsOn(staffId: string, businessId: string, rows: AvailabilityRow[], timezone: string): Promise<string[]> {
+  try { return shiftsHit(rows, await getOwnShifts(staffId, businessId, 5), localWallClock(new Date().toISOString(), timezone)) } catch (e) { console.error('[staff/portal/availability] shift look-up failed:', (e as Error).message); return [] }
+}
+const RemoveBody = z.object({ id: zId }).passthrough()
 
 // M21 — a staff member's availability: a recurring week, or one specific date. The handler keeps its own messages.
 const AvailabilityBody = z.object({
@@ -38,19 +54,23 @@ async function _POST(req: Request) {
   const body = parsed.data
   const supabase = createServerSupabaseClient()
 
+  const timezone = await resolveBusinessTimezone(identity.business_id)
   if (body.replace_recurring === true && Array.isArray(body.recurring)) {
+    // TEAM-2 — days and times are checked before anything is written: a day 9 or a finish before the start used to be stored.
+    const days = checkRecurring(body.recurring as Array<Record<string, unknown>>)
+    if (!days.ok) return NextResponse.json({ error: days.error }, { status: 400 })
     // TEAM-1 — neither write was checked, so a week that was wiped and not re-saved answered ok. New rows first, old ones after.
     const { data: old, error: oldErr } = await supabase.from('staff_availability').select('id').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', true)
     if (oldErr) return NextResponse.json({ error: oldErr.message }, { status: 500 })
     if (body.recurring.length > 0) {
       const { error: addErr } = await supabase.from('staff_availability').insert(
-        (body.recurring as Array<Record<string, unknown>>).map((r: Record<string, unknown>) => ({
+        days.rows.map(r => ({
           business_id: identity.business_id,
           staff_member_id: identity.staff_member_id,
-          day_of_week: r.day_of_week != null ? Number(r.day_of_week) : null,
-          unavailable_from: r.unavailable_from ?? null,
-          unavailable_until: r.unavailable_until ?? null,
-          reason: r.reason ? String(r.reason) : null,
+          day_of_week: r.day_of_week,
+          unavailable_from: r.unavailable_from,
+          unavailable_until: r.unavailable_until,
+          reason: r.reason,
           is_recurring: true,
         }))
       )
@@ -60,25 +80,43 @@ async function _POST(req: Request) {
       const { error: delErr } = await supabase.from('staff_availability').delete().eq('staff_member_id', identity.staff_member_id).in('id', old.map(o => o.id))
       if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
     }
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, lands_on: await landsOn(identity.staff_member_id, identity.business_id, days.rows.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
   }
 
-  const specificDate = body.specific_date ? String(body.specific_date) : null
-  if (!specificDate) return NextResponse.json({ error: 'specific_date required for one-off' }, { status: 400 })
+  const one = checkOneOff(body, venueToday(timezone))
+  if (!one.ok) return NextResponse.json({ error: one.error }, { status: 400 })
+  // The same day and times saved twice is one entry, not two.
+  const { data: same, error: sameErr } = await supabase.from('staff_availability').select('id,unavailable_from,unavailable_until').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', false).eq('specific_date', one.row.specific_date)
+  if (sameErr) return NextResponse.json({ error: sameErr.message }, { status: 500 })
+  const hm = (v: unknown) => (v ? String(v).slice(0, 5) : null)
+  const dup = ((same ?? []) as Array<{ id: string; unavailable_from: string | null; unavailable_until: string | null }>).find(r => hm(r.unavailable_from) === one.row.unavailable_from && hm(r.unavailable_until) === one.row.unavailable_until)
+  const hit = await landsOn(identity.staff_member_id, identity.business_id, [{ staff_member_id: identity.staff_member_id, day_of_week: null, ...one.row }], timezone)
+  if (dup) return NextResponse.json({ ok: true, id: dup.id, lands_on: hit })
 
   const { data, error } = await supabase.from('staff_availability').insert({
     business_id: identity.business_id,
     staff_member_id: identity.staff_member_id,
-    specific_date: specificDate,
-    unavailable_from: body.unavailable_from ?? null,
-    unavailable_until: body.unavailable_until ?? null,
-    reason: body.reason ? String(body.reason) : null,
+    ...one.row,
     is_recurring: false,
   }).select('id').single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true, id: (data as { id: string }).id }, { status: 201 })
+  return NextResponse.json({ ok: true, id: (data as { id: string }).id, lands_on: hit }, { status: 201 })
+}
+
+/** TEAM-2 — take back a one-off "can't work". Their own entry only, and only a one-off: the repeating week is saved as a whole above. */
+async function _DELETE(req: Request) {
+  const identity = await resolvePortalIdentity()
+  if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const parsed = await validateBody(req, RemoveBody)
+  if ('error' in parsed) return parsed.error
+  const supabase = createServerSupabaseClient()
+  const { data, error } = await supabase.from('staff_availability').delete().eq('id', parsed.data.id).eq('staff_member_id', identity.staff_member_id).eq('is_recurring', false).select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!(data ?? []).length) return NextResponse.json({ error: 'That entry has already gone.' }, { status: 404 })
+  return NextResponse.json({ ok: true })
 }
 
 export const GET = withErrorCapture('staff/portal/availability', _GET)
 export const POST = withErrorCapture('staff/portal/availability', _POST)
+export const DELETE = withErrorCapture('staff/portal/availability', _DELETE)

@@ -15,10 +15,12 @@ import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs
 import { breaksOf, clockState, openSheet } from './time-clock'
 import { loadCheckedDays } from './timesheet-check-load'
 import { whyNotFree } from './who-is-free'
+import { NOTICE_THREAD } from './notices'
 
 export interface PayWeek { from: string; to: string; hours: number; pay_cents: number | null; shifts: number; waiting: number }
 export interface HomeData {
-  me: { first: string; last: string; position: string; color: string; employment_type: string }
+  /** `id` (TEAM-2): a clock tap kept on a phone is marked with whose it is, so it is never sent under the next person's login. */
+  me: { id: string; first: string; last: string; position: string; color: string; employment_type: string }
   timezone: string; today: string; now: string
   clock: { state: 'out' | 'working' | 'on_break' | 'missed_out'; since: string | null; break_since: string | null; break_minutes: number }
   shifts: OwnShift[]
@@ -33,6 +35,8 @@ export interface HomeData {
   handover: Array<{ id: string; from: string; body: string; at: string }>
   notices: Array<{ id: string; title: string; body: string }>
   unread: number
+  /** TEAM-2 — notices this person has not opened yet (roster out, leave answered, a certificate about to lapse). */
+  alerts_new: number
 }
 
 const say = (s: { start: string; end: string }) => shiftWords({ shift_id: '', week_start: '', role: null, start: s.start, end: s.end })
@@ -60,11 +64,12 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const bid = id.business_id, me = id.staff_member_id, at = now.toISOString()
   // From last Monday, so this week's earlier shifts and a missed clock-out are in view.
   const wide = await loadPicture(bid), { timezone: tz, today } = wide, monday = venueMonday(tz, now), last = addDaysYmd(monday, -7)
-  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ] = await Promise.all([
+  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, alertQ] = await Promise.all([
     openSheet({ business_id: bid, staff_member_id: me }), loadCheckedDays(bid, last, today, { staffId: me, now }), loadRequests(bid, addDaysYmd(today, -7)), getInbox(bid, me, 40), getActiveAnnouncements(bid),
     loadLeaveBalances(bid, me), loadStaffDocs(bid, me),
     supabaseAdmin.from('staff_members').select('id,first_name,preferred_name').eq('business_id', bid),
     supabaseAdmin.from('staff_leave').select('id').eq('business_id', bid).eq('staff_id', me).eq('status', 'pending'),
+    supabaseAdmin.from('staff_messages').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('thread_id', NOTICE_THREAD).eq('recipient_id', me).is('read_at', null).not('subject', 'like', 'message|%'),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
@@ -81,7 +86,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   }
   const openBreak = sheet ? breaksOf(sheet.allowances).find(b => !b.end) : undefined
   return {
-    me: { first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
+    me: { id: me, first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
     timezone: tz, today, now: at,
     clock: { state: clockState(sheet, at), since: sheet?.clock_in ?? null, break_since: openBreak?.start ?? null, break_minutes: Number(sheet?.break_minutes) || 0 },
     shifts, with: mates,
@@ -94,5 +99,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     handover: inbox.filter(m => m.is_broadcast && m.subject === HANDOVER && Date.parse(m.created_at) > now.getTime() - 36 * 3600_000).slice(0, 3).map(m => ({ id: m.id, from: m.sender?.first_name ?? 'The team', body: m.body, at: m.created_at })),
     notices: (notices as Array<{ id: string; title: string; body: string }>).slice(0, 3).map(n => ({ id: n.id, title: n.title, body: n.body })),
     unread: inbox.filter(m => !m.read_at).length,
+    // A failed count is no count, not an error on the whole home page.
+    alerts_new: alertQ.error ? 0 : alertQ.count ?? 0,
   }
 }

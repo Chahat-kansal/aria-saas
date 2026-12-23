@@ -99,6 +99,7 @@ const needCol = (t, c) => { const base = c.split('->')[0]; if (!typeOf[t]) throw
 const cell = (r, c) => { const [b, ...p] = c.split(/->>?/); return p.reduce((v, k) => (v == null ? v : v[k]), r[b]) }
 const norm = v => { if (typeof v === 'string' && /^\d{4}-\d\d-\d\d[T ]/.test(v)) return Date.parse(v.replace(' ', '+')) || Date.parse(v); if (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)) return v; if (v !== '' && v != null && !isNaN(v) && typeof v !== 'boolean') return Number(v); return typeof v === 'boolean' ? String(v) : v }
 function cmp(a, b) { a = norm(a); b = norm(b); if (typeof a !== typeof b) { if (typeof a === 'string' && typeof b === 'number' && /^\d{4}-/.test(a)) a = Date.parse(a); else if (typeof b === 'string' && typeof a === 'number' && /^\d{4}-/.test(b)) b = Date.parse(b); else { a = String(a); b = String(b) } } return a < b ? -1 : a > b ? 1 : 0 }
+const holds = (hay, needle) => Array.isArray(needle) ? Array.isArray(hay) && needle.every(n => hay.some(x => holds(x, n))) : needle && typeof needle === 'object' ? !!hay && typeof hay === 'object' && Object.entries(needle).every(([k, v]) => holds(hay[k], v)) : hay === needle
 function test(t, r, c, expr) {
   needCol(t, c)
   const m = expr.match(/^(not\.)?([a-z]+)(?:\([a-z]+\))?\.([\s\S]*)$/); if (!m) return true
@@ -106,6 +107,8 @@ function test(t, r, c, expr) {
   let ok = true
   if (op === 'is') ok = raw === 'null' ? v == null : String(v) === raw
   else if (op === 'in') ok = split(raw.slice(1, -1)).map(unq).some(x => v != null && cmp(v, x) === 0)
+  // TEAM-2 — `cs` on a json value is a real containment test (the clock looks a tap up by its id inside `allowances`); anything else stays "matches".
+  else if (op === 'cs' && /^jsonb?$/.test(typeOf[t][c.split('->')[0]] ?? '')) { let want; try { want = JSON.parse(raw) } catch { throw new PgError(400, '22P02', `invalid input syntax for type json: ${raw.slice(0, 40)}`) } ok = holds(v, want) }
   else if (op === 'cs' || op === 'cd' || op === 'ov') ok = true
   else if (op === 'like' || op === 'ilike') ok = v != null && new RegExp('^' + unq(raw).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '[\\s\\S]*') + '$', op === 'ilike' ? 'i' : '').test(String(v))
   else if (op === 'fts' || op === 'plfts' || op === 'wfts') ok = true

@@ -22,7 +22,8 @@ export default function StaffPortalHome() {
       if (r.status === 401) { setState('none'); return }
       if (!r.ok) throw new Error()
       const j = await r.json() as HomeData
-      setD(j); setState('ok'); setStale(false)
+      // TEAM-2 — with no signal the app's own kept copy answers; say so rather than pass it off as current.
+      setD(j); setState('ok'); setStale(r.headers.get('x-aria-kept') === '1')
       try { sessionStorage.setItem(KEEP, JSON.stringify(j)) } catch { /* private mode */ }
     } catch { setStale(true); setState(s => (s === 'ok' ? s : 'failed')) }
   }, [])
@@ -132,7 +133,7 @@ function Handover({ d, onDone }: { d: HomeData; onDone: () => void }) {
   const save = async () => { setBusy(true); setErr(''); const r = await send('/api/staff/portal/messages', 'POST', { handover: true, body: text }); setBusy(false); if (r.ok) { setText(''); setOpen(false); onDone() } else setErr(r.error) }
   return (
     <>
-      <Title right={<Link href="/staff/portal/messages" style={link}>{d.unread ? `Inbox (${d.unread} new)` : 'Inbox'}</Link>}>Handover</Title>
+      <Title right={<Link href="/staff/portal/messages" style={link}>{d.unread + (d.alerts_new ?? 0) ? `Inbox (${d.unread + (d.alerts_new ?? 0)} new)` : 'Inbox'}</Link>}>Handover</Title>
       <Card>
         {d.handover.map((h, i) => <div key={h.id} style={{ paddingTop: i ? 10 : 0, marginTop: i ? 10 : 0, borderTop: i ? '1px solid ' + T.line : 'none' }}><p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: T.ink, whiteSpace: 'pre-wrap' }}>{h.body}</p><p style={{ margin: '3px 0 0', fontSize: 13.5, color: T.muted }}>{h.from}, {venueDayTime(h.at, d.timezone)}</p></div>)}
         {!d.handover.length && !open && <p style={{ margin: 0, fontSize: 15, color: T.muted }}>Nothing left for you by the last shift.</p>}

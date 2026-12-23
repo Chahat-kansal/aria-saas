@@ -127,6 +127,10 @@
     {
       "path": "/api/cron/inertness-scan",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/staff-notices",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

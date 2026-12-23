@@ -17,8 +17,10 @@ export const BREAK_NEEDED_AFTER_H = 5
 export const OPEN_TOO_LONG_H = 16
 
 export type IssueKind = 'no_clock_out' | 'late' | 'left_early' | 'longer' | 'missed_break' | 'short_break' | 'short_shift' | 'not_rostered' | 'no_rate' | 'finish_entered_later' | 'not_linked' | 'overlap'
+  // TEAM-2 — how it was clocked: with no signal, far from the venue, with no location or photo, or a question worth asking.
+  | 'offline' | 'far_away' | 'no_location' | 'no_photo' | 'buddy' | 'query'
 export interface Issue { kind: IssueKind; text: string }
-export interface SheetIn { break_type?: string | null; id: string; staff_member_id: string | null; staff_name: string; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked?: number | null; pay_rate_cents: number | null; approved: boolean | null; finish_entered_later?: boolean; from_phone?: boolean }
+export interface SheetIn { break_type?: string | null; id: string; staff_member_id: string | null; staff_name: string; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked?: number | null; pay_rate_cents: number | null; approved: boolean | null; finish_entered_later?: boolean; from_phone?: boolean; /** TEAM-2 — lines about how it was clocked (clock-checks.ts). */ extra?: Issue[] }
 export interface Planned { start_time: string; end_time: string; break_minutes: number; role: string | null }
 export interface Checked {
   id: string; staff_member_id: string | null; name: string; date: string; from: string; to: string | null
@@ -81,6 +83,7 @@ export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: b
     if (pay.cents === null) add('no_rate', 'No pay rate on file, so the pay is unknown.')
   }
   if (s.finish_entered_later) add('finish_entered_later', 'Forgot to clock out and typed the finish time later.')
+  for (const x of s.extra ?? []) add(x.kind, x.text)
   return {
     id: s.id, staff_member_id: s.staff_member_id, name: s.staff_name, date: inWall.slice(0, 10), from: inWall.slice(11, 16), to: outWall?.slice(11, 16) ?? null,
     hours: pay.hours, pay_cents: pay.cents, pay_flags: pay.flags, planned: planned ? `${planned.start_time.slice(11, 16)}–${planned.end_time.slice(11, 16)}` : null, from_phone: !!s.from_phone,
@@ -107,5 +110,13 @@ export function markOverlaps(sheets: SheetIn[], checked: Checked[]): Checked[] {
     const a = byId.get(k.id)!
     const other = a.staff_member_id && a.clock_out && sheets.find(b => b.id !== a.id && b.staff_member_id === a.staff_member_id && b.clock_out && b.clock_in < a.clock_out! && b.clock_out > a.clock_in)
     return other ? { ...k, clean: false, issues: [...k.issues, { kind: 'overlap' as const, text: 'Overlaps another timesheet for the same person.' }] } : k
+  })
+}
+
+/** TEAM-2 — a question about the clock (two people on one phone, a run of exact times) is shown on each timesheet it is about. */
+export function markSignals(checked: Checked[], signals: Array<{ sheet_ids: string[]; question: string }>): Checked[] {
+  return checked.map(k => {
+    const mine = signals.filter(g => g.sheet_ids.includes(k.id))
+    return mine.length ? { ...k, clean: false, issues: [...k.issues, { kind: 'buddy' as const, text: mine.map(g => g.question).join(' ') }] } : k
   })
 }

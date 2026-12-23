@@ -7,6 +7,7 @@ import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logTeamUse, routeGate } from '@/lib/staff/team-actor'
+import { syncNotices } from '@/lib/staff/notices-store'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster } from '@/lib/staff/roster'
 import { shiftNoticeParts, shiftSmsText } from '@/lib/staff/roster-notify'
@@ -148,6 +149,10 @@ async function _POST(req: Request) {
       payload: { week_start: weekStart, shift_count: shifts.length, notified },
     })
   } catch (e) { console.error('[non-fatal]', e) }
+
+  // TEAM-3 — the in-app roster notice goes out now, not within 15 minutes. This is what POST /api/staff/notices {sync:true} runs, called
+  // here so all three publish screens get it, and a manager's publish too (that route is owner only). The roster is already saved.
+  try { await syncNotices(bid) } catch (e) { console.error('[roster/publish] notice sync failed:', e instanceof Error ? e.message : String(e)) }
 
   return NextResponse.json({ ok: true, notified, summary, unchanged: shiftsByStaff.size - tell.size, unreached, removed })
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 import type { Checked } from '@/lib/staff/timesheet-check'
+import { AskAboutHours } from '@/components/staff-app/HoursQuestions'
 
 interface Review { week_start: string; roster_published: boolean; sheets: Checked[]; clean: string[]; look: string[]; running: number; ahead?: Array<{ staff_member_id: string; text: string }>; rules?: { auto_approve: boolean; tolerance_min: number; can_change: boolean } }
 const C = { card: 'var(--bg-surface, #16211b)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', deep: '#2D5240', amber: '#F2C078', green: '#9AD0B2' }
@@ -43,7 +44,7 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
             {s.issues.map(i => <p key={i.kind} style={{ margin: '4px 0 0', fontSize: 14, color: C.amber, lineHeight: 1.45 }}>{i.text}</p>)}
             {(s.history ?? []).map(h => <p key={h} style={{ margin: '4px 0 0', fontSize: 13.5, color: C.muted, lineHeight: 1.45 }}>{h}</p>)}
             {fix === s.id ? <Fix s={s} busy={busy === s.id} onCancel={() => setFix(null)} onSave={(body) => void approve(s.id, `/api/staff/timesheets/${s.id}`, 'PATCH', body, () => 'Times saved.')} />
-              : <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>{s.to && <button type="button" disabled={!!busy} style={btn(false)} onClick={() => void approve(s.id, `/api/staff/timesheets/${s.id}`, 'PATCH', { approved: true }, () => `${s.name} approved.`)}>{busy === s.id ? 'Saving…' : 'It’s right, approve'}</button>}<button type="button" style={btn(!s.to)} onClick={() => setFix(s.id)}>{s.to ? 'Fix times' : 'Add finish time'}</button></div>}
+              : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>{s.to && <button type="button" disabled={!!busy} style={btn(false)} onClick={() => void approve(s.id, `/api/staff/timesheets/${s.id}`, 'PATCH', { approved: true }, () => `${s.name} approved.`)}>{busy === s.id ? 'Saving…' : 'It’s right, approve'}</button>}<button type="button" style={btn(!s.to)} onClick={() => setFix(s.id)}>{s.to ? 'Fix times' : 'Add finish time'}</button>{/* TEAM-2 — ask the person; they answer in their app. Not offered again while a question is open. */}{s.staff_member_id && !s.issues.some(i => i.kind === 'query' && i.text.endsWith('No answer yet.')) && <AskAboutHours sheetId={s.id} first={s.name.split(' ')[0]} onAsked={() => { setSaid(`Asked ${s.name.split(' ')[0]}. Their answer will show here.`); void load() }} />}</div>}
           </li>
         ))}
       </ul>

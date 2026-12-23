@@ -27,6 +27,11 @@ function BottomNav() {
     { href: '/staff/portal/more', label: 'More', icon: 'more' },
   ]
   const here = tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
+  // TEAM-2 — a dot on Inbox when there is something unopened. Read from the home answer already kept on this phone: no extra request.
+  const [fresh, setFresh] = useState(0)
+  useEffect(() => {
+    try { const j = JSON.parse(sessionStorage.getItem('aria-staff-home') ?? '{}') as { unread?: number; alerts_new?: number }; setFresh(pathname === '/staff/portal/messages' ? 0 : (j.unread ?? 0) + (j.alerts_new ?? 0)) } catch { setFresh(0) }
+  }, [pathname])
   return (
     <nav className="staff-tabs" aria-label="Staff app" style={{
       position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50, display: 'flex', background: 'rgba(255,255,255,.96)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
@@ -36,7 +41,10 @@ function BottomNav() {
         const active = here === href
         return (
           <Link key={href} href={href} aria-current={active ? 'page' : undefined} style={{ flex: 1, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textDecoration: 'none', fontSize: 12, fontWeight: active ? 700 : 500, color: active ? DEEP : '#5d6e66' }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[icon]}</svg>
+            <span style={{ position: 'relative', display: 'inline-flex' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[icon]}</svg>
+              {icon === 'inbox' && fresh > 0 && <span aria-label={`${fresh} new`} style={{ position: 'absolute', top: -3, right: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: '#b3302f', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
+            </span>
             {label}
           </Link>
         )
@@ -53,24 +61,34 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   const isPublicPage = pathname === '/staff/login'
     || pathname === '/staff/accept-invite'
     || pathname === '/staff/reset-password'
+  // TEAM-2 — the wall tablet runs on its own key, not on anybody's login, and has no tabs. The owner's set-up page has no staff tabs either.
+  const isKiosk = pathname === '/staff/kiosk'
+  const isBare = isKiosk || pathname === '/staff/setup'
 
   useEffect(() => {
-    if (isPublicPage) { setChecking(false); return }
+    // Lets the app open with no signal and send a clock tap made offline. It also shows notices when the venue can send them.
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/staff-sw.js', { scope: '/staff/' }).catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    if (isPublicPage || isKiosk) { setChecking(false); return }
     if (!supabase) { router.replace('/staff/login'); return }
     supabase.auth.getSession().then((result: { data: { session: Session | null } }) => {
       const session = result.data.session
       if (!session) router.replace('/staff/login')
       else setChecking(false)
     })
-  }, [isPublicPage, router])
+  }, [isPublicPage, isKiosk, router])
 
   const handleSignOut = async () => {
     try { sessionStorage.removeItem('aria-staff-home') } catch { /* private mode */ }
+    // TEAM-2 — what was kept for opening with no signal is this person's own: it goes when they sign out, so the next person on this phone never sees it.
+    try { for (const k of await caches.keys()) if (k.startsWith('staff-')) await caches.delete(k); localStorage.removeItem('aria-staff-checks') } catch { /* no cache storage */ }
     if (supabase) await supabase.auth.signOut()
     router.replace('/staff/login')
   }
 
-  if (!isPublicPage && checking) {
+  if (!isPublicPage && !isKiosk && checking) {
     return (
       <div className="min-h-screen flex items-center justify-center"
         style={{ background: '#f4f7f5' }}>
@@ -81,6 +99,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   }
 
   if (isPublicPage) return <>{children}</>
+  if (isBare) return <div className="min-h-screen" style={{ background: '#f4f7f5' }}><main className="max-w-2xl mx-auto" style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
 
   return (
     <div className="min-h-screen" style={{ background: '#f4f7f5' }}>

@@ -1,6 +1,26 @@
 'use client'
+import { useState } from 'react'
 import Link from 'next/link'
-import { Card, PageTop, T } from '@/components/staff-app/ui'
+import { Btn, Card, FIELD, Label, Note, PageTop, send, T, Title } from '@/components/staff-app/ui'
+
+/** TEAM-2 — a person's own PIN for the wall tablet at work. It is kept as a scrambled value; nobody, the owner included, can read it back. */
+function TabletPin() {
+  const [pin, setPin] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const save = async () => { setBusy(true); setMsg(null); const r = await send('/api/staff/portal/kiosk', 'POST', { action: 'my_pin', pin }); setBusy(false); setMsg(r.ok ? { ok: true, text: 'Saved. Use it on the tablet at work.' } : { ok: false, text: r.error }); if (r.ok) setPin('') }
+  return (
+    <>
+      <Title>Tablet PIN</Title>
+      <Card>
+        <p style={{ margin: 0, fontSize: 15, color: T.ink, lineHeight: 1.5 }}>If your work has a tablet for clocking in, this is the PIN you type on it. Setting a new one replaces the old one.</p>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
+          <div style={{ flex: 1 }}><Label text="New PIN, 4 to 6 digits"><input inputMode="numeric" autoComplete="off" type="password" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ ...FIELD, fontSize: 20, letterSpacing: 5 }} /></Label></div>
+          <Btn disabled={pin.length < 4} busy={busy} onClick={() => void save()}>Save</Btn>
+        </div>
+        {msg && <Note tone={msg.ok ? 'good' : 'bad'}>{msg.text}</Note>}
+      </Card>
+    </>
+  )
+}
 
 const LINKS = [
   { href: '/staff/portal/leave', label: 'Leave', note: 'Ask for time off, see what was approved' },
@@ -15,6 +35,7 @@ export default function MorePage() {
       <Card style={{ padding: '2px 16px' }}>
         {LINKS.map((l, i) => <Link key={l.href} href={l.href} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 66, textDecoration: 'none', borderTop: i ? '1px solid ' + T.line : 'none' }}><span><b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: T.ink }}>{l.label}</b><span style={{ fontSize: 14, color: T.muted }}>{l.note}</span></span><span aria-hidden="true" style={{ color: T.muted, fontSize: 20 }}>›</span></Link>)}
       </Card>
+      <TabletPin />
       <p style={{ fontSize: 14, color: T.muted, lineHeight: 1.5, margin: '18px 4px 0' }}>To put this on your phone, open your browser&apos;s menu and choose Add to Home Screen.</p>
     </div>
   )
