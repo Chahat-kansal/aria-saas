@@ -41,9 +41,8 @@ export async function readableText(name: string, bytes: Buffer): Promise<string 
       return zip.FullPaths.map((p: string, i: number) => z[1].test(p) ? xmlText(Buffer.from(zip.FileIndex[i].content as Uint8Array).toString('utf8')) : '').filter(Boolean).join('\n').slice(0, 400_000)
     }
     if (/\.pdf$/i.test(name)) {
-      const mod = await import('pdf-parse')
-      const parse = ((mod as unknown as { default?: unknown }).default ?? mod) as (b: Buffer) => Promise<{ text: string }>
-      return (await parse(bytes)).text.slice(0, 400_000)
+      const { pdfText } = await import('@/lib/pdf-text')
+      return (await pdfText(bytes)).text.slice(0, 400_000)
     }
   } catch (e) { console.error('[workshop] could not read back ' + name + ':', (e as Error).message) }
   return null
