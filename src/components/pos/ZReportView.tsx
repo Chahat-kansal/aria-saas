@@ -1,4 +1,5 @@
 'use client'
+import DrawerDetective from '@/components/pos/DrawerDetective'
 
 interface SessionData {
   id: string
@@ -112,6 +113,7 @@ export default function ZReportView({ session, businessName, summary, topProduct
             <span style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Variance</span>
             <span style={{ color: varianceColor }}>{varianceDollars >= 0 ? '+' : ''}${varianceDollars.toFixed(2)}</span>
           </div>
+          {session.actual_cash_cents != null && (session.variance_cents ?? 0) !== 0 && <div className="pt-2" style={{ color: 'var(--text-primary, #E8EDE7)' }}><DrawerDetective sessionId={session.id} /></div>}
         </div>
 
         {topProducts && topProducts.length > 0 && (

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import DrawerDetective from '@/components/pos/DrawerDetective';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
@@ -317,6 +318,7 @@ export default function CloseRegisterPage() {
                   style={{ width: '100%', background: '#FFFFFF', border: '1px solid ' + C.border, borderRadius: 8, padding: '9px 12px', fontSize: 13, color: C.text, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' as const }}
                 />
               </div>
+              {session && inDrawer > 0 && <DrawerDetective sessionId={session.id} countedCents={Math.round((cashReceived + floatAmt) * 100)} onUse={t => setNote(n => (n ? n + '\n' : '') + t)} />}
             </div>
           )}
 
