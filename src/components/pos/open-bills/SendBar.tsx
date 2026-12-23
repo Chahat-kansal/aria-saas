@@ -2,6 +2,7 @@
 /** POS-2 — the order's own strip: where it goes, send it now or hold it, and what is still on its way. */
 import type { OpenBills, Target } from './useOpenBills'
 import { alreadyPaid, billOf, coursesOf, type HoldRule, type OrderLine } from '@/lib/pos/bill-cart'
+import TipPicker, { type Tips } from '@/components/pos/TipPicker'
 import { btn, main } from './OpenBillsSheet'
 
 const money = (n: number) => 'A$' + (Number(n) || 0).toFixed(2)
@@ -13,13 +14,14 @@ export function TabsButton({ bills }: { bills: OpenBills }) {
   return <button type="button" data-added="pos-2" onClick={() => bills.setSheet({ view: 'list' })} className="px-3 rounded-md text-xs whitespace-nowrap flex-shrink-0" style={{ minHeight: 44, fontWeight: 700, color: 'var(--text-primary)', border: '1px solid color-mix(in srgb, currentColor 32%, transparent)', background: 'var(--bg-surface)' }}>Tables and tabs{n ? ` (${n})` : ''}</button>
 }
 
-export default function SendBar({ bills: b, cart, table, total, training, onSend, onLeave, onTakeBack, onRest }: {
+export default function SendBar({ bills: b, cart, table, total, training, onSend, onLeave, onTakeBack, onRest, tips }: {
   bills: OpenBills; cart: OrderLine[]; table: { id: string; name: string } | null; total: number; training: boolean
   onSend: (to: Target, rule: HoldRule) => void
   /** Puts a bill that was opened to be paid back on its table. */
   onLeave: () => void
   onTakeBack: (cart: OrderLine[]) => void
   onRest: (method: 'cash' | 'card') => void
+  tips: Tips
 }) {
   if (!b.on) return null
   const paying = billOf(cart), extra = cart.filter(i => !i.bill), paid = alreadyPaid(paying)
@@ -39,7 +41,8 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
       {paying ? (
         <div style={strip}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1, minWidth: 0, color: 'var(--text-primary)' }}>Paying <strong>{paying.label}</strong>{paid > 0 && <>. {money(paid)} is already paid, <strong>{money(total - paid)}</strong> to go.</>}</span><button type="button" style={btn} onClick={onLeave}>Not now</button></div>
-          {paid > 0 && extra.length === 0 && total - paid > 0.005 && <div style={{ display: 'flex', gap: 8 }}><button type="button" style={{ ...main, flex: 1 }} onClick={() => onRest('cash')}>Rest in cash {money(Math.round((total - paid) * 20) / 20)}</button><button type="button" style={{ ...main, flex: 1 }} onClick={() => onRest('card')}>Rest by card {money(total - paid)}</button></div>}
+          {paid > 0 && extra.length === 0 && total - paid > 0.005 && <TipPicker tips={tips} total={total - paid} cash={false} />}
+          {paid > 0 && extra.length === 0 && total - paid > 0.005 && <div style={{ display: 'flex', gap: 8 }}><button type="button" style={{ ...main, flex: 1 }} onClick={() => onRest('cash')}>Rest in cash {money(Math.round((total - paid) * 20) / 20 + tips.of(total - paid, true))}</button><button type="button" style={{ ...main, flex: 1 }} onClick={() => onRest('card')}>Rest by card {money(total - paid + tips.of(total - paid, false))}</button></div>}
           {extra.length > 0 && <button type="button" style={btn} onClick={() => onSend(to!, 'none')}>Send the {extra.reduce((n, i) => n + i.qty, 0)} new to the kitchen, pay later</button>}
         </div>
       ) : (to || extra.length > 0) && !training && (

@@ -230,7 +230,7 @@ describe('POS-OFFLINE-1a · both till clients honour the new contract', () => {
     const c = code(MOBILE)
     expect(c).toMatch(/queueSaleV2\(offlineRef, \{/)
     expect(c).toMatch(/tax_amount:\s+gstCents \/ 100/)
-    expect(c).toMatch(/subtotal:\s+subtotalCents \/ 100/)
+    expect(c).toMatch(/subtotal:\s+totalCents \/ 100/ /* POS-2: a weekend surcharge is a line of the sale, so it is in the subtotal */)
   })
 
   it('the terminal no longer nukes the queue on partial success', () => {

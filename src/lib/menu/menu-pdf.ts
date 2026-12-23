@@ -44,11 +44,13 @@ function esc(s: string): string {
 export function renderMenuHtml(opts: {
   businessName: string
   locationSubtitle?: string | null
+  /** POS-2 — the weekend or holiday surcharge, in the ACCC's words. Larger than any price here. */
+  dayNotice?: string | null
   config: MenuCfg
   categories: Category[]
   products: Product[]
 }): string {
-  const { businessName, locationSubtitle, config, categories, products } = opts
+  const { businessName, locationSubtitle, dayNotice, config, categories, products } = opts
 
   const bk        = config.brand_kit ?? {}
   const printCols = bk.printCols ?? 1
@@ -146,6 +148,7 @@ export function renderMenuHtml(opts: {
   const colsTemplate = printCols === 2 ? '1fr 1fr' : '1fr'
 
   // .a4sub: hidden when suburb+city both empty
+  const noticeHtml = dayNotice ? `<div style="font-size:13px;font-weight:700;margin-top:10px;">${esc(dayNotice)}</div>` : ''
   const subtitleHtml = locationSubtitle
     ? `<div style="font-size:8px;letter-spacing:2.5px;text-transform:uppercase;opacity:0.6;margin-top:4px;">${esc(locationSubtitle)}</div>`
     : ''
@@ -191,6 +194,7 @@ export function renderMenuHtml(opts: {
           `<div style="font-size:27px;font-weight:700;letter-spacing:-0.5px;">${esc(businessName)}</div>` +
           // .a4sub: 8px uppercase spaced subtitle (hidden if no location)
           subtitleHtml +
+          noticeHtml +
           // .a4div: 34px/2px accent bar, margin 11px auto 18px
           `<div style="width:34px;height:2px;background:${accent};margin:11px auto 18px;"></div>` +
         `</div>` +

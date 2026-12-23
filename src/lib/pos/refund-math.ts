@@ -2,7 +2,7 @@
  * POS-1 — what a refund is worth and where it goes. Pure: nothing here reads the database, and nothing
  * the till sends is used as a price.
  */
-import { addUp, netLines } from '@/lib/pos/sale-lines'
+import { DAY_SKU, addUp, netLines } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode, tenderOf } from '@/lib/pos/tenders'
 
 export interface RefundSaleRow {
@@ -12,7 +12,7 @@ export interface RefundSaleRow {
 }
 export interface RefundItemRow {
   id: string; quantity: number | string | null; returned_quantity?: number | string | null; unit_price: number | string
-  discount_percent?: number | string | null; line_total?: number | string | null
+  discount_percent?: number | string | null; line_total?: number | string | null; product_sku?: string | null
 }
 const c = (n: unknown) => Math.round((Number(n) || 0) * 100)
 
@@ -22,7 +22,9 @@ export interface RefundWorth { total: number; tax: number; perLine: Record<strin
  * The share of what the customer PAID (discounts off, cash rounding and surcharge in) for these units.
  * Giving back the last units gives back whatever is left, so refunds add up to the sale exactly.
  */
-export function refundWorth(sale: RefundSaleRow, items: RefundItemRow[], back: Array<{ id: string; quantity: number }>, refundedBefore: number): RefundWorth {
+export function refundWorth(sale: RefundSaleRow, allItems: RefundItemRow[], back: Array<{ id: string; quantity: number }>, refundedBefore: number): RefundWorth {
+  // A day surcharge is not something that can be handed back: each item takes its share of it along.
+  const items = allItems.filter(i => i.product_sku !== DAY_SKU)
   const paid = Math.max(0, c(sale.total_amount)), left = Math.max(0, paid - Math.abs(c(refundedBefore)))
   const net = netLines(items.map(i => ({ ...i, quantity: i.quantity ?? 0 })), Number(sale.discount_amount) || 0)
   const sum = addUp(net, n => n)

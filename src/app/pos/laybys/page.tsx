@@ -1,140 +1,127 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { track } from '@/lib/analytics';
+import { newId } from '@/lib/pos/bill-cart';
 
+/** POS-2 — laybys: who, what is left, every payment, take a payment, hand over, cancel. */
 interface Layby {
-  id: string; customer_id: string; deposit_cents: number; paid_cents: number;
-  total_cents: number; due_date: string | null; status: string; notes: string | null;
-  created_at: string; customers?: { name: string; phone: string | null } | null;
+  id: string; customer_id: string; deposit_cents: number; paid_cents: number | null;
+  total_cents: number; due_date: string | null; status: string; notes: string | null; created_at: string;
+  items: Array<{ product_name?: string; qty?: number; unit_price?: number }> | null;
+  pos_customers?: { name: string | null; phone: string | null } | null;
 }
+interface Payment { id: string; kind: 'deposit' | 'payment' | 'given_back'; method: string; amount_cents: number; at: string }
 
-const STATUS_COLORS: Record<string, string> = { active: '#60A5FA', completed: '#34D399', cancelled: '#F87171' };
-const tBtn = (active: boolean): React.CSSProperties => ({ padding: '5px 12px', borderRadius: 6, border: '1px solid', borderColor: active ? 'var(--violet)' : 'var(--border-default)', background: active ? 'var(--violet-dim)' : 'var(--bg-elevated)', color: active ? 'var(--violet)' : 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' });
+const btn: React.CSSProperties = { minHeight: 44, padding: '8px 14px', borderRadius: 10, border: '1px solid color-mix(in srgb, currentColor 32%, transparent)', background: 'transparent', color: 'var(--text-primary)', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' };
+const main: React.CSSProperties = { ...btn, border: 'none', background: '#2D5240', color: '#fff', fontWeight: 700 };
+const field: React.CSSProperties = { minHeight: 44, width: '100%', boxSizing: 'border-box', borderRadius: 10, border: '1px solid color-mix(in srgb, currentColor 32%, transparent)', background: 'var(--bg-base)', color: 'var(--text-primary)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' };
+const card: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid color-mix(in srgb, currentColor 14%, transparent)', borderRadius: 12 };
+const dim: React.CSSProperties = { fontSize: 14, color: 'var(--text-secondary)' };
+const money = (cents: number) => 'A$' + ((Number(cents) || 0) / 100).toFixed(2);
+const date = (d: string) => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+const left = (l: Layby) => l.total_cents - (l.paid_cents ?? 0);
+const late = (l: Layby) => l.status === 'active' && !!l.due_date && l.due_date < new Date().toLocaleDateString('en-CA');
+const cash5 = (cents: number) => Math.round(cents / 5) * 5;
+const tillUser = (): string | null => { try { const u = JSON.parse(localStorage.getItem('aria_pos_user') ?? 'null'); return u?.id && u.id !== 'owner' ? u.id : null; } catch { return null; } };
 
 export default function LaybysPage() {
-  const [laybys, setLaybys] = useState<Layby[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('active');
-  const [selected, setSelected] = useState<Layby | null>(null);
+  const [laybys, setLaybys] = useState<Layby[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'active' | 'completed' | 'cancelled' | 'all'>('active');
+  // Kept on its own: a layby that is finished or cancelled leaves this list, and staff still have to see that it worked.
+  const [open, setOpen] = useState<Layby | null>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    fetch(`/api/pos/laybys?status=${statusFilter}`).then(r => r.json()).then(d => {
-      setLaybys(d.laybys ?? []);
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  }, [statusFilter]);
-
-  useEffect(() => { load(); }, [load]);
-
-  async function updateStatus(id: string, status: string) {
-    await fetch('/api/pos/laybys', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, ...(status === 'completed' ? { completed_at: new Date().toISOString() } : {}) }) });
-    load();
-    setSelected(null);
-  }
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/pos/laybys?status=${filter}`, { cache: 'no-store' }), d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setLaybys(d.laybys ?? []); setError(null);
+    } catch (e) { setLaybys(l => l ?? []); setError((e as Error).message || 'The laybys could not be read.'); }
+  }, [filter]);
+  useEffect(() => { setLaybys(null); void load(); }, [load]);
 
   return (
-    <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '24px 28px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Laybys</h1>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>Parked sales awaiting full payment</p>
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {(['active', 'completed', 'cancelled', 'all'] as const).map(s => (
-            <button key={s} style={tBtn(statusFilter === s)} onClick={() => setStatusFilter(s)}>{s.charAt(0).toUpperCase() + s.slice(1)}</button>
+    <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '24px 16px' }}>
+      <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Laybys</h1>
+      <p style={{ ...dim, margin: '4px 0 16px' }}>Goods put aside and paid off over time. Start one on the till with a customer on the sale.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        {(['active', 'completed', 'cancelled', 'all'] as const).map(s => <button key={s} type="button" aria-pressed={filter === s} style={filter === s ? main : btn} onClick={() => setFilter(s)}>{s.charAt(0).toUpperCase() + s.slice(1)}</button>)}
+      </div>
+      {error && <p role="alert" style={{ padding: 10, borderRadius: 10, background: '#5B1F1A', color: '#fff', fontSize: 14 }}>{error}</p>}
+      {laybys === null ? <p style={dim}>Loading…</p> : laybys.length === 0 && !error ? <p style={{ fontSize: 15 }}>No {filter === 'all' ? '' : filter + ' '}laybys.</p> : (
+        <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
+          {(laybys ?? []).map(l => (
+            <button key={l.id} type="button" onClick={() => setOpen(l)} style={{ ...btn, ...card, padding: 14, textAlign: 'left', display: 'grid', gap: 4 }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 16, fontWeight: 700 }}><span style={{ overflowWrap: 'anywhere' }}>{l.pos_customers?.name ?? 'Name not known'}</span><span>{l.status === 'active' ? money(left(l)) + ' left' : money(l.total_cents)}</span></span>
+              <span style={{ ...dim, fontWeight: 400 }}>{money(l.paid_cents ?? 0)} of {money(l.total_cents)} paid{l.status !== 'active' ? ` · ${l.status}` : ''}</span>
+              {l.due_date && l.status === 'active' && <span style={{ fontSize: 14, fontWeight: late(l) ? 700 : 400, color: late(l) ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{late(l) ? 'Overdue since' : 'Due'} {date(l.due_date)}</span>}
+            </button>
           ))}
         </div>
-      </div>
-
-      <div style={{ background: 'var(--bg-surface)', borderRadius: 12, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              {['CUSTOMER','TOTAL','DEPOSIT','BALANCE','DUE DATE','STATUS',''].map(h => (
-                <th key={h} style={{ padding: '10px 14px', background: '#29b6f6', color: '#fff', fontSize: 11, fontWeight: 700, textAlign: 'left' }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i} style={{ background: i % 2 === 0 ? 'var(--bg-surface)' : 'var(--bg-elevated)' }}>
-                  {Array.from({ length: 7 }).map((_, j) => <td key={j} style={{ padding: '10px 14px' }}><div style={{ height: 12, background: 'var(--bg-overlay)', borderRadius: 4, width: '70%' }} /></td>)}
-                </tr>
-              ))
-            ) : laybys.length === 0 ? (
-              <tr><td colSpan={7} style={{ padding: 48, textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 13 }}>
-                <div style={{ fontSize: 32, marginBottom: 8 }}>🛍️</div>
-                No {statusFilter === 'all' ? '' : statusFilter} laybys found.
-              </td></tr>
-            ) : laybys.map((l, i) => {
-              const total = l.total_cents / 100;
-              const deposit = l.deposit_cents / 100;
-              const paid = l.paid_cents / 100;
-              const balance = total - paid;
-              const overdue = l.due_date && new Date(l.due_date) < new Date() && l.status === 'active';
-              return (
-                <tr key={l.id} style={{ background: i % 2 === 0 ? 'var(--bg-surface)' : 'var(--bg-elevated)', cursor: 'pointer' }} onClick={() => setSelected(l)}>
-                  <td style={{ padding: '11px 14px', fontSize: 13, fontWeight: 600 }}>{(l.customers as any)?.name ?? 'Unknown'}</td>
-                  <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace" }}>A${total.toFixed(2)}</td>
-                  <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace", color: '#34D399' }}>A${deposit.toFixed(2)}</td>
-                  <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace", color: balance > 0 ? '#FBBF24' : '#34D399', fontWeight: 700 }}>A${balance.toFixed(2)}</td>
-                  <td style={{ padding: '11px 14px', fontSize: 12, color: overdue ? '#F87171' : 'var(--text-secondary)' }}>{l.due_date ? new Date(l.due_date).toLocaleDateString('en-AU') : '—'}{overdue ? ' ⚠️' : ''}</td>
-                  <td style={{ padding: '11px 14px' }}>
-                    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 99, background: `${STATUS_COLORS[l.status] ?? '#94A3B8'}22`, color: STATUS_COLORS[l.status] ?? '#94A3B8', fontWeight: 700 }}>{l.status}</span>
-                  </td>
-                  <td style={{ padding: '11px 14px' }}>
-                    {l.status === 'active' && (
-                      <div style={{ display: 'flex', gap: 6 }} onClick={e => e.stopPropagation()}>
-                        <button onClick={() => updateStatus(l.id, 'completed')} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#34D399', color: '#000', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Complete</button>
-                        <button onClick={() => updateStatus(l.id, 'cancelled')} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(248,113,113,0.14)', color: '#F87171', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Detail drawer */}
-      {selected && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex' }}>
-          <div style={{ flex: 1, background: 'rgba(0,0,0,0.3)' }} onClick={() => setSelected(null)} />
-          <div style={{ width: 380, background: 'var(--bg-elevated)', boxShadow: 'var(--shadow-lg)', padding: 24, overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-              <span style={{ fontSize: 15, fontWeight: 700 }}>Layby Detail</span>
-              <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: 18, cursor: 'pointer' }}>×</button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {[
-                ['Customer', (selected.customers as any)?.name ?? '—'],
-                ['Total', `A$${(selected.total_cents / 100).toFixed(2)}`],
-                ['Deposit', `A$${(selected.deposit_cents / 100).toFixed(2)}`],
-                ['Paid', `A$${(selected.paid_cents / 100).toFixed(2)}`],
-                ['Balance', `A$${((selected.total_cents - selected.paid_cents) / 100).toFixed(2)}`],
-                ['Due', selected.due_date ? new Date(selected.due_date).toLocaleDateString('en-AU') : '—'],
-                ['Status', selected.status],
-                ['Created', new Date(selected.created_at).toLocaleDateString('en-AU')],
-                ['Notes', selected.notes ?? '—'],
-              ].map(([l, v]) => (
-                <div key={l} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--divider)' }}>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{l}</span>
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{v}</span>
-                </div>
-              ))}
-            </div>
-            {selected.status === 'active' && (
-              <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-                <button onClick={() => updateStatus(selected.id, 'completed')} style={{ flex: 1, padding: '10px', borderRadius: 9, border: 'none', background: '#34D399', color: '#000', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>✓ Complete</button>
-                <button onClick={() => updateStatus(selected.id, 'cancelled')} style={{ flex: 1, padding: '10px', borderRadius: 9, border: '1px solid #F87171', background: 'transparent', color: '#F87171', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-              </div>
-            )}
-          </div>
-        </div>
       )}
+      {open && <Detail key={open.id} l={open} close={() => setOpen(null)} reload={async now => { if (now) setOpen(o => (o ? { ...o, ...now } : o)); await load(); }} />}
+    </div>
+  );
+}
+
+function Detail({ l, close, reload }: { l: Layby; close: () => void; reload: (now?: Partial<Layby>) => Promise<void> }) {
+  const [payments, setPayments] = useState<Payment[] | null>(null);
+  const [amount, setAmount] = useState(''), [mode, setMode] = useState<null | 'cancel'>(null);
+  const [payId, setPayId] = useState(newId);
+  const [busy, setBusy] = useState(false), [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
+  const read = useCallback(() => fetch(`/api/pos/laybys?payments=${l.id}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(d => setPayments(d.payments ?? [])).catch(() => setSaid({ text: 'The payments could not be read.', bad: true })), [l.id]);
+  useEffect(() => { void read(); }, [read]);
+  const paid = l.paid_cents ?? 0, rest = left(l), typed = Math.round((Number(amount) || 0) * 100);
+  // Older payments were kept only as a total.
+  const listed = (payments ?? []).reduce((s, p) => s + (p.kind === 'given_back' ? 0 : p.amount_cents), 0);
+
+  async function act(body: Record<string, unknown>, ok: string) {
+    if (busy) return;
+    setBusy(true); setSaid(null);
+    try {
+      const r = await fetch('/api/pos/laybys', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: l.id, pos_user_id: tillUser(), ...body }) }), d = await r.json().catch(() => ({}));
+      if (r.ok) { setSaid({ text: ok }); setAmount(''); setMode(null); setPayId(newId()); } else { setSaid({ text: d.error ?? 'This was not saved. Try again.', bad: true }); if (r.status === 409) setPayId(newId()); }
+      await Promise.all([reload(r.ok ? d.layby : undefined), read()]);
+    } catch { setSaid({ text: 'No connection, so it is not known if this was saved. Press the same button again: it is only taken once.', bad: true }); }
+    setBusy(false);
+  }
+  const give = Math.min(paid, typed);
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Layby" onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.55)', display: 'flex', justifyContent: 'flex-end' }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: 'min(480px, 100%)', height: '100dvh', overflowY: 'auto', background: 'var(--bg-elevated)', color: 'var(--text-primary)', padding: 16, boxSizing: 'border-box', display: 'grid', gap: 14, alignContent: 'start' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 18, fontWeight: 700, overflowWrap: 'anywhere' }}>{l.pos_customers?.name ?? 'Name not known'}</div>{l.pos_customers?.phone && <a href={`tel:${l.pos_customers.phone}`} style={{ ...dim, textDecoration: 'underline', display: 'inline-flex', minHeight: 44, alignItems: 'center' }}>{l.pos_customers.phone}</a>}</div><button type="button" style={btn} onClick={close}>Close</button></div>
+        <div style={{ ...card, padding: 14 }}>
+          {([['Total', money(l.total_cents)], ['Paid', money(paid)], ['Left', money(rest)], ['Started', date(l.created_at)], ['Due', l.due_date ? date(l.due_date) + (late(l) ? ' (overdue)' : '') : 'No date'], ['Status', l.status], ...(l.notes ? [['Notes', l.notes]] : [])] as string[][]).map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '5px 0', fontSize: 15, fontWeight: k === 'Left' ? 700 : 400 }}><span style={dim}>{k}</span><span style={{ textAlign: 'right', overflowWrap: 'anywhere' }}>{v}</span></div>)}
+        </div>
+        {said && <p role={said.bad ? 'alert' : 'status'} style={{ margin: 0, padding: 10, borderRadius: 10, background: said.bad ? '#5B1F1A' : '#2D5240', color: '#fff', fontSize: 14 }}>{said.text}</p>}
+
+        {l.status === 'active' && rest > 0 && mode === null && <div style={{ ...card, padding: 14, display: 'grid', gap: 8 }}>
+          <strong style={{ fontSize: 16 }}>Take a payment</strong>
+          <input style={field} inputMode="decimal" aria-label="Amount" placeholder="0.00" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+          <button type="button" style={btn} onClick={() => setAmount((rest / 100).toFixed(2))}>All of it, {money(rest)}</button>
+          <div style={{ display: 'flex', gap: 8 }}>{(['cash', 'card'] as const).map(m => { const n = m === 'cash' && typed !== rest ? cash5(typed) : typed; return <button key={m} type="button" disabled={busy || n <= 0 || n > rest} style={{ ...main, flex: 1, opacity: busy || n <= 0 || n > rest ? 0.5 : 1 }} onClick={() => void act({ action: 'pay', payment_id: payId, method: m, amount_cents: n }, `${money(n)} ${m === 'cash' ? 'in cash' : 'by card'} is saved.`)}>{m === 'cash' ? 'Cash' : 'Card'}{n > 0 ? ' ' + money(n) : ''}</button>; })}</div>
+          {typed > rest && <p role="alert" style={{ margin: 0, fontSize: 14 }}>Only {money(rest)} is left.</p>}
+          <p style={{ ...dim, margin: 0 }}>Take a card payment on your card machine first.</p>
+        </div>}
+        {l.status === 'active' && rest <= 0 && <button type="button" style={{ ...main, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={() => void act({ action: 'complete' }, 'Handed over. It is now a sale.')}>All paid: hand over the goods</button>}
+
+        <div><strong style={{ fontSize: 16 }}>Payments</strong>
+          {payments === null ? <p style={dim}>Loading…</p> : <div style={{ ...card, marginTop: 8 }}>
+            {listed < paid && <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', fontSize: 14 }}><span>Earlier payments, no details kept</span><span>{money(paid - listed)}</span></div>}
+            {payments.map(p => <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '10px 14px', fontSize: 14 }}><span>{date(p.at)}, {p.kind === 'deposit' ? 'deposit, ' : p.kind === 'given_back' ? 'given back, ' : ''}{p.method}</span><span>{p.kind === 'given_back' ? '−' : ''}{money(p.amount_cents)}</span></div>)}
+            {payments.length === 0 && listed >= paid && <p style={{ ...dim, padding: '0 14px' }}>None yet.</p>}
+          </div>}
+        </div>
+        {(l.items ?? []).length > 0 && <div><strong style={{ fontSize: 16 }}>Items</strong><div style={{ ...card, marginTop: 8 }}>{l.items!.map((i, n) => <div key={n} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '10px 14px', fontSize: 14 }}><span>{i.qty} × {i.product_name}</span><span>{money((i.unit_price ?? 0) * (i.qty ?? 0) * 100)}</span></div>)}</div></div>}
+
+        {l.status === 'active' && mode === null && <button type="button" style={btn} onClick={() => { setMode('cancel'); setAmount((paid / 100).toFixed(2)); setSaid(null); }}>Cancel this layby</button>}
+        {mode === 'cancel' && <div style={{ ...card, padding: 14, display: 'grid', gap: 8 }}>
+          <strong style={{ fontSize: 16 }}>Cancel this layby</strong>
+          {paid > 0 && <><label style={{ fontSize: 14 }}>How much of the {money(paid)} is given back?<input style={{ ...field, marginTop: 6 }} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d.]/g, ''))} /></label>
+            {give < paid && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{money(paid - give)} is kept. Only keep a cancellation fee the customer was told about when the layby began. It is not recorded as a sale.</p>}</>}
+          <div style={{ display: 'flex', gap: 8 }}>{(paid > 0 && give > 0 ? (['cash', 'card'] as const) : (['card'] as const)).map(m => <button key={m} type="button" disabled={busy || typed > paid} style={{ ...main, flex: 1, background: '#8A2B22', opacity: busy || typed > paid ? 0.5 : 1 }} onClick={() => void act({ action: 'cancel', give_back_cents: paid > 0 ? give : 0, method: m }, paid > 0 && give > 0 ? `Cancelled. Give ${money(give)} back ${m === 'cash' ? 'from the drawer' : 'on your card machine'}.` : 'Cancelled.')}>{give > 0 && paid > 0 ? `Cancel, ${m === 'cash' ? 'cash back' : 'back to card'}` : 'Cancel the layby'}</button>)}</div>
+          <button type="button" style={btn} onClick={() => { setMode(null); setAmount(''); }}>Keep the layby</button>
+        </div>}
+      </div>
     </div>
   );
 }

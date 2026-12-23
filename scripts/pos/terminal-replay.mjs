@@ -106,14 +106,14 @@ function framesOnly(t) {
 }
 function known(l) {
   // POS-2 — a venue that serves food also reads its open tables and tabs, and keeps a copy. (The floor plan's own read names the business.)
-  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/(open-bills|tables) /.test(l)) { setAside++; return null; }
+  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/(open-bills|tables) /.test(l) || /^fetch POST \/api\/pos\/promotions\/applicable /.test(l)) { /* the promotions question is asked in every shop now (POS-1) */ setAside++; return null; }
   let t = l.replace(/ data-(product-id|pos)="[^"]*"/g, '');
   for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
   t = framesOnly(t);
-  if (t.includes('data-added=')) {
+  if (t.includes('data-added=') || t.includes('data-promos=')) {
     const box = w.document.createElement('template');
     const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length).replaceAll(' style="', ' data-s="'); // jsdom cannot read some of the page's styles back
-    box.content.querySelectorAll('[data-added]').forEach(e => { setAside++; e.remove(); });
+    box.content.querySelectorAll('[data-added], [data-promos]').forEach(e => { setAside++; e.remove(); });
     t = head + box.innerHTML.replaceAll(' data-s="', ' style="');
   }
   return t;
@@ -276,11 +276,13 @@ const S = {
   'sale: server error': { r: { 'POST /api/pos/sale': () => status(500, { error: 'no' }) }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
   'sale: unreadable answer': { r: { 'POST /api/pos/sale': () => GARBAGE }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
   'park, restore, clear': { run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await h.tap(/^Park$/); await h.tap('Table 4'); await h.tap(/^Clear$/); h.mustSend(/DELETE \/api\/pos\/park\?id=pk1/); } },
-  'layby': { run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.type('Customer notes', 'hold'); await h.tap('Save Layby'); h.mustSend(/laybys/); } },
-  'layby: connection drops': { r: { 'POST /api/pos/laybys': () => DROP }, run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.tap('Save Layby'); } },
+  'layby': { intended: 'the deposit says cash or card; pressed twice is one layby', run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.type('Customer notes', 'hold'); await h.tap('Save Layby'); h.must('Choose cash or card for the deposit'); await h.tap(/^Cash$/, -1); await h.tap('Save Layby');
+    h.is('sent', h.sent(/POST .*laybys/).map(l => /"deposit_method":"cash"/.test(l)), [true]); h.has('Tap a product'); } },
+  'layby: connection drops': { intended: 'the cart stays, staff are told, and the second press sends the same layby', r: { 'POST /api/pos/laybys': () => DROP }, run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.tap(/^Card$/, -1); await h.tap('Save Layby'); h.must('the layby was not saved'); await h.tap('Save Layby');
+    h.is('one id', new Set(h.sent(/POST .*laybys/).map(l => l.match(/"id":"([^"]+)"/)[1])).size, 1); h.must('Shiraz'); } },
   'special instructions': { intended: 'the note is kept on the line, sent word for word, and a plain one of the same item stays its own line', run: async h => { await h.tap('Flat White'); await h.tapTitle('Line options'); await h.tap(/instructions|notes/i); await h.type('No onions', '  extra hot, half strength  '); await h.tap(/^Done$/); h.must('extra hot, half strength'); await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/POST \/api\/pos\/sale.*"quantity":1,.*"item_notes":"extra hot, half strength".*"quantity":1,/); } },
   'café: dine-in at a table': { intended: 'the table and "dine-in" are sent with the sale, and do not follow to the next customer', r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'cafe', products: PRODUCTS }), 'GET /api/pos/products/p1/modifiers': () => ({ data: [] }), 'GET /api/pos/tables': () => ({ tables: [{ id: 't4', name: 'Table 4', table_number: '4', status: 'occupied', section: 'Main', seats: 4, shape: 'square' }] }) }, run: async h => { await h.tap('Flat White'); await h.wait(300); await h.tap(/Dine/); await h.wait(200); await h.tapText('Table 4'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/POST \/api\/pos\/sale.*"order_type":"dine_in","table_id":"t4","table_label":"Table 4"/); await h.tap('New Sale'); h.mustNot('🪑 Table 4'); } },
-  'café: a tab, sent, more sent, paid while the server is down': { intended: 'only new items go to the kitchen; the bill is paid as one sale naming its lines, and is off the list at once', r: CAFE_TAB(), run: async h => {
+  'café: a tab, sent, more sent, paid while the server is down': { intended: 'only new items go to the kitchen; the bill is paid as one sale naming its lines, and is off the list at once', r: CAFE_TAB, run: async h => {
     await h.tap('Flat White'); await h.tap('Table or tab'); await h.type('Name on the tab', 'Rosa'); await h.tap('Start'); await h.tap('Send to kitchen'); h.must('Rosa: sent'); h.is('cart', h.has('Charge A$5'), false);
     const first = JSON.parse(h.sent(/POST \/api\/pos\/open-bills/)[0].match(/\{"op".*\}/)[0]); h.is('first', [first.name, first.lines.map(l => [l.product_name, l.hold])], ['Rosa', [['Flat White', false]]]);
     await h.tap('Tables and tabs'); await h.tap('Rosa'); await h.tap('Add items'); await h.tap('Muffin'); await h.tap('Send to kitchen');
@@ -289,16 +291,24 @@ const S = {
     await h.tap('Tables and tabs'); await h.tap('Rosa'); await h.tap('Pay A$11.50'); await h.tap('Charge A$'); await h.tap('Confirm Payment');
     const sale = JSON.parse(h.sent(/POST \/api\/pos\/sale /)[0].match(/\{"idem.*\}/)[0]); h.is('sale', [sale.open_bill.id === first.bill_id, sale.items.map(i => i.line_id).sort()], [true, [first.lines[0].id, second.lines[0].id].sort()]);
     await h.tap('Tables and tabs'); h.must('No unpaid bills'); } },
-  'café: the connection drops while an order is sent': { intended: 'the order is kept, staff are told the kitchen does not have it, and it goes once when the connection is back', r: CAFE_TAB(), run: async h => {
+  'café: the connection drops while an order is sent': { intended: 'the order is kept, staff are told the kitchen does not have it, and it goes once when the connection is back', r: CAFE_TAB, run: async h => {
     const up = table['POST /api/pos/open-bills']; table['POST /api/pos/open-bills'] = () => DROP;
     await h.tap('Flat White'); await h.tap('Table or tab'); await h.type('Name on the tab', 'Kim'); await h.tap('Start'); await h.tap('Send to kitchen'); await h.wait(200); h.must('has not reached the kitchen');
     await h.tap('Tables and tabs'); await h.tap('Kim'); h.must('Not sent yet'); await h.tap('Close'); table['POST /api/pos/open-bills'] = up; await h.tap('Try now'); await h.wait(200); h.mustNot('has not reached the kitchen');
     const ids = h.sent(/POST \/api\/pos\/open-bills/).map(l => JSON.parse(l.match(/\{"op".*\}/)[0]).send_id); h.is('one order', new Set(ids).size, 1); } },
-  'café: the till was closed before an order was sent': { intended: 'an order left on the device goes to the kitchen when the till opens again', r: CAFE_TAB(),
+  'café: the till was closed before an order was sent': { intended: 'an order left on the device goes to the kitchen when the till opens again', r: CAFE_TAB,
     ls: { 'aria_pos_bill_order:s1': JSON.stringify({ ref: 's1', at: 1, business_id: 'b1', label: 'Rosa', state: 'sending', tries: 1, last_try: 0, reason: null, cart: [], order: { op: 'add', bill_id: 'bill1', send_id: 's1', table_id: null, name: 'Rosa', lines: [{ id: 'l1', product_id: 'p1', product_name: 'Flat White', quantity: 1, unit_price: 5, discount_percent: 0, hold: false }] } }) },
     run: async h => { await h.wait(300); h.is('sent', h.sent(/POST \/api\/pos\/open-bills/).length, 1); await h.tap('Tables and tabs'); h.must('Rosa'); h.mustNot('not sent yet'); } },
-  'split bill between people': { intended: 'each share is paid, then the whole cart is one ordinary sale with options, customer and tips; nothing is parked', r: { 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }), 'POST /api/pos/splits': () => ({ splits: [] }) }, run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await attach(h); await h.tap('Split Bill'); await h.tap(/^Take payments$/); h.must('2 still to pay'); await h.tapTitle('Person 1 paid by cash'); await h.tapTitle('Person 2 paid by card'); await h.tap(/^Complete sale$/); h.mustNotSend(/sales\/draft/); h.mustSend(/POST \/api\/pos\/sale .*"product_id":"p1".*"customer_id":"cu1","payment_method":"split".*"total_amount":11\.5.*"split_cash":5\.75,"split_card":5\.75.*"split_payments":\[\{"method":"cash","amount":5\.75,"tip":0,"reference":"Person 1"\},\{"method":"card","amount":5\.75/); h.mustSend(/POST \/api\/pos\/splits .*"paid":true/); } },
-  'split bill left, then paid by card': { intended: 'cancelling writes nothing; the bill is then paid the ordinary way', r: { 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }) }, run: async h => { await h.tap('Flat White'); await h.tap('Split Bill'); await h.tap(/^Take payments$/); await h.tap(/^Back$/); await h.tap(/^Cancel$/); h.mustNotSend(/sales\/draft/); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/"payment_method":"card"/); } },
+  'Sunday surcharge': { intended: 'the surcharge is a line of its own, paid with the sale; the till is on the shop clock, not the device or UTC', r: { 'GET /api/pos/surcharge-rules': () => ({ rules: [{ id: 'd', payment_type: 'day', amount_type: 'percent', amount: 10, is_active: true, day_of_week: [0] }], venue: { timezone: 'Pacific/Kiritimati', state: 'VIC' } }) }, at: Date.UTC(2026, 11, 26, 11, 0) - Date.UTC(2026, 11, 23, 2, 0), run: async h => {
+    await h.tap('Muffin'); h.must('Sunday surcharge 10%'); await h.tap('Charge A$7.15'); await h.tap('Confirm Payment');
+    const b = JSON.parse(h.sent(/POST \/api\/pos\/sale /)[0].match(/\{"idem.*\}/)[0]); h.is('sale', [b.total_amount, b.subtotal, b.tax_amount, b.items.map(i => [i.product_name, i.line_total, i.product_sku])], [7.15, 7.15, 0.65, [['Muffin', 6.5, 'p2'], ['Sunday surcharge 10%', 0.65, 'DAY-SURCHARGE']]]); } },
+  'tips: on, by card and by cash': { intended: 'nothing is chosen beforehand; the tip is on top, sent apart from the total, and does not follow the next customer', r: { 'GET /api/pos/enterprise-policies': () => ({ policies: { tips: { on: true, percents: [10] } } }) }, run: async h => {
+    await h.tap('Muffin'); await h.tap('Charge A$6.50'); await h.tap(/^EFTPOS|^Card$|Card/).catch(() => {}); h.must('Tip (optional)None'); await h.tap('10%'); await h.tap('Confirm Payment · A$7.15');
+    const sent = n => { const b = JSON.parse(h.sent(/POST \/api\/pos\/sale /)[n].match(/\{"idem.*\}/)[0]); return [b.total_amount, b.tip_amount ?? null, b.change_given]; };
+    h.is('card', sent(0), [6.5, 0.65, null]); await h.tap('New Sale');
+    await h.tap('Muffin'); await h.tap('Charge A$6.50'); await h.tap('Cash'); h.must('Tip (optional)None'); await h.tap('Other'); await h.type('0.00', '1.02'); } },
+  'split bill between people': { morePasses: 1 /* tips are on: the setting arrives */, intended: 'each share is paid, then the whole cart is one ordinary sale with options, customer and tips; nothing is parked', r: { 'GET /api/pos/enterprise-policies': () => ({ policies: { tips: { on: true } } }), 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }), 'POST /api/pos/splits': () => ({ splits: [] }) }, run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await attach(h); await h.tap('Split Bill'); await h.tap(/^Take payments$/); h.must('2 still to pay'); await h.tapTitle('Person 1 paid by cash'); await h.tapTitle('Person 2 paid by card'); await h.tap(/^Complete sale$/); h.mustNotSend(/sales\/draft/); h.mustSend(/POST \/api\/pos\/sale .*"product_id":"p1".*"customer_id":"cu1","payment_method":"split".*"total_amount":11\.5.*"split_cash":5\.75,"split_card":5\.75.*"split_payments":\[\{"method":"cash","amount":5\.75,"tip":0,"reference":"Person 1"\},\{"method":"card","amount":5\.75/); h.mustSend(/POST \/api\/pos\/splits .*"paid":true/); } },
+  'split bill left, then paid by card': { morePasses: 1 /* tips are on: the setting arrives */, intended: 'cancelling writes nothing; the bill is then paid the ordinary way', r: { 'GET /api/pos/enterprise-policies': () => ({ policies: { tips: { on: true } } }), 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }) }, run: async h => { await h.tap('Flat White'); await h.tap('Split Bill'); await h.tap(/^Take payments$/); await h.tap(/^Back$/); await h.tap(/^Cancel$/); h.mustNotSend(/sales\/draft/); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/"payment_method":"card"/); } },
   'refund': { intended: 'the sale is opened with its real lines and goes through the return engine; "saved" only after the server says so', run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(1); h.mustNotAlert(/saved|processed/); await h.tap(/^Process Return/); h.mustSend(/POST \/api\/pos\/returns.*"original_sale_id":"old-1".*"idempotency_key"/); h.mustNotSend(/POST \/api\/pos\/sale/); h.mustAlert(/Refund of A\$9\.00 saved/); } },
   'refund: connection drops, pressed again': { intended: 'nobody is told it worked; the second press sends the same key', r: { 'POST /api/pos/returns': () => DROP }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Return/); h.must('may not be saved yet'); await h.tap(/^Process Return/); h.mustNotAlert(/saved|processed/); h.sameKey(/POST \/api\/pos\/returns/, /"idempotency_key":"([^"]+)"/); } },
   'refund refused by the server': { intended: 'the reason stays on screen', r: { 'POST /api/pos/returns': () => status(400, { error: 'Return window expired' }) }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Return/); h.must('Return window expired'); h.mustNotAlert(/saved|processed/); } },
@@ -315,6 +325,10 @@ const S = {
   'price override': { run: async h => { await h.tap('Muffin'); await h.tap('⋮'); await h.tap('Override price'); await h.type('number', '5'); await h.type('custom reason', 'dented'); await h.tap('Apply override'); h.mustSend(/cart-line-actions.*"new_unit_price":5/); await h.tap('Charge A$'); await h.tap('Confirm Payment'); } },
   'scan and go cart': { r: { 'POST /api/pos/scan-and-go/redeem': () => ({ items: [{ product_id: 'p1', name: 'Flat White', price_cents: 500, qty: 2, age_restricted: false }] }) }, run: async h => { await h.tap('Scan customer cart'); await h.type('Cart code', 'tk1'); await h.tap(/^Load$/); await h.tap(/Add/, -1); h.mustSend(/scan-and-go\/complete/); } },
   'grid layout reset, one category and all; a save that fails': { r: { 'GET /api/pos/layout-preferences': () => ({ product_grid_order: { c1: ['p4', 'p2', 'p1'] } }) }, run: async h => { await h.tap('Coffee'); await h.tap('Customise product layout'); await h.tap('Reset product order'); table['PATCH /api/pos/layout-preferences'] = () => DROP; await h.tap('Reset ALL orders'); await h.tap(/^Done$/); h.mustSend(/"product_grid_order":\{"c1":null\}/); h.mustSend(/"product_grid_order":null/); } },
+  'bottle shop: a promotion comes off the bill and grows with it': { intended: 'promotions work outside food venues and follow the cart',
+    r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Cellar', business_type: 'liquor', takes_online_orders: true, products: PRODUCTS }), 'POST /api/pos/promotions/applicable': b => { const c = b?.cart ?? []; const n = c.find(i => i.product_id === 'p2')?.quantity ?? 0; return { auto: n ? [{ promotion_id: 'pr1', promotion_name: 'Two for less', type: 'bogo', amount_off: n * 2, description: '', requires_code: false, stacks_with_others: true, stack_priority: 0 }] : [], manual: [], coupons: [] }; } },
+    run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); h.must('Two for less −A$2.00'); await h.tapTwice('Muffin'); h.must('Two for less −A$'); await pay(h); h.mustSend(/"promotion_id":"pr1"/); } },
+  'bottle shop: an online order rings on the till': { intended: 'the bell is for any shop that takes online orders', r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Cellar', business_type: 'liquor', takes_online_orders: true, products: PRODUCTS }), 'GET /api/pos/online-orders': () => ({ orders: [{ id: 'on1', order_number: '#7', customer_name: 'Kit', total: 12 }] }) }, run: async h => { h.must('Incoming online orders'); await h.tap(/^Confirm$/); h.mustSend(/online-orders\/on1/); } },
   'café: online order confirmed, product with no modifier groups': { r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'cafe', products: PRODUCTS }), 'GET /api/pos/online-orders': () => ({ orders: [{ id: 'on1', order_number: '#7', customer_name: 'Kit', total: 12 }] }), 'GET /api/pos/products/p4/modifiers': () => ({ data: [] }) }, run: async h => { await h.tap(/^Confirm$/); h.mustSend(/online-orders\/on1/); await h.tap('Magazine'); await h.tap('Monthly'); h.mustSend(/products\/p4\/modifiers/); await h.wait(30100); } },
   'offline sales waiting: one accepted, one refused': { ls: { aria_pos_offline_queue: JSON.stringify(['r1', 'r2'].map(ref => ({ ref, queued_at: '2026-12-01T00:00:00Z', attempts: 0, body: { items: [], total_amount: 5 } }))) }, r: { 'POST /api/pos/sync-offline': () => status(207, { synced: ['r1'], failed: [{ ref: 'r2', reason: 'x' }] }) }, run: async h => { await h.wait(10); w.dispatchEvent(new w.Event('online')); await h.wait(10); h.mustSend(/sync-offline/); } },
   /* ── TILL-FIX-1: meant to differ from the till before it ── */
@@ -391,8 +405,8 @@ const S = {
 async function play(Page, sc) {
   log = []; w.localStorage.clear(); w.sessionStorage.clear(); log = [];
   for (const [k, v] of Object.entries(sc.ls ?? {})) setItem.call(w.localStorage, k, v);
-  table = { ...routes(), ...sc.r };
-  let passes = 0; const paints = []; now = 0; seq = 0; seed = 1; timers = new Map();
+  table = { ...routes(), ...(typeof sc.r === 'function' ? sc.r() : sc.r) }; // a pretend server with a memory starts empty for each side
+  let passes = 0; const paints = []; now = sc.at ?? 0; seq = 0; seed = 1; timers = new Map();
   const host = w.document.createElement('div'); w.document.body.appendChild(host);
   const root = createRoot(host, { onRecoverableError() {} });
   let error = null;
@@ -406,11 +420,14 @@ async function play(Page, sc) {
   root.unmount(); host.remove(); await drain();
   const seen = []; for (const p of paints.map(known)) if (p !== seen.at(-1)) seen.push(p);
   const storeEvents = log.filter(l => /^(un)?store aria_pos_unsaved_sale:/.test(l)).length + log.filter(l => /^fetch GET \/api\/pos\/open-bills /.test(l)).length * 3; // one read of the open bills = setting off, the kept copy, the answer. What is painted is compared
-  return { log: out, passes: passes - storeEvents, paints: seen, error };
+  // How many times the promotions question was asked: each answer may render the bar once and paint nothing else.
+  return { log: out, passes: passes - storeEvents, paints: seen, error, promoAnswers: log.filter(l => l.startsWith('fetch POST /api/pos/promotions/applicable ')).length };
 }
 for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison
 let bad = 0, requests = new Set();
 const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
+// Parts of the till load on first use, which paints once without them. Load them for both sides first, or whoever goes first looks different.
+for (const P of [Old, New]) await play(P, S['café: dine-in at a table']);
 for (const name of names) {
   const a = await play(Old, S[name]); const b = await play(New, S[name]);
   // An intended change the base already has (a sprint that shipped) is compared like everything else.
@@ -428,7 +445,7 @@ for (const name of names) {
   const painted = a.paints.length === b.paints.length && a.paints.every((p, i) => p === b.paints[i]);
   // React may run one extra pass, painting nothing, when useState is set to the value it already has;
   // the store skips it. Fewer passes with identical paints is fine; more is not.
-  const ok = same && painted && !a.error && !b.error && b.passes <= a.passes + (S[name].morePasses ?? 0);
+  const ok = same && painted && !a.error && !b.error && b.passes <= a.passes + (S[name].morePasses ?? 0) + (b.promoAnswers - a.promoAnswers);
   if (!ok) bad++;
   realConsole.log(`${ok ? '✓' : '✗'} ${name} — ${b.log.filter(l => l.startsWith('fetch')).length} requests, ${b.log.filter(l => l.startsWith('html')).length} screens, ${a.paints.length}/${b.paints.length} paints, ${a.passes}/${b.passes} render passes`);
   if (a.error || b.error) realConsole.log(`    OLD: ${a.error ?? 'ok'} | NEW: ${b.error ?? 'ok'}`);

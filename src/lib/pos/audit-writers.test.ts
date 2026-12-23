@@ -19,6 +19,7 @@ const ALLOWED: Record<string, string> = {
   // Fallback branch only taken if the dynamic import of check-permission fails; listed in the run
   // log for a later sweep rather than changed here (it is a refund path — RULE 20 PARK on money).
   'src/lib/pos/return-engine.ts': 'unreachable-in-practice fallback beside a writeAuditLog call',
+  'src/lib/pos/layby.ts': 'POS-2 — admin client, error checked; the row id is the payment id, so a payment is recorded once or the request fails',
   'src/lib/pos/audit-writers.test.ts': 'this file',
 }
 
