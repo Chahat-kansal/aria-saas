@@ -1,6 +1,8 @@
 #!/bin/bash
 # PHONE-PASS — the real app against a pretend database. From the repo root: bash scripts/phone-pass/start.sh [log-dir]
 # TURBO=1 is several times quicker but needs a real node_modules folder (it will not follow a symlink out of the repo).
+# A script that opens /dashboard or /pos MUST make its browser context with bypassCSP: true. The app's own security header lets a page talk
+# to *.supabase.co only, so without it the browser refuses the pretend database, no business loads and the dashboard has nothing to draw.
 # No key is set, so nothing can be sent, charged or looked up. Ctrl-C stops both.
 set -u
 L=${1:-$(mktemp -d)}; echo "logs in $L"

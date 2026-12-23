@@ -49,8 +49,11 @@ export async function getMessagesForBusiness(
     .order('created_at', { ascending: false })
     .limit(limit)
   // TEAM-2 — staff can now write to each other. Those are between them: the owner's screens list messages to everyone and to or from the owner.
-  const { data: biz } = await supabase.from('businesses').select('user_id').eq('id', businessId).maybeSingle()
-  const { data: own } = await supabase.from('staff_members').select('id').eq('business_id', businessId).eq('user_id', (biz as { user_id?: string } | null)?.user_id ?? '')
+  // Without these two answers we cannot tell the owner's messages from private ones, so say it failed rather than show a short list.
+  const { data: biz, error: bizError } = await supabase.from('businesses').select('user_id').eq('id', businessId).maybeSingle()
+  if (bizError) throw new Error(bizError.message)
+  const { data: own, error: ownError } = await supabase.from('staff_members').select('id').eq('business_id', businessId).eq('user_id', (biz as { user_id?: string } | null)?.user_id ?? '')
+  if (ownError) throw new Error(ownError.message)
   const mine = new Set(((own ?? []) as Array<{ id: string }>).map(m => m.id))
   return ((data ?? []) as unknown as Array<{ is_broadcast: boolean; sender_id: string; recipient_id: string | null; held_reason: string | null }>)
     .filter(m => m.held_reason !== REMOVED && (m.is_broadcast || mine.has(m.sender_id) || (m.recipient_id !== null && mine.has(m.recipient_id))))

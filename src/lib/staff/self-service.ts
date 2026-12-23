@@ -99,7 +99,8 @@ export async function askBank(businessId: string, staffId: string, raw: { name?:
   // Off unless the owner switched it on. To the number from before any recent change: the one a scammer does not hold.
   const s = await readTeamSettings(businessId), to = trusted(json.contact_history, { mobile: (who.mobile as string | null) ?? null, email: null }, now).mobile
   if (s.bank_text.on && to) {
-    const { data: biz } = await supabaseAdmin.from('businesses').select('name').eq('id', businessId).maybeSingle()
+    const { data: biz, error: nameError } = await supabaseAdmin.from('businesses').select('name').eq('id', businessId).maybeSingle()
+    if (nameError) console.error('[self-service] business name not read for the bank text:', nameError.message)
     await sendSMS(to, s.bank_text.words.replace('{name}', String(who.preferred_name || who.first_name || 'there')).replace('{business}', String((biz as { name?: string } | null)?.name ?? 'work')), { businessId }).catch((e: unknown) => console.error('[self-service] bank text not sent:', (e as Error).message))
   }
   return { ok: true }

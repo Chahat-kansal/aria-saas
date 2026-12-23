@@ -15,13 +15,17 @@ const rows = async (table, q = '') => (await fetch(`${FAKE}/rest/v1/${table}?sel
 const put = async (table, body, conflict = '') => { const r = await fetch(`${FAKE}/rest/v1/${table}${conflict ? '?on_conflict=' + conflict : ''}`, { method: 'POST', headers: H, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`set-up write to ${table} refused: ${await r.text()}`) }
 const patch = async (table, q, body) => { const r = await fetch(`${FAKE}/rest/v1/${table}?${q}`, { method: 'PATCH', headers: H, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`set-up change to ${table} refused: ${await r.text()}`) }
 let b, c, p
-async function open(viewport = { width: 384, height: 832 }) {
+// bypassCSP: the app's security header lets a page talk to *.supabase.co only, so the pretend database is refused without it and the dashboard
+// has no business to draw. The staff pages read through our own server, which is why they always worked.
+async function open(viewport = { width: 384, height: 832 }, bypassCSP = true) {
   await b?.close().catch(() => {})
   b = await chromium.launch({ executablePath: await chromiumPack.executablePath(), args: chromiumPack.args.filter(a => !/disable-web-security|single-process|no-zygote/.test(a)), headless: true })
-  c = await b.newContext({ viewport, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, timezoneId: 'Australia/Perth', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: 'block', permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
+  c = await b.newContext({ viewport, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, timezoneId: 'Australia/Perth', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: 'block', bypassCSP, permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
   await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(s)).toString('base64url'), url: BASE }])
   await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
   p = await c.newPage(); p.setDefaultTimeout(45000)
+  // The daily brief opens over the dashboard at its own moment; close it the way an owner does, whenever it turns up.
+  await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async b => { await b.click() })
 }
 let n = 0, bad = 0
 const shot = async name => { await p.waitForTimeout(400); await p.screenshot({ path: `${out}/${part}-${String(++n).padStart(2, '0')}-${name}.png` }) }
@@ -131,7 +135,7 @@ if (part === 'hours') {
     await patch('pos_timesheets', `id=eq.${other.id}`, { allowances: [{ type: 'query', text: 'Was the break 30 minutes?', at: new Date().toISOString(), by: 'owner' }] })
     await p.reload({ waitUntil: 'domcontentloaded' }); await p.getByText(/Your manager has a question about your hours/).first().waitFor({ timeout: 240000 }); await wide()
   })
-  if (process.argv.includes('--owner')) {
+  {
     await open()
     await go('/dashboard/staff/timesheets')
     await step('owner: the answer is on the timesheet check, and another person can be asked', async () => {
@@ -169,6 +173,30 @@ if (part === 'bids') {
   await step('staff: join the last-minute list', async () => { await tap('Add me'); await see(/You are on the last-minute list/) })
   const claim = (await rows('shift_swaps')).find(r => /Can stay to close/.test(r.notes ?? ''))
   console.log('     claim stored:', !!claim)
+  const shift = JSON.parse(claim.notes).shift, team = (await rows('staff_members')).filter(x => x.id !== me.id)
+  // Two more people ask (written straight to the pretend database: they have no login there).
+  for (const [i, x] of team.slice(4, 6).entries()) await put('shift_swaps', { business_id: BIZ, requester_id: x.id, target_id: null, shift_date: shift.start.slice(0, 10), status: 'pending', notes: JSON.stringify({ v: 1, kind: 'claim', shift, peer: 'none', message: i ? null : 'Happy to close' }) })
+  await put('staff_skills', { business_id: BIZ, name: 'Coffee machine' })
+  await open()
+  await go('/dashboard/staff')
+  await step('owner: see who asked, with what each costs', async () => { await btn('See who asked').first().waitFor({ timeout: 240000 }); await btn('See who asked').first().click(); await see('Can stay to close'); await see('Happy to close'); await see(/h already this week/); await wide(); const h = await p.evaluate(() => Math.min(...[...document.querySelectorAll('[role=dialog] button')].map(b => b.getBoundingClientRect().height))); if (h < 43.5) throw new Error('a button is ' + h + 'px') })
+  await step('owner: give it to one; the others are told', async () => {
+    await p.getByRole('dialog').getByRole('button', { name: 'Give it to them' }).last().click(); await see(/has it\. Everyone else who asked is told/)
+    const all = (await rows('shift_swaps')).filter(r => r.notes && JSON.parse(r.notes).shift?.shift_id === shift.shift_id).map(r => r.status + '/' + JSON.parse(r.notes).closed).sort()
+    if (all.filter(x => x === 'declined/filled').length !== 2 || !all.includes('approved/approved')) throw new Error('claims after: ' + all.join(', '))
+  })
+  await step('owner: offer a shift that needs a skill and a certificate, first who fits', async () => {
+    await tap('+ Open shift'); const box = p.getByRole('dialog'); await box.getByLabel('Day').fill(new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10))
+    await box.getByLabel('Needs a skill').selectOption({ label: 'Coffee machine' }); await box.getByLabel('Needs a certificate').selectOption({ label: 'RSA' }); await box.getByRole('button', { name: 'First who fits gets it' }).click(); await box.getByLabel(/Only if it costs/).fill('180'); await wide()
+  })
+  await step('owner: it is saved with its rules', async () => {
+    await tap('Offer it'); await see(/The first person who fits gets it/)
+    const rules = Object.values((await rows('agent_settings', '&agent_type=eq.team_app'))[0].config.open_rules)
+    if (!rules.some(r => r.skill === 'Coffee machine' && r.cert === 'rsa' && r.auto === true && r.max_cost_cents === 18000)) throw new Error('rules stored: ' + JSON.stringify(rules))
+  })
+  await open(undefined, false)
+  await go('/dashboard/staff')
+  await step('owner: with the database out of reach the dashboard says so instead of a black page', async () => { await see('Your business did not load'); await btn('Try again').waitFor() })
 }
 if (part === 'self') {
   await patch('staff_members', `id=eq.${me.id}`, { mobile: '0400 000 001', bank_bsb: '063-000', bank_account_number: '87654321', bank_account_name: 'Aashi', custom_fields: {}, date_of_birth: null, tax_file_number: null })

@@ -3,7 +3,7 @@
  * refuses, read from production on 23-24 Dec 2026: columns that do not exist, CHECK values, and second rows under a unique key.
  */
 export type Row = Record<string, unknown>
-export const db = { t: {} as Record<string, Row[]>, n: 0, files: new Map<string, unknown>() }
+export const db = { t: {} as Record<string, Row[]>, n: 0, files: new Map<string, unknown>(), /** a table whose reads and writes fail, as when the connection drops */ down: '' }
 const COLUMNS: Record<string, string> = {
   staff_messages: 'id business_id sender_id recipient_id subject body is_broadcast read_at created_at thread_id audience_tag_id scheduled_for sent_at held_reason override_reason source_lang safety_class',
   staff_message_reads: 'id business_id message_id staff_member_id lang_delivered read_at', message_translations: 'id message_id lang body engine created_at', translation_cache: 'id source_hash target_lang body engine hit_count created_at',
@@ -36,6 +36,7 @@ export function from(table: string) {
     return null
   }
   const run = () => {
+    if (table === db.down) return { data: null, error: { message: 'connection lost', code: '08006' } }
     const why = bad || (op === 'select' || op === 'delete' ? null : payload.map(refuse).find(Boolean))
     if (why) return { data: null, error: { message: why, code: '42703' } }
     if (op === 'insert' || op === 'upsert') {

@@ -183,7 +183,8 @@ export async function say(a: Actor, key: string, text: string, opts: { must?: st
   const id = opts.id && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(opts.id) ? opts.id : randomUUID()
   const r = await insert(a, key, body, opts.must != null ? `${MUST_READ}: ${opts.must.trim().slice(0, 120)}` : '', id)
   if (r.ok || !/duplicate key/.test(r.error)) return r
-  const { data } = await supabaseAdmin.from('staff_messages').select('id').eq('id', id).eq('sender_id', a.me).maybeSingle()
+  const { data, error } = await supabaseAdmin.from('staff_messages').select('id').eq('id', id).eq('sender_id', a.me).maybeSingle()
+  if (error) return no(error.message, 500)
   return data ? { ok: true, id } : r
 }
 export async function sayPhoto(a: Actor, key: string, bytes: Uint8Array, caption: string): Promise<Did<{ id: string }>> {
@@ -323,7 +324,8 @@ export async function translateMessage(a: Actor, id: string, lang: string): Prom
   if (kept) return { ok: true, translation: (kept as { body: string }).body, language: to.label, cached: true }
   // The same words again ("running 10 min late") cost nothing the second time. The business is part of the key, so nothing is shared between venues.
   const hash = createHash('sha256').update(a.business_id + '\n' + text).digest('hex')
-  const { data: again } = await supabaseAdmin.from('translation_cache').select('id,body,hit_count').eq('source_hash', hash).eq('target_lang', to.code).maybeSingle()
+  const { data: again, error: cacheError } = await supabaseAdmin.from('translation_cache').select('id,body,hit_count').eq('source_hash', hash).eq('target_lang', to.code).maybeSingle()
+  if (cacheError) console.error('[chat] saved translations not read, asking again:', cacheError.message)
   const hit = again as { id: string; body: string; hit_count: number } | null
   let out = hit?.body ?? ''
   if (!hit) {

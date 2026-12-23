@@ -23,7 +23,7 @@ const open = async (a: chat.Actor, k: string) => { const r = await chat.openThre
 const id = (r: chat.Did<{ id: string }>) => { if (!r.ok) throw new Error(r.error); return r.id }
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW }) })
 afterAll(() => { vi.useRealTimers() })
-beforeEach(() => { seed(); h.calls = []; h.answer = 'नमस्ते' })
+beforeEach(() => { seed(); db.down = ''; h.calls = []; h.answer = 'नमस्ते' })
 
 describe('who sees what', () => {
   it('everyone sees the team chat; one-to-one is two people; a group is its members', async () => {
@@ -36,6 +36,10 @@ describe('who sees what', () => {
     // The owner's older message screen does not show what two staff wrote to each other.
     expect((await getMessagesForBusiness(B) as Array<{ body: string }>).map(m => m.body)).toEqual(['Hi all'])
     expect(JSON.stringify(home.people)).not.toMatch(/mobile|email|u1/)
+  })
+  it('the owner’s message list says it failed rather than quietly showing a short one', async () => {
+    await chat.say(sam, 'team', 'Hi all')
+    for (const table of ['businesses', 'staff_members']) { db.down = table; await expect(getMessagesForBusiness(B)).rejects.toThrow('connection lost') }
   })
   it('opening marks it read for that person only, and a repeat of the same send is one message', async () => {
     const mid = '11111111-1111-4111-8111-111111111111'

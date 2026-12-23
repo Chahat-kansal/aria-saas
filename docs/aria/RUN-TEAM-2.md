@@ -226,10 +226,9 @@ No DDL, no production write, nobody messaged. No key set, so no real translation
 - `chat.test.ts` (11) and `bids-self-service.test.ts` (13). 17 mutations red. One stayed green at first (the translation saved to the message was hidden by the
   second cache); the test was tightened and it went red.
 - Real buttons at 384px, pretend database: chat 7 of 7 (translation shown was a saved one), bids 2 of 2, self-service 7 of 7.
-- **Not seen on a screen:** the owner's "See who asked" and the new fields on the Open shift sheet (on the dashboard, which draws blank under the pretend
-  database), a photo in the chat, a real translation, a confirmed step-up in the browser (refusing without one was seen; confirming is in a test).
+- **Not seen on a screen:** a photo in the chat, a real translation, a confirmed step-up in the browser (refusing without one was seen; confirming is in a test).
 - **Batch A had left one red test** outside the folders it ran: `catch-sweep` forbids a raw file input, and the clock photo used one. Fixed:
-  `src/components/catch/CameraInput.tsx`.
+  `src/components/catch/CameraShot.tsx` (the till batch fixed the same thing; its version is kept).
 
 - **One batch A test was a time bomb:** it broke when the date passed midnight on 23 Dec ("expires in 12 days" became 11). `team2.test.ts` and
   `chat.test.ts` now run with the clock held still. Nothing in the product was wrong.
@@ -239,6 +238,27 @@ No DDL, no production write, nobody messaged. No key set, so no real translation
 ### For you
 - `21_team2.sql` has three more drafts: a staff login can insert a message posing as a must-read or notice; can read a removed message; and can write
   another person's vote or thanks. No screen offers any of these.
+
+## After the `ship-till` merge (24 Dec)
+
+- Merged `ship-till` at 44384ffe. One conflict (`Clock.tsx`): the till batch's `CameraShot.tsx` is kept, `CameraInput.tsx` dropped.
+- `requireOwner()` now asks TEAM-3's `team-actor.ts`, so who counts as the owner is decided in one place. It accepts only the owner: a manager with
+  granted permissions and a till login are both refused. Bank and super confirmation is still owner only with a fresh proof.
+- **Why the dashboard drew blank under the pretend database:** the app's security header (`connect-src`) lets a page talk to `*.supabase.co` only. The
+  browser refused `127.0.0.1`, no business loaded, and `DashboardShell` drew nothing. Scripts that open `/dashboard` or `/pos` need `bypassCSP: true`
+  (now written in `start.sh`).
+- **The same blank page could reach a real owner** whose connection drops while the business loads. It now says "Your business did not load" with Try
+  again and Sign in (`DashboardShell.tsx`, a shared file).
+- **"See who asked" was hidden when it mattered:** the list shows five rows, the single requests came first, so with several people asking the choice
+  sat behind "Show more". Shifts people asked for now come before the single requests.
+- **Correction: "canon rail pass" in the B5-B7 gates above was wrong.** The rail had five hits in this branch's own code (a database error not read), in `chat.ts`,
+  `messages.ts` and `self-service.ts`. All five now read it. The owner's message list says it failed instead of showing a short list.
+- `bids-route.test.ts` (4) tests `/api/staff/bids` as a route: signed-out, a till login and staff are refused; an unknown cost is said as
+  unknown; another business's person or skill is not found. 3 mutations red.
+- `needs-you.test.ts` draws the list and holds that order (1 mutation red); 2 more red for the message list's unread errors.
+- Real buttons at 384px: bids 7 of 7 (who asked, give it to one and the other two closed, skill, certificate, first who fits, $180 limit, rules stored, the
+  "did not load" page); hours 4 of 4, with the owner's Ask button and the answer on the dashboard.
+- The daily brief opens over the page at its own moment; the script closes it with "Dismiss for today".
 
 ## For batch B, already in place
 
