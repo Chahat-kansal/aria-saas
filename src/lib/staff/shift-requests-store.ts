@@ -43,7 +43,7 @@ export async function loadPicture(businessId: string, from?: string, to?: string
 const refOf = (s: { id: string; start_time: string; end_time: string; role: string | null; break_minutes: number }): ShiftRef => ({ shift_id: s.id, break_minutes: s.break_minutes, week_start: mondayOf(s.start_time.slice(0, 10)), start: s.start_time, end: s.end_time, role: s.role })
 const inFuture = (naive: string, tz: string) => shiftInstant(naive, tz).getTime() > Date.now()
 
-export async function createRequest(businessId: string, staffId: string, ask: { kind: 'claim' | 'offer' | 'swap'; shift_id: string; target_id?: string | null; their_shift_id?: string | null; message?: string | null }): Promise<Done<{ id: string }>> {
+export async function createRequest(businessId: string, staffId: string, ask: { kind: 'claim' | 'offer' | 'swap'; shift_id: string; target_id?: string | null; their_shift_id?: string | null; message?: string | null }): Promise<Done<{ id: string; got_it?: boolean; waiting_on?: string[] }>> {
   const pic = await loadPicture(businessId)
   const open = (await loadRequests(businessId, pic.today)).filter(r => r.status === 'pending')
   const detail: RequestDetail = { v: 1, kind: ask.kind, shift: { shift_id: '', week_start: '', start: '', end: '', role: null }, peer: 'none', message: ask.message?.trim().slice(0, 200) || null }
@@ -54,6 +54,11 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
     if (open.some(r => r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id && r.requester_id === staffId)) return no('You have already asked for this shift.')
     const why = whyNotFree(staffId, o.start_time, o.end_time, pic)
     if (why) return no(`You can't take this one: ${why}.`)
+    // TEAM-2 — what the owner said this shift needs. Loaded here, not at the top: that file reads this one.
+    const { loadStandings, whyNotQualified } = await import('./open-rules-store')
+    const { readTeamSettings } = await import('./team-settings')
+    const lacks = whyNotQualified((await readTeamSettings(businessId)).open_rules, (await loadStandings(businessId)).get(staffId), o)
+    if (lacks) return no(`You can't ask for this one: ${lacks}. Talk to your manager if that is wrong.`)
     detail.shift = refOf(o)
   } else {
     const mine = pic.days.shifts.find(s => s.id === ask.shift_id && s.staff_member_id === staffId && s.published && s.source === 'roster')
@@ -80,7 +85,14 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
   }
   const { data, error } = await supabaseAdmin.from('shift_swaps').insert({ business_id: businessId, requester_id: staffId, target_id: target, shift_date: detail.shift.start.slice(0, 10), status: 'pending', notes: JSON.stringify(detail) }).select('id').single()
   if (error) return no(error.message, 500)
-  return { ok: true, id: String((data as { id: string }).id) }
+  const id = String((data as { id: string }).id)
+  if (ask.kind !== 'claim') return { ok: true, id }
+  // TEAM-2 — "first who fits gets it": only when the owner chose that for this shift and nothing about it needs a person to look.
+  const { whyOwnerDecides } = await import('./open-rules-store')
+  const why = await whyOwnerDecides(businessId, staffId, detail.shift).catch((e: unknown) => { console.error('[shift-requests] could not check who fits:', (e as Error).message); return ['your manager picks who gets this one'] })
+  if (why) return { ok: true, id, waiting_on: why }
+  const won = await decideRequest(businessId, id, true)
+  return won.ok ? { ok: true, id, got_it: true } : { ok: true, id, waiting_on: [won.error] }
 }
 
 /** A colleague says yes or no, or the asker takes it back. */
@@ -195,6 +207,13 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
   if (!res.ok) {
     const { error: undo } = await supabaseAdmin.from('staff_shifts').update({ status: 'open' }).eq('id', openId).eq('business_id', businessId)
     if (undo) console.error('[shift-requests] the open shift could not be put back:', undo.message)
+  } else {
+    // TEAM-2 — everyone else who asked is told it has gone, instead of waiting on a shift that is no longer there.
+    const others = (await loadRequests(businessId, day).catch(() => [])).filter(r => r.status === 'pending' && r.detail.kind === 'claim' && r.detail.shift.shift_id === openId && r.requester_id !== staffId)
+    for (const r of others) {
+      const { error: shut } = await supabaseAdmin.from('shift_swaps').update({ status: 'declined', notes: JSON.stringify({ ...r.detail, closed: 'filled', closed_at: new Date().toISOString() }) }).eq('id', r.id).eq('business_id', businessId).eq('status', 'pending')
+      if (shut) console.error('[shift-requests] a claim on a filled shift was not closed:', shut.message)
+    }
   }
   return res
 }

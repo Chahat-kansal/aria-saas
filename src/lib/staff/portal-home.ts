@@ -16,6 +16,9 @@ import { breaksOf, clockState, openSheet } from './time-clock'
 import { loadCheckedDays } from './timesheet-check-load'
 import { whyNotFree } from './who-is-free'
 import { NOTICE_THREAD } from './notices'
+import { payFor } from './cover'
+import { loadStandings, whyNotQualified } from './open-rules-store'
+import { readTeamSettings } from './team-settings'
 
 export interface PayWeek { from: string; to: string; hours: number; pay_cents: number | null; shifts: number; waiting: number }
 export interface HomeData {
@@ -25,7 +28,8 @@ export interface HomeData {
   clock: { state: 'out' | 'working' | 'on_break' | 'missed_out'; since: string | null; break_since: string | null; break_minutes: number }
   shifts: OwnShift[]
   with: Record<string, string[]>
-  open: Array<{ id: string; start: string; end: string; role: string | null; notes: string | null; asked: boolean }>
+  open: Array<{ id: string; start: string; end: string; role: string | null; notes: string | null; asked: boolean; /** Why this person can't ask for it (a skill or certificate). null = they can. */ lacks: string | null; auto: boolean; /** What it would pay them, before tax. null = unknown. */ adds_cents: number | null }>
+  on_call: boolean
   asks: Array<{ id: string; words: string; message: string | null; mine: boolean; stage: 'owner' | 'colleague' }>
   changed: Array<{ key: string; text: string; at: string }>
   weeks: PayWeek[]
@@ -64,12 +68,13 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const bid = id.business_id, me = id.staff_member_id, at = now.toISOString()
   // From last Monday, so this week's earlier shifts and a missed clock-out are in view.
   const wide = await loadPicture(bid), { timezone: tz, today } = wide, monday = venueMonday(tz, now), last = addDaysYmd(monday, -7)
-  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, alertQ] = await Promise.all([
+  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, alertQ, settings, standings] = await Promise.all([
     openSheet({ business_id: bid, staff_member_id: me }), loadCheckedDays(bid, last, today, { staffId: me, now }), loadRequests(bid, addDaysYmd(today, -7)), getInbox(bid, me, 40), getActiveAnnouncements(bid),
     loadLeaveBalances(bid, me), loadStaffDocs(bid, me),
     supabaseAdmin.from('staff_members').select('id,first_name,preferred_name').eq('business_id', bid),
     supabaseAdmin.from('staff_leave').select('id').eq('business_id', bid).eq('staff_id', me).eq('status', 'pending'),
     supabaseAdmin.from('staff_messages').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('thread_id', NOTICE_THREAD).eq('recipient_id', me).is('read_at', null).not('subject', 'like', 'message|%'),
+    readTeamSettings(bid), loadStandings(bid),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
@@ -84,13 +89,17 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     const to = addDaysYmd(from, 6), mine = checked.sheets.filter(s => s.date >= from && s.date <= to && s.hours !== null)
     return { from, to, hours: +mine.reduce((t, s) => t + (s.hours ?? 0), 0).toFixed(2), pay_cents: mine.some(s => s.pay_cents === null) ? null : mine.reduce((t, s) => t + (s.pay_cents ?? 0), 0), shifts: mine.length, waiting: mine.filter(s => !s.approved).length }
   }
+  const free = wide.days.open.filter(o => future(o.start_time) && !whyNotFree(me, o.start_time, o.end_time, wide))
+  // A missing figure must not take the whole home page down with it.
+  const adds = await payFor(bid, me, free.map(o => ({ id: o.id, start: o.start_time, end: o.end_time, break_minutes: o.break_minutes, role: o.role })))
+    .catch((e: unknown) => { console.error('[portal-home] open shifts not priced:', (e as Error).message); return new Map<string, number | null>() })
   const openBreak = sheet ? breaksOf(sheet.allowances).find(b => !b.end) : undefined
   return {
     me: { id: me, first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
     timezone: tz, today, now: at,
     clock: { state: clockState(sheet, at), since: sheet?.clock_in ?? null, break_since: openBreak?.start ?? null, break_minutes: Number(sheet?.break_minutes) || 0 },
     shifts, with: mates,
-    open: wide.days.open.filter(o => future(o.start_time) && !whyNotFree(me, o.start_time, o.end_time, wide)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time, role: o.role, notes: o.notes, asked: live.some(r => r.detail.kind === 'claim' && r.requester_id === me && r.detail.shift.shift_id === o.id) })),
+    open: free.map(o => ({ id: o.id, adds_cents: adds.get(o.id) ?? null, start: o.start_time, end: o.end_time, role: o.role, notes: o.notes, lacks: whyNotQualified(settings.open_rules, standings.get(me), o), auto: settings.open_rules[o.id]?.auto === true, asked: live.some(r => r.detail.kind === 'claim' && r.requester_id === me && r.detail.shift.shift_id === o.id) })),
     asks: live.filter(r => r.requester_id === me || (r.detail.peer === 'waiting' && (r.target_id === me || (!r.target_id && !whyNotFree(me, r.detail.shift.start, r.detail.shift.end, wide)))) || (r.target_id === me && r.detail.peer === 'yes'))
       .map(r => ({ id: r.id, words: requestWords(r, name).replace(/^You wants/, 'You asked for').replace(/^You is/, 'You are'), message: r.detail.message, mine: r.requester_id === me, stage: stageOf(r) as 'owner' | 'colleague' })),
     changed: whatChanged(me, shifts, wide.days.removed, requests, name, today),
@@ -99,6 +108,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     handover: inbox.filter(m => m.is_broadcast && m.subject === HANDOVER && Date.parse(m.created_at) > now.getTime() - 36 * 3600_000).slice(0, 3).map(m => ({ id: m.id, from: m.sender?.first_name ?? 'The team', body: m.body, at: m.created_at })),
     notices: (notices as Array<{ id: string; title: string; body: string }>).slice(0, 3).map(n => ({ id: n.id, title: n.title, body: n.body })),
     unread: inbox.filter(m => !m.read_at).length,
+    on_call: standings.get(me)?.on_call ?? false,
     // A failed count is no count, not an error on the whole home page.
     alerts_new: alertQ.error ? 0 : alertQ.count ?? 0,
   }

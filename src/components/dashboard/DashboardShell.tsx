@@ -83,7 +83,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!business) return null;
+  // A dropped connection (or a login with no business) used to draw nothing at all: a black page with no way out of it.
+  if (!business) return (
+    <div role="alert" className="flex h-screen bg-[#0f0f13]" style={{ alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
+      <div style={{ maxWidth: 340, color: '#E8EDE7' }}>
+        <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Your business did not load</h1>
+        <p style={{ fontSize: 15, lineHeight: 1.5, color: '#A8B5A8', margin: '8px 0 16px' }}>This is usually the connection. If it keeps happening, sign in again.</p>
+        <button type="button" onClick={() => window.location.reload()} style={{ minHeight: 48, padding: '0 22px', borderRadius: 12, border: 'none', background: '#2D5240', color: '#fff', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>Try again</button>
+        <a href="/login" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48, padding: '0 16px', color: '#9AD0B2', fontSize: 15 }}>Sign in</a>
+      </div>
+    </div>
+  );
 
   return (
     <div className="aria-shell flex h-screen bg-[#0f0f13] overflow-hidden">

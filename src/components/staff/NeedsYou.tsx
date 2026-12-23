@@ -9,6 +9,8 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { normaliseAuMobile, smsHref } from '@/lib/phone/device-actions'
 import type { Attention } from '@/lib/staff/attention'
 import type { Candidate, Gap } from '@/lib/staff/cover'
+import { DOC_TYPES } from '@/lib/staff/doc-types'
+import type { BidList } from '@/lib/staff/open-rules-store'
 
 const C = { card: 'var(--bg-surface, #16211b)', up: 'var(--bg-elevated, #1f2c25)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', green: '#9AD0B2', deep: '#2D5240', red: '#F6A5A0', amber: '#F2C078' }
 const btn = (main = false): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' })
@@ -30,6 +32,7 @@ export function NeedsYou({ venue }: { venue: string }) {
     try { const r = await fetch('/api/staff/attention'); if (!r.ok) throw new Error(); setD(await r.json() as Attention); setFailed(false) } catch { setFailed(true) }
   }, [])
   useEffect(() => { void load() }, [load])
+  const [bids, setBids] = useState<string | null>(null), closeBids = useCallback(() => setBids(null), [])
   const closeGap = useCallback(() => setGap(null), []), closeAdd = useCallback(() => setAdding(false), [])
   const write = async (key: string, url: string, method: 'PATCH' | 'DELETE', body: unknown, ok: string) => {
     setBusy(key); setSaid('')
@@ -41,11 +44,14 @@ export function NeedsYou({ venue }: { venue: string }) {
   if (failed && !d) return <section style={box}><p style={{ margin: 0, fontSize: 14.5 }}>Could not check what the team needs. <button type="button" onClick={() => void load()} style={btn()}>Try again</button></p></section>
   if (!d) return <section aria-busy="true" style={{ ...box, height: 64 }} />
   const l = d.labour
+  const openRow = (o: Attention['open'][number]) => <Row key={o.id} act={<><button type="button" style={btn(true)} onClick={() => setGap(o.id)}>Fill it</button>{o.asked > 0 && <button type="button" style={btn(true)} onClick={() => setBids(o.id)}>See who asked</button>}<button type="button" disabled={!!busy} style={btn()} onClick={() => void write(o.id, `/api/staff/open-shifts?id=${o.id}`, 'DELETE', null, 'Open shift removed.')}>Remove</button></>}><b>Nobody on</b> {span(o.start, o.end)}{o.role ? `, ${o.role}` : ''}<Small>{o.asked ? `${o.asked} asked for it` : 'Offered in the app to everyone free'}</Small></Row>
   const rows: ReactNode[] = [
     ...d.late_now.map((x, i) => <Row key={'l' + i} tone={C.red}><b>{x.name}</b> was due at {hm(x.start)} and has not clocked in ({x.minutes} min).</Row>),
     ...d.cant_work.map(x => <Row key={x.shift_id} act={<button type="button" style={btn(true)} onClick={() => setGap(x.shift_id)}>Find cover</button>}><b>{x.name} can&apos;t work</b> {span(x.start, x.end)}{x.reason ? <Small>“{x.reason}”</Small> : null}</Row>),
+    // A shift people asked for comes before the single requests: only five rows show at first, and the choice between them must not hide.
+    ...d.open.filter(o => o.asked > 0).map(openRow),
     ...d.requests.map(x => <Row key={x.id} act={<><button type="button" disabled={!!busy} style={btn(true)} onClick={() => void write(x.id, `/api/staff/swap/${x.id}`, 'PATCH', { status: 'approved' }, 'Approved. The roster is updated.')}>{busy === x.id ? 'Saving…' : 'Approve'}</button><button type="button" disabled={!!busy} style={btn()} onClick={() => void write('n' + x.id, `/api/staff/swap/${x.id}`, 'PATCH', { status: 'declined' }, 'Declined. The roster stays as it was.')}>Decline</button></>}>{x.words}<Small>{x.cost_known ? (x.words.includes('open shift') ? `Costs ${usd(x.cost_change_cents ?? 0)}` : change(x.cost_change_cents ?? 0)) : 'Cost unknown: a pay rate is missing'}{x.message ? `. “${x.message}”` : ''}</Small></Row>),
-    ...d.open.map(o => <Row key={o.id} act={<><button type="button" style={btn(true)} onClick={() => setGap(o.id)}>Fill it</button><button type="button" disabled={!!busy} style={btn()} onClick={() => void write(o.id, `/api/staff/open-shifts?id=${o.id}`, 'DELETE', null, 'Open shift removed.')}>Remove</button></>}><b>Nobody on</b> {span(o.start, o.end)}{o.role ? `, ${o.role}` : ''}<Small>{o.asked ? `${o.asked} asked for it, above` : 'Offered in the app to everyone free'}</Small></Row>),
+    ...d.open.filter(o => !o.asked).map(openRow),
     ...d.leave.map(x => <Row key={x.id} act={<Link href="/dashboard/staff/leave" style={btn()}>Decide</Link>}><b>{x.name}</b> asked for {x.type.replace(/_/g, ' ')} leave, {day(x.from)}{x.to !== x.from ? ` to ${day(x.to)}` : ''}<Small>{x.shifts_affected ? `${x.shifts_affected} rostered shift${x.shifts_affected > 1 ? 's' : ''} would need cover` : 'No rostered shifts affected'}</Small></Row>),
     ...d.papers.map((x, i) => <Row key={'p' + i} tone={x.expired ? C.red : undefined} act={<Link href={`/dashboard/staff/${x.staff_id}`} style={btn()}>Open</Link>}><b>{x.name}</b>: {x.what} {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.next_shift ? <Small>Next on {day(x.next_shift)} {hm(x.next_shift)}</Small> : null}</Row>),
     ...(d.not_confirmed.length ? [<Row key="nc" act={<Link href="/dashboard/staff/messages" style={btn()}>Message</Link>}><b>Not confirmed yet</b> for the next two days<Small>{d.not_confirmed.slice(0, 5).map(x => `${x.name} ${day(x.start)} ${hm(x.start)}`).join(', ')}{d.not_confirmed.length > 5 ? ` and ${d.not_confirmed.length - 5} more` : ''}</Small></Row>] : []),
@@ -58,6 +64,7 @@ export function NeedsYou({ venue }: { venue: string }) {
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{rows.length ? 'Needs you' : 'Nothing about the team needs you'}</h2>
         <button type="button" style={btn()} onClick={() => setAdding(true)}>+ Open shift</button>
         {/* TEAM-2 — the wall tablet, clock checks, tablet PINs and notices waiting to go out. */}
+        <Link href="/staff/team" style={{ ...btn(), display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Team chat</Link>
         <Link href="/staff/setup" style={{ ...btn(), display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Staff app set-up</Link>
       </div>
       {said && <p role="status" style={{ margin: '8px 0 0', fontSize: 14, color: C.green }}>{said}</p>}
@@ -69,6 +76,7 @@ export function NeedsYou({ venue }: { venue: string }) {
         {d.on_now.length ? ` On now: ${d.on_now.map(x => `${x.name} since ${x.since}`).join(', ')}.` : ''}{d.with_colleague ? ` ${d.with_colleague} swap${d.with_colleague > 1 ? 's' : ''} waiting on a colleague.` : ''}
       </p>
       {gap && <CoverSheet id={gap} venue={venue} onClose={closeGap} onChanged={load} />}
+      {bids && <BidSheet id={bids} onClose={closeBids} onDone={msg => { setBids(null); setSaid(msg); void load() }} />}
       {adding && <OpenShiftSheet today={d.today} onClose={closeAdd} onDone={msg => { setAdding(false); setSaid(msg); void load() }} />}
     </section>
   )
@@ -114,7 +122,7 @@ function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: stri
         {free.map(p => (
           <Row key={p.id} act={<button type="button" disabled={!!busy} style={btn(true)} onClick={() => void act(p.id, { action: 'assign', staff_id: p.id }, p)}>{busy === p.id ? 'Saving…' : 'Put on'}</button>}>
             <b>{p.name}</b> {p.cost_cents !== null ? usd(p.cost_cents) : 'cost unknown'}{p.cost_cents !== null && g.from?.cost_cents ? <span style={{ color: C.muted }}>, {change(p.cost_cents - g.from.cost_cents).toLowerCase()}</span> : null}
-            <Small>{[`${p.hours_week} h already this week`, p.over_38 ? 'would go over 38' : '', p.has_skill === false ? `no ${g.role} skill recorded` : '', p.cost_cents === null ? 'no pay rate on file' : ''].filter(Boolean).join(', ')}</Small>
+            <Small>{[`${p.hours_week} h already this week`, p.on_call ? 'on the last-minute list' : '', p.over_38 ? 'would go over 38' : '', p.has_skill === false ? `no ${g.role} skill recorded` : '', p.cost_cents === null ? 'no pay rate on file' : ''].filter(Boolean).join(', ')}</Small>
           </Row>
         ))}
       </ul>
@@ -125,19 +133,34 @@ function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: stri
   )
 }
 
+/** TEAM-2 — everyone who asked for one open shift, side by side: what each costs, and anything worth a look. */
+function BidSheet({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: (said: string) => void }) {
+  const [d, setD] = useState<BidList | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState('')
+  useEffect(() => { fetch(`/api/staff/bids?id=${id}`).then(async r => { const j = await r.json() as BidList & { error?: string }; if (r.ok) setD(j); else setErr(j.error ?? 'Could not load who asked.') }).catch(() => setErr('No connection.')) }, [id])
+  const pick = async (b: BidList['bids'][number]) => { setBusy(b.request_id); const r = await saveFetch(`/api/staff/swap/${b.request_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'approved' }) }); setBusy(''); if (r.ok) onDone(`${b.name} has it. Everyone else who asked is told it has gone.`) }
+  return (
+    <OwnerSheet title={d ? span(d.shift.start, d.shift.end) : 'Who asked'} onClose={onClose}>
+      {err && <p role="alert" style={{ fontSize: 14.5, color: C.red }}>{err}</p>}{!d && !err && <p style={{ fontSize: 14.5, color: C.muted }}>Loading…</p>}
+      {d && <><p style={{ margin: '4px 0 0', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>{[d.shift.role, d.rule.skill && `needs ${d.rule.skill}`, d.rule.cert && `needs ${DOC_TYPES[d.rule.cert as keyof typeof DOC_TYPES]}`].filter(Boolean).join(', ')}{d.shift.role || d.rule.skill || d.rule.cert ? '. ' : ''}Costs are for this exact shift at award rates.</p>
+        <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{d.bids.map(b => <Row key={b.request_id} act={<button type="button" disabled={!!busy || !!b.busy} style={{ ...btn(true), opacity: b.busy ? 0.5 : 1 }} onClick={() => void pick(b)}>{busy === b.request_id ? 'Saving…' : 'Give it to them'}</button>}><b>{b.name}</b> {b.cost_cents !== null ? usd(b.cost_cents) : 'cost unknown'}{b.cost_cents !== null && d.cheapest_cents !== null && b.cost_cents > d.cheapest_cents ? <span style={{ color: C.muted }}>, {usd(b.cost_cents - d.cheapest_cents)} more than the lowest</span> : null}{b.message && <Small>“{b.message}”</Small>}<Small>{[`${b.hours_week} h already this week`, b.on_call ? 'on the last-minute list' : ''].filter(Boolean).join(', ')}</Small>{(b.busy || b.cautions.length > 0) && <span style={{ display: 'block', fontSize: 13.5, color: C.amber }}>{b.busy ? `Not free: ${b.busy}` : `Look at: ${b.cautions.join('; ')}`}</span>}</Row>)}</ul>{!d.bids.length && <p style={{ fontSize: 15 }}>Nobody is waiting on this one now.</p>}</>}
+    </OwnerSheet>
+  )
+}
+
 function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: (said: string) => void }) {
-  const [f, setF] = useState({ date: '', start: '09:00', end: '15:00', break_minutes: '30', role: '', people: '1' }), [busy, setBusy] = useState(false)
+  const [f, setF] = useState({ date: '', start: '09:00', end: '15:00', break_minutes: '30', role: '', people: '1' }), [need, setNeed] = useState({ skill_id: '', cert: '', auto: false, max: '' }), [skills, setSkills] = useState<Array<{ id: string; name: string }>>([]), [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(v => ({ ...v, [k]: e.target.value }))
   const L = ({ t, children }: { t: string; children: ReactNode }) => <label style={{ display: 'block', fontSize: 14, color: C.muted }}><span style={{ display: 'block', margin: '0 0 5px' }}>{t}</span>{children}</label>
+  useEffect(() => { fetch('/api/staff/bids').then(r => (r.ok ? r.json() : null)).then((j: { skills?: Array<{ id: string; name: string }> } | null) => setSkills(j?.skills ?? [])).catch(() => undefined) }, [])
   const save = async () => {
     setBusy(true)
-    const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) })
+    const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, rule: { skill_id: need.skill_id || null, skill: skills.find(s => s.id === need.skill_id)?.name ?? null, cert: need.cert || null, auto: need.auto, max_cost_cents: need.auto && Number(need.max) > 0 ? Math.round(Number(need.max) * 100) : null } }) })
     setBusy(false)
-    if (r.ok) onDone('Open shift added. Everyone free sees it in the app.')
+    if (r.ok) onDone(need.auto ? 'Open shift added. The first person who fits gets it, and you will see it here.' : 'Open shift added. Everyone free who fits sees it in the app.')
   }
   return (
     <OwnerSheet title="Open shift" onClose={onClose}>
-      <p style={{ margin: '4px 0 14px', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>Staff who are free can ask for it. You approve who gets it.</p>
+      <p style={{ margin: '4px 0 14px', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>Staff who are free can ask for it.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}>
         <div style={{ gridColumn: '1 / -1' }}>{L({ t: 'Day', children: <input type="date" min={today} value={f.date} onChange={set('date')} style={field} /> })}</div>
         {L({ t: 'Start', children: <input type="time" value={f.start} onChange={set('start')} style={field} /> })}
@@ -146,6 +169,12 @@ function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: ()
         {L({ t: 'How many people', children: <input inputMode="numeric" value={f.people} onChange={set('people')} style={field} /> })}
         <div style={{ gridColumn: '1 / -1' }}>{L({ t: 'Role (optional)', children: <input value={f.role} onChange={set('role')} maxLength={60} placeholder="Barista" style={field} /> })}</div>
       </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginTop: 12 }}>
+        {L({ t: 'Needs a skill', children: <select value={need.skill_id} onChange={e => setNeed({ ...need, skill_id: e.target.value })} style={field}><option value="">No</option>{skills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select> })}
+        {L({ t: 'Needs a certificate', children: <select value={need.cert} onChange={e => setNeed({ ...need, cert: e.target.value })} style={field}><option value="">No</option>{Object.entries(DOC_TYPES).filter(([k]) => k !== 'other').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> })}
+      </div>
+      <div role="group" aria-label="Who picks" style={{ display: 'flex', gap: 8, marginTop: 12 }}>{([[false, 'I pick'], [true, 'First who fits gets it']] as const).map(([v, t]) => <button type="button" key={t} aria-pressed={need.auto === v} onClick={() => setNeed({ ...need, auto: v })} style={{ ...btn(need.auto === v), flex: 1, whiteSpace: 'normal' }}>{t}</button>)}</div>
+      {need.auto && <div style={{ marginTop: 12 }}>{L({ t: 'Only if it costs no more than ($, optional)', children: <input inputMode="decimal" value={need.max} onChange={e => setNeed({ ...need, max: e.target.value.replace(/[^\d.]/g, '') })} style={field} /> })}<p style={{ margin: '8px 0 0', fontSize: 13.5, color: C.muted, lineHeight: 1.45 }}>It still comes to you if they would go over 38 hours, are under 18 or their age is not on file, have no pay rate, or their certificate has not been checked.</p></div>}
       <button type="button" disabled={!f.date || busy} onClick={() => void save()} style={{ ...btn(true), width: '100%', marginTop: 16, opacity: !f.date || busy ? 0.55 : 1 }}>{busy ? 'Saving…' : 'Offer it'}</button>
     </OwnerSheet>
   )
