@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
 import { localWallClock, priceShiftPay, type PayFlag } from './award-pay'
@@ -98,6 +99,7 @@ export function applyPenaltyRates(
     // for 66 historical timesheets already carried an hours-based OT bump — by the weekend loading,
     // so the two compounded; and it paid NO overtime at all on rows without the bump.
     let enginePay = 0
+    const seen = visits(staffShifts)
     for (const shift of staffShifts) {
       if (!shift.clock_out) continue
       const rate = Number(shift.pay_rate_cents) || line.hourly_rate_cents || null
@@ -110,7 +112,7 @@ export function applyPenaltyRates(
         start: shift.clock_in, end: shift.clock_out,
         paidHours: shift.hours_worked != null ? Number(shift.hours_worked) : undefined,
         rateCents: rate, employmentType: line.employment_type, awards: ctx.awards, state: ctx.state,
-        timezone: tz, floor: x.floor, minEngagementHours: x.minEngagementHours, missedMeal: x.missedMeal,
+        timezone: tz, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, seen.get(shift)), missedMeal: x.missedMeal,
       })
       enginePay += pay.cents
       for (const f of pay.flags) flags.add(f)

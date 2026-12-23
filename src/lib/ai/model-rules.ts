@@ -66,14 +66,15 @@ export function resolveCheapModelId(env: Record<string, string | undefined> = pr
 }
 
 /**
- * MIND-1 (24 Dec 2026) — the model that answers a real question in Ask. Sonnet 5.5: $2 in / $10 out per MTok,
- * cheaper than Sonnet 4.6 and stronger. `ARIA_MIND_MODEL` moves it to Opus 5.5 or back to Sonnet 4.6; any other
- * value falls back, so a typo cannot become a 404.
+ * MIND-2 (24 Dec 2026) — the model that answers a real question in Ask. Founder: "4 to 9 cents USD per question is a
+ * lot". Haiku 5.5 thinks before it answers and costs $0.10 in / $0.50 out per MTok, a twentieth of Sonnet 5.5 and a
+ * tenth of the Haiku 4.5 that answered most questions before. `ARIA_MIND_MODEL` moves it to Sonnet 5.5, Sonnet 4.6
+ * or Opus 5.5; any other value falls back, so a typo cannot become a 404.
  */
-export const MIND_MODEL_ID = 'claude-sonnet-5-5'
+export const MIND_MODEL_ID = HAIKU_55_MODEL_ID
 export function resolveMindModelId(env: Record<string, string | undefined> = process.env): string {
   const v = (env.ARIA_MIND_MODEL ?? '').trim()
-  return v === OPUS_MODEL_ID || v === 'claude-sonnet-4-6' ? v : MIND_MODEL_ID
+  return v === OPUS_MODEL_ID || v === 'claude-sonnet-5-5' || v === 'claude-sonnet-4-6' ? v : MIND_MODEL_ID
 }
 
 /**

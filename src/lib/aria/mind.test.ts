@@ -40,9 +40,10 @@ describe('MIND-1 the page the strong model works from', () => {
   it('switches', () => {
     expect(oneMindOn({})).toBe(true)
     expect(oneMindOn({ ARIA_ONE_MIND: 'off' })).toBe(false)
-    expect(resolveMindModelId({})).toBe('claude-sonnet-5-5')
+    expect(resolveMindModelId({})).toBe('claude-haiku-5-5')
     expect(resolveMindModelId({ ARIA_MIND_MODEL: 'claude-opus-5-5' })).toBe('claude-opus-5-5')
-    expect(resolveMindModelId({ ARIA_MIND_MODEL: 'typo' })).toBe('claude-sonnet-5-5')
+    expect(resolveMindModelId({ ARIA_MIND_MODEL: 'typo' })).toBe('claude-haiku-5-5')
+    expect(resolveMindModelId({ ARIA_MIND_MODEL: 'claude-sonnet-5-5' })).toBe('claude-sonnet-5-5')
   })
 })
 
@@ -76,7 +77,7 @@ describe('MIND-1 the look-up loop', () => {
   it('a request the strong model refuses is answered by the older one; an outage is not repeated', async () => {
     create.mockImplementation(async (b: Record<string, any>) => {
       bodies.push(b)
-      if (b.model === 'claude-sonnet-5-5') throw new Error('400 invalid_request_error: nope')
+      if (b.model === 'claude-haiku-5-5') throw new Error('400 invalid_request_error: nope')
       return { content: [{ type: 'text', text: 'older model' }], stop_reason: 'end_turn', usage }
     })
     expect((await go(true, async () => 1)).raw).toBe('older model')

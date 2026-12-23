@@ -24,7 +24,7 @@ const LATE_AFTER_MIN = 10
 
 /** Today so far: finished shifts, plus everyone still on up to this minute, against today's sales. */
 export interface LabourToday { wages_cents: number; unknown_pay: number; on_now: number; sales: number; pct: number | null }
-export interface LabourWeek { from: string; to: string; worked_cents: number; unknown_pay: number; hours: number; sales: number; pct: number | null; days: Array<{ date: string; worked_cents: number; hours: number }> }
+export interface LabourWeek { from: string; to: string; /** Hours paid beyond those worked, to reach the award's shortest shift. */ topup_hours?: number; worked_cents: number; unknown_pay: number; hours: number; sales: number; pct: number | null; days: Array<{ date: string; worked_cents: number; hours: number }> }
 export interface Attention {
   today: string; timezone: string
   cant_work: Array<{ shift_id: string; name: string; reason: string | null; start: string; end: string; role: string | null }>
@@ -45,7 +45,7 @@ export interface Attention {
   rates_note: string | null
 }
 
-export function labourWeek(from: string, to: string, sheets: Array<{ date: string; pay_cents: number | null; hours: number | null }>, sales: number): LabourWeek {
+export function labourWeek(from: string, to: string, sheets: Array<{ date: string; pay_cents: number | null; hours: number | null; topup_hours?: number }>, sales: number): LabourWeek {
   const days = new Map<string, { worked_cents: number; hours: number }>()
   let unknown = 0
   for (const s of sheets) {
@@ -57,7 +57,8 @@ export function labourWeek(from: string, to: string, sheets: Array<{ date: strin
   }
   const worked = [...days.values()].reduce((t, d) => t + d.worked_cents, 0)
   // One person with no pay rate makes the percentage a guess, so there is none.
-  return { from, to, worked_cents: worked, unknown_pay: unknown, hours: +[...days.values()].reduce((t, d) => t + d.hours, 0).toFixed(1), sales, pct: sales > 0 && worked > 0 && !unknown ? +(worked / 100 / sales * 100).toFixed(1) : null, days: [...days].sort().map(([date, d]) => ({ date, worked_cents: d.worked_cents, hours: +d.hours.toFixed(1) })) }
+  const topup = +sheets.reduce((t, s) => t + (s.topup_hours ?? 0), 0).toFixed(1)
+  return { from, to, ...(topup ? { topup_hours: topup } : {}), worked_cents: worked, unknown_pay: unknown, hours: +[...days.values()].reduce((t, d) => t + d.hours, 0).toFixed(1), sales, pct: sales > 0 && worked > 0 && !unknown ? +(worked / 100 / sales * 100).toFixed(1) : null, days: [...days].sort().map(([date, d]) => ({ date, worked_cents: d.worked_cents, hours: +d.hours.toFixed(1) })) }
 }
 
 export async function costChange(businessId: string, r: ShiftRequest): Promise<{ change: number | null; known: boolean }> {
