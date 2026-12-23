@@ -3342,8 +3342,8 @@ export default function TerminalPage() {
                 </div>
               )}
               {/* The strip has news only once the order is going somewhere; before that the Table or tab button says it all. */}
-              {(selectedTable || bills.target || bills.notice || bills.waiting.length > 0 || cart.some(i => i.bill)) && <><SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} tips={tips} />
-              <KeepBackHint cart={cart} /></>}
+              {(selectedTable || bills.target || bills.notice || bills.waiting.length > 0 || cart.some(i => i.bill)) && <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} tips={tips} />}
+              <KeepBackHint cart={cart} />
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar

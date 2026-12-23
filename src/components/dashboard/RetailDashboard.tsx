@@ -16,6 +16,8 @@ import { FirstInsightBanner } from './FirstInsightBanner';
 import { TruthBadge } from '@/components/ui';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 import { stockVerdict } from '@/lib/aria/all-clear-verdict';
+import { useLook } from '@/lib/ui/look';
+import NextHome from './next/NextHome';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface DailySale { total_amount: number; }
@@ -143,6 +145,7 @@ function RevenueChart({ businessId }: { businessId: string }) {
 // (TODAY_STR) is only the fallback for a caller that does not pass it.
 export function RetailDashboard({ business, greeting, dateLabel }: { business: Business; greeting?: 'morning' | 'afternoon' | 'evening'; dateLabel?: string }) {
   const router = useRouter();
+  const look = useLook();
   const firstName = business.owner_name?.trim().split(' ')[0] ?? '';
 
   // Live pulse data
@@ -266,6 +269,8 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         @keyframes an-tile-ripple-anim{0%{opacity:.85;transform:scale(.4)}100%{opacity:0;transform:scale(1.6)}}
         @media (prefers-reduced-motion: reduce){.an-tile-ripple:active::after{animation:none!important;opacity:0!important}}
       ` }} />
+
+      {look === 'next' && <NextHome heading={business.name} hasTill={business.pos_enabled !== false} />}
 
       {/* ─── Aria Value Surface ──────────────────────────────── */}
       <FirstInsightBanner />

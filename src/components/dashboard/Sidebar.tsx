@@ -8,6 +8,8 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { useState, useRef, useEffect } from 'react';
 import { dedupeNavSections } from './sidebar-nav-dedupe';
 import { planBadge } from '@/lib/plans/plan-badge';
+import { useLook } from '@/lib/ui/look';
+import NextNav from './next/NextNav';
 
 /* ─── Nav item registry ─────────────────────────────────────────── */
 type NavItemDef = {
@@ -220,6 +222,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const [collapsed, setCollapsed] = useState(false);
   const [disabledFeatures, setDisabledFeatures] = useState<Set<string>>(new Set());
   const switcherRef = useRef<HTMLDivElement>(null);
+  const look = useLook();
   const config = resolveIndustryConfig(business.industry, business.business_model);
 
   // Close switcher on outside click
@@ -366,6 +369,16 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     .slice(0, 2)
     .map(w => w[0]?.toUpperCase() ?? '')
     .join('');
+
+  // NEW LOOK — the same links, counts, locks and actions, drawn differently. Off unless this device turned it on.
+  if (look === 'next') {
+    const items = SECTION_ORDER.flatMap(s => sections[s] ?? []);
+    const isLocked = (i: { flag?: string }) => !!i.flag && !hasFlag(i.flag);
+    // Pages this industry's menu never lists (a café has no Stocktake link): "Everything" shows them, minus what the owner turned off.
+    const more = Object.values(ALL_ITEMS).filter(i => !(i.industryFlag && disabledFeatures.has(i.industryFlag)) && !(business.pos_enabled === false && i.href.startsWith('/pos')));
+    return <NextNav items={items} more={more} counts={href => (BADGE_MAP[href] ? badgeCounts[BADGE_MAP[href]] ?? 0 : 0)} locked={isLocked} business={business} kind={config.label} businesses={allBusinesses} switching={switching}
+      onSwitch={handleSwitch} plan={planBadge(business)} health={health} healthNeedsData={healthNeedsData} collapsed={collapsed} setCollapsed={setCollapsed} onNavigate={onNavigate} signingOut={signingOut} onSignOut={handleSignOut} />;
+  }
 
   return (
     <aside

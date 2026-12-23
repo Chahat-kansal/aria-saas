@@ -158,9 +158,9 @@ export function TiersTab() {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
           {tiers.map(t => (
-            <div key={t.id} style={{ padding: 14, borderRadius: 12, borderLeft: `4px solid ${t.color}`, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <div key={t.id} data-own="self" style={{ padding: 14, borderRadius: 12, borderLeft: `4px solid ${t.color}`, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <p style={{ fontSize: 13, fontWeight: 700, color: t.color }}>{t.tier_name}</p>
+                <p data-own style={{ fontSize: 13, fontWeight: 700, color: t.color }}>{t.tier_name}</p>
                 <button onClick={() => remove(t.id)} style={{ fontSize: 10, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>Remove</button>
               </div>
               <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>Min spend: A${Number(t.min_spend).toFixed(0)}</p>

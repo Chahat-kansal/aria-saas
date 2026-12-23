@@ -146,7 +146,7 @@ export default function NewStaffMemberPage() {
         </p>
         <div className="flex gap-2 flex-wrap">
           {COLORS.map(c => (
-            <button key={c} type="button" onClick={() => set('color', c)}
+            <button key={c} data-own type="button" onClick={() => set('color', c)}
               className="w-8 h-8 rounded-full transition-transform hover:scale-110"
               style={{ background: c, outline: form.color === c ? `3px solid white` : 'none', outlineOffset: 2 }} />
           ))}

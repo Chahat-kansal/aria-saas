@@ -99,7 +99,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
               <tr key={sm.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', background: rowIdx % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
                 <td className="px-3 py-2 sticky left-0 z-10" style={{ background: rowIdx % 2 === 0 ? '#0d0d14' : '#0f0f16' }}>
                   <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-medium shrink-0"
+                    <div data-own className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-medium shrink-0"
                       style={{ background: sm.color ?? '#6366f1' }}>
                       {sm.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
                     </div>

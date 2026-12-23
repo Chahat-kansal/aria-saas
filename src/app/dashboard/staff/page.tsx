@@ -974,7 +974,7 @@ function TeamTab({ bid }: { bid: string }) {
                 <tr key={m.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                   <td style={{ padding: '8px 10px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: m.color ?? '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff' }}>{m.first_name[0]}{m.last_name[0]}</div>
+                      <div data-own style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: m.color ?? '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff' }}>{m.first_name[0]}{m.last_name[0]}</div>
                       <div style={{ textAlign: 'left', minWidth: 0 }}><p style={{ fontWeight: 600, margin: 0 }}>{dn(m)}</p><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: 0 }}>{m.work_email ?? m.personal_email ?? ''}</p></div>
                     </div>
                   </td>

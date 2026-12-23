@@ -284,6 +284,7 @@ export default function InventoryTeamPage() {
               {AVATAR_COLORS.map(c => (
                 <button
                   key={c}
+                  data-own
                   onClick={() => setAddColor(c)}
                   title={c}
                   style={{ width: 26, height: 26, borderRadius: '50%', background: c, border: '2.5px solid ' + (addColor === c ? G : 'transparent'), cursor: 'pointer', padding: 0 }}
@@ -338,7 +339,7 @@ export default function InventoryTeamPage() {
                   <div key={s.id} style={{ border: '1px solid ' + DIV, borderRadius: 12, overflow: 'hidden', marginBottom: 8, background: BGE }}>
                     {/* Main row */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', flexWrap: 'wrap' }}>
-                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+                      <div data-own style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
                         {ini(s.name)}
                       </div>
                       <div style={{ flex: 1, minWidth: 120 }}>
@@ -465,7 +466,7 @@ export default function InventoryTeamPage() {
                 return (
                   <div key={s.id} style={{ border: '1px solid ' + DIV, borderRadius: 12, marginBottom: 8, background: 'rgba(255,255,255,0.02)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', opacity: 0.6, flexWrap: 'wrap' }}>
-                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+                      <div data-own style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
                         {ini(s.name)}
                       </div>
                       <div style={{ flex: 1, minWidth: 120 }}>

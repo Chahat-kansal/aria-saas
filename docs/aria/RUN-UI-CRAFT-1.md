@@ -39,3 +39,13 @@ matcher line and the drift test.
 - Tiles as drawn: photo fills the tile, price right under the name. The phone has its own layout: search on top, three tiles across, every table as a full-size button under the 3D room.
 - `FloorEditor.tsx`: the owner sets the room out in 3D on the till, saved through the existing `/api/pos/tables` calls. Five starter rooms for a shop with none. The old list editor stays, under "Edit as a list". No DB change.
 - NOT done: signed in on the real system; real scanner, printer or card machine; saving a room against the live database.
+
+## New look for the owner app (24 Dec 2026)
+
+Off by default, one switch per device: `/dashboard?look=next` turns it on, "Current look" at the foot of the menu (or `?look=now`) turns it off. No page was rewritten and nothing was removed.
+
+- **What changes:** the menu (eight areas plus "Everything", which also lists pages today's menu never shows), the top bar, five phone tabs, a sales chart on top of the retail Home, and colours.
+- **How:** `src/lib/ui/look.ts` (switch), `src/lib/ui/look-paint.ts` (recolours what pages type inline, undone when off), `src/styles/look-next.css`, and `look-next.generated.css` (written by `npx tsx scripts/ui/build-look.ts`; a test fails when it is stale).
+- **Colours that belong to the owner** (price tickets, staff, loyalty tiers, chat widget preview) carry `data-own` and are never recoloured. New colour pickers or previews need it too.
+- **Checks:** `node scripts/ui/look-parity.mjs` opens every dashboard page in both looks and fails if a word, button or link is missing; `node scripts/ui/look-use.mjs` uses the menu, search, briefing and phone tabs by hand. Both need the pretend database (`scripts/phone-pass/start.sh`).
+- **Not covered:** `/pos` back office, `/owner`, `/profile`, `/businesses`, customer pages, light theme. Ask Aria keeps its own colours. Four pages crash on the pretend data in both looks (`audit-checks`, `community`, `marketplace`, `settings/sharing`).

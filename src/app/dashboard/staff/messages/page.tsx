@@ -159,7 +159,7 @@ export default function StaffMessagesPage() {
           {messages.map(m => (
             <div key={m.id} className="rounded-xl px-5 py-4 flex gap-4 items-start"
               style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
-              <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-medium shrink-0"
+              <div data-own className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-medium shrink-0"
                 style={{ background: m.sender?.color ?? '#2D5240' }}>
                 {(m.sender?.first_name?.[0] ?? 'M')}
               </div>

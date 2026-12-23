@@ -904,7 +904,7 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
             <span style={{fontSize:11,color:'rgba(237,232,227,0.5)',width:24,textAlign:'right'}}>{textSize}</span>
           </div>
           <div className="fed-clr-row">
-            {COLORS.map(c=><div key={c} className={'fed-clr'+(textColor===c?' on':'')} style={{background:c,boxShadow:textColor===c?'0 0 0 1px rgba(255,255,255,0.5) inset':undefined}} onClick={()=>setTextColor(c)}/>)}
+            {COLORS.map(c=><div key={c} data-own className={'fed-clr'+(textColor===c?' on':'')} style={{background:c,boxShadow:textColor===c?'0 0 0 1px rgba(255,255,255,0.5) inset':undefined}} onClick={()=>setTextColor(c)}/>)}
             <input type="color" value={textColor} onChange={e=>setTextColor(e.target.value)} style={{width:22,height:22,borderRadius:'50%',border:'none',cursor:'pointer',background:'none',padding:0}}/>
           </div>
           <div style={{display:'flex',flexWrap:'wrap',gap:4}}>
