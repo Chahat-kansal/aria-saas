@@ -64,6 +64,8 @@ export interface OwnShift {
   shift_id: string
   notes: string | null
   break_minutes: number
+  /** When the break is planned to start, 'HH:MM'. null = no time planned. */
+  break_at?: string | null
   declined_at: string | null
   decline_reason: string | null
   moved_from: { start: string; end: string; at: string } | null
@@ -91,7 +93,7 @@ export function ownShifts(team: Pick<TeamDays, 'shifts'>, staffMemberId: string,
   const sameDay = (at: string) => team.shifts.filter(s => s.published && s.source === 'roster' && s.start_time.slice(0, 10) === at.slice(0, 10))
   return team.shifts.filter(s => s.published && s.staff_member_id === staffMemberId).map(s => ({
     week_start: s.week_start, start_time: s.start_time, end_time: s.end_time, hours: s.hours, role: s.role, area_name: s.area_name, ...(s.outlet_id && sites[s.outlet_id] ? { site_name: sites[s.outlet_id] } : {}),
-    confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id, notes: s.notes, break_minutes: s.break_minutes, declined_at: s.declined_at ?? null,
+    confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id, notes: s.notes, break_minutes: s.break_minutes, break_at: s.break_at ?? null, declined_at: s.declined_at ?? null,
     decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.source === 'roster' ? jobsOn(s, sameDay(s.start_time), lists) : s.tasks ?? [], can_answer: s.source === 'roster',
   }))
 }

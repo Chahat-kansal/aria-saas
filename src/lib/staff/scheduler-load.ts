@@ -2,7 +2,8 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
-import { effectiveRules, mealMinutesNeeded } from './award-rules'
+import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
+import { mealLimitHours, planBreaks } from './break-plan'
 import { shiftsElsewhere } from './sites'
 import { loadTeamRules, type SchedulePriority } from './team-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -200,7 +201,8 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
   const { input, keep, tz, weekStart, outletId, severalOutlets, state, stateMissing } = await loadScheduleInput(businessId, week, opts)
   const plan = scheduleWeek(input)
 
-  const priced = await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin)
+  // TEAM-3 — each break gets a planned time, clear of the others. The owner can move or clear it.
+  const priced = planBreaks(await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin), input.rules ?? [], mealLimitHours(input.awards.map(k => AWARD_RULES[k].breaks.max_without_meal_hours)))
   const shifts = usableShifts([...keep, ...priced], tz).shifts
   const unknown = shifts.filter(s => !(s.cost_cents > 0)).length
   const warnings = [...plan.warnings]

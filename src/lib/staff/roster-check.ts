@@ -6,11 +6,12 @@
  * not read is listed as "not checked", never guessed. Nothing here blocks publishing: the owner decides (roster-check-load.ts holds the stops an owner can switch on).
  */
 import type { VerifiedAwardKind } from './award-pay'
+import { breakProblems, mealLimitHours } from './break-plan'
 import { coverShortfalls, type HourRule } from './cover-rules-words'
 import { AWARD_RULES, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
 
 export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string }> }
-export interface CheckShift { id: string; staff_member_id: string; start_time: string; end_time: string; break_minutes: number; role?: string | null; told?: string | null }
+export interface CheckShift { id: string; staff_member_id: string; start_time: string; end_time: string; break_minutes: number; role?: string | null; told?: string | null; break_at?: string | null }
 export interface RosterCheckInput {
   weekStart: string
   today: string
@@ -28,7 +29,7 @@ export interface RosterCheckInput {
   /** The owner's own cover rules for this site, who can do what, and days the shop may be shut. */
   cover?: { rules: HourRule[]; can: (staffId: string, role: string) => boolean; skip?: string[] }
 }
-export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'two_places' | 'cover' | 'not_checked'
+export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'two_places' | 'cover' | 'break_time' | 'not_checked'
 export interface Breach { kind: BreachKind; level: 'breach' | 'check'; staff_member_id: string | null; shift_id: string | null; date: string; text: string }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -103,6 +104,9 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
     const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(input.weekStart + 'T12:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)).filter(d => d >= input.today && !input.cover!.skip?.includes(d))
     for (const c of coverShortfalls(days, [...inWeek, ...(input.near ?? [])], input.cover.rules, input.cover.can)) add({ kind: 'cover', level: 'check', staff_member_id: null, shift_id: null, ...c })
   }
+
+  const meal = mealLimitHours((input.awards.length ? input.awards : Object.keys(AWARD_RULES) as VerifiedAwardKind[]).map(k => AWARD_RULES[k].breaks.max_without_meal_hours))
+  for (const b of breakProblems(inWeek, input.cover?.rules ?? [], meal, id => who.get(id)?.name ?? 'Someone')) add({ kind: 'break_time', level: 'check', ...b })
 
   out.sort((a, b) => (a.level === b.level ? a.date.localeCompare(b.date) : a.level === 'breach' ? -1 : 1))
   if (!eff.confirmed) add({ kind: 'not_checked', level: 'check', staff_member_id: null, shift_id: null, date: input.weekStart, text: `Your award is not confirmed, so this was checked against the strictest of: ${eff.names}. Set your business type to narrow it.` })

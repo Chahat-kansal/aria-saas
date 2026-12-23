@@ -300,6 +300,15 @@ export default function RosterPage() {
     setIsGenerating(false)
   }
 
+  // TEAM-3 — a time for each break that has none. It lands on screen unsaved, like any other edit.
+  const handlePlanBreaks = async () => {
+    const res = await saveFetch('/api/staff/roster/breaks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts, outlet_id: site }) })
+    if (!res.ok) return
+    const next = usableShifts((await res.json() as { shifts?: unknown }).shifts, venueTz).shifts, planned = next.filter(s => s.break_at && !shifts.find(x => x.id === s.id)?.break_at).length
+    if (!planned) { showToast(shifts.some(s => s.break_minutes > 0) ? 'Every break already has a time.' : 'No shift this week has a break on it.'); return }
+    setShifts(next); setIsDirty(true); showToast(`${planned} ${planned === 1 ? 'break has' : 'breaks have'} a time now. Save the draft to keep ${planned === 1 ? 'it' : 'them'}.`)
+  }
+
   const handleCopyLastWeek = async () => {
     const prevWeek = addWeeks(weekStart, -1)
     try {
@@ -337,6 +346,7 @@ export default function RosterPage() {
         {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
           <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
+          {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
           {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea} onClick={() => setByArea(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea ? 'See it by person' : 'See it by area'}</button>}
         </div>
         <RosterToolbar
