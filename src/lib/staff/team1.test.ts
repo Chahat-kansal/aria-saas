@@ -53,6 +53,8 @@ function from(table: string) {
   return q
 }
 const db = { from, auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } }
+// Who may pass the owner gate is tested in lib/staff/team3-lock.test.ts; here the signed-in user is the owner.
+vi.mock('@/lib/staff/team-actor', async orig => (await import('@/lib/staff/test-owner')).ownerGates(orig))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => from(t) } }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => db }))
 vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1' }))

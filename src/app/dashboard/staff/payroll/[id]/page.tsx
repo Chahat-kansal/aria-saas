@@ -1,5 +1,6 @@
 'use client'
 import { formatAuDate } from '@/lib/date-au'
+import { PayRunExtras } from '@/components/staff/PayRunExtras'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 
@@ -152,6 +153,8 @@ export default function PayrollRunPage() {
           {toast}
         </div>
       )}
+      {/* TEAM-3 — pay slip check, Payday Super date, files for other software, and STP lodging once a service is connected. */}
+      {id && <PayRunExtras runId={String(id)} />}
     </div>
   )
 }

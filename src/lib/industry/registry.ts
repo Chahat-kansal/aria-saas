@@ -1,3 +1,5 @@
+import { businessType, type BusinessType } from './business-type'
+
 export type Industry = 'retail' | 'cafe' | 'bakery' | 'restaurant' | 'warehouse' | 'gym' | 'tradie' | 'visa' | 'realestate'
 export type IndustrySubtype = 'liquor' | 'grocery' | 'convenience' | 'fashion' | null
 export type ProductIndustryKind = 'retail' | 'liquor' | 'cafe' | 'bakery' | 'restaurant' | 'fashion' | 'convenience' | 'pharmacy'
@@ -25,14 +27,12 @@ export function resolveProductIndustry(
   industry?: string | null,
   subtype?: string | null,
 ): ProductIndustryKind {
-  if (industry === 'retail' && subtype === 'liquor') return 'liquor'
-  if (industry === 'retail' && subtype === 'fashion') return 'fashion'
-  if (industry === 'retail' && subtype === 'convenience') return 'convenience'
-  if (industry === 'cafe') return 'cafe'
-  if (industry === 'bakery') return 'bakery'
-  if (industry === 'restaurant') return 'restaurant'
-  if (industry === 'pharmacy') return 'pharmacy'
-  return 'retail'
+  // POS-1 — a bottle shop is saved as 'liquor', not retail + a subtype, so it was getting the general retail
+  // form. The type is read once, in business-type.ts; this only says which product form each type uses.
+  return PRODUCT_FORM[businessType(industry, subtype)] ?? 'retail'
+}
+const PRODUCT_FORM: Partial<Record<BusinessType, ProductIndustryKind>> = {
+  cafe: 'cafe', bakery: 'bakery', restaurant: 'restaurant', liquor: 'liquor', convenience: 'convenience', clothing: 'fashion', pharmacy: 'pharmacy',
 }
 
 export const ALLERGEN_OPTIONS = [

@@ -2,12 +2,12 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { isOwn, logTeamUse, OWN_RECORD, deny, routeGate, ownerRoute } from '@/lib/staff/team-actor'
+import { entriesOf } from '@/lib/staff/time-clock'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
 
@@ -21,16 +21,18 @@ const TimesheetPatchBody = z.object({
 }).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let approve timesheets (team-actor.ts).
+  const g = await routeGate('approve_timesheets')
+  if ('denied' in g) return g.denied
+  const { db: supabase, user, bid, actor } = g
 
   const { data: existing } = await supabase.from('pos_timesheets')
     .select('*').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.approved) return NextResponse.json({ error: 'Cannot edit an approved timesheet' }, { status: 409 })
+  // TEAM-3 — a manager can never edit or approve their own timesheet; each use is recorded first, with who and when.
+  if (isOwn(actor, existing.staff_member_id as string | null)) return deny(OWN_RECORD)
+  { const refused = await logTeamUse(actor, 'approve_timesheets', `Changed a timesheet for ${String(existing.staff_name ?? 'a staff member')}`, { type: 'pos_timesheets', id: params.id }); if (refused) return refused }
 
   const parsed = await validateOptionalBody(req, TimesheetPatchBody)
   if ('error' in parsed) return parsed.error
@@ -61,6 +63,13 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     update.status = 'pending'
   }
 
+  // TEAM-3 — edit history: what the clock said before a person changed it, who changed it and when, kept on the timesheet itself.
+  const was = { clock_in: existing.clock_in ?? null, clock_out: existing.clock_out ?? null, break_minutes: Number(existing.break_minutes) || 0 }
+  const now = { clock_in: update.clock_in ?? was.clock_in, clock_out: update.clock_out ?? was.clock_out, break_minutes: update.break_minutes !== undefined ? Number(update.break_minutes) || 0 : was.break_minutes }
+  if (was.clock_in !== now.clock_in || was.clock_out !== now.clock_out || was.break_minutes !== now.break_minutes) {
+    update.allowances = [...entriesOf(existing.allowances), { type: 'edit', at: new Date().toISOString(), by: user.id, ...(actor.kind === 'manager' ? { by_name: actor.name } : {}), was, now }]
+  }
+
   if (body.approved === true) {
     update.approved = true
     update.approved_by = user.id
@@ -68,21 +77,23 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     update.status = 'approved'
   }
 
-  const { data, error } = await supabase.from('pos_timesheets')
-    .update(update).eq('id', params.id).eq('business_id', bid).select('*').maybeSingle()
+  let write = supabase.from('pos_timesheets').update(update).eq('id', params.id).eq('business_id', bid)
+  // The history line rewrites `allowances`, which also holds breaks and questions: only if nothing else wrote there since the read.
+  if (update.allowances) write = write.eq('updated_at', existing.updated_at)
+  const { data, error } = await write.select('*').maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data && update.allowances) return NextResponse.json({ error: 'That timesheet changed while you were saving. Reload and try again.' }, { status: 409 })
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json({ timesheet: data })
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { user, bid, db: supabase } = g
   // LIVE-REPAIR-4 A1 — scope the delete to the caller's business; supabaseAdmin bypasses RLS,
   // so without the business_id filter any signed-in user could delete any business's timesheet.
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { supabaseAdmin } = await import('@/lib/supabase-admin')
   const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
     .delete().eq('id', params.id).eq('business_id', bid).select('id')

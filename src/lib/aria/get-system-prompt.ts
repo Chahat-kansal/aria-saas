@@ -1,3 +1,6 @@
+import { businessType } from '@/lib/industry/business-type'
+import { isKnownKind, kindBriefForWord } from '@/lib/aria/business-kind'
+
 const INDUSTRY_BLOCKS: Record<string, string> = {
   liquor: `INDUSTRY — LIQUOR RETAIL (AU):
 You understand AU liquor licensing and RSA requirements. ALM and ILG are
@@ -102,8 +105,13 @@ export function getSystemPrompt(
   businessContext: string,
   purpose?: string
 ): string {
-  const industryBlock = INDUSTRY_BLOCKS[industry]
-    ?? `INDUSTRY: ${industry}. Apply general Australian small business knowledge.`
+  // KIND-1 — the word is read through the one type list, so "Liquor / Bottle shop" finds the liquor block and
+  // a grocery, clothing, gift, pharmacy, electronics or beauty business gets its own facts, not "general".
+  const kind = isKnownKind(industry) ? businessType(industry) : null
+  const known = INDUSTRY_BLOCKS[industry] ?? (kind ? INDUSTRY_BLOCKS[kind] : undefined)
+  const industryBlock = kind
+    ? `${known ? known + '\n\n' : ''}${kindBriefForWord(industry)}`
+    : known ?? `INDUSTRY: ${industry}. Apply general Australian small business knowledge.`
 
   const fewShot = purpose && FEW_SHOT_EXAMPLES[purpose]
     ? `\n${FEW_SHOT_EXAMPLES[purpose]}\n`

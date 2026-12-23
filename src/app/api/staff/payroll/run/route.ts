@@ -4,6 +4,7 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { managerFor } from '@/lib/staff/team-actor'
 
 export async function GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -29,7 +30,11 @@ export async function GET(req: Request) {
     .eq('user_id', user.id)
     .maybeSingle()
 
-  if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  // TEAM-3 — not the owner: a staff member of that business gets in only if the owner has let them run pay.
+  if (!biz) {
+    const mgr = await managerFor(user.id, 'run_pay')
+    if (!mgr || 'denied' in mgr || mgr.actor.businessId !== run.business_id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
 
   return NextResponse.json({ run })
 }

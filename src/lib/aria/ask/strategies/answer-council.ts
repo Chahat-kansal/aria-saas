@@ -65,6 +65,7 @@ import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
+import { isStatusQuestion, periodAsked } from '@/lib/aria/council-advisors'
 
 /**
  * ASK-LATENCY-1 item 4 — "how is my business doing / what should I do next", in the owner's words.
@@ -472,7 +473,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       })()
       const [bizCtx, factsPacket] = await Promise.all([
         getBusinessContext(bid),
-        buildFactsPacket(bid, ariaIntent.comparison_period),
+        buildFactsPacket(bid, periodAsked(message, ariaIntent.comparison_period)),
       ])
       // GROUNDING-TEETH Part 3: no grounded inputs → no strategic synthesis (graceful degradation)
       if (!bizCtx || bizCtx.length < 50) {
@@ -573,6 +574,8 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
           const anchorValues = [
             revToday, revWeekCal, revLastWeekCal, revSwlm, coveragePct,
             gtConsent.count ?? 0, gtTotalCust.count ?? 0, tuesdayAvg, tuesdayGap, targetWeekly, gtPromoActions.count ?? 0,
+            // SPEED-2 — the period the owner asked about. It was given to the writer and then stripped as unproven.
+            factsPacket.current_period_revenue, factsPacket.comparison_revenue,
             ...topCustLTVs, ...healthAnchors, ...goalAnchors, ...benchmarkAnchors, ...hypothesisAnchors,
           ].filter((n): n is number => typeof n === 'number' && isFinite(n))
 
@@ -790,9 +793,11 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       // story: three production rows share the title this bug was reported against, one per
       // business, so an unscoped lookup by id would be a cross-business read waiting to happen.
       const noticeBlock = await noticeP
-      input.onStage?.('weighing', 'Weighing it up from four angles…')
+      // SPEED-2 — "How are we tracking this month?" reads the figures; "Think it through" still asks the four advisers.
+      const status = input.depth !== 'think' && isStatusQuestion(message)
+      if (!status) input.onStage?.('weighing', 'Weighing it up from four angles…')
       // PARITY-2A P4 — the owner's answer length rides in the council's context ('' when Normal).
-      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + talkStyleFact(input.talkStyle) + turnGoalFact() /* PARITY-FEAT-1 P4 */ + turnFeedbackFact() /* FEEDBACK-LEARN-1 P1 */ + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP, onStage: input.onStage })
+      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + talkStyleFact(input.talkStyle) + turnGoalFact() /* PARITY-FEAT-1 P4 */ + turnFeedbackFact() /* FEEDBACK-LEARN-1 P1 */ + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP, onStage: input.onStage, status })
       // COUNCIL-PORT-1 Parts 6+7: run council synthesis through the HEAL-1/GROUND-1 validator.
       // Council brains make zero LLM tool calls — their grounding is the pre-fetched context
       // (getBusinessContext + facts packet). toolsUsed=1 when that context loaded (mirrors the
@@ -856,7 +861,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
             return kept.length > 0 ? kept : [{ type: 'lead', content: councilText }]
           })(),
           followups: council.ask_followups ?? [],
-          used_council: true,
+          used_council: !status, // SPEED-2 — a status answer asked no advisers, so it does not say it did
           // S8 PHASE 2 — WHICH advisors were lost, so the owner is told the answer is narrower
           // rather than being handed a confident-looking partial. `meta.brains_failed` already
           // counted them, but that count only ever reached the council_runs table and the agents

@@ -1,19 +1,17 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getBid } from '@/lib/auth/get-bid'
 import { approvePayrollRunOnce } from '@/lib/staff/approve-payroll-run'
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid, db: supabase } = g
 
   const [runQ, linesQ] = await Promise.all([
     supabase.from('payroll_runs').select('*').eq('id', params.id).eq('business_id', bid).maybeSingle(),
@@ -25,11 +23,10 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
 }
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { user, bid, db: supabase } = g
 
   const { data: run, error: runErr } = await supabase.from('payroll_runs')
     .select('status, line_items').eq('id', params.id).eq('business_id', bid).maybeSingle()

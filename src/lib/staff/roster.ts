@@ -1,3 +1,5 @@
+import { personFloor, type PayPerson } from './award-rules'
+import { readHr } from './person-hr'
 import { resolveHourlyRateCents } from './pay-rates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardDayType, type AwardKind } from './award-rates'
@@ -185,6 +187,20 @@ export async function loadEmploymentTypes(businessId: string, staffIds: string[]
   return Object.fromEntries(((data ?? []) as Array<{ id: string; employment_type: string | null }>).map(r => [String(r.id), r.employment_type]))
 }
 
+/**
+ * TEAM-3 — what award-rules.ts needs to know about each person to find their own award minimum: classification level, date of
+ * birth, start date, and whether they serve alcohol. Anything missing keeps the adult minimum (RULE 7: a failed read throws).
+ */
+export async function loadPayPersons(businessId: string, staffIds: string[]): Promise<Record<string, PayPerson>> {
+  const ids = [...new Set(staffIds.filter(Boolean))]
+  if (!ids.length) return {}
+  const { data, error } = await supabaseAdmin.from('staff_members')
+    .select('id, employment_type, date_of_birth, start_date, award_classification, custom_fields').eq('business_id', businessId).in('id', ids)
+  if (error) throw new Error('staff_members read failed: ' + error.message)
+  return Object.fromEntries(((data ?? []) as Array<{ id: string; employment_type: string | null; date_of_birth: string | null; start_date: string | null; award_classification: string | null; custom_fields: unknown }>)
+    .map(r => [String(r.id), { employment_type: r.employment_type, date_of_birth: r.date_of_birth, start_date: r.start_date, award_classification: r.award_classification, serves_alcohol: readHr(r.custom_fields).serves_alcohol }]))
+}
+
 /** ROSTER-ONE — rate lookups run this many at a time, so a full week is priced in about a second. */
 const RATE_LOOKUPS_AT_ONCE = 20
 
@@ -197,6 +213,8 @@ export async function hydrateShiftCosts(
 ): Promise<ShiftEntry[]> {
   const ctx = shifts.length ? await loadAwardContext(businessId) : DEFAULT_AWARD_CONTEXT
   const employment = shifts.length ? await loadEmploymentTypes(businessId, shifts.map(s => s.staff_member_id)) : {}
+  // TEAM-3 — each person's own award minimum (classification level; a junior rate only when it can be proved).
+  const persons = shifts.length ? await loadPayPersons(businessId, shifts.map(s => s.staff_member_id)) : {}
   const priceOne = async (s: Omit<ShiftEntry, 'cost_cents'>): Promise<ShiftEntry> => {
     const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
     // FIX-ROSTER-TZ — the rate on file is picked by the venue's day and time, not UTC's.
@@ -210,6 +228,7 @@ export async function hydrateShiftCosts(
       start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: baseRateCents,
       employmentType: employment[s.staff_member_id] ?? null, awards: ctx.awards, state: ctx.state,
       timezone: ctx.timezone ?? null,
+      floor: persons[s.staff_member_id] ? personFloor(persons[s.staff_member_id], ctx.awards, shiftWallClock(s.start_time, ctx).slice(0, 10)).floor : undefined,
     })
     const cost_cents = baseRateCents > 0 ? pay.cents : 0
     const entry: ShiftEntry = { ...s, hours, cost_cents }

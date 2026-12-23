@@ -12,7 +12,7 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
   const from = (t: string) => {
     tables[t] ??= []
     const tests: Array<(r: Row) => boolean> = []
-    let op: 'select' | 'insert' | 'update' | 'delete' = 'select', payload: Row | Row[] = {}, head = false, max = Infinity
+    let op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select', keep = false, payload: Row | Row[] = {}, head = false, max = Infinity
     let by: { c: string; up: boolean } | null = null
     const run = (): { data: Row[]; error: Err; count: number } => {
       const failure = db.failNext[t + '.' + op]
@@ -25,6 +25,15 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
         tables[t].push(...rows)
         return { data: rows, error: null, count: rows.length }
       }
+      if (op === 'upsert') { // on the id: existing rows are updated, or left alone with ignoreDuplicates (and then not returned)
+        const out: Row[] = []
+        for (const r of (Array.isArray(payload) ? payload : [payload])) {
+          const was = tables[t].find(x => x.id === r.id)
+          if (was && keep) continue
+          if (was) out.push(Object.assign(was, r)); else { const row = { id: `${t}-${++n}`, ...r }; tables[t].push(row); out.push(row) }
+        }
+        return { data: out, error: null, count: out.length }
+      }
       const hit = tables[t].filter(r => tests.every(f => f(r)))
       if (op === 'update') hit.forEach(r => Object.assign(r, payload))
       if (op === 'delete') tables[t] = tables[t].filter(r => !hit.includes(r))
@@ -34,6 +43,7 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
     const q: Record<string, unknown> = {
       select: (_c?: string, o?: { head?: boolean }) => { head = !!o?.head; return q },
       insert: (p: Row | Row[]) => { op = 'insert'; payload = p; return q },
+      upsert: (p: Row | Row[], o?: { ignoreDuplicates?: boolean }) => { op = 'upsert'; payload = p; keep = !!o?.ignoreDuplicates; return q },
       update: (p: Row) => { op = 'update'; payload = p; return q },
       delete: () => { op = 'delete'; return q },
       eq: (c: string, v: unknown) => { tests.push(r => r[c] === v); return q },
@@ -41,8 +51,11 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       in: (c: string, v: unknown[]) => { tests.push(r => v.includes(r[c])); return q },
       is: (c: string, v: unknown) => { tests.push(r => (r[c] ?? null) === v); return q },
       not: (c: string, o: string, v: unknown) => { tests.push(r => (o === 'is' ? (r[c] ?? null) !== v : r[c] !== v)); return q },
+      lt: (c: string, v: unknown) => { tests.push(r => Number(r[c] ?? 0) < Number(v)); return q },
+      contains: (c: string, v: Row) => { tests.push(r => Object.entries(v).every(([k, x]) => (r[c] as Row | null)?.[k] === x)); return q },
       gte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') >= String(v)); return q },
       lte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') <= String(v)); return q },
+      like: (c: string, v: string) => { const t = v.replace(/%$/, ''); tests.push(r => String(r[c] ?? '').startsWith(t)); return q },
       ilike: (c: string, v: string) => { const t = v.replace(/%/g, '').toLowerCase(); tests.push(r => String(r[c] ?? '').toLowerCase().includes(t)); return q },
       // a.eq.1,b.is.null — the simple form only
       or: (expr: string) => { const parts = expr.split(',').map(x => x.split('.')); tests.push(r => parts.some(([c, o, v]) => o === 'is' ? r[c] == null : String(r[c]) === v)); return q },

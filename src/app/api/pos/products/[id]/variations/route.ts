@@ -21,7 +21,8 @@ async function requireCafeProduct(supabase: ReturnType<typeof createServerSupaba
     .eq('id', productId)
     .single()
   if (!data || (data as any).businesses?.user_id !== userId) return null
-  if ((data as any).businesses?.industry !== 'cafe') return 'not_cafe'
+  // POS-1 — options were refused to every business that was not a café (a restaurant, a bakery, a bottle shop
+  // selling gift wrap). The type sets what is shown by default; it does not lock a feature.
   return data
 }
 
@@ -33,7 +34,6 @@ async function _GET(_req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, id)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const { data, error } = await supabase.from('pos_item_variations').select('*').eq('product_id', id).order('display_order')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -48,7 +48,6 @@ async function _POST(req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, id)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const { name, price, size_key, is_default = false, display_order = 0 } = await req.json()
   const { data, error } = await supabase
@@ -67,7 +66,6 @@ async function _PATCH(req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, productId)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const parsed = await validateBody(req, VariationPatchBody)
   if ('error' in parsed) return parsed.error
@@ -77,7 +75,7 @@ async function _PATCH(req: Request, { params }: Params) {
   for (const k of VARIATION_WRITABLE) if (k in rest) updates[k] = rest[k]
   if ('product_id' in updates && String(updates.product_id) !== productId) {
     const target = await requireCafeProduct(supabase, user.id, String(updates.product_id))
-    if (!target || target === 'not_cafe' || (target as any).business_id !== (product as any).business_id) {
+    if (!target || (target as any).business_id !== (product as any).business_id) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
   }
@@ -95,7 +93,6 @@ async function _DELETE(req: Request, { params }: Params) {
 
   const product = await requireCafeProduct(supabase, user.id, productId)
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
   const variation_id = new URL(req.url).searchParams.get('variation_id')
   if (!variation_id) return NextResponse.json({ error: 'variation_id required' }, { status: 400 })

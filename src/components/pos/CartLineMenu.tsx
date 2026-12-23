@@ -41,7 +41,7 @@ export default function CartLineMenu({ onOverridePrice, onEditNotes, onSetSeat, 
                 onClick={() => { setOpen(false); onSetSeat() }}
                 className="w-full text-left px-3 py-2 text-xs text-[#E8EDE8] hover:bg-[rgba(255,255,255,0.05)]"
               >
-                Assign seat
+                Seat and course
               </button>
             )}
             {onSetCourse && (

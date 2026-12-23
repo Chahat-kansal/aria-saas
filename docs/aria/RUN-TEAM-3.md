@@ -1,0 +1,252 @@
+# RUN-TEAM-3: the owner, HR and pay side
+
+Branch `team-3`, worktree `/home/claude/wt/team3`, from main `d1a3efc8`. Not pushed. No DDL, no production write, nobody messaged.
+
+## SUMMARY
+
+Items 1 to 5 are built and committed; items 6 to 10 are not started. TEAM-2 (`1b180e7d`) and main are merged in. Early pay is built and OFF; STP lodging, the payout partner and the bank file are inert until keys or SQL are added. See "Items 1 to 5: merge with TEAM-2, browser pass and gates" at the end.
+
+## Legal facts used, each read on an official page on 23 Dec 2026
+
+| # | Fact | Page |
+|---|---|---|
+| L1 | Annual leave: full-time and part-time get 4 weeks a year based on ordinary hours; it builds up gradually from the first day and rolls over; casuals get none | fairwork.gov.au/leave/annual-leave |
+| L2 | Annual leave keeps building on paid annual, sick and carer's, family and domestic violence, community service and long service leave; not on unpaid leave or unpaid parental leave | same page |
+| L3 | Sick and carer's leave: 10 days a year full-time, pro rata part-time, "1/26 of an employee's ordinary hours of work in a year"; 38 h a week earns 76 h; casuals get none; rolls over | fairwork.gov.au/leave/sick-and-carers-leave/paid-sick-and-carers-leave |
+| L4 | Ordinary hours exclude overtime; the weekly maximum is 38 unless reasonable extra hours are asked; awards set the rest | fairwork.gov.au/employment-conditions/hours-of-work-breaks-and-rosters/hours-of-work |
+| L5 | Long service leave comes from state and territory law (or a pre-modern award or agreement) | fairwork.gov.au/leave/long-service-leave |
+| L6 | Annual leave is paid at the base rate (no overtime, penalties, allowances, bonuses); leave loading only where an award or agreement gives it | fairwork.gov.au/leave/annual-leave/payment-for-annual-leave |
+| L7 | Final pay includes unused annual leave (and loading if it applies); "Sick and carer's leave is not paid out when employment ends" | fairwork.gov.au/ending-employment/notice-and-final-pay/final-pay |
+| L8 | Pay slips: within 1 working day of pay day, electronic or paper; must show employer and employee names, ABN, pay period and payment date, gross and net, the ordinary hourly rate with hours and amount, loadings/allowances/penalties, each deduction and where it went, super and the fund's name | fairwork.gov.au/pay-and-wages/paying-wages/pay-slips |
+| L9 | Deductions: only if "the employee agrees in writing and it's mainly for the employee's benefit" (or law, order, award, agreement); the amount stated; "can be withdrawn by the employee in writing at any time"; under 18 needs a parent's or guardian's written agreement. The page does not address pay advances | fairwork.gov.au/pay-and-wages/deductions-and-related-issues/deducting-pay |
+| L10 | Payday Super from 1 July 2026: contributions received by the fund "within 7 business days after each payday", 12% of qualifying earnings; a longer period can apply to a new employee's first contribution (not stated on the page read). "Business day" is not defined there | ato.gov.au …/payday-super/payday-super-resources/paying-super-for-your-employees |
+| L11 | STP Phase 2: amounts are reported by payment type. **The ATO's code lists could not be opened today (one page had no codes, one was a 404), so no ATO code is in any Aria file** | ato.gov.au …/single-touch-payroll-phase-2-employer-reporting-guidelines/reporting-the-amounts-you-have-paid |
+
+The pages were read through a summariser, so each fact is the page's own sentence as quoted back. Where a page did not state something, Aria says unknown.
+
+## BATCH A
+
+### Item 1: leave that builds up by itself
+
+**What was true before.** The nightly job was not dead: `dispatch/h01` has called it every night. It gave every full-time and part-time person 20/365 of a day whatever hours they worked, as a negative `staff_leave` row plus a bump to `staff_members.leave_balance_days`. Nothing read either, part-time was wrong, and no write checked its error. Sip is all casual, so it has written nothing there. The calendar tab drew only what the Requests filter had loaded (empty on "pending") and started every month on a Monday.
+
+**What it does now.**
+- The owner types one real balance and the date it counts from. From then on leave builds up from ordinary hours: 1 hour per 13 for annual, 1 per 26 for sick and carer's (L1, L3). Casuals, contractors and people with no employment type get nothing, with the reason in words.
+- A week counts the larger of agreed hours (less unpaid leave) and approved timesheet hours plus paid leave, up to 38. Full-time is 38 a week and a 7.6 hour day. Part-time needs the owner to say the usual day length before hours become days; until then hours are shown and the days balance is left alone.
+- The working is shown week by week on the Balances tab ("How this was worked out"), including hours still waiting for approval.
+- "Unused annual leave would cost today": hours owed at the base rate, with the working, and anyone it cannot price named rather than counted as zero. Leave loading and long service leave are stated as not included.
+- The job now keeps the same figure in `staff_leave_balances.accrued_days`. It recomputes from the owner's date, so a repeated or missed night changes nothing. Balances are also worked out fresh on every read, so the staff app shows the same number without waiting for the job.
+- Calendar: month by month on real weekdays, approved and waiting, public holidays, and dates the owner blocks out. Each waiting request lists what is in the way, in sentences: a blocked-out date, someone else off (and whether they do the same job), how many people that leaves, published shifts that would need cover, and the balance. Nothing is refused; the owner decides.
+
+**Where it is kept (no new tables).** Balances: `staff_leave_balances`. Blocked-out dates and other team rules: one `agent_settings` row, `agent_type 'team_rules'`, through the existing compare-and-swap writer (`lib/inbox/store.ts`, one word added to its type). Usual day length and agreed weekly hours: `staff_members.custom_fields.hr`, which no screen wrote.
+
+**Proof.** `team3-leave.test.ts`, 22 tests, including Fair Work's own two worked examples (38 h a week earns 76 h; 19 h earns 38 h) and the whole path against a fake database that refuses unknown columns, CHECK values, duplicate keys and any delete (`team3-fake-db.ts`, schema read live 23 Dec). Mutation: removing the 38-hour cap turned 1 test red. Sweep: 4 other files mention accrual (the dispatcher, the balances route, TEAM-1's test, a comment in `rostered.ts`); none computes leave. Gates: touched-file type-check 0, eslint 0, canon rail pass, vitest 56 passed across this file and TEAM-1's two.
+
+**Not done.** Shiftworkers' fifth week (needs the award's definition; not verified). Leave loading (award-specific). Leave is still asked for in days; an hours-based request is TEAM-2's screen. Cashing out leave. Not seen in a browser yet: done once for the whole batch, below.
+
+**Ideas, taken from the mechanic and done differently.**
+- Deputy and Dayforce show a balance. Aria shows the sum: every week, the hours counted and why, so an argument ends at the line that is wrong.
+- The cost of leave in dollars sits beside the balances, because Aria has the pay rate in the same place.
+- Clash warnings use the published roster and job title Aria already holds, so "both are baristas" and "they are on 3 shifts that week" appear without the owner setting up leave rules.
+
+### Item 2: manager permissions
+
+**What it does.** On Staff → Permissions the owner opens a person and switches on any of five things: approve timesheets, approve leave, edit and publish the roster, see pay rates, run pay. All five are off for everyone until switched on, and one tap takes each back. A staff member with something switched on gets a "Manage" page in the staff app (`/staff/manage`) showing only those things.
+
+**How it is enforced.** In the server routes, never by loosening a database rule. The routes the owner already used now also ask `team-actor.ts`: the owner gets exactly what they had (same answers, same session client, not one extra query on the routes that had tests); a staff login gets in only with the permission, and then the route writes with the service client scoped to that person's own business. Stored in `staff_members.custom_fields.hr.permissions`, which a staff login can read and cannot write (STAFF-LOCK-1).
+
+- **Never your own.** A manager cannot approve or edit their own timesheet (bulk approve leaves it for the owner; one at a time is refused) or decide their own leave. No permission changes a pay rate: that route stays owner only, so nobody can change their own pay.
+- **A decision only.** With "approve leave" a manager can approve or decline. They cannot edit days, dates or who a request is for.
+- **Pay stays hidden** from a manager without "see pay rates": wage and cost figures in timesheets and the roster come back blank, not zero.
+- **Logged before it happens.** Every use by a manager writes an `audit_logs` row first (`team.permission_used`: who, when, what). If that row cannot be written the action is refused. Each switch the owner flips is `team.permission_changed`. Both show, newest first, under the switches.
+
+**Routes that now accept a permitted manager:** timesheets (list, review, approve, edit one), leave (list, calendar, decide), roster (read, save, publish), pay rates (read), pay runs (list, start, read, approve). **Still owner only:** setting leave balances, blocked-out dates, changing pay rates, adding or deleting timesheets, swaps and open shifts, cover, roster templates, ABA and exports, and the permissions themselves.
+
+**Proof.** `team3-permissions.test.ts`, 16 tests through the real route handlers: all ten routes refuse a staff login with nothing granted; a manager cannot grant; grant, use, revoke; own leave and own timesheet refused; another business's request is "not found"; a failed log write stops the action; no combination of permissions changes a pay rate; the owner's path records nothing extra. Mutation: removing the own-record check turned 1 test red. Sweep: the first cut of this broke 8 existing tests (the pay-run approval tests, a roster write test and the query-string rail), because it put a new ownership read in front of routes that already checked for the owner. Reworked so those routes keep their own check and only ask about a manager when it fails; all 766 tests in the staff, API-rail and screen-rail folders pass, none edited.
+
+**Found on the way, not changed.** A till login (`pos_users` with a sign-in) that sets itself as the active business passes `getBid`, so it already reaches the owner routes that use `getBid` (timesheets, roster, pay-rates read, pay-run start). That was true before this sprint and is unchanged; the new owner-only routes (permissions, balances, blocked-out dates) require the real owner. Tightening the old ones is an authorisation change for the founder to approve.
+
+**For TEAM-2.** `GET /api/staff/manage` returns the signed-in person's permissions. Show a "Manage" link to `/staff/manage` in the staff app's More page when the list is not empty. Nothing in the staff app links to it yet.
+
+**Not done.** Per-outlet permissions (a manager for one site only). A manager cannot edit a shift's time in place on the phone, only add and remove. Push or SMS to the owner when a manager acts (new wording, so not sent).
+
+**Idea.** Their roles are bundles (Supervisor, Location Manager) the owner has to learn. Aria has five plain switches per person, and the log reads as sentences ("Mia Chen: Approved leave 11 to 12 Jan"), so the owner can check what a manager did without a report.
+
+### Item 3: a roster that beats theirs
+
+**Award facts, read from the award text on 23 Dec 2026** (awards.fairwork.gov.au; Fast Food from library.fairwork.gov.au). All of it lives in `lib/staff/award-rules.ts` with the clause beside each figure.
+
+| | Retail MA000004 (to 1 Dec 2026) | Hospitality MA000009 (to 1 Jul 2026) | Restaurant MA000119 (to 1 Jul 2026) | Fast Food MA000003 (copy to 1 Jul 2026) |
+|---|---|---|---|---|
+| Shortest shift, casual / part-time | 3 h / 3 h (11.2, 10.9) | 2 h / 3 h (11.3, 15.2(a)) | 2 h / 3 h (11.3, 10.7(b)) | 3 h / 3 h (11.3, 10.2) |
+| Meal break | over 5 h; two at 10 h (16.2) | over 6 h (16.2) | 5 h or more (16.2) | 5 h or more (14.1) |
+| Meal break not given | not in the text read | +50% from the 6th hour (16.5–16.6) | +50% (16.5–16.6) | not in the text read |
+| Rest between shifts | 12 h, 200% if not given (16.6) | 10 h (15.5(e)) | 10 h, not casuals (15.1(e)) | **not found: not checked** |
+| Ordinary hours a day | 9 (15.4) | 11.5; casual 12 | 11.5; casual 12 | 11 (13.5) |
+| Notice to change a roster | 7 days (10.10, 15.9) | 7 days (15.5(d)) | 7 days (15.3(d)) | **not found: not checked** |
+| Juniors | 45/50/60%, then 70–75, 80–85, 90–100% by months employed, levels 1–3, 1 Dec 2026 to 30 Jun 2027 (17.2) | 50/60/70/85/100%; adult rate if serving alcohol (18.4, 13.5) | same (18.2, 13.5) | **not used**: the table read predates the 1 Dec 2026 change |
+
+The Fast Food copy the fetcher served was current to 1 July 2026, and the pay engine already records a 1 December 2026 variation. So that award's rules are shown with "check these yourself" and its junior table is not applied. Under-18 working hours are state law and were not read: Aria says so on any roster with someone under 18.
+
+**What was already there (not rebuilt).** Demand from the till's own sales by weekday and hour, availability, leave, skills on staffing rules, 38 hours and 6 days, rest (a flat 12 h for retail, 10 h otherwise) and "what this week costs" with a forecast band (the cost card). The checklist's rows 3, 6, 23, 39 were right.
+
+**What is new.**
+- **The scheduler takes its limits from the award** (`ScheduleInput.limits`): rest hours, most ordinary hours in a day, shortest shift and the award's own meal-break table. Each only ever tightens what it did before; with no limits passed its output is identical (tested).
+- **A wage target.** The owner sets "wages as a % of sales" under the cost card. The scheduler turns it into people per hour of sales (average wage ÷ target) and says so; the check line says where the week sits ("34.5% of forecast sales, over your 30% target by about $450"). No pay rates on file: the target is not used, and that is said.
+- **Each person's own award minimum** (rows 146, 147). Classification level per person, and junior percentages only when everything is known: a date of birth, a level the junior table covers, and for hospitality and restaurant that they do not serve alcohol. Anything missing keeps the adult rate and says what to enter. All six dates of birth at Sip are empty, so today every cost is at the adult rate, with that sentence. Set on the person's profile ("Award level"), which shows the minimum Aria will use and why.
+- **Breaches in sentences before publishing** (rows 28, 30, 31, 38). A check runs on the roster as it is on screen, auto-built or edited by hand: rest between shifts (reaching into the weeks either side), shortest shift, daily hours, meal break, the 38th hour ("Sam passes 38 hours on Fri 25 Dec"), approved leave, a lapsed certificate, an under-18, and a change to a published week inside the award's notice period. Publish lists them and asks "Publish anyway?". Nothing is blocked.
+- **Unknown award = said.** With more than one award possible (a café: Restaurant or Hospitality) the check uses whichever protects the employee most and says "your award is not confirmed". A rule Aria could not read is listed as not checked.
+- **Swaps, offers and open shifts** now use the award's rest between shifts (12 h in retail) instead of a flat 10.
+- **Print for the wall** (row 37): `/print/roster/<week>`, people down the side, no wage figures, and "DRAFT" across it if staff have not been told.
+- The pay engine (`award-pay.ts`) gained three optional inputs: a personal floor, pay up to the minimum shift, and the missed-meal-break extra. Roster costing uses the first; item 4 uses the other two.
+
+**Proof.** `team3-roster.test.ts`, 20 tests: the table carries a source and clause for every rule; unread rules come back null and are said; junior figures to the cent (17-year-old retail Level 1 = $16.69); nothing lowered without proof; the engine with a personal floor; the exact breach sentences; the scheduler's own output passes the check; no-limits output is unchanged. Mutation: treating a missing date of birth as 17 turned 1 test red. All 799 tests in the staff, API-rail, screen-rail and cron folders pass, none edited.
+
+**Not done.** Split shifts and span of hours. Planned break times inside a shift (row 29). By-area roster view (24). Multi-day sick cover (21). Blocking a lapsed certificate rather than warning (27): which certificate a job needs is the owner's knowledge. The 200% retail rate for a short rest is described, not priced. Public-holiday pay for permanents not working (33): legal decision. Priority choice for auto-scheduling (4).
+
+**Ideas.**
+- Their compliance engines say "non-compliant". Aria's sentence carries the two clock times, the gap and what the award asks, so it can be fixed without opening the award.
+- The wage target is one number the owner already thinks in, and the same number steers the auto-roster. Deputy asks for a sales-per-labour-hour ratio; Aria works that out from the target and the real average wage.
+- The printed roster says "if a time here differs from your phone, your phone is right", so the wall copy never beats a later change.
+
+### Item 4: timesheet rules
+
+**What it does.**
+- **A tolerance the owner sets.** On the timesheets page: "Approve clean timesheets by themselves overnight", off until switched on, with 5, 10, 15, 20 or 30 minutes. A timesheet approves itself only when it matches a published shift, start and finish are each within the tolerance, the break is there, a pay rate is on file, it was clocked at the time (not typed in later), it finished at least an hour ago, and it does not take the person past 38 hours that week. Overtime always waits for a person. It is marked "Approved by your rule" with no person's name. The job runs nightly (dispatcher h15) and touches only businesses that switched it on.
+- **Never rounded against the employee.** Hours were rounded to the nearest hundredth, which could shave up to 18 seconds off a shift; a part hundredth now rounds up. An unpaid break timed on the phone is counted in whole minutes rounded down (29 min 40 s is 29, not 30). A timesheet that approves itself is paid the hours clocked, never trimmed to the roster. Pay in cents is still rounded to the nearest cent: half a cent cannot be paid.
+- **Breaks by the award's own table** (row 30), replacing "30 minutes past 5 hours" for everyone. No break: "Worked 7h with no break recorded. The award asks for an unpaid meal break of at least 30 minutes on a shift that long." A short one: "Took a 15-minute break on a 7h shift. The award asks for at least 30 minutes." The old flat rule still flags where the award asks for nothing.
+- **The award's extras are in the pay** (row 149), in the review and in the pay run, from the one engine: a shift under the award's shortest is paid up to it ("1 more hour is paid"; the hours worked are not rewritten), and hospitality and restaurant's 50% for each hour past the sixth with no meal break. A person's classification level and proven junior rate (item 3) apply here too.
+- **Overtime before it happens.** At the top of the timesheet check: "Coming up: Sam Ortiz passes 38 hours on Fri 18 Dec: 32.39 hours so far and 9 hours rostered. 3.39 hours of it would be overtime." From hours clocked this week plus published shifts still to come.
+- **Edit history** (row 61). Changing a start, finish or break keeps what the clock said, who changed it and when, on the timesheet itself; the review shows it in words ("The owner changed finish 15:00 to 15:30, break 30 to 20 min on 17/12/2026").
+
+**Where it is kept.** The rule: the same `team_rules` document as item 1. Edit and auto-approve marks: entries in `pos_timesheets.allowances`, the existing list that already holds break times.
+
+**Proof.** `team3-timesheets.test.ts`, 15 tests: rounding; each award's break sentence; the top-up and missed-meal figures to the cent in both the review and `applyPenaltyRates`; tolerance in and out; the whole path against the fake database (off by default, on, second run changes nothing, a staff login cannot change the rule, an edit's history, the overtime line through the real route). The first run caught a real fault: the rule screen told the real owner they could not change the rule. Mutation: ignoring the tolerance turned 2 tests red. One TEAM-1 test failed on the way (two "missed break" lines for one shift) and the code was changed to say it once; that test was not edited. 817 tests across the staff, API-rail, screen-rail, cron and till-timesheet folders pass.
+
+**Two one-line changes in clocking files (TEAM-2's area), both rounding:** `computeHours` in `lib/staff/timesheets.ts` and `breakMinutes` in `lib/staff/time-clock.ts`.
+
+**Not done.** Paid rest breaks (10 or 20 minutes) are in the table but not checked: the clock records unpaid breaks only. Retail's 200% for a short rest between shifts is not priced on timesheets. History for pay-rate changes: `staff_pay_rates` rows already carry their own dates, and a pay run is not edited after approval. Auto-approval tells nobody; the owner sees the mark next time they look.
+
+**Ideas.**
+- Deputy's auto-approve rounds to the rostered time in some setups. Aria's approves the time actually worked, so the rule saves the owner's time without costing staff a minute.
+- The 38th hour is named on the day it will be crossed, while the roster can still be changed, because the roster and the clock are the same system.
+
+
+
+## BATCH B (item 5 handed back with Batch A, at the coordinator's request)
+
+### Item 5: the complete pay run, and early pay
+
+**What a pay run now holds.** After the hours are priced by the award engine (unchanged), `pay-extras.ts` adds:
+- **Allowances** the owner set on the person's profile (each pay, or each hour worked). Taxed with wages; the owner says per allowance whether super is paid on it (default yes).
+- **Paid leave.** Approved annual, sick and carer's and compassionate leave in the period is paid at the base rate (L6) for full-time and part-time staff, and someone on leave all week still gets a line. Before this an approved week of annual leave was paid nothing. Where Aria cannot price it (no day length, no rate, a casual, long service leave) it is not paid and the run says why.
+- **Deductions**, only with the date the person agreed in writing on record (L9). No date, or a withdrawn one: not taken, and the run says so.
+- **Early pay already received**, taken off net. A pay never goes below zero: what cannot come off carries to the next pay and is said.
+- A business that uses none of these gets exactly the lines it got before (tested).
+
+**Pay slips (L8).** `payslip.ts` builds every field Fair Work lists and a list of anything missing in words ("The business ABN is not recorded", "Sam's super fund is not recorded"). The owner sees that check on the pay run page. Staff with a login open their own at `/staff/payslips` the moment a run is approved: the route returns only their own line. Before this a staff member could not see a pay slip at all (the print page calls an owner-only route).
+
+**Super (L10).** The pay run page shows the total and the date it has to reach the funds: 7 business days after pay day, counted Monday to Friday. Public holidays are not skipped, so the date is never later than the real one. Super fund, USI and member number are recorded per person (profile → Super fund). Pay days before 1 July 2026 show "ask your accountant", not a guessed quarter date.
+
+**Files.** From the pay run page: STP data (JSON, every amount named, no ATO codes, no tax file number, only "TFN on file: yes/no"), a super file (one row per person with fund, member number, amount, the due date and a "problem" column), and per-person summaries for MYOB and Employment Hero. The Xero CSV and the bank file are as they were. Each download is logged as staff pay data leaving Aria.
+
+**Final pay.** On the profile: unused annual leave in hours and dollars at the base rate, sick leave not paid out (L7), any early pay still out, and a list headed "Check with your accountant. Aria has not worked these out": notice, redundancy, leave loading, long service leave, tax on a termination payment.
+
+**Early pay (the owner's "wallet").** Built as wages, not lending:
+- Only pay already earned: finished hours not yet in an approved pay run, priced by the award engine, less tax estimated by `pay-tax.ts`. A shift with no pay rate makes the whole figure unknown, with the reason.
+- Off for every venue until the owner switches it on (Staff → Payroll → Early pay). Limits: share of earned pay (default 50%), most per request, most out at once, closed N days before pay day, approve each one or let the rule approve inside the limits.
+- The person types their name under wording that states the amount, that it comes off their next pay, no fee and no interest, and that they can withdraw in writing at any time. The words, the name, the time and a SHA-256 of all three are kept with the request.
+- Under 18: none without the date the owner sighted a parent's or guardian's written agreement. Date of birth unknown: none. (All six Sip dates of birth are empty, so nobody at Sip can use it until they are entered.)
+- The owner sees, before approving: "This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4,200.00 in the last 7 days. Bills on record due in the next 7 days: …". Takings come from the till; bills from `supplier_invoices`; with none on record it says it cannot tell.
+- The owner pays from their own bank and ticks "I've paid it". Aria moves nothing.
+- It comes off the next pay run as its own line and is on the pay slip ("Early pay you already received on 16/12/2026"). What has come off is read back from approved pay runs, never stored twice, so it cannot be taken twice (tested).
+- Withdrawn authorisation: nothing more is taken, unpaid requests are cancelled, and the owner is told the amount still out. Someone who has left: flagged on the pay run and the early-pay list, never recovered automatically.
+- Tips: read from the till (`pos_sale_splits.tip_amount`). Shown as their own line; "unknown" until the owner sets "shared by hours worked". Never paid through early pay. (No tips have ever been recorded at Sip.)
+
+**Inert until a key is added (no provider named on screen).**
+| Thing | Switch | Until then |
+|---|---|---|
+| Send STP to the ATO from the pay run | `STP_LODGE_URL` + `STP_LODGE_KEY` | The button is not shown; the STP data is a download |
+| Pay an early payment through a payout partner | `EARLY_PAY_PAYOUT_URL` + `EARLY_PAY_PAYOUT_KEY` | Owner pays from own bank and ticks paid |
+| Bank (ABA) file, for pay runs or an early payment | SQL draft `ddl-pack/22_team3.sql` block 1 (business bank columns) | The bank file refuses, as before |
+
+**Routes for TEAM-2 (as built; this replaces the planned list).**
+
+| Route | Who | Shape |
+|---|---|---|
+| `GET /api/staff/early-pay/me[?amount_cents=N]` | signed-in staff | `{ on, available_cents \| null, why_not \| null, earned_cents \| null, earned_hours, tax_estimate_cents, after_tax_cents \| null, already_taken_cents, limit: { share_pct, max_request_cents, max_period_cents }, period: { from, to, pay_day \| null }, authorisation: { withdrawn_on \| null, amount_cents, text \| null }, tips: { cents \| null, note }, fees, history: [{ id, asked_at, amount_cents, status, paid_at, taken_off_pay_cents }] }`. `text` is the exact wording for `amount_cents` (default: all that is available). Show `why_not` as given |
+| `POST /api/staff/early-pay/me` | staff | `{ amount_cents, authorise: true, typed_name }` → 201 `{ id, status: 'waiting' \| 'approved' }`; 400 or 409 `{ error }` is a sentence to show |
+| `POST /api/staff/early-pay/me/withdraw` | staff | no body → `{ ok, withdrawn_on, cancelled }` |
+| `GET /api/staff/payslips/me` | staff | `{ payslips: Payslip[] }` (type in `lib/staff/payslip.ts`). A page already exists at `/staff/payslips`: link it from More |
+| `GET /api/staff/manage` | staff | permissions; link `/staff/manage` when the list is not empty (item 2) |
+
+Statuses: `waiting`, `approved`, `declined`, `paid`, `cancelled`. Owner side: `GET/PUT /api/staff/early-pay`, `POST /api/staff/early-pay/[id]` `{ action: 'approve' \| 'decline' \| 'paid', how? }`.
+
+**New wording a person agrees to (in-app, for the founder or a lawyer to read once).** The early-pay authorisation: "I, {name}, ask {business} to pay me {amount} of wages I have already earned, before pay day. I agree in writing that {business} may take {amount} from my next pay, or from the pays after it if that pay is too small, to make up for this early payment and for nothing else. There is no fee and no interest. This is for my benefit. I can withdraw this agreement in writing at any time, and if I do, nothing more is taken from my pay under it. Dated {date}." No SMS or email was added.
+
+**Where it is kept (no new tables).** Pay items, super fund and the guardian date: `staff_members.custom_fields.hr`. Early pay: one `agent_settings` document, `agent_type 'early_pay'` (settings, the last 400 requests, withdrawals), written compare-and-swap. Run lines with their extras: `payroll_runs.line_items`, as before.
+
+**Proof.** `team3-pay.test.ts`, 29 tests: the extras to the cent with tax from `pay-tax.ts`; a pay slip's fields and its missing list; the super date; files carry no tax file number and no codes; every early-pay refusal; the authorisation wording; then through the real routes and the real `buildPayrollRun` against the fake database: off by default, only the owner switches it on, a request cannot exceed what is available (checked again inside the write, so two taps cannot take it twice), nobody approves their own, paid, comes off the next pay once, on the pay slip, withdrawn, left, and a staff login is refused by every owner route. Mutation: taking a deduction without an authorisation turned 1 test red. Two things caught on the way: a rail refused a date cut from a UTC timestamp on the pay run panel (it now comes from the server as a venue date), and `payroll-bank.test.ts`'s stand-in database lacked `limit` (one word added to the stand-in, no assertion changed). 891 tests across the staff, API-rail, screen-rail, inbox, cron and till-timesheet folders pass.
+
+**Unverified, and said on screen or in the file.** ATO STP Phase 2 codes (L11). The MYOB and Employment Hero import layouts (not checked against those vendors' pages; the files are per-person summaries). What counts as a business day for Payday Super. Whether early pay as built needs any licence is a legal question for the founder: it is built as an employer paying earned wages early with no fee, which is the shape the brief asked for, not legal advice.
+
+**Not done.** Overtime is not split out of wages in the STP data (the engine prices each hour once; it says so in the file). A separate "paid on" date (draft SQL block 2; today the payment date is the approval date). Emailing pay slips (new wording to staff; they are in the app instead). A SuperStream message or clearing-house upload format: the super file is the data, not a certified format. Leave loading. Study-loan and no-TFN tax: not added, as instructed. No new write of a tax file number anywhere. Early pay for salaried staff with no timesheets (nothing "earned" is on record). Tips paid through a pay run.
+
+**Found on the way.** The pay run pays super on all wages including overtime, which is more than the law asks; left as is (it favours the employee) and worth an accountant's eye. `ytd_gross_cents` on a line is built from pre-penalty pay; not changed.
+
+**Ideas.**
+- Dayforce Wallet moves money through a card and a partner bank. Aria's is the employer's own payroll paying earlier, so there is nothing to license, no fee to anyone, and the owner sees the week's takings and bills before saying yes. A payout partner can be plugged in later without changing a screen.
+- The authorisation is per request, in the person's own name, with the amount in it. That is what Fair Work asks for, and it doubles as the record if there is ever a dispute.
+- The pay slip check runs before pay day, so "the ABN is missing" is found by the owner, not by a Fair Work inspector.
+
+
+## Items 1 to 5: merge with TEAM-2, browser pass and gates
+
+**Merge of TEAM-2 `1b180e7d`.** Two conflicts, both sides kept. A question about hours, open or answered, holds a timesheet from "approve the clean ones" and from the owner's auto-approve tolerance. Two races closed: the nightly job now writes only if the row has not changed since it was read, and so does an edit that adds a history line (409 "changed while you were saving"), so a question or a break written in between is not wiped. Two tests; mutation: letting `query` through the tolerance and the later check turned 1 red.
+
+**Roster publish** runs `syncNotices(bid)` inside the publish route, which is what `POST /api/staff/notices {sync:true}` runs. Called there and not from the browser because three screens publish and that route is owner only, so a permitted manager's publish would have been refused. A failure is logged and does not undo the publish.
+
+**One TEAM-2 assertion changed:** 6 h 2 min is stored as 6.04, not 6.03 (item 4, hours round up). Reason written beside it.
+
+**Browser, 384px, the real app against the pretend database** (`scripts/phone-pass/team3-flow.mjs`): leave (balance, working, liability, calendar, blocked date), permissions, award level, pay extras and final pay, roster check and wage target, the timesheet rule, early-pay panel, pay run panel, pay slips page, manager page, wall print. It found three faults, fixed: a request's warnings did not refresh after a date was blocked on another tab; the manager page scrolled sideways by 13px; links were the wrong purple. The early-pay "switch on" step failed because the script checked the box before the save came back; it was corrected and passed on 24 Dec, with every owner page behind the new lock.
+
+**Not exercised.** Anything against the live database. `next build`, the full test suite, the smoke suite. In a browser: a staff member asking for early pay, the owner approving one, a pay slip with a real pay run in it, publishing a roster, a manager login (the manager page was opened as the owner). Any real file import into MYOB, Employment Hero or a super fund. STP lodging and payout against a real service.
+
+
+## Owner lock: closed before the pay run ships (founder, 23 Dec 12:37 and 12:40)
+
+Only the business owner changes pay, approves leave, checks certificates and edits rosters. A manager passes only with the permission granted in item 2. Enforced in one place (`team-actor.ts`), which now asks whether the login OWNS the business; `getBid` alone also answers for a till login (`pos_users`).
+
+**Before** = who could pass the route's own check. "Till" = a `pos_users` login of the business. Live, `pos_users` has 0 logins (read 24 Dec), so nobody has used this. **No till screen calls any route in this table** (swept `src/app/pos`, `src/lib/pos`, components); every caller is the dashboard, the staff app or a print page.
+
+| Route (methods) | Before | Now |
+|---|---|---|
+| staff/members (GET list with pay rates, POST) | owner, till | owner |
+| staff/members/[id] (PATCH pay, bank, right to work; DELETE) | owner, till | owner |
+| staff/members/[id]/pay-rates GET | owner, till, manager "see pay rates" | owner, that manager |
+| staff/members/[id]/pay-rates POST | owner, till | owner |
+| staff/payroll (GET, POST) | owner, till, manager "run pay" | owner, that manager |
+| staff/payroll/[id] (GET, PATCH), /export | owner, till | owner |
+| staff/roster (GET, POST), /publish, /check POST | owner, till, manager "edit roster" | owner, that manager |
+| staff/roster/templates, /ai-draft, staff/cover, staff/open-shifts, staff/swap/[id], staff/availability | owner, till | owner |
+| staff/timesheets GET, /[id] PATCH, /review | owner, till, manager "approve timesheets" | owner, that manager |
+| staff/timesheets (POST, DELETE), /[id] DELETE, /report; staff/reports/attendance | owner, till | owner |
+| staff/leave/balances PUT | owner, till | owner |
+| staff/attention, staff/workforce-insights, staff/invite | owner, till | owner |
+| staff/documents/file GET (certificate files) | owner, till, the person | owner, the person |
+| pos/staff-leave GET, pos/staff-shifts GET, pos/shift-reports/labour-this-week GET | owner, till; the active-business row was trusted as is | owner |
+| pos/timesheets/export GET | owner, till | owner |
+
+Already owner only, now in the same test: staff, staff/[id], staff/documents, staff/leave (POST, PATCH), staff/hr, pay-items, permissions, early-pay, payroll files/lodge/aba, roster price and ledger. Already owner or permitted manager: staff/leave GET and /[id], leave/calendar GET, payroll run/approve/payslips.
+
+**What the till keeps.** `staff/timesheets/clock-in` and `clock-out` (called by the till, `terminal-store/actions.ts`) are unchanged. `pos/timesheets` (called by `/pos/timesheets`) still lists who is on and clocks people on and off, but wage figures are blank and "approve" is refused unless the owner is signed in; the screen shows a dash.
+
+**Two limits to know.**
+1. **A till signed in with the owner's own account IS the owner to the server.** That is how a till runs today. The PIN picks who is selling; it does not change the login. This lock protects against a separate till or staff login, not against someone using the owner's open session.
+2. A separate till login cannot clock anyone on in production today: the clock routes read `pos_staff` and write `pos_timesheets` with the caller's own session, and those tables' rules admit only the owner. True before this change, not changed here.
+
+**Left as they were, not in the founder's list:** staff/skills, areas, announcements and messages still accept a till login. Messages includes every staff message; worth a decision.
+
+**Proof.** `team3-lock.test.ts`: 78 route-and-method pairs, each called as a till login, a staff login, a manager with every permission and the owner, with the real `getBid`, and a check that a refused call changed no row; plus the till's own reads and clocking. Mutation: treating a till login as the owner turned 52 tests red. Nine older tests about other things now take their owner from `test-owner.ts`; two assertions in `team3-permissions.test.ts` moved from 400 to 403 (still refused, clearer words).
+
+**Roster publish** now has its notice test: sent once, for this business, after the save; not sent when the save fails; a failed notice does not undo the publish.

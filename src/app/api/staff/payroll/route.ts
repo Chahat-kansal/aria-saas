@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { logTeamUse, routeGate } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { buildPayrollRun, savePayrollRun } from '@/lib/staff/payroll'
 import { getBid } from '@/lib/auth/get-bid'
@@ -16,11 +17,10 @@ const PayrollRunBody = z.object({
 }).passthrough()
 
 async function _GET(_req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ runs: [] })
+  // TEAM-3 — the owner as before, or a staff member the owner has let run pay.
+  const g = await routeGate('run_pay')
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ runs: [] }) : g.denied
+  const { db: supabase, bid } = g
 
   const { data } = await supabase.from('payroll_runs')
     .select('id, period_start, period_end, status, total_gross_cents, total_super_cents, total_tax_cents, staff_count, created_at')
@@ -32,11 +32,10 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let run pay (team-actor.ts).
+  const g = await routeGate('run_pay')
+  if ('denied' in g) return g.denied
+  const { db: supabase, user, bid, actor } = g
 
   const parsed = await validateOptionalBody(req, PayrollRunBody)
   if ('error' in parsed) return parsed.error
@@ -47,6 +46,7 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'period_start and period_end required' }, { status: 400 })
   }
 
+  { const refused = await logTeamUse(actor, 'run_pay', `Started a pay run for ${periodStart} to ${periodEnd}`, { type: 'payroll_runs' }); if (refused) return refused }
   const lines = await buildPayrollRun(bid, periodStart, periodEnd)
   if (!lines.length) {
     return NextResponse.json({ error: 'No approved timesheets found in this period' }, { status: 422 })

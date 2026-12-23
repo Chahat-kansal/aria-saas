@@ -10,7 +10,7 @@ interface EmployeeSession {
   clock_out: string | null;
   break_minutes: number;
   total_minutes: number | null;
-  pay_rate_cents?: number;
+  pay_rate_cents?: number | null;
 }
 
 function formatDuration(minutes: number | null): string {
@@ -80,7 +80,7 @@ export default function TimesheetsPage() {
         s.clock_out ? new Date(s.clock_out).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }) : 'Active',
         String(s.break_minutes ?? 0) + ' min',
         formatDuration(s.total_minutes),
-        estimatedPay(s.total_minutes, s.pay_rate_cents ?? 0),
+        s.pay_rate_cents == null ? '—' : estimatedPay(s.total_minutes, s.pay_rate_cents),
       ]);
     });
     const csv = rows.map(r => r.join(',')).join('\n');
@@ -194,7 +194,7 @@ export default function TimesheetsPage() {
                   </td>
                   <td className="px-4 py-3 text-[rgba(26,26,22,0.6)]">{s.break_minutes ?? 0} min</td>
                   <td className="px-4 py-3 font-semibold text-[#1a1a16]">{formatDuration(s.total_minutes)}</td>
-                  <td className="px-4 py-3 text-[rgba(26,26,22,0.6)]">{estimatedPay(s.total_minutes, s.pay_rate_cents ?? 0)}</td>
+                  <td className="px-4 py-3 text-[rgba(26,26,22,0.6)]">{s.pay_rate_cents == null ? '—' : estimatedPay(s.total_minutes, s.pay_rate_cents)}</td>
                 </tr>
               ))}
             </tbody>

@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getBid } from '@/lib/auth/get-bid'
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { BUCKET, docPath } from '@/lib/staff/staff-docs'
 import { z } from 'zod'
@@ -22,12 +22,12 @@ async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const [{ data, error }, bid, me] = await Promise.all([
-    supabaseAdmin.from('staff_documents').select('id,business_id,staff_id').eq('id', id).maybeSingle(), getBid(supabase, user.id), resolvePortalIdentity(),
+  const [{ data, error }, own, me] = await Promise.all([
+    supabaseAdmin.from('staff_documents').select('id,business_id,staff_id').eq('id', id).maybeSingle(), ownerRoute(), resolvePortalIdentity(),
   ])
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const d = data as { business_id: string; staff_id: string } | null
-  if (!d || !(d.business_id === bid || (me && me.staff_member_id === d.staff_id))) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (!d || !((!('denied' in own) && d.business_id === own.bid) || (me && me.staff_member_id === d.staff_id))) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data: link, error: e } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(docPath(d.business_id, d.staff_id, id), 60)
   if (e || !link) return NextResponse.json({ error: 'That file could not be opened.' }, { status: 404 })
   return NextResponse.redirect(link.signedUrl)

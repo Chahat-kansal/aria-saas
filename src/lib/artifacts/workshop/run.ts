@@ -35,6 +35,8 @@ Deliver:
 - Open every file again with code before you finish and look at the preview: nothing cut off, overlapping, empty, misspelt or placeholder. Fix it, then finish.
 - A file that opens but is not useful has failed: real content, real structure, live formulas in a spreadsheet, print sizes with bleed where printing needs it, units stated on drawings.
 
+Working: every command you run costs the owner money, because everything printed so far is read again. Plan first, then write ONE script that makes every file and preview.png. Look at one preview of at most 1200 pixels, correct everything you see in one edit, check once more, finish. Aim for six commands or fewer. Print only what you need: no library listings, no full file dumps, installs and logs sent to /dev/null.
+
 Design: choose a deliberate look that fits this business and this job, not a default template. Strong hierarchy, a limited palette, generous space, type that suits. Use the brand colour and logo when given. Never copy an existing company's logo or a known character.
 
 Facts:

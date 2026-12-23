@@ -1,3 +1,4 @@
+import { storedIndustryFor } from '@/lib/industry/business-type';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 });
 
+  const chosen = storedIndustryFor(form.industry)
   const bizUpdate: Record<string, unknown> = {
     name: (form.trading_name as string) || (form.legal_name as string) || 'My Business',
     legal_name: form.legal_name,
@@ -62,8 +64,10 @@ export async function POST(request: NextRequest) {
     abn: form.abn,
     acn: form.acn,
     gst_registered: form.gst_registered === 'yes',
-    industry: form.industry,
-    industry_subtype: form.industry_subtype,
+    // POS-1 — the service choices ('swim school', 'tutoring'…) are not values the database accepts: every
+    // service business was refused here. A value it accepts is saved, and the owner's own words are kept.
+    industry: chosen.industry,
+    industry_subtype: (form.industry_subtype as string) || (chosen.changed ? String(form.industry).trim() : form.industry_subtype),
     address: form.address,
     city: form.city,
     business_state: form.business_state,

@@ -17,6 +17,7 @@ import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { kindBrief } from '@/lib/aria/business-kind'
 
 // M21 — one chat message from the POS terminal. `message` is required because the handler reads it
 // with no guard (message.toLowerCase()) and would crash without it.
@@ -40,7 +41,7 @@ async function _POST(req: Request) {
 
   const { data: biz } = await supabase
     .from('businesses')
-    .select('id,name,industry,city')
+    .select('id,name,industry,industry_subtype,enterprise_policies,city')
     .eq('id', business_id as string)
     .eq('user_id', user.id)
     .maybeSingle()
@@ -289,6 +290,8 @@ async function _POST(req: Request) {
 
   const ctx = `
 LIVE BUSINESS DATA for ${biz.name} (${biz.industry}) — pulled right now from the database:
+
+${kindBrief(biz)}
 
 LAST 30 DAYS:
   Total revenue: A$${fmt(thirtyDayRevenue)}

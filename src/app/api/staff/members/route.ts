@@ -1,11 +1,10 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents } from '@/lib/staff/pay-rates'
-import { getBid } from '@/lib/auth/get-bid'
 import { trackUsage } from '@/lib/track-usage'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, validateQuery } from '@/lib/api/validate'
@@ -36,11 +35,10 @@ const StaffMemberCreateBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ members: [] })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ members: [] }) : g.denied
+  const { bid, db: supabase } = g
 
   const url = new URL(req.url)
   const qp = validateQuery(req, RouteQuery)
@@ -63,11 +61,10 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid, db: supabase } = g
 
   const parsed = await validateOptionalBody(req, StaffMemberCreateBody)
   if ('error' in parsed) return parsed.error

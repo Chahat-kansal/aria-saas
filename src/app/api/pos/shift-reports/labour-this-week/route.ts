@@ -1,27 +1,20 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle();
-  return data?.id ?? null;
-}
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ total_labour_dollars: 0, total_revenue: 0, labour_pct: null, by_staff: [], days: 7 }) : g.denied
+  const { bid } = g
 
-  const bid = await getBid(supabase, user.id);
-  if (!bid) return NextResponse.json({ total_labour_dollars: 0, total_revenue: 0, labour_pct: null, by_staff: [], days: 7 });
 
   const days = Math.min(parseInt(new URL(req.url).searchParams.get('days') ?? '7'), 90);
   const since = new Date(Date.now() - days * 86_400_000).toISOString();

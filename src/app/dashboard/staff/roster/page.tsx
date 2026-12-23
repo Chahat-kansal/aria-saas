@@ -11,6 +11,7 @@ import RosterToolbar from '@/components/staff/RosterToolbar'
 import ShiftModal from '@/components/staff/ShiftModal'
 import WageSummary from '@/components/staff/WageSummary'
 import RosterPriceCard from '@/components/staff/RosterPriceCard'
+import RosterRuleCheck, { type RuleBreach } from '@/components/staff/RosterRuleCheck'
 
 interface StaffMember { id: string; first_name: string; last_name: string; position: string; color: string; employment_type: string }
 interface AreaOption { id: string; name: string }
@@ -52,6 +53,7 @@ export default function RosterPage() {
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
   const [loadNote, setLoadNote] = useState<string | null>(null)
+  const [breaches, setBreaches] = useState<RuleBreach[]>([])
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
   const priceBaseline = useRef<{ week: string; shifts: ShiftEntry[]; shown_at: string } | null>(null)
@@ -230,7 +232,9 @@ export default function RosterPage() {
   }
 
   const handlePublish = async () => {
-    if (!confirm(`Publish this roster? Anyone whose shift is new or changed is told by email and SMS.`)) return
+    // TEAM-3 — each breach is said before publishing; the owner decides.
+    const warn = breaches.length ? `${breaches.length} ${breaches.length === 1 ? 'thing' : 'things'} to look at first:\n${breaches.slice(0, 6).map(b => '• ' + b.text).join('\n')}${breaches.length > 6 ? `\n• and ${breaches.length - 6} more, listed under the cost card` : ''}\n\n` : ''
+    if (!confirm(`${warn}Publish this roster${warn ? ' anyway' : ''}? Anyone whose shift is new or changed is told by email and SMS.`)) return
     setIsPublishing(true)
     try {
       const res = await fetch('/api/staff/roster/publish', {
@@ -355,6 +359,14 @@ export default function RosterPage() {
       {shifts.length > 0 && (
         <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
           <RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} />
+        </div>
+      )}
+
+      {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
+      {shifts.length > 0 && (
+        <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+          <RosterRuleCheck weekStart={weekStart} shifts={shifts} onChecked={setBreaches} />
+          <a href={`/print/roster/${weekStart}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print the saved roster for the wall →</a>
         </div>
       )}
 

@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -79,6 +80,7 @@ async function _GET(_req: NextRequest) {
   const html = renderMenuHtml({
     businessName: (bizRes.data.name as string | null) ?? 'Menu',
     locationSubtitle,
+    dayNotice: await readMenuNotice(bid),
     config,
     categories:   (catsRes.data ?? []) as Array<{ id: string; name: string; color: string | null }>,
     products:     (productsRes.data ?? []) as Array<{ id: string; name: string; description: string | null; price: number; image_url: string | null; category_id: string | null; sort_order: number | null }>,

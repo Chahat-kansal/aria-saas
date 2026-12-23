@@ -62,7 +62,7 @@ import CartLineMenu from '@/components/pos/CartLineMenu';
 import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
-import { docketLabel, servesFood } from '@/lib/pos/kitchen-text';
+import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 import { addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
@@ -76,11 +76,23 @@ import { terminalActions } from '@/lib/pos/terminal-store/actions';
 // TILL-FIX-1
 import { AvailabilityButton, hasAvailabilityButton } from '@/components/pos/Availability';
 import { forgetTill } from '@/lib/pos/till-memory';
+import { TillTypeAsk } from '@/components/pos/BusinessTypeAsk';
+import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
+import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
 import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
 import { isSoldOut, isStockTracked } from '@/lib/products/availability';
+// POS-2 — open tables and tabs
+import { useOpenBills, type Bill, type Target } from '@/components/pos/open-bills/useOpenBills';
+import OpenBillsSheet from '@/components/pos/open-bills/OpenBillsSheet';
+import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
+import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
+import LaybyDeposit, { useLaybyDeposit } from '@/components/pos/LaybyDeposit';
+import TipPicker, { useTips } from '@/components/pos/TipPicker';
+import { asCart, isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
+import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface Product {
@@ -121,6 +133,8 @@ interface CartItem {
   variant_id?: string | null; variant_name?: string | null;
   /** Special instructions, word for word. They go on the sale line and the kitchen ticket. */
   item_notes?: string;
+  /** POS-2 — where it goes at the table, and which lines of an open bill it pays for. */
+  seat?: number | null; course?: number | null; bill?: BillRef; bill_lines?: Array<{ id: string; qty: number }>;
 }
 interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spent: number; points_balance?: number; stamps_count?: number; preload_balance?: number; tags?: string[]; visit_count?: number; last_visit_at?: string | null; }
 interface ParkedSale { id: string; label: string | null; items: CartItem[]; total: number; customer_id: string | null; created_at: string; }
@@ -280,7 +294,7 @@ export default function TerminalPage() {
         const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
-        if (prod.business_type)  setBusinessType(prod.business_type);
+        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
         if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
         const prods: Product[] = prod.products || [];
         setProducts(prods);
@@ -413,11 +427,12 @@ export default function TerminalPage() {
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
+  const tips = useTips(); // POS-2 — off unless the owner turned tips on
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -501,9 +516,11 @@ export default function TerminalPage() {
   // Layout system — additive
   const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
   const [recentProductIds, setRecentProductIds] = posStore.slice<string[]>('recentProductIds', []);
-  const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'liquor');
+  const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'retail');
   // Tables, order type, kitchen and online orders were shown to cafés only; restaurants need them as much.
-  const foodVenue = servesFood(businessType);
+  // POS-1 — the type gives the default; the owner's own switches (Setup > Business Type) win.
+  const posFeatures = useFeatureChoices();
+  const foodVenue = tillServesFood(toBusinessType(businessType), posFeatures);
   const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
   const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
@@ -533,6 +550,7 @@ export default function TerminalPage() {
   // Outlet awareness — additive
   const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
+  const day = useDaySurcharge(activeOutletId);
 
   // Bill splitting
   const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
@@ -641,8 +659,9 @@ export default function TerminalPage() {
     if (typeof window === 'undefined') return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let channel: any = null;
+    let gone = false; // POS-1: the till closed before this loaded. A second channel of the same name cannot take a listener.
     import('@/lib/supabase').then(({ supabase: sb }) => {
-      if (!sb) return;
+      if (!sb || gone) return;
       const today = new Date().toISOString().split('T')[0];
       channel = sb.channel('pos_future_prices_terminal')
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -658,8 +677,8 @@ export default function TerminalPage() {
           }
         })
         .subscribe();
-    });
-    return () => { channel?.unsubscribe(); };
+    }).catch(e => console.warn('[non-fatal] live price changes are off:', (e as Error)?.message));
+    return () => { gone = true; channel?.unsubscribe(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -690,7 +709,7 @@ export default function TerminalPage() {
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
       if (prod.business_name) setBusinessName(prod.business_name);
-      if (prod.business_type) setBusinessType(prod.business_type);
+      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
       if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
 
       const prods: Product[] = prod.products || [];
@@ -720,7 +739,7 @@ export default function TerminalPage() {
       }).catch(() => {});
 
       // Cafe-only side effects (NON-blocking — must not prevent setLoading)
-      if (servesFood(prod.business_type)) {
+      if (tillServesFood(toBusinessType(prod.business_type, prod.business_subtype), readFeatureChoices({ pos_features: prod.pos_features }))) {
         // KDS BroadcastChannel listener
         try {
           kdsChannel = new BroadcastChannel('aria-kds');
@@ -730,7 +749,10 @@ export default function TerminalPage() {
             }
           };
         } catch { /* BroadcastChannel not available */ }
+      }
 
+      // POS-1 — any business that takes online orders, not only a food venue
+      if (prod.takes_online_orders || tillServesFood(toBusinessType(prod.business_type, prod.business_subtype), readFeatureChoices({ pos_features: prod.pos_features }))) {
         // Poll for pending online orders every 30s — Sprint J
         const pollOnlineOrders = async () => {
           try {
@@ -745,7 +767,7 @@ export default function TerminalPage() {
                 // existed in this repo and 404'd in production. Synthesised now: no asset, no CDN,
                 // works offline. The old .catch(...[non-fatal]) is what hid it for months.
                 SFX.newOrder();
-              }
+              } else setPendingOnlineOrders(prev => prev.length ? [] : prev); // dealt with on another screen
             }
           } catch (e) { console.error('[non-fatal]', e) }
         };
@@ -800,6 +822,7 @@ export default function TerminalPage() {
     const surchargeFetch = terminalActions.loadSurchargeRules()
       .then(r => r.json())
       .then((d: { rules?: Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }> }) => {
+        day.take(d);
         // M14 phase 5 — from 1 October the card networks are expected to forbid surcharging under
         // their scheme rules, so no rule is applied from that instant. Filtering here stops the
         // CHARGE, not merely the line on screen; the surcharge row below renders only when
@@ -1330,7 +1353,7 @@ export default function TerminalPage() {
   const loyaltyCustomer = customer && (customer.points_balance ?? customer.loyalty_points ?? 0) > 0;
 
   /* ─── Cart calculations ──────────────────────────────────────── */
-  const cartKey    = (i: CartItem) => `${i.product.id}::${i.label ?? i.product.name}` + (i.item_notes ? '::' + i.item_notes : '');
+  const cartKey    = (i: CartItem) => `${i.product.id}::${i.label ?? i.product.name}` + (i.item_notes ? '::' + i.item_notes : '') + (i.bill_lines ? '::' + i.bill_lines[0]?.id : i.seat || i.course ? `::${i.seat ?? ''}/${i.course ?? ''}` : '');
   const subtotal   = cart.reduce((s, i) => s + i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), 0);
   // BUGFIX-POS-4 FIX 1 — the sale-level promo discount (the "% Disc" quick discount + applied promotions) was
   // displayed but NEVER subtracted from the charged total (customers overcharged). Fold it in HERE, before the
@@ -1348,7 +1371,10 @@ export default function TerminalPage() {
   const promoDiscount = Math.min(subtotal, Math.max(0, manualDiscountAmt + allDiscounts.reduce((s, d) => s + (d.amount_off ?? 0), 0)));
   const discountedSubtotal = Math.max(0, subtotal - promoDiscount);
   // Sprint E: engine computes authoritative tax on finalize. Display uses flat 1.1 estimate.
-  const taxAmount  = discountedSubtotal - discountedSubtotal / 1.1;
+  // POS-2 — weekend or public-holiday surcharge: off unless the owner turned the day on. Its own line on the bill.
+  const dayExtra = day.linesFor(cart.map(i => ({ total: i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), gstFree: isGstFree(i.product as Product & { gst_exempt?: boolean | null }) })), promoDiscount);
+  const dayCart = asCart<CartItem>(dayExtra), dayAmt = addUp(dayExtra, l => l.amount);
+  const taxAmount  = discountedSubtotal - discountedSubtotal / 1.1 + addUp(dayExtra, l => l.gstFree ? 0 : l.amount - l.amount / 1.1);
   const netAmount  = discountedSubtotal / 1.1;
   // Surcharge: apply first matching active rule for current payment method — on the DISCOUNTED subtotal.
   const surchargeAmt = useMemo(() => {
@@ -1365,7 +1391,7 @@ export default function TerminalPage() {
       : rule.amount;
   }, [surchargeRules, payMethod, discountedSubtotal, cart.length]);
 
-  const total      = discountedSubtotal + surchargeAmt;
+  const total      = discountedSubtotal + surchargeAmt + dayAmt;
   const tendered   = parseFloat(cashTendered) || 0;
 
   // POS user permission gates (set at cashier login, stored in localStorage)
@@ -1374,7 +1400,9 @@ export default function TerminalPage() {
   }, []);
   const canVoid = posUserPerms.can_void !== false;
   const roundedTotal = payMethod === 'cash' ? roundCash(total) : total;
-  const change     = payMethod === 'cash' && tendered >= roundedTotal ? tendered - roundedTotal : 0;
+  const tipAmt     = payMethod === 'cash' || payMethod === 'card' ? tips.of(roundedTotal, payMethod === 'cash') : 0;
+  const due        = tipAmt > 0 ? Math.round((roundedTotal + tipAmt) * 100) / 100 : roundedTotal; // what is handed over; the sale itself is roundedTotal
+  const change     = payMethod === 'cash' && tendered >= due ? tendered - due : 0;
   const splitCardAmt = payMethod === 'split' ? Math.max(0, total - (parseFloat(splitCash) || 0)) : 0;
 
   /* ─── Cart helpers ───────────────────────────────────────────── */
@@ -1393,8 +1421,32 @@ export default function TerminalPage() {
   /** POS-1 — these belonged to the last customer: their table, their gift card, their deposit reference. */
   function forgetPayment() {
     setOrderType('takeaway'); setSelectedTable(null); setCustomerDetails(null);
+    bills.setTarget(null); tips.clear();
     splitRef.current = null; giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
     setDirectDepositRef(''); setDirectDepositName('');
+  }
+  /* ─── POS-2 — open tables and tabs (components/pos/open-bills) ─── */
+  const bills = useOpenBills({ on: posFeatures.tables ?? takesTabs(businessType), businessId, servedBy, outletId: activeOutletId, posUserId, sessionId: registerSession?.id ?? null, sales: unsavedRef.current! });
+  function payBill(bill: Bill, how: 'all' | 'split', take?: Record<string, number>) {
+    setCart(toPay({ id: bill.id, label: bill.label, table_id: bill.table_id, paid: bill.part_payments.map(p => ({ method: p.method, amount: p.amount, tip: p.tip })) }, bill.lines, products, take));
+    if (bill.table_id) { setSelectedTable({ id: bill.table_id, name: bill.label }); setOrderType('dine_in'); }
+    bills.setSheet(null); bills.setTarget(null);
+    if (window.innerWidth < 768) setMobileTab('cart');
+    if (how === 'split') setShowSplitModal(true);
+  }
+  function repeatRound(bill: Bill) {
+    const { order, soldOut } = lastRound(bill.lines, products, isSoldOut);
+    if (soldOut.length) alert('Sold out, so left off: ' + soldOut.join(', '));
+    setCart(order); takeOrderFor({ bill_id: bill.id, table_id: bill.table_id, name: bill.name, label: bill.label });
+    if (window.innerWidth < 768) setMobileTab('cart');
+  }
+  function takeOrderFor(to: Target) { bills.setTarget(to); bills.setSheet(null); setSelectedTable(null); if (to.table_id) setOrderType('dine_in'); }
+  function sendOrder(to: Target, rule: HoldRule) { if (bills.send(cart, to, rule, customerDetails?.notes)) { SFX.add(); clearSale(); } }
+  const paidBefore = (): SplitShare[] => (billOf(cart)?.paid ?? []).map(p => ({ label: 'Paid earlier', amount: p.amount, tip: p.tip, method: p.method === 'cash' ? 'cash' : 'card', prior: true }));
+  function payRest(method: 'cash' | 'card') {
+    const left = Math.round((total - alreadyPaid(billOf(cart))) * 100) / 100;
+    splitRef.current = [...paidBefore(), { label: 'Rest', amount: method === 'cash' ? roundCash(left) : left, tip: tips.of(left, method === 'cash'), method }];
+    processSale();
   }
   function clearSale() {
     // POS-INTEGRITY-1 §2.3 — the cart's sale ref dies with the cart, so the NEXT customer can never
@@ -1751,7 +1803,7 @@ export default function TerminalPage() {
   }
   /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
   function refreshProducts() {
-    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); }).catch(() => {});
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } }).catch(() => {});
   }
   // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
   useEffect(() => {
@@ -1788,23 +1840,30 @@ export default function TerminalPage() {
   }
 
   /* ─── Save as Layby — additive ───────────────────────────────── */
+  const layby = useLaybyDeposit();
+  const laybyTotal = total - dayAmt; // a layby is paid off over many days: the day it is started on adds nothing
   async function saveLayby() {
     if (!customer) { alert('Please select a customer before creating a layby.'); return; }
     if (!cart.length) return;
+    // POS-2 — the deposit is money: how it was paid goes with it, and the cart stays until the layby is saved.
+    if (!layby.method) { layby.setError('Choose cash or card for the deposit.'); return; }
     setLaybyLoading(true);
-    const depositAmt = parseFloat(laybyDeposit) || total * 0.2;
+    const depositAmt = parseFloat(laybyDeposit) || laybyTotal * 0.2;
     const dueDefault = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
-    await terminalActions.createLayby({
+    const saved = await terminalActions.createLayby({
+        id: layby.id(), deposit_method: layby.method,
         customer_id: customer.id,
         deposit_cents: Math.round(depositAmt * 100),
         paid_cents: Math.round(depositAmt * 100),
-        total_cents: Math.round(total * 100),
+        total_cents: Math.round(laybyTotal * 100),
         due_date: laybyDueDate || dueDefault,
         notes: laybyNotes || null,
         items: cart.map(i => ({ product_id: i.product.id, product_name: i.label ?? i.product.name, qty: i.qty, unit_price: i.unitPrice })),
         status: 'active',
-      }).catch(() => {});
+      }).then(async r => r.ok ? null : ((await r.json().catch(() => ({}))).error ?? 'The layby was not saved. Try again.'), () => 'No connection, so the layby was not saved. Press Save again when the till is online.');
     setLaybyLoading(false);
+    if (saved) { layby.setError(saved); return; }
+    layby.done();
     setShowLaybyModal(false);
     setLaybyDeposit('');
     setLaybyDueDate('');
@@ -1875,6 +1934,8 @@ export default function TerminalPage() {
       alert('Cannot process a $0 sale. Please set prices on all items.');
       return;
     }
+    const bill = billOf(cart);
+    if (alreadyPaid(bill) > 0 && !splitRef.current) { alert(`A$${alreadyPaid(bill).toFixed(2)} of this bill is already paid. Go back to the order and use "Rest in cash" or "Rest by card".`); return; }
     // Age restriction gate — require ID check confirmation before proceeding
     const hasAgeRestricted = cart.some(i => i.product.is_age_restricted);
     if (hasAgeRestricted && !ageVerified && !idJustChecked) {
@@ -1907,7 +1968,7 @@ export default function TerminalPage() {
     // Training mode — skip API entirely, show success animation only
     if (trainingMode) {
       SFX.ching();
-      const cartSnapshot = [...cart];
+      const cartSnapshot = [...cart, ...dayCart];
       const customerSnapshot = customer;
       setShowReceipt({
         id: 'TRAINING-' + Date.now(),
@@ -1927,15 +1988,16 @@ export default function TerminalPage() {
 
     // Capture all ephemeral values before clearSale zeros them
     const t0Sale = performance.now();
-    const cartSnapshot = [...cart];
+    const cartSnapshot = [...cart, ...dayCart];
     const customerSnapshot = customer;
     const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
     const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
+    const capturedTip = shares ? addUp(shares, x => x.tip) : gift ? 0 : tipAmt;
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
     const capturedSplitCardAmt = shares ? shared('card') : gift ? (gift.restOn === 'card' ? gift.rest : 0) : splitCardAmt;
     const capturedPayMethod: PayMethod = shares || gift?.restOn ? 'split' : payMethod;
-    const capturedSubtotal = subtotal;
+    const capturedSubtotal = subtotal + dayAmt;
     const capturedDiscount = promoDiscount; // BUGFIX-POS-4 FIX 1 — real $ off, now charged + recorded
     const capturedTaxAmount = taxAmount;
     const capturedTendered = tendered;
@@ -1975,7 +2037,7 @@ export default function TerminalPage() {
     } : {};
     const saleBody = JSON.stringify({
       idempotency_key: capturedIdempotencyKey,
-      items: cartSnapshot.map(i => ({
+      items: withBillLines(cartSnapshot, cartSnapshot.map(i => ({
         product_id: i.product.id, product_name: i.label ?? i.product.name, product_sku: i.product.sku,
         quantity: i.qty, unit_price: i.unitPrice, tax_rate: i.product.tax_rate ?? 10,
         tax_code_id: i.product.tax_code_id ?? null,
@@ -1988,7 +2050,8 @@ export default function TerminalPage() {
         variant_name: i.variant_name ?? null,
         modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
         ...(i.item_notes ? { item_notes: i.item_notes } : {}),
-      })),
+        ...(i.seat ? { seat_number: i.seat } : {}), ...(i.course ? { course: i.course } : {}),
+      }))),
       customer_id: customerSnapshot?.id ?? null, payment_method: capturedPayMethod,
       served_by: capturedServedBy,
       pos_user_id: capturedPosUserId,
@@ -2001,10 +2064,12 @@ export default function TerminalPage() {
       split_card: capturedPayMethod === 'split' ? +capturedSplitCardAmt.toFixed(2) : null,
       outlet_id: capturedOutletId, session_id: capturedSessionId,
       age_verified: capturedAgeVerified,
+      ...(!shares && capturedTip > 0 ? { tip_amount: capturedTip } : {}),
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
-      ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label })) } : {}),
+      ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label, ...(x.prior ? { prior: true } : {}) })) } : {}),
+      ...(bill ? { open_bill: { id: bill.id } } : {}),
       ...orderContext,
     });
 
@@ -2020,6 +2085,7 @@ export default function TerminalPage() {
       setShowReceipt({
         id: receiptId,
         total_amount: capturedTotal,
+        ...(capturedTip > 0 ? { tip_total: capturedTip } : {}),
         payment_method: capturedPayMethod,
         sale_number: '…',
         cartSnapshot,
@@ -2065,13 +2131,14 @@ export default function TerminalPage() {
     // sent again with the same key. This used to be one try whose failure nobody was told about.
     unsavedRef.current?.add(capturedIdempotencyKey, saleBody, {
       business_id: capturedBusinessId, receipt_id: receiptId, total: capturedTotal,
-      item_count: cartSnapshot.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
+      item_count: cart.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
       customer: customerSnapshot?.id ? { id: customerSnapshot.id, name: customerSnapshot.name ?? null } : null,
       served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: orderContext.table_label ?? null,
       redemption: capturedPendingRedemption && customerSnapshot?.id
         ? { rule_id: capturedPendingRedemption.rule_id, points_delta: capturedPendingRedemption.points_delta, stamps_delta: capturedPendingRedemption.stamps_delta, reward_redeemed: capturedPendingRedemption.reward_redeemed }
         : null,
       ...(shares ? { shares } : {}),
+      ...(bill ? { bill_id: bill.id } : {}),
     });
   }
 
@@ -2166,6 +2233,8 @@ export default function TerminalPage() {
         //
         // /api/pos/sale-payments is NOT removed — it remains for out-of-band tender corrections.
 
+        if (after.bill_id) await bills.load(); // off the list of unpaid bills before this sale leaves the device
+
         if (moneyMoveFailures.length) {
           console.error('[POS money-move] failed:', moneyMoveFailures);
           moneyMoveFailures.forEach(msg => showToast(msg, 'error'));
@@ -2200,7 +2269,7 @@ export default function TerminalPage() {
     return (
       <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
         {/* TILL-FIX-1 P3 — a sale not saved yet is shown with the register closed too. */}
-        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
+        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillTypeAsk /><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
         <div style={{ position: 'absolute', ...BAKED_GLOWS.terminalTeal, top: '-100px', left: '-100px', borderRadius: '50%', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
         <div style={{ background: 'var(--pos-elevated,#162030)', backdropFilter: 'blur(20px)', border: '1px solid rgba(20,184,166,0.2)', borderRadius: 24, padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'pos-scale-in 0.4s var(--pos-ease,cubic-bezier(0.16,1,0.3,1))' }}>
           <svg width={36} height={36} viewBox="0 0 32 32" fill="none" style={{ margin: '0 auto 12px' }}>
@@ -2245,6 +2314,7 @@ export default function TerminalPage() {
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
       <ToastContainer />
+      <TillTypeAsk />
       <TillOffline />
       <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} />
       <POSAriaInsight page="terminal" businessId={businessId} />
@@ -2297,6 +2367,8 @@ export default function TerminalPage() {
               onTableSelect={table => {
                 // A table that is already seated can order again (coffee after lunch); that tap did nothing.
                 if (table.status !== 'cleaning') {
+                  const open = bills.billForTable(table.id);
+                  if (open && !cart.length) { setShowFloorPlan(false); bills.setSheet({ view: 'bill', id: open.id }); return }
                   setOrderType('dine_in')
                   setSelectedTable({ id: table.id, name: table.name })
                   setShowFloorPlan(false)
@@ -2438,7 +2510,7 @@ export default function TerminalPage() {
 
       {/* ══ CHECKOUT OVERLAY ════════════════════════════════════════ */}
       {terminalView === 'checkout' && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', backdropFilter: 'blur(20px)' }}>
+        <div data-pos="checkout" style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', backdropFilter: 'blur(20px)' }}>
           {/* Left: Summary */}
           <div style={{ width: 300, display: 'flex', flexDirection: 'column', background: 'var(--bg-surface)', borderRight: '1px solid var(--violet-dim)' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--violet-dim)', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2474,6 +2546,7 @@ export default function TerminalPage() {
                   <span style={{ fontSize: 9, color: 'var(--text-tertiary)', fontWeight: 600 }}>PTS</span>
                 </div>
               </div>
+              {dayExtra.map(l => <div key={l.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '4px 0', fontSize: 13, color: 'var(--text-primary)' }}><span>{l.name}</span><span>A${l.amount.toFixed(2)}</span></div>)}
               {surchargeAmt > 0 && (
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', padding:'4px 0', borderTop:'1px solid rgba(255,255,255,0.06)', marginTop:2 }}>
                   <span style={{ fontSize:12, color:'var(--text-secondary)' }}>Surcharge ({surchargeRules.find(r => r.is_active)?.amount_type === 'percent' ? `${surchargeRules.find(r => r.is_active)?.amount}%` : 'flat'})</span>
@@ -2511,6 +2584,7 @@ export default function TerminalPage() {
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: 24 }}>
               {payMethod === 'card' && (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+                  <TipPicker tips={tips} total={roundedTotal} cash={false} />
                   {/* 3D EFTPOS terminal */}
                   <div style={{ width: 220, background: 'linear-gradient(160deg,rgba(17,22,40,0.97),rgba(6,9,22,0.99))', border: '1px solid rgba(0,106,255,0.10)', borderRadius: 24, padding: 20, boxShadow: '0 22px 64px rgba(0,0,0,0.65), 0 0 50px rgba(0,106,255,0.08), inset 0 1px 0 rgba(0,106,255,0.06)', transform: 'perspective(600px) rotateX(6deg)' }}>
                     {/* Screen */}
@@ -2525,7 +2599,7 @@ export default function TerminalPage() {
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--violet)" strokeWidth="1.5" strokeLinecap="round"><path d="M6 8.32a7.43 7.43 0 0 0 0 7.36"/><path d="M9.46 6.21a11.76 11.76 0 0 0 0 11.58"/><path d="M12.91 4.1a15.91 15.91 0 0 1 0 15.8"/></svg>
                         </div>
                       </div>
-                      <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.04em' }}>A${roundedTotal.toFixed(2)}</div>
+                      <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.04em' }}>A${due.toFixed(2)}</div>
                       <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--violet)', letterSpacing: '0.08em' }}>ON YOUR CARD MACHINE</div>
                       {/* Indicator dots */}
                       <div style={{ display: 'flex', gap: 5 }}>
@@ -2537,15 +2611,16 @@ export default function TerminalPage() {
                   {/* Confirm Payment */}
                   <button onClick={() => { processSale(); }} disabled={processing}
                     style={{ height: 52, padding: '0 36px', borderRadius: 14, border: 'none', background: '#006AFF', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: processing ? 'not-allowed' : 'pointer', boxShadow: '0 2px 8px rgba(0,106,255,0.35)', transition: 'all 200ms', opacity: processing ? 0.6 : 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {processing ? 'Processing…' : trainingMode ? `Complete (Training) · A$${roundedTotal.toFixed(2)}` : `Confirm Payment · A$${roundedTotal.toFixed(2)}`}
+                    {processing ? 'Processing…' : trainingMode ? `Complete (Training) · A$${roundedTotal.toFixed(2)}` : `Confirm Payment · A$${due.toFixed(2)}`}
                   </button>
                 </div>
               )}
 
               {payMethod === 'cash' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 280 }}>
+                  <TipPicker tips={tips} total={roundedTotal} cash />
                   <div style={{ display: 'flex', gap: 6 }}>
-                    {[...new Set([roundedTotal, Math.ceil(roundedTotal/5)*5, Math.ceil(roundedTotal/10)*10, 50, 100].filter(a=>a>=roundedTotal))].slice(0,4).map(a => (
+                    {[...new Set([due, Math.ceil(due/5)*5, Math.ceil(due/10)*10, 50, 100].filter(a=>a>=due))].slice(0,4).map(a => (
                       <button key={a} onClick={() => setCashTendered(a.toFixed(2))} aria-label={'Tender A$' + a.toFixed(0)} style={{ flex: 1, height: 44, borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-ghost)', color: 'var(--text-primary)', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: "'JetBrains Mono',monospace" }}>A${a.toFixed(0)}</button>
                     ))}
                   </div>
@@ -2558,15 +2633,15 @@ export default function TerminalPage() {
                         style={{ background: 'none', border: 'none', outline: 'none', fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', width: '100%', textAlign: 'right' }} />
                     </div>
                   </div>
-                  {tendered >= roundedTotal && (
+                  {tendered >= due && (
                     <div style={{ background: 'var(--success-bg)', border: '1px solid rgba(34,197,94,0.25)', borderRadius: 10, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--success)' }}>Change due</span>
                       <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 800, color: 'var(--success)' }}>A${change.toFixed(2)}</span>
                     </div>
                   )}
-                  <button onClick={() => processSale()} disabled={processing || tendered < roundedTotal}
-                    style={{ height: 50, borderRadius: 12, border: 'none', background: 'var(--success)', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: (processing || tendered < roundedTotal) ? 'not-allowed' : 'pointer', opacity: (processing || tendered < roundedTotal) ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 2px 8px rgba(0,177,64,0.3)' }}>
-                    {processing ? 'Processing…' : `Confirm Cash · A$${roundedTotal.toFixed(2)}`}
+                  <button onClick={() => processSale()} disabled={processing || tendered < due}
+                    style={{ height: 50, borderRadius: 12, border: 'none', background: 'var(--success)', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: (processing || tendered < due) ? 'not-allowed' : 'pointer', opacity: (processing || tendered < roundedTotal) ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 2px 8px rgba(0,177,64,0.3)' }}>
+                    {processing ? 'Processing…' : `Confirm Cash · A$${due.toFixed(2)}`}
                   </button>
                 </div>
               )}
@@ -2774,6 +2849,7 @@ export default function TerminalPage() {
                     items: inv.lines.map(l => ({ name: l.name + mark(inv, l), qty: l.qty, price: l.total })),
                     discount: inv.discount || undefined,
                     subtotal: inv.total - inv.gst,
+                    tip: inv.tip,
                     tax: inv.gst,
                     total: inv.total,
                     paymentMethod: showReceipt.payment_method ?? 'card',
@@ -2870,13 +2946,14 @@ export default function TerminalPage() {
         {/* Register quick actions — right side of top bar */}
         {/* FIX-ROUND-3B — `pos-term-actions`: on a phone this row wraps under the title instead of clipping "Close reg." */}
         <div className="pos-term-actions flex gap-1 items-center overflow-x-auto" style={{ flexShrink: 0, flexWrap: 'nowrap', maxWidth: '60%', scrollbarWidth: 'none' }}>
+          <TabsButton bills={bills} />
           {!registerLoading && parkedSales.length > 0 && (
             <button onClick={() => setShowParked(true)} className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0" style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)' }}>
               Parked ({parkedSales.length})
             </button>
           )}
           {/* Online orders bell — Sprint J, cafe-only */}
-          {foodVenue && pendingOnlineOrders.length > 0 && (
+          {pendingOnlineOrders.length > 0 && (
             <button onClick={() => setShowOnlineBell(v => !v)}
               className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0"
               style={{ color: '#F59E0B', border: '1px solid rgba(245,158,11,0.4)', background: 'rgba(245,158,11,0.08)', position: 'relative' }}>
@@ -3456,6 +3533,7 @@ export default function TerminalPage() {
                   <button onClick={() => { setSelectedTable(null); setCustomerDetails(null) }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 13 }}>×</button>
                 </div>
               )}
+              <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} tips={tips} />
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar
@@ -3544,6 +3622,7 @@ export default function TerminalPage() {
                       <div className="cart-line-info">
                         <div className="cart-line-name">{item.label ?? item.product.name}</div>
                         {item.item_notes && <div data-added="pos-1" style={{ fontSize: 11, fontWeight: 600, color: 'var(--violet)', overflowWrap: 'anywhere' }}>📝 {item.item_notes}</div>}
+                        {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
                         <div className="cart-line-meta">
                           {item.modifierDetails && item.modifierDetails.length > 0
                             ? item.modifierDetails.map(m => m.name).join(', ')
@@ -3574,6 +3653,7 @@ export default function TerminalPage() {
                         canOverride={canOverridePrice}
                         onOverridePrice={() => setPriceOverride({ index: cart.indexOf(item), line: item })}
                         onEditNotes={() => setEditNotesState({ index: cart.indexOf(item), line: item })}
+                        onSetSeat={bills.on && !item.bill ? () => bills.setLineAt(cart.indexOf(item)) : undefined}
                         onRemove={() => { updateQty(key, 0); }}
                       />
                     </div>
@@ -3619,9 +3699,11 @@ export default function TerminalPage() {
 
 
                 {/* Discount Bar — Sprint I, cafe-only, additive */}
-                {foodVenue && cart.length > 0 && (
+                {/* POS-1 — every business: a bottle shop's promotions never came off the bill */}
+                {cart.length > 0 && (
                   <DiscountBar
                     businessType={businessType}
+                    outsideFood={!foodVenue}
                     cart={cartForDiscount}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}
@@ -3648,6 +3730,7 @@ export default function TerminalPage() {
                           <span>GST (10% inc.)</span>
                           <span className="value">A${taxAmount.toFixed(2)}</span>
                         </div>
+                        {dayExtra.map(l => <div key={l.name} className="totals-row"><span>{l.name}</span><span className="value">A${l.amount.toFixed(2)}</span></div>)}
                         {discountAmt > 0 && (
                           <div className="totals-row discount">
                             <span>Discount</span>
@@ -3751,7 +3834,7 @@ export default function TerminalPage() {
       </div>
 
       {/* Online orders bell drawer — Sprint J, cafe-only */}
-      {showOnlineBell && foodVenue && pendingOnlineOrders.length > 0 && (
+      {showOnlineBell && pendingOnlineOrders.length > 0 && (
         <div style={{ position: 'fixed', top: 48, right: 0, width: 320, zIndex: 410, background: 'var(--pos-elevated,#162030)', borderLeft: '1px solid rgba(245,158,11,0.3)', borderBottom: '1px solid rgba(245,158,11,0.3)', borderBottomLeftRadius: 14, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', fontFamily: "'Manrope',sans-serif", maxHeight: '60vh', overflowY: 'auto' }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: '#F59E0B' }}>🔔 Incoming online orders</span>
@@ -4015,7 +4098,7 @@ export default function TerminalPage() {
       {/* ── FLOATING ASK ARIA BUTTON — removed in v4 (replaced by inline cart card) */}
 
       {/* Mobile bottom tab bar */}
-      <div className="sm:hidden flex-shrink-0 h-16 grid grid-cols-3" style={{ background: 'var(--bg-base)', borderTop: '1px solid var(--border-subtle)' }}>
+      <div data-pos="tab-bar" className="sm:hidden flex-shrink-0 h-16 grid grid-cols-3" style={{ background: 'var(--bg-base)', borderTop: '1px solid var(--border-subtle)' }}>
         {([
           { tab: 'products' as const, label: 'Products', icon: '🛍️' },
           { tab: 'cart' as const, label: `Cart${cart.length > 0 ? ` (${cart.reduce((s,i)=>s+i.qty,0)})` : ''}`, icon: '🛒' },
@@ -4144,6 +4227,7 @@ export default function TerminalPage() {
               </p>
             </div>
             <div className="px-6 py-5 space-y-4">
+              {bills.on && <OpenBillsAtClose />}
               <div>
                 <label className="text-xs font-medium text-gray-500 block mb-1.5">Closing float counted (A$)</label>
                 <input type="number" min="0" step="0.01" value={closingFloat}
@@ -4210,14 +4294,14 @@ export default function TerminalPage() {
             <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-secondary)' }}>
                 <span>Cart total</span>
-                <span style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: 'var(--text-primary)' }}>A${total.toFixed(2)}</span>
+                <span style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: 'var(--text-primary)' }}>A${laybyTotal.toFixed(2)}</span>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                  Deposit (default 20% = A${(total * 0.2).toFixed(2)})
+                  Deposit (default 20% = A${(laybyTotal * 0.2).toFixed(2)})
                 </label>
                 <input type="number" value={laybyDeposit} onChange={e => setLaybyDeposit(e.target.value)}
-                  placeholder={`${(total * 0.2).toFixed(2)}`}
+                  placeholder={`${(laybyTotal * 0.2).toFixed(2)}`}
                   style={{ width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 9, padding: '10px 13px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
               </div>
               <div>
@@ -4234,6 +4318,7 @@ export default function TerminalPage() {
                   placeholder="Customer notes…"
                   style={{ width: '100%', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 9, padding: '10px 13px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
               </div>
+              <LaybyDeposit d={layby} />
             </div>
             <div style={{ padding: '14px 22px', borderTop: '1px solid var(--border-subtle)', display: 'flex', gap: 10 }}>
               <button onClick={() => setShowLaybyModal(false)} style={{ flex: 1, padding: '11px', borderRadius: 10, border: '1px solid var(--border-default)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
@@ -4379,15 +4464,18 @@ export default function TerminalPage() {
         </div>
       )}
 
+      <OpenBillsSheet bills={bills} businessName={businessName} canVoid={canVoid} cartCount={cart.length} extras={lines => day.linesFor(lines.map(l => ({ total: l.line_total, gstFree: l.tax_rate === 0 }))).map(l => ({ label: l.name, amount: l.amount }))} onChoose={takeOrderFor} onPay={payBill} onRepeat={repeatRound} />
+      <SeatAndCourse bills={bills} line={bills.lineAt === null ? undefined : cart[bills.lineAt]} onSet={o => { const at = bills.lineAt; setCart(c => c.map((l, i) => i === at ? { ...l, ...o } : l)); }} />
       {/* Split Bill modal */}
       {showSplitModal && (
         <SplitModal
           saleId={splitSaleId ?? ''}
-          saleTotal={+total.toFixed(2)}
+          saleTotal={+(total - alreadyPaid(billOf(cart))).toFixed(2)}
           saleTax={+((total / 11)).toFixed(2)}
-          cartItems={cart.map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
+          cartItems={[...cart, ...dayCart].map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
+          tips={tips.on}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
-          onPay={shares => { splitRef.current = shares; setShowSplitModal(false); processSale(); }}
+          onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}
         />
       )}

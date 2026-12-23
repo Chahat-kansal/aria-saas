@@ -1,0 +1,67 @@
+/** TEAM-3 — the reads behind pay-extras.ts: each person's allowances and deductions, approved paid leave in the period, and early pay still to come off. Server only. A failed read throws (RULE 7). */
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { superRateFor } from './pay-tax'
+import type { PayrollLineItem } from './payroll'
+import { staffAccountNumber } from './payroll'
+import { readHr } from './person-hr'
+import { accrualPerson, baseRateCents, dayHoursOf, type PersonRow } from './leave-accrual-load'
+import { applyPayExtras, PAID_LEAVE, type LeaveToPay, type PersonExtras } from './pay-extras'
+import { owedByStaff } from './early-pay-store'
+
+type Member = PersonRow & { pay_frequency: string | null; superannuation_rate: number | null; tax_free_threshold: boolean | null; ytd_gross_cents: number | null; bank_bsb: string | null; bank_account: string | null; bank_account_number: string | null; bank_account_name: string | null; end_date: string | null }
+const days = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000) + 1
+
+export async function addPayExtras(businessId: string, lines: PayrollLineItem[], periodStart: string, periodEnd: string): Promise<PayrollLineItem[]> {
+  const [leaveQ, owed] = await Promise.all([
+    supabaseAdmin.from('staff_leave').select('staff_id,leave_type,start_date,end_date,days_taken').eq('business_id', businessId).eq('status', 'approved').lte('start_date', periodEnd).gte('end_date', periodStart),
+    owedByStaff(businessId),
+  ])
+  if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
+  const leave = ((leaveQ.data ?? []) as Array<{ staff_id: string | null; leave_type: string; start_date: string; end_date: string; days_taken: number | string | null }>).filter(l => l.staff_id && Number(l.days_taken) > 0)
+  const ids = [...new Set([...lines.map(l => l.staff_member_id), ...leave.map(l => l.staff_id), ...owed.keys()].filter((x): x is string => !!x))]
+  if (!ids.length) return lines
+  const { data, error } = await supabaseAdmin.from('staff_members')
+    .select('id,first_name,last_name,position,employment_type,pay_type,pay_rate_cents,pay_per_annum_cents,custom_fields,status,start_date,end_date,pay_frequency,superannuation_rate,tax_free_threshold,ytd_gross_cents,bank_bsb,bank_account,bank_account_number,bank_account_name')
+    .eq('business_id', businessId).in('id', ids)
+  if (error) throw new Error('staff_members read failed: ' + error.message)
+  const people = new Map(((data ?? []) as Member[]).map(m => [m.id, m]))
+
+  const extrasFor = (id: string): PersonExtras => {
+    const m = people.get(id), x: PersonExtras = { items: m ? readHr(m.custom_fields).pay_items : [], leave: [], early: [], notes: [] }
+    for (const l of leave.filter(r => r.staff_id === id)) {
+      const from = l.start_date > periodStart ? l.start_date : periodStart, to = l.end_date < periodEnd ? l.end_date : periodEnd
+      const part = Number(l.days_taken) * days(from, to) / days(l.start_date, l.end_date)
+      if (!PAID_LEAVE.has(l.leave_type)) {
+        if (l.leave_type === 'long_service' || l.leave_type === 'other') x.leave.push({ leave_type: l.leave_type, days: part, hours: null, rate_cents: null, why_not: l.leave_type === 'long_service' ? 'long service leave is paid under state law, so check the amount with your accountant' : 'Aria does not know whether this leave is paid' })
+        continue
+      }
+      const dh = m ? dayHoursOf(accrualPerson(m)) : null, rate = m ? baseRateCents(m) : null
+      const why = !m ? 'the staff record was not found' : m.employment_type === 'casual' ? 'casual staff do not get paid leave' : m.employment_type !== 'full_time' && m.employment_type !== 'part_time' ? 'their employment type is not recorded' : dh == null ? 'their usual day length is not set (Leave → Balances)' : !rate ? 'no pay rate is on file' : null
+      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : part * dh, rate_cents: rate, why_not: why }
+      x.leave.push(item)
+    }
+    const left = !!m && (m.status === 'terminated' || !!m.end_date)
+    for (const e of owed.get(id) ?? []) {
+      if (left) x.notes!.push(`${m ? m.first_name : 'This person'} has left with $${(e.cents / 100).toFixed(2)} of early pay not yet taken off a pay. Aria has not taken it: agree it with them.`)
+      else x.early.push(e)
+    }
+    return x
+  }
+
+  const out = lines.map(l => (l.staff_member_id ? applyPayExtras(l, extrasFor(l.staff_member_id)) : l))
+  // Someone with paid leave and no hours worked this period still gets a line.
+  for (const id of new Set(leave.map(l => l.staff_id as string))) {
+    if (lines.some(l => l.staff_member_id === id)) continue
+    const m = people.get(id); if (!m) continue
+    const x = extrasFor(id)
+    if (!x.leave.length) continue
+    const base: PayrollLineItem = {
+      staff_member_id: id, staff_name: `${m.first_name} ${m.last_name}`.trim(), position: m.position ?? 'Staff', employment_type: m.employment_type ?? 'unknown', pay_frequency: m.pay_frequency ?? 'weekly',
+      hours_worked: 0, hourly_rate_cents: baseRateCents(m) ?? 0, gross_pay_cents: 0, tax_withheld_cents: 0, superannuation_rate: superRateFor(m.superannuation_rate), super_cents: 0, net_pay_cents: 0, allowances_cents: 0,
+      timesheet_ids: [], ytd_gross_cents: Number(m.ytd_gross_cents) || 0, bank_bsb: m.bank_bsb ?? null, bank_account: staffAccountNumber(m), bank_account_name: m.bank_account_name ?? `${m.first_name} ${m.last_name}`.trim(), tax_free_threshold: m.tax_free_threshold !== false,
+    }
+    // Regular per-pay allowances and deductions belong to a pay for work; a leave-only line carries the leave alone.
+    out.push(applyPayExtras(base, { ...x, items: [] }))
+  }
+  return out
+}

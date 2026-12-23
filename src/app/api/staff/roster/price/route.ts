@@ -11,7 +11,8 @@ import { getBid } from '@/lib/auth/get-bid'
 import { resolveMembership, requireOwner } from '@/lib/access/membership'
 import { todayAEST } from '@/lib/date-au'
 import { priceRoster } from '@/lib/staff/roster-price'
-import { loadEmploymentTypes } from '@/lib/staff/roster'
+import { loadEmploymentTypes, loadPayPersons, shiftWallClock } from '@/lib/staff/roster'
+import { personFloor } from '@/lib/staff/award-rules'
 import { buildPayChecks, buildPriceCard } from '@/lib/staff/roster-price-card'
 import { checkUnderpays } from '@/lib/staff/roster-underpay'
 import { loadCoverInputs, loadRosterPriceInputs, toDraftShifts } from '@/lib/staff/roster-price-load'
@@ -39,7 +40,10 @@ async function _POST(req: Request) {
   const shifts = toDraftShifts(parsed.data.shifts)
 
   const inputs = await loadRosterPriceInputs(bid, shifts, todayAEST())
-  const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history, inputs.ctx, inputs.employment)
+  // TEAM-3 — priced against each person's own award minimum (classification level; a junior rate only when it can be proved).
+  const persons = await loadPayPersons(bid, shifts.map(x => x.staff_member_id))
+  const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history, inputs.ctx, inputs.employment,
+    x => (persons[x.staff_member_id] ? personFloor(persons[x.staff_member_id], inputs.ctx.awards, shiftWallClock(x.start_time, inputs.ctx).slice(0, 10)).floor : undefined))
   const card = buildPriceCard(priced, parsed.data.week_start, new Date().toISOString())
   // MB1 P3 — advisory "check" flags only; never blocks publishing (D2), never an award-compliance claim (M165).
   card.pay_checks = buildPayChecks(checkUnderpays(shifts, priced, inputs.ratesOnFile, inputs.award), inputs.award)

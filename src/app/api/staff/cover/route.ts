@@ -1,10 +1,9 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { getBid } from '@/lib/auth/get-bid'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { whoCanCover, findGap } from '@/lib/staff/cover'
@@ -18,11 +17,10 @@ const RouteQuery = z.object({ shift_id: z.string().optional() }).passthrough()
 const FillBody = z.object({ shift_id: zId, action: z.enum(['assign', 'open']), staff_id: zId.nullish() }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const own = await ownerRoute()
+  if ('denied' in own) return own.denied
+  const { bid } = own
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error
   const r = await whoCanCover(bid, qp.params.get('shift_id') ?? '')
@@ -31,11 +29,10 @@ async function _GET(req: Request) {
 
 /** The owner's own tap. assign = put this person on. open = take it off the roster and offer it to everyone who is free. No message is sent. */
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const own = await ownerRoute()
+  if ('denied' in own) return own.denied
+  const { bid } = own
   const parsed = await validateBody(req, FillBody)
   if ('error' in parsed) return parsed.error
   const id = String(parsed.data.shift_id), g = findGap(await loadPicture(bid), id)

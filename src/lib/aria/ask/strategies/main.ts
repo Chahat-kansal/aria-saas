@@ -414,7 +414,7 @@ NEVER say: "try refreshing", "check your internet", "contact support", "I don't 
 ALWAYS: give specific table names, column names, route paths, and actionable SQL or code fixes when troubleshooting.
 
 CURRENT BUSINESS: ${ctx.business_name} (${ctx.industry})
-Location: ${ctx.city ? ctx.city + (ctx.address ? ' — ' + ctx.address : '') : '[NOT SET — do not guess or invent a location]'}
+${ctx.kind_brief ? ctx.kind_brief + '\n' : ''}Location: ${ctx.city ? ctx.city + (ctx.address ? ' — ' + ctx.address : '') : '[NOT SET — do not guess or invent a location]'}
 Google Rating: ${ctx.google_rating ? ctx.google_rating + '⭐ (' + ctx.google_reviews + ' reviews)' : 'not connected'}
 ABN: ${ctx.abn ?? 'not set'}
 Phone: ${ctx.phone ?? '[NOT SET — do not guess]'}

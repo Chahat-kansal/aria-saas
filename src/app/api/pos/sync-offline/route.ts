@@ -101,7 +101,8 @@ async function _POST(req: Request) {
         quantity: Number(i.quantity) || 0,
         unit_price: Number(i.unit_price) || 0,
         line_total: Number(i.line_total) || 0,
-        tax_rate: Number(i.tax_rate) || 10,
+        tax_rate: i.tax_rate == null ? 10 : Number(i.tax_rate) || 0, // a real 0 is GST-free
+        product_sku: (i as { product_sku?: string | null }).product_sku ?? null,
         discount_percent: Number(i.discount_percent) || 0,
       }))
 

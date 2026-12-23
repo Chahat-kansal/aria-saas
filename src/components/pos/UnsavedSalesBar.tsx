@@ -5,6 +5,22 @@ import { paidByBalance, toShow, type UnsavedSale, type UnsavedSales } from '@/li
 /** TILL-FIX-1 P3 — stays on screen until every sale is saved. It cannot be dismissed. */
 const METHOD: Record<string, string> = { card: 'Card', cash: 'Cash', split: 'Cash and card', gift_card: 'Gift card', direct_deposit: 'Direct deposit', preload: 'Store credit' }
 
+/** POS-2 — only for a table or tab the server says is already paid, or partly paid, elsewhere. Kept in the audit log first. */
+function GivenBack({ sale, done }: { sale: UnsavedSale; done: () => void }) {
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
+  async function go() {
+    setBusy(true); setFailed(false)
+    const r = await fetch('/api/pos/open-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'given_back', bill_id: sale.after.bill_id, amount: sale.after.total, method: sale.after.payment_method, ref: sale.ref }) }).catch(() => null)
+    if (r?.ok) done(); else { setBusy(false); setFailed(true) }
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+      <span style={{ fontSize: 12 }}>{failed ? 'That was not saved. Try again when the till is online.' : 'If you gave this money back to the customer:'}</span>
+      <button type="button" disabled={busy} onClick={() => void go()} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, fontWeight: 700, fontSize: 13, border: '1px solid rgba(212,169,94,0.5)', background: 'transparent', color: '#F6E7CB' }}>Money given back, remove it</button>
+    </div>
+  )
+}
+
 export default function UnsavedSalesBar({ sales, businessId }: { sales: UnsavedSales; businessId: string | null }) {
   // Plain state, not useSyncExternalStore: that one renders on React's sync lane, ahead of the sale's own
   // updates (RUN-M22, P0). A bar about a late sale can wait its turn.
@@ -54,6 +70,7 @@ export default function UnsavedSalesBar({ sales, businessId }: { sales: UnsavedS
                       : s.state === 'sending' ? 'Trying again now…'
                         : (s.reason ?? 'Waiting.') + (s.state === 'waiting' ? ' It keeps trying by itself.' : '')}
                 </div>
+                {!other && s.state === 'refused' && s.after.bill_id && <GivenBack sale={s} done={() => sales.givenBack(s.ref)} />}
                 {!other && s.state === 'refused' && paidByBalance(s) && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12 }}>Nothing was taken from it. If the customer paid another way:</span>

@@ -19,6 +19,8 @@ export interface Invoice {
   /** null = the business is not registered for GST: it must not show any. */
   gstLabel: string | null
   total: number
+  /** POS-2 — given on top. Not part of the sale, no GST. */
+  tip: number
   /** Some items carry GST and some do not: the taxable ones are marked. */
   mixed: boolean
   buyer: string | null
@@ -34,7 +36,7 @@ export function formatAbn(abn: string | null | undefined): string | null {
 
 export function buildInvoice(p: {
   seller: Seller
-  sale: { total_amount?: number | string | null; tax_amount?: number | string | null; discount_amount?: number | string | null; status?: string | null; customer_name?: string | null }
+  sale: { total_amount?: number | string | null; tax_amount?: number | string | null; discount_amount?: number | string | null; tip_total?: number | string | null; status?: string | null; customer_name?: string | null }
   lines: InvoiceLine[]
   buyer?: string | null
 }): Invoice {
@@ -47,7 +49,7 @@ export function buildInvoice(p: {
   return {
     title: total < 0 || p.sale.status === 'refunded' ? 'Refund' : registered && abn && gst > 0 ? 'Tax invoice' : 'Receipt',
     seller: p.seller, abn, lines: p.lines, discount: Math.max(0, Number(p.sale.discount_amount) || 0), gst,
-    gstLabel: registered ? 'GST included' : null, total,
+    gstLabel: registered ? 'GST included' : null, total, tip: Math.max(0, Number(p.sale.tip_total) || 0),
     mixed: registered && anyTaxable && p.lines.some(l => !l.taxable && l.total !== 0),
     buyer, needsBuyer: registered && !!abn && gst > 0 && total >= BUYER_FROM && !buyer,
   }

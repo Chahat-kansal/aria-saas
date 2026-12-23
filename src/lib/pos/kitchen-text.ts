@@ -3,6 +3,7 @@
  * the till saves options as objects ({ id, name, price_cents }), and the kitchen page printed them as
  * "[object Object]". Notes are passed on word for word; nothing here reads or judges them.
  */
+import { servesFoodByDefault } from '@/lib/industry/business-type'
 export function optionText(m: unknown): string {
   if (typeof m === 'string') return m.trim()
   if (!m || typeof m !== 'object') return ''
@@ -22,7 +23,9 @@ export function nameWithoutOptions(name: string, options: string[]): string {
 }
 
 /** Venues that seat people and send orders to a kitchen. */
-export const servesFood = (industry: string | null | undefined): boolean => ['cafe', 'restaurant', 'bakery'].includes(String(industry ?? '').toLowerCase())
+export const servesFood = (industry: string | null | undefined): boolean => servesFoodByDefault(industry)
+/** POS-2 — venues offered open tables and tabs. A pub or bar often signs up under another name for itself. */
+export const takesTabs = (industry: string | null | undefined): boolean => servesFood(industry) || /bar|pub|club|brew|hotel|tavern|hospitality|winery/i.test(String(industry ?? '')) && !/barber/i.test(String(industry ?? ''))
 
 const TYPE: Record<string, string> = { dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup', drive_thru: 'Drive-thru', phone: 'Phone', catering: 'Catering', takeaway: 'Takeaway' }
 /** The line at the top of a docket: the table, or how it leaves and for whom. */

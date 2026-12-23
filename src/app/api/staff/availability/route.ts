@@ -1,10 +1,9 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
 
@@ -19,11 +18,10 @@ const AvailabilityBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ availability: [] })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ availability: [] }) : g.denied
+  const { bid } = g
   const { data, error } = await supabaseAdmin.from('staff_availability')
     .select('*, staff_members(first_name, last_name)')
     .eq('business_id', bid)
@@ -36,11 +34,10 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
+  // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g
   const parsed = await validateBody(req, AvailabilityBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data

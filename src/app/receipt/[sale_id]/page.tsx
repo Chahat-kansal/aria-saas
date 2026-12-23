@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'next/navigation'
 
 interface SaleData {
   sale: {
-    id: string; sale_number: string; total_amount: number; tax_amount: number
+    id: string; sale_number: string; total_amount: number; tip?: number; tax_amount: number
     discount_amount: number; payment_method: string; created_at: string; status?: string
     customer: { name: string; email: string | null } | null
   }
@@ -113,6 +113,7 @@ export default function ReceiptPortalPage() {
               <span style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1A' }}>Total</span>
               <span style={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A' }}>{money(sale.total_amount)}</span>
             </div>
+            {(sale.tip ?? 0) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 13, color: '#3f3f3f' }}><span>Tip {money(sale.tip ?? 0)}</span><span>Paid {money(Number(sale.total_amount) + (sale.tip ?? 0))}</span></div>}
           </div>
 
           {invoice?.buyer && <p style={{ fontSize: 12, color: '#3f3f3f', margin: '0 0 8px' }}>Sold to: {invoice.buyer}</p>}

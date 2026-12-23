@@ -1,4 +1,5 @@
 import type { ModelOutcome } from './truncation'
+import type { ComparisonPeriod } from './ask/aria-intent'
 
 /**
  * S8 PHASE 2 — AN ADVISOR THAT WAS LOST MUST READ AS LOST, NOT AS "FOUND NOTHING".
@@ -94,4 +95,48 @@ export function advisorShortfallNote(lostCount: number): string | null {
   if (lostCount <= 0) return null
   const who = lostCount === 1 ? 'One of Aria’s four advisors' : lostCount + ' of Aria’s four advisors'
   return who + ' didn’t report back on this one, so this answer is narrower than usual.'
+}
+
+/**
+ * SPEED-2 (founder, 23 Dec 2026: "taking too long to answer"). His "How are we tracking this month?" took 46 s:
+ * three advisers were in after 17.5 s, the fourth hung to its 18 s limit and was then asked again from a second
+ * provider for another 7.6 s, and only then did the answer start being written.
+ *
+ * Once `enough` advisers have a usable answer the rest get `graceMs` more and are then counted as missing, which
+ * the synthesis is already told about honestly (lostAdvisorRule). Never leaves early with fewer than `enough`.
+ */
+export function gatherAdvisors<T extends { succeeded: boolean }>(calls: ReadonlyArray<Promise<T>>, missing: (i: number) => T, enough = 3, graceMs = 2_000): Promise<T[]> {
+  return new Promise((resolve, reject) => {
+    const got: Array<T | undefined> = calls.map(() => undefined)
+    let settled = 0, usable = 0, finished = false, timer: ReturnType<typeof setTimeout> | null = null
+    const finish = () => { if (finished) return; finished = true; if (timer) clearTimeout(timer); resolve(got.map((g, i) => g ?? missing(i))) }
+    calls.forEach((c, i) => c.then(v => {
+      got[i] = v; settled++; if (v.succeeded) usable++
+      if (settled === calls.length) finish()
+      else if (usable >= enough && !timer) timer = setTimeout(finish, graceMs)
+    }, reject))
+  })
+}
+
+/** Said to the writer when no advisers were asked, because the question is only "how are we going?". */
+export const STATUS_ANSWER_RULE = '\nTHIS IS A STATUS QUESTION. No advisers were asked; the figures above are the whole evidence. '
+  + 'Say how the business is going in the period the owner named: the figure for it, what it is compared with if a comparison is given, '
+  + 'the one thing in the data that explains it most, and one next step. Leave out brain_readouts and council_split blocks.\n'
+
+/** Words that ask for a judgement, not a reading. With any of these the four advisers are asked as before. */
+const WANTS_JUDGEMENT = /\b(should|recommend|best|strateg\w*|improve|why|how can|what would|what (do|can) (i|we)|advice|suggest\w*|analy[sz]e|review|health check|forecast|plan|opportunit\w*|risks?|growth|grow|optimi[sz]e|competitors?|industry|market|next steps?|focus|work on|get started|start|begin|set ?up|fix|compare[ds]?|versus|vs)\b/i
+const STATUS = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+did\s+(i|we)\s+(go|do|track)|how\s+(has|have)\s+(my|the|our)\s+\w+\s+been|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking))\b/i
+/** "How are we tracking this month?" — a reading of the owner's own figures, nothing to weigh up. */
+export function isStatusQuestion(message: string): boolean {
+  return message.length <= 120 && STATUS.test(message) && !WANTS_JUDGEMENT.test(message)
+}
+
+/**
+ * SPEED-2 — "How are we tracking this month?" names a period but no comparison, so the classifier returns none and
+ * the packet fell back to the week: the founder asked about December and was answered about Monday to Wednesday.
+ * This month so far, against the same days last month, is what that question means.
+ */
+export function periodAsked(message: string, detected: ComparisonPeriod): ComparisonPeriod {
+  if (detected) return detected
+  return /\b(this|the|my|our)\s+month\b|\bmonth\s+(so far|to date)\b|\bmtd\b/i.test(message) && !/\b(last|next)\s+month\b/i.test(message) ? 'last_month' : detected
 }

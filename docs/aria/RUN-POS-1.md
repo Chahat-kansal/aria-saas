@@ -141,3 +141,95 @@ and transfer columns are checked against the live schema and by types, not by a 
 Seen, not changed: `/api/gift-cards` (dashboard) always uses the owner's FIRST business, not the active one. An online card order that is never
 paid takes its stock at placement (none exist now). Voiding it now gives the stock back; nothing does so by itself, and a timer to cancel
 unpaid orders is a decision about how long to wait. `role in (…, 'admin')` matches nobody and does no harm.
+
+## 9. One source for the business type
+**The owner's question: do Aria and the POS know what kind of business this is?** Partly, and inconsistently. The type is
+`businesses.industry`. It was read from ten separate lists that disagreed. What that did, checked against the live database (23 Dec 2026):
+| found | effect |
+|---|---|
+| the product form wanted `retail` + a subtype for a bottle shop; live bottle shops are saved as `liquor` | both live bottle shops got the general retail form, never the liquor one |
+| options (modifiers) were refused by the server to every business that was not a café | a restaurant or bakery could see the Modifiers page and save nothing |
+| a business with no type: the till started as a bottle shop, everything else called it retail | one live business has no type |
+| the six service choices at sign-up ('swim school', 'tutoring'…) are not values the database accepts | every service business was refused at the last step of sign-up, with a raw database error |
+| `/pos/setup/welcome` offered five labels and posted them to a route that does not exist | nothing was saved; the till opened as if it had been |
+| no item in either live bottle shop is marked 18+ (4 items, 0 marked) | the till has never asked a bottle shop for ID |
+| saving the POS policies page replaced the whole policies column | fine until something else is kept there |
+
+**Now.** `src/lib/industry/business-type.ts` is the one list: 12 POS types, their names, the till's starting layout, and what each
+switches on. The menu, the till, the product form, the layout, the switcher colours, the kitchen check, the settings page and the setup
+screen all read it. The type sets DEFAULTS and never locks: Setup > Business Type now has a switch for every feature, kept in
+`businesses.enterprise_policies.pos_features` (no new column), and the owner's choice wins both ways. A business with no type is general
+retail everywhere and is asked once, on the till and on every POS page. A change reaches an open till with its next item refresh (5 minutes
+at most) because the type and the switches now travel with the item list. Every screen saves a value the database accepts.
+A bottle shop's new items start as 18+ unless the caller says otherwise (a switch the owner can turn off).
+
+Proof: `business-type.test.ts`, 15 checks, including the menu for each of the 12 types against the old hand-written lists, the three routes,
+and a rail that goes red when a POS file names business types of its own (80 such lines before, 18 now, each listed with its reason).
+Mutations red: no type = bottle shop (3), choice ignored (2), service choice not mapped (1), switches wiped by the policies page (1),
+a new list in a POS file (1), raw text saved as the type (1). Replay 51/51; saved sale rows identical (9 cases).
+Not moved, and why: `industry-config.ts` (the dashboard's menu), `industry-features.ts` (sign-up's feature list), `vertical-copy` (wording,
+which already reads the product form's answer and so is now right for bottle shops) and the ~70 `?? 'retail'` reads outside the POS are
+other domains. They agree with this list on a missing type; they are listed, not changed.
+Not exercised yet: the 18+ default through a real "add product"; the ask-once banner and the switches in a browser (the sweep below).
+
+## 10. The till as each kind of business (real app, pretend database, 23 Dec 2026)
+`scripts/pos/type-sweep.mjs`: the real app in a real browser against `scripts/phone-pass`, the business set to each type in turn, at
+1024 px and 384 px. D = on by default, A = available (off until the owner switches it on in Setup > Business Type), n/a = not a switch.
+Every cell was read off the screen, not from the list.
+
+| on the menu or till | café | restaurant | bakery | bottle shop | convenience | grocery | general retail |
+|---|---|---|---|---|---|---|---|
+| till's starting layout | Search-first | Search-first | Shelf | Fast grid | Fast grid | Fast grid | Fast grid |
+| Kitchen button on the till, Kitchen (Expo), Kitchen Stations | D | D | D | A | A | A | A |
+| order type on the till; Dine-in opens the floor plan | D, opened | D, opened | D, opened | A | A | A | A |
+| Modifiers, Sale Keys, Surcharging, Split Groups | D | D | D | A | A | A | A |
+| Recipes & Costing, Production Plan | D | D | D | A | A | A | A |
+| Waste Log, Expiry Tracking | D | D | D | A | D | D | A |
+| EOD Markdown | D | A | D | A | D | D | A |
+| Laybys | A | A | A | D | A | A | D |
+| Shelf Tickets, Mobile Scanner | A | A | A | D | D | D | D |
+| Future Prices | A | A | A | D | D | D | A |
+| Fitting Rooms | A | A | A | A | A | A | A |
+| a new item starts as 18+ | no | no | no | yes | no | no | no |
+| ID is asked before an 18+ item is paid for (n/a) | asked | asked | asked | asked | asked | asked | asked |
+| a scanned barcode adds the item (n/a) | added | added | added | added | added | added | added |
+| a weighed item asks for the weight (n/a) | asked | asked | asked | asked | asked | asked | asked |
+| fits a 384 px phone (px wider than the screen) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| items with no photo drawn as a bottle or can (of 40) | 0 | 0 | 0 | 41 | 12 | 12 | 12 |
+
+Also exercised, on a phone and a tablet:
+- A business with no type: the till asks once; choosing "Liquor / Bottle shop" saved `liquor` and the question went away.
+- A bottle shop switching Kitchen screen on: stored as `pos_features.kitchen`; Kitchen (Expo) joined its menu, Laybys stayed, and the till
+  showed the Kitchen button and the order type. So nothing is locked by the type.
+- Changing the type on the settings page saved the new one. The setup screen saved a grocery shop's name and type (it saved nothing before).
+- Sign-up as a swim school is accepted (status 200) and saved as `professional`, with "swim school" kept as its subtype.
+
+Found by looking, and fixed:
+- An item with no photo was drawn as a beer bottle in every kind of business. In a café the words were guessed too: a flat white as white
+  wine, an Americano as a can. Now only a bottle shop gets the bottle; a food venue only draws a bottle or can the owner set.
+- The Shelf layout, a bakery's starting layout, drew every item as a bottle. Fixed the same way. This last fix was type-checked; it
+  was not opened in the browser again.
+- The till's live price channel could be made twice (seen as an error on every load in the test app). It is made once now.
+
+Found, NOT fixed (each changes what the till does for existing shops, so each needs its own commit and replay scenario):
+1. **Promotions never apply at a non-food till.** The discount bar says "all industries get discounts" but the till only shows it for
+   food venues. A bottle shop's promotion would not come off the bill. Live today: no non-food business has a promotion.
+2. **The online-order bell on the till is food-only.** A shop taking online orders sees them on Online Orders, not on the till.
+3. In grocery, convenience and general retail 12 of 40 made-up items are still drawn as a bottle or can because of a word in the name
+   ("Americano" contains "can"). That guess is older than this work and was left for bottle shops' sake.
+4. `/pos/setup/welcome` collects an outlet name and a team it does not save; it now sends the owner to the page that does.
+Not exercised: price-label barcodes, laybys and surcharges at the till (POS-2 is building them); the 18+ default through the Add Product
+screen (it was exercised through the same route the screen calls). The auth "Lock broken" message in the sweep comes from reloading the
+page quickly in the test, not from the app.
+
+## 11. Three open items from section 10
+1. **Promotions in every business.** The till's promotions bar was shown to food venues only. It is shown to all now. Two faults came with it and are
+   fixed for cafés too: a promotion kept its first amount when the cart changed, and stayed on after the cart no longer earned it. Now each
+   answer brings the bill up to date (`syncPromotions`); an answer to an older cart is dropped, and if promotions cannot be read
+   nothing is taken off. An automatic promotion no longer joins one the owner marked "does not combine". The sale never waits for any of this.
+2. **Online orders ring on any till** whose shop takes online orders (`takes_online_orders`, sent with the items). The bell also clears when the
+   orders were dealt with on another screen; it used to stay.
+3. **Pictures.** Outside a bottle shop a word counts only as a whole word: "Americano" is not a can, "Ginger Nuts" is not gin.
+Proof: unit tests; 2 new replay scenarios as a bottle shop; replay 56/56 against `1f82a10a`. The replay tool had two faults of its own, fixed: the
+pretend server for tabs kept its memory from OLD to NEW, and a part that loads on first use made whichever side ran first look different.
+Known: a promotion staff take off by hand comes back when the cart next changes (as before). Not opened in a browser yet: that is part of the flow table.
