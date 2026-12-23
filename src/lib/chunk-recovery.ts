@@ -26,6 +26,8 @@ export function isChunkLoadError(err: unknown): boolean {
  *  can never loop — it just leaves the visitor on the (now themed, not
  *  blank) error boundary instead. */
 export async function purgeAndReload(): Promise<void> {
+  // POS-1 — with no internet a reload cannot fetch anything new; it would only throw the open till away.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
   try {
     if (sessionStorage.getItem(RELOAD_GUARD_KEY)) return
     sessionStorage.setItem(RELOAD_GUARD_KEY, '1')

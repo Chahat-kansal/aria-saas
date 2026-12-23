@@ -75,6 +75,8 @@ import { useTerminalStore } from '@/lib/pos/terminal-store/use-terminal-store';
 import { terminalActions } from '@/lib/pos/terminal-store/actions';
 // TILL-FIX-1
 import { AvailabilityButton, hasAvailabilityButton } from '@/components/pos/Availability';
+import { forgetTill } from '@/lib/pos/till-memory';
+import TillOffline from '@/components/pos/TillOffline';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
 import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
@@ -260,6 +262,7 @@ export default function TerminalPage() {
   useEffect(() => {
     async function handleBusinessChange() {
       setSwitchingBusiness(true);
+      void forgetTill(); // another shop's list must never come back as this one's
       // Clear everything that belongs to the previous venue
       setCart([]);
       setCustomer(null);
@@ -812,8 +815,11 @@ export default function TerminalPage() {
         .eq('active', true)
         .order('is_global', { ascending: false })
         .order('name')
-        .then(({ data }: { data: any[] | null }) => {
+        .then(({ data, error }: { data: any[] | null; error: unknown }) => {
           const list = data ?? [];
+          // No answer (opened without internet): stay on the outlet this till was last on.
+          const last = error ? localStorage.getItem('aria-active-outlet') ?? localStorage.getItem('pos_outlet_id') : null;
+          if (last) setActiveOutletId(last);
           setOutlets(list);
           if (list.length > 0) {
             const stored = typeof window !== 'undefined' ? localStorage.getItem('aria-active-outlet') : null;
@@ -1750,7 +1756,8 @@ export default function TerminalPage() {
   // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') refreshProducts(); }, 5 * 60_000);
-    return () => clearInterval(t);
+    window.addEventListener('aria-till-refresh', refreshProducts);
+    return () => { clearInterval(t); window.removeEventListener('aria-till-refresh', refreshProducts); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2182,7 +2189,7 @@ export default function TerminalPage() {
     return (
       <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
         {/* TILL-FIX-1 P3 — a sale not saved yet is shown with the register closed too. */}
-        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
+        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
         <div style={{ position: 'absolute', ...BAKED_GLOWS.terminalTeal, top: '-100px', left: '-100px', borderRadius: '50%', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
         <div style={{ background: 'var(--pos-elevated,#162030)', backdropFilter: 'blur(20px)', border: '1px solid rgba(20,184,166,0.2)', borderRadius: 24, padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'pos-scale-in 0.4s var(--pos-ease,cubic-bezier(0.16,1,0.3,1))' }}>
           <svg width={36} height={36} viewBox="0 0 32 32" fill="none" style={{ margin: '0 auto 12px' }}>
@@ -2227,6 +2234,7 @@ export default function TerminalPage() {
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
       <ToastContainer />
+      <TillOffline />
       <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} />
       <POSAriaInsight page="terminal" businessId={businessId} />
       {showCafeSetup && (

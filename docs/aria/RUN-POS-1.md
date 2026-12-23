@@ -107,3 +107,18 @@ machine and confirm it there, then "Sale complete". Same on the customer display
 - **Online order.** EXTERNAL-1 already refuses a counted item that is short before payment. One gap was left: the last one sold between that
   check and the sale. The card was charged anyway. Now the order is cancelled, the customer told, Stripe never asked.
 - Proof: `check-reward`, `point-rewards`, `sale-route`, `place-order` tests. Mutations red: category match, stamp cap, last-item stop.
+
+## 8b. The till opens with no internet (first slice)
+- `public/till-sw.js` (scope `/pos/terminal` only) keeps the page and its code. The network is always asked first, so an old copy cannot
+  hide a new version; the copy is used when there is no answer. `lib/pos/till-memory.ts` keeps the last products, options, settings,
+  register, permissions, surcharges and receipts. Sales go out through `unsaved-sales.ts`; no second queue.
+- A bar says there is no internet, how old the prices are, and that gift cards, store credit and refunds need it.
+- Signing out clears it. A different shop's lists are dropped. A chunk error with no internet no longer reloads the open till away.
+- Proof: `till-memory.test.ts` (6; mutation "shop changed" red); `scripts/pos/till-offline-check.mjs`, a real browser on a pretend shop:
+  opens offline, new version wins online, signed-out device does not open. Not yet run against the real Next build.
+- Correction: commit 8a left one `terminal-actions` test red (its harness lacked `paysFor`); fixed here.
+**Not in this slice, and the plan:** (1) open or close the register offline: queue it like a sale, with the device's own session id.
+(2) Cash-only handling of member prices and points redemption offline: hide redemption, since the balance cannot be checked.
+(3) Options loaded per item (variants) are kept only once opened; fetch all variants in bulk as options already are.
+(4) Timed prices do not change while offline: send the day's windows with the catalogue and apply them with `venue-clock.ts`.
+(5) Kitchen screen and printers on the same network: needs a local device link, a project of its own.

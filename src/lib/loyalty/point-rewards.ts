@@ -63,7 +63,8 @@ export interface BillLine { product_id: string; category_id?: string | null; uni
  * Dollars off the bill: ONE of the items the reward pays for, at what this bill charges for it (options and line
  * discount included; the dearest when there are several). 0 = none of them is on the bill.
  */
-export function rewardValue(what: RewardItems | null, lines: BillLine[]): number {
+export function rewardValue(reward: RewardItems | string | null, lines: BillLine[]): number {
+  const what = typeof reward === 'string' ? rewardItems({ product_id: reward }) : reward
   if (!paysFor(what)) return 0
   let best = 0
   for (const l of lines) {
