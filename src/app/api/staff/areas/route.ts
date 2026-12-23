@@ -13,7 +13,7 @@ async function _GET(_req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ areas: [] })
   const { data } = await supabase.from('staff_areas')
-    .select('id,name,color').eq('business_id', bid).order('sort_order').limit(50)
+    .select('id,name,color').eq('business_id', bid).eq('is_active', true).order('sort_order').limit(50)
   return NextResponse.json({ areas: data ?? [] })
 }
 

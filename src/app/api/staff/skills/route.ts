@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
+import { ownerRoute } from '@/lib/staff/team-actor'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
@@ -31,11 +32,10 @@ async function _GET() {
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // TEAM-3 — the owner only (founder, 23 Dec 2026). A till or staff login of the business could add skills and areas here.
+  const g = await ownerRoute()
+  if ('denied' in g) return g.denied
+  const { bid } = g, supabase = createServerSupabaseClient()
 
   const parsed = await validateOptionalBody(req, SkillBody)
   if ('error' in parsed) return parsed.error

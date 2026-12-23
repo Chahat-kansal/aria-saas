@@ -3,9 +3,10 @@
  * at (auto-built or edited by hand), so a hand-made 1-hour shift or a late finish before an early start is caught too.
  *
  * Every limit comes from award-rules.ts (read from the awards on 23 Dec 2026) or the national 38-hour week. A rule Aria could
- * not read is listed as "not checked", never guessed. Nothing here blocks publishing: the owner decides.
+ * not read is listed as "not checked", never guessed. Nothing here blocks publishing: the owner decides (roster-check-load.ts holds the stops an owner can switch on).
  */
 import type { VerifiedAwardKind } from './award-pay'
+import { coverShortfalls, type HourRule } from './cover-rules-words'
 import { AWARD_RULES, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
 
 export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string }> }
@@ -17,13 +18,17 @@ export interface RosterCheckInput {
   shifts: CheckShift[]
   /** Shifts either side of the week (rest between shifts crosses a Sunday night). */
   near?: CheckShift[]
+  /** The same people's shifts at other sites, a week either side. They count for rest, for the week's hours and for being in two places at once. */
+  elsewhere?: Array<CheckShift & { site: string; published: boolean }>
   people: CheckPerson[]
   awards: VerifiedAwardKind[]
   /** True when staff can already see this week: changes inside the notice period are then called out. */
   published: boolean
   leave?: Array<{ staff_id: string; start_date: string; end_date: string }>
+  /** The owner's own cover rules for this site, who can do what, and days the shop may be shut. */
+  cover?: { rules: HourRule[]; can: (staffId: string, role: string) => boolean; skip?: string[] }
 }
-export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'not_checked'
+export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'two_places' | 'cover' | 'not_checked'
 export interface Breach { kind: BreachKind; level: 'breach' | 'check'; staff_member_id: string | null; shift_id: string | null; date: string; text: string }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -43,7 +48,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
   const weekEnd = new Date(Date.parse(input.weekStart + 'T12:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10)
   const inWeek = input.shifts.filter(s => s.start_time.slice(0, 10) >= input.weekStart && s.start_time.slice(0, 10) <= weekEnd)
   const byPerson = new Map<string, CheckShift[]>()
-  for (const s of [...inWeek, ...(input.near ?? [])]) { const l = byPerson.get(s.staff_member_id) ?? []; l.push(s); byPerson.set(s.staff_member_id, l) }
+  for (const s of [...inWeek, ...(input.near ?? []), ...(input.elsewhere ?? []).filter(e => e.published)]) { const l = byPerson.get(s.staff_member_id) ?? []; l.push(s); byPerson.set(s.staff_member_id, l) }
 
   for (const [id, list] of byPerson) {
     const p = who.get(id), name = p?.name ?? 'Someone', casual = p?.employment_type === 'casual'
@@ -61,7 +66,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
       })
     }
 
-    let week = 0
+    let week = 0, counted = 0
     for (const s of mine) {
       const date = s.start_time.slice(0, 10), paid = paidHoursOf(s), onSite = (ms(s.end_time) - ms(s.start_time)) / 3_600_000
       const min = casual ? eff.min_engagement.casual : p?.employment_type === 'part_time' ? eff.min_engagement.part_time : null
@@ -70,8 +75,12 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
       if (max != null && paid > max + 1e-9) add({ kind: 'day_hours', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name}’s ${dayOf(s.start_time)} shift is ${hrs(paid)}. Ordinary hours stop at ${max} a day under ${under}; the rest is overtime.` })
       const need = mealMinutesNeeded(input.awards, onSite - (Number(s.break_minutes) || 0) / 60)
       if (need > (Number(s.break_minutes) || 0)) add({ kind: 'meal_break', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name}’s ${dayOf(s.start_time)} shift is ${hrs(onSite)} with ${Number(s.break_minutes) ? `a ${s.break_minutes}-minute break` : 'no break'}. A shift that long needs an unpaid meal break of at least ${need} minutes under ${under}.` })
-      const before = week
-      week += paid
+      const away = (input.elsewhere ?? []).filter(e => e.staff_member_id === id)
+      for (const e of away) if (ms(e.start_time) < ms(s.end_time) && ms(e.end_time) > ms(s.start_time)) add({ kind: 'two_places', level: e.published ? 'breach' : 'check', staff_member_id: id, shift_id: s.id, date, text: `${name} is also down for ${e.site} on ${dayOf(e.start_time)}, ${clock(e.start_time)} to ${clock(e.end_time)}${e.published ? '' : ' (a draft there)'}. They cannot be in two places.` })
+      // Hours at another site count once the roster there is published; a draft may still change.
+      const other = away.filter(e => e.published && e.start_time.slice(0, 10) >= input.weekStart && e.start_time < s.start_time).reduce((t, e) => t + paidHoursOf(e), 0)
+      const before = week + (other - counted)
+      week += (other - counted) + paid; counted = other
       if (before <= 38 && week > 38 + 1e-9) add({ kind: 'week_hours', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name} passes 38 hours on ${dayOf(s.start_time)} (${hrs(week)} by the end of that shift). Hours over 38 a week are overtime.` })
       if ((input.leave ?? []).some(l => l.staff_id === id && l.start_date <= date && l.end_date >= date)) add({ kind: 'on_leave', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name} is on approved leave on ${dayOf(s.start_time)} and is rostered.` })
       // A published week changed inside the award's notice period.
@@ -88,6 +97,11 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
     }
     const age = ageOn(p?.date_of_birth, mine[0].start_time.slice(0, 10))
     if (age != null && age < 18) add({ kind: 'under_18', level: 'check', staff_member_id: id, shift_id: null, date: mine[0].start_time.slice(0, 10), text: `${name} is ${age}. Hours and times for under-18s are set by state law, and Aria does not check them.` })
+  }
+
+  if (input.cover && inWeek.length) {
+    const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(input.weekStart + 'T12:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)).filter(d => d >= input.today && !input.cover!.skip?.includes(d))
+    for (const c of coverShortfalls(days, [...inWeek, ...(input.near ?? [])], input.cover.rules, input.cover.can)) add({ kind: 'cover', level: 'check', staff_member_id: null, shift_id: null, ...c })
   }
 
   out.sort((a, b) => (a.level === b.level ? a.date.localeCompare(b.date) : a.level === 'breach' ? -1 : 1))
