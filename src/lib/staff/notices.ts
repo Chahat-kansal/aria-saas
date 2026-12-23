@@ -31,14 +31,14 @@ export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'
 export const OWNER_THREAD = '0a71ce00-0000-4000-8000-000000000002'
 export const NOTICE_THREADS = [NOTICE_THREAD, OWNER_THREAD]
 
-export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'news' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer'
+export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details'
 export const TITLE: Record<NoticeKind, string> = {
   roster: 'Your roster', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
-  paper: 'Certificate', message: 'New message', news: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours',
+  paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check',
 }
 export const LINK: Record<NoticeKind, string> = {
   roster: '/staff/portal/schedule', open: '/staff/portal', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
-  paper: '/staff/portal/documents', message: '/staff/portal/messages', news: '/staff/portal/messages', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/dashboard/staff', o_answer: '/dashboard/staff/timesheets',
+  paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
 
@@ -155,14 +155,21 @@ export interface Facts {
   open: Array<{ id: string; start_time: string; end_time: string; role: string | null }>
   requests: ShiftRequest[]
   free: FreeCheck
+  /** Why this person can't ask for this open shift (skill, certificate). null = they can. */
+  unfit?: (staffId: string, shift: { id: string; start_time: string }) => string | null
   leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string }>
   /** Certificates that are close to their expiry date or past it (the newest of each kind only). */
   papers: Array<{ id: string; staff_id: string; label: string; state: 'soon' | 'expired'; words: string }>
   news: Array<{ id: string; title: string; body: string; priority: string; created_at: string }>
-  messages: Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string }>
+  messages: Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string; /** TEAM-2 — a group chat's members. */ members?: string[] }>
+  /** The owner's own staff record, when they have no staff login: messages to it reach the owner. */
+  owner_member?: string | null
   queries: Array<{ sheet_id: string; staff_member_id: string; at: string; text: string; day: string; answered: boolean; answer?: { text: string; at: string } | null }>
   /** Bank-detail changes a person has asked for that the owner has not yet confirmed. */
   bank: Array<{ staff_id: string; asked_at: string }>
+  /** A new super fund or a finished tax form waiting for the owner, and money requests lately decided. */
+  money?: Array<{ staff_id: string; what: 'super' | 'tax'; asked_at: string }>
+  decided?: Array<{ staff_id: string; what: 'bank' | 'super'; asked_at: string; status: string }>
   people: Array<{ id: string; first: string; last: string }>
 }
 const DAY = 86_400_000
@@ -183,7 +190,7 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     if (d) out.push(d)
   }
   for (const o of f.open) {
-    if (!future(o.start_time) || whyNotFree(me, o.start_time, o.end_time, f.free)) continue
+    if (!future(o.start_time) || whyNotFree(me, o.start_time, o.end_time, f.free) || f.unfit?.(me, o)) continue
     out.push({ key: `open|${o.id}`, kind: 'open', about: o.start_time, body: `A shift is open: ${shiftWords({ shift_id: o.id, week_start: '', start: o.start_time, end: o.end_time, role: o.role })}${o.role ? ', ' + o.role : ''}. Tap to ask for it.` })
   }
   for (const r of f.requests) {
@@ -199,6 +206,7 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
       const words = requestWords(r, name).replace(/^You wants/, 'You asked for').replace(/^You is/, 'You are')
       if (c === 'approved') out.push({ key: `answer|${r.id}|approved`, kind: 'answer', about: s.start, body: `Approved: ${words}.` })
       if (c === 'declined') out.push({ key: `answer|${r.id}|declined`, kind: 'answer', body: `Not approved: ${words}. The roster stays as it was.` })
+      if (c === 'filled' && r.requester_id === me) out.push({ key: `answer|${r.id}|filled`, kind: 'answer', body: `The open shift ${shiftWords(s)} went to someone else. Thanks for asking.` })
       if (c === 'peer_no' && r.requester_id === me) out.push({ key: `answer|${r.id}|peer_no`, kind: 'answer', about: s.start, body: `${first(r.target_id)} can't take ${shiftWords(s)}. It is still yours.` })
     }
   }
@@ -209,8 +217,11 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
   }
   for (const q of f.queries) if (q.staff_member_id === me && !q.answered && recent(q.at, 14)) out.push({ key: `query|${q.sheet_id}|${q.at}`, kind: 'query', body: `Your manager has a question about your hours on ${day(q.day)}: “${cut(q.text, 160)}” Answer it under Hours.` })
   for (const d of f.papers) if (d.staff_id === me) out.push({ key: `paper|${d.id}|${d.state}`, kind: 'paper', body: `Your ${d.label}: ${d.words.toLowerCase()}. Add the new one under Certificates.` })
+  // The person is always told about their own money details, so a request they did not make is seen.
+  for (const b of f.bank) if (b.staff_id === me) out.push({ key: `details|bank|${b.asked_at}`, kind: 'details', body: 'You asked to change the bank account your pay goes to. It changes when your manager confirms it. If this was not you, tell your manager in person now.' })
+  for (const x of f.decided ?? []) if (x.staff_id === me) out.push({ key: `details|${x.what}|${x.asked_at}|${x.status}`, kind: 'details', body: x.status === 'confirmed' ? `Your new ${x.what === 'bank' ? 'bank account' : 'super fund'} is confirmed and will be used from the next pay.` : `Your manager did not confirm your new ${x.what === 'bank' ? 'bank account' : 'super fund'}. Nothing has changed. Talk to them.` })
   for (const m of f.messages) {
-    if (m.sender_id === me || !recent(m.created_at, 1) || !(m.recipient_id === me || m.is_broadcast)) continue
+    if (m.sender_id === me || !recent(m.created_at, 1) || !(m.recipient_id === me || m.is_broadcast || m.members?.includes(me))) continue
     out.push({ key: `message|${m.id}`, kind: 'message', from: m.sender_id, body: `${m.subject === 'Handover' ? 'Handover from ' + first(m.sender_id) : first(m.sender_id)}: ${cut(m.body, 140)}` })
   }
   for (const n of f.news) if (recent(n.created_at, 7)) out.push({ key: `news|${n.id}`, kind: 'news', urgent: n.priority === 'urgent' ? 'The owner marked this announcement urgent' : null, body: `${cut(n.title, 80)}: ${cut(n.body, 160)}` })
@@ -228,6 +239,8 @@ export function ownerDrafts(f: Facts): Draft[] {
     out.push({ key: `o_cant|${s.id}|${s.declined_at}`, kind: 'o_cant', from: s.staff_member_id, about: s.start_time, body: `${s.staff_name} can't work ${shiftWords({ shift_id: s.id, week_start: '', start: s.start_time, end: s.end_time, role: null })}${s.decline_reason ? `: “${cut(s.decline_reason, 120)}”` : ''}. Find cover on the Staff page.` })
   }
   for (const l of f.leave) if (l.status === 'pending' && t - Date.parse(l.created_at) < 3 * DAY && l.end_date >= f.today) out.push({ key: `o_leave|${l.id}`, kind: 'o_leave', from: l.staff_id, body: `${full(l.staff_id)} asked for ${LEAVE_WORDS[l.leave_type] ?? 'leave'}, ${span(l.start_date, l.end_date)}.` })
+  for (const x of f.money ?? []) out.push({ key: `o_details|${x.staff_id}|${x.what}|${x.asked_at}`, kind: 'o_details', from: x.staff_id, body: x.what === 'super' ? `${full(x.staff_id)} asked to change their super fund. It does not change until you confirm it.` : `${full(x.staff_id)} filled in their tax form. Check it and apply it.` })
+  for (const m of f.messages) if (f.owner_member && m.sender_id !== f.owner_member && (m.recipient_id === f.owner_member || m.members?.includes(f.owner_member)) && t - Date.parse(m.created_at) < DAY) out.push({ key: `o_message|${m.id}`, kind: 'o_message', from: m.sender_id, body: `${full(m.sender_id)}: ${cut(m.body, 140)}` })
   for (const q of f.queries) if (q.answer && t - Date.parse(q.answer.at) < 3 * DAY) out.push({ key: `o_answer|${q.sheet_id}|${q.at}`, kind: 'o_answer', from: q.staff_member_id, body: `${full(q.staff_member_id)} answered your question about ${day(q.day)}: “${cut(q.answer.text, 160)}”` })
   for (const b of f.bank) out.push({ key: `o_bank|${b.staff_id}|${b.asked_at}`, kind: 'o_bank', from: b.staff_id, body: `${full(b.staff_id)} asked to change the bank account their pay goes to. It does not change until you confirm it. Check with them in person or on the number you already have.` })
   return out

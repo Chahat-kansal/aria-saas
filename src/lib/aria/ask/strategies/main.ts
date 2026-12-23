@@ -43,6 +43,8 @@ import { makeTurnResult } from '../pipeline/types'
 import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
 import { capabilityAllowed } from '@/lib/aria/capabilities'
+import { lastSaleFact, judgementSentences, mindFacts, mindSystemPrompt, oneMindOn } from '@/lib/aria/mind'
+import { groundBlocks } from '@/lib/aria/block-grounding'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
 import { turnGoal, turnPageFact } from '@/lib/aria/privacy/turn-scope'
@@ -115,7 +117,7 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
 
   // 2. Build context — only reached for non-strategic questions
   const ctxScope: ContextScope = intent.type === 'escalate' ? 'full'
-    : intent.complexity === 'complex' ? 'standard'
+    : intent.complexity === 'complex' || (oneMindOn() && !features.isDataLookup && !features.isImageRequest) ? 'standard' // MIND-1
     : 'quick'
   // PARITY-FEAT-1 P4 — memories ABOUT this question, by meaning, fetched beside the context build
   // (never after it). [] with no embedding key, on a private turn's paused memory, or on any failure.
@@ -787,6 +789,7 @@ ALWAYS give detailed answers:
 - Bold key figures and recommendations
 
 NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth with the advantage of having the owner's actual live data.`
+  let baseEnd = systemPrompt.length // MIND-1 — everything after this is this turn's own
 
   // MS14 PHASE 6 — HOUSE RULES reach every answer. Appended AFTER the IRON RULES and the
   // grounding rules above (which always win) and BEFORE any owner-built agent overlay, so the
@@ -801,7 +804,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     const memoryBlock = '\n\nWHAT I KNOW ABOUT ' + ctx.business_name.toUpperCase() + ' (from our history — use this to personalise every response):\n' +
       ctx.memories.map((m: { kind: string; content: string }) => '• [' + m.kind + '] ' + m.content).join('\n') +
       '\n\nThese are facts about this specific business. Reference them naturally — don\'t say "I remember" just use the knowledge.'
+    const before = systemPrompt.length
     systemPrompt = systemPrompt.replace('You are Aria', memoryBlock + '\n\nYou are Aria')
+    baseEnd += systemPrompt.length - before
   }
 
   // ASK-ARIA-E2E-AUDIT (P4 over-answering): a plain DATA LOOKUP ("who is my best customer", "what's my top
@@ -979,7 +984,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // Signals that even Haiku needs to be careful (bigger context window needed)
   const needsTools = features.needsTools
 
-  let routedModel: 'haiku' | 'sonnet' | 'opus'
+  let routedModel: 'haiku' | 'sonnet' | 'opus' | 'mind'
 
   if (intent.type === 'escalate') {
     routedModel = 'opus'
@@ -993,6 +998,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // PARITY-2A P5 — "Think it through": Haiku → Sonnet unless the monthly Sonnet budget is spent.
   // Quick returns the routed model unchanged. No new model id; Opus stays escalation-only.
   routedModel = modelForDepth(routedModel, input.depth, sonnetExhausted)
+  // MIND-1 — a real question gets the strong model and the short page. A plain look-up stays on the cheap slim
+  // path, a picture on its own path, and a spent monthly budget on Haiku with the long prompt, as before.
+  const useMind = oneMindOn() && !sonnetExhausted && !features.isDataLookup && !features.isImageRequest
+  if (useMind && routedModel !== 'opus') routedModel = 'mind'
 
   console.log('[ask-aria] route', {
     bid,
@@ -1006,7 +1015,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   })
 
   // Phase 5: chain-of-thought forcing for complex strategy questions
-  if ((intent.complexity === 'complex' || input.depth === 'think') && intent.type === 'question' && routedModel !== 'haiku') {
+  if ((intent.complexity === 'complex' || input.depth === 'think') && intent.type === 'question' && routedModel !== 'haiku' && !useMind) {
     systemPrompt += '\n\n## REASONING PROTOCOL\nFor complex questions, reason step-by-step before answering:\n1. What are the key business factors at play?\n2. What does the data reveal?\n3. What are the main risks or tradeoffs?\nThen give a specific, actionable recommendation.'
   }
 
@@ -1017,7 +1026,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   const webTurn = input.webMode === true || wantsWebSearch(message)
   if (webTurn) systemPrompt += webTurnFacts(input.webMode === true)
 
-  if (features.wantsResearch) {
+  if (features.wantsResearch && !useMind) {
     systemPrompt += '\n\n## WEB RESEARCH REQUIRED\nThis question requires current market or industry data. You MUST use the web_search tool before answering. Search for the most recent relevant data. Do not guess or hallucinate statistics — look them up and reference the source.'
   }
 
@@ -1025,7 +1034,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // PARITY-2A P5 — Think also turns on this EXISTING path (same 4000 budget); Quick = the old rule.
   const useThinking = thinkingForDepth(
     routedModel !== 'haiku' && (intent.complexity === 'complex' || intent.type === 'troubleshoot' || intent.type === 'escalate'),
-    input.depth, routedModel,
+    input.depth, routedModel === 'mind' ? 'sonnet' : routedModel,
   )
   const thinkingBudget = 4000 // all tiers capped at 4000 until first paying customers are live
 
@@ -1052,6 +1061,17 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       effectiveTools = [...effectiveTools, ...allTools.filter(t => ['web_search', 'fetch_url'].includes((t as { name: string }).name) && !have.has((t as { name: string }).name))]
     }
     effectiveSystemPrompt = slimSystemPrompt(ctx.business_name)
+  }
+  // MIND-1 — the same system text for every business (so it is read from cache), and the live facts with the question.
+  if (useMind) {
+    const { data: sale, error: saleErr } = await supabaseAdmin.from('pos_sales').select('created_at').eq('business_id', bid).eq('status', 'completed').order('created_at', { ascending: false }).limit(1).maybeSingle()
+    if (saleErr) console.error('[aria/ask] last sale read failed:', saleErr.message)
+    const facts = mindFacts(systemPrompt, baseEnd, saleErr ? '' : lastSaleFact((sale as { created_at?: string } | null)?.created_at ?? null, ctx.timezone), ctx.memories)
+    if (facts) {
+      effectiveSystemPrompt = mindSystemPrompt()
+      const factBlock = groundingNotice(ctx) + facts + '\n\n[What the owner says now]\n'
+      userPrompt = typeof userPrompt === 'string' ? factBlock + userPrompt : [{ type: 'text', text: factBlock }, ...(userPrompt as unknown[])]
+    } else console.error('[aria/ask] the live facts could not be lifted out of the long prompt; answering with it')
   }
   // PARITY-11 P3 — a business with connected outside services (Gmail, Calendar, Xero, Drive…) gets
   // two small deferred tools, connector_search + connector_call, on every path (slim included). Their
@@ -1140,6 +1160,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     ? (needsTools ? 2500 : 2000)
     : routedModel === 'sonnet'
     ? (useThinking ? 4096 : 3500)
+    : routedModel === 'mind' ? 8000
     : 4096
 
   // ── API-RESILIENCE-1 — provider failover + circuit breaker ───────────────
@@ -1212,8 +1233,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       },
       maxTokens,
       maxIterations: routedModel === 'haiku' ? 4 : 8,
+      deep: useMind,
       thinking: useThinking ? { enabled: true, budget_tokens: thinkingBudget } : undefined,
-      timeoutMs: routedModel === 'haiku' ? 30_000 : 55_000,
+      timeoutMs: routedModel === 'haiku' ? 30_000 : useMind ? 90_000 : 55_000,
       businessId: bid,
       agentKey: 'ask_aria',
       role: 'chat',
@@ -1357,7 +1379,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // FLAGS contradictions only — it never restates/asserts numbers, so nothing here enters _anchor_values.
   // On a CORRECTION verdict: prepend a light, traceable hedge (option c — surgical, lowest cost; never a
   // silent delete) and log the contradiction. Complementary to V2 Check 6 / advisor_guard (which run later).
-  if (intent.complexity === 'complex' && routedModel !== 'haiku' && !features.isImageRequest && !degradedProvider && cleanResponse.length > 100) {
+  if (intent.complexity === 'complex' && routedModel !== 'haiku' && !useMind && !features.isImageRequest && !degradedProvider && cleanResponse.length > 100) {
     try {
       const verifierResult = await callModel<{ verdict: string }>(
         {
@@ -1413,7 +1435,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     question: message,
     grounding,
     shown: {
-      prose: [systemPrompt, effectiveSystemPrompt, message, typeof userPrompt === 'string' ? userPrompt : '', ...historyMessages.map(m => m.content)],
+      prose: [systemPrompt, effectiveSystemPrompt, message, typeof userPrompt === 'string' ? userPrompt : '', ...historyMessages.map(m => m.content), ...(useMind ? judgementSentences(cleanResponse) : [])],
       data: toolResult.tool_calls.map(t => t.result),
     },
     // ASK-QUALITY-2 P2 — the venue clock in the business's own zone (ctx.timezone, already resolved).
@@ -1554,6 +1576,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // ASK-QUALITY-2 P1 — a refused answer carries none of the model's blocks (they are its figures too),
   // and is not handed to validateAndHeal, whose heals work from the refused rawResponse.
   let richBlocks = mainGuard.refused ? null : extractBlocks(rawResponse)
+  if (useMind && richBlocks) richBlocks = groundBlocks(richBlocks, [systemPrompt, message, ...judgementSentences(cleanResponse)].flatMap(t => numbersIn(t)).concat(toolResult.tool_calls.flatMap(t => numbersInData(t.result))))
   // HEAL-1: validate and self-heal malformed/missing/wrong-type blocks
   // GROUND-1: toolsUsed lets Check 4 catch numeric answers produced with zero tool calls
   const validated: Awaited<ReturnType<typeof validateAndHeal>> = mainGuard.refused
@@ -1564,7 +1587,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       rawResponse,
       pipelinePath: 'main',
       businessId: bid,
-      toolsUsed: toolResult.tool_calls.length,
+      // MIND-1 — its figures are checked above against everything it was shown; a second, smaller model does not rewrite it.
+      toolsUsed: useMind ? Math.max(1, toolResult.tool_calls.length) : toolResult.tool_calls.length,
     })
   if (validated.healed) richBlocks = validated.blocks
   // GROUND-1: a grounded re-answer replaces the ungrounded narrative text too
@@ -1572,7 +1596,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // ASK-QUALITY-2 P2 — a heal is new model text; its day counts get the same check.
   if (validated.healed && validated.healedText) cleanResponse = reconcileDayCounts(cleanResponse, mainUpcoming).text
   // Phase 5.3: Prepend a task_plan block for complex analytical queries to show analysis steps
-  if (intent.complexity === 'complex' && richBlocks && richBlocks.length > 0) {
+  if (!useMind && intent.complexity === 'complex' && richBlocks && richBlocks.length > 0) {
     const analysisPlanBlock: import('@/lib/aria/ask-types').AskBlock = {
       type: 'task_plan',
       title: 'Aria analysed your business',
@@ -1617,8 +1641,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     tool_calls: toolResult.tool_calls.map(t => ({ name: t.name, ms: t.ms })),
     blocks: richBlocks ?? undefined,
     used_council: false,
-    ai_mode: routedModel,
-    model_used: routedModel,
+    ai_mode: routedModel === 'mind' ? 'sonnet' : routedModel,
+    model_used: routedModel === 'mind' ? 'sonnet' : routedModel,
     sonnet_used_cents: sonnetUsed,
     sonnet_budget_cents: sonnetBudget,
     sonnet_percent_used: Math.min(100, Math.round((sonnetUsed / Math.max(1, sonnetBudget)) * 100)),
@@ -1626,7 +1650,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     heal_reason: validated.healReason,
     // LOGGING-FIX-1 Part 3: serving-path observability (debug-only) — 'brevity' when the
     // COUNCIL-PORT-1 gate diverted a short-factual question here, otherwise plain main brain
-    served_by: features.isBrevityQuestion ? 'brevity' : 'main_brain',
+    served_by: useMind && !degradedProvider ? 'one_mind' : features.isBrevityQuestion ? 'brevity' : 'main_brain',
     // API-RESILIENCE-1 — when Anthropic was down, this answer came from a backup provider using the
     // already-assembled data (no new live lookups). The dashboard shows an amber banner on this flag.
     degraded_provider: degradedProvider ? true : undefined,

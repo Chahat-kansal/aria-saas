@@ -4,6 +4,11 @@ import { join } from 'node:path'
 import type { ClassifiedIntent } from '@/lib/aria/ask/intent'
 import type { AriaIntent } from '@/lib/aria/ask/aria-intent'
 
+// MIND-1 (24 Dec 2026): this file pins the lanes as they are with one mind OFF, which stays a supported switch and is
+// still how "Think it through" runs. The routes with it ON are pinned in src/lib/aria/ask/pipeline/one-mind-routing.test.ts.
+process.env.ARIA_ONE_MIND = 'off'
+
+
 /**
  * M19 · PHASE 4 — LANE DETERMINISM.
  *

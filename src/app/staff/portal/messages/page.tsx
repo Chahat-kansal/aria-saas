@@ -172,6 +172,7 @@ export default function StaffMessagesPage() {
         </h1>
       </div>
       {/* TEAM-2 — notices (roster out, leave answered) sit above messages. */}
+      <a href="/staff/portal/chat" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, padding: '0 18px', marginBottom: 18, borderRadius: 16, background: DEEP, color: '#fff', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}><span>Team chat</span><span aria-hidden="true">›</span></a>
       <Notices />
       <div style={{
         background: CARD, borderRadius: 20, boxShadow: SHADOW,
@@ -235,6 +236,7 @@ export default function StaffMessagesPage() {
       </div>
 
       {/* TEAM-2 — notices (roster out, leave answered) sit above messages. */}
+      <a href="/staff/portal/chat" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, padding: '0 18px', marginBottom: 18, borderRadius: 16, background: DEEP, color: '#fff', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}><span>Team chat</span><span aria-hidden="true">›</span></a>
       <Notices />
 
       {/* ── Announcements section ─────────────────────────────────────────── */}

@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { TurnAnchorSet } from './types'
 
+// MIND-1 (24 Dec 2026): this file pins the lanes as they are with one mind OFF, which stays a supported switch and is
+// still how "Think it through" runs. The routes with it ON are pinned in src/lib/aria/ask/pipeline/one-mind-routing.test.ts.
+process.env.ARIA_ONE_MIND = 'off'
+
+
 /**
  * ASK-LATENCY-1 item 1 — OVERLAP, PROVEN BY ORDER OF EVENTS, NOT BY A STOPWATCH.
  *

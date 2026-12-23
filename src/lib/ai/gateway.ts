@@ -55,7 +55,7 @@ import { inspectTruncation, classifyOutcome, type ModelOutcome, type TruncationC
  * to distinguish from a wall that broke something. One change at a time.
  */
 
-export type AriaModel = 'haiku' | 'sonnet' | 'opus'
+export type AriaModel = 'haiku' | 'sonnet' | 'opus' | 'mind'
 
 /** Mirrors the provider's own union so a caller cannot invent a role the CHECK constraint rejects. */
 type AgentKey = Parameters<typeof callAnthropic>[0]['agentKey']
@@ -71,6 +71,8 @@ export interface AriaModelRequest {
   role: AgentRole
   /** Passed through UNCHANGED. The gateway never re-routes; that is M14. */
   model: AriaModel
+  /** MIND-1 — see ToolLoopParams.deep. Tool turns only. */
+  deep?: boolean
   systemPrompt: string
   /**
    * Matches the PROVIDER's own width rather than narrowing it. Ask Aria sends multimodal content
@@ -174,6 +176,7 @@ export async function callModel<T = Record<string, unknown>>(
       agentKey: req.agentKey,
       role: req.role,
       requestSummary: req.requestSummary,
+      deep: req.deep,
     })
     return {
       ok: res.success,

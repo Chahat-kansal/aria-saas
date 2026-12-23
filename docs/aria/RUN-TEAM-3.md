@@ -4,7 +4,7 @@ Branch `team-3`, worktree `/home/claude/wt/team3`, from main `d1a3efc8`. Not pus
 
 ## SUMMARY
 
-Items 1 to 5 are built and committed; items 6 to 10 are not started. TEAM-2 (`1b180e7d`) and main are merged in. Early pay is built and OFF; STP lodging, the payout partner and the bank file are inert until keys or SQL are added. See "Items 1 to 5: merge with TEAM-2, browser pass and gates" at the end.
+Items 1 to 9 are built and committed (6 onboarding with signing, 7 hiring, 8 people and reviews, 9 report builder); item 10 and the parity rows are not started. TEAM-2 (`1b180e7d`) and main are merged in. Early pay is built and OFF; STP lodging, the payout partner and the bank file are inert until keys or SQL are added. See "Items 1 to 5: merge with TEAM-2, browser pass and gates" at the end.
 
 ## Legal facts used, each read on an official page on 23 Dec 2026
 
@@ -21,6 +21,16 @@ Items 1 to 5 are built and committed; items 6 to 10 are not started. TEAM-2 (`1b
 | L9 | Deductions: only if "the employee agrees in writing and it's mainly for the employee's benefit" (or law, order, award, agreement); the amount stated; "can be withdrawn by the employee in writing at any time"; under 18 needs a parent's or guardian's written agreement. The page does not address pay advances | fairwork.gov.au/pay-and-wages/deductions-and-related-issues/deducting-pay |
 | L10 | Payday Super from 1 July 2026: contributions received by the fund "within 7 business days after each payday", 12% of qualifying earnings; a longer period can apply to a new employee's first contribution (not stated on the page read). "Business day" is not defined there | ato.gov.au …/payday-super/payday-super-resources/paying-super-for-your-employees |
 | L11 | STP Phase 2: amounts are reported by payment type. **The ATO's code lists could not be opened today (one page had no codes, one was a 404), so no ATO code is in any Aria file** | ato.gov.au …/single-touch-payroll-phase-2-employer-reporting-guidelines/reporting-the-amounts-you-have-paid |
+| L12 | Fair Work Information Statement: every new employee, before or as soon as possible after they start; a link is allowed. Casual statement: every new casual, with it. New fixed-term contracts need the Fixed Term statement. (24 Dec) | fairwork.gov.au/employment-conditions/information-statements and the two statement pages |
+| L13 | Casual statement again: under 15 employees, after 12 months; everyone else after 6 months, 12 months, then every 12 months (24 Dec) | fairwork.gov.au "Your guide to casual employment" (PDF, 2025-03) |
+| L14 | A casual may give written notice to become permanent after 6 months (12 in a business under 15) if they believe they no longer meet the casual definition; the employer consults, then answers in writing within 21 days; a refusal gives reasons (24 Dec) | fairwork.gov.au/…/casual-employees/becoming-a-permanent-employee |
+| L15 | Electronic signature: a method that identifies the person and shows their approval, as reliable as appropriate for the purpose, and the other person consenting to it. s 10(1), Act as made; the current compilation and the department's page would not load. State Acts, and what a contract needs, were not read (24 Dec) | legislation.gov.au C2004A00553; ag.gov.au ETA information sheet |
+| L16 | New worker: confirm the right to work; a paper TFN declaration goes to the ATO within 14 days of signing if payroll software does not report it; online through myGov, ATO, Employment, New employment, needing the ABN; the printed summary goes to the employer and is not emailed; ask for the stapled fund if no fund is chosen (24 Dec) | ato.gov.au …/hiring-a-new-worker and …/access-and-complete-employment-forms-in-ato-online |
+| L17 | An unpaid trial is lawful only if needed to show the skills, limited to that, and supervised throughout; otherwise it is paid at least the minimum rate (24 Dec) | fairwork.gov.au unpaid work fact sheet |
+| L18 | Applicants are protected too; the protected attributes are the list `hiring.ts` checks (24 Dec) | fairwork.gov.au/employment-conditions/protections-at-work/protection-from-discrimination-at-work |
+| L19 | From 10 December 2026 a privacy policy must describe programs that make, or are a key factor in, decisions that significantly affect a person. Recruitment sorting is named; an AI report a manager uses can count (24 Dec) | oaic.gov.au APP 1.7 to 1.9 fact sheet (PDF) |
+| L20 | Unfair dismissal needs at least 6 months' service, or 12 if the employer has fewer than 15 employees. The page does not mention probation (24 Dec) | fairwork.gov.au/ending-employment/help-with-termination/unfair-dismissal |
+| L21 | Records must say how employment ended (agreement, notice, summary dismissal or other) and name the person who ended it (24 Dec) | fairwork.gov.au/pay-and-wages/paying-wages/record-keeping |
 
 The pages were read through a summariser, so each fact is the page's own sentence as quoted back. Where a page did not state something, Aria says unknown.
 
@@ -250,3 +260,112 @@ Already owner only, now in the same test: staff, staff/[id], staff/documents, st
 **Proof.** `team3-lock.test.ts`: 78 route-and-method pairs, each called as a till login, a staff login, a manager with every permission and the owner, with the real `getBid`, and a check that a refused call changed no row; plus the till's own reads and clocking. Mutation: treating a till login as the owner turned 52 tests red. Nine older tests about other things now take their owner from `test-owner.ts`; two assertions in `team3-permissions.test.ts` moved from 400 to 403 (still refused, clearer words).
 
 **Roster publish** now has its notice test: sent once, for this business, after the save; not sent when the save fails; a failed notice does not undo the publish.
+
+
+## Item 6: onboarding with signing
+
+**What it does.** Staff, New starters. The owner picks a person (or adds one), picks what they must sign, and gets a private link to send from their own phone. The new starter does six short steps with no login: details, Fair Work statements, read and sign, bank, tax, super. The owner sees what is left, records the right-to-work check and the tax form, ticks the first-day list and opens signed copies. A third tab keeps the statement dates for everyone, says when a casual's statement is due again, and records a casual's request to go permanent with its 21-day answer date.
+
+**Signing.** Kept once in the private bucket: the exact words, SHA-256 of the words, typed name, drawn signature (or typed only, for someone who cannot draw), time, internet address, device and the agreement sentence, which includes agreeing to sign electronically (L15). The record's own fingerprint is kept separately, so an altered copy is refused when opened. A document with a gap in it is never sent.
+
+**Tax file number: never asked for, accepted or stored.** The page sends them to the ATO's own form; the owner records that it was received and what it says about the tax-free threshold.
+
+**Safety.** The link is signed with the server secret, runs 21 days, dies when stopped, replaced or when the person leaves. It never shows back what was typed. It can fill in a bank account only when none is on file. No visa or passport detail is stored.
+
+**Storage.** `agent_settings` `team_onboarding` plus files. No table, no DDL.
+
+**Wording that goes to a new starter** (owner edits it, owner sends it, Aria does not): "Hi {{first_name}}, welcome to {{business}}. Please fill in your details and sign your paperwork here before your first shift: {{link}}". Two contract letters and house rules are plain starting points; the screen says they are not legal advice.
+
+**Mutation.** Dropping the link's version check turned 1 test red; dropping the bank guard turned 1 red.
+
+**Sweep.** `tax_file_number` in the new files: 0. File sniffing had a second copy in `staff/portal/documents`; both now use `file-kind.ts`.
+
+## Item 7: hiring
+
+**Decision followed** (29 Aug 2026; the doc itself is not in the repo, its text was read from the earlier chat): no video interviews, no scores, no ranking, no machine rejection. Index line 703 also lists video-interview hiring as not built.
+
+**What it does.** Staff, Hiring. Off until switched on. Write a job, print a window poster with a code, share one link. Applicants apply on a phone; each gets a private page to pick an interview time, answer a paid trial or an offer, or withdraw. The owner lists people in the order they applied, with "free for 3 of your 5 open shifts" as a plain fact that never changes the order. Shortlist, interview, trial, offer and not going ahead are each one press, logged with who and when. A yes becomes a staff record with the agreed job, date and rate, then New starters. The job page carries search-engine job markup when the address is on file.
+
+**A person decides.** There is no timer, no bulk action, one code path to "not going ahead", and it needs the owner's reason. A question, criterion, note or reason that touches a protected subject (L18) is refused with why. It is a word list: it will miss some and stop some harmless ones, and asks for a reword.
+
+**The AI part, off by default.** On a button press it matches one person's words to the owner's own list. Name, contact details and the resume are not sent, and sentences about a protected subject are taken out first. A line is kept only if its quote is really in what they wrote. No score field exists. The job page tells applicants when it is on. Haiku through the gateway, `hiring_summary`: about $0.0027 a press, **+$0.0004/business/day** once switched on, $0 until then.
+
+**Wording that goes to an applicant** (owner edits, owner sends): interview "Hi {{first_name}}, thanks for applying at {{business}}. We would like to meet you. Please pick a time here: {{link}}"; trial "Hi {{first_name}}, we would like to offer you a paid trial shift at {{business}}. The details are here, please say yes or no: {{link}}"; offer "Hi {{first_name}}, we would like to offer you the job at {{business}}. Please read the offer and answer here: {{link}}".
+
+**Mutation.** Keeping a quote the applicant never wrote: red. Sending unfiltered words: red. Sorting by roster match: red.
+
+**PARKED for the founder.**
+1. **Privacy policy (L19).** Before an owner switches the AI part on, the policy should say what it does. The wording is legal, so it is not changed here.
+2. **Removing an applicant's details.** Deletion is on the PARK list. Today an application stays until someone removes it; the job page says to contact the business. It needs a rule: how long, and who presses the button.
+3. **Job boards** need a partner account; nothing is wired.
+
+## Items 6 and 7: proof and what was not done
+
+**Browser, 384px, the real app against the pretend database.** Hiring: 10 of 10 steps, from switching it on to adding the person to the team, applicant's side included. Onboarding: 9 of 9 steps, including a drawn signature. (The first pass was 8 of 9: the made-up person already had right to work ticked. The script was corrected and the whole onboarding pass was run again on 24 Dec at 02:05, on the final screens.)
+
+**Found by the browser:** the "below the award" warning on a job ad never showed, because no level is set on a job. Fixed, with a test.
+
+**Found on the way:** TEAM-2's notices read the real clock instead of the time they were given, so `team2.test.ts` began failing at midnight on 24 December. The time is now passed through (`shift-requests-store`, `notices-store`, `portal-home`, `attention`). Nothing changes for staff.
+
+**Not run.** Full `tsc`, the full test suite, `next build`, the smoke suite (RULE 13 applies: two public forms were added), the pre-push hook. A real model call. A real file upload or signed copy against live storage. Dark mode on the light public pages (they are always light).
+
+**Not built.** A person's own copy of signed papers inside the staff app (they have it on the link while it works). A second signature from the owner on a contract. Reminders for someone who has not finished. Hiring per outlet. Job boards. "We're hiring" on receipts and the customer app.
+
+
+## Main merged again (24 Dec)
+
+`origin/main` merged with no conflict. Its clock fix for the certificate notice (`44384ffe`) and mine say the same thing in the same two files; mine also covers the staff home page and "Needs you". Both kept.
+
+## Item 8: people and reviews
+
+**What it does.** Staff, People. One file per person: private notes, check-ins and full reviews, goals, dates to remember, probation, and leaving. "Coming up" lists every date in the next 60 days, overdue first; the ones inside a week also show under Needs you. "Who reports to whom" draws the team with each person's extra sites, and refuses a loop. Thank-yous staff gave each other (TEAM-2's `team_kudos`) show as a count for 30 days; if they cannot be read, no count is shown.
+
+**Private means private.** Files are kept in `agent_settings` `team_people`, which only the owner's login can read. They are not on the staff record, because a person can read their own record. A check-in or goal reaches the person only when the owner shares it. They read it under More, Check-ins and goals, tick a goal, and add their side. The screen tells the owner a note may have to be shown in a dispute.
+
+**Health.** A note, check-in, goal or reply that mentions health is refused with a reword. Same word list as hiring, so it can miss some and stop some harmless ones.
+
+**Leaving.** The owner records the last day, how it ended and who ended it (L21), works through a list, then presses "They have left" on or after the last day. That sets the end date, takes them off the team, stops the login, and writes the log first. No row is deleted. They lose the app, so the screen says to give them their pay slips first.
+
+**No scores.** Nothing rates or ranks a person. No model call.
+
+**Mutation.** Showing unshared check-ins: 1 test red. **Sweep.** Who can read `agent_settings`: two live policies, both owner only (read 24 Dec).
+
+## Item 9: report builder
+
+**What it does.** Staff, Reports. Seven ready reports: attendance and lateness, wages against sales by hour, weeks past 38 hours, leave owed and its cost, certificates running out, who joined and left with turnover, roster against hours worked. "Build a report" picks one of seven sets of records, columns, dates, up to six rules, a grouping and an order. The ready ones use the same engine. A report can be saved, downloaded or emailed.
+
+**Figures.** Read from records each time. Nothing on record stays "not on record": a total adds what is known and says how many rows were not, and a percentage is not given when a figure under it is missing. Reads page past 1,000 rows. Sales use the same rule as the revenue helper (completed only, venue day).
+
+**Email.** Uses the existing `aria_scheduled_reports` and the job that already sends the others, at 08:00 UTC: 6 pm in Melbourne, 7 pm in daylight saving. A new type, `staff_report`. The general sales-PDF sender steps over it, or the owner would get a sales PDF as well. It goes **only to the owner's own sign-in address**. Off until the owner starts it. Nothing was sent. Wording: subject "{report}, {dates}"; foot "You asked for this in Staff, Reports. Turn it off there."
+
+**Not the same as an award.** "Hours past 38" is a plain weekly count. "No clock-in" does not say someone was absent. Both say so on the report.
+
+**Mutation.** Counting a missing wage as zero: 2 tests red. No model call.
+
+## Items 8 and 9: proof and what was not done
+
+**Browser, 384px, the real app against the pretend database.** People 7 of 7, the staff member's own page and leaving included (first pass 5 of 7: the script had left one login on two people; corrected and run again). Reports 8 of 8, on the ready reports, the builder, saving, and starting then stopping an email. The attendance report was seen only with no finished roster in range; its figures are covered by unit tests. After the reports pass one wording changed: an empty "Left" now reads "still here".
+
+**Not run.** Full `tsc`, the full test suite, `next build`, the smoke suite, the hook. A real report email. Reports over live data.
+
+**Not built.** Reminders pushed to the owner's phone for people dates (they are on the page and under Needs you). A manager writing check-ins (owner only today). Charts. Reports emailed to anyone but the owner. Choosing the time of day: the job that sends them runs once a day.
+
+**Found on the way, not changed.** The live 'daily_summary' schedule (1 row) is set for 8 am, but the job that reads it runs once a day at 08:00 UTC, which it counts as hour 18, so that sender never matches it. The other sender (20:00 UTC) reads the same row, but returns early when no `scheduled_pdf_reports` row is due. So that daily summary may not be going out. Read from code, not from a log. The same job deletes expired staff announcements at midnight, which never runs either.
+
+## Early pay: two faults fixed (reviewer, 24 Dec), and the daily summary
+
+Early pay is still off by default. No column was needed: it is all in the existing `agent_settings` document.
+
+**1. A withdrawn agreement came back to life.** Signing for a new advance wiped the person's earlier withdrawal, so the old advance would have come off pay again. Now the withdrawal sits on the request it was made for and nothing clears it. While money under a withdrawn agreement is still out, a new request is refused, in the staff app and again at the moment of saving. The owner clears it by saying how it was sorted out ("paid back in cash", "let go"); that is logged, and is allowed only when the money can no longer come off a pay. Older documents, which kept one withdrawal per person, are read as applying to every request signed by then.
+
+**Found beside it.** A pay run is worked out first and approved later. If the person withdrew in between, or a second draft held the same early pay, approving still took it. Both approve routes now check at that moment and refuse with "make the pay run again". Between the check and the approval there is still a gap of milliseconds.
+
+**2. Tax was worked out as if all unpaid hours were one pay.** Each shift is now put in the pay it belongs to and each pay taxed alone (`early-pay-tax.ts`). Pays follow on from the last approved run of the same frequency; without one, weeks start on Monday and fortnights count from the earliest unpaid week. That start is an estimate and only changes the tax estimate. The old way took too much tax off, so it offered people less than it should have.
+
+**3. The live daily summary has never been sent.** One schedule, on since 5 June 2026, 8 am, `last_sent_at` empty (read 24 Dec). The job runs once a day at hour 18 and asked for exactly 8. The other sender returns early because `scheduled_pdf_reports` has 0 rows. Now a schedule goes with that day's one run whatever hour it was set for, once a day as before, and the screen says "about 6pm AEST".
+Fixing only the hour would have sent **$0.00** every night: the email read through a signed-in session, which a cron does not have, and also counted unfinished sales. It now uses the service client and the shared revenue helper, and sends nothing if a read fails.
+**When this ships, that owner starts getting a nightly email they set up in June.** To avoid it, switch the schedule off first.
+
+**Same fault, not fixed:** the weekly labour email is set for Monday 8 am in the same job, so it has never been sent either. Fixing it would start a new email to every business with an address on file, which is the founder's call.
+
+**Mutations, each red then restored:** signing again wipes the withdrawal; no refusal while withdrawn money is out; all hours taxed as one pay; approval not checked; exact-hour match.

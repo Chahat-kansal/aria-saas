@@ -175,7 +175,107 @@ Sync in a real Android browser (service workers are blocked in the test browser,
 | A2 fix: the look-up the live database would have refused | `b7dda7fb` | done |
 | A2/A3 fixes from the browser pass | `52e914f3` | done |
 | Rendered test for the question, stored dates read one way, this log | the commit after `52e914f3` | done |
-| Batch B (chat with tap-to-translate, bidding, self-service, Wallet, install and kiosk polish) | | not started |
+| B5 chat, B6 bidding, B7 self-service | see git log after `fa722369` | done |
+| B8 Wallet, B9 install and kiosk polish | | not started |
+
+## BATCH B, first half (24 Dec 2026): chat, bidding, self-service
+
+**Cost of the one AI call: about $0.0028 per business per day** (mid; high $0.028), `team2_chat_translate` in `scripts/ai-cost-model.json`. An estimate, not measured.
+No DDL, no production write, nobody messaged. No key set, so no real translation was made: the call is tested with a stand-in.
+
+### B5 team chat (`/staff/portal/chat`; the owner's side `/staff/team`)
+- Everyone, groups, one-to-one. Old owner messages, replies and handovers are in the same chat, because they are the same table.
+- **Translate** is a tap on one message, into 20 languages. Haiku through the gateway, logged. Saved per message and language, and per
+  identical text within the business. The original always stays. A message about allergens or diets is refused, before the call when the
+  words are English and after it otherwise (RULE 6).
+- Must-read (owner only): opening is not confirming; the owner sees who has confirmed and who has not.
+- Polls: counts only after you vote, never names. The owner can mark one "I will do what wins". Closing posts the result.
+- Thanks: one a day per person (the database holds that). Mood: once a week, stored with the week and nothing else, not even the time;
+  shown only after the week ends and only with four or more answers.
+- Removing hides a message everywhere, its copy in notices included, and keeps the row with who removed it.
+- **Two staff writing to each other is not shown on the owner's screens.** The owner's old message list used to show everything. The owner
+  still owns the database, so the app does not promise secrecy; it says "Only the two of you see this in the app."
+- No text or email is ever sent. (The older dashboard "Messages" page still texts a broadcast by SMS, as before. Not changed.)
+
+### B6 open shifts
+- The owner says per shift: a skill, a certificate, and "I pick" or "First who fits gets it" with an optional cost limit.
+- "First who fits" never fires for someone over 38 hours that week, under 18 or with no birth date on file, with no pay rate, over the cost
+  limit, or with a certificate the owner has not checked. Those come to the owner with the reason. **Today no one at Sip has a birth date on
+  file, so every claim there would come to the owner.** Staff can add their own under My details.
+- The owner's "See who asked" lists everyone with their exact cost, hours that week and anything to look at.
+- When a shift goes, everyone else who asked is told. Before this their request waited for ever (one TEAM-1 test asserted that; rewritten).
+- Last-minute list: a person opts in; then open shifts may buzz them at any hour.
+- Skills had no way to be given to anyone by hand. They do now, on `/staff/setup`.
+
+### B7 my details (`/staff/portal/details`)
+- Phone, email, emergency contact and preferred name save at once. A birth date can be added once; after that only the owner changes it.
+- **A new bank account or super fund is a request.** Pay stays on the old one until the owner confirms on `/staff/setup`, with a fresh proof
+  it is them (the existing step-up), for the exact request they were shown. The owner is warned if the phone or email changed in the last 30
+  days and is given the OLD number to ring. The full number is dropped from the request once decided, and is never in a notice or the audit log.
+- The person is told in the app. **A text to their old number is built and OFF**; the owner turns it on and can edit it:
+  "Hi {name}, someone asked to change the bank account your {business} pay goes to. It has not changed yet. If this was not you, tell your
+  manager in person today."
+- Tax: residency, tax-free threshold and study loan are asked. **The tax file number is not asked for or stored; a request that carries one is
+  refused.** Residency and threshold rules from the ATO's declaration page (ato.gov.au, "Print whole section Tax file number declaration", read
+  23 Dec 2026). `tax_free_threshold` changes only when the owner taps "Use it for their pay". Aria's tax working does not cover foreign
+  residents, working holiday makers or study loans; the owner is told so for that person.
+- The super fund is written to `custom_fields.hr.super_fund`, where TEAM-3's payslip and super file read it. Writes to that json now only land
+  if nothing else changed it in between, so TEAM-3's pay items cannot be lost to one of ours.
+
+### Proof
+- `chat.test.ts` (11) and `bids-self-service.test.ts` (13). 17 mutations red. One stayed green at first (the translation saved to the message was hidden by the
+  second cache); the test was tightened and it went red.
+- Real buttons at 384px, pretend database: chat 7 of 7 (translation shown was a saved one), bids 2 of 2, self-service 7 of 7.
+- **Not seen on a screen:** a photo in the chat, a real translation, a confirmed step-up in the browser (refusing without one was seen; confirming is in a test).
+- **Batch A had left one red test** outside the folders it ran: `catch-sweep` forbids a raw file input, and the clock photo used one. Fixed:
+  `src/components/catch/CameraShot.tsx` (the till batch fixed the same thing; its version is kept).
+
+- **One batch A test was a time bomb:** it broke when the date passed midnight on 23 Dec ("expires in 12 days" became 11). `team2.test.ts` and
+  `chat.test.ts` now run with the clock held still. Nothing in the product was wrong.
+- Gates: scoped type-check 0; vitest 119 files, 1300 tests, that one failure, fixed and the staff folder re-run green (259); eslint 0; canon rail pass.
+  The full-repo type-check and `next build` were not run here.
+
+### For you
+- `21_team2.sql` has three more drafts: a staff login can insert a message posing as a must-read or notice; can read a removed message; and can write
+  another person's vote or thanks. No screen offers any of these.
+
+## After the `ship-till` merge (24 Dec)
+
+- Merged `ship-till` at 44384ffe. One conflict (`Clock.tsx`): the till batch's `CameraShot.tsx` is kept, `CameraInput.tsx` dropped.
+- `requireOwner()` now asks TEAM-3's `team-actor.ts`, so who counts as the owner is decided in one place. It accepts only the owner: a manager with
+  granted permissions and a till login are both refused. Bank and super confirmation is still owner only with a fresh proof.
+- **Why the dashboard drew blank under the pretend database:** the app's security header (`connect-src`) lets a page talk to `*.supabase.co` only. The
+  browser refused `127.0.0.1`, no business loaded, and `DashboardShell` drew nothing. Scripts that open `/dashboard` or `/pos` need `bypassCSP: true`
+  (now written in `start.sh`).
+- **The same blank page could reach a real owner** whose connection drops while the business loads. It now says "Your business did not load" with Try
+  again and Sign in (`DashboardShell.tsx`, a shared file).
+- **"See who asked" was hidden when it mattered:** the list shows five rows, the single requests came first, so with several people asking the choice
+  sat behind "Show more". Shifts people asked for now come before the single requests.
+- **Correction: "canon rail pass" in the B5-B7 gates above was wrong.** The rail had five hits in this branch's own code (a database error not read), in `chat.ts`,
+  `messages.ts` and `self-service.ts`. All five now read it. The owner's message list says it failed instead of showing a short list.
+- `bids-route.test.ts` (4) tests `/api/staff/bids` as a route: signed-out, a till login and staff are refused; an unknown cost is said as
+  unknown; another business's person or skill is not found. 3 mutations red.
+- `needs-you.test.ts` draws the list and holds that order (1 mutation red); 2 more red for the message list's unread errors.
+- Real buttons at 384px: bids 7 of 7 (who asked, give it to one and the other two closed, skill, certificate, first who fits, $180 limit, rules stored, the
+  "did not load" page); hours 4 of 4, with the owner's Ask button and the answer on the dashboard.
+- The daily brief opens over the page at its own moment; the script closes it with "Dismiss for today".
+
+## B8 Wallet (`/staff/portal/wallet`, 24 Dec)
+
+- A sixth tab. Shows: earned and not yet paid (before tax, estimated tax, after), early pay already in hand, next pay day, next pay from hours so far, early pay,
+  tips, last pay slip and its super, leave. Each says "Unknown" or why when it cannot be worked out. All dollars come from TEAM-3's `/api/staff/early-pay/me`.
+- It says "earned, not yet paid" and that Aria never holds the money. A test fails if a pay card uses balance, loan, borrow, credit, account or repay.
+- **Early pay stays off until the owner turns it on.** Off: one plain sentence, no button. Turned off later: past requests stay in view and the agreement can still
+  be taken back.
+- Asking: amount, then the agreement word for word for that exact amount, then their typed name. Changing the amount throws the signature away.
+- A goal is a comparison only, kept on the person's phone, never sent to the server, cleared at sign-out.
+- Open shifts on Home say "Adds about $X before tax" for that person (`payFor` in `cover.ts`), or that the rate is not on file.
+- More has "My pay slips", and "Manage" only for someone the owner has given a permission.
+- Tests: `wallet.test.ts` (11), 6 mutations red. Browser at 384px: 9 of 9; the agreement stored was compared with the one shown.
+- **For TEAM-3 / the founder, not changed here:**
+  1. In `askEarlyPay`, signing again deletes the earlier withdrawal. Early pay given under the agreement they took back then comes off their pay again, though the new
+     agreement covers only the new amount "and nothing else". The Wallet does not offer more early pay while such an amount is out; the route itself still allows it.
+  2. Tax is worked out as if all unpaid hours were one pay. With two or more pays' worth unpaid, tax looks too high and the amount on offer too low.
 
 ## For batch B, already in place
 

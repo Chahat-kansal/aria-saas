@@ -124,6 +124,7 @@ describe('web mode reaches the model and the lane choice', () => {
   })
 
   it('webMode skips the council (it has no web tools); without it the council is still offered', async () => {
+    vi.stubEnv('ARIA_ONE_MIND', 'off') // MIND-1 — with one mind on, Quick has no council to skip
     const { understand, decide } = await import('@/lib/aria/ask/pipeline/run-turn')
     const base = {
       req: new Request('http://localhost/api/aria/ask', { method: 'POST' }),
@@ -136,6 +137,7 @@ describe('web mode reaches the model and the lane choice', () => {
     const lanes = decide(u, { ...base, webMode: true }).map(s => s.name)
     expect(lanes).not.toContain('council')
     expect(lanes[lanes.length - 1]).toBe('main')
+    vi.unstubAllEnvs()
   })
 
   it('the route only turns web mode on for a literal true, and main.ts wires the switch and the citation pass', () => {

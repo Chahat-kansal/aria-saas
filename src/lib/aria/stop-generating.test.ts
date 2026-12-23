@@ -88,7 +88,7 @@ describe('the stop is propagated all the way into the provider', () => {
     expect(PROVIDER).toMatch(/linkAbort\(params\.signal, iterAc\)/)
     // iterAc's signal is what actually reaches the Anthropic SDK
     expect(PROVIDER).toMatch(/client\.messages\.stream\(requestBody, \{ signal: iterAc\.signal \}\)/)
-    expect(PROVIDER).toMatch(/client\.messages\.create\(requestBody, \{ signal: iterAc\.signal \}\)/)
+    expect(PROVIDER).toMatch(/client\.messages\.create\(requestBody, \{ signal: iterAc\.signal, timeout: iterTimeoutMs \}\)/)
   })
 
   it('the provider refuses to start a new turn once the caller has stopped', () => {

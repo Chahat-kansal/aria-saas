@@ -6,7 +6,7 @@ import type { AgentKey, AgentRole } from '../types'
 import { isAnthropicCircuitOpen, isAnthropicUnreachable, recordAnthropicFailure, recordAnthropicFallbackProvider, recordAnthropicSuccess, recordTotalOutage } from '../circuit-breaker'
 import { callGemini } from './gemini'
 import { callOpenAIFallback, isOpenAIFallbackConfigured } from './openai'
-import { OPUS_MODEL_ID, resolveCheapModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
+import { OPUS_MODEL_ID, resolveCheapModelId, resolveMindModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
 import { sendAlert } from '@/lib/monitoring/alert'
 import { privateSafe } from '@/lib/aria/privacy/turn-scope'
 import { rateLimit } from '@/lib/security/rate-limit'
@@ -25,6 +25,8 @@ const MODEL_IDS = {
   haiku:  resolveCheapModelId(),
   sonnet: 'claude-sonnet-4-6',
   opus:   OPUS_MODEL_ID,
+  // MIND-1 — the one model that answers a real Ask question. See src/lib/ai/model-rules.ts resolveMindModelId.
+  mind:   resolveMindModelId(),
 } as const
 
 interface CallParams {
@@ -499,6 +501,12 @@ interface ToolLoopParams {
   timeoutMs?: number
   toolChoice?: { type: 'tool'; name: string } | { type: 'auto' }
   requestSummary?: string
+  /**
+   * MIND-1 — a turn that looks several things up: the question and each round of results are cached so
+   * later rounds read them back at a tenth of the price; look-ups asked for together run together; and the
+   * last round is told to answer, so the loop can never end on a tool call with nothing written.
+   */
+  deep?: boolean
 }
 
 export interface ToolLoopResult {
@@ -511,6 +519,14 @@ export interface ToolLoopResult {
   success: boolean
   /** Populated when success=false — lets callers classify transient (529/timeout) vs hard (auth) failures. */
   error_message?: string | null
+}
+
+/** The question with a cache mark on its last block, so later rounds of the same turn read it back. */
+export function withCacheMark(prompt: string | unknown[]): unknown[] {
+  const blocks = typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : [...prompt]
+  const last = blocks[blocks.length - 1]
+  if (last && typeof last === 'object') blocks[blocks.length - 1] = { ...(last as object), cache_control: { type: 'ephemeral' } }
+  return blocks
 }
 
 export async function callAnthropicWithTools(params: ToolLoopParams): Promise<ToolLoopResult> {
@@ -536,7 +552,7 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const messages: any[] = [
     ...(params.priorMessages ?? []),
-    { role: 'user', content: params.userPrompt },
+    { role: 'user', content: params.deep ? withCacheMark(params.userPrompt) : params.userPrompt },
   ]
   const maxIter = params.maxIterations ?? 5
 
@@ -562,6 +578,7 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
         tools: cachedTools,
         messages,
         ...(params.toolChoice ? { tool_choice: params.toolChoice } : {}),
+        ...(params.deep && iter === maxIter - 1 ? { tool_choice: { type: 'none' } } : {}),
       }
       if (params.thinking?.enabled) {
         const budget = Math.max(1024, params.thinking.budget_tokens ?? 2000)
@@ -598,7 +615,7 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
       let deliveredToClient = false
       const response = await Promise.race([
         withBackoff(async () => {
-          if (!params.onToken) return client.messages.create(requestBody, { signal: iterAc.signal })
+          if (!params.onToken) return client.messages.create(requestBody, { signal: iterAc.signal, timeout: iterTimeoutMs })
           // Streaming turn: deltas reach the caller immediately; finalMessage() gives the loop
           // exactly what messages.create() would have.
           const streamed = client.messages.stream(requestBody, { signal: iterAc.signal })
@@ -636,13 +653,24 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
       messages.push({ role: 'assistant', content })
 
       const toolResults = []
-      for (const block of toolUseBlocks) {
+      const run = async (block: { name: string; input: unknown }) => {
         const ts = Date.now()
         let result: unknown
         try { result = await params.executeTool(block.name, block.input) }
         catch (e) { result = { error: (e as Error).message } }
-        toolCalls.push({ name: block.name, input: block.input, result, ms: Date.now() - ts })
+        return { result, ms: Date.now() - ts }
+      }
+      const together = params.deep ? await Promise.all(toolUseBlocks.map(run)) : null
+      for (const [i, block] of toolUseBlocks.entries()) {
+        const { result, ms } = together ? together[i] : await run(block)
+        toolCalls.push({ name: block.name, input: block.input, result, ms })
         toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(result).slice(0, 50_000) })
+      }
+      if (params.deep) {
+        // Four marks are allowed: tools, system, the question, and the newest results.
+        for (const m of messages.slice(1)) if (Array.isArray(m.content)) for (const b of m.content) if (b?.type === 'tool_result') delete b.cache_control
+        const newest = toolResults[toolResults.length - 1] as Record<string, unknown> | undefined
+        if (newest) newest.cache_control = { type: 'ephemeral' }
       }
       messages.push({ role: 'user', content: toolResults })
     }
@@ -672,6 +700,13 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
       })
       if (aiCallErr) console.error('[aria_ai_calls insert failed]', { agentKey: params.agentKey, role: params.role, reason: aiCallErr.message })
     } catch (e) { console.error('[non-fatal]', e) }
+  }
+
+  // MIND-1 — the strong model refused the request itself (a rule of its own, a retired id). That is not an outage, so
+  // the older model answers with the same tools instead of the owner getting "try again". Its row above says why.
+  if (!success && params.model === 'mind' && toolCalls.length === 0 && /\b(400|404)\b|invalid_request|not_found/i.test(errorMessage ?? '')) {
+    console.error('[aria/anthropic] the mind model refused the request; answering with Sonnet:', errorMessage)
+    return callAnthropicWithTools({ ...params, model: 'sonnet' })
   }
 
   return { raw, tool_calls: toolCalls, iterations: toolCalls.length, thinking_tokens: thinkingTokensTotal, cost_cents: cost, latency_ms: latency, success, error_message: errorMessage }

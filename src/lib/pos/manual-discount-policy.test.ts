@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decideManualApply, syncPromotions } from '@/lib/pos/manual-discount-policy'
+import { decideManualApply, syncPromotions, withJustPut } from '@/lib/pos/manual-discount-policy'
 import type { AppliedDiscount } from '@/lib/pos/discount-engine'
 
 // PROMO-EXCLUSIVE-UI-1 — the manual-path rule, unit-tested.
@@ -107,6 +107,11 @@ describe('POS-1 — promotions follow the cart', () => {
     const only = p('m', 3, { stacks_with_others: false })
     expect(syncPromotions([only], { auto: [p('b', 4)], manual: [only] })).toEqual({ remove: [], put: [] })
   })
+  it('two answers in one go: the second replaces the first, which the screen has not shown yet', () => {
+    expect(syncPromotions(withJustPut([], [p('b', 4)]), { auto: [p('b', 8)] })).toEqual({ remove: ['b'], put: [p('b', 8)] })
+    expect(syncPromotions(withJustPut([], [p('b', 4)]), { auto: [] })).toEqual({ remove: ['b'], put: [] })
+  })
+  it('one staff took off by hand does not come back', () => expect(syncPromotions([], { auto: [p('b', 4)] }, new Set(['b']))).toEqual({ remove: [], put: [] }))
   it('a code stays unless the server says it no longer fits', () => {
     const code = p('c', 2, { requires_code: true, code: 'HI' })
     expect(syncPromotions([code], {})).toEqual({ remove: [], put: [] }); expect(syncPromotions([code], { coupons: [] }).remove).toEqual(['c'])

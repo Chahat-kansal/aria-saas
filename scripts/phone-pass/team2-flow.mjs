@@ -1,5 +1,5 @@
 // TEAM-2 — press the real buttons against the pretend database, at 384px (phone) and 820px (wall tablet).
-//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
+//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self|wallet --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
 // One part per run: each resets the pretend database and sets up what it needs, so a part never depends on another.
 // Service workers are blocked here, so "sent when back" is the app's own send, not the browser's background sync.
 import { mkdirSync } from 'node:fs'
@@ -15,13 +15,17 @@ const rows = async (table, q = '') => (await fetch(`${FAKE}/rest/v1/${table}?sel
 const put = async (table, body, conflict = '') => { const r = await fetch(`${FAKE}/rest/v1/${table}${conflict ? '?on_conflict=' + conflict : ''}`, { method: 'POST', headers: H, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`set-up write to ${table} refused: ${await r.text()}`) }
 const patch = async (table, q, body) => { const r = await fetch(`${FAKE}/rest/v1/${table}?${q}`, { method: 'PATCH', headers: H, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`set-up change to ${table} refused: ${await r.text()}`) }
 let b, c, p
-async function open(viewport = { width: 384, height: 832 }) {
+// bypassCSP: the app's security header lets a page talk to *.supabase.co only, so the pretend database is refused without it and the dashboard
+// has no business to draw. The staff pages read through our own server, which is why they always worked.
+async function open(viewport = { width: 384, height: 832 }, bypassCSP = true) {
   await b?.close().catch(() => {})
   b = await chromium.launch({ executablePath: await chromiumPack.executablePath(), args: chromiumPack.args.filter(a => !/disable-web-security|single-process|no-zygote/.test(a)), headless: true })
-  c = await b.newContext({ viewport, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, timezoneId: 'Australia/Perth', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: 'block', permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
+  c = await b.newContext({ viewport, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, timezoneId: 'Australia/Perth', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: 'block', bypassCSP, permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
   await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(s)).toString('base64url'), url: BASE }])
   await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
   p = await c.newPage(); p.setDefaultTimeout(45000)
+  // The daily brief opens over the dashboard at its own moment; close it the way an owner does, whenever it turns up.
+  await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async b => { await b.click() })
 }
 let n = 0, bad = 0
 const shot = async name => { await p.waitForTimeout(400); await p.screenshot({ path: `${out}/${part}-${String(++n).padStart(2, '0')}-${name}.png` }) }
@@ -131,7 +135,7 @@ if (part === 'hours') {
     await patch('pos_timesheets', `id=eq.${other.id}`, { allowances: [{ type: 'query', text: 'Was the break 30 minutes?', at: new Date().toISOString(), by: 'owner' }] })
     await p.reload({ waitUntil: 'domcontentloaded' }); await p.getByText(/Your manager has a question about your hours/).first().waitFor({ timeout: 240000 }); await wide()
   })
-  if (process.argv.includes('--owner')) {
+  {
     await open()
     await go('/dashboard/staff/timesheets')
     await step('owner: the answer is on the timesheet check, and another person can be asked', async () => {
@@ -139,6 +143,107 @@ if (part === 'hours') {
       await p.getByRole('button', { name: /^Ask / }).first().click(); await p.getByPlaceholder(/did you stay back/).fill('Which register were you on?'); await tap('Ask', 0, true); await see(/Their answer will show here/); await wide()
     })
   }
+}
+if (part === 'chat') {
+  await open()
+  await go('/staff/portal/chat')
+  await step('chat: the list of conversations', async () => { await see('Everyone'); await wide(); await small() })
+  await step('chat: say something to everyone', async () => { await tap(/^.?\s*Everyone/); await p.getByLabel('Message', { exact: true }).fill('Milk delivery is at 6 tomorrow'); await tap('Send', 0, true); await see('Milk delivery is at 6 tomorrow'); await wide(); await small() })
+  await step('chat: translate one message (saved translation), the original stays', async () => {
+    const m = (await rows('staff_messages', '&is_broadcast=eq.true')).find(x => x.sender_id !== me.id && /oat milk/.test(x.body))
+    await put('message_translations', { message_id: m.id, lang: 'hi', body: 'ओट मिल्क कम है, दो कार्टन बचे हैं।', engine: 'haiku' }, 'message_id,lang')
+    await p.locator('article', { hasText: m.body.slice(0, 20) }).first().getByRole('button', { name: 'Translate' }).click()
+    if (await p.getByText('Your language').count()) await tap('Hindi', 0, true)
+    await see(/ओट मिल्क/); await see(m.body.slice(0, 20)); await wide()
+  })
+  await step('chat: remove my message, it is hidden and kept', async () => {
+    await p.locator('article', { hasText: 'Milk delivery' }).getByRole('button', { name: 'More for this message' }).click(); await tap('Remove for everyone'); await see('Message removed')
+    if (!(await rows('staff_messages')).some(m => /Milk delivery/.test(m.body) && m.held_reason === 'removed')) throw new Error('the row was not kept')
+  })
+  await step('chat: a group and a photo sheet', async () => { await tap('Back to chats'); await tap('New chat'); await tap('Make a group'); await p.getByLabel('Name').fill('Weekend crew'); await p.getByRole('dialog').getByRole('group').getByRole('button').first().click(); await wide(); await tap('Make the group'); await p.getByRole('heading', { name: /Weekend crew/ }).waitFor() })
+  await step('chat: start a poll and vote', async () => { await tap('Back to chats'); await tap('Poll', 0, true); await p.getByLabel('Question').fill('Christmas lunch?'); await p.getByLabel('Answer 1').fill('Monday'); await p.getByLabel('Answer 2').fill('Tuesday'); await tap('Start the poll'); await see('Christmas lunch?'); await tap('Tuesday', 0, true); await see(/✓ Tuesday/); await wide(); await small() })
+  await open()
+  await go('/staff/team')
+  await step('owner: posts a must-read and sees who is left', async () => { await see('Everyone'); await tap('Must-read'); await p.getByLabel('Title').fill('New closing steps'); await p.getByRole('dialog').getByLabel('Message').fill('Lock the back door last.'); await wide(); await tap('Post it'); await see(/Open Everyone to see/); await tap(/^.?\s*Everyone/); await see(/0 confirmed\./); await see(/Waiting for:/); await wide(); await small() })
+}
+if (part === 'bids') {
+  await open()
+  await go('/staff/portal')
+  await step('staff: ask for an open shift with a word to the manager', async () => { await btn('I want it').first().waitFor({ timeout: 240000 }); await tap('I want it'); await p.getByLabel(/Anything to tell/).fill('Can stay to close'); await tap('Ask for it'); await see(/Asked\. Your manager picks/); await wide(); await small() })
+  await step('staff: join the last-minute list', async () => { await tap('Add me'); await see(/You are on the last-minute list/) })
+  const claim = (await rows('shift_swaps')).find(r => /Can stay to close/.test(r.notes ?? ''))
+  console.log('     claim stored:', !!claim)
+  const shift = JSON.parse(claim.notes).shift, team = (await rows('staff_members')).filter(x => x.id !== me.id)
+  // Two more people ask (written straight to the pretend database: they have no login there).
+  for (const [i, x] of team.slice(4, 6).entries()) await put('shift_swaps', { business_id: BIZ, requester_id: x.id, target_id: null, shift_date: shift.start.slice(0, 10), status: 'pending', notes: JSON.stringify({ v: 1, kind: 'claim', shift, peer: 'none', message: i ? null : 'Happy to close' }) })
+  await put('staff_skills', { business_id: BIZ, name: 'Coffee machine' })
+  await open()
+  await go('/dashboard/staff')
+  await step('owner: see who asked, with what each costs', async () => { await btn('See who asked').first().waitFor({ timeout: 240000 }); await btn('See who asked').first().click(); await see('Can stay to close'); await see('Happy to close'); await see(/h already this week/); await wide(); const h = await p.evaluate(() => Math.min(...[...document.querySelectorAll('[role=dialog] button')].map(b => b.getBoundingClientRect().height))); if (h < 43.5) throw new Error('a button is ' + h + 'px') })
+  await step('owner: give it to one; the others are told', async () => {
+    await p.getByRole('dialog').getByRole('button', { name: 'Give it to them' }).last().click(); await see(/has it\. Everyone else who asked is told/)
+    const all = (await rows('shift_swaps')).filter(r => r.notes && JSON.parse(r.notes).shift?.shift_id === shift.shift_id).map(r => r.status + '/' + JSON.parse(r.notes).closed).sort()
+    if (all.filter(x => x === 'declined/filled').length !== 2 || !all.includes('approved/approved')) throw new Error('claims after: ' + all.join(', '))
+  })
+  await step('owner: offer a shift that needs a skill and a certificate, first who fits', async () => {
+    await tap('+ Open shift'); const box = p.getByRole('dialog'); await box.getByLabel('Day').fill(new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10))
+    await box.getByLabel('Needs a skill').selectOption({ label: 'Coffee machine' }); await box.getByLabel('Needs a certificate').selectOption({ label: 'RSA' }); await box.getByRole('button', { name: 'First who fits gets it' }).click(); await box.getByLabel(/Only if it costs/).fill('180'); await wide()
+  })
+  await step('owner: it is saved with its rules', async () => {
+    await tap('Offer it'); await see(/The first person who fits gets it/)
+    const rules = Object.values((await rows('agent_settings', '&agent_type=eq.team_app'))[0].config.open_rules)
+    if (!rules.some(r => r.skill === 'Coffee machine' && r.cert === 'rsa' && r.auto === true && r.max_cost_cents === 18000)) throw new Error('rules stored: ' + JSON.stringify(rules))
+  })
+  await open(undefined, false)
+  await go('/dashboard/staff')
+  await step('owner: with the database out of reach the dashboard says so instead of a black page', async () => { await see('Your business did not load'); await btn('Try again').waitFor() })
+}
+if (part === 'self') {
+  await patch('staff_members', `id=eq.${me.id}`, { mobile: '0400 000 001', bank_bsb: '063-000', bank_account_number: '87654321', bank_account_name: 'Aashi', custom_fields: {}, date_of_birth: null, tax_file_number: null })
+  await open()
+  await go('/staff/portal/details')
+  await step('staff: my details, saved', async () => { await p.getByLabel('Mobile').waitFor({ timeout: 240000 }); await wide(); await small(); await p.getByLabel('Mobile').fill('0499 999 999'); await tap('Save', 0, true); await see('Saved.') })
+  await step('staff: ask for a new bank account; pay stays on the old one', async () => {
+    await tap('Change it'); await p.getByLabel('Name on the account').fill('Aashi Gupta'); await p.getByLabel('BSB').fill('062000'); await p.getByLabel('Account number').fill('12345678'); await wide(); await tap('Ask to change it'); await see(/account ending 678/); await wide()
+    const r = (await rows('staff_members', `&id=eq.${me.id}`))[0]; if (r.bank_account_number !== '87654321') throw new Error('the account changed before the owner confirmed')
+  })
+  await step('staff: the tax questions', async () => { await tap('Answer the questions'); await tap('An Australian resident'); await btn('Yes', true).nth(0).click(); await btn('No', true).nth(1).click(); await p.getByRole('checkbox').check(); await wide(); await tap('Send to my manager'); await see('Sent to your manager.') })
+  await go('/staff/setup')
+  await step('owner: the request, the old number to ring, and the warning', async () => { await p.getByText(/Bank, super and tax to check/).waitFor({ timeout: 240000 }); await see('0400 000 001'); await see(/phone or email was changed/); await wide(); await small() })
+  await step('owner: yes needs a fresh proof it is them', async () => { await tap('Confirm…'); await tap('I have asked them. Pay this account'); await p.waitForTimeout(2500); const r = (await rows('staff_members', `&id=eq.${me.id}`))[0]; if (r.bank_account_number !== '87654321') throw new Error('confirmed without a step-up') })
+  await step('owner: refuse it', async () => { await go('/staff/setup'); await p.getByText('Account', { exact: false }).first().waitFor(); await tap('This is not right'); await see(/Nothing changed, and they have been told/) })
+  await step('owner: add a skill and give it to someone', async () => { await p.getByLabel('Add a skill').fill('Latte art'); await tap('Add', 0, true); await p.getByRole('button', { name: /Latte art/ }).click(); await btn(/^Ben/).last().click(); await wide(); await small() })
+}
+if (part === 'wallet') {
+  const config = on => ({ settings: { on, share_pct: 50, tips_split: null, pay_day_anchor: '2026-12-31', pay_every_days: 7 }, requests: [], withdrawn: {} })
+  const early = async on => put('agent_settings', { business_id: BIZ, agent_type: 'early_pay', enabled: false, config: config(on) }, 'business_id,agent_type')
+  const stored = async () => (await rows('agent_settings', '&agent_type=eq.early_pay'))[0].config
+  await patch('staff_members', `id=eq.${me.id}`, { date_of_birth: '1998-04-02', pay_rate_cents: 3200, status: 'active', end_date: null, custom_fields: {} })
+  await early(false)
+  await open()
+  await go('/staff/portal')
+  await step('home: an open shift says what it adds', async () => { await p.getByText(/Adds about \$\d+\.\d\d before tax/).first().waitFor({ timeout: 240000 }); await wide() })
+  await go('/staff/portal/wallet')
+  await step('wallet: early pay switched off is said plainly', async () => { await p.getByText('Earned, not yet paid').waitFor({ timeout: 240000 }); await see(/has not switched on early pay/); if (await btn('Ask for early pay').count()) throw new Error('offered while off'); await see('Pay slips and super'); await see('Leave'); await wide(); await small() })
+  await early(true)
+  await go('/staff/portal/wallet')
+  let deed = ''
+  await step('wallet: what can be asked for', async () => { await btn('Ask for early pay').waitFor({ timeout: 60000 }); await see('Next pay day'); await wide(); await small() })
+  await step('wallet: too much is refused, then the agreement for the exact amount', async () => {
+    await tap('Ask for early pay'); const box = p.getByLabel(/How much/); await box.fill('99999'); await tap('Read the agreement'); await see(/The most you can ask for now is/)
+    await box.fill('20'); await tap('Read the agreement'); await p.locator('blockquote').waitFor(); deed = await p.locator('blockquote').innerText()
+    if (!/\$20\.00/.test(deed) || !/withdraw this agreement in writing at any time/.test(deed)) throw new Error('agreement: ' + deed)
+    if (await btn(/^I agree/).isEnabled()) throw new Error('could agree with no name'); await wide()
+  })
+  await step('wallet: sign it; the words kept are the words shown', async () => {
+    await p.getByLabel(/Type your full name/).fill('Aashi Gupta'); await tap(/^I agree/); await see(/Asked for \$20\.00\. Your manager decides/); await see('Waiting for your manager')
+    const r = (await stored()).requests; if (r.length !== 1 || r[0].amount_cents !== 2000 || r[0].authorisation.text !== deed || r[0].authorisation.typed_name !== 'Aashi Gupta') throw new Error('stored: ' + JSON.stringify(r)); await wide(); await small()
+  })
+  await step('wallet: take the agreement back; the request is cancelled', async () => { await tap('Take back my agreement'); await tap('Take it back', 0, true); await see(/Your agreement is taken back/); await see(/Cancelled\. Nothing was paid/); const d = await stored(); if (d.requests[0].status !== 'cancelled' || !d.withdrawn[me.id]) throw new Error(JSON.stringify(d)) })
+  await step('wallet: a goal is kept on this phone', async () => { await tap('Add a goal'); await p.getByLabel('What for?').fill('New bike'); await p.getByLabel(/How much does it cost/).fill('500'); await tap('Save', 0, true); await see(/New bike, \$500\.00/); await see(/No money is set aside/); await wide() })
+  await step('wallet: all my pay slips', async () => { await p.getByRole('link', { name: 'All my pay slips' }).click(); await p.getByRole('heading', { name: 'My pay slips' }).waitFor({ timeout: 120000 }) })
+  await go('/staff/portal/more')
+  await step('more: pay slips are listed; Manage opens for someone who may', async () => { await see('My pay slips'); await p.waitForTimeout(2500); console.log('     manage shown:', await p.getByRole('link', { name: /^Manage/ }).count()); await wide(); await small() })
 }
 await b?.close()
 console.log(bad ? `${bad} step(s) failed` : 'all steps passed', '· screenshots in', out)

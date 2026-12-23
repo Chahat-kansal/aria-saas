@@ -9,19 +9,13 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueToday } from '@/lib/staff/schedule-week'
 import { BUCKET, DOC_TYPES, docPath, expiryState, loadStaffDocs } from '@/lib/staff/staff-docs'
+import { fileKind } from '@/lib/staff/file-kind'
 import { z } from 'zod'
 import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
 
 // TEAM-1 — a staff member's own certificates. They add; only the owner marks one as checked.
 const DocForm = z.object({ document_type: zFormText, document_name: zFormText.optional(), expiry_date: zFormText.optional(), file: zFormFile.optional() }).passthrough()
 const MAX_BYTES = 4 * 1024 * 1024
-/** By the file's own first bytes, not the name or type the phone claims. */
-function kindOf(b: Uint8Array): string | null {
-  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg'
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
-  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'application/pdf'
-  return null
-}
 
 async function _GET(_req: Request) {
   const me = await resolvePortalIdentity()
@@ -43,7 +37,7 @@ async function _POST(req: Request) {
   const id = randomUUID(), file = f.file instanceof Blob && f.file.size > 0 ? f.file : null
   if (file) {
     if (file.size > MAX_BYTES) return NextResponse.json({ error: 'That file is over 4 MB. Take a smaller photo.' }, { status: 400 })
-    const bytes = new Uint8Array(await file.arrayBuffer()), kind = kindOf(bytes)
+    const bytes = new Uint8Array(await file.arrayBuffer()), kind = fileKind(bytes)
     if (!kind) return NextResponse.json({ error: 'Use a photo (JPG or PNG) or a PDF.' }, { status: 400 })
     const { error } = await supabaseAdmin.storage.from(BUCKET).upload(docPath(me.business_id, me.staff_member_id, id), bytes, { contentType: kind, upsert: false })
     if (error) return NextResponse.json({ error: 'The photo could not be saved. Please try again.' }, { status: 500 })

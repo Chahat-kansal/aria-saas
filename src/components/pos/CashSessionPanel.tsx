@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import DrawerDetective from '@/components/pos/DrawerDetective'
 import { computeExpectedCashCents, computeVarianceCents, classifyVariance } from '@/lib/pos/cash-session-engine'
 
 interface CashSession {
@@ -179,6 +180,7 @@ export default function CashSessionPanel({ registerId, outletId, onSessionClosed
                     <span style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Variance</span>
                     <span style={{ color: varianceColor }}>{varianceCents >= 0 ? '+' : ''}${(varianceCents / 100).toFixed(2)} ({classification.replace(/_/g, ' ')})</span>
                   </div>
+                  {varianceCents !== 0 && <div className="mt-3" style={{ color: 'var(--text-primary, #E8EDE7)' }}><DrawerDetective sessionId={session.id} countedCents={actualCents} onUse={t => setClosureNote(n => (n ? n + '. ' : '') + t)} /></div>}
                 </div>
               )}
               <div>

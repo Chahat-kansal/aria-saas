@@ -211,8 +211,8 @@ export const PARITY10_TASKS: AskEvalTask[] = [
     'What is a regular expression?',
   ]).map((m, i): AskEvalTask => ({
     kind: 'route', id: 'p10.route.gap-control.' + i, lane: 'router', topic: 'routing', source: SRC + ' — P5 controls',
-    title: `Control: '${m}' is a general question and keeps the general lane`,
+    title: `Control: '${m}' is a general question and goes to the one mind (MIND-1)`,
     message: m, intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
-    expect: { first: 'general' },
+    expect: { first: 'main' },
   })),
 ]

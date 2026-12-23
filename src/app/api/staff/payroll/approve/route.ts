@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     fields: { approved_by: user.id, approved_at: new Date().toISOString() },
   })
   if (result.kind === 'already_approved') return NextResponse.json({ error: 'Already approved' }, { status: 409 })
-  if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: 500 })
+  if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: result.status ?? 500 })
   // The run IS approved at this point; a YTD write that failed is reported, never hidden as success.
   if (result.kind === 'ytd_failed') {
     return NextResponse.json({

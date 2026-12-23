@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { boughtTogether } from '@/lib/pos/bought-together';
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -21,15 +22,21 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ pairs: [] });
 
-  const since = new Date(Date.now() - 60 * 86400_000).toISOString();
-  const { data } = await supabase.from('pos_sale_items')
+  const DAYS = 60;
+  const since = new Date(Date.now() - DAYS * 86400_000).toISOString();
+  // POS-1 — the database hands out at most 1,000 rows a time, so the old limit(20000) silently read only the first 1,000.
+  const rows: ItemRow[] = [];
+  for (let at = 0; at < 20_000; at += 1000) {
+  const { data, error } = await supabase.from('pos_sale_items')
     .select('sale_id, product_id, product_name, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
     .eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', since)
-    .limit(20000);
-
-  const rows = (data ?? []) as unknown as ItemRow[];
+    .order('id').range(at, at + 999);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  rows.push(...((data ?? []) as unknown as ItemRow[]));
+  if ((data ?? []).length < 1000) break;
+  }
   // Group items per sale
   const bySale: Record<string, string[]> = {};
   const nameById: Record<string, string> = {};
@@ -61,7 +68,7 @@ async function _GET() {
     .sort((a, b) => b.co_occurrences - a.co_occurrences)
     .slice(0, 5);
 
-  return NextResponse.json({ pairs, total_sales_analysed: totalSales });
+  return NextResponse.json({ pairs, total_sales_analysed: totalSales, days: DAYS, by_product: boughtTogether(Object.values(bySale)) });
 }
 
 export const GET = withErrorCapture('pos/basket-analysis', _GET);

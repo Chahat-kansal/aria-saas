@@ -121,6 +121,52 @@ beforehand. Also for the rest of a part-paid bill, and per person on a split.
   surcharge, twice; an older layby figure put back); each got a test.
 - Browser at 384px (`scripts/phone-pass/till-flow.mjs`): take an item off, put items on another bill, join, pay for some items, split between
   people, close without paying, tips on, card tip, cash tip, tips report, layby payment, pay off and hand over, Sunday surcharge on the till.
-  The flow failed once in the middle (the tip choices did not appear; that run did not log why) and passed in full before and after. Unexplained.
+  The flow failed once in the middle (the tip choices did not appear). Explained below, under "Before item 5".
   Not pressed: starting a layby on the till, cancelling a layby, the phone till, the menu page and PDF, the close page (tests and replay only).
-- Still there: the round "Scan customer cart" button floats over the Cash button and the checkout on a phone. It was there before.
+- The "Scan customer cart" button floated over Cash and the checkout on a phone. Moved below, under "Before item 5".
+
+
+## Before item 5
+- **Why the tip choices did not appear: the settings page, not the till.** The page asked for its settings twice (React does that in
+  development). When the second answer came after the switch was pressed, it put the switch back to off, and Save stored "off". Holding the
+  second answer back 1.5s failed on the first try, with the switch back at off. After the fix: 10 clean runs with that same delay
+  (`scripts/phone-pass/tip-race.mjs --runs 10`). The surcharge page had the same fault and the same fix. In a production build the page asks
+  once, so an owner would not normally have met it.
+- "Scan customer cart" and the round Ask Aria button covered Cash and Layby in the cart, and the change due. On a phone they are now on Products only.
+- The close page did not fit a phone: the count is now under the totals.
+- **Found while scanning: with a scanner registered in Hardware, one scan rang the item up twice.** Two listeners hear every key and both
+  acted on it. The second one is now ignored. The registered scanner also kept the product list from when the till opened; it uses today's now.
+
+## 5. Scale labels: price or weight inside the barcode
+**Off until turned on:** Settings, Scale labels. The owner says what price labels and weight labels start with (02, or 20 to 29), how long the
+item code is (4, 5 or 6), and whether there is an extra check digit. A label can be tried there before saving: it says what the till would ring up.
+- An item with exactly the scanned barcode always wins. A wrong check digit is refused. Two items with one code are never guessed between.
+- The item is found by its SKU or barcode: the item code, or the whole label with zeros for the price. Weight uses the item's price per kg.
+- Two pieces are two lines, with the weight or price in the name. Every other check still runs (sold out, age, options).
+- Works from what the till holds, so it works offline. Also on the phone till. Stored with the other till choices. No database change.
+- **Stock goes down by 1 for each label, not by the weight**: a sale line's quantity is a whole number in the database. Weighed items typed in were already so.
+
+## 6. Keep One Back and Drawer Detective
+**Keep one back** (`/pos/keep-back`, and one line in the till's cart). Counted items with a few left, and a regular who is due.
+- The rule: bought on at least 4 days in 120, steady gaps, and the usual gap ends today or tomorrow. Someone already in today is not waited for. Returns are taken off.
+- **The till never shows a name** (customers can see it): "A regular who buys this is due today." The page shows who and why.
+- On by default, because it only says something; one switch turns the till line off. It loads after the till is up and never touches Pay.
+- Silent for items that are not counted and for sales with no customer: unknown stays unknown.
+
+**Drawer detective** (close page, the till's close box on End of day, and the Z report afterwards): "What could explain this?"
+- Exact matches only (to the nearest 5c for card amounts): a cash sale that may have been card, a card sale that may have been cash, a refund
+  that went back the other way, a cancelled cash sale, cash in or out that did not happen or went the wrong way. Two together only when no single one fits.
+- **It never names a person.** Who served or closed is not read at all, and a test checks the answer. It says the match only fits the amount.
+- The difference is worked out on the server with the one register count. "Add to the closing note" keeps what was checked.
+
+## Proof (items 5 and 6)
+- Tests: 40 new or extended (scale labels, drawer detective, keep one back, scanner, scan buffer). Mutation checks: 19, all red. Two tests were
+  failing when the first pass ran, which hid three mutations; those three were run again on a green suite and are red.
+- Browser at 384px, dark (`till-flow.mjs --extras`), 21 of 21 steps: start a layby on the till, cancel it, pay a surcharged sale, scan labels and
+  pay for them, keep one back, count short, find the sale, close the register. **Pretend database; no real scale, scanner or card machine.**
+- **Not pressed:** scale labels on the phone till, the drawer detective on End of day and on the Z report, light theme, tablet width.
+- The four commits were split afterwards from one tested tree: the last one was tested, the ones between were not tested on their own.
+- Sweep: the settings pages that load this way: tips and surcharges fixed. **Not fixed: Tax and Payments** show the form before the saved values
+  arrive, so a change made in that first moment is put back by the answer, in production too. Outside this list; needs its own small fix.
+- Final gates: 98 files, 808 tests. Replay against `main` (18b12861): 58 of 58, two of them new (one scan with a scanner registered: the old till
+  rang up two; a scale label). Scoped types on 102 files: 0. Lint 0 errors, rail pass. The full type check and build were not run here.

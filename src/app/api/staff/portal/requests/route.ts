@@ -46,7 +46,7 @@ async function _POST(req: Request) {
   const r = await createRequest(me.business_id, me.staff_member_id, { kind: b.kind, shift_id: String(b.shift_id), target_id: b.target_id ? String(b.target_id) : null, their_shift_id: b.their_shift_id ? String(b.their_shift_id) : null, message: b.message })
   // TEAM-2 — the colleague asked, or the owner if it is ready for a yes, is told now rather than at the next sweep.
   if (r.ok) await noticeNow(me.business_id)
-  return r.ok ? NextResponse.json({ ok: true, id: r.id }, { status: 201 }) : NextResponse.json({ error: r.error }, { status: r.status })
+  return r.ok ? NextResponse.json({ ok: true, id: r.id, got_it: r.got_it ?? false, waiting_on: r.waiting_on ?? [] }, { status: 201 }) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 
 async function _PATCH(req: Request) {

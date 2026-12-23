@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { noticeWords, RADIUS_MAX, RADIUS_MIN, type ClockSettings } from '@/lib/staff/clock-checks'
+import { MoneyDetails, SkillsList } from '@/components/staff-app/OwnerExtras'
 import { Btn, Card, dayWords, FIELD, Label, Note, PageTop, send, Sheet, T, Title } from '@/components/staff-app/ui'
 
 interface Person { id: string; name: string; has_login: boolean; has_pin: boolean; agreed: boolean | null }
@@ -87,6 +88,9 @@ export default function StaffAppSetup() {
       <PageTop title="Staff app set-up" sub="The wall tablet, what is checked at the clock, and notices to your team." />
       {said && <Note tone="good">{said}</Note>}
       {err && <Note>{err}</Note>}
+
+      <MoneyDetails />
+      <SkillsList />
 
       <Title>Wall tablet clock</Title>
       <Card>

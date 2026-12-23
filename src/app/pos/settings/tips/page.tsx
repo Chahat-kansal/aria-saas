@@ -7,8 +7,10 @@ const main: React.CSSProperties = { ...btn, border: 'none', background: '#2D5240
 
 export default function TipSettingsPage() {
   const [form, setForm] = useState<{ on: boolean; percents: string[] } | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null)
-  const take = (t: { on: boolean; percents: number[] }) => setForm({ on: t.on, percents: [0, 1, 2].map(i => (t.percents[i] ? String(t.percents[i]) : '')) })
-  useEffect(() => { fetch('/api/pos/till-options', { cache: 'no-store' }).then(async r => { const d = await r.json(); if (r.ok && d.tips) take(d.tips); else throw new Error() }).catch(() => setSaid({ text: 'This could not be read. Reload the page.', bad: true })) }, [])
+  const shown = (t: { on: boolean; percents: number[] }) => ({ on: t.on, percents: [0, 1, 2].map(i => (t.percents[i] ? String(t.percents[i]) : '')) })
+  const take = (t: { on: boolean; percents: number[] }) => setForm(shown(t))
+  // A second answer that comes late must not undo what the owner has already changed on screen.
+  useEffect(() => { fetch('/api/pos/till-options', { cache: 'no-store' }).then(async r => { const d = await r.json(); if (r.ok && d.tips) setForm(now => now ?? shown(d.tips)); else throw new Error() }).catch(() => setSaid({ text: 'This could not be read. Reload the page.', bad: true })) }, [])
   async function save() {
     if (!form) return
     const percents = form.percents.map(Number).filter(n => n > 0 && n <= 100)

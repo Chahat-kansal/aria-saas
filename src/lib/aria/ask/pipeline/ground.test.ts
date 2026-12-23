@@ -4,6 +4,11 @@ import type { AriaIntent } from '@/lib/aria/ask/aria-intent'
 import { todayAEST } from '@/lib/date-au'
 import type { TurnGrounding } from './types'
 
+// MIND-1 (24 Dec 2026): this file pins the lanes as they are with one mind OFF, which stays a supported switch and is
+// still how "Think it through" runs. The routes with it ON are pinned in src/lib/aria/ask/pipeline/one-mind-routing.test.ts.
+process.env.ARIA_ONE_MIND = 'off'
+
+
 /**
  * M18 · BRAIN-2 PHASE 1 — THE GROUNDING STAGE HAS A BODY.
  *

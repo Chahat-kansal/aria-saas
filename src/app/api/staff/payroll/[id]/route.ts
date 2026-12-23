@@ -45,7 +45,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     fields: { approved_by: user.id, approved_at: now, updated_at: now },
   })
   if (result.kind === 'already_approved') return NextResponse.json({ error: 'Already approved' }, { status: 409 })
-  if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: 500 })
+  if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: result.status ?? 500 })
 
   // Lock all timesheets included in this run
   const { data: lines, error: linesErr } = await supabase.from('payroll_line_items')

@@ -414,20 +414,20 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
   },
   {
     kind: 'route', id: 'route.control-general', lane: 'router',
-    title: 'CONTROL — a genuinely general question still takes the general lane',
+    title: 'CONTROL — a genuinely general question goes to the one mind (MIND-1)',
     source: 'ea766c4 test control',
     message: 'What is the capital of France?',
     intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
-    expect: { first: 'general' },
+    expect: { first: 'main' },
   },
 
   {
     kind: 'route', id: 'route.control-general-howto', lane: 'router',
-    title: "CONTROL — 'How do I boil an egg?' (a how-do-I with no business anchor) still takes the general lane",
+    title: "CONTROL — 'How do I boil an egg?' (a how-do-I with no business anchor) goes to the one mind (MIND-1)",
     source: 'ASK-QUALITY-2 P3 control — BUSINESS_INTENT_RE must not swallow ordinary how-to questions',
     message: 'How do I boil an egg?',
     intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
-    expect: { first: 'general' },
+    expect: { first: 'main' },
   },
 
   {

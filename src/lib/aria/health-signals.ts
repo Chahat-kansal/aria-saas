@@ -201,9 +201,9 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     status: posStatus,
     payment_coverage_pct: coveragePct,
     last_sale_recorded_at: lastSaleAt,
-    last_sync_at: wiringCoverageCheck?.checked_at ?? lastSaleAt, // I1: last daily payments-coverage health check (fallback: newest sale)
+    last_sync_at: wiringCoverageCheck?.checked_at ?? null, // the daily payments check only: a last sale is not a sync
     last_sale_recorded_local: formatVenueInstant(lastSaleAt, tz, new Date(now)),
-    last_sync_local: formatVenueInstant(wiringCoverageCheck?.checked_at ?? lastSaleAt, tz, new Date(now)),
+    last_sync_local: formatVenueInstant(wiringCoverageCheck?.checked_at ?? null, tz, new Date(now)),
     hours_since_last_sale: hoursSinceLastSale,
     completed_sales_7d: completed7,
     wiring_health_status: wiringCoverageCheck?.status ?? null, // I1: daily cron's green/amber/red corroboration
@@ -307,7 +307,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     last_action_executed_at: lastActionAt,
     stale_signals_count: staleSignalsCount, // I1: real count from aria_signal_cache
     reasoning: (lastSaleAt
-      ? `Newest recorded sale ${hoursSinceLastSale != null ? hoursSinceLastSale + 'h ago' : 'unknown'}; last executed action ${lastActionAt ? new Date(lastActionAt).toISOString().slice(0, 10) : 'none'}.`
+      ? `Sales are rung up on Aria's own till, so there is no sync to break. Newest completed sale ${hoursSinceLastSale != null ? hoursSinceLastSale + 'h ago' : 'unknown'}; last executed action ${lastActionAt ? new Date(lastActionAt).toISOString().slice(0, 10) : 'none'}.`
       : 'No completed sales recorded — cannot assess data freshness.')
       + ` ${staleSignalsCount} stale cached signals${lastHealthCheckAt ? `; last health check ${new Date(lastHealthCheckAt).toISOString().slice(0, 10)}` : ''}.`,
   }

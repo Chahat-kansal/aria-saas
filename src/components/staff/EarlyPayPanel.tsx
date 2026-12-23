@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 
-interface Req { id: string; name: string; amount_cents: number; asked_at: string; status: string; earned_cents: number; signed_by: string; signed_at: string; authorisation_text: string; paid_at: string | null; taken_off_pay_cents: number; owing_cents: number; flags: string[]; cash: string | null; bank: { bsb: string | null; account: string | null } | null }
+interface Req { id: string; name: string; amount_cents: number; asked_at: string; status: string; earned_cents: number; signed_by: string; signed_at: string; authorisation_text: string; paid_at: string | null; taken_off_pay_cents: number; owing_cents: number; flags: string[]; can_settle: boolean; settled: { note: string } | null; cash: string | null; bank: { bsb: string | null; account: string | null } | null }
 interface Settings { on: boolean; share_pct: number; max_request_cents: number | null; max_period_cents: number | null; blackout_days: number; auto_approve: boolean; pay_day_anchor: string | null; pay_every_days: number | null; tips_split: string | null }
 interface Data { settings: Settings; requests: Req[]; out_cents: number; payout_connected: boolean }
 const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: '#D9822B' }
@@ -56,6 +56,7 @@ export function EarlyPayPanel() {
             <div style={{ color: C.muted }}>Earned so far when they asked: {money(r.earned_cents)} before tax. Agreed in writing by “{r.signed_by}” on {when(r.signed_at)}.</div>
             {r.cash && <p style={{ margin: '6px 0 0' }}>{r.cash}</p>}
             {r.flags.map(f => <p key={f} style={{ margin: '6px 0 0', color: C.amber }}>{f}</p>)}
+            {r.can_settle && <Settle busy={busy === r.id} save={note => void act(r.id, { action: 'settled', note })} />}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {r.status === 'waiting' && <><button type="button" disabled={busy === r.id} style={btn(true)} onClick={() => void act(r.id, { action: 'approve' })}>Approve</button><button type="button" disabled={busy === r.id} style={btn()} onClick={() => void act(r.id, { action: 'decline' })}>Decline</button></>}
               {r.status === 'approved' && <><button type="button" disabled={busy === r.id} style={btn(true)} onClick={() => void act(r.id, { action: 'paid', how: 'own_bank' })}>I’ve paid it from my bank</button>{d.payout_connected && <button type="button" disabled={busy === r.id} style={btn()} onClick={() => void act(r.id, { action: 'paid', how: 'partner' })}>Pay it through the payout service</button>}<button type="button" disabled={busy === r.id} style={btn()} onClick={() => void act(r.id, { action: 'decline' })}>Cancel it</button></>}
@@ -66,8 +67,14 @@ export function EarlyPayPanel() {
           </div>
         ))}
         {!live.length && <p style={{ fontSize: 14.5, color: C.muted, margin: '10px 0 0' }}>Nobody is waiting, and nothing is out.</p>}
-        {past.length > 0 && <details style={{ marginTop: 10, fontSize: 14.5 }}><summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: C.muted }}>Earlier ones</summary>{past.map(r => <div key={r.id} style={{ padding: '4px 0' }}>{r.name}: {money(r.amount_cents)} · {WORDS[r.status]}{r.status === 'paid' ? `, ${money(r.taken_off_pay_cents)} taken off pay` : ''} · {when(r.asked_at)}</div>)}</details>}
+        {past.length > 0 && <details style={{ marginTop: 10, fontSize: 14.5 }}><summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: C.muted }}>Earlier ones</summary>{past.map(r => <div key={r.id} style={{ padding: '4px 0' }}>{r.name}: {money(r.amount_cents)} · {WORDS[r.status]}{r.status === 'paid' ? `, ${money(r.taken_off_pay_cents)} taken off pay` : ''}{r.settled ? `, the rest sorted out: ${r.settled.note}` : ''} · {when(r.asked_at)}</div>)}</details>}
       </>}
     </section>
   )
+}
+
+/** Money that can no longer come off a pay: the owner says how it was sorted out, and it stops counting as out. */
+function Settle({ busy, save }: { busy: boolean; save: (note: string) => void }) {
+  const [note, setNote] = useState('')
+  return <div style={{ marginTop: 6 }}><label style={{ fontSize: 14, color: C.muted }}>How was it sorted out?<input value={note} maxLength={200} placeholder="Paid back in cash, or let go" onChange={e => setNote(e.target.value)} style={field} /></label><button type="button" disabled={busy || note.trim().length < 3} style={{ ...btn(), marginTop: 8, opacity: note.trim().length < 3 ? 0.55 : 1 }} onClick={() => save(note)}>It is sorted out</button></div>
 }

@@ -2,7 +2,7 @@
   "regions": ["syd1"],
   "functions": {
     "src/app/api/aria/ask/route.ts": {
-      "maxDuration": 120
+      "maxDuration": 300
     },
     "src/app/api/aria/business-brain/route.ts": {
       "maxDuration": 120

@@ -12,6 +12,8 @@ import { venueMonday } from './schedule-week'
 import { requestWords, stageOf, type ShiftRequest } from './shift-requests'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { currentDocs, expiryState, loadStaffDocs, DOC_TYPES } from './staff-docs'
+import { comingUp } from './people-store'
+import type { DueDate } from './people'
 import { loadCheckedDays } from './timesheet-check-load'
 
 const CONFIRM_WITHIN_H = 48
@@ -29,6 +31,8 @@ export interface Attention {
   on_now: Array<{ name: string; since: string }>
   leave: Array<{ id: string; name: string; type: string; from: string; to: string; shifts_affected: number }>
   papers: Array<{ staff_id: string; name: string; what: string; words: string; expired: boolean; next_shift: string | null }>
+  /** TEAM-3 — dates about people that are due within a week or already past (people.ts). null = could not be read. */
+  dates: DueDate[] | null
   sheets: { look: number; clean: number; weeks: string[] }
   labour: LabourWeek
 }
@@ -61,12 +65,13 @@ async function costChange(businessId: string, r: ShiftRequest): Promise<{ change
 }
 
 export async function loadAttention(businessId: string, now = new Date()): Promise<Attention> {
-  const pic = await loadPicture(businessId), { today, timezone: tz } = pic
+  const pic = await loadPicture(businessId, undefined, undefined, now), { today, timezone: tz } = pic
   const monday = venueMonday(tz, now), lastMonday = addDaysYmd(monday, -7)
-  const [requests, checked, docs, staffQ, sales] = await Promise.all([
+  const [requests, checked, docs, staffQ, sales, dates] = await Promise.all([
     loadRequests(businessId, today), loadCheckedDays(businessId, lastMonday, today, { now }), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,status').eq('business_id', businessId),
     getRevenueForRange(businessId, monday, today, tz),
+    comingUp(businessId, today, 7).catch(e => { console.error('[attention] people dates failed:', e instanceof Error ? e.message : e); return null }),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const people = new Map(((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; status: string | null }>).map(p => [p.id, p]))
@@ -95,6 +100,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
     on_now: checked.sheets.filter(s => s.running).map(s => ({ name: s.name, since: s.from })),
     leave: leave.map(l => ({ id: l.id, name: name(l.staff_id), type: l.leave_type, from: l.start_date, to: l.end_date, shifts_affected: coming.filter(s => s.staff_member_id === l.staff_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date).length })),
     papers: papers.sort((a, b) => String(a.d.expiry).localeCompare(String(b.d.expiry))).map(({ d, e }) => ({ staff_id: d.staff_id, name: name(d.staff_id), what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, words: e.words, expired: e.state === 'expired', next_shift: coming.find(s => s.staff_member_id === d.staff_id && instant(s.start_time) > t)?.start_time ?? null })),
+    dates,
     sheets: { look: waiting.filter(s => s.issues.length).length, clean: waiting.filter(s => s.clean).length, weeks: [...new Set(waiting.map(s => (s.date >= monday ? monday : lastMonday)))].sort() },
     labour: labourWeek(monday, today, checked.sheets.filter(s => s.date >= monday), sales.revenue),
   }

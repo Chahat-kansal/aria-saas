@@ -16,9 +16,13 @@ export const COLUMNS: Record<string, string[]> = {
   payroll_runs: ['id', 'business_id', 'period_start', 'period_end', 'status', 'pay_frequency', 'total_gross_cents', 'total_super_cents', 'total_net_estimate_cents', 'staff_count', 'approved_by', 'approved_at', 'notes', 'created_by', 'created_at', 'updated_at', 'total_tax_cents', 'aba_generated_at', 'stp_lodged_at', 'line_items'],
   staff_documents: ['id', 'business_id', 'staff_id', 'document_type', 'document_name', 'file_url', 'file_size', 'expiry_date', 'notes', 'uploaded_at', 'is_verified', 'verified_by', 'verified_at'],
   staff_availability: ['id', 'business_id', 'staff_member_id', 'day_of_week', 'specific_date', 'unavailable_from', 'unavailable_until', 'reason', 'is_recurring', 'created_at'],
+  team_kudos: ['id', 'business_id', 'from_staff_id', 'to_staff_id', 'shift_date', 'created_at'],
+  aria_scheduled_reports: ['id', 'business_id', 'name', 'report_type', 'frequency', 'send_at_hour', 'send_on_days', 'recipients', 'format', 'last_sent_at', 'is_active', 'created_at', 'deliverable_spec'],
   staff_skills: ['id', 'business_id', 'name', 'description', 'color', 'sort_order', 'created_at'],
   staff_member_skills: ['staff_member_id', 'skill_id', 'certified_at'],
 }
+// The live staff_members columns (read 24 Dec 2026).
+COLUMNS.staff_members = 'id business_id first_name last_name preferred_name date_of_birth gender profile_photo_url personal_email work_email mobile emergency_contact_name emergency_contact_phone emergency_contact_relationship position department employment_type start_date end_date status pay_type pay_rate_cents pay_per_annum_cents pay_frequency superannuation_rate tax_file_number bank_account_name bank_bsb bank_account_number right_to_work_verified right_to_work_verified_date visa_type visa_subclass visa_expiry_date visa_work_restrictions passport_country passport_expiry_date notes custom_fields created_at updated_at user_id pos_staff_id portal_enabled invite_sent_at color bank_account tax_free_threshold ytd_gross_cents ytd_tax_cents ytd_super_cents name award_classification base_rate_cents saturday_multiplier sunday_multiplier ph_multiplier overtime_multiplier leave_balance_days personal_leave_balance_days hourly_rate portal_otp_hash portal_otp_expires_at preferred_language'.split(' ')
 export const CHECKS: Record<string, Record<string, unknown[]>> = {
   staff_leave: { status: ['pending', 'approved', 'rejected', 'cancelled'], leave_type: ['annual', 'sick', 'personal', 'parental', 'long_service', 'unpaid', 'compassionate', 'other', 'accrual'] },
   staff_members: { employment_type: ['full_time', 'part_time', 'casual', 'contractor', 'volunteer'], status: ['active', 'on_leave', 'terminated', 'probation'], pay_type: ['hourly', 'salary', 'daily', 'contractor'], pay_frequency: ['weekly', 'fortnightly', 'monthly'] },
@@ -37,7 +41,7 @@ const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const state = { t: {} as Record<string, Row[]>, n: 0, fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
-export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
+export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
 export const rowsOf = (table: string) => (state.t[table] ??= [])
 
 function bad(table: string, p: Row, existing: Row[], self?: Row): string | null {
@@ -104,4 +108,10 @@ export function from(table: string) {
   return q
 }
 
-export const fakeDb = { from, auth: { getUser: async () => ({ data: { user: state.user }, error: null }) } }
+export const files = new Map<string, Uint8Array>()
+const storage = { from: () => ({
+  upload: async (path: string, bytes: Uint8Array, o?: { upsert?: boolean }) => { if (state.fail?.('storage', 'insert', [{ path }])) return { data: null, error: { message: 'no' } }; if (files.has(path) && !o?.upsert) return { data: null, error: { message: 'The resource already exists' } }; files.set(path, bytes); return { data: { path }, error: null } },
+  download: async (path: string) => (files.has(path) ? { data: { text: async () => new TextDecoder().decode(files.get(path)) }, error: null } : { data: null, error: { message: 'Object not found' } }),
+  createSignedUrl: async (path: string) => (files.has(path) ? { data: { signedUrl: 'https://files.test/' + path }, error: null } : { data: null, error: { message: 'Object not found' } }),
+}) }
+export const fakeDb = { from, storage, auth: { getUser: async () => ({ data: { user: state.user }, error: null }) } }
