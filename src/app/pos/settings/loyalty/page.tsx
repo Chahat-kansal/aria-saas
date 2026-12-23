@@ -1,4 +1,6 @@
 'use client';
+import SettingsWait from '@/components/pos/SettingsWait';
+import { loadPosSettings, savePosSettings } from '@/lib/pos/settings-form';
 import { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 
@@ -26,19 +28,19 @@ export default function LoyaltyProgramPage() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [bizId, setBizId] = useState<string | null>(null);
 
+  // POS-1 — no form until the saved values are here (lib/pos/settings-form).
+  const [ready, setReady] = useState<'no' | 'yes' | 'failed'>('no');
+  const [error, setError] = useState<string | null>(null);
+  const load = () => {
+    setReady('no');
+    // program_enabled is read from its own table (pos_loyalty_config). Both are needed: without it, Save would switch loyalty off.
+    Promise.all([loadPosSettings(DEF), fetch('/api/loyalty/config').then(async r => { if (!r.ok) throw new Error('loyalty config'); return r.json(); })])
+      .then(([v, d]) => { setS({ ...v, loyalty_enabled: typeof d.config?.program_enabled === 'boolean' ? d.config.program_enabled : v.loyalty_enabled }); setReady('yes'); })
+      .catch(() => setReady('failed'));
+  };
   useEffect(() => {
-    fetch('/api/pos/settings').then(r => r.json()).then(d => {
-      if (d.settings) {
-        setS(p => ({ ...p, ...d.settings }));
-        setBizId(d.settings.business_id ?? null);
-      }
-    });
-    // Read program_enabled from canonical table (pos_loyalty_config), not pos_settings
-    fetch('/api/loyalty/config').then(r => r.json()).then(d => {
-      if (d.config && typeof d.config.program_enabled === 'boolean') {
-        setS(p => ({ ...p, loyalty_enabled: d.config.program_enabled }));
-      }
-    });
+    load();
+    fetch('/api/pos/settings').then(r => r.json()).then(d => { if (d.settings) setBizId(d.settings.business_id ?? null); }).catch(() => {});
     fetch('/api/pos/outlets').then(r => r.json()).then(d => {
       if (Array.isArray(d.outlets)) {
         setOutlets(d.outlets);
@@ -53,21 +55,18 @@ export default function LoyaltyProgramPage() {
     // loyalty_enabled is excluded from pos_settings — pos_loyalty_config.program_enabled is the
     // single canonical gate read by earnOnSale and all CX surfaces.
     const { loyalty_enabled, ...posSettingsBody } = s;
-    await fetch('/api/pos/settings', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(posSettingsBody),
-    });
-    await fetch('/api/loyalty/config', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ program_enabled: loyalty_enabled }),
-    });
-    setSaving(false); setSaved(true); setTimeout(() => setSaved(false), 2000);
+    setError(null);
+    const failed = await savePosSettings(posSettingsBody) ?? await savePosSettings({ program_enabled: loyalty_enabled }, '/api/loyalty/config');
+    setSaving(false);
+    if (failed) { setError(failed); return; }
+    setSaved(true); setTimeout(() => setSaved(false), 2000);
   }
 
   const eg = s.loyalty_points_per_dollar > 0 && s.loyalty_redemption_rate > 0
     ? '$100 spend = ' + (100 * s.loyalty_points_per_dollar).toFixed(0) + ' pts = $' + (100 * s.loyalty_points_per_dollar / s.loyalty_redemption_rate).toFixed(2) + ' discount'
     : '';
 
+  if (ready !== 'yes') return <SettingsWait failed={ready === 'failed'} onRetry={load} />;
   return (
     <div className="p-6 max-w-2xl mx-auto">
       <div className="mb-6">
@@ -131,6 +130,7 @@ export default function LoyaltyProgramPage() {
           )}
         </>)}
       </div>
+      {error && <p role="alert" className="mt-4 text-sm font-medium text-red-600">{error}</p>}
       <div className="mt-6">
         <button onClick={save} disabled={saving} className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#1a1a16] text-white disabled:opacity-50">
           {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save changes'}
