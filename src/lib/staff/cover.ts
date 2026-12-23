@@ -29,6 +29,15 @@ export async function costFor(businessId: string, g: Pick<Gap, 'id' | 'start' | 
   return new Map(priced.map((s: ShiftEntry) => [s.staff_member_id, s.pay_flags?.includes('rate_unknown') || s.cost_cents <= 0 ? null : s.cost_cents]))
 }
 
+/** TEAM-2 — what each of several shifts would pay ONE person, before tax, by shift id. null = no pay rate on file. */
+export async function payFor(businessId: string, staffId: string, shifts: Array<{ id: string; start: string; end: string; break_minutes: number; role: string | null }>): Promise<Map<string, number | null>> {
+  const priced = await hydrateShiftCosts(shifts.map(s => ({
+    id: s.id, staff_member_id: staffId, staff_name: '', staff_color: '', outlet_id: null, area_id: null, area_name: null, role: s.role, start_time: s.start, end_time: s.end,
+    break_minutes: s.break_minutes, hours: 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' as const,
+  })), businessId, supabaseAdmin)
+  return new Map(priced.map(s => [s.id, s.pay_flags?.includes('rate_unknown') || s.cost_cents <= 0 ? null : s.cost_cents]))
+}
+
 export function rankCandidates(list: Candidate[]): Candidate[] {
   const score = (c: Candidate) => [c.busy ? 1 : 0, c.has_skill === false ? 1 : 0, c.over_38 ? 1 : 0]
   return [...list].sort((a, b) => {

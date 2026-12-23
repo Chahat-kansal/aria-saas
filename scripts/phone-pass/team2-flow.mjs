@@ -1,5 +1,5 @@
 // TEAM-2 — press the real buttons against the pretend database, at 384px (phone) and 820px (wall tablet).
-//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
+//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self|wallet --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
 // One part per run: each resets the pretend database and sets up what it needs, so a part never depends on another.
 // Service workers are blocked here, so "sent when back" is the app's own send, not the browser's background sync.
 import { mkdirSync } from 'node:fs'
@@ -213,6 +213,37 @@ if (part === 'self') {
   await step('owner: yes needs a fresh proof it is them', async () => { await tap('Confirm…'); await tap('I have asked them. Pay this account'); await p.waitForTimeout(2500); const r = (await rows('staff_members', `&id=eq.${me.id}`))[0]; if (r.bank_account_number !== '87654321') throw new Error('confirmed without a step-up') })
   await step('owner: refuse it', async () => { await go('/staff/setup'); await p.getByText('Account', { exact: false }).first().waitFor(); await tap('This is not right'); await see(/Nothing changed, and they have been told/) })
   await step('owner: add a skill and give it to someone', async () => { await p.getByLabel('Add a skill').fill('Latte art'); await tap('Add', 0, true); await p.getByRole('button', { name: /Latte art/ }).click(); await btn(/^Ben/).last().click(); await wide(); await small() })
+}
+if (part === 'wallet') {
+  const config = on => ({ settings: { on, share_pct: 50, tips_split: null, pay_day_anchor: '2026-12-31', pay_every_days: 7 }, requests: [], withdrawn: {} })
+  const early = async on => put('agent_settings', { business_id: BIZ, agent_type: 'early_pay', enabled: false, config: config(on) }, 'business_id,agent_type')
+  const stored = async () => (await rows('agent_settings', '&agent_type=eq.early_pay'))[0].config
+  await patch('staff_members', `id=eq.${me.id}`, { date_of_birth: '1998-04-02', pay_rate_cents: 3200, status: 'active', end_date: null, custom_fields: {} })
+  await early(false)
+  await open()
+  await go('/staff/portal')
+  await step('home: an open shift says what it adds', async () => { await p.getByText(/Adds about \$\d+\.\d\d before tax/).first().waitFor({ timeout: 240000 }); await wide() })
+  await go('/staff/portal/wallet')
+  await step('wallet: early pay switched off is said plainly', async () => { await p.getByText('Earned, not yet paid').waitFor({ timeout: 240000 }); await see(/has not switched on early pay/); if (await btn('Ask for early pay').count()) throw new Error('offered while off'); await see('Pay slips and super'); await see('Leave'); await wide(); await small() })
+  await early(true)
+  await go('/staff/portal/wallet')
+  let deed = ''
+  await step('wallet: what can be asked for', async () => { await btn('Ask for early pay').waitFor({ timeout: 60000 }); await see('Next pay day'); await wide(); await small() })
+  await step('wallet: too much is refused, then the agreement for the exact amount', async () => {
+    await tap('Ask for early pay'); const box = p.getByLabel(/How much/); await box.fill('99999'); await tap('Read the agreement'); await see(/The most you can ask for now is/)
+    await box.fill('20'); await tap('Read the agreement'); await p.locator('blockquote').waitFor(); deed = await p.locator('blockquote').innerText()
+    if (!/\$20\.00/.test(deed) || !/withdraw this agreement in writing at any time/.test(deed)) throw new Error('agreement: ' + deed)
+    if (await btn(/^I agree/).isEnabled()) throw new Error('could agree with no name'); await wide()
+  })
+  await step('wallet: sign it; the words kept are the words shown', async () => {
+    await p.getByLabel(/Type your full name/).fill('Aashi Gupta'); await tap(/^I agree/); await see(/Asked for \$20\.00\. Your manager decides/); await see('Waiting for your manager')
+    const r = (await stored()).requests; if (r.length !== 1 || r[0].amount_cents !== 2000 || r[0].authorisation.text !== deed || r[0].authorisation.typed_name !== 'Aashi Gupta') throw new Error('stored: ' + JSON.stringify(r)); await wide(); await small()
+  })
+  await step('wallet: take the agreement back; the request is cancelled', async () => { await tap('Take back my agreement'); await tap('Take it back', 0, true); await see(/Your agreement is taken back/); await see(/Cancelled\. Nothing was paid/); const d = await stored(); if (d.requests[0].status !== 'cancelled' || !d.withdrawn[me.id]) throw new Error(JSON.stringify(d)) })
+  await step('wallet: a goal is kept on this phone', async () => { await tap('Add a goal'); await p.getByLabel('What for?').fill('New bike'); await p.getByLabel(/How much does it cost/).fill('500'); await tap('Save', 0, true); await see(/New bike, \$500\.00/); await see(/No money is set aside/); await wide() })
+  await step('wallet: all my pay slips', async () => { await p.getByRole('link', { name: 'All my pay slips' }).click(); await p.getByRole('heading', { name: 'My pay slips' }).waitFor({ timeout: 120000 }) })
+  await go('/staff/portal/more')
+  await step('more: pay slips are listed; Manage opens for someone who may', async () => { await see('My pay slips'); await p.waitForTimeout(2500); console.log('     manage shown:', await p.getByRole('link', { name: /^Manage/ }).count()); await wide(); await small() })
 }
 await b?.close()
 console.log(bad ? `${bad} step(s) failed` : 'all steps passed', '· screenshots in', out)

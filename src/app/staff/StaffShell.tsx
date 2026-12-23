@@ -13,20 +13,22 @@ const ICON: Record<string, ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10v10h13V10" /></>,
   shifts: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   hours: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></>,
+  wallet: <><path d="M4 7.5h14.5a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 6 4h11v3.5" /><path d="M20.5 12H16a1.75 1.75 0 0 0 0 3.5h4.5" /></>,
   inbox: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 7.5 7.5 6 7.5-6" /></>,
   more: <><circle cx="5.5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18.5" cy="12" r="1.4" /></>,
 }
-// TEAM-1 — five tabs a thumb can hit. Leave, availability, training and certificates are one tap away under More.
+// TEAM-1 — tabs a thumb can hit (TEAM-2: six with Wallet, still over 50px wide on the smallest phone). Leave, availability, training and certificates are one tap away under More.
 function BottomNav() {
   const pathname = usePathname() ?? ''
   const tabs = [
     { href: '/staff/portal', label: 'Home', icon: 'home' },
     { href: '/staff/portal/schedule', label: 'Shifts', icon: 'shifts' },
     { href: '/staff/portal/timesheets', label: 'Hours', icon: 'hours' },
+    { href: '/staff/portal/wallet', label: 'Wallet', icon: 'wallet' },
     { href: '/staff/portal/messages', label: 'Inbox', icon: 'inbox' },
     { href: '/staff/portal/more', label: 'More', icon: 'more' },
   ]
-  const here = pathname === '/staff/portal/chat' ? '/staff/portal/messages' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
+  const here = pathname === '/staff/portal/chat' ? '/staff/portal/messages' : pathname.startsWith('/staff/payslip') ? '/staff/portal/wallet' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
   // TEAM-2 — a dot on Inbox when there is something unopened. Read from the home answer already kept on this phone: no extra request.
   const [fresh, setFresh] = useState(0)
   useEffect(() => {
@@ -83,7 +85,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   const handleSignOut = async () => {
     try { sessionStorage.removeItem('aria-staff-home') } catch { /* private mode */ }
     // TEAM-2 — what was kept for opening with no signal is this person's own: it goes when they sign out, so the next person on this phone never sees it.
-    try { for (const k of await caches.keys()) if (k.startsWith('staff-')) await caches.delete(k); localStorage.removeItem('aria-staff-checks') } catch { /* no cache storage */ }
+    try { for (const k of await caches.keys()) if (k.startsWith('staff-')) await caches.delete(k); localStorage.removeItem('aria-staff-checks'); localStorage.removeItem('aria-staff-goal') } catch { /* no cache storage */ }
     if (supabase) await supabase.auth.signOut()
     router.replace('/staff/login')
   }

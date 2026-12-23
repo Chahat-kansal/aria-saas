@@ -128,7 +128,7 @@ function Open({ o, onDone }: { o: HomeData['open'][number]; onDone: (said: strin
   return (
     <Card style={{ marginBottom: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <div><div style={{ fontSize: 14, color: T.muted }}>{dayWords(o.start)}{o.role ? `, ${o.role}` : ''}</div><div style={{ fontFamily: T.display, fontSize: 22, fontWeight: 600, color: T.ink, fontVariantNumeric: 'lining-nums' }}>{hm(o.start)} – {hm(o.end)}</div>{o.notes && <div style={{ fontSize: 14, color: T.ink }}>{o.notes}</div>}</div>
+        <div><div style={{ fontSize: 14, color: T.muted }}>{dayWords(o.start)}{o.role ? `, ${o.role}` : ''}</div><div style={{ fontFamily: T.display, fontSize: 22, fontWeight: 600, color: T.ink, fontVariantNumeric: 'lining-nums' }}>{hm(o.start)} – {hm(o.end)}</div><div style={{ fontSize: 14, color: T.deep }}>{o.adds_cents == null ? 'Pay unknown: no rate on file' : `Adds about ${money(o.adds_cents)} before tax`}</div>{o.notes && <div style={{ fontSize: 14, color: T.ink }}>{o.notes}</div>}</div>
         {o.asked ? <span style={{ fontSize: 14, color: T.muted, textAlign: 'right' }}>Asked. Waiting for<br />your manager.</span> : !o.lacks && !ask && <Btn onClick={() => (o.auto ? void go() : setAsk(true))} busy={busy}>I want it</Btn>}
       </div>
       {!o.asked && (o.lacks ? <p style={{ margin: '6px 0 0', fontSize: 14, color: T.muted, lineHeight: 1.45 }}>You can’t ask for this one: {o.lacks}.</p> : o.auto && <p style={{ margin: '6px 0 0', fontSize: 14, color: T.deep }}>First to ask who fits gets it.</p>)}

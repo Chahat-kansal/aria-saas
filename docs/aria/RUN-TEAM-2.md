@@ -260,6 +260,23 @@ No DDL, no production write, nobody messaged. No key set, so no real translation
   "did not load" page); hours 4 of 4, with the owner's Ask button and the answer on the dashboard.
 - The daily brief opens over the page at its own moment; the script closes it with "Dismiss for today".
 
+## B8 Wallet (`/staff/portal/wallet`, 24 Dec)
+
+- A sixth tab. Shows: earned and not yet paid (before tax, estimated tax, after), early pay already in hand, next pay day, next pay from hours so far, early pay,
+  tips, last pay slip and its super, leave. Each says "Unknown" or why when it cannot be worked out. All dollars come from TEAM-3's `/api/staff/early-pay/me`.
+- It says "earned, not yet paid" and that Aria never holds the money. A test fails if a pay card uses balance, loan, borrow, credit, account or repay.
+- **Early pay stays off until the owner turns it on.** Off: one plain sentence, no button. Turned off later: past requests stay in view and the agreement can still
+  be taken back.
+- Asking: amount, then the agreement word for word for that exact amount, then their typed name. Changing the amount throws the signature away.
+- A goal is a comparison only, kept on the person's phone, never sent to the server, cleared at sign-out.
+- Open shifts on Home say "Adds about $X before tax" for that person (`payFor` in `cover.ts`), or that the rate is not on file.
+- More has "My pay slips", and "Manage" only for someone the owner has given a permission.
+- Tests: `wallet.test.ts` (11), 6 mutations red. Browser at 384px: 9 of 9; the agreement stored was compared with the one shown.
+- **For TEAM-3 / the founder, not changed here:**
+  1. In `askEarlyPay`, signing again deletes the earlier withdrawal. Early pay given under the agreement they took back then comes off their pay again, though the new
+     agreement covers only the new amount "and nothing else". The Wallet does not offer more early pay while such an amount is out; the route itself still allows it.
+  2. Tax is worked out as if all unpaid hours were one pay. With two or more pays' worth unpaid, tax looks too high and the amount on offer too low.
+
 ## For batch B, already in place
 
 - A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.
