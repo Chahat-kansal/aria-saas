@@ -153,9 +153,12 @@ function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: ()
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(v => ({ ...v, [k]: e.target.value }))
   const L = ({ t, children }: { t: string; children: ReactNode }) => <label style={{ display: 'block', fontSize: 14, color: C.muted }}><span style={{ display: 'block', margin: '0 0 5px' }}>{t}</span>{children}</label>
   useEffect(() => { fetch('/api/staff/bids').then(r => (r.ok ? r.json() : null)).then((j: { skills?: Array<{ id: string; name: string }> } | null) => setSkills(j?.skills ?? [])).catch(() => undefined) }, [])
+  // TEAM-3 — with more than one site, say which one the shift is at.
+  const [sites, setSites] = useState<Array<{ id: string; name: string }>>([]), [site, setSite] = useState('')
+  useEffect(() => { fetch('/api/staff/sites').then(r => (r.ok ? r.json() : null)).then((j: { sites?: Array<{ id: string; name: string }> } | null) => { const s = j?.sites ?? []; if (s.length > 1) { setSites(s); setSite(s[0].id) } }).catch(() => undefined) }, [])
   const save = async () => {
     setBusy(true)
-    const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, rule: { skill_id: need.skill_id || null, skill: skills.find(s => s.id === need.skill_id)?.name ?? null, cert: need.cert || null, auto: need.auto, max_cost_cents: need.auto && Number(need.max) > 0 ? Math.round(Number(need.max) * 100) : null } }) })
+    const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, outlet_id: site || null, rule: { skill_id: need.skill_id || null, skill: skills.find(s => s.id === need.skill_id)?.name ?? null, cert: need.cert || null, auto: need.auto, max_cost_cents: need.auto && Number(need.max) > 0 ? Math.round(Number(need.max) * 100) : null } }) })
     setBusy(false)
     if (r.ok) onDone(need.auto ? 'Open shift added. The first person who fits gets it, and you will see it here.' : 'Open shift added. Everyone free who fits sees it in the app.')
   }
@@ -164,6 +167,7 @@ function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: ()
       <p style={{ margin: '4px 0 14px', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>Staff who are free can ask for it.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}>
         <div style={{ gridColumn: '1 / -1' }}>{L({ t: 'Day', children: <input type="date" min={today} value={f.date} onChange={set('date')} style={field} /> })}</div>
+        {sites.length > 1 && <div style={{ gridColumn: '1 / -1' }}>{L({ t: 'Site', children: <select value={site} onChange={e => setSite(e.target.value)} style={field}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select> })}</div>}
         {L({ t: 'Start', children: <input type="time" value={f.start} onChange={set('start')} style={field} /> })}
         {L({ t: 'Finish', children: <input type="time" value={f.end} onChange={set('end')} style={field} /> })}
         {L({ t: 'Break (minutes)', children: <input inputMode="numeric" value={f.break_minutes} onChange={set('break_minutes')} style={field} /> })}

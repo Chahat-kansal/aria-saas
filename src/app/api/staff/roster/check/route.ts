@@ -19,9 +19,10 @@ import { priceRoster } from '@/lib/staff/roster-price'
 import { loadRosterPriceInputs, toDraftShifts } from '@/lib/staff/roster-price-load'
 import { AWARD_RULES, effectiveRules, personFloor } from '@/lib/staff/award-rules'
 import { checkRoster, targetLine, type CheckShift } from '@/lib/staff/roster-check'
+import { checkSite, shiftsElsewhere } from '@/lib/staff/sites'
 import { loadTeamRules, saveTeamRules } from '@/lib/staff/team-rules'
 
-const Body = z.object({ week_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), shifts: z.array(z.unknown()).max(500) }).passthrough()
+const Body = z.object({ week_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), shifts: z.array(z.unknown()).max(500), outlet_id: z.string().nullish() }).passthrough()
 
 async function _POST(req: Request) {
   const g = await routeGate('edit_roster')
@@ -32,14 +33,18 @@ async function _POST(req: Request) {
   const week = mondayOf(parsed.data.week_start), ctx = await loadAwardContext(bid), tz = ctx.timezone as string, today = venueToday(tz)
   const draft = toDraftShifts(parsed.data.shifts)
   const told = new Map((parsed.data.shifts as Array<Record<string, unknown>>).map(s => [String(s?.id ?? ''), (s?.told as string | null | undefined) ?? null]))
+  const site = await checkSite(bid, parsed.data.outlet_id)
+  if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
   const ids = [...new Set(draft.map(s => s.staff_member_id))]
   const [staffQ, docsQ, leaveQ, stored, before, after, rules, persons] = await Promise.all([
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,employment_type,date_of_birth').eq('business_id', bid).in('id', ids.length ? ids : ['-']),
     supabaseAdmin.from('staff_documents').select('staff_id,document_name,expiry_date').eq('business_id', bid).not('expiry_date', 'is', null).lt('expiry_date', addDaysYmd(week, 7)),
     supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date').eq('business_id', bid).eq('status', 'approved').lte('start_date', addDaysYmd(week, 6)).gte('end_date', week),
-    readWeek(supabaseAdmin, bid, week, tz), readWeek(supabaseAdmin, bid, addDaysYmd(week, -7), tz), readWeek(supabaseAdmin, bid, addDaysYmd(week, 7), tz),
+    readWeek(supabaseAdmin, bid, week, tz, site), readWeek(supabaseAdmin, bid, addDaysYmd(week, -7), tz, site), readWeek(supabaseAdmin, bid, addDaysYmd(week, 7), tz, site),
     loadTeamRules(bid), loadPayPersons(bid, ids),
   ])
+  // TEAM-3 — a person is one person at every site: their hours, rest and double bookings are checked across all of them.
+  const elsewhere = await shiftsElsewhere(bid, week, tz, site ?? stored.outletId)
   if (staffQ.error) return NextResponse.json({ error: staffQ.error.message }, { status: 500 })
   if (docsQ.error) return NextResponse.json({ error: docsQ.error.message }, { status: 500 })
   if (leaveQ.error) return NextResponse.json({ error: leaveQ.error.message }, { status: 500 })
@@ -52,11 +57,11 @@ async function _POST(req: Request) {
   const published = !!stored.row && (stored.row.published === true || stored.row.status === 'published')
   const breaches = checkRoster({
     weekStart: week, today, awards: ctx.awards, published, people,
-    shifts: draft.map(s => asCheck(s, told.get(s.id))), near: [...before.shifts, ...after.shifts].map(s => asCheck(s)),
+    shifts: draft.map(s => asCheck(s, told.get(s.id))), near: [...before.shifts, ...after.shifts].map(s => asCheck(s)), elsewhere,
     leave: (leaveQ.data ?? []) as Array<{ staff_id: string; start_date: string; end_date: string }>,
   })
   // Where the week's wages sit against forecast sales. Only for someone who may see pay.
-  let target: ReturnType<typeof targetLine> | null = null
+  let target: ReturnType<typeof targetLine> | null = null, cost: { cents: number; missing: number } | null = null
   const payNotes = new Set<string>()
   if (may(actor, 'see_pay_rates')) {
     const inputs = await loadRosterPriceInputs(bid, draft, today)
@@ -67,11 +72,14 @@ async function _POST(req: Request) {
       f.notes.forEach(n => payNotes.add(n))
       return f.floor
     })
+    cost = { cents: priced.totals.cost_cents ?? priced.totals.known_cost_cents, missing: priced.totals.unknown_rate_shifts }
     target = targetLine(rules.labour_target_pct, priced.totals.cost_cents ?? (priced.totals.known_cost_cents > 0 ? priced.totals.known_cost_cents : null), priced.totals.forecast_sales, priced.totals.unknown_rate_shifts)
   }
+  // This site's own weekly budget, against the wages on screen.
+  const siteId = site ?? stored.outletId, budget = siteId ? rules.outlet_budget_cents[siteId] ?? null : null
   const eff = effectiveRules(ctx.awards)
   return NextResponse.json({
-    week_start: week, published, breaches, target, target_pct: rules.labour_target_pct, pay_notes: [...payNotes],
+    week_start: week, published, breaches, budget: may(actor, 'see_pay_rates') && budget && cost !== null ? { cents: budget, cost_cents: cost.cents, missing: cost.missing } : null, target, target_pct: rules.labour_target_pct, pay_notes: [...payNotes],
     rules: { confirmed: eff.confirmed, names: eff.names, read_on: AWARD_RULES[eff.awards[0]].read_on, sources: eff.awards.map(k => ({ name: AWARD_RULES[k].name, url: AWARD_RULES[k].source_url, current_to: AWARD_RULES[k].current_to })) },
   })
 }

@@ -10,6 +10,7 @@ import { localWallClock } from './award-pay'
 import { loadLeaveOverview } from './leave-balance'
 import { loadPeople, loadTeam, working, type Person } from './people-store'
 import { shiftForClockIn } from './rostered'
+import { clockSites, loadSitePeople, loadSites, siteFor } from './sites'
 import { mondayOf, venueDayWindow, venueToday } from './schedule-week'
 import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
 import { loadCheckedDays } from './timesheet-check-load'
@@ -35,22 +36,6 @@ async function days(bid: string, from: string, to: string, now: Date): Promise<{
     for (const s of d.team.shifts) if (s.published && s.start_time.slice(0, 10) >= from && s.start_time.slice(0, 10) <= to) shifts.set(s.week_start + s.id, s)
   }
   return { sheets, shifts: [...shifts.values()] }
-}
-async function sitesOf(bid: string, from: string, to: string, tz: string): Promise<Map<string, string | null>> {
-  const w = venueDayWindow(from, to, tz), out = new Map<string, string | null>()
-  const { data: o, error } = await supabaseAdmin.from('pos_outlets').select('id,name').eq('business_id', bid)
-  if (error) throw new Error('pos_outlets read failed: ' + error.message)
-  const name = new Map(((o ?? []) as Array<{ id: string; name: string }>).map(x => [x.id, x.name]))
-  for (let last = ''; ;) {
-    let q = supabaseAdmin.from('pos_timesheets').select('id,outlet_id').eq('business_id', bid).gte('clock_in', w.from).lte('clock_in', w.to)
-    if (last) q = q.gt('id', last)
-    const { data, error: e } = await q.order('id').limit(REVENUE_PAGE_SIZE)
-    if (e) throw new Error('pos_timesheets read failed: ' + e.message)
-    const rows = (data ?? []) as Array<{ id: string; outlet_id: string | null }>
-    for (const r of rows) out.set(r.id, r.outlet_id ? name.get(r.outlet_id) ?? null : null)
-    if (rows.length < REVENUE_PAGE_SIZE) return out
-    last = rows[rows.length - 1].id
-  }
 }
 /** Completed sales by venue date and hour, in cents. Same rule as revenue-snapshot.ts (status 'completed', every page read). */
 async function salesByHour(bid: string, from: string, to: string, tz: string): Promise<Map<string, number>> {
@@ -113,8 +98,9 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
   if (noRate && def.dataset !== 'attendance') notes.push(`${noRate} ${noRate === 1 ? 'shift has' : 'shifts have'} no pay rate on file. Those wages are not on record, not zero.`)
 
   if (def.dataset === 'shifts') {
-    const site = await sitesOf(bid, from, to, tz)
-    return { period, notes, rows: sheets.map(s => ({ date: s.date, weekday: weekday(s.date), ...about(by.get(s.staff_member_id ?? ''), s.name), outlet: site.get(s.id) ?? null, start: s.from, finish: s.to, planned: s.planned, hours: s.hours, wages: s.pay_cents, late_min: s.late_min == null ? null : Math.max(0, Math.round(s.late_min)), approved: s.approved ? 'Yes' : 'No', look: s.issues.map(i => i.text).join(' ') || null, count: 1 })) }
+    const [clock, sites, crew] = await Promise.all([clockSites(bid, from, to, tz), loadSites(bid), loadSitePeople(bid)]), home = new Map(crew.map(p => [p.id, p.home])), HOW = { clock: 'The clock', roster: 'The roster', usual: 'Where they usually work', only: 'Your only site' }
+    const at = (s: Checked) => siteFor({ outlet_id: clock.get(s.id) ?? null, staff_member_id: s.staff_member_id, wall: `${s.date}T${s.from}` }, shifts, home.get(s.staff_member_id ?? '') ?? null, sites)
+    return { period, notes, rows: sheets.map(s => { const w = at(s); return { date: s.date, weekday: weekday(s.date), ...about(by.get(s.staff_member_id ?? ''), s.name), outlet: w ? sites.find(x => x.id === w.id)?.name ?? null : null, outlet_how: w ? HOW[w.how] : null, start: s.from, finish: s.to, planned: s.planned, hours: s.hours, wages: s.pay_cents, late_min: s.late_min == null ? null : Math.max(0, Math.round(s.late_min)), approved: s.approved ? 'Yes' : 'No', look: s.issues.map(i => i.text).join(' ') || null, count: 1 } }) }
   }
   if (def.dataset === 'attendance') {
     const nowWall = localWallClock(now.toISOString(), tz), past = shifts.filter(s => s.staff_member_id && s.end_time <= nowWall), clocks = sheets.length > 0

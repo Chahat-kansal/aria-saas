@@ -33,6 +33,11 @@ export default function RosterPage() {
   const { business } = useBusinessContext()
   const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
   const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(new Date(), venueTz))
+  // TEAM-3 — which site's week this is. null until the server says; with one site the picker is not shown.
+  const [site, setSite] = useState<string | null>(null)
+  const [sites, setSites] = useState<Array<{ id: string; name: string }>>([])
+  const [linked, setLinked] = useState(false)
+  useEffect(() => { const q = new URLSearchParams(window.location.search), w = q.get('week'); if (q.get('site')) setSite(q.get('site')); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(venueMonday('UTC', new Date(w + 'T12:00:00Z'))); setLinked(true) }, [])
   const [shifts, setShifts] = useState<ShiftEntry[]>([])
   const [summary, setSummary] = useState<RosterSummary>(EMPTY_SUMMARY)
   const [staff, setStaff] = useState<StaffMember[]>([])
@@ -84,11 +89,13 @@ export default function RosterPage() {
     setConflicts([])
     try {
       const [rosterRes, staffRes, areasRes] = await Promise.all([
-        fetch(`/api/staff/roster?week_start=${weekStart}`),
+        fetch(`/api/staff/roster?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`),
         fetch('/api/staff/members?status=active&limit=100'),
         fetch('/api/staff/areas'),
       ])
-      const rosterData = await rosterRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; error?: string }
+      const rosterData = await rosterRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; error?: string; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
+      setSites(rosterData.sites ?? [])
+      if (!site && (rosterData.sites ?? []).length > 1 && rosterData.outlet_id) { setSite(rosterData.outlet_id); return }   // loads again, for that site by name
       // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
       setLoadNote(rosterRes.ok ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
       const staffData = await staffRes.json() as { members?: StaffMember[] }
@@ -113,9 +120,9 @@ export default function RosterPage() {
         setLeave(filtered)
       }),
     ]).catch(() => {})
-  }, [weekStart, venueTz])
+  }, [weekStart, venueTz, site])
 
-  useEffect(() => { loadWeek() }, [loadWeek])
+  useEffect(() => { if (linked) loadWeek() }, [loadWeek, linked])
 
   // Update summary when shifts change
   useEffect(() => {
@@ -194,7 +201,7 @@ export default function RosterPage() {
       const res = await fetch('/api/staff/roster', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft' }),
+        body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site }),
       })
       const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; error?: string }
       if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return }
@@ -240,7 +247,7 @@ export default function RosterPage() {
       const res = await fetch('/api/staff/roster/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week_start: weekStart, shifts }),
+        body: JSON.stringify({ week_start: weekStart, shifts, outlet_id: site }),
       })
       const data = await res.json() as { notified?: number; unchanged?: number; unreached?: string[]; removed?: Array<{ name: string; day: string }>; error?: string }
       // ROSTER-ONE — a refused publish said "Published! 0 staff notified."
@@ -261,7 +268,7 @@ export default function RosterPage() {
       const res = await fetch('/api/staff/roster/ai-draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week_start: weekStart }),
+        body: JSON.stringify({ week_start: weekStart, outlet_id: site }),
       })
       const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[]; error?: string }
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
@@ -277,7 +284,7 @@ export default function RosterPage() {
           const saveRes = await fetch('/api/staff/roster', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft' }),
+            body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site }),
           })
           const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary }
           if (saveRes.ok && saved.shifts) { setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
@@ -293,7 +300,7 @@ export default function RosterPage() {
   const handleCopyLastWeek = async () => {
     const prevWeek = addWeeks(weekStart, -1)
     try {
-      const res = await fetch(`/api/staff/roster?week_start=${prevWeek}`)
+      const res = await fetch(`/api/staff/roster?week_start=${prevWeek}${site ? `&outlet_id=${site}` : ''}`)
       const data = await res.json() as { shifts?: ShiftEntry[]; error?: string }
       if (!res.ok) { showToast(data.error ?? 'Copy failed'); return }
       const prevShifts = usableShifts(data.shifts, venueTz).shifts
@@ -324,6 +331,7 @@ export default function RosterPage() {
             <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Click any cell to add a shift</p>
           </div>
         </div>
+        {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         <RosterToolbar
           weekStart={weekStart}
           onPrevWeek={() => setWeekStart(prev => addWeeks(prev, -1))}
@@ -365,8 +373,8 @@ export default function RosterPage() {
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
       {shifts.length > 0 && (
         <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <RosterRuleCheck weekStart={weekStart} shifts={shifts} onChecked={setBreaches} />
-          <a href={`/print/roster/${weekStart}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print the saved roster for the wall →</a>
+          <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} onChecked={setBreaches} />
+          <a href={`/print/roster/${weekStart}${site ? `?site=${site}` : ''}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print the saved roster for the wall →</a>
         </div>
       )}
 

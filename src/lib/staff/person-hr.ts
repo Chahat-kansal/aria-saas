@@ -26,6 +26,8 @@ export interface PersonHr {
   /** Hours in this person's usual day, used to turn leave days into hours. */
   day_hours: number | null
   permissions: Permission[]
+  /** The outlet they usually work at. null = not said. */
+  home_outlet: string | null
   /** Outlets this person also works at, beside their own. */
   outlets: string[]
   /** Who they report to (a staff_members id). */
@@ -48,6 +50,7 @@ export function readHr(customFields: unknown): PersonHr {
   return {
     week_hours: num(h.week_hours, 60), day_hours: num(h.day_hours, 12),
     permissions: PERMISSIONS.filter(p => Array.isArray(h.permissions) && h.permissions.includes(p)),
+    home_outlet: typeof h.home_outlet === 'string' && h.home_outlet ? h.home_outlet : null,
     outlets: Array.isArray(h.outlets) ? h.outlets.filter((o): o is string => typeof o === 'string') : [],
     reports_to: typeof h.reports_to === 'string' && h.reports_to ? h.reports_to : null,
     serves_alcohol: typeof h.serves_alcohol === 'boolean' ? h.serves_alcohol : null,

@@ -369,3 +369,15 @@ Fixing only the hour would have sent **$0.00** every night: the email read throu
 **Same fault, not fixed:** the weekly labour email is set for Monday 8 am in the same job, so it has never been sent either. Fixing it would start a new email to every business with an address on file, which is the founder's call.
 
 **Mutations, each red then restored:** signing again wipes the withdrawal; no refusal while withdrawn money is out; all hours taxed as one pay; approval not checked; exact-hour match.
+
+## Item 10: several sites
+
+**What it does.** Staff, Sites. For each site and week: hours and wages rostered against the site's own weekly budget, hours and wages worked, that site's sales, and who is helping out from another site. A second tab says where each person usually works and where else they may. The roster, its printed page, open shifts, the pre-publish check, the auto-built week and cover all know which site they are for. The staff app names the site on a shift. A ready report splits hours and wages by site.
+
+**Where an hour is counted.** The site on the clock record, then the published roster it matches, then the person's usual site (and the page says how many were placed that way). Otherwise it sits under "No site on record". It is never put on the first site to tidy a total. A clock-in now records the site of the shift it belongs to. No old record was changed: all 141 live timesheets have no site (read 24 Dec), so past weeks at Sip read "No site on record" until people have a usual site.
+
+**One person, every site.** Rest between shifts, the 38-hour count and being in two places at once are checked across sites. The auto-built week gives nobody a shift that clashes with one they already have elsewhere. A draft at the other site warns; a published one is a breach. Nothing blocks publishing.
+
+**Not built.** A separate award or pay rate per site. A manager limited to one site: a manager's permission covers every site. Moving a shift between sites by dragging.
+
+**Mutations, each red then restored:** site ownership not checked (1); the other site's roster ignored (1); unknown hours put on the first site (2); shifts elsewhere counted as cover here (1). **Sweep:** every reader of `pos_rosters` in the staff code. No model call.

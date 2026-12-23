@@ -161,6 +161,15 @@ if (run('reports')) {
   await step('reports: build one, see it, save it', async () => { await tap('Build a report'); await p.getByLabel('Add up by').selectOption('person'); await p.getByLabel('Name', { exact: true }).fill('Hours by person'); await tap('See it'); await p.getByRole('region', { name: 'Report', exact: true }).waitFor(); await shot('report-builder'); await tap('Save this report'); await p.getByRole('button', { name: 'Email it to me' }).waitFor() })
   await step('reports: email it to myself, then stop', async () => { await tap('Email it to me'); await see(/Only to you/); await tap('Start emailing it'); await p.getByRole('button', { name: /Emailed weekly/ }).click(); await tap('Stop emailing it'); await p.getByRole('button', { name: 'Email it to me' }).waitFor() })
 }
+if (run('sites')) {
+  await go('/dashboard/staff/sites')
+  await step('sites: the week, each site against its budget', async () => { await see(/Weekly wage budget/); await p.getByLabel(/Weekly wage budget/).first().fill('900'); await tap('Save'); await see(/its budget of \$900/) })
+  await step('sites: who works where', async () => { await p.getByRole('tab', { name: 'Who works where' }).click(); await p.getByLabel('Usually works at').nth(1).selectOption({ index: 2 }); await p.waitForTimeout(900) })
+  await go('/dashboard/staff/roster')
+  await step('roster: pick a site', async () => { const pick = p.getByLabel('Site', { exact: false }).first(); await pick.waitFor({ timeout: 120000 }); await see(/weekly budget of \$900/); await shot('roster-site-one'); await pick.selectOption({ index: 1 }); await p.waitForTimeout(2500) })
+  await go('/staff/portal')
+  await step('staff app: the shift says which site', async () => { await see(/Main/) })
+}
 if (run('manage')) {
   await go('/staff/manage')
   await step('manage: the manager page shows what is switched on', async () => { await see(/Manage/); await p.getByText(/Nobody is waiting on an answer|Decline/).first().waitFor({ timeout: 120000 }) })

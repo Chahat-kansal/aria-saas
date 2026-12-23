@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { checkSite } from '@/lib/staff/sites'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -13,7 +14,7 @@ import { validateBody, validateQuery, zNumeric } from '@/lib/api/validate'
 
 // TEAM-1 — shifts with nobody on them yet. Staff who are free see them in the app and ask; the owner says yes.
 const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
-const OpenBody = z.object({ date: z.string(), start: z.string(), end: z.string(), break_minutes: zNumeric.nullish(), role: z.string().nullish(), notes: z.string().nullish(), people: zNumeric.nullish(), rule: z.object({ skill_id: z.string().max(40).nullish(), skill: z.string().max(80).nullish(), cert: z.string().max(40).nullish(), auto: z.boolean().nullish(), max_cost_cents: z.number().nullish() }).nullish() }).passthrough()
+const OpenBody = z.object({ date: z.string(), start: z.string(), end: z.string(), break_minutes: zNumeric.nullish(), role: z.string().nullish(), notes: z.string().nullish(), outlet_id: z.string().nullish(), people: zNumeric.nullish(), rule: z.object({ skill_id: z.string().max(40).nullish(), skill: z.string().max(80).nullish(), cert: z.string().max(40).nullish(), auto: z.boolean().nullish(), max_cost_cents: z.number().nullish() }).nullish() }).passthrough()
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/
 
 async function _POST(req: Request) {
@@ -26,7 +27,9 @@ async function _POST(req: Request) {
   const b = parsed.data, people = Math.round(Number(b.people ?? 1))
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date) || !HM.test(b.start) || !HM.test(b.end) || b.start === b.end) return NextResponse.json({ error: 'Pick a day, a start and a finish.' }, { status: 400 })
   if (!(people >= 1 && people <= 10)) return NextResponse.json({ error: 'Between 1 and 10 people.' }, { status: 400 })
-  const row = { date: b.date, start: b.start, end: b.end, break_minutes: Math.max(0, Math.min(180, Number(b.break_minutes) || 0)), role: b.role?.trim().slice(0, 60) || null, notes: b.notes?.trim().slice(0, 200) || null }
+  const site = await checkSite(bid, b.outlet_id)
+  if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
+  const row = { outlet_id: site, date: b.date, start: b.start, end: b.end, break_minutes: Math.max(0, Math.min(180, Number(b.break_minutes) || 0)), role: b.role?.trim().slice(0, 60) || null, notes: b.notes?.trim().slice(0, 200) || null }
   const r = await openShiftRows(bid, Array.from({ length: people }, () => row))
   if (r.ok && b.rule) {
     // TEAM-2 — what the shift needs and who picks. If this cannot be kept, the shift is taken down again: it must not sit open to people it was not meant for.

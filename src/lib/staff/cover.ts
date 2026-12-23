@@ -11,13 +11,13 @@ import { loadPicture, type TeamPicture } from './shift-requests-store'
 import { whyNotFree } from './who-is-free'
 
 export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean }
-export interface Gap { id: string; kind: 'shift' | 'open'; week_start: string; start: string; end: string; break_minutes: number; role: string | null; from: { id: string; name: string; reason: string | null; cost_cents: number | null } | null }
+export interface Gap { id: string; kind: 'shift' | 'open'; week_start: string; start: string; end: string; break_minutes: number; role: string | null; /** TEAM-3 — the site it is at. */ outlet_id?: string | null; from: { id: string; name: string; reason: string | null; cost_cents: number | null } | null }
 
 export function findGap(pic: TeamPicture, id: string): Gap | null {
   const s = pic.days.shifts.find(x => x.id === id && x.source === 'roster')
-  if (s) return { id, kind: 'shift', week_start: s.week_start, start: s.start_time, end: s.end_time, break_minutes: s.break_minutes, role: s.role, from: { id: s.staff_member_id, name: s.staff_name, reason: s.decline_reason ?? null, cost_cents: s.cost_cents > 0 ? s.cost_cents : null } }
+  if (s) return { id, kind: 'shift', week_start: s.week_start, start: s.start_time, end: s.end_time, break_minutes: s.break_minutes, role: s.role, outlet_id: s.outlet_id, from: { id: s.staff_member_id, name: s.staff_name, reason: s.decline_reason ?? null, cost_cents: s.cost_cents > 0 ? s.cost_cents : null } }
   const o = pic.days.open.find(x => x.id === id)
-  return o ? { id, kind: 'open', week_start: mondayOf(o.date), start: o.start_time, end: o.end_time, break_minutes: o.break_minutes, role: o.role, from: null } : null
+  return o ? { id, kind: 'open', week_start: mondayOf(o.date), start: o.start_time, end: o.end_time, break_minutes: o.break_minutes, role: o.role, outlet_id: o.outlet_id, from: null } : null
 }
 
 /** What this shift costs with this person on it. null = no pay rate on file. */

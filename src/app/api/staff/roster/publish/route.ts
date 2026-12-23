@@ -17,7 +17,7 @@ import { removedShifts, usableShifts } from '@/lib/staff/roster-shape'
 import { carryAnswers, peopleToTell, toldKey } from '@/lib/staff/shift-answers'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { readWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
-import { getBid } from '@/lib/auth/get-bid'
+import { checkSite } from '@/lib/staff/sites'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -25,6 +25,8 @@ import { validateBody } from '@/lib/api/validate'
 const PublishRosterBody = z.object({
   week_start: z.string().nullish(),
   shifts: z.array(z.unknown()).nullish(),
+  /** TEAM-3 — the site this week is for, when there is more than one. */
+  outlet_id: z.string().nullish(),
   /** TEAM-1 — true = tell everyone again. Omitted = only people whose shifts are new or moved since they were last told. */
   notify_all: z.boolean().nullish(),
 }).passthrough()
@@ -72,6 +74,8 @@ async function _POST(req: Request) {
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
   { const refused = await logTeamUse(actor, 'edit_roster', `Published the roster for the week of ${weekStart}`, { type: 'pos_rosters' }); if (refused) return refused }
+  const site = await checkSite(bid, body.outlet_id)
+  if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
   const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
   const bizName = (biz as { name?: string } | null)?.name ?? 'Your employer'
   const venueTz = await resolveBusinessTimezone(bid)
@@ -85,11 +89,11 @@ async function _POST(req: Request) {
   const tell = new Set<string>(), removed: Array<{ staff_id: string; name: string; day: string }> = []
   let saved: SaveWeekResult
   try {
-    const before = await readWeek(supabase, bid, mondayOf(weekStart), venueTz)
+    const before = await readWeek(supabase, bid, mondayOf(weekStart), venueTz, site)
     for (const id of body.notify_all ? new Set(shifts.map(s => s.staff_member_id)) : peopleToTell(carryAnswers(before.shifts, shifts, { wasPublished: before.published, at: '' }))) tell.add(id)
     saved = await saveWeek(supabase, {
       stamp: s => ({ ...s, told: toldKey(s) }),
-      businessId: bid, weekStart, timezone: venueTz, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents, status: 'published', replace: true,
+      businessId: bid, weekStart, timezone: venueTz, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents, status: 'published', outletId: site, replace: true,
     })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })

@@ -189,7 +189,7 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
   if (takeErr) return no(takeErr.message, 500)
   if (!taken?.length) return no('That open shift has just been filled.')
   const put = async (): Promise<Done<{ published: boolean; name: string }>> => {
-    const week = await readWeek(supabaseAdmin, businessId, mondayOf(o.date), tz)
+    const week = await readWeek(supabaseAdmin, businessId, mondayOf(o.date), tz, o.outlet_id)   // TEAM-3 — onto the roster of the site the shift is at
     const at = new Date().toISOString()
     const shift = await reprice(businessId, {
       id: openId, staff_member_id: to.id, staff_name: to.name, staff_color: to.color, outlet_id: week.outletId, area_id: null, area_name: null, role: o.role ?? to.position,
@@ -200,7 +200,7 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
       return r.ok ? { ok: true, published: r.published, name: to.name } : r
     }
     const t = totalsFor(tz)([shift])
-    const s = await saveWeek(supabaseAdmin, { businessId, weekStart: o.date, timezone: tz, shifts: [shift], totalHours: t.total_hours, totalCostCents: t.total_cost_cents, status: 'draft', replace: true })
+    const s = await saveWeek(supabaseAdmin, { businessId, weekStart: o.date, timezone: tz, shifts: [shift], outletId: o.outlet_id, totalHours: t.total_hours, totalCostCents: t.total_cost_cents, status: 'draft', replace: true })
     return s.ok ? { ok: true, published: false, name: to.name } : no('error' in s ? s.error : 'The roster could not be saved.', 500)
   }
   const res = await put().catch((e: unknown) => no(e instanceof Error ? e.message : 'The roster could not be saved.', 500))
@@ -244,12 +244,12 @@ export async function decideRequest(businessId: string, id: string, approve: boo
   return { ok: true, published: res.published }
 }
 
-export async function openShiftRows(businessId: string, rows: Array<{ date: string; start: string; end: string; break_minutes: number; role: string | null; notes: string | null }>): Promise<Done<{ ids: string[] }>> {
+export async function openShiftRows(businessId: string, rows: Array<{ date: string; start: string; end: string; break_minutes: number; role: string | null; notes: string | null; outlet_id?: string | null }>): Promise<Done<{ ids: string[] }>> {
   const tz = await resolveBusinessTimezone(businessId)
   const { data, error } = await supabaseAdmin.from('staff_shifts').insert(rows.map(r => ({
     business_id: businessId, staff_member_id: null, staff_name: null, shift_date: r.date,
     start_time: shiftInstant(`${r.date}T${r.start}`, tz).toISOString(), end_time: shiftInstant(`${r.end <= r.start ? addDaysYmd(r.date, 1) : r.date}T${r.end}`, tz).toISOString(),
-    role: r.role, status: 'open', notes: r.notes, break_minutes: r.break_minutes, ai_generated: false,
+    role: r.role, status: 'open', notes: r.notes, ...(r.outlet_id ? { outlet_id: r.outlet_id } : {}), break_minutes: r.break_minutes, ai_generated: false,
   }))).select('id')
   if (error) return no(error.message, 500)
   return { ok: true, ids: ((data ?? []) as Array<{ id: string }>).map(x => x.id) }

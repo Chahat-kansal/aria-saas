@@ -93,6 +93,8 @@ export interface ScheduleInput {
   forecast?: ForecastHint[]
   rules?: StaffingRule[]
   booked?: BookedShift[]
+  /** TEAM-3 — work the same people have at another site. It takes up their time and rest, and covers nothing here. */
+  away?: BookedShift[]
   minCover?: number
   salesPerPersonHour?: number
   /** Public holidays the owner says the venue is open on. */
@@ -246,7 +248,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   // ── 2. The people, and the work they already have ──────────────────────────────────────────
   const people: Person[] = [...staff].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .map(s => ({ s, placed: [], target: s.employment_type === 'full_time' ? MAX_WEEK_HOURS : PART_TIME_TARGET_HOURS }))
-  for (const b of input.booked ?? []) {
+  for (const [b, here] of [...(input.booked ?? []).map(x => [x, true] as const), ...(input.away ?? []).map(x => [x, false] as const)]) {
     const p = people.find(x => x.s.id === b.staff_member_id)
     const date = b.start_time.slice(0, 10)
     const start = minutes(b.start_time.slice(11, 16))
@@ -256,7 +258,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       date, start, end: start + spanMin, drafted: false, id: '', paidMin: Math.max(0, spanMin - (b.break_minutes ?? 0)),
       startMs: shiftInstant(b.start_time, timezone).getTime(), endMs: shiftInstant(b.end_time, timezone).getTime(),
     })
-    const d = open.find(o => o.date === date)
+    const d = here ? open.find(o => o.date === date) : undefined
     if (d) mark(d, start, start + spanMin, 1)
   }
   const inWeek = (p: Person) => p.placed.filter(x => x.date >= week[0] && x.date <= week[6])

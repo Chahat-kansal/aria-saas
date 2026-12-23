@@ -3,6 +3,7 @@
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
 import { effectiveRules, mealMinutesNeeded } from './award-rules'
+import { shiftsElsewhere } from './sites'
 import { loadTeamRules } from './team-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
@@ -160,6 +161,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     forecast: opts.forecast,
     rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => !r.outlet_id || !outletId || r.outlet_id === outletId),
     booked: [...extra, ...before.shifts, ...after.shifts, ...keep],
+    // TEAM-3 — drafts at the other site count too: a new draft here must not take someone already pencilled in there.
+    away: severalOutlets ? await shiftsElsewhere(businessId, weekStart, tz, outletId) : [],
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
@@ -193,7 +196,7 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
       : `Opening on ${h.name} costs $${(wages.total_cost_cents / 100).toFixed(2)} in wages for ${wages.total_hours} hours, at public holiday rates.`)
   }
   if (stateMissing && tz !== 'Australia/Melbourne') warnings.push(`Your state isn't set, so ${state} public holidays were used. Set it in Settings → Business Profile.`)
-  if (severalOutlets) warnings.push('You have more than one outlet. This roster is for one of them, and staff are not tied to an outlet, so check nobody is needed at another.')
+  if (severalOutlets) warnings.push('You have more than one outlet. This roster is for one of them. Nobody was given a shift that clashes with one they already have at another.')
 
   const totals = summariseRoster(shifts, { timezone: tz })
   return {
