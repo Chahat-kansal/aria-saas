@@ -10,9 +10,9 @@ import { isBusy } from '@/components/venue/venue-rules'
 
 export interface FloorRow {
   id: string; name: string; display_name?: string | null; seats?: number | null; status?: string | null; shape?: string | null
-  element_type?: string | null; pos_x?: number | null; pos_y?: number | null; width?: number | null; height?: number | null; rotation?: number | null
+  element_type?: string | null; pos_x?: number | null; pos_y?: number | null; width?: number | null; height?: number | null; rotation?: number | null; seating_area?: string | null; section?: string | null
 }
-interface Spot { row: FloorRow; kind: string; x: number; z: number; w: number; d: number; r: number }
+export interface Spot { row: FloorRow; kind: string; x: number; z: number; w: number; d: number; r: number }
 
 const PX = 80 // the layout editor's own scale: 80 px is a metre
 const num = (v: unknown, d: number) => (v == null || !Number.isFinite(Number(v)) ? d : Number(v))
@@ -28,7 +28,8 @@ export function spotsOf(rows: FloorRow[]): Spot[] {
   })
 }
 
-export function roomOf(spots: Spot[]) {
+export interface Room { x0: number; x1: number; z0: number; z1: number }
+export function roomOf(spots: Spot[]): Room {
   const half = (s: Spot) => (isTable(s.row) ? Math.max(s.w, s.d) / 2 + 0.45 : Math.max(s.w, 0.3) / 2)
   const x0 = Math.min(...spots.map(s => s.x - half(s))) - 0.3, x1 = Math.max(...spots.map(s => s.x + half(s)), x0 + 4) + 0.3
   const z0 = Math.min(...spots.map(s => s.z - s.d / 2)) - 0.3, z1 = Math.max(...spots.map(s => s.z + s.d / 2 + (isTable(s.row) ? 0.7 : 0)), z0 + 3) + 0.2
@@ -36,7 +37,7 @@ export function roomOf(spots: Spot[]) {
 }
 
 const WALL = 2.5
-export function cameraFor(room: ReturnType<typeof roomOf>, aspect: number) {
+export function cameraFor(room: Room, aspect: number) {
   const cam = new THREE.PerspectiveCamera(25, aspect, 0.1, 200)
   const at = new THREE.Vector3((room.x0 + room.x1) / 2, 0.55, (room.z0 + room.z1) / 2), dir = new THREE.Vector3(0.537, 0.58, 0.613).normalize()
   const corners: THREE.Vector3[] = []
@@ -52,11 +53,37 @@ export function cameraFor(room: ReturnType<typeof roomOf>, aspect: number) {
 }
 
 /** Where each table's button goes, in percent of the picture. Needs no graphics card, so tables can always be picked. */
-export function pinsOf(rows: FloorRow[], aspect: number) {
+export function pinsOf(rows: FloorRow[], aspect: number, room?: Room, all = false) {
   const spots = spotsOf(rows); if (!spots.length) return []
-  const cam = cameraFor(roomOf(spots), aspect)
-  return spots.filter(s => isTable(s.row)).map(s => { const p = new THREE.Vector3(s.x, 0.8, s.z).project(cam); return { row: s.row, x: (p.x + 1) * 50, y: (1 - p.y) * 50 } })
+  const cam = cameraFor(room ?? roomOf(spots), aspect)
+  return spots.filter(s => all || isTable(s.row)).map(s => { const p = new THREE.Vector3(s.x, 0.8, s.z).project(cam); return { row: s.row, x: (p.x + 1) * 50, y: (1 - p.y) * 50 } })
 }
+
+/** Where on the floor a point of the picture is, in metres. x and y run 0 to 1 across the picture. */
+export function groundAt(room: Room, aspect: number, x: number, y: number, height = 0) {
+  const cam = cameraFor(room, aspect), v = new THREE.Vector3(x * 2 - 1, 1 - y * 2, 0.5).unproject(cam).sub(cam.position), t = (height - cam.position.y) / v.y
+  return { x: cam.position.x + v.x * t, z: cam.position.z + v.z * t }
+}
+
+/** The room while it is being edited: the layout's own corner stays put, so nothing slides under the owner's finger. */
+export function editRoomOf(rows: FloorRow[]): Room {
+  const s = spotsOf(rows)
+  return { x0: -0.15, z0: -0.15, x1: Math.max(10, ...s.map(a => a.x + Math.max(a.w, a.d) / 2 + 1.2)), z1: Math.max(7, ...s.map(a => a.z + Math.max(a.w, a.d) / 2 + 1.2)) }
+}
+
+/** Two footprints that share floor, turned ones included. */
+export function touching(a: Spot, b: Spot) {
+  const pts = (s: Spot) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => { const x = u * s.w / 2, z = v * s.d / 2, c = Math.cos(s.r), n = Math.sin(s.r); return [s.x + x * c + z * n, s.z - x * n + z * c] })
+  const A = pts(a), B = pts(b)
+  for (const r of [a.r, a.r + Math.PI / 2, b.r, b.r + Math.PI / 2]) {
+    const on = (p: number[][]) => p.map(q => q[0] * Math.cos(r) - q[1] * Math.sin(r)), i = on(A), j = on(B)
+    if (Math.max(...i) <= Math.min(...j) + 0.01 || Math.max(...j) <= Math.min(...i) + 0.01) return false
+  }
+  return true
+}
+
+const OUTSIDE = /patio|out ?door|outside|terrace|courtyard|garden|footpath|deck|balcony|alfresco|veranda/i
+export const isOutside = (r: FloorRow) => OUTSIDE.test(`${r.seating_area ?? ''} ${r.section ?? ''}`)
 
 function seeded(n: number) { return () => { n = (n * 16807) % 2147483647; return n / 2147483647 } }
 
@@ -86,17 +113,26 @@ function glowTexture() {
 }
 
 /** Draws the room into the canvas. Throws when the device has no WebGL; the caller keeps the buttons and drops the picture. */
-export function drawFloor(canvas: HTMLCanvasElement, rows: FloorRow[], width: number, height: number) {
+export function openFloor(canvas: HTMLCanvasElement, width: number, height: number) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true })
   gl.setPixelRatio(Math.min(2, (window.devicePixelRatio || 1) * 1.25)); gl.setSize(width, height, false)
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.15
-  const S = new THREE.Scene(), spots = spotsOf(rows), room = roomOf(spots), cam = cameraFor(room, width / height), R = seeded(4)
-  const pm = new THREE.PMREMGenerator(gl); S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; S.environmentIntensity = 0.11
+  const pm = new THREE.PMREMGenerator(gl), env = pm.fromScene(new RoomEnvironment(), 0.04).texture
+  const floorTex = woodTexture(true, '#7d4d2a', '#4a2a15'), oakTex = woodTexture(false, '#b9824c', '#8a5830'), glow = glowTexture()
+  let S = new THREE.Scene(), cam: THREE.PerspectiveCamera, groups = new Map<string, THREE.Group>()
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xd9f54e, transparent: true, opacity: 0.5, depthWrite: false })); mark.rotation.order = 'YXZ'
+  const wipe = () => S.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m !== mark) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } })
+  const show = (s?: Spot | null) => { mark.visible = !!s; if (s) { mark.position.set(s.x, 0.02, s.z); mark.rotation.set(-Math.PI / 2, s.r, 0); mark.scale.set(s.w + 0.3, s.d + 0.3, 1) } }
+
+  function draw(rows: FloorRow[], edit?: { room: Room; chosen: string | null }) {
+  wipe(); S = new THREE.Scene(); groups = new Map()
+  const spots = spotsOf(rows), room = edit?.room ?? roomOf(spots), R = seeded(4); cam = cameraFor(room, width / height)
+  S.environment = env; S.environmentIntensity = edit ? 0.4 : 0.11
+  if (edit) { S.add(mark); show(spots.find(s => s.row.id === edit.chosen)) }
 
   const M = (color: number, roughness = 0.6, metalness = 0, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra })
-  const floorTex = woodTexture(true, '#7d4d2a', '#4a2a15'), oakTex = woodTexture(false, '#b9824c', '#8a5830')
   const oak = M(0xd2ab86, 0.42, 0, { map: oakTex }), dark = M(0x1d211f, 0.5), wall = M(0x23513e, 0.8), slab = M(0x1c2220, 0.6), green = M(0x1f5a40, 0.65), brass = M(0xc98f4a, 0.28, 0.9)
-  const steel = M(0xaeb4b6, 0.32, 0.85), stone = M(0xcfcac0, 0.3), white = M(0xe9e6df, 0.35), leather = M(0x8c4a26, 0.5), leaf = M(0x2f7a3a, 0.55), clay = M(0xa8603f, 0.75), board = M(0x141716, 0.7)
+  const steel = M(0xaeb4b6, 0.32, 0.85), stone = M(0xcfcac0, 0.3), white = M(0xe9e6df, 0.35), leather = M(0x8c4a26, 0.5), leaf = M(0x2f7a3a, 0.55), clay = M(0xa8603f, 0.75), board = M(0x141716, 0.7), paveA = M(0x8f9089, 0.9), paveB = M(0x7d7f79, 0.9)
   const glass = M(0x3a4a58, 0.12, 0.1, { transparent: true, opacity: 0.82, emissive: 0x2a3b4a, emissiveIntensity: 0.55 }), bulb = new THREE.MeshBasicMaterial({ color: 0xffdca0 }), strip = new THREE.MeshBasicMaterial({ color: 0xffb765 }), coffee = M(0x3a1c0c, 0.25)
 
   const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D, ry = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; to.add(o); return o }
@@ -122,18 +158,26 @@ export function drawFloor(canvas: HTMLCanvasElement, rows: FloorRow[], width: nu
     for (const u of [-0.17, 0.17]) for (const v of [-0.17, 0.17]) box(c, u, 0, v, 0.028, u < 0 ? 0.8 : 0.44, 0.028, dark, 0.006)
   }
   const cups = (to: THREE.Object3D, n: number, r: number) => { for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n + 0.5, x = r * Math.cos(a), z = r * Math.sin(a); cyl(to, x, 0.75, z, 0.062, 0.01, white); cyl(to, x, 0.76, z, 0.028, 0.052, white, 0.04); cyl(to, x, 0.809, z, 0.035, 0.004, coffee) } }
-  const plant = (x: number, z: number, s: number) => {
-    cyl(S, x, 0, z, 0.17 * s, 0.36 * s, clay, 0.21 * s)
+  const plant = (x: number, z: number, s: number, S2: THREE.Object3D = S) => {
+    cyl(S2, x, 0, z, 0.17 * s, 0.36 * s, clay, 0.21 * s)
     const g = new THREE.SphereGeometry(1, 10, 6)
-    for (let i = 0; i < 26; i++) { const a = R() * 6.28, t = 0.2 + R() * 0.8, l = (0.35 + R() * 0.25) * s, o = put(g, leaf, x + Math.cos(a) * l * 0.42 * t, 0.5 * s + l * (1.15 - t * 0.5), z + Math.sin(a) * l * 0.42 * t, S); o.scale.set(0.03 * s, 0.26 * s, 0.085 * s); o.rotation.set(0, -a, -(0.55 + t * 0.7), 'YXZ') }
+    for (let i = 0; i < 26; i++) { const a = R() * 6.28, t = 0.2 + R() * 0.8, l = (0.35 + R() * 0.25) * s, o = put(g, leaf, x + Math.cos(a) * l * 0.42 * t, 0.5 * s + l * (1.15 - t * 0.5), z + Math.sin(a) * l * 0.42 * t, S2); o.scale.set(0.03 * s, 0.26 * s, 0.085 * s); o.rotation.set(0, -a, -(0.55 + t * 0.7), 'YXZ') }
   }
 
+  // Outdoor tables stand on paving: one terrace where they are together, a patch each where indoor things sit between.
+  const out = spots.filter(s => isTable(s.row) && isOutside(s.row))
+  if (out.length) {
+    const patch = (l: Spot[]) => ({ a: Math.max(x0, Math.min(...l.map(s => s.x - s.w / 2)) - 0.75), b: Math.min(x1, Math.max(...l.map(s => s.x + s.w / 2)) + 0.75), c: Math.max(z0, Math.min(...l.map(s => s.z - s.d / 2)) - 0.75), e: Math.min(z1, Math.max(...l.map(s => s.z + s.d / 2)) + 0.75) })
+    const one = patch(out), clear = spots.every(s => out.includes(s) || s.x < one.a || s.x > one.b || s.z < one.c || s.z > one.e)
+    for (const p of clear ? [one] : out.map(s => patch([s]))) { const n = Math.max(1, Math.round((p.b - p.a) / 0.6)), m = Math.max(1, Math.round((p.e - p.c) / 0.6)), w = (p.b - p.a) / n, d = (p.e - p.c) / m
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) box(S, p.a + w * (i + 0.5), 0, p.c + d * (j + 0.5), w - 0.018, 0.014 + R() * 0.003, d - 0.018, (i + j) % 3 ? paveA : paveB, 0) }
+  }
   for (const s of spots) {
-    const g = new THREE.Group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.r; S.add(g)
+    const g = new THREE.Group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.r; S.add(g); groups.set(s.row.id, g)
     const long = Math.max(s.w, s.d), deep = Math.min(s.w, s.d), turned = s.d > s.w
     if (isTable(s.row)) {
       const on = isBusy(s.row.status ?? null), seats = Math.max(0, Math.min(12, num(s.row.seats, 2))), shape = s.row.shape ?? 'square'
-      lampAt.push({ x: s.x, z: s.z, on })
+      if (!edit) lampAt.push({ x: s.x, z: s.z, on })
       if (shape === 'round') {
         const r = Math.max(0.34, long * 0.52)
         cyl(g, 0, 0.71, 0, r, 0.035, seats > 2 ? oak : stone, r, 64); cyl(g, 0, 0, 0, 0.035, 0.71, dark); cyl(g, 0, 0, 0, 0.24, 0.02, dark)
@@ -174,22 +218,22 @@ export function drawFloor(canvas: HTMLCanvasElement, rows: FloorRow[], width: nu
     } else if (s.kind === 'entrance') {
       box(g, 0, 0.002, 0, Math.max(0.7, s.w), 0.012, Math.max(0.5, s.d), M(0x2a2f2c, 0.95), 0.005)
       if (s.x - x0 < 1.2) { box(S, x0 + 0.005, 0, s.z, 0.05, 2.1, 0.95, oak); box(S, x0 + 0.04, 1, s.z + 0.36, 0.05, 0.16, 0.03, brass) } else if (s.z - z0 < 1.2) { box(S, s.x, 0, z0 + 0.005, 0.95, 2.1, 0.05, oak); box(S, s.x + 0.36, 1, z0 + 0.04, 0.03, 0.16, 0.05, brass) }
-    } else if (s.kind === 'plant') plant(s.x, s.z, 1)
+    } else if (s.kind === 'plant') plant(0, 0, 1, g)
     else if (s.kind === 'wall') box(g, 0, 0, 0, Math.max(0.1, s.w), 1.2, Math.max(0.1, s.d), wall)
   }
   // Dressing, only where the owner's layout leaves the space
   const free = (x: number, z: number, r: number) => spots.every(s => Math.hypot(s.x - x, s.z - z) > Math.max(s.w, s.d) / 2 + r)
-  for (const [x, z, k] of [[x1 - 0.42, z1 - 0.45, 1.15], [x0 + 0.42, z1 - 0.45, 1.2], [x1 - 0.42, z0 + 0.42, 1]]) if (free(x, z, 0.75)) plant(x, z, k)
+  if (!edit) for (const [x, z, k] of [[x1 - 0.42, z1 - 0.45, 1.15], [x0 + 0.42, z1 - 0.45, 1.2], [x1 - 0.42, z0 + 0.42, 1]]) if (free(x, z, 0.75)) plant(x, z, k)
   const back = spots.filter(s => s.z - s.d / 2 - z0 < 1).map(s => [s.x - s.w / 2, s.x + s.w / 2]).sort((a, b) => a[0] - b[0])
   let from = x0 + 0.4, best = [0, 0]; for (const [a, b] of [...back, [x1 - 0.3, x1]]) { if (a - from > best[1] - best[0]) best = [from, a]; from = Math.max(from, b) }
-  if (best[1] - best[0] > 1.6) box(S, (best[0] + best[1]) / 2, 0.95, z0 + 0.03, Math.min(2.6, best[1] - best[0] - 0.5), 1.1, 0.05, board)
+  if (!edit && best[1] - best[0] > 1.6) box(S, (best[0] + best[1]) / 2, 0.95, z0 + 0.03, Math.min(2.6, best[1] - best[0] - 0.5), 1.1, 0.05, board)
 
   // Light: a cool evening from the window side, a warm lamp over every table that is taken
-  S.add(new THREE.HemisphereLight(0x9fc0d8, 0x2a1a10, 0.5))
+  S.add(new THREE.HemisphereLight(0x9fc0d8, 0x2a1a10, edit ? 1.3 : 0.5))
   const moon = new THREE.DirectionalLight(0xb9d6f0, 1.5); moon.position.set(x0 - 5, 8, cz + 3); moon.target.position.set(cx, 0, cz); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.radius = 6; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.02
   const q = Math.max(W, D) * 0.75; Object.assign(moon.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.5, far: 30 }); S.add(moon, moon.target)
   const rim = new THREE.DirectionalLight(0xc5dcf5, 0.55); rim.position.set(x1 + 5, 7, z0 + 1); rim.target.position.set(cx, 0, cz); S.add(rim, rim.target)
-  const glow = glowTexture(), lit = lampAt.filter(l => l.on).length
+  const lit = lampAt.filter(l => l.on).length
   let shadows = 6 // a phone's graphics chip allows only so many
   for (const l of lampAt) {
     const y = 1.92; cyl(S, l.x, y, l.z, 0.19, 0.15, l.on ? brass : dark, 0.05); const cord = cyl(S, l.x, y + 0.15, l.z, 0.007, WALL - y - 0.15 + 0.5, dark, 0.007, 6); cord.castShadow = false
@@ -201,6 +245,12 @@ export function drawFloor(canvas: HTMLCanvasElement, rows: FloorRow[], width: nu
     const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 })); h.position.set(l.x, y - 0.02, l.z); h.scale.setScalar(0.95); S.add(h)
   }
   gl.render(S, cam)
-  S.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose() }); floorTex.dispose(); oakTex.dispose(); glow.dispose(); pm.dispose()
-  return () => { gl.dispose(); gl.forceContextLoss() }
+  }
+  return {
+    draw,
+    /** Slides one thing while it is dragged; the full room is drawn again when it is let go. */
+    slide(s: Spot) { const g = groups.get(s.row.id); if (!g) return; g.position.set(s.x, 0, s.z); show(s); gl.render(S, cam) },
+    close() { wipe(); mark.geometry.dispose(); (mark.material as THREE.Material).dispose(); floorTex.dispose(); oakTex.dispose(); glow.dispose(); env.dispose(); pm.dispose(); gl.dispose(); gl.forceContextLoss() },
+  }
 }
+export function drawFloor(canvas: HTMLCanvasElement, rows: FloorRow[], width: number, height: number) { const f = openFloor(canvas, width, height); f.draw(rows); return f.close }

@@ -33,3 +33,9 @@ store's, and its "+ Add" only writes to the console. That breaks GROUNDING-TEETH
 
 **When he decides:** keep new -> move `terminal-next/page.tsx` over `terminal/page.tsx`; keep old -> delete the files in the first row. Either way delete the loser, the
 matcher line and the drift test.
+
+## TILL-NEXT, third pass (24 Dec 2026) — the counter, not a form
+- Items stand on lit shelves with a ticket on the shelf edge; the sale is shown on a tray; the shop scan screen has its own shelf. Pictures are rendered by us: `public/images/till/` (70 KB in all).
+- `FloorEditor.tsx`: the owner sets the room out in 3D on the till (drag, turn, seats, shape, size, copy, remove, undo, inside/outside), saved through the existing `/api/pos/tables` calls. Five starter rooms for a shop with none. The old list editor stays, under "Edit as a list". No DB change.
+- Replays 58/58 and wide 57/57 against `origin/main`; vitest 7,257; build 0. Mutation: breaking `touching` turns 2 of 5 editor tests red.
+- NOT done: signed in on the real system; real scanner, printer or card machine; saving a room against the live database.

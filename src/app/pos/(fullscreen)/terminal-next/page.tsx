@@ -69,8 +69,8 @@ import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
+import Tray from '@/components/pos/till-next/Tray';
 const FloorPicker = dynamic(() => import('@/components/pos/till-next/FloorPicker'), { ssr: false });
-const Basket = dynamic(() => import('@lucasmarkes/hairline/react').then(m => m.Basket), { ssr: false });
 import { addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
@@ -2335,7 +2335,7 @@ export default function TerminalPage() {
               <div className="cart-items">
                 {cart.length === 0 ? (
                   <div className="tn-empty">
-                    {!scanView && <div style={{ width: 220, margin: '0 auto' }}><Basket theme={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'} intensity={0.7} /></div>}
+                    <ShoppingBag size={44} strokeWidth={1.1} aria-hidden style={{ margin: '0 auto' }} />
                     <p>{scanView ? 'Scan something to start' : 'Nothing in the basket'}</p>
                     {scanView ? 'Or type a name, or use a quick key' : foodVenue ? 'Tap something to start the sale' : 'Scan or tap something to start'}
                   </div>
@@ -2344,7 +2344,7 @@ export default function TerminalPage() {
                   const lineTotal = item.unitPrice * item.qty * (1 - (item.discount_percent ?? 0) / 100);
                   return (
                     <div key={key}
-                      className="cart-line"
+                      className="cart-line" data-on={selectedItem === item.product.id}
                       onClick={() => setSelectedItem(item.product.id)}
                       >
                       <div className="cart-thumb">
@@ -2430,7 +2430,7 @@ export default function TerminalPage() {
       )}
       {/* Floor plan — Sprint D, cafe dine-in */}
       {showFloorPlan && foodVenue && !floorPlanEditMode && (
-        <FloorPicker businessId={businessId ?? ''} chosen={selectedTable?.id ?? null} onEdit={() => setFloorPlanEditMode(true)} onClose={() => setShowFloorPlan(false)}
+        <FloorPicker businessId={businessId ?? ''} chosen={selectedTable?.id ?? null} bills={bills.bills.map(b => ({ table_id: b.table_id, total: b.total, opened_at: b.opened_at }))} onEdit={() => setFloorPlanEditMode(true)} onClose={() => setShowFloorPlan(false)}
               onPick={table => {
                 // A table that is already seated can order again (coffee after lunch); that tap did nothing.
                 if (table.status !== 'cleaning') {
@@ -3410,7 +3410,10 @@ export default function TerminalPage() {
               </div>
               {scanView && cart.length > 0 && <><button onClick={() => parkSale()}>Park</button><button onClick={() => setShowLaybyModal(true)}>Lay-by</button></>}
               </div>
-              {!scanView && saleLines}
+              {!scanView && <Tray empty={foodVenue ? 'An empty tray. Tap something.' : 'Nothing here yet. Scan or tap something.'} lines={cart.map(i => ({ key: cartKey(i), name: i.label ?? i.product.name, qty: i.qty, product: i.product as any }))}
+                onPick={l => { setSelectedItem(l.product.id); document.querySelector('.till-next .cart-line[data-on="true"]')?.scrollIntoView({ block: 'nearest' }); }} />}
+              {!scanView && cart.length > 0 && saleLines}
+              {!scanView && cart.length === 0 && <div style={{ flex: 1 }} />}
               <div ref={cartAnchor} />
 
               {/* Agent upsell prompt — shown after adding a product with a linked upsell */}
