@@ -55,6 +55,16 @@
   ],
   "estimatedComponents": [
     {
+      "key": "team3_roster_edit",
+      "label": "TEAM-3 — a roster change typed in words, on a button press (haiku). Proposes only",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0016,
+      "usdPerBusinessPerDayHigh": 0.0190,
+      "basis": "~450 system + ~25 a shift: 40 shifts and 10 people = ~1,600 in / 250 out (6 changes) at Haiku 4.5 $1/$5 = $0.0029; a 100-shift week ~3,100 in / 500 out = $0.0056. Low: never used. Mid: 4 presses a week on a small roster. High: 4 presses a day at ~$0.0047 (an 80-shift roster). No call is made without a press."
+    },
+    {
       "key": "team3_hiring_summary",
       "label": "TEAM-3 — hiring: one application read against the owner's own list, on a button press (haiku). OFF until the owner switches it on",
       "source": "estimate",

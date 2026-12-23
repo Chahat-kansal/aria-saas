@@ -6,6 +6,7 @@ import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
 import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
+import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
 import RosterByArea from '@/components/staff/RosterByArea'
 import RosterGrid from '@/components/staff/RosterGrid'
@@ -387,6 +388,7 @@ export default function RosterPage() {
         </div>
       )}
 
+      {!loading && !loadNote && <div className="px-6 py-3 flex-shrink-0"><RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { setShifts(next); setIsDirty(true); detectConflicts(next); showToast('On the roster now, unsaved.') }} /></div>}
       <div className="px-6 flex-shrink-0"><WeekOutlook weekStart={weekStart} /></div>
 
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
