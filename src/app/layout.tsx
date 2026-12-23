@@ -135,7 +135,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           navigator.serviceWorker.getRegistrations().then(function(regs){
             for (var i = 0; i < regs.length; i++) {
               var scope = regs[i].scope || '';
-              if (scope.indexOf('/community/') === -1 && scope.indexOf('/inventory/') === -1) {
+              if (scope.indexOf('/community/') === -1 && scope.indexOf('/inventory/') === -1 && scope.indexOf('/pos/terminal') === -1) {
                 regs[i].unregister();
               }
             }
@@ -166,6 +166,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
              msg.indexOf('ChunkLoadError') !== -1;
     }
     function tryReload(){
+      if (navigator.onLine === false) return; // POS-1: nothing newer can be fetched; keep the open page
       try {
         if (sessionStorage.getItem(GUARD_KEY)) return;
         sessionStorage.setItem(GUARD_KEY, '1');

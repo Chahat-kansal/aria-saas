@@ -13,6 +13,7 @@
  * `node scripts/pos/terminal-replay.mjs --base=<ref>`.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { paysFor } from '@/lib/loyalty/point-rewards';
 import { readFileSync } from 'fs';
 import path from 'path';
 import ts from 'typescript';
@@ -126,7 +127,8 @@ describe('M22 typed actions — same requests as the inline fetches', () => {
     const p = Promise.reject(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', () => p);
     expect(terminalActions.sendSale('{}')).toBe(p);
-    expect(terminalActions.loadProducts()).toBe(p);
+    // POS-1: a list the till opens with may fall back to its saved copy, so it is a promise of its own; with nothing saved it still fails.
+    await expect(terminalActions.loadProducts()).rejects.toThrow('Failed to fetch');
     expect(terminalActions.earnLoyalty({ sale_id: 's', customer_id: 'c', business_id: 'b', sale_total: 1 })).toBe(p);
     await expect(p).rejects.toThrow('Failed to fetch');
   });
@@ -148,7 +150,7 @@ describe('M22 sale path — processSale never waits for the network', () => {
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
       businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
-      addUp: () => 0, splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
+      paysFor, addUp: () => 0, splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
       subtotal: 5, taxAmount: 0.45, promoDiscount: 0, tendered: 0, change: 0, splitCardAmt: 0,
       localStorage: { setItem() {}, getItem: () => null }, BroadcastChannel: class { postMessage() {} close() {} }, setTimeout: () => 0, terminalActions, console,
       alert: (m: string) => events.push('alert ' + m), ...over,

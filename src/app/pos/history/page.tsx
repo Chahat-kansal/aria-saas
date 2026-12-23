@@ -90,7 +90,7 @@ export default function HistoryPage() {
       }
     }).catch(() => null);
     fetch('/api/pos/settings').then(r => r.json()).then(d => {
-      if (d?.settings) setPosSettings(d.settings);
+      if (d?.settings || d?.seller) setPosSettings({ ...(d.settings ?? {}), seller: d.seller });
     }).catch(() => null);
   }, []);
 
@@ -420,7 +420,7 @@ export default function HistoryPage() {
 
       {showReceipt && selected && (
         <Receipt
-          sale={{ ...selected, served_by: selected.served_by ?? undefined, cartSnapshot: (detail?.pos_sale_items ?? []).map(i => ({ product: { name: i.product_name }, qty: i.quantity, unitPrice: i.unit_price, label: i.product_name, discount_percent: i.discount_percent })) }}
+          sale={{ ...selected, customer_name: (detail as { customer_name?: string | null } | null)?.customer_name ?? selected.pos_customers?.name ?? null, served_by: selected.served_by ?? undefined, cartSnapshot: (detail?.pos_sale_items ?? []).map(i => ({ product: { name: i.product_name }, qty: i.quantity, unitPrice: i.unit_price, label: i.product_name, discount_percent: i.discount_percent, tax_rate: (i as { tax_rate?: number | null }).tax_rate })) }}
           settings={posSettings}
           template={receiptTemplate}
           onClose={() => setShowReceipt(false)}

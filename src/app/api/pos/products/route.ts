@@ -138,6 +138,7 @@ supabase
       .from('pos_products')
       .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
       .eq('business_id', bid)
+      .is('deleted_at', null)
       .neq('agent_hidden', true)
       .order('grid_position', { ascending: true, nullsFirst: false })
       .order('name', { ascending: true })
@@ -437,13 +438,16 @@ async function _DELETE(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const { error } = await supabase
+  // POS-1 — see products/[id]: the database refuses a real delete, so the product is hidden and its sales keep it.
+  const { data: gone, error } = await supabase
     .from('pos_products')
-    .delete()
+    .update({ is_active: false, show_online: false, deleted_at: new Date().toISOString() })
     .eq('id', id)
-    .eq('business_id', bid);
+    .eq('business_id', bid)
+    .select('id');
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!gone?.length) return NextResponse.json({ error: 'That product was not found.' }, { status: 404 });
   return NextResponse.json({ ok: true });
 }
 

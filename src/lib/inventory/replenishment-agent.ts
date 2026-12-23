@@ -151,7 +151,7 @@ export async function generateReplenishmentDrafts(
       .select('product_id, pos_purchase_orders!inner(supplier_id, business_id)')
       .in('product_id', noSupplierPids.slice(0, 200))
       .eq('pos_purchase_orders.business_id', businessId)
-      .order('created_at', { ascending: false, foreignTable: 'pos_purchase_orders' })
+      .order('pos_purchase_orders(created_at)', { ascending: false })
       .limit(500)
     for (const l of poLines ?? []) {
       const pid = l.product_id as string

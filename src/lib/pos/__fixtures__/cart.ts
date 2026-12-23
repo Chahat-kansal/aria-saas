@@ -97,4 +97,4 @@ export const AUTO_TYPE = 'happy_hour'
 export const MANUAL_TYPE = 'percent_off'
 
 /** Fixed instant used across promotion tests: Tuesday 2026-08-04, 10:00. */
-export const TEST_NOW = new Date('2026-08-04T10:00:00')
+export const TEST_NOW = new Date('2026-08-04T10:00:00+10:00') // 10am in Melbourne: offers run on the venue's clock now

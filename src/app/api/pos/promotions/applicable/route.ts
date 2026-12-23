@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { calculateApplicableDiscounts, type CartItem, type Customer } from '@/lib/pos/discount-engine'
 import { readWeatherSignal } from '@/lib/promotions/weather-signal'
-import { todayAEST } from '@/lib/date-au'
+import { businessToday, toAESTStart } from '@/lib/date-au'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
 
@@ -39,6 +39,10 @@ async function _POST(req: Request) {
     .eq('business_id', bid)
     .eq('active', true)
 
+  const { data: shop, error: shopErr } = await supabase.from('businesses').select('timezone').eq('id', bid).maybeSingle()
+  if (shopErr) console.error('[promotions] venue timezone unread, Melbourne used:', shopErr.message)
+  const timezone = shop?.timezone as string | null | undefined
+
   let customer: Customer | null = null
   if (customer_id) {
     const { data } = await supabase.from('pos_customers')
@@ -53,7 +57,8 @@ async function _POST(req: Request) {
   }
   const promoIds = (promotions ?? []).map(p => p.id)
   if (promoIds.length > 0) {
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0)
+    // The venue's day, not the server's: "3 a day" used to start again at 10am.
+    const todayStart = new Date(toAESTStart(businessToday(timezone), timezone))
     if (customer_id) {
       const { data: custRows } = await supabase.from('pos_promotion_redemptions')
         .select('promotion_id').eq('business_id', bid).eq('customer_id', customer_id).in('promotion_id', promoIds)
@@ -71,10 +76,10 @@ async function _POST(req: Request) {
   // S-PROMO-RULE-1 — CACHED read only, never a fetch in the cart path. Null (missing/expired) means
   // any weather-triggered promotion fails closed inside the engine.
   const weather = (promotions ?? []).some(p => p.trigger_type)
-    ? await readWeatherSignal(bid, todayAEST())
+    ? await readWeatherSignal(bid, businessToday(timezone))
     : null
 
-  const result = calculateApplicableDiscounts(cart as CartItem[], (promotions ?? []) as Parameters<typeof calculateApplicableDiscounts>[1], { now: new Date(), customer, usage, weather })
+  const result = calculateApplicableDiscounts(cart as CartItem[], (promotions ?? []) as Parameters<typeof calculateApplicableDiscounts>[1], { now: new Date(), timezone, customer, usage, weather })
   return NextResponse.json(result)
 }
 

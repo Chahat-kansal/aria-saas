@@ -258,6 +258,16 @@ export async function POST(req: Request, { params }: { params: { business_id: st
       skipKds: true,
     })
 
+    // POS-1 — someone else took the last one between the check above and here. Nothing has been charged yet:
+    // say so and stop, instead of charging a card for something the shop does not have.
+    if (saleResult.error && saleResult.status === 400) {
+      const { error: cancelErr } = await sb.from('pos_online_orders')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', orderId)
+      if (cancelErr) console.error('[place-order] refused order was not cancelled:', orderId, cancelErr.message)
+      const short = /^Insufficient stock for: (.+)$/.exec(saleResult.error)?.[1]
+      return NextResponse.json({ error: short ? `${short} has just sold out. You have not been charged. Please change your order and try again.` : `Your order was not placed, and you have not been charged. An item in it is no longer available.` }, { status: 409 })
+    }
+
     if (saleResult.error || !saleResult.sale) {
       throw new Error('[place-order] createSale failed: ' + (saleResult.error ?? 'unknown'))
     }

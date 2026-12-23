@@ -63,3 +63,81 @@ Scoped type check over every POS file and what it imports: 0. The full repo chec
 Tests: all POS folders, plus every test elsewhere that uses the changed modules. Lint clean. Canon rail passes. Replay 51 of 51.
 The rail read 8 sums of one bill's lines or tenders as revenue. They are not; they now go through `addUp()` (`sale-lines.ts`),
 a loop, the same answer `refund-limits.ts` gave to the same false alarm. No bypass used.
+
+## 5. Happy hour and scheduled prices on the venue's clock
+| | before | now |
+|---|---|---|
+| Happy hour, day and hour offers | server time (UTC): 5pm to 7pm ran from 3am or 4am | the venue's own clock and day; a window over midnight works; "0 to 23" is all day |
+| Uses per day | started again at 10am or 11am | at the venue's midnight |
+| Timed prices | looked at once a day, at 09:00 UTC, so most never came on | every 5 minutes (`vercel.json`, one new cron); off again to the price they replaced |
+| Future prices | applied when somebody opened that page | on the venue's date, by the same job |
+| One-off scheduled changes | 3pm or 4pm on the day | from midnight |
+| The till | read its prices once, when opened | again every 5 minutes; the cart keeps its price |
+| End-of-day markdown on one category | took its discount off the whole cart | that category only |
+
+Proof: `venue-clock.test.ts` 18, with both daylight-saving nights and Perth. Mutations red: UTC clock, old original price, UTC date.
+A timed price for a whole category still has no screen and is not applied.
+
+## 6. One correct tax invoice
+One builder (`lib/pos/invoice.ts`) behind the screen receipt, the shop's own design, the browser print, the thermal printer, the
+email and the customer's link.
+| must be there | before | now |
+|---|---|---|
+| the words "Tax invoice" | missing on three; printed even without an ABN on one | on all, only with an ABN, GST registration and GST in the sale; else "Receipt" or "Refund" |
+| ABN | read from receipt settings only, which most shops leave empty | receipt settings, else the business profile |
+| which items are taxable | never | marked * on a mixed bill |
+| GST | 1/11 of the total on the thermal printer | the saved figure; none shown if the business is not registered |
+| discount | left out of most | shown |
+| buyer at $1,000 or more | not asked | asked for a name or ABN after the sale; it never holds the sale up |
+Also: a GST-free line is saved as 0% (it was saved as 10%); a receipt that was not emailed says so; typed text cannot become HTML.
+Proof: `invoice.test.ts` 8 checks every receipt for the same words. Mutations red: title without ABN, no mark, typed HTML, GST-free line.
+Two of them stayed green at first: the test was matching the footnote's star, and nothing read the saved line. Both tests were tightened.
+
+## 7. The card screen
+"TAP TO PAY" and "Payment approved" are gone: the till does not charge cards. It now says to take the payment on the shop's own card
+machine and confirm it there, then "Sale complete". Same on the customer display.
+
+## 8a. Rewards name what they pay for; the last item online
+- **Rewards.** The owner had no screen for rewards customers buy. Loyalty, Rewards now has one: name, points, and any items or categories
+  it pays for. Stored in the rule's `config` (`product_ids`, `category_ids`; `product_id` stays the first item for older readers), no DDL.
+  The till and `/api/pos/sale` take ONE covered item off, at this bill's price; the server reads an item's category itself.
+- **Stamp card.** The till's stamp button never showed (the till dropped the flag it needed), and it took nothing off. It shows when the
+  card is full, and takes off one item the owner picked (a `stamp_reward` rule; `rule_type` has no CHECK). Until picked: "no item set".
+- **Sip's own three rewards** still name one item each. The owner widens them on the new screen; live data was not touched.
+- **Online order.** EXTERNAL-1 already refuses a counted item that is short before payment. One gap was left: the last one sold between that
+  check and the sale. The card was charged anyway. Now the order is cancelled, the customer told, Stripe never asked.
+- Proof: `check-reward`, `point-rewards`, `sale-route`, `place-order` tests. Mutations red: category match, stamp cap, last-item stop.
+
+## 8b. The till opens with no internet (first slice)
+- `public/till-sw.js` (scope `/pos/terminal` only) keeps the page and its code. The network is always asked first, so an old copy cannot
+  hide a new version; the copy is used when there is no answer. `lib/pos/till-memory.ts` keeps the last products, options, settings,
+  register, permissions, surcharges and receipts. Sales go out through `unsaved-sales.ts`; no second queue.
+- A bar says there is no internet, how old the prices are, and that gift cards, store credit and refunds need it.
+- Signing out clears it. A different shop's lists are dropped. A chunk error with no internet no longer reloads the open till away.
+- Proof: `till-memory.test.ts` (6; mutation "shop changed" red); `scripts/pos/till-offline-check.mjs`, a real browser on a pretend shop:
+  opens offline, new version wins online, signed-out device does not open. Not yet run against the real Next build.
+- Correction: commit 8a left one `terminal-actions` test red (its harness lacked `paysFor`); fixed here.
+**Not in this slice, and the plan:** (1) open or close the register offline: queue it like a sale, with the device's own session id.
+(2) Cash-only handling of member prices and points redemption offline: hide redemption, since the balance cannot be checked.
+(3) Options loaded per item (variants) are kept only once opened; fetch all variants in bulk as options already are.
+(4) Timed prices do not change while offline: send the day's windows with the catalogue and apply them with `venue-clock.ts`.
+(5) Kitchen screen and printers on the same network: needs a local device link, a project of its own.
+
+## The found list
+| found | was | now |
+|---|---|---|
+| delete a product | always failed (the database refuses it) and the screen removed the row anyway | hidden from every list, its sales keep it; a failure is shown |
+| POS media upload | wrote a column that does not exist | works (`file_url`); a failed list or delete is an error |
+| add an item to a stock transfer | same | works |
+| latest supplier and cost (`buying`, `resolve-cost`, `replenishment-agent`) | sorted inside the joined order, so "latest" was any order | sorted by the order's date |
+| selling or topping up a gift card | nothing said how it was paid; cash made the drawer look over | staff choose Cash, Card or No payment. Cash is counted in the drawer; card is explained at register close. It is money held: no sale is written, so no report counts it until the card is spent |
+| an unfinished split bill | no screen listed it | comes up with the held bills after an hour; opening it puts it in the cart and closes the draft. One with part paid is left alone |
+| Hold a bill, server says no | the cart was cleared and the bill was gone | stays in the cart, and says so |
+| a held bill opened on two tills | both could charge it | the second is told |
+| recipe ingredients, weighed stock | whole numbers only | SQL draft and plan: `ddl-pack/20_pos1_fractional_stock.sql`. Not run |
+
+Proof: `gift-card-money`, `unfinished-bills`, `product-delete` tests, each red without its fix; replay 51/51. The four sort changes and the media
+and transfer columns are checked against the live schema and by types, not by a request to a live server.
+Seen, not changed: `/api/gift-cards` (dashboard) always uses the owner's FIRST business, not the active one. An online card order that is never
+paid takes its stock at placement (none exist now). Voiding it now gives the stock back; nothing does so by itself, and a timer to cancel
+unpaid orders is a decision about how long to wait. `role in (…, 'admin')` matches nobody and does no harm.

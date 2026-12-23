@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { memoryDb, type MemoryDb } from '@/lib/aria/test-fakes/memory-db'
 const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.client.from(t) } }))
-import { affordable, pointRewards, rewardValue } from './point-rewards'
+import { affordable, pointRewards, rewardItems, rewardValue } from './point-rewards'
 import { redeemRowId, takeReward } from './take-reward'
 
 const rule = (id: string, name: string, need: number | null, rule_type = 'redemption', product_id?: string) => ({ id, business_id: 'b1', is_active: true, rule_type, points_value: 0, threshold_value: need, config: { name, product_id } })
@@ -22,8 +22,15 @@ describe('what is offered', () => {
 
 describe('what comes off the bill', () => {
   const lines = [{ product_id: 'p1', unit_price: 5, quantity: 2 }, { product_id: 'p1', unit_price: 6.2, quantity: 1, discount_percent: 10 }, { product_id: 'p2', unit_price: 40, quantity: 1 }]
-  it('one of the item, the dearest on this bill, after its own discount', () => expect(rewardValue('p1', lines)).toBe(5.58))
-  it('nothing when the item is not on the bill, or the rule names none', () => { expect(rewardValue('p9', lines)).toBe(0); expect(rewardValue(null, lines)).toBe(0) })
+  it('one of the item, the dearest on this bill, after its own discount', () => expect(rewardValue(rewardItems({ product_id: 'p1' }), lines)).toBe(5.58))
+  it('nothing when the item is not on the bill, or the rule names none', () => { expect(rewardValue(rewardItems({ product_id: 'p9' }), lines)).toBe(0); expect(rewardValue(null, lines)).toBe(0) })
+  // POS-1: "any size flat white, cappuccino or latte" named one item, so a cappuccino was full price.
+  it('any of several items, or any item of a category, still one off', () => {
+    expect(rewardValue(rewardItems({ product_id: 'p9', product_ids: ['p1', 'p2'] }), lines)).toBe(40)
+    const withCat = [{ product_id: 'x', category_id: 'pastry', unit_price: 7, quantity: 3 }, ...lines]
+    expect(rewardValue(rewardItems({ category_ids: ['pastry'] }), withCat)).toBe(7)
+    expect(rewardValue(rewardItems({ category_ids: ['bread'] }), withCat)).toBe(0)
+  })
 })
 
 describe('taking the points', () => {

@@ -193,6 +193,11 @@ describe('voiding', () => {
     const { sale } = await sell(); const [a, b] = [await v(sale!), await v(sale!)]
     expect([a.ok, b.ok]).toEqual([true, false]); expect(balance(card())).toBe(50)
   })
+  it('an online card order that was never paid gives its stock back, and nothing else', async () => {
+    const { sale } = await sell({ paymentMethod: 'card', giftCard: undefined, status: 'pending' }); h.db.rpcs.length = 0
+    expect(await v(sale!)).toMatchObject({ ok: true })
+    expect(h.db.rpcs).toMatchObject([{ fn: 'increment_numeric' }])
+  })
   it('a held bill moves no stock; a part-refunded sale cannot be voided', async () => {
     const { sale } = await sell(); await back(); h.db.rpcs.length = 0
     expect(await v(sale!)).toMatchObject({ ok: false, status: 409 })

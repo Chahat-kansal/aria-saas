@@ -57,6 +57,12 @@ export interface ReceiptData {
   change?: number
   loyaltyPoints?: number
   footerText?: string
+  /** From buildInvoice(). */
+  title?: string
+  buyer?: string
+  taxNote?: string
+  hideTax?: boolean
+  discount?: number
 }
 
 export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; error?: string }> {
@@ -90,9 +96,11 @@ export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; er
 
     divider()
     push(CMD.ALIGN_LEFT)
+    if (data.title) { push(CMD.ALIGN_CENTER, CMD.BOLD_ON); line(data.title.toUpperCase()); push(CMD.BOLD_OFF, CMD.ALIGN_LEFT) }
     line(`Receipt: #${data.receiptNumber}`)
     line(`Date:    ${data.date}`)
     if (data.cashier) line(`Cashier: ${data.cashier}`)
+    if (data.buyer) line(`Sold to: ${data.buyer}`)
     divider()
 
     // Items
@@ -110,8 +118,12 @@ export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; er
 
     // Totals
     push(CMD.ALIGN_RIGHT)
-    line(twoCol('Subtotal:', `$${data.subtotal.toFixed(2)}`))
-    line(twoCol('GST (10%):', `$${data.tax.toFixed(2)}`))
+    if (data.discount) line(twoCol('Discount:', `-$${data.discount.toFixed(2)}`))
+    if (!data.hideTax) {
+      line(twoCol('Before GST:', `$${data.subtotal.toFixed(2)}`))
+      line(twoCol('GST included:', `$${data.tax.toFixed(2)}`))
+    }
+    if (data.taxNote) line(data.taxNote)
     push(CMD.BOLD_ON, CMD.DOUBLE_HEIGHT)
     line(twoCol('TOTAL:', `$${data.total.toFixed(2)}`))
     push(CMD.NORMAL_SIZE, CMD.BOLD_OFF)

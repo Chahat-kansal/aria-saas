@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { applyDuePrices } from '@/lib/pos/due-prices'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
@@ -10,44 +11,18 @@ export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
 
+  // POS-1 — the 5-minute job has normally done these already, on the venue's date. This is the safety net
+  // and the once-a-day note to the owner. It used UTC's date and ran at 3pm, half a trading day late.
+  const due = await applyDuePrices(supabaseAdmin)
   const now = new Date().toISOString()
-  let activated = 0
-  let reverted = 0
-
-  const { data: toActivate } = await supabaseAdmin
+  const reverted = due.ended
+  const { data: applied, error: appliedErr } = await supabaseAdmin
     .from('pos_scheduled_price_changes')
-    .select('id, product_id, new_price, original_price, business_id')
-    .eq('status', 'scheduled')
-    .lte('effective_date', new Date().toISOString().split('T')[0])
-
-  for (const row of (toActivate ?? [])) {
-    let origPrice: number | null = (row.original_price as number | null)
-    if (origPrice == null) {
-      const { data: prod } = await supabaseAdmin.from('pos_products').select('price').eq('id', row.product_id).single()
-      if (prod) {
-        origPrice = prod.price as number
-        await supabaseAdmin.from('pos_scheduled_price_changes').update({ original_price: origPrice }).eq('id', row.id)
-      }
-    }
-    await supabaseAdmin.from('pos_products').update({ price: row.new_price, updated_at: now }).eq('id', row.product_id)
-    await supabaseAdmin.from('pos_scheduled_price_changes').update({ status: 'active', applied: true, applied_at: now }).eq('id', row.id)
-    activated++
-  }
-
-  const { data: toRevert } = await supabaseAdmin
-    .from('pos_scheduled_price_changes')
-    .select('id, product_id, original_price')
-    .eq('status', 'active')
-    .not('ends_at', 'is', null)
-    .lte('ends_at', now)
-
-  for (const row of (toRevert ?? [])) {
-    if ((row.original_price as number | null) != null) {
-      await supabaseAdmin.from('pos_products').update({ price: row.original_price, updated_at: now }).eq('id', row.product_id)
-    }
-    await supabaseAdmin.from('pos_scheduled_price_changes').update({ status: 'completed' }).eq('id', row.id)
-    reverted++
-  }
+    .select('id, product_id, business_id')
+    .eq('status', 'active').gte('applied_at', new Date(Date.now() - 24 * 3600_000).toISOString())
+  if (appliedErr) console.error('[price-schedules]', appliedErr.message)
+  const toActivate = applied ?? []
+  const activated = toActivate.length
 
   if (activated > 0) {
     const bizIds = new Set((toActivate ?? []).map(r => String(r.business_id)))

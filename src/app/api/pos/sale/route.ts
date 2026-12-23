@@ -8,7 +8,7 @@ import { logger } from '@/lib/observability/logger'
 import { addUp } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
-import { pointReward, rewardValue, POINT_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
+import { paysFor, pointReward, rewardItems, rewardValue, POINT_REWARD_TYPE, STAMP_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -78,7 +78,7 @@ async function _POST(req: Request) {
     const [{ data: redeemCustomer }, { data: loyaltyCfg }, { data: rewardRules }] = await Promise.all([
       supabase.from('pos_customers').select('points_balance, stamps_count').eq('id', customer_id).eq('business_id', business.id).maybeSingle(),
       supabase.from('pos_loyalty_config').select('point_value_cents, stamps_to_reward').eq('business_id', business.id).maybeSingle(),
-      supabase.from('loyalty_reward_rules').select('id, rule_type, threshold_value, config').eq('business_id', business.id).eq('rule_type', POINT_REWARD_TYPE).eq('is_active', true),
+      supabase.from('loyalty_reward_rules').select('id, rule_type, threshold_value, config').eq('business_id', business.id).in('rule_type', [POINT_REWARD_TYPE, STAMP_REWARD_TYPE]).eq('is_active', true),
     ])
     const realPointsBalance = Number(redeemCustomer?.points_balance ?? 0)
     const realStampsCount = Number(redeemCustomer?.stamps_count ?? 0)
@@ -90,6 +90,18 @@ async function _POST(req: Request) {
     // only if the balance still covers the rule's own price.
     const rewards = new Map(((rewardRules ?? []) as RewardRuleRow[]).map(r => [r.id, pointReward(r)]))
     let pointsLeft = realPointsBalance
+    // POS-1 — what a full stamp card pays for, when the owner has said so.
+    const stampRule = ((rewardRules ?? []) as RewardRuleRow[]).find(r => r.rule_type === STAMP_REWARD_TYPE)
+    const stampItems = stampRule ? rewardItems(stampRule.config) : null
+    // A reward can name a category. Which category an item is in is read here, not taken from the till.
+    let billLines = items as BillLine[]
+    if (paysFor(stampItems) || Array.from(rewards.values()).some(r => r && r.items.category_ids.length > 0)) {
+      const { data: cats, error: catErr } = await supabase.from('pos_products').select('id, category_id').eq('business_id', business.id)
+        .in('id', billLines.map(l => l.product_id).filter(Boolean))
+      if (catErr) logger.warn('pos/sale could not read item categories for a reward', { route: 'pos/sale', businessId: business.id, error: catErr.message })
+      const byId = new Map(((cats ?? []) as Array<{ id: string; category_id: string | null }>).map(c => [c.id, c.category_id]))
+      billLines = billLines.map(l => ({ ...l, category_id: byId.get(l.product_id) ?? null }))
+    }
 
     let shortfall = 0
     verifiedAppliedDiscounts = verifiedAppliedDiscounts.map(d => {
@@ -99,11 +111,11 @@ async function _POST(req: Request) {
       const ruleId = d.promotion_id.slice('loyalty-redeem-'.length)
       const isPlainPoints = ruleId === 'points'
       let cap: number
-      if (isStamp) cap = realStampsCount >= stampsNeeded ? claimed : 0
+      if (isStamp) cap = realStampsCount < stampsNeeded ? 0 : paysFor(stampItems) ? Math.min(claimed, rewardValue(stampItems, billLines)) : claimed
       else if (isPlainPoints) cap = Math.min(claimed, maxValidPointsDiscount)
       else {
         const reward = rewards.get(ruleId)
-        cap = reward && reward.cost <= pointsLeft ? Math.min(claimed, rewardValue(reward.product_id, items as BillLine[])) : 0
+        cap = reward && reward.cost <= pointsLeft ? Math.min(claimed, rewardValue(reward.items, billLines)) : 0
         if (reward && cap > 0) pointsLeft -= reward.cost
       }
       loyaltyDiscount += cap
@@ -232,7 +244,8 @@ async function _POST(req: Request) {
   }
 
   logger.info('pos/sale completed', { route: 'pos/sale', businessId: business.id, saleId: result.sale?.id, total: verifiedTotalAmount })
-  return NextResponse.json({ sale: result.sale });
+  // The receipt has to mark the taxable items on a mixed bill; only the server knows them.
+  return NextResponse.json({ sale: result.taxFreeLines && result.sale ? { ...result.sale, tax_free_lines: result.taxFreeLines } : result.sale });
 }
 
 export const POST = withErrorCapture('pos/sale', _POST)

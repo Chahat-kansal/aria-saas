@@ -17,7 +17,7 @@ const LevelConfigBody = z.object({
 async function _GET(_req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
   const [thresholds, { data: rules }, { data: rows }] = await Promise.all([
     getLevelThresholds(supabase, businessId),
-    supabase.from('loyalty_reward_rules').select('id, rule_type, points_value, threshold_value, config').eq('business_id', businessId).eq('is_active', true),
+    supabase.from('loyalty_reward_rules').select('id, rule_type, points_value, threshold_value, config').eq('business_id', businessId).eq('is_active', true).neq('rule_type', 'stamp_reward'),
     supabase.from('community_level_config').select('id').eq('business_id', businessId).limit(1),
   ])
 
