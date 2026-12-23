@@ -49,7 +49,7 @@ export function salesPattern(sales: SaleRow[], timezone: string, isHoliday: (dat
 }
 
 /** Every completed sale in the window: PostgREST stops at 1,000 rows, so a busy venue needs pages. */
-async function loadSales(businessId: string, from: string, outletId: string | null): Promise<SaleRow[]> {
+export async function loadSales(businessId: string, from: string, outletId: string | null): Promise<SaleRow[]> {
   const page = async (n: number): Promise<SaleRow[]> => {
     let q = supabaseAdmin.from('pos_sales').select('created_at,total_amount')
       .eq('business_id', businessId).eq('status', 'completed').gte('created_at', from)

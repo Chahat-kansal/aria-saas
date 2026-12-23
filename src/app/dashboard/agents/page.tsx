@@ -289,14 +289,14 @@ export default function AgentsPage() {
 
   // Labour Optimisation widget state
   const [labourRealtime, setLabourRealtime] = useState<{ labour_pct: number; active_staff_count: number; cost_so_far: number; revenue_today: number; threshold_pct: number; target_pct: number; over_threshold: boolean } | null>(null)
-  const [labourActions, setLabourActions] = useState<Array<{ id: string; action_type: string; target_date: string; target_hour_start: number | null; target_hour_end: number | null; staff_response: string | null; labour_cost_saving: number | null; message_sent: string | null; executed_at: string; staff_members?: { first_name: string; last_name: string } | null }>>([])
+  const [labourActions, setLabourActions] = useState<Array<{ id: string; action_type: string; target_date: string; target_hour_start: number | null; target_hour_end: number | null; staff_response: string | null; labour_cost_saving: number | null; message_sent: string | null; reasoning?: string | null; executed_at: string; staff_members?: { first_name: string; last_name: string } | null }>>([])
   const [labourLoading, setLabourLoading] = useState(false)
   const [labourPotentialSaving, setLabourPotentialSaving] = useState<number | null>(null)
 
   // Waste Elimination widget state
   const [wasteData, setWasteData] = useState<{
     today_predictions: Array<{ product_id: string; recommended_prep_qty: number; recommended_prep_time: string; prep_guide_narrative: string; prediction_confidence: number; actual_units_sold: number | null; actual_waste_units: number | null; promotion_triggered: boolean; pos_products: { name: string; shelf_life_hours: number | null } | null }>
-    tomorrow_predictions: Array<{ product_id: string; recommended_prep_qty: number; recommended_prep_time: string; prep_guide_narrative: string; prediction_confidence: number; pos_products: { name: string; shelf_life_hours: number | null } | null }>
+    tomorrow_predictions: Array<{ product_id: string; recommended_prep_qty: number; recommended_prep_time: string; prep_guide_narrative: string; prediction_confidence?: number; pos_products: { name: string; shelf_life_hours: number | null } | null }>
     waste_saved_this_month: number
     accuracy_this_month: number | null
   } | null>(null)
@@ -1453,7 +1453,7 @@ export default function AgentsPage() {
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <span style={{ fontSize: 13, fontWeight: 700, color: '#7FB897' }}>{p.recommended_prep_qty} units</span>
-                            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginLeft: 8 }}>{Math.round(p.prediction_confidence * 100)}% conf</span>
+                            {p.prediction_confidence != null && <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginLeft: 8 }}>{Math.round(p.prediction_confidence * 100)}% conf</span>}
                           </div>
                         </div>
                       ))}
@@ -1532,6 +1532,9 @@ export default function AgentsPage() {
                               </div>
                               {a.message_sent && (
                                 <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 3, fontStyle: 'italic' }}>"{a.message_sent.slice(0, 80)}{a.message_sent.length > 80 ? '…' : ''}"</div>
+                              )}
+                              {!a.message_sent && a.reasoning && (
+                                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 3 }}>{a.reasoning}</div>
                               )}
                             </div>
                             <div style={{ textAlign: 'right', marginLeft: 12 }}>

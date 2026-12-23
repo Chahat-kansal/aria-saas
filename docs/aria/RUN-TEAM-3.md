@@ -512,7 +512,7 @@ Two breaks allowed at once (1); break after the award's limit (1); a started shi
 
 **Sweep.** Writers of `staff_members.status = 'on_leave'`: 1 before, now only Pause. Readers of `staff_pay_rates`: pay, the roster cost card and drafts all go through `pay-rates.ts`, so the new dated rate reaches them.
 
-**Found, not changed.** `labour-optimisation-agent.ts` reads `staff_pay_rates.employee_id` and `is_active`. Neither column exists, the error is dropped, and it falls back to a rate on the staff list or $25 an hour. Its staffing suggestions can be wrong for that reason.
+**Found here, fixed since.** `labour-optimisation-agent.ts` priced everyone at $25 an hour. See LABOUR-TRUTH-1 below.
 
 ### Proof, and what was not done
 
@@ -522,3 +522,54 @@ Two breaks allowed at once (1); break after the award's limit (1); a started shi
 
 **Not run.** The full type check, the full test suite, `next build`, the smoke suite, the hook. No real model call was made, so how well Haiku reads a typed roster change is not known yet. Nothing ran over live data.
 
+---
+
+## LABOUR-TRUTH-1: no made-up wages or stock costs (24 Dec 2026)
+
+**What was wrong, read live.** The labour agent asked `staff_members` for six columns that do not exist and `staff_pay_rates` for two. Both reads failed, nobody read the error, and it carried on with no staff at $25 an hour. All 384 saved forecast hours cost exactly $25.00. All 84 saved actions say "no available staff", about a roster it looked for in future clock-ins. `staff_members.hourly_rate` is no safer: its column default is 25.
+
+### The labour agent now
+
+- Every wage comes from `resolveHourlyRateCents`, person by person. A person with no rate is named. If nobody has one: no wage cost, no saving, no pay in a message, and the action names everyone missing.
+- A failed read is not "no rate on file". Every database error is read, logged and returned. The shared resolver now logs its own two.
+- Sales for an hour are that hour's usual total (it used the size of one typical sale). No location means no weather change (it assumed Sydney, and counted no answer as sunshine, +5%). Hours the shop does not sell in need nobody.
+- The roster is the published roster. Who is free is the same check swaps and cover use. The performance score is gone. Each thing is said once, not every night.
+- The "15% of sales at risk" figure is gone. Yesterday's real wages and the forecast's accuracy are now recorded.
+- `GET /api/agents/labour/forecast` had the same faults ($25, 15%, future clock-ins) and is fixed. The agents page now shows the reason under an action.
+
+### The sweep of `src/lib/agents`
+
+| Agent | Fixed |
+|---|---|
+| BAS | W1 and super used hours x `hourly_rate`, or $25. Now the pay on the timesheet, else that person's rate. Hours nobody can price are left out and named in the draft; that person gets no super amount |
+| Reorder | a catalogue cost that is only 40% of the price counted as real, and no cost was $0. Now the one cost resolver, and the order says which lines it leaves out |
+| Waste | 14 columns that do not exist, so it never made a prediction. Fixed. It no longer logs waste nobody recorded. Sales before 10 or 11 am were counted under the day before |
+| Menu | one missing column stopped every run, and no cost meant half the price. Fixed. No cost means no margin and no star/dog label |
+| Flash revenue | promotion columns, a discount of 10 to 20% nobody chose, a 30% shortfall on $50, unpaid shifts as $0, marking down stock with no known cost |
+| Cash flow | wages ignored the pay on the timesheet; unknown wages and costs were $0. Now counted and said in the advice |
+
+**Kept off on purpose.** With the columns fixed, these would have started by themselves. Each needs its own setting in the agent's config, off by default, no screen for it yet:
+`send_texts` (labour, also needs mode `auto`: early-finish and shift texts to staff; waste: a nightly text to the owner), `auto_discounts` (waste: 20% and 50% off on the till), `apply_menu_changes` (menu: re-order the till, hide products, tier dots, bundles, 20% clearances).
+Wording: the early-finish text is unchanged. The shift offer now says "about $X before tax", or leaves the pay out when it is not known.
+
+### Listed, not fixed
+
+| Where | What |
+|---|---|
+| `src/lib/aria/labour-realtime.ts` | the live labour % still falls back to $25. The owner app reads it and may be an old saved copy, so a figure that can be empty needs someone present |
+| cash flow, starting cash | with no bank feed it is 20% of sales less 10% of expenses. The finance pages are built on it. Your decision |
+| cash flow, ideas | "flash promo could make the gap + $500", $500 minimum weekly costs, 1.5% finance cost, 85% of invoices |
+| reconciliation | a missing pay rate is $0 in payroll and profit |
+| flash revenue | competitor trigger and community post use columns that do not exist. Recovery and lift percentages are assumed |
+| customer acquisition | `competitor_data`, `gbp_checklist`, `overall_aeo_score`, `businesses.description` do not exist |
+| CLV | impact is 30% or 15% of a predicted figure |
+| council executor | default discounts of 10% and 15%, and a 30% labour threshold |
+| BAS | tax withheld is a flat 19% unless set |
+| `super_obligations` | the live unique key allows one person a quarter, so a second person's super is refused. SQL is already in ddl-pack 16 |
+| old rows | the 384 forecast hours and 84 actions with the $25 stay as they are; new runs replace the days still ahead |
+
+**Tests.** `labour-rates.test.ts` (27) and `agent-money.test.ts` (18), on a pretend database that now also refuses a READ of a column that does not exist. Mutations: 20, all red at the end. Three stayed green first (the $25 put back, an unpublished week, super for someone partly unpaid) and those tests were sharpened. One menu check changed: the weather test now expects the time zone to be read first.
+
+**Gates.** Type check of the agents, their routes, the three changed screens and the staff area: 0 errors. 1,416 tests green (agents, staff, inventory, orders, agent routes). Lint: no errors. Not run: the full suite, `next build`, a browser, a real model call. Nothing was written to live.
+
+**Cost.** Two agents that never got as far as the model now do: menu, one Haiku call a day, about $0.0008 a business; waste, about $0.0011, only where a product has a prep time or shelf life (none today).
