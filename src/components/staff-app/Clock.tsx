@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { allTaps, deviceId, fits, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import CameraShot from '@/components/catch/CameraShot'
 import { venueDay, venueHm, venueYmd } from '@/lib/ui/venue-time'
 import type { HomeData } from '@/lib/staff/portal-home'
 import { Btn, Card, FIELD, Group, hm, hoursWords, Label, Note, send, Sheet, T } from './ui'
@@ -136,9 +137,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   }
   const kept = (
     <>
-      <input ref={cam} type="file" accept="image/*" capture="user" hidden aria-hidden="true" tabIndex={-1}
-        onChange={async e => { const f = e.target.files?.[0]; const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }}
-        />
+      <CameraShot ref={cam} onShot={async f => { const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }} />
       {waiting.length > 0 && <Note tone="warn">{waiting.length === 1 ? 'Saved on this phone' : `${waiting.length} taps saved on this phone`} with no signal. {waiting.map(t => `${TAP[t.action]} ${venueHm(t.device_at, tz)}`).join(', ')}. It is sent when you are back in range, and your manager will see it was clocked offline.</Note>}
       {refused.map(t => <Note key={t.id}>Your {TAP[t.action].toLowerCase()} at {venueHm(t.device_at, tz)} could not be recorded: {t.said} Tell your manager the time. <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
       {ask && checks.notice && (
