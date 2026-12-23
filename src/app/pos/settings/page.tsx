@@ -22,6 +22,7 @@ const SETTING_SECTIONS = [
   { label: 'Users & Permissions', href: '/pos/settings/users', desc: 'Manage register staff and access levels' },
   { label: 'Surcharging', href: '/pos/settings/surcharging', desc: 'Weekend and public holiday surcharges' },
   { label: 'Tips', href: '/pos/settings/tips', desc: 'Offer an optional tip on the till. Off until you turn it on' },
+  { label: 'Scale labels', href: '/pos/settings/labels', desc: 'Read the price or weight inside your scale\'s barcodes. Off until you turn it on' },
   { label: 'Integrations', href: '/pos/settings/integrations', desc: 'Xero, accounting, and third-party connections' },
 ];
 

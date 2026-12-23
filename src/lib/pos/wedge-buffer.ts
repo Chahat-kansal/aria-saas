@@ -56,3 +56,11 @@ export function takeCode(
   const code = stale ? '' : state.buffer.trim()
   return { code: code.length >= minLength ? code : null, next: emptyWedge() }
 }
+
+/**
+ * POS-2 — with a scanner registered, two listeners hear every scan: the scanner's own, then this one. Both rang
+ * the item up, so one scan charged for two. The second hearing of the same code in the same moment is not a scan.
+ */
+export const SAME_SCAN_MS = 60
+export interface HeardScan { code: string; at: number }
+export const isSameScan = (heard: HeardScan | null, code: string, now: number): boolean => heard !== null && heard.code === code && now - heard.at >= 0 && now - heard.at <= SAME_SCAN_MS

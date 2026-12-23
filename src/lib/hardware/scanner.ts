@@ -64,12 +64,15 @@ export function detachScanner(): void {
 }
 
 // React hook
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 export function useScanner(handler: ScanHandler, opts: ScannerOptions = {}, enabled = true) {
+  // POS-2 — attached once, but always today's handler: the one from the first render knew no products yet.
+  const latest = useRef(handler)
+  latest.current = handler
   useEffect(() => {
     if (!enabled) return
-    const detach = attachScanner(handler, opts)
+    const detach = attachScanner(code => latest.current(code), opts)
     return detach
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled])

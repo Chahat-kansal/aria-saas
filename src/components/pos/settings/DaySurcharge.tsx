@@ -11,8 +11,10 @@ interface Answer { rules: DayRules; notice: string | null; holidays: { state: st
 export default function DaySurcharge() {
   const [saved, setSaved] = useState<Answer | null>(null), [form, setForm] = useState<Record<DayKind, { on: boolean; pct: string }> | null>(null)
   const [busy, setBusy] = useState(false), [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null)
-  const take = (d: Answer) => { setSaved(d); setForm(Object.fromEntries(DAYS.map(x => [x.id, { on: d.rules[x.id] != null, pct: d.rules[x.id] != null ? String(d.rules[x.id]) : '' }])) as never) }
-  useEffect(() => { fetch('/api/pos/day-surcharge', { cache: 'no-store' }).then(async r => { const d = await r.json(); if (r.ok) take(d); else setSaid({ text: d.error ?? 'This could not be read.', bad: true }) }).catch(() => setSaid({ text: 'No connection.', bad: true })) }, [])
+  const shown = (d: Answer) => Object.fromEntries(DAYS.map(x => [x.id, { on: d.rules[x.id] != null, pct: d.rules[x.id] != null ? String(d.rules[x.id]) : '' }])) as Record<DayKind, { on: boolean; pct: string }>
+  const take = (d: Answer) => { setSaved(d); setForm(shown(d)) }
+  // A second answer that comes late must not undo what the owner has already changed on screen.
+  useEffect(() => { fetch('/api/pos/day-surcharge', { cache: 'no-store' }).then(async r => { const d = await r.json(); if (r.ok) { setSaved(now => now ?? d); setForm(now => now ?? shown(d)) } else setSaid({ text: d.error ?? 'This could not be read.', bad: true }) }).catch(() => setSaid({ text: 'No connection.', bad: true })) }, [])
 
   async function save() {
     if (!form) return

@@ -10,7 +10,7 @@ import type { ModifierGroup as PrefetchedModifierGroup } from '@/lib/pos/modifie
 import Link from 'next/link';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
 import { SFX } from '@/lib/pos-utils';
-import { feedKey, takeCode, emptyWedge, type WedgeState } from '@/lib/pos/wedge-buffer';
+import { feedKey, takeCode, emptyWedge, type WedgeState, isSameScan, type HeardScan } from '@/lib/pos/wedge-buffer';
 import { readQueue, writeQueue, applySyncResult, syncableSales } from '@/lib/pos-offline';
 import dynamic from 'next/dynamic';
 import type { FlyToCartHandle } from '@/components/pos/FlyToCart';
@@ -91,6 +91,8 @@ import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
 import LaybyDeposit, { useLaybyDeposit } from '@/components/pos/LaybyDeposit';
 import TipPicker, { useTips } from '@/components/pos/TipPicker';
+import KeepBackHint from '@/components/pos/KeepBackHint';
+import { useScaleLabels } from '@/components/pos/useScaleLabels';
 import { asCart, isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
 import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
 
@@ -429,12 +431,14 @@ export default function TerminalPage() {
   const takenOffRef = useRef(new Set<string>()); // promotions staff took off this sale; they stay off until the cart is cleared
   useEffect(() => { if (cart.length === 0) takenOffRef.current.clear(); }, [cart.length]);
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
+  const heardScan = useRef<HeardScan | null>(null); // the last code the registered scanner handled
+  const scaleLabels = useScaleLabels(); // POS-2 — reads nothing until the owner turned it on
   const tips = useTips(); // POS-2 — off unless the owner turned tips on
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); } })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -1107,6 +1111,7 @@ export default function TerminalPage() {
         const { code: taken, next } = takeCode(wedge.current, now);
         wedge.current = next;
         const code = taken ?? '';
+        if (isSameScan(heardScan.current, code, Date.now())) return; // the registered scanner already rang it up
         if (code.length >= 4) {
           const t0Bc = performance.now();
           const hit = barcodeMap.get(code);
@@ -1134,6 +1139,8 @@ export default function TerminalPage() {
           if (hit && hit.is_active) {
             SFX.scan();
             checkAndAddToCart(hit);
+          } else if (!hit && ringLabel(code)) {
+            // POS-2 — a scale label: rung up at the price or weight printed on it
           } else if (!hit && /^\d{10}$/.test(code)) {
             void resolveCustomerScan(code);
           } else if (!hit) {
@@ -1188,9 +1195,11 @@ export default function TerminalPage() {
   // as it was, buying the scanner would have silently switched customer scanning off again.
   useScanner(
     (code) => {
+      heardScan.current = { code, at: Date.now() };
       const hit = barcodeMap.get(code);
       console.log('[SCAN-DIAG v3] HARDWARE path fired', JSON.stringify({ code, hasHit: !!hit })); // TEMPORARY
       if (hit && hit.is_active) { SFX.scan(); checkAndAddToCart(hit); return; }
+      if (!hit && ringLabel(code)) return;
       if (!hit && /^\d{10}$/.test(code)) { void resolveCustomerScan(code); return; }
       if (!hit) globalProductLookup(code, false);
     },
@@ -1570,6 +1579,8 @@ export default function TerminalPage() {
       show(before); showToast(d.error || `${p.name} was not changed. Try again.`, 'error');
     } catch { show(before); showToast(`${p.name} was not changed: no connection.`, 'error'); }
   }
+
+  const ringLabel = (code: string) => scaleLabels.handle(code, products, p => { SFX.scan(); void checkAndAddToCart(p); }, text => showToast(text, 'error', false)); // the next scan is the answer, so it goes by itself
 
   async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null) {
     if (!p.is_active) return;
@@ -3536,6 +3547,7 @@ export default function TerminalPage() {
                 </div>
               )}
               <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} tips={tips} />
+              <KeepBackHint cart={cart} />
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar
@@ -5004,14 +5016,14 @@ export default function TerminalPage() {
       )}
 
       {/* Ask Aria FAB — bottom-right corner */}
-      <Link href="/pos/ask" className="ask-aria-fab pos-term-askfab" aria-label="Ask Aria">
+      <Link href="/pos/ask" data-tab={mobileTab} className="ask-aria-fab pos-term-askfab" aria-label="Ask Aria">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"/>
         </svg>
       </Link>
 
       {/* Scan-and-Go: redeem a customer's self-checkout cart */}
-      <button onClick={() => setScanGoOpen(true)} title="Scan customer cart" aria-label="Scan customer cart" className="pos-term-scango"
+      <button onClick={() => setScanGoOpen(true)} title="Scan customer cart" aria-label="Scan customer cart" data-tab={mobileTab} className="pos-term-scango"
         style={{ position: 'fixed', bottom: 18, left: 18, zIndex: 50, height: 44, padding: '0 16px', borderRadius: 12, border: '1px solid rgba(127,184,151,0.45)', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 800, cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,0.35)' }}>{/* FIX-ROUND-5 P6 (N20) — design palette (forest + sage), was lime */}
         🛒 Scan customer cart
       </button>
