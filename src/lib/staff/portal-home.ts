@@ -19,7 +19,8 @@ import { NOTICE_THREAD } from './notices'
 
 export interface PayWeek { from: string; to: string; hours: number; pay_cents: number | null; shifts: number; waiting: number }
 export interface HomeData {
-  me: { first: string; last: string; position: string; color: string; employment_type: string }
+  /** `id` (TEAM-2): a clock tap kept on a phone is marked with whose it is, so it is never sent under the next person's login. */
+  me: { id: string; first: string; last: string; position: string; color: string; employment_type: string }
   timezone: string; today: string; now: string
   clock: { state: 'out' | 'working' | 'on_break' | 'missed_out'; since: string | null; break_since: string | null; break_minutes: number }
   shifts: OwnShift[]
@@ -85,7 +86,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   }
   const openBreak = sheet ? breaksOf(sheet.allowances).find(b => !b.end) : undefined
   return {
-    me: { first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
+    me: { id: me, first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
     timezone: tz, today, now: at,
     clock: { state: clockState(sheet, at), since: sheet?.clock_in ?? null, break_since: openBreak?.start ?? null, break_minutes: Number(sheet?.break_minutes) || 0 },
     shifts, with: mates,

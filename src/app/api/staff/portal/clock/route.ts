@@ -23,6 +23,7 @@ const ClockBody = z.object({
   client_id: z.string().max(40).nullish(),
   device_at: z.string().max(40).nullish(),
   device: z.string().max(64).nullish(),
+  as: z.string().max(40).nullish(),
   where: z.union([z.object({ lat: z.number(), lng: z.number(), accuracy: z.number() }), z.enum(['refused', 'unavailable'])]).nullish(),
   photo: z.string().max(600_000).nullish(),
 }).passthrough()
@@ -58,7 +59,7 @@ async function _POST(req: Request) {
   const b = parsed.data
   const { clock } = await readTeamSettings(me.business_id)
   const r = await punch({ business_id: me.business_id, staff_member_id: me.staff_member_id }, {
-    action: b.action, break_minutes: b.break_minutes == null ? null : Number(b.break_minutes), finished_at: b.finished_at, client_id: b.client_id, device_at: b.device_at, device: b.device, source: 'phone', where: b.where, photo: b.photo,
+    action: b.action, break_minutes: b.break_minutes == null ? null : Number(b.break_minutes), finished_at: b.finished_at, client_id: b.client_id, device_at: b.device_at, device: b.device, as: b.as, source: 'phone', where: b.where, photo: b.photo,
   }, clock)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ ok: true, state: clockState(r.row, new Date().toISOString()), clock_in: r.row.clock_in, clock_out: r.row.clock_out, break_minutes: r.row.break_minutes, offline: r.offline, already: r.already })

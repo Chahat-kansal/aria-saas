@@ -19,6 +19,8 @@ export const photoPath = (businessId: string, staffId: string, name: string) => 
 
 export interface PunchIn {
   action: ClockActionName; break_minutes?: number | null; finished_at?: string | null
+  /** Whose tap the device says this is. A tap kept on a phone and sent later must not land on whoever is signed in by then. */
+  as?: string | null
   /** Made up by the device, once per tap. */
   client_id?: string | null
   /** The device's own time for a tap made offline. Absent = sent as it happened; the server's time is used. */
@@ -54,6 +56,7 @@ function jpegBytes(dataUrl: string): Uint8Array | null {
 
 export async function punch(who: Who, p: PunchIn, settings: ClockSettings, now = new Date()): Promise<PunchResult> {
   const nowIso = now.toISOString(), offline = !!p.device_at
+  if (p.as && p.as !== who.staff_member_id) return { ok: false, status: 401, error: 'This was clocked under another login on this phone. It is sent when that person signs in.' }
   const id = p.client_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.client_id) ? p.client_id : null
   if (offline && !id) return { ok: false, error: 'That clock record is missing its id.', status: 400 }
   if (id) { const was = await recorded(who, id, now); if (was) return { ok: true, row: was, already: true, offline } }

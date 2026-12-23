@@ -57,24 +57,42 @@ export const allTaps = async (): Promise<Tap[]> => { try { return ((await tx('re
 export const waitingTaps = async (): Promise<Tap[]> => (await allTaps()).filter(t => !t.done)
 export const forget = async (id: string): Promise<void> => { try { await tx('readwrite', s => s.delete(id)) } catch { /* nothing kept */ } }
 
+/**
+ * Ask the browser to send the queue even if this page is closed (Android). Never waited on: where there is no service worker
+ * (blocked, not supported, not yet installed) `serviceWorker.ready` never answers, and a clock button must not hang on it.
+ */
+function askBrowserToSend(): void {
+  try {
+    void navigator.serviceWorker?.getRegistration('/staff/').then(reg => (reg as (ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }) | undefined)?.sync?.register('staff-clock')).catch(() => undefined)
+  } catch { /* the page sends it when it is next open */ }
+}
+
 /** Keep a tap on the device. Returns false when the device cannot keep it (private mode with storage off). */
 export async function keepTap(t: Tap): Promise<boolean> {
-  try {
-    await tx('readwrite', s => s.put(t))
-    // Ask the browser to send it even if this page is closed (Android). Elsewhere the page sends it when it is next open.
-    const reg = await navigator.serviceWorker?.ready.catch(() => null) as (ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }) | null
-    await reg?.sync?.register('staff-clock').catch(() => undefined)
-    return true
-  } catch { return false }
+  try { await tx('readwrite', s => s.put(t)) } catch { return false }
+  askBrowserToSend()
+  return true
+}
+
+/**
+ * A clock tap sent now, given 10 seconds. A phone with bars but no real connection would otherwise sit on "Saving…" for a minute;
+ * null means "could not reach the server", and the caller keeps the tap on the device. Safe to send again: the server records an id once.
+ */
+export async function postTap(url: string, body: unknown, headers: Record<string, string> = {}, ms = 10_000): Promise<Response | null> {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms)
+  try { return await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: stop.signal }) } catch { return null } finally { clearTimeout(timer) }
 }
 
 let sending: Promise<number> | null = null
-/** Send what is waiting, oldest first. Stops at the first one that cannot reach the server. Returns how many were settled. */
-export function sendWaiting(): Promise<number> {
+/**
+ * Send what is waiting, oldest first. Stops at the first one that cannot reach the server. Returns how many were settled.
+ * `mine` picks whose taps this screen may send: a phone sends only the signed-in person's, the wall tablet only its own.
+ */
+export function sendWaiting(mine: (t: Tap) => boolean = () => true): Promise<number> {
   if (sending) return sending
   sending = (async () => {
     let n = 0
-    for (const t of await waitingTaps()) {
+    for (const t of (await waitingTaps()).filter(mine)) {
       let r: Response
       try { r = await fetch(t.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t.headers ?? {}) }, body: JSON.stringify(t.body) }) } catch { break }
       if (r.status >= 500 || r.status === 401) break

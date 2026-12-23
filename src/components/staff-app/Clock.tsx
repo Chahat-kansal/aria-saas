@@ -6,7 +6,7 @@
  * check on AND this person has agreed to the notice shown here. Both are off unless the owner turns them on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { allTaps, deviceId, fits, forget, keepTap, newId, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { allTaps, deviceId, fits, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
 import { venueDay, venueHm, venueYmd } from '@/lib/ui/venue-time'
 import type { HomeData } from '@/lib/staff/portal-home'
 import { Btn, Card, FIELD, Group, hm, hoursWords, Label, Note, send, Sheet, T } from './ui'
@@ -46,26 +46,32 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   const { timezone: tz } = d
   const [taps, setTaps] = useState<Tap[]>([]), [checks, setChecks] = useState<Checks>(NO_CHECKS), [ask, setAsk] = useState<null | (() => void)>(null)
   const cam = useRef<HTMLInputElement>(null), afterPhoto = useRef<((photo: string | null) => void) | null>(null)
+  // The answer to "may this tap take a location or a photo" is read from here, not from the render the tap started in: the tap that follows
+  // "I agree" was sending no location, because it still held the answer from before the agreement.
+  const checksNow = useRef(checks); checksNow.current = checks
+  const agreeing = useRef<Promise<unknown> | null>(null)
   const waiting = taps.filter(t => !t.done), refused = taps.filter(t => t.done && !t.ok)
   // What the screen shows is the server's answer plus the taps still on this phone.
   const firstIn = waiting.find(t => t.action === 'in'), lastBreak = [...waiting].reverse().find(t => t.action === 'break_start')
   const shown = stateAfter(d.clock.state, waiting)
   const clock = { ...d.clock, state: shown, since: d.clock.state === 'out' && firstIn ? firstIn.device_at : d.clock.since, break_since: shown === 'on_break' && lastBreak ? lastBreak.device_at : d.clock.break_since }
+  // Only this person's taps: a phone someone else signed in on before may still hold theirs, and those wait for them.
+  const meId = d.me.id ?? ''
   const refresh = useCallback(async () => {
-    const all = await allTaps()
+    const all = (await allTaps()).filter(t => t.url === CLOCK_URL && t.who === meId)
     // Sent and accepted: nothing more to say about it.
     for (const t of all) if (t.done && t.ok) await forget(t.id)
     setTaps(all.filter(t => !(t.done && t.ok)))
-  }, [])
-  const flush = useCallback(async () => { const n = await sendWaiting(); await refresh(); if (n) await onDone() }, [refresh, onDone])
+  }, [meId])
+  const flush = useCallback(async () => { const n = await sendWaiting(t => t.url === CLOCK_URL && t.who === meId); await refresh(); if (n) await onDone() }, [refresh, onDone, meId])
   useEffect(() => {
     void refresh().then(() => flush())
     const back = () => { if (document.visibilityState === 'visible') void flush() }
     const sent = (e: MessageEvent) => { if ((e.data as { type?: string } | null)?.type === 'staff-clock-sent') void refresh().then(() => onDone()) }
     window.addEventListener('online', flush); document.addEventListener('visibilitychange', back); navigator.serviceWorker?.addEventListener('message', sent)
     return () => { window.removeEventListener('online', flush); document.removeEventListener('visibilitychange', back); navigator.serviceWorker?.removeEventListener('message', sent) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    // Set up again if whose taps these are becomes known later (the first paint can be a kept copy of the home page).
+  }, [refresh, flush, onDone])
   useEffect(() => {
     // Backing out of the camera still clocks; the timesheet says there was no photo.
     const el = cam.current, skip = () => { const next = afterPhoto.current; afterPhoto.current = null; next?.(null) }
@@ -82,20 +88,22 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t) }, [])
   const post = async (action: string, more: Record<string, unknown>, photo: string | null) => {
     setBusy(action); setErr(''); setSaid('')
+    // An agreement given a moment ago is saved before this tap is sent, so the server counts it.
+    if (agreeing.current) { await agreeing.current; agreeing.current = null }
+    const checks = checksNow.current
     const on = checks.agreed && (checks.location || checks.photo)
     const where = on && checks.location ? await whereNow() : undefined
-    const id = newId(), body = { action, ...more, client_id: id, device: deviceId(), ...(where ? { where } : {}), ...(photo ? { photo } : {}) }
+    const id = newId(), body = { action, ...more, client_id: id, device: deviceId(), as: meId, ...(where ? { where } : {}), ...(photo ? { photo } : {}) }
     const queue = async () => {
       if (action === 'missed_out') { setErr('No connection. Adding a missed finish time needs a signal.'); return }
       if (!fits(shown, action as TapAction)) { setErr('That is already saved on this phone and waiting to be sent.'); return }
       const at = new Date().toISOString()
-      const kept = await keepTap({ id, url: CLOCK_URL, action: action as TapAction, device_at: at, body: { ...body, device_at: at } })
+      const kept = await keepTap({ id, url: CLOCK_URL, action: action as TapAction, device_at: at, who: meId, body: { ...body, device_at: at } })
       if (!kept) { setErr('No connection, and this phone could not keep it. Try again when you have signal.'); return }
       setOut(false); setBrk(null); await refresh()
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { await queue(); setBusy(''); return }
-    let r: Response | null = null
-    try { r = await fetch(CLOCK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) } catch { r = null }
+    const r = await postTap(CLOCK_URL, body)
     if (!r) { await queue(); setBusy(''); return }
     const j = await r.json().catch(() => ({})) as { error?: string; clock_out?: string }
     if (r.ok) { setOut(false); setBrk(null); if (action === 'out') setSaid(`Clocked out at ${venueHm(String(j.clock_out), tz)}. Your manager approves the hours.`); await onDone() }
@@ -104,6 +112,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   }
   const act = async (action: string, more: Record<string, unknown> = {}) => {
     const go = () => {
+      const checks = checksNow.current
       // The camera has to open from the tap itself, so it goes first; the rest follows once a photo is taken or skipped.
       if (checks.photo && checks.agreed && (action === 'in' || action === 'out') && cam.current) { afterPhoto.current = photo => void post(action, more, photo); cam.current.value = ''; cam.current.click(); return }
       void post(action, more, null)
@@ -114,12 +123,16 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
     if ((checks.location || checks.photo) && !checks.agreed && checks.notice && !later) { setAsk(() => go); return }
     go()
   }
-  const agree = async (yes: boolean) => {
+  const agree = (yes: boolean) => {
     const then = ask; setAsk(null)
-    if (yes) { const r = await send(CLOCK_URL, 'PUT', { agree: true }); if (r.ok) { const next = { ...checks, agreed: true }; setChecks(next); try { localStorage.setItem('aria-staff-checks', JSON.stringify(next)) } catch { /* private mode */ } } else { setErr(r.error); return } }
-    else try { sessionStorage.setItem('aria-staff-checks-later', '1') } catch { /* private mode */ }
-    // Read again on the next tick, so the tap that follows sees the answer.
-    setTimeout(() => then?.(), 0)
+    if (yes) {
+      const next = { ...checksNow.current, agreed: true }
+      const keep = (c: Checks) => { checksNow.current = c; setChecks(c); try { localStorage.setItem('aria-staff-checks', JSON.stringify(c)) } catch { /* private mode */ } }
+      keep(next)
+      // Not waited for here: the camera can only open inside this tap. The tap itself waits for it (see post).
+      agreeing.current = send(CLOCK_URL, 'PUT', { agree: true }).then(r => { if (!r.ok) { keep({ ...next, agreed: false }); setErr(r.error) } })
+    } else try { sessionStorage.setItem('aria-staff-checks-later', '1') } catch { /* private mode */ }
+    then?.()
   }
   const kept = (
     <>
@@ -132,8 +145,8 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
         <Sheet title="Before you clock" onClose={() => setAsk(null)}>
           <p style={{ fontSize: 15.5, fontWeight: 600, color: T.ink, lineHeight: 1.45, margin: '0 0 8px' }}>{checks.notice.title}.</p>
           {checks.notice.lines.map(l => <p key={l} style={{ fontSize: 15, color: T.ink, lineHeight: 1.5, margin: '0 0 10px' }}>{l}</p>)}
-          <Btn style={{ width: '100%', marginTop: 6 }} onClick={() => void agree(true)}>I agree</Btn>
-          <Btn kind="plain" style={{ width: '100%', marginTop: 10 }} onClick={() => void agree(false)}>Not now, clock without it</Btn>
+          <Btn style={{ width: '100%', marginTop: 6 }} onClick={() => agree(true)}>I agree</Btn>
+          <Btn kind="plain" style={{ width: '100%', marginTop: 10 }} onClick={() => agree(false)}>Not now, clock without it</Btn>
         </Sheet>
       )}
     </>

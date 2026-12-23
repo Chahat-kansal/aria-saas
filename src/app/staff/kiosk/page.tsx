@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { venueHm } from '@/lib/ui/venue-time'
-import { allTaps, forget, keepTap, newId, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { allTaps, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
 import { Btn, Note, T } from '@/components/staff-app/ui'
 
 interface Person { id: string; name: string; color: string; has_pin: boolean; state: 'out' | 'working' | 'on_break'; since: string | null; break_minutes: number; today: string | null }
@@ -31,8 +31,8 @@ export default function KioskPage() {
       setList(await r.json() as List); setOff(r.headers.get('x-aria-kept') === '1'); setGone(false)
     } catch { setOff(true) }
   }, [])
-  const refresh = useCallback(async () => { const all = await allTaps(); for (const t of all) if (t.done && t.ok) await forget(t.id); setTaps(all.filter(t => !(t.done && t.ok))) }, [])
-  const flush = useCallback(async (k: string) => { const n = await sendWaiting(); await refresh(); if (n) await load(k) }, [refresh, load])
+  const refresh = useCallback(async () => { const all = (await allTaps()).filter(t => t.url === URL); for (const t of all) if (t.done && t.ok) await forget(t.id); setTaps(all.filter(t => !(t.done && t.ok))) }, [])
+  const flush = useCallback(async (k: string) => { const n = await sendWaiting(t => t.url === URL); await refresh(); if (n) await load(k) }, [refresh, load])
 
   useEffect(() => {
     // The owner's set-up page hands the key over in the address, once; after that it lives on this tablet only.
@@ -79,14 +79,15 @@ export default function KioskPage() {
     if (!who) return
     setBusy(true); setErr('')
     const id = newId(), at = new Date().toISOString()
-    const body = (deviceAt?: string) => ({ action: 'punch', staff_id: who.id, pin, tap: { action, client_id: id, ...(breakMinutes != null ? { break_minutes: breakMinutes } : {}), ...(deviceAt ? { device_at: deviceAt } : {}) } })
+    // A tap kept on the tablet never carries the PIN: nothing a person typed is stored on a shared device.
+    const body = (deviceAt?: string) => ({ action: 'punch', staff_id: who.id, pin: deviceAt ? '' : pin, tap: { action, client_id: id, ...(breakMinutes != null ? { break_minutes: breakMinutes } : {}), ...(deviceAt ? { device_at: deviceAt } : {}) } })
     const keep = async () => {
       const ok = await keepTap({ id, url: URL, headers: { 'x-kiosk-key': key }, action, device_at: at, who: who.id, body: body(at) })
       if (!ok) { setErr('No connection, and this tablet could not keep it. Tell your manager your time.'); return }
       await refresh(); setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}. Kept on this tablet until the connection is back.`); close()
     }
     let r: Response | null = null
-    if (!off && navigator.onLine !== false) { try { r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-kiosk-key': key }, body: JSON.stringify(body()) }) } catch { r = null } }
+    if (!off && navigator.onLine !== false) r = await postTap(URL, body(), { 'x-kiosk-key': key })
     if (!r) { setOff(true); await keep(); setBusy(false); return }
     const j = await r.json().catch(() => ({})) as { error?: string }
     if (r.ok) { setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}.`); close(); await load(key) }

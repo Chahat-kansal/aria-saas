@@ -359,6 +359,11 @@ describe('the clock with no signal', () => {
     expect(await punch({ ...who, staff_member_id: 's2' }, { action: 'in', source: 'phone', client_id: id2, device_at: '2026-12-10T09:00:00Z' }, OFF, AFTERNOON)).toMatchObject({ ok: false, status: 409, error: 'That was more than 7 days ago. Tell your manager the times and they will add them.' })
     expect(await punch(who, { action: 'out', source: 'phone', device_at: '2026-12-23T03:10:00Z' }, OFF, AFTERNOON)).toMatchObject({ ok: false, status: 400 })
   })
+  it('a tap kept on a phone is never recorded under the next person who signs in on it', async () => {
+    expect(await punch(who, { action: 'in', source: 'phone', as: 's2', client_id: id, device_at: '2026-12-22T21:58:00Z' }, OFF, new Date('2026-12-22T22:40:00Z'))).toMatchObject({ ok: false, status: 401 })
+    expect(h.t.pos_timesheets).toHaveLength(0)
+    expect((await punch(who, { action: 'in', source: 'phone', as: 's1', client_id: id, device_at: '2026-12-22T21:58:00Z' }, OFF, new Date('2026-12-22T22:40:00Z'))).ok).toBe(true)
+  })
   it('what the screen shows while taps are still on the phone, and a second "Clock in" is not kept', () => {
     expect(stateAfter('out', [{ action: 'in' }])).toBe('working')
     expect(stateAfter('out', [{ action: 'in' }, { action: 'break_start' }, { action: 'break_end' }, { action: 'out' }])).toBe('out')
