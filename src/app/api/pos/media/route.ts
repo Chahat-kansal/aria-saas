@@ -67,7 +67,8 @@ async function _DELETE(req: Request, _context: unknown, { supabase, businessId: 
   const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  const { data: item } = await supabase.from('pos_media').select('file_url').eq('id', id).eq('business_id', bid).maybeSingle();
+  const { data: item, error: itemErr } = await supabase.from('pos_media').select('file_url').eq('id', id).eq('business_id', bid).maybeSingle();
+  if (itemErr) return NextResponse.json({ error: itemErr.message }, { status: 500 });
   if (item?.file_url && process.env.BLOB_READ_WRITE_TOKEN) {
     try { const { del } = await import('@vercel/blob'); await del(item.file_url); } catch (e) { console.warn('[non-fatal]', e) }
   }

@@ -139,4 +139,5 @@ machine and confirm it there, then "Sale complete". Same on the customer display
 Proof: `gift-card-money`, `unfinished-bills`, `product-delete` tests, each red without its fix; replay 51/51. The four sort changes and the media
 and transfer columns are checked against the live schema and by types, not by a request to a live server.
 Seen, not changed: `/api/gift-cards` (dashboard) always uses the owner's FIRST business, not the active one. An online card order that is never
-paid takes its stock at placement and nothing gives it back (none exist now). `role in (…, 'admin')` matches nobody and does no harm.
+paid takes its stock at placement (none exist now). Voiding it now gives the stock back; nothing does so by itself, and a timer to cancel
+unpaid orders is a decision about how long to wait. `role in (…, 'admin')` matches nobody and does no harm.
