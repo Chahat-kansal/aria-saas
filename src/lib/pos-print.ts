@@ -3,6 +3,8 @@
 // Fetches the business's default receipt template and renders a print window.
 // Returns true if a template was found and printed; false to fall back to Receipt modal.
 
+import { buildInvoice, cartLines, esc, mark, TAXABLE_NOTE, type Invoice, type Seller } from '@/lib/pos/invoice'
+
 interface SaleData {
   id?: string
   sale_number?: string
@@ -27,22 +29,22 @@ interface SaleData {
   }>
   customerSnapshot?: { name: string; loyalty_points?: number } | null
   loyaltyEarned?: number
+  discount_amount?: number
+  customer_name?: string | null
+  tax_free_lines?: number[]
 }
 
 interface Comp { type: string; config: Record<string, unknown> }
 
-function compToHTML(comp: Comp, sale: SaleData, businessName: string): string {
+function compToHTML(comp: Comp, sale: SaleData, businessName: string, inv: Invoice): string {
   const total  = sale.total_amount ?? 0
   const items  = sale.cartSnapshot ?? []
-  const estimatedSub = items.length > 0
-    ? items.reduce((s, i) => s + i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), 0)
-    : total
   // INTEL-COMPUTE-3 — prefer the real persisted tax_amount (reflects the sale's actual tax-code
   // breakdown, including any GST-free/WET/LCT line) over the flat 10%-inclusive estimate, which is
   // only used as a last resort when no real figure is available (e.g. a pre-sale preview). When the
   // real figure is used, subtotal is derived as total-gst so Subtotal+GST reconciles to TOTAL exactly.
-  const gst    = sale.tax_amount != null ? sale.tax_amount : estimatedSub - estimatedSub / 1.1
-  const sub    = sale.tax_amount != null ? total - gst : estimatedSub
+  const gst    = inv.gst
+  const sub    = total - gst
   const date   = sale.created_at ? new Date(sale.created_at) : new Date()
   const ds     = date.toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   const ref    = sale.sale_number ?? (sale.id ? `#${String(sale.id).slice(-6).toUpperCase()}` : '#------')
@@ -51,26 +53,26 @@ function compToHTML(comp: Comp, sale: SaleData, businessName: string): string {
   const row    = (l: string, r: string) => `<div style="display:flex;justify-content:space-between"><span>${l}</span><span>${r}</span></div>`
   const line   = `<div style="border-top:1px dashed #000;margin:5px 0"></div>`
 
-  const bizName = (comp.config.business_name as string) || businessName || 'Your Business'
+  const bizName = esc((comp.config.business_name as string) || inv.seller.name || businessName || 'Your Business')
   const footer  = (comp.config.footer as string) || ''
 
   switch (comp.type) {
     case 'header':
-      return `<div style="text-align:center"><strong style="font-size:13px">${bizName}</strong></div>${line}<div style="text-align:center"><strong>TAX INVOICE</strong></div><div style="text-align:center">${ds}</div><div style="text-align:center">${ref}</div>${footer ? `<div style="text-align:center;font-size:10px;color:#444;margin-top:4px">${footer}</div>` : ''}`
+      return `<div style="text-align:center"><strong style="font-size:13px">${bizName}</strong></div>${line}<div style="text-align:center"><strong>${inv.title.toUpperCase()}</strong></div>${inv.abn ? `<div style="text-align:center">ABN ${esc(inv.abn)}</div>` : ''}${inv.buyer ? `<div style="text-align:center">Sold to: ${esc(inv.buyer)}</div>` : ''}<div style="text-align:center">${ds}</div><div style="text-align:center">${ref}</div>${footer ? `<div style="text-align:center;font-size:10px;color:#444;margin-top:4px">${footer}</div>` : ''}`
 
     case 'products': {
-      const rows = items.map(i => {
+      const rows = items.map((i, n) => {
         const ln = i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)
-        return `<div style="display:flex;justify-content:space-between"><span style="flex:1">${i.label ?? i.product?.name ?? 'Item'}</span><span style="width:20px;text-align:center">${i.qty}</span><span style="width:60px;text-align:right">${fmt(ln)}</span></div>`
+        return `<div style="display:flex;justify-content:space-between"><span style="flex:1">${esc(i.label ?? i.product?.name ?? 'Item')}${mark(inv, inv.lines[n])}</span><span style="width:20px;text-align:center">${i.qty}</span><span style="width:60px;text-align:right">${fmt(ln)}</span></div>`
       }).join('')
       return `${line}<div style="display:flex;justify-content:space-between;font-weight:bold"><span style="flex:1">Item</span><span>Qty</span><span style="margin-left:8px">Total</span></div>${line}${rows || '<div>No items</div>'}`
     }
 
     case 'tax':
-      return `${line}${row('GST (10% incl.):', fmt(gst))}`
+      return inv.gstLabel ? `${line}${row('GST included:', fmt(gst))}` : ''
 
     case 'totals':
-      return `${line}${row('Subtotal:', fmt(sub))}<div style="display:flex;justify-content:space-between;font-weight:bold;font-size:14px"><span>TOTAL:</span><span>${fmt(total)}</span></div>`
+      return `${line}${inv.discount ? row('Discount:', '-' + fmt(inv.discount)) : ''}${inv.gstLabel ? row('Before GST:', fmt(sub)) : ''}${inv.mixed ? `<div style="font-size:9px">${TAXABLE_NOTE}</div>` : ''}<div style="display:flex;justify-content:space-between;font-weight:bold;font-size:14px"><span>TOTAL:</span><span>${fmt(total)}</span></div>`
 
     case 'payments': {
       const lines = [row(`${pm}:`, fmt(total))]
@@ -85,13 +87,13 @@ function compToHTML(comp: Comp, sale: SaleData, businessName: string): string {
         : ''
 
     case 'tax_indicator':
-      return `<div style="font-size:9px;color:#666">* = GST applicable</div>`
+      return '' // said once, beside the totals, and only when some items are not taxable
 
     case 'surcharge':
       return row('Card surcharge:', '')
 
     case 'account':
-      return sale.customerSnapshot ? `${line}<div>Account – ${sale.customerSnapshot.name}</div>` : ''
+      return sale.customerSnapshot ? `${line}<div>Account – ${esc(sale.customerSnapshot.name)}</div>` : ''
 
     case 'barcode':
       return `<div style="text-align:center"><div style="font-size:18px;letter-spacing:2px">${'|'.repeat(24)}</div><div>${ref}</div></div>`
@@ -117,6 +119,7 @@ function compToHTML(comp: Comp, sale: SaleData, businessName: string): string {
 export async function printReceiptWithTemplate(
   sale: SaleData,
   businessName: string,
+  seller?: Seller | null,
 ): Promise<boolean> {
   try {
     const res  = await fetch('/api/pos/receipt-templates')
@@ -129,8 +132,11 @@ export async function printReceiptWithTemplate(
     const template = templates.find(t => t.is_default) ?? templates[0]
     if (!template?.components?.length) return false
 
-    const body = template.components
-      .map(c => compToHTML(c, sale, businessName))
+    const inv = buildInvoice({ seller: seller ?? { name: businessName, abn: null, gst_registered: null }, sale, lines: cartLines(sale.cartSnapshot, sale.tax_free_lines), buyer: sale.customerSnapshot?.name })
+    // The words and the ABN are the law, not a design choice: a template without a header still says them.
+    const legal = template.components.some(c => c.type === 'header') ? '' : `<div style="text-align:center"><strong>${inv.title.toUpperCase()}</strong>${inv.abn ? `<br>ABN ${esc(inv.abn)}` : ''}</div>`
+    const body = legal + template.components
+      .map(c => compToHTML(c, sale, businessName, inv))
       .filter(Boolean)
       .join('\n')
 

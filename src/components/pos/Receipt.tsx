@@ -1,5 +1,7 @@
 'use client';
 import React from 'react';
+import { buildInvoice, cartLines, mark, TAXABLE_NOTE, type Seller } from '@/lib/pos/invoice';
+import { tenderLabel, tenderOf } from '@/lib/pos/tenders';
 import { ClosestRewardLine } from '@/components/loyalty/ClosestRewardLine';
 
 /* ─── Shared type definitions ────────────────────────────────── */
@@ -63,6 +65,12 @@ export interface ReceiptSale {
   served_by?: string;
   loyaltyEarned?: number;
   business_id?: string;
+  discount_amount?: number;
+  customer_name?: string | null;
+  payment_subtype?: string | null;
+  status?: string;
+  /** Items (by position) with no GST in them, from the server. */
+  tax_free_lines?: number[];
 }
 
 export interface ReceiptSettings {
@@ -76,6 +84,8 @@ export interface ReceiptSettings {
   business_address?: string;
   business_phone?: string;
   business_website?: string;
+  /** The business profile, for what receipt settings leave empty. */
+  seller?: Seller | null;
 }
 
 interface Props {
@@ -87,6 +97,11 @@ interface Props {
   template?: ReceiptTemplate | null;
   watermark?: string;
 }
+
+const invoiceOf = (sale: ReceiptSale, settings: ReceiptSettings | undefined, businessName: string) => buildInvoice({
+  seller: { name: settings?.seller?.name || businessName, gst_registered: settings?.seller?.gst_registered ?? null, abn: settings?.business_abn || settings?.seller?.abn || null },
+  sale, lines: cartLines(sale.cartSnapshot, sale.tax_free_lines), buyer: sale.customerSnapshot?.name,
+});
 
 /* ─── Template-based receipt ────────────────────────────────────
    Renders absolutely-positioned elements from the Canva editor
@@ -108,25 +123,27 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
     if (!emailVal || !sale.id) return;
     setEmailSending(true);
     try {
-      await fetch('/api/pos/email-receipt', {
+      const r = await fetch('/api/pos/email-receipt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sale_id: sale.id, email: emailVal, business_id: sale.business_id }),
       });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); alert('The receipt was not sent. ' + (d.error ?? '')); return; }
       setEmailDone(true);
       setTimeout(() => { setEmailMode(false); setEmailDone(false); }, 2000);
-    } catch { /* silent */ } finally { setEmailSending(false); }
+    } catch { alert('The receipt was not sent: no connection.'); } finally { setEmailSending(false); }
   }
   const CW = template.canvas_width || 302;
 
   // Variable substitution map — real sale data
   const total = sale.total_amount ?? 0;
-  const gst   = sale.tax_amount   ?? (total - total / 1.1);
+  const inv   = invoiceOf(sale, settings, businessName);
+  const gst   = inv.gst;
   const vars: Record<string, string> = {
     '{{business_name}}':    businessName,
-    '{{business_address}}': settings?.business_address ?? '',
-    '{{business_phone}}':   settings?.business_phone   ?? '',
-    '{{business_abn}}':     settings?.business_abn     ?? '',
+    '{{business_address}}': settings?.business_address || settings?.seller?.address || '',
+    '{{business_phone}}':   settings?.business_phone || settings?.seller?.phone || '',
+    '{{business_abn}}':     inv.abn ?? '',
     '{{receipt_number}}':   sale.sale_number || sale.id?.slice(-8).toUpperCase() || '',
     '{{date}}':             new Date(sale.created_at || Date.now()).toLocaleDateString('en-AU', {
                               day: 'numeric', month: 'short', year: 'numeric',
@@ -219,7 +236,7 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
               const lineTotal = item.unitPrice * item.qty * (1 - (item.discount_percent ?? 0) / 100);
               return (
                 <div key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2, fontSize: el.fontSize || 10 }}>
-                  <span style={{ flex: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                  <span style={{ flex: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}{mark(inv, inv.lines[i])}</span>
                   <span style={{ textAlign: 'right', minWidth: 24 }}>×{item.qty}</span>
                   <span style={{ textAlign: 'right', minWidth: 56, fontFamily: "'Courier New',monospace" }}>A${lineTotal.toFixed(2)}</span>
                 </div>
@@ -231,21 +248,14 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
         );
 
       case 'totals_block': {
-        const estimatedSubTotal = items.length > 0
-          ? items.reduce((s, i) => s + i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), 0)
-          : total;
-        const showGst = settings?.receipt_show_gst !== false;
-        // INTEL-COMPUTE-3 — Subtotal always assumed a flat 10%-inclusive split even when the real
-        // tax_breakdown shown right below it reflects a different (multi-code/exempt) reality —
-        // Subtotal + GST wouldn't reconcile to Total the moment a real mixed breakdown exists.
-        // Derive Subtotal from the real gst figure (total-gst) when available.
-        const displaySubTotal = sale.tax_amount != null ? total - gst : estimatedSubTotal / 1.1;
+        const showGst = settings?.receipt_show_gst !== false && !!inv.gstLabel;
+        const displaySubTotal = total - gst;
         return (
           <div key={el.id} style={{ ...base, padding: '0 8px' }}>
             {showGst && (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2, fontSize: el.fontSize || 10 }}>
-                  <span>Subtotal</span>
+                  <span>Before GST</span>
                   <span style={{ fontFamily: "'Courier New',monospace" }}>A${displaySubTotal.toFixed(2)}</span>
                 </div>
                 {Array.isArray(sale.tax_breakdown) && sale.tax_breakdown.length > 0 ? (
@@ -257,7 +267,7 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
                   ))
                 ) : (
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2, fontSize: el.fontSize || 10, color: '#666' }}>
-                    <span>GST (10%)</span>
+                    <span>GST included</span>
                     <span style={{ fontFamily: "'Courier New',monospace" }}>A${gst.toFixed(2)}</span>
                   </div>
                 )}
@@ -272,7 +282,7 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
       }
 
       case 'payment_info': {
-        const method = (sale.payment_method || 'Card').replace(/_/g, ' ');
+        const method = tenderLabel(tenderOf(sale));
         return (
           <div key={el.id} style={{ ...base, padding: '0 8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: el.fontSize || 10 }}>
@@ -372,6 +382,13 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
                   </div>
                 )}
               </div>
+              {/* What the law asks for, under any design: the words, the ABN, the discount, which items are taxable. */}
+              <div style={{ width: CW, margin: '0 auto', padding: '6px 8px 10px', textAlign: 'center', fontSize: 10, lineHeight: 1.5, color: '#000', fontFamily: 'Arial,sans-serif' }}>
+                <strong>{inv.title}</strong>{inv.abn ? ` · ${inv.seller.name} · ABN ${inv.abn}` : ''}
+                {inv.discount > 0 && <div>Discount given: A${inv.discount.toFixed(2)}</div>}
+                {inv.buyer && <div>Sold to: {inv.buyer}</div>}
+                {inv.mixed && <div>{TAXABLE_NOTE}</div>}
+              </div>
             </div>
           </div>
         </div>
@@ -399,31 +416,27 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
     if (!emailVal || !sale.id) return;
     setEmailSending(true);
     try {
-      await fetch('/api/pos/email-receipt', {
+      const r = await fetch('/api/pos/email-receipt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sale_id: sale.id, email: emailVal, business_id: sale.business_id }),
       });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); alert('The receipt was not sent. ' + (d.error ?? '')); return; }
       setEmailDone(true);
       setTimeout(() => { setEmailMode(false); setEmailDone(false); }, 2000);
-    } catch { /* silent */ } finally { setEmailSending(false); }
+    } catch { alert('The receipt was not sent: no connection.'); } finally { setEmailSending(false); }
   }
   const bName       = businessName ?? sale.businessName ?? 'AriaPOS';
   const total       = sale.total_amount ?? 0;
   const date        = new Date(sale.created_at || Date.now());
-  const showGst     = settings.receipt_show_gst !== false;
+  const showGst     = settings.receipt_show_gst !== false && (settings.seller?.gst_registered !== false);
   const showCashier = settings.receipt_show_cashier !== false;
   const showLoyalty = settings.receipt_show_loyalty !== false;
   const items       = sale.cartSnapshot ?? [];
 
-  const estimatedSubTotal = items.length > 0
-    ? items.reduce((s, i) => s + i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), 0)
-    : total;
-  const gstAmt = sale.tax_amount ?? (estimatedSubTotal - estimatedSubTotal / 1.1);
-  // INTEL-COMPUTE-3 — "Subtotal (excl. tax)" below always assumed a flat 10%-inclusive split even
-  // when the real tax_breakdown reflects a different (multi-code/exempt) reality. Derive it from
-  // the real gstAmt (total-gst) when available, same fix as the other Receipt template above.
-  const displaySubTotal = sale.tax_amount != null ? total - gstAmt : estimatedSubTotal / 1.1;
+  const inv = invoiceOf(sale, settings, bName);
+  const gstAmt = inv.gst;
+  const displaySubTotal = total - gstAmt;
 
   function handlePrint() { window.print(); }
 
@@ -491,10 +504,11 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
 
               <div style={{ textAlign: 'center', marginBottom: 12 }}>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 2 }}>{bName}</div>
-                {settings.business_address && <div style={{ fontSize: 11, color: '#555' }}>{settings.business_address}</div>}
-                {settings.business_phone   && <div style={{ fontSize: 11, color: '#555' }}>{settings.business_phone}</div>}
+                {(settings.business_address || settings.seller?.address) && <div style={{ fontSize: 11, color: '#555' }}>{settings.business_address || settings.seller?.address}</div>}
+                {(settings.business_phone || settings.seller?.phone) && <div style={{ fontSize: 11, color: '#555' }}>{settings.business_phone || settings.seller?.phone}</div>}
                 {settings.business_website && <div style={{ fontSize: 11, color: '#555' }}>{settings.business_website}</div>}
-                {settings.business_abn     && <div style={{ fontSize: 11, color: '#555' }}>ABN: {settings.business_abn}</div>}
+                {inv.abn && <div style={{ fontSize: 11, color: '#555' }}>ABN: {inv.abn}</div>}
+                <div style={{ fontWeight: 700, fontSize: 13, marginTop: 6 }}>{inv.title}</div>
               </div>
 
               {settings.receipt_header && (
@@ -511,7 +525,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
                 ['Date',    date.toLocaleDateString('en-AU')],
                 ['Time',    date.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })],
                 ...(showCashier && sale.served_by ? [['Cashier', sale.served_by]] : []),
-                ...(sale.customerSnapshot ? [['Customer', sale.customerSnapshot.name]] : []),
+                ...(inv.buyer ? [['Sold to', inv.buyer]] : []),
               ].map(([label, value]) => (
                 <div key={label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 2 }}>
                   <span style={{ color: '#666' }}>{label}</span>
@@ -527,7 +541,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
                 return (
                   <div key={i} style={{ marginBottom: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
-                      <span style={{ flex: 1, marginRight: 8 }}>{name}</span>
+                      <span style={{ flex: 1, marginRight: 8 }}>{name}{mark(inv, inv.lines[i])}</span>
                       <span>A${lineTotal.toFixed(2)}</span>
                     </div>
                     {item.qty > 1 && (
@@ -547,10 +561,16 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
 
               <div style={{ borderTop: '1px dashed #ccc', margin: '8px 0' }} />
 
+              {inv.discount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 2 }}>
+                  <span style={{ color: '#666' }}>Discount</span>
+                  <span>−A${inv.discount.toFixed(2)}</span>
+                </div>
+              )}
               {showGst && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 2 }}>
-                    <span style={{ color: '#666' }}>Subtotal (excl. tax)</span>
+                    <span style={{ color: '#666' }}>Before GST</span>
                     <span>A${displaySubTotal.toFixed(2)}</span>
                   </div>
                   {Array.isArray(sale.tax_breakdown) && sale.tax_breakdown.length > 0 ? (
@@ -562,7 +582,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
                     ))
                   ) : (
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
-                      <span style={{ color: '#666' }}>GST (10%)</span>
+                      <span style={{ color: '#666' }}>GST included</span>
                       <span>A${gstAmt.toFixed(2)}</span>
                     </div>
                   )}
@@ -572,11 +592,12 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
                 <span>TOTAL</span>
                 <span>A${total.toFixed(2)}</span>
               </div>
+              {inv.mixed && <div style={{ fontSize: 10, color: '#555', marginBottom: 6 }}>{TAXABLE_NOTE}</div>}
 
               <div style={{ borderTop: '1px dashed #ccc', margin: '8px 0' }} />
 
               {[
-                ['Payment', (sale.payment_method ?? 'card').toUpperCase()],
+                ['Payment', tenderLabel(tenderOf(sale))],
                 ...(sale.cash_tendered != null ? [['Tendered', `A$${sale.cash_tendered.toFixed(2)}`]] : []),
                 ...(sale.change_given != null && sale.change_given > 0 ? [['Change', `A$${sale.change_given.toFixed(2)}`]] : []),
               ].map(([l, v]) => (

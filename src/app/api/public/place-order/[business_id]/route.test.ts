@@ -1,6 +1,6 @@
 // EXTERNAL-1 — the route itself: a refused order writes nothing and asks Stripe for nothing.
 import { beforeEach, expect, it, vi } from 'vitest'
-const h = vi.hoisted(() => ({ writes: [] as Array<[string, string, Record<string, unknown>]>, intents: [] as unknown[], tables: {} as Record<string, unknown[]>, sale: vi.fn() }))
+const h = vi.hoisted(() => ({ writes: [] as Array<[string, string, Record<string, unknown>]>, intents: [] as unknown[], tables: {} as Record<string, unknown[]>, sale: vi.fn(), refuse: null as string | null }))
 vi.mock('stripe', () => ({ default: class { paymentIntents = { create: async (a: unknown) => { h.intents.push(a); return { id: 'pi', client_secret: 's', status: 'requires_payment_method' } } } } }))
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: string) => {
   const q: Record<string, unknown> = {}
@@ -15,13 +15,13 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: strin
 vi.mock('@/lib/aria/resolve-business', () => ({ resolveBusinessId: async () => 'biz' }))
 vi.mock('@/lib/cx/get-cx-session', () => ({ getCxSession: async () => ({ identity_id: 'i', phone: '+61400000000', email: null }) }))
 vi.mock('@/lib/loyalty/membership', () => ({ linkOrCreateMembership: async () => {} }))
-vi.mock('@/lib/pos/create-sale', () => ({ createSale: (...a: unknown[]) => { h.sale(...a); return { sale: { id: 'sale' }, error: null } } }))
+vi.mock('@/lib/pos/create-sale', () => ({ createSale: (...a: unknown[]) => { h.sale(...a); return h.refuse ? { sale: null, error: h.refuse, status: 400 } : { sale: { id: 'sale' }, error: null } } }))
 vi.mock('@/lib/aria/customer-pii', () => ({ encryptCustomerPII: () => ({}) }))
 import { POST } from './route'
 
 const send = async (body: unknown) => { const r = await POST(new Request('http://x', { method: 'POST', body: JSON.stringify(body) }), { params: { business_id: 'biz' } }); return { status: r.status, body: await r.json() } }
 beforeEach(() => {
-  h.writes.length = 0; h.intents.length = 0; h.sale.mockClear()
+  h.writes.length = 0; h.intents.length = 0; h.sale.mockClear(); h.refuse = null
   h.tables = {
     businesses: [{ id: 'biz', timezone: 'Australia/Melbourne' }], pos_customers: [{ id: 'c', name: null, phone: null }],
     pos_products: [{ id: 'p', name: 'Acai Bowl', price: 15, is_active: true }],
@@ -49,4 +49,13 @@ it('ordering switched off is refused on the server, not only hidden on the page'
   h.tables.pos_online_settings = [{ enabled: false, accept_orders: true }]
   expect((await send({ items: [{ product_id: 'p', product_name: 'x', quantity: 1 }] })).status).toBe(403)
   expect(h.writes).toEqual([])
+})
+
+// POS-1 — the last one goes between the check and the sale. The card used to be charged anyway.
+it('an item that sells out while the order is being placed: no card payment, and the order is cancelled', async () => {
+  h.refuse = 'Insufficient stock for: Acai Bowl'
+  const r = await send({ payment_method: 'pay_online', items: [{ product_id: 'p', product_name: 'x', quantity: 1 }] })
+  expect(r.status).toBe(409); expect(r.body.error).toMatch(/^Acai Bowl has just sold out\. You have not been charged/)
+  expect(h.intents).toEqual([])
+  expect(h.writes.at(-1)).toMatchObject(['pos_online_orders', 'update', { status: 'cancelled' }])
 })

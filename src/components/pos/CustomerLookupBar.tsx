@@ -1,7 +1,7 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { currentTillPerson } from '@/lib/pos/till-user'
-import { affordable, type PointReward } from '@/lib/loyalty/point-rewards'
+import { affordable, type PointReward, paysFor, type RewardItems } from '@/lib/loyalty/point-rewards'
 
 export interface LoyaltyCustomer {
   id: string
@@ -28,6 +28,8 @@ export interface PendingRedemption {
   discount_dollars: number
   /** The item a point reward takes off the bill. The amount is worked out from the cart, not here. */
   product_id?: string | null
+  /** Everything it pays for: any one of these comes off (POS-1). */
+  items?: RewardItems | null
 }
 
 interface LoyaltyConfig {
@@ -38,6 +40,8 @@ interface LoyaltyConfig {
   point_value_cents: number
   /** Rewards bought with points, from /api/pos/loyalty/config. */
   rewards?: PointReward[]
+  /** What a full stamp card pays for. null = the owner has not said. */
+  stamp_items?: RewardItems | null
 }
 
 interface HereNowEntry {
@@ -274,9 +278,11 @@ export default function CustomerLookupBar({
 
   // TILL-FIX-1 P2 — what this customer's points pay for, however they were attached. The price is the
   // rule's own (it used to be read from a column that is 0 on every reward).
+  // The till keeps only the stamp count, not the lookup's own flag, so the button never showed (POS-1).
+  const stampReady = !!selected && !!loyaltyConfig && (selected.stamp_reward_ready || (selected.stamps_count ?? 0) >= (loyaltyConfig.stamps_to_reward || Infinity))
   const redeemRules = selected ? affordable(loyaltyConfig?.rewards ?? [], selected.points_balance ?? 0) : []
   function handleRedeem(rule: PointReward) {
-    if (!onRedeem || !rule.product_id) return
+    if (!onRedeem || !paysFor(rule.items)) return
     onRedeem({
       rule_id: rule.id,
       type: 'points',
@@ -285,6 +291,7 @@ export default function CustomerLookupBar({
       reward_redeemed: rule.label,
       discount_dollars: 0,
       product_id: rule.product_id,
+      items: rule.items,
     })
   }
 
@@ -298,6 +305,7 @@ export default function CustomerLookupBar({
       stamps_delta: -(loyaltyConfig.stamps_to_reward ?? 10),
       reward_redeemed: loyaltyConfig.stamp_reward_text ?? 'Free item',
       discount_dollars: 0,
+      items: loyaltyConfig.stamp_items ?? null,
     })
   }
 
@@ -419,34 +427,36 @@ export default function CustomerLookupBar({
           </div>
 
           {/* ── Redeemable reward chips ── */}
-          {!pendingRedemption && (redeemRules.length > 0 || selected.stamp_reward_ready) && (
+          {!pendingRedemption && (redeemRules.length > 0 || stampReady) && (
             <div style={{ marginTop: 7, display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-              {selected.stamp_reward_ready && cfg && showStamps && (
+              {stampReady && cfg && showStamps && (
                 <button
                   onClick={handleStampRedeem}
+                  title={paysFor(cfg.stamp_items) ? undefined : 'No item is set for this reward, so nothing comes off the bill by itself. Set it in Loyalty, Rewards.'}
                   style={{
+                    minHeight: 44,
                     padding: '4px 10px', borderRadius: 999,
                     background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.4)',
                     color: '#F59E0B', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                   }}
                 >
-                  🎁 Redeem: {cfg.stamp_reward_text}
+                  🎁 Redeem: {cfg.stamp_reward_text}{paysFor(cfg.stamp_items) ? '' : ' · no item set'}
                 </button>
               )}
               {redeemRules.map(rule => (
                 <button
                   key={rule.id}
                   onClick={() => handleRedeem(rule)}
-                  disabled={!rule.product_id}
-                  title={rule.product_id ? undefined : 'No item is linked to this reward, so the till cannot take it off the bill.'}
+                  disabled={!paysFor(rule.items)}
+                  title={paysFor(rule.items) ? undefined : 'No item is linked to this reward, so the till cannot take it off the bill.'}
                   style={{
-                    minHeight: 44, opacity: rule.product_id ? 1 : 0.5,
+                    minHeight: 44, opacity: paysFor(rule.items) ? 1 : 0.5,
                     padding: '4px 10px', borderRadius: 999,
                     background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)',
                     color: '#8B5CF6', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                   }}
                 >
-                  {'🏆 ' + rule.label + ' (−' + rule.cost + ' pts)' + (rule.product_id ? '' : ' · no item set')}
+                  {'🏆 ' + rule.label + ' (−' + rule.cost + ' pts)' + (paysFor(rule.items) ? '' : ' · no item set')}
                 </button>
               ))}
             </div>
@@ -461,10 +471,10 @@ export default function CustomerLookupBar({
                 color: '#00B140', fontSize: 11, fontWeight: 700,
               }}>
                 ✓ {pendingRedemption.reward_redeemed ?? 'Reward'}
-                {pendingRedemption.product_id && !(rewardOff > 0)
-                  ? ': add ' + (rewardItemName ?? 'the item') + ' to the order. No points are used until then.'
+                {paysFor(pendingRedemption.items) && !(rewardOff > 0)
+                  ? ': add ' + (rewardItemName ?? 'the item') + ' to the order. Nothing is used until then.'
                   : (rewardOff || pendingRedemption.discount_dollars) > 0
-                    ? ' (−$' + (rewardOff || pendingRedemption.discount_dollars).toFixed(2) + ') · ' + Math.abs(pendingRedemption.points_delta) + ' pts on completion'
+                    ? ' (−$' + (rewardOff || pendingRedemption.discount_dollars).toFixed(2) + ') · ' + (pendingRedemption.stamps_delta ? Math.abs(pendingRedemption.stamps_delta) + ' stamps' : Math.abs(pendingRedemption.points_delta) + ' pts') + ' on completion'
                     : ' · ' + (pendingRedemption.stamps_delta ? Math.abs(pendingRedemption.stamps_delta) + ' stamps' : Math.abs(pendingRedemption.points_delta) + ' pts') + ' on completion'}
               </div>
               {onClearRedemption && (

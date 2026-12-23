@@ -3,19 +3,12 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 
 interface Product { id: string; name: string; price: number | null }
-interface Schedule { id: string; product_id: string; product_name: string; original_price: number | null; timed_price: number | null; days_of_week: number[] | null; start_time: string | null; end_time: string | null; label: string | null; is_active: boolean }
+interface Schedule { id: string; product_id: string; product_name: string; original_price: number | null; timed_price: number | null; days_of_week: number[] | null; start_time: string | null; end_time: string | null; label: string | null; is_active: boolean; /** worked out by the server on the venue's clock */ is_active_now?: boolean }
 
 const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
 const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
-function isActiveNow(s: Schedule) {
-  if (!s.is_active || !s.days_of_week || !s.start_time || !s.end_time) return false
-  const now = new Date()
-  const dow = now.getDay()
-  if (!s.days_of_week.includes(dow)) return false
-  const hhmm = now.toTimeString().slice(0, 5)
-  return hhmm >= s.start_time.slice(0, 5) && hhmm <= s.end_time.slice(0, 5)
-}
+const isActiveNow = (s: Schedule) => !!s.is_active_now
 
 export default function TimedPricesPage() {
   const [products, setProducts] = useState<Product[]>([])

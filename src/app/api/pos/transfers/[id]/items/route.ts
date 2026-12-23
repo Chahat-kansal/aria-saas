@@ -38,7 +38,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
   const { product_id, product_name, quantity_requested } = parsed.data;
   if (!product_id || !quantity_requested) return NextResponse.json({ error: 'product_id and quantity_requested required' }, { status: 400 });
   const { data, error } = await supabase.from('pos_inventory_transfer_items').insert({
-    transfer_id: id, business_id: bid, product_id, product_name: product_name ?? '',
+    transfer_id: id, product_id, product_name: product_name ?? '',
     quantity_requested: Number(quantity_requested) || 0,
     quantity_approved: 0, quantity_sent: 0, quantity_received: 0, unit_cost: 0, line_cost: 0,
   }).select().single();
