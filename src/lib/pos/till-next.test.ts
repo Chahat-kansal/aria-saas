@@ -1,0 +1,48 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
+/**
+ * TILL-NEXT — /pos/terminal-next is a copy of the till in a new design, on trial beside the current one.
+ * Two copies drift. These fail when one till gains or loses something the other does not have. When one of the two
+ * pages is deleted, delete this file with it. (What each tap sends is compared by scripts/pos/terminal-replay.mjs
+ * --variant=terminal-next; that is run by hand.)
+ */
+const read = (p: string) => readFileSync(path.join(process.cwd(), 'src/app/pos/(fullscreen)', p), 'utf8')
+const OLD = read('terminal/page.tsx'), NEW = read('terminal-next/page.tsx')
+const all = (s: string, re: RegExp) => Array.from(new Set(Array.from(s.matchAll(re), m => m[1]))).sort()
+
+/** Everything above the first screen is what the till does. Only these lines may differ. */
+const logic = (s: string) => {
+  const from = s.indexOf('export default function TerminalPage'), to = s.indexOf('if (!registerLoading && !registerIsOpen) {', from)
+  expect(from).toBeGreaterThan(0); expect(to).toBeGreaterThan(from)
+  return s.slice(from, to)
+    .replace(/^.*TILL-NEXT.*\n/gm, '').replace(" ?? 'grid'", '')
+    .replace(/^\s*change_shown:.*\n/gm, '').replace(', change_shown: prev.change_shown', '')
+}
+
+describe('the new till does what the current till does', () => {
+  it('runs the same code between a tap and the server', () => { expect(logic(NEW)).toBe(logic(OLD)) })
+  it('calls every server action the current till calls', () => {
+    const re = /terminalActions\.(\w+)/g
+    expect(all(OLD, re).length).toBeGreaterThan(20)
+    expect(all(NEW, re)).toEqual(all(OLD, re))
+  })
+  it('can open and change everything the current till can', () => {
+    const re = /\b(set[A-Z]\w+)\(/g
+    expect(all(NEW, re)).toEqual(all(OLD, re))
+  })
+  it('has every panel, pop-up and link', () => {
+    const gone = new Set(['AuroraCanvas', 'OrderTypeSelector', 'SearchIcon']) // a backdrop; redrawn as OrderTypes; an icon
+    const re = /<([A-Z]\w+)[\s/>]/g, has = new Set(all(NEW, re))
+    expect(all(OLD, re).filter(c => !has.has(c) && !gone.has(c))).toEqual([])
+    for (const l of all(OLD, /['"](\/(?:pos|dashboard)\/?[\w/-]*)['"]/g)) expect(NEW).toContain(l)
+    for (const t of ['takeaway', 'dine_in', 'pickup', 'delivery', 'drive_thru', 'phone']) expect(readFileSync(path.join(process.cwd(), 'src/components/pos/till-next/parts.tsx'), 'utf8')).toContain(`'${t}'`)
+  })
+  it('only styles its own page', () => {
+    const css = read('terminal-next/till-next.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    const bare = Array.from(css.matchAll(/(?:^|[}{])\s*([^{}@]+)\{/g), m => m[1].trim()).flatMap(s => s.split(/,(?![^(]*\))/)).map(s => s.trim())
+      .filter(s => s && !/till-next|\.tn-|^(from|to|\d+%)$/.test(s))
+    expect(bare).toEqual([])
+  })
+})

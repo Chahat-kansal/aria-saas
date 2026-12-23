@@ -19,6 +19,10 @@
  * still has everything else compared. How many were left out is printed. A scenario that is meant to
  * behave differently says so (`intended`): it is not compared, NEW must pass its checks and OLD must not.
  *
+ * ANOTHER TILL (TILL-NEXT): --variant=<folder beside terminal/> plays the page there as NEW and, because it is meant to
+ * look different, compares what the till DOES (requests, storage, alerts, display messages) and not what it draws. Where a
+ * control moved into the variant's "All tools", the replay opens that first, so a control nobody can reach fails the run.
+ *
  * No network, no database, no keys. Use it for any later sprint that pulls code out of that page.
  * A step whose control is missing fails the run: a replay that clicked nothing proves nothing.
  */
@@ -33,6 +37,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PAGE = 'src/app/pos/(fullscreen)/terminal/page.tsx';
 const arg = n => process.argv.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const BASE = arg('base');
+const VARIANT = arg('variant');
+if (VARIANT && !/^[\w-]+$/.test(VARIANT)) { console.error('--variant is a folder name'); process.exit(2); }
 if (!BASE) { console.error('usage: terminal-replay.mjs --base=<git ref>'); process.exit(2); }
 const PRINT = process.argv.includes('--print');
 const require = createRequire(path.join(ROOT, 'package.json'));
@@ -46,7 +52,7 @@ const oldFile = path.join(tmp, 'old-page.tsx');
 writeFileSync(oldFile, execFileSync('git', ['show', `${BASE}:${PAGE}`], { cwd: ROOT, maxBuffer: 1 << 26 }));
 writeFileSync(path.join(tmp, 'entry.tsx'), `
   import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
-  import Old from './old-page'; import New from ${JSON.stringify(path.join(ROOT, PAGE))};
+  import Old from './old-page'; import New from ${JSON.stringify(path.join(ROOT, VARIANT ? PAGE.replace('/terminal/', `/${VARIANT}/`) : PAGE))};
   export { React, createRoot, flushSync, Old, New };`);
 const { build } = await import(pathToFileURL(require.resolve('esbuild')).href).then(m => m.default ?? m);
 await build({
@@ -221,33 +227,47 @@ function CAFE_TAB() {
 }
 /* ── scenarios ────────────────────────────────────────────────────── */
 const visible = e => !e.disabled;
+/** What a control is called in the variant, where it is not called the same. */
+const RENAMED = { 'terminal-next': [['Charge A$', 'Take payment'], ['Direct Dep.', 'Direct deposit'], ['Gift Card', 'Gift card'], ['Store Credit', 'Store credit'], ['New Sale', 'New sale'],
+  ['📧 Email', 'Email'], ['🎓', 'Training mode'], ['≡', 'All tools'], ['Close reg.', 'Close Register'], ['Split Bill', 'Split bill'], ['+ Cust.', 'Add customer'], ['^Layby$', '^Lay-by$']] };
+let onVariant = false, reopened = 0;
+const there = t => {
+  if (!onVariant) return t;
+  for (const [a, b] of RENAMED[VARIANT] ?? []) {
+    if (t instanceof RegExp) { if (t.source === a) return new RegExp(b, t.flags); }
+    else if (t === a || (a === 'Charge A$' && t.startsWith(a))) return b;
+  }
+  return t;
+};
 function hand(host) {
   const all = sel => [...host.querySelectorAll(sel), ...[...w.document.body.children].filter(e => e !== host).flatMap(e => [...e.querySelectorAll(sel)])];
   const text = () => host.textContent + [...w.document.body.children].filter(e => e !== host).map(e => e.textContent).join(' ');
-  const find = (t, tag = 'button') => all(tag).filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
+  const find = (t0, tag = 'button', t = there(t0)) => all(tag).filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
   const need = (list, what) => { if (!list.length) throw new Error('control not on screen: ' + what + ' — inputs: ' + [...host.querySelectorAll('input')].map(e => e.placeholder || e.type).join(' / ') + ' — buttons: ' + [...host.querySelectorAll('button')].map(b => b.title || b.textContent.trim().slice(0, 18)).join(' / ')); return list; };
+  /** On the variant a control may be inside "All tools": open it, as a person would. No till time passes. */
+  const reach = async t => { if (!onVariant || find(t).length) return; const b = all('button').find(e => e.textContent.trim() === 'All tools'); if (!b) return; b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); reopened++; await drain(); };
   const snap = name => log.push(`— ${name} —`, 'html ' + host.innerHTML);
   const api = {
     snap,
-    async tap(t, at = 0) { const l = need(find(t), String(t)); l.at(at).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); snap('tap ' + t); await settle(host); snap('settled'); },
+    async tap(t, at = 0) { await reach(t); const l = need(find(t), String(t)); l.at(at).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); snap('tap ' + t); await settle(host); snap('settled'); },
     /** two taps with no wait between them: both land before anything answers */
-    async tapTwice(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await settle(host); snap('twice ' + t); },
-    async type(ph, v) { const i = need(all('input,textarea').filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
+    async tapTwice(t) { await reach(t); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await settle(host); snap('twice ' + t); },
+    async type(ph, v) { ph = there(ph); const i = need(all('input,textarea').filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
     async check(n) { need([...host.querySelectorAll('input[type=checkbox]')], 'checkbox')[n].click(); await settle(host); snap('check ' + n); },
     async mouseDown(t) { need(find(t), t)[0].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true })); await settle(host); snap('mousedown ' + t); },
     async key(k, el = w) { el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await settle(host); snap('key ' + k); },
     async scan(code) { for (const c of code) w.dispatchEvent(new w.KeyboardEvent('keydown', { key: c, bubbles: true })); w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle(host); snap('scan ' + code); },
-    async tapTitle(t) { need(all('button').filter(b => (b.title + ' ' + (b.getAttribute('aria-label') ?? '')).toLowerCase().includes(t.toLowerCase())), t)[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await settle(host); snap('title ' + t); },
+    async tapTitle(t) { await reach(new RegExp('^' + t.replace(/[^\\w ]/g, '.') + '$', 'i')); need(all('button').filter(b => (b.title + ' ' + (b.getAttribute('aria-label') ?? '')).toLowerCase().includes(t.toLowerCase())), t)[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await settle(host); snap('title ' + t); },
     /** the innermost element with exactly this text, whatever kind it is */
     async tapText(t) { need(all('*').filter(e => e.textContent.trim() === t && ![...e.children].some(x => x.textContent.trim() === t)), t)[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await settle(host); snap('text ' + t); },
     async wait(ms) { await advance(ms); snap('wait ' + ms); },
-    must(t) { if (!text().includes(t)) throw new Error('not on screen: ' + t); },
-    mustNot(t) { if (text().includes(t)) throw new Error('still on screen: ' + t); },
+    must(t) { t = there(t); if (!text().includes(t)) throw new Error('not on screen: ' + t); },
+    mustNot(t) { t = there(t); if (text().includes(t)) throw new Error('still on screen: ' + t); },
     async hold(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })); await settle(host); snap('hold ' + t); },
     sent: re => log.filter(l => l.startsWith('fetch') && re.test(l)),
     kept: () => { const out = []; for (let i = 0; i < w.localStorage.length; i++) { const k = w.localStorage.key(i); if (k.startsWith('aria_pos_unsaved_sale:')) out.push(JSON.parse(w.localStorage.getItem(k))); } return out; },
     is(what, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); },
-    has: t => text().includes(t),
+    has: t => text().includes(there(t)),
     mustNotSend(re) { if (log.some(l => l.startsWith('fetch') && re.test(l))) throw new Error('should not be sent: ' + re); },
     mustAlert(re) { if (!log.some(l => l.startsWith('alert') && re.test(l))) throw new Error('nobody was told: ' + re); },
     mustNotAlert(re) { if (log.some(l => l.startsWith('alert') && re.test(l))) throw new Error('told too early or wrongly: ' + re); },
@@ -280,7 +300,7 @@ const S = {
   'layby: connection drops': { r: { 'POST /api/pos/laybys': () => DROP }, run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.tap('Save Layby'); } },
   'special instructions': { intended: 'the note is kept on the line, sent word for word, and a plain one of the same item stays its own line', run: async h => { await h.tap('Flat White'); await h.tapTitle('Line options'); await h.tap(/instructions|notes/i); await h.type('No onions', '  extra hot, half strength  '); await h.tap(/^Done$/); h.must('extra hot, half strength'); await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/POST \/api\/pos\/sale.*"quantity":1,.*"item_notes":"extra hot, half strength".*"quantity":1,/); } },
   'café: dine-in at a table': { intended: 'the table and "dine-in" are sent with the sale, and do not follow to the next customer', r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'cafe', products: PRODUCTS }), 'GET /api/pos/products/p1/modifiers': () => ({ data: [] }), 'GET /api/pos/tables': () => ({ tables: [{ id: 't4', name: 'Table 4', table_number: '4', status: 'occupied', section: 'Main', seats: 4, shape: 'square' }] }) }, run: async h => { await h.tap('Flat White'); await h.wait(300); await h.tap(/Dine/); await h.wait(200); await h.tapText('Table 4'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustSend(/POST \/api\/pos\/sale.*"order_type":"dine_in","table_id":"t4","table_label":"Table 4"/); await h.tap('New Sale'); h.mustNot('🪑 Table 4'); } },
-  'café: a tab, sent, more sent, paid while the server is down': { intended: 'only new items go to the kitchen; the bill is paid as one sale naming its lines, and is off the list at once', r: CAFE_TAB(), run: async h => {
+  'café: a tab, sent, more sent, paid while the server is down': { intended: 'only new items go to the kitchen; the bill is paid as one sale naming its lines, and is off the list at once', r: CAFE_TAB, /* built for each play: one shared server kept the first till's bills for the second */ run: async h => {
     await h.tap('Flat White'); await h.tap('Table or tab'); await h.type('Name on the tab', 'Rosa'); await h.tap('Start'); await h.tap('Send to kitchen'); h.must('Rosa: sent'); h.is('cart', h.has('Charge A$5'), false);
     const first = JSON.parse(h.sent(/POST \/api\/pos\/open-bills/)[0].match(/\{"op".*\}/)[0]); h.is('first', [first.name, first.lines.map(l => [l.product_name, l.hold])], ['Rosa', [['Flat White', false]]]);
     await h.tap('Tables and tabs'); await h.tap('Rosa'); await h.tap('Add items'); await h.tap('Muffin'); await h.tap('Send to kitchen');
@@ -289,12 +309,12 @@ const S = {
     await h.tap('Tables and tabs'); await h.tap('Rosa'); await h.tap('Pay A$11.50'); await h.tap('Charge A$'); await h.tap('Confirm Payment');
     const sale = JSON.parse(h.sent(/POST \/api\/pos\/sale /)[0].match(/\{"idem.*\}/)[0]); h.is('sale', [sale.open_bill.id === first.bill_id, sale.items.map(i => i.line_id).sort()], [true, [first.lines[0].id, second.lines[0].id].sort()]);
     await h.tap('Tables and tabs'); h.must('No unpaid bills'); } },
-  'café: the connection drops while an order is sent': { intended: 'the order is kept, staff are told the kitchen does not have it, and it goes once when the connection is back', r: CAFE_TAB(), run: async h => {
+  'café: the connection drops while an order is sent': { intended: 'the order is kept, staff are told the kitchen does not have it, and it goes once when the connection is back', r: CAFE_TAB, /* built for each play: one shared server kept the first till's bills for the second */ run: async h => {
     const up = table['POST /api/pos/open-bills']; table['POST /api/pos/open-bills'] = () => DROP;
     await h.tap('Flat White'); await h.tap('Table or tab'); await h.type('Name on the tab', 'Kim'); await h.tap('Start'); await h.tap('Send to kitchen'); await h.wait(200); h.must('has not reached the kitchen');
     await h.tap('Tables and tabs'); await h.tap('Kim'); h.must('Not sent yet'); await h.tap('Close'); table['POST /api/pos/open-bills'] = up; await h.tap('Try now'); await h.wait(200); h.mustNot('has not reached the kitchen');
     const ids = h.sent(/POST \/api\/pos\/open-bills/).map(l => JSON.parse(l.match(/\{"op".*\}/)[0]).send_id); h.is('one order', new Set(ids).size, 1); } },
-  'café: the till was closed before an order was sent': { intended: 'an order left on the device goes to the kitchen when the till opens again', r: CAFE_TAB(),
+  'café: the till was closed before an order was sent': { intended: 'an order left on the device goes to the kitchen when the till opens again', r: CAFE_TAB, /* built for each play: one shared server kept the first till's bills for the second */
     ls: { 'aria_pos_bill_order:s1': JSON.stringify({ ref: 's1', at: 1, business_id: 'b1', label: 'Rosa', state: 'sending', tries: 1, last_try: 0, reason: null, cart: [], order: { op: 'add', bill_id: 'bill1', send_id: 's1', table_id: null, name: 'Rosa', lines: [{ id: 'l1', product_id: 'p1', product_name: 'Flat White', quantity: 1, unit_price: 5, discount_percent: 0, hold: false }] } }) },
     run: async h => { await h.wait(300); h.is('sent', h.sent(/POST \/api\/pos\/open-bills/).length, 1); await h.tap('Tables and tabs'); h.must('Rosa'); h.mustNot('not sent yet'); } },
   'split bill between people': { intended: 'each share is paid, then the whole cart is one ordinary sale with options, customer and tips; nothing is parked', r: { 'POST /api/pos/sales/draft': () => ({ sale_id: 'dr1' }), 'POST /api/pos/splits': () => ({ splits: [] }) }, run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await attach(h); await h.tap('Split Bill'); await h.tap(/^Take payments$/); h.must('2 still to pay'); await h.tapTitle('Person 1 paid by cash'); await h.tapTitle('Person 2 paid by card'); await h.tap(/^Complete sale$/); h.mustNotSend(/sales\/draft/); h.mustSend(/POST \/api\/pos\/sale .*"product_id":"p1".*"customer_id":"cu1","payment_method":"split".*"total_amount":11\.5.*"split_cash":5\.75,"split_card":5\.75.*"split_payments":\[\{"method":"cash","amount":5\.75,"tip":0,"reference":"Person 1"\},\{"method":"card","amount":5\.75/); h.mustSend(/POST \/api\/pos\/splits .*"paid":true/); } },
@@ -389,9 +409,10 @@ const S = {
 
 /* ── run ──────────────────────────────────────────────────────────── */
 async function play(Page, sc) {
+  onVariant = !!VARIANT && Page === New;
   log = []; w.localStorage.clear(); w.sessionStorage.clear(); log = [];
   for (const [k, v] of Object.entries(sc.ls ?? {})) setItem.call(w.localStorage, k, v);
-  table = { ...routes(), ...sc.r };
+  table = { ...routes(), ...(typeof sc.r === 'function' ? sc.r() : sc.r) };
   let passes = 0; const paints = []; now = 0; seq = 0; seed = 1; timers = new Map();
   const host = w.document.createElement('div'); w.document.body.appendChild(host);
   const root = createRoot(host, { onRecoverableError() {} });
@@ -411,8 +432,21 @@ async function play(Page, sc) {
 for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison
 let bad = 0, requests = new Set();
 const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
+/** A refund's key is a random number: which key is which is compared, not its digits. */
+const plainKeys = () => { const ids = new Map(); return l => l.replace(/"idempotency_key":"([^"]+)"/g, (_, k) => { if (!ids.has(k)) ids.set(k, ids.size); return `"idempotency_key":"#${ids.get(k)}"`; }); };
 for (const name of names) {
   const a = await play(Old, S[name]); const b = await play(New, S[name]);
+  if (VARIANT) {
+    // What it draws is meant to differ; what it does is not. Step names and screens are left out, everything else must match in order.
+    const does = x => x.log.filter(l => !l.startsWith('html') && !/^— .* —$/s.test(l)).map(plainKeys()), [x, y] = [does(a), does(b)];
+    const at = Array.from({ length: Math.max(x.length, y.length) }, (_, i) => i).find(i => x[i] !== y[i]);
+    const ok = at === undefined && !a.error && !b.error; if (!ok) bad++;
+    for (const l of y) if (l.startsWith('fetch')) requests.add(l.split(' ').slice(1, 3).join(' ').split('?')[0]);
+    realConsole.log(`${ok ? '✓' : '✗'} ${name} — ${x.length}/${y.length} actions`);
+    if (a.error || b.error) realConsole.log(`    TILL: ${a.error ?? 'ok'} | VARIANT: ${(b.error ?? 'ok').slice(0, 900)}`);
+    if (at !== undefined) realConsole.log(`    first difference at action ${at}\n    TILL    ${(x[at] ?? '(end)').slice(0, 500)}\n    VARIANT ${(y[at] ?? '(end)').slice(0, 500)}`);
+    continue;
+  }
   // An intended change the base already has (a sprint that shipped) is compared like everything else.
   if (S[name].intended && a.error) {
     const good = !b.error && !!a.error;
@@ -435,6 +469,7 @@ for (const name of names) {
   if (!same) { const [x, y] = [a.log[at] ?? '(end)', b.log[at] ?? '(end)']; let k = 0; while (x[k] === y[k] && k < x.length) k++; realConsole.log(`    first difference at event ${at}\n    OLD …${x.slice(Math.max(0, k - 60), k + 160)}\n    NEW …${y.slice(Math.max(0, k - 60), k + 160)}`); }
   if (PRINT) b.log.filter(l => !l.startsWith('html')).forEach(l => realConsole.log('      ' + l.slice(0, 260)));
 }
+if (VARIANT) realConsole.log(`"All tools" opened ${reopened} times to reach a control`);
 realConsole.log(`${names.length - bad}/${names.length} scenarios as expected; ${setAside} additions set aside; ${requests.size} distinct requests exercised (${((RealDate.now() - T0) / 1000).toFixed(0)} s)`);
 if (process.argv.includes('--requests')) realConsole.log([...requests].sort().join('\n'));
 if (errors.length) realConsole.log('page errors: ' + [...new Set(errors)].slice(0, 5).join(' | '));

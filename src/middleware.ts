@@ -375,6 +375,7 @@ export const config = {
     '/profile/:path*',
     '/api/public/:path*',
     '/pos/terminal',
+    '/pos/terminal-next', // TILL-NEXT — the trial copy of the till gets the same checks
     '/api/pos/sale',
   ],
 }
