@@ -3,7 +3,7 @@ export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { aestDateParts, claimLifecycle, awardLifecyclePoints, deliverLifecycleMessage, finaliseLifecycle, winbackOnCooldown } from '@/lib/loyalty/lifecycle'
 
 function adminClient() {

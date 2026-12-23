@@ -57,23 +57,13 @@ export async function parseAttachment(
   // PDFs
   if (file.type === 'application/pdf') {
     try {
-      // pdf-parse v2 ESM
-      const pdfModule = await import('pdf-parse')
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const pdfParse = ((pdfModule as any).default ?? pdfModule) as (buf: Buffer, opts?: { max?: number }) => Promise<{ text: string; numpages: number; pages?: string[] }>
-      // First pass: count pages (no limit) to decide routing
-      const full = await pdfParse(buffer, { max: 0 })
-      const pageCount = full.numpages ?? 0
+      const { pdfText } = await import('@/lib/pdf-text')
+      const full = await pdfText(buffer)
+      const pageCount = full.total
 
       if (pageCount > 10) {
-        // Long doc — extract per-page text for map-reduce processing
-        const pages: string[] = []
-        for (let p = 1; p <= pageCount; p++) {
-          try {
-            const pg = await pdfParse(buffer, { max: p })
-            pages.push(String(pg.text ?? ''))
-          } catch { pages.push('') }
-        }
+        // Long doc — page by page for map-reduce processing
+        const pages = full.pages
         return {
           kind: 'pdf_text',
           filename: file.name,
@@ -83,8 +73,7 @@ export async function parseAttachment(
         }
       }
 
-      const result = await pdfParse(buffer, { max: MAX_PDF_PAGES })
-      const text = String(result.text ?? '').slice(0, MAX_TEXT_CHARS)
+      const text = full.pages.slice(0, MAX_PDF_PAGES).join('\n\n').slice(0, MAX_TEXT_CHARS)
       const native = pageCount > 0 && pageCount <= NATIVE_PDF_MAX_PAGES && bytes <= NATIVE_PDF_MAX_BYTES
       return {
         kind: 'pdf_text',

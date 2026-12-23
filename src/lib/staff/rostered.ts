@@ -12,7 +12,7 @@ import { mondayOf } from './schedule-week'
 
 export interface RosteredShift extends ShiftEntry { week_start: string; published: boolean; source: 'roster' | 'added' }
 export interface LeaveSpan { id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }
-export interface OpenShift { id: string; date: string; start_time: string; end_time: string; break_minutes: number; role: string | null; notes: string | null }
+export interface OpenShift { id: string; date: string; start_time: string; end_time: string; break_minutes: number; role: string | null; notes: string | null; /** Where it is; null = not said. */ outlet_id?: string | null }
 
 export interface TeamDays {
   shifts: RosteredShift[]
@@ -26,26 +26,26 @@ export interface TeamDays {
 /** Venue dates, both ends included. */
 export async function loadTeamDays(businessId: string, from: string, to: string, timezone: string): Promise<TeamDays> {
   const [rosterQ, addedQ] = await Promise.all([
-    supabaseAdmin.from('pos_rosters').select('week_start,shifts,published,status').eq('business_id', businessId).gte('week_start', mondayOf(from)).lte('week_start', to),
-    supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff')
+    supabaseAdmin.from('pos_rosters').select('week_start,outlet_id,shifts,published,status').eq('business_id', businessId).gte('week_start', mondayOf(from)).lte('week_start', to),
+    supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff,outlet_id')
       .eq('business_id', businessId).gte('start_time', toAESTStart(from, timezone)).lte('start_time', toAESTEnd(to, timezone)),
   ])
   if (rosterQ.error) throw new Error('pos_rosters read failed: ' + rosterQ.error.message)
   if (addedQ.error) throw new Error('staff_shifts read failed: ' + addedQ.error.message)
   const inside = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) <= to
   const out: TeamDays = { shifts: [], open: [], removed: [], publishedWeeks: new Set() }
-  for (const r of (rosterQ.data ?? []) as Array<{ week_start: string; shifts: unknown; published: boolean | null; status: string | null }>) {
+  for (const r of (rosterQ.data ?? []) as Array<{ week_start: string; outlet_id?: string | null; shifts: unknown; published: boolean | null; status: string | null }>) {
     const published = r.published === true || r.status === 'published'
     const { shifts } = usableShifts(r.shifts, timezone)
     if (published && shifts.length) out.publishedWeeks.add(mondayOf(r.week_start))
-    out.shifts.push(...shifts.filter(s => inside(s.start_time)).map(s => ({ ...s, week_start: r.week_start, published, source: 'roster' as const })))
+    out.shifts.push(...shifts.filter(s => inside(s.start_time)).map(s => ({ ...s, outlet_id: r.outlet_id ?? s.outlet_id, week_start: r.week_start, published, source: 'roster' as const })))
     out.removed.push(...removedShifts(r.shifts))
   }
   for (const a of (addedQ.data ?? []) as Array<Record<string, unknown>>) {
     if (!a.end_time) continue
     if (a.status === 'open' && !a.staff_member_id) {
       const start = naiveWall(String(a.start_time), timezone)
-      out.open.push({ id: String(a.id), date: start.slice(0, 10), start_time: start, end_time: naiveWall(String(a.end_time), timezone), break_minutes: Number(a.break_minutes) || 0, role: (a.role as string | null) ?? null, notes: (a.notes as string | null) ?? null })
+      out.open.push({ id: String(a.id), date: start.slice(0, 10), start_time: start, end_time: naiveWall(String(a.end_time), timezone), break_minutes: Number(a.break_minutes) || 0, role: (a.role as string | null) ?? null, notes: (a.notes as string | null) ?? null, outlet_id: (a.outlet_id as string | null) ?? null })
       continue
     }
     const s = toShift({ ...a, hours: 0 }, 0, timezone)

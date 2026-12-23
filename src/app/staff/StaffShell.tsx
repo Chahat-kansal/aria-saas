@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { listenForInstall, OfflineStrip } from '@/components/staff-app/Install'
 
 const DEEP  = '#2D5240'
 const LINE  = '#e6ece8'
@@ -72,6 +73,8 @@ export default function StaffShell({ children }: { children: ReactNode }) {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/staff-sw.js', { scope: '/staff/' }).catch(() => undefined)
   }, [])
 
+  useEffect(() => listenForInstall(), [])
+
   useEffect(() => {
     if (isPublicPage || isKiosk) { setChecking(false); return }
     if (!supabase) { router.replace('/staff/login'); return }
@@ -101,11 +104,12 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   }
 
   if (isPublicPage) return <>{children}</>
-  if (isBare) return <div className="min-h-screen" style={{ background: '#f4f7f5' }}><main className="max-w-2xl mx-auto" style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
+  if (isBare) return <div className="min-h-screen" style={{ background: '#f4f7f5' }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
 
   return (
     <div className="min-h-screen" style={{ background: '#f4f7f5' }}>
       <main className="max-w-2xl mx-auto" style={{ paddingLeft: 16, paddingRight: 16, paddingTop: 'calc(20px + env(safe-area-inset-top))', paddingBottom: 110 }}>
+        {pathname !== '/staff/portal' && <OfflineStrip />}
         {children}
         {pathname === '/staff/portal/more' && (
           <button onClick={handleSignOut} style={{ width: '100%', minHeight: 48, marginTop: 18, fontSize: 15, fontWeight: 600, color: '#5d6e66', background: 'none', border: '1px solid #cfd9d3', borderRadius: 13, cursor: 'pointer', fontFamily: 'inherit' }}>

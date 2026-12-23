@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 
 // Daily cleanup: mark collected orders older than 24h as archived
 // The actual SMS notification happens when KDS expo is bumped (pos/kds/[id] PATCH)

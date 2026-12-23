@@ -19,6 +19,8 @@ export const OPEN_TOO_LONG_H = 16
 export type IssueKind = 'no_clock_out' | 'late' | 'left_early' | 'longer' | 'missed_break' | 'short_break' | 'short_shift' | 'not_rostered' | 'no_rate' | 'finish_entered_later' | 'not_linked' | 'overlap'
   // TEAM-2 — how it was clocked: with no signal, far from the venue, with no location or photo, or a question worth asking.
   | 'offline' | 'far_away' | 'no_location' | 'no_photo' | 'buddy' | 'query'
+  // TEAM-2 — went ahead against one of the owner's clock rules, and an answer at the clock worth a look.
+  | 'rule' | 'answer'
 export interface Issue { kind: IssueKind; text: string }
 export interface SheetIn { break_type?: string | null; id: string; staff_member_id: string | null; staff_name: string; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked?: number | null; pay_rate_cents: number | null; approved: boolean | null; finish_entered_later?: boolean; from_phone?: boolean; /** TEAM-2 — lines about how it was clocked (clock-checks.ts). */ extra?: Issue[] }
 export interface Planned { start_time: string; end_time: string; break_minutes: number; role: string | null }

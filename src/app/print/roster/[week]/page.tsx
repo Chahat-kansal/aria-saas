@@ -13,13 +13,14 @@ const head = (ymd: string) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('e
 
 export default function PrintRoster() {
   const week = String(useParams<{ week: string }>().week ?? '')
-  const [d, setD] = useState<{ shifts: Shift[]; published: boolean } | null | 'failed'>(null)
+  const [d, setD] = useState<{ shifts: Shift[]; published: boolean; site: string | null } | null | 'failed'>(null)
   useEffect(() => {
+    const site = new URLSearchParams(window.location.search).get('site')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) { setD('failed'); return }
-    fetch(`/api/staff/roster?week_start=${week}`).then(async r => {
+    fetch(`/api/staff/roster?week_start=${week}${site ? `&outlet_id=${encodeURIComponent(site)}` : ''}`).then(async r => {
       if (!r.ok) throw new Error()
-      const j = await r.json() as { shifts?: Shift[]; roster?: { published?: boolean; status?: string } | null }
-      setD({ shifts: j.shifts ?? [], published: !!j.roster && (j.roster.published === true || j.roster.status === 'published') })
+      const j = await r.json() as { shifts?: Shift[]; roster?: { published?: boolean; status?: string } | null; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
+      setD({ site: j.sites?.find(s => s.id === j.outlet_id)?.name ?? null, shifts: j.shifts ?? [], published: !!j.roster && (j.roster.published === true || j.roster.status === 'published') })
       setTimeout(() => window.print(), 400)
     }).catch(() => setD('failed'))
   }, [week])
@@ -31,7 +32,7 @@ export default function PrintRoster() {
   return (
     <div style={{ padding: 16, fontFamily: 'Arial, sans-serif', color: '#000', background: '#fff', minHeight: '100vh' }}>
       <style>{'@page { size: A4 landscape; margin: 10mm } @media print { .no-print { display: none } }'}</style>
-      <h1 style={{ fontSize: 18, margin: '0 0 2px' }}>Roster: week of {head(week)}</h1>
+      <h1 style={{ fontSize: 18, margin: '0 0 2px' }}>Roster{d.site ? `, ${d.site}` : ''}: week of {head(week)}</h1>
       <p style={{ fontSize: 12, margin: '0 0 10px' }}>{d.published ? 'Published.' : 'DRAFT: staff have not been told about this week yet.'} Printed {new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}. If a time here differs from your phone, your phone is right.</p>
       {!people.length ? <p>No shifts are saved for this week.</p> : (
         <table style={{ borderCollapse: 'collapse', width: '100%', tableLayout: 'fixed' }}>

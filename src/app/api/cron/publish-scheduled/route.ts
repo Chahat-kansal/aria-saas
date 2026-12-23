@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 
 // LIVE-REPAIR-3 D5 — a post more than this far past its time is STALE: it is never published by
 // this cron, its row is left exactly as it is, and it is logged and counted. A post meant for May

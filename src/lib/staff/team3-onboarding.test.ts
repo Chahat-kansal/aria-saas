@@ -81,10 +81,10 @@ describe('what the starter does', () => {
     expect((await step(token, details)).status).toBe(200)
     expect((await step(token, { step: 'bank', account_name: 'S Ortiz', bsb: '063-000', account_number: '1234 5678' })).status).toBe(200)
     await step(token, { step: 'tax', how: 'online' })
-    await step(token, { step: 'super', choice: 'own', fund_name: 'Hostplus', member_number: '991' })
-    expect(sam()).toMatchObject({ date_of_birth: '2004-03-02', bank_bsb: '063000', bank_account_number: '12345678', custom_fields: { hr: { permissions: ['run_pay'], super_fund: { name: 'Hostplus', member_number: '991' } } } })
+    await step(token, { step: 'super', choice: 'own', fund_name: 'Hostplus', member_number: 'HP-99177342' })
+    expect(sam()).toMatchObject({ date_of_birth: '2004-03-02', bank_bsb: '063000', bank_account_number: '12345678', custom_fields: { hr: { permissions: ['run_pay'], super_fund: { name: 'Hostplus', member_number: 'HP-99177342' } } } })
     const s = JSON.stringify((await look(token)).j)
-    for (const secret of ['12345678', '063000', '2004-03-02', 'sam@example.com', '0400000001', '991']) expect(s).not.toContain(secret)
+    for (const secret of ['12345678', '063000', '2004-03-02', 'sam@example.com', '0400000001', 'HP-99177342']) expect(s).not.toContain(secret)
     expect(s).toContain('"bank_last3":"678"')
   })
   it('never overwrites a bank account that is on file', async () => {

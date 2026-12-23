@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { noticeWords, RADIUS_MAX, RADIUS_MIN, type ClockSettings } from '@/lib/staff/clock-checks'
+import { WorkRules } from '@/components/staff-app/WorkRules'
 import { MoneyDetails, SkillsList } from '@/components/staff-app/OwnerExtras'
 import { Btn, Card, dayWords, FIELD, Label, Note, PageTop, send, Sheet, T, Title } from '@/components/staff-app/ui'
 
@@ -91,6 +92,8 @@ export default function StaffAppSetup() {
 
       <MoneyDetails />
       <SkillsList />
+
+      <WorkRules />
 
       <Title>Wall tablet clock</Title>
       <Card>

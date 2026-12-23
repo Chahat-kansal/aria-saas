@@ -26,7 +26,7 @@ const Patch = z.object({
   location: z.boolean().nullish(), photo: z.boolean().nullish(), radius_m: z.number().min(RADIUS_MIN).max(RADIUS_MAX).nullish(),
   lat: z.number().min(-90).max(90).nullish(), lng: z.number().min(-180).max(180).nullish(),
 }).passthrough()
-const CLOCK_KINDS = ['offline', 'far_away', 'no_location', 'no_photo', 'buddy']
+const CLOCK_KINDS = ['offline', 'far_away', 'no_location', 'no_photo', 'buddy', 'rule', 'answer']
 
 async function _GET(req: Request) {
   const o = await requireOwner()

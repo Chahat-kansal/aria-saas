@@ -26,6 +26,8 @@ const ClockBody = z.object({
   as: z.string().max(40).nullish(),
   where: z.union([z.object({ lat: z.number(), lng: z.number(), accuracy: z.number() }), z.enum(['refused', 'unavailable'])]).nullish(),
   photo: z.string().max(600_000).nullish(),
+  answers: z.record(z.enum(['yes', 'no'])).nullish(),
+  anyway: z.string().max(300).nullish(),
 }).passthrough()
 const Agree = z.object({ agree: z.literal(true) }).passthrough()
 
@@ -33,10 +35,10 @@ const Agree = z.object({ agree: z.literal(true) }).passthrough()
 async function _GET() {
   const me = await resolvePortalIdentity()
   if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { clock } = await readTeamSettings(me.business_id)
-  if (!checksOn(clock)) return NextResponse.json({ location: false, photo: false, agreed: true, notice: null })
+  const { clock, clock_rules: r } = await readTeamSettings(me.business_id), ask = { ask_in: r.ask_in, ask_out: r.ask_out }
+  if (!checksOn(clock)) return NextResponse.json({ location: false, photo: false, agreed: true, notice: null, ...ask })
   const own = await readOwnFields(me.business_id, me.staff_member_id)
-  return NextResponse.json({ location: clock.location, photo: clock.photo, agreed: hasAgreed(own.clock_consent, clock), notice: noticeWords(clock) })
+  return NextResponse.json({ location: clock.location, photo: clock.photo, agreed: hasAgreed(own.clock_consent, clock), notice: noticeWords(clock), ...ask })
 }
 
 async function _PUT(req: Request) {
@@ -57,11 +59,11 @@ async function _POST(req: Request) {
   const parsed = await validateBody(req, ClockBody)
   if ('error' in parsed) return parsed.error
   const b = parsed.data
-  const { clock } = await readTeamSettings(me.business_id)
+  const { clock, clock_rules } = await readTeamSettings(me.business_id)
   const r = await punch({ business_id: me.business_id, staff_member_id: me.staff_member_id }, {
-    action: b.action, break_minutes: b.break_minutes == null ? null : Number(b.break_minutes), finished_at: b.finished_at, client_id: b.client_id, device_at: b.device_at, device: b.device, as: b.as, source: 'phone', where: b.where, photo: b.photo,
-  }, clock)
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+    action: b.action, break_minutes: b.break_minutes == null ? null : Number(b.break_minutes), finished_at: b.finished_at, client_id: b.client_id, device_at: b.device_at, device: b.device, as: b.as, source: 'phone', where: b.where, photo: b.photo, answers: b.answers, anyway: b.anyway,
+  }, clock, new Date(), clock_rules)
+  if (!r.ok) return NextResponse.json({ error: r.error, ...(r.stop ? { stop: r.stop } : {}) }, { status: r.status })
   return NextResponse.json({ ok: true, state: clockState(r.row, new Date().toISOString()), clock_in: r.row.clock_in, clock_out: r.row.clock_out, break_minutes: r.row.break_minutes, offline: r.offline, already: r.already })
 }
 

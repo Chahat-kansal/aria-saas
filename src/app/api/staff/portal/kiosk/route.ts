@@ -26,7 +26,7 @@ import { clockState } from '@/lib/staff/time-clock'
  *       action 'my_pin' (staff login) a person sets their own tablet PIN.
  *       action 'set_pin' | 'register' | 'revoke' (owner) set someone's PIN, set up a tablet, switch a tablet off.
  */
-const Tap = z.object({ action: z.enum(['in', 'break_start', 'break_end', 'out']), break_minutes: zNumeric.nullish(), client_id: z.string().max(40).nullish(), device_at: z.string().max(40).nullish() }).passthrough()
+const Tap = z.object({ action: z.enum(['in', 'break_start', 'break_end', 'out']), break_minutes: zNumeric.nullish(), client_id: z.string().max(40).nullish(), device_at: z.string().max(40).nullish(), answers: z.record(z.enum(['yes', 'no'])).nullish(), anyway: z.string().max(300).nullish() }).passthrough()
 const Body = z.object({
   action: z.enum(['punch', 'my_pin', 'set_pin', 'register', 'revoke']),
   staff_id: zId.nullish(), pin: z.string().max(8).nullish(), tap: Tap.nullish(), name: z.string().max(60).nullish(), id: zId.nullish(),
@@ -36,7 +36,8 @@ const keyOf = (req: Request) => req.headers.get('x-kiosk-key')
 async function _GET(req: Request) {
   const k = await kioskFromKey(keyOf(req))
   if (!k) return NextResponse.json({ error: 'This tablet is not set up as the clock, or it has been switched off.' }, { status: 401 })
-  return NextResponse.json({ tablet: k.name, ...(await kioskPeople(k.business_id)) })
+  const r = k.settings.clock_rules
+  return NextResponse.json({ tablet: k.name, ask_in: r.ask_in, ask_out: r.ask_out, ...(await kioskPeople(k.business_id)) })
 }
 
 async function _POST(req: Request) {
@@ -58,9 +59,9 @@ async function _POST(req: Request) {
       if (!pin.ok) return NextResponse.json({ error: pin.error }, { status: pin.status })
     }
     const r = await punch({ business_id: k.business_id, staff_member_id: staffId }, {
-      action: b.tap.action, break_minutes: b.tap.break_minutes == null ? null : Number(b.tap.break_minutes), client_id: b.tap.client_id, device_at: b.tap.device_at, device: k.kiosk_id, source: 'kiosk', pin_checked: !offline,
-    }, k.settings.clock)
-    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+      action: b.tap.action, break_minutes: b.tap.break_minutes == null ? null : Number(b.tap.break_minutes), client_id: b.tap.client_id, device_at: b.tap.device_at, device: k.kiosk_id, source: 'kiosk', pin_checked: !offline, answers: b.tap.answers, anyway: b.tap.anyway,
+    }, k.settings.clock, new Date(), k.settings.clock_rules)
+    if (!r.ok) return NextResponse.json({ error: r.error, ...(r.stop ? { stop: r.stop } : {}) }, { status: r.status })
     return NextResponse.json({ ok: true, state: clockState(r.row, new Date().toISOString()), clock_in: r.row.clock_in, clock_out: r.row.clock_out, offline: r.offline, already: r.already })
   }
 

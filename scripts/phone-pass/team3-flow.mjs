@@ -161,6 +161,29 @@ if (run('reports')) {
   await step('reports: build one, see it, save it', async () => { await tap('Build a report'); await p.getByLabel('Add up by').selectOption('person'); await p.getByLabel('Name', { exact: true }).fill('Hours by person'); await tap('See it'); await p.getByRole('region', { name: 'Report', exact: true }).waitFor(); await shot('report-builder'); await tap('Save this report'); await p.getByRole('button', { name: 'Email it to me' }).waitFor() })
   await step('reports: email it to myself, then stop', async () => { await tap('Email it to me'); await see(/Only to you/); await tap('Start emailing it'); await p.getByRole('button', { name: /Emailed weekly/ }).click(); await tap('Stop emailing it'); await p.getByRole('button', { name: 'Email it to me' }).waitFor() })
 }
+if (run('sites')) {
+  await go('/dashboard/staff/sites')
+  await step('sites: the week, each site against its budget', async () => { await see(/Weekly wage budget/); await p.getByLabel(/Weekly wage budget/).first().fill('900'); await tap('Save'); await see(/its budget of \$900/) })
+  await step('sites: who works where', async () => { await p.getByRole('tab', { name: 'Who works where' }).click(); await p.getByLabel('Usually works at').nth(1).selectOption({ index: 2 }); await p.waitForTimeout(900) })
+  await go('/dashboard/staff/roster')
+  await step('roster: pick a site', async () => { const pick = p.getByLabel('Site', { exact: false }).first(); await pick.waitFor({ timeout: 120000 }); await see(/weekly budget of \$900/); await shot('roster-site-one'); await pick.selectOption({ index: 1 }); await p.waitForTimeout(2500) })
+  await go('/staff/portal')
+  await step('staff app: the shift says which site', async () => { await see(/Main/) })
+}
+if (run('rules')) {
+  await go('/dashboard/staff/rules')
+  await step('rules: people needed', async () => { await see(/The least you want on/); await p.getByLabel(/At least this many/).fill('3'); await tap('Add rule'); await see(/Mon, Tue, Wed, Thu, Fri, 7 am to 3 pm/); await shot('rules-cover') })
+  await step('rules: what the auto-built week puts first', async () => { await p.getByRole('tab', { name: 'Auto-built week' }).click(); await p.getByRole('radio', { name: /Lowest wage cost/ }).click(); await p.getByRole('radio', { name: /Lowest wage cost/, checked: true }).waitFor() })
+  await step('rules: stops, swaps and late alerts are off until pressed', async () => { await p.getByRole('tab', { name: /Stops/ }).click(); if (await p.getByRole('switch', { checked: true }).count()) throw new Error('one was on'); await p.getByRole('switch', { name: /agreed swaps/ }).click(); await see(/Most it may add to wages/); await shot('rules-stops') })
+  await step('rules: an area', async () => { await p.getByRole('tab', { name: 'Areas' }).click(); await p.getByLabel('New area').fill('Window bar'); await tap('Add area'); await see(/Window bar/) })
+  await go('/dashboard/staff/roster')
+  await step('roster: falls short of the cover rule, and read by area', async () => { await see(/you asked for 3/); await tap('See it by area'); await see(/No area picked/); await shot('roster-by-area') })
+  await go('/dashboard/staff/away')
+  await step('away: their shifts and who is free', async () => { const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10); await p.getByLabel(/^Who/).first().selectOption({ index: 2 }); await p.getByLabel('First day').fill(day(0)); await p.getByLabel('Last day').fill(day(9)); await tap('Show their shifts'); await p.getByText(/Who takes it|no coming shifts|Nobody else is free/).first().waitFor(); await shot('away') })
+  await step('away: put someone on', async () => { const b = p.getByRole('button', { name: 'Put them on' }); if (!(await b.count())) throw new Error('nobody to put on'); await p.getByLabel(/^Who takes it/).first().selectOption({ index: 1 }); await b.first().click(); await see(/ is on /) })
+  await go('/dashboard/staff')
+  await step('staff: today so far', async () => { await see(/Wages this week/); await shot('needs-you') })
+}
 if (run('manage')) {
   await go('/staff/manage')
   await step('manage: the manager page shows what is switched on', async () => { await see(/Manage/); await p.getByText(/Nobody is waiting on an answer|Decline/).first().waitFor({ timeout: 120000 }) })

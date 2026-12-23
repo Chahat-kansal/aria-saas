@@ -9,7 +9,13 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { hasAgreed, whereEntry, type ClockActionName, type ClockSettings, type WhereIn } from './clock-checks'
 import { readOwnFields } from './own-fields'
-import { DUPLICATE, runClock, type ClockAction, type ClockRow } from './time-clock'
+import { localWallClock } from './award-pay'
+import { addDaysYmd } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { answerEntry, GO_AHEAD, RULES_OFF, stopFor, type ClockRules, type Stop } from './clock-rules'
+import { loadTeamDays, shiftForClockIn } from './rostered'
+import { awardRestHours } from './shift-requests-store'
+import { breakMinutes, DUPLICATE, openSheet, runClock, type ClockAction, type ClockRow } from './time-clock'
 
 const COLS = 'id,clock_in,clock_out,break_minutes,pay_rate_cents,allowances,notes,staff_member_id'
 export const OLDEST_OFFLINE_DAYS = 7
@@ -32,8 +38,12 @@ export interface PunchIn {
   where?: WhereIn
   /** A JPEG as a data URL, already made small by the device. */
   photo?: string | null
+  /** Yes or no to the venue's questions, by question id. */
+  answers?: Record<string, unknown> | null
+  /** They were told a rule and are going ahead: why, in their own words. */
+  anyway?: string | null
 }
-export type PunchResult = { ok: true; row: ClockRow; already: boolean; offline: boolean } | { ok: false; error: string; status: number }
+export type PunchResult = { ok: true; row: ClockRow; already: boolean; offline: boolean } | { ok: false; error: string; status: number; stop?: { kind: Stop['kind']; go: string } }
 type Who = { business_id: string; staff_member_id: string }
 
 async function recorded(who: Who, clientId: string, now: Date): Promise<ClockRow | null> {
@@ -54,7 +64,22 @@ function jpegBytes(dataUrl: string): Uint8Array | null {
   return b.length > 100 && b.length <= PHOTO_MAX_BYTES && b[0] === 0xff && b[1] === 0xd8 ? b : null
 }
 
-export async function punch(who: Who, p: PunchIn, settings: ClockSettings, now = new Date()): Promise<PunchResult> {
+/** Is this tap against one of the owner's rules? Read only when a rule that could apply is on. */
+async function ruleFor(who: Who, action: string, atIso: string, rules: ClockRules): Promise<Stop | null> {
+  if (!(action === 'in' && (rules.early_minutes !== null || rules.rest)) && !(action === 'break_end' && rules.full_break)) return null
+  const tz = await resolveBusinessTimezone(who.business_id), wall = localWallClock(atIso, tz)
+  const open = action === 'break_end' ? await openSheet(who) : null, startWall = open ? localWallClock(open.clock_in, tz) : wall, day = startWall.slice(0, 10)
+  const [team, last, rest_hours] = await Promise.all([
+    loadTeamDays(who.business_id, addDaysYmd(day, -1), addDaysYmd(day, 1), tz),
+    action === 'in' && rules.rest ? supabaseAdmin.from('pos_timesheets').select('clock_in,clock_out').eq('business_id', who.business_id).eq('staff_member_id', who.staff_member_id).not('clock_out', 'is', null).order('clock_out', { ascending: false }).limit(1) : null,
+    action === 'in' && rules.rest ? awardRestHours(who.business_id) : null,
+  ])
+  if (last?.error) throw new Error('pos_timesheets read failed: ' + last.error.message)
+  const before = ((last?.data ?? []) as Array<{ clock_in: string; clock_out: string }>)[0]
+  return stopFor(rules, { action, wall, planned: shiftForClockIn(team.shifts.filter(s => s.published && !s.declined_at), who.staff_member_id, startWall), last: before ? { start: localWallClock(before.clock_in, tz), end: localWallClock(before.clock_out, tz) } : null, rest_hours, break_minutes: open ? breakMinutes(open.allowances, atIso) : 0 })
+}
+
+export async function punch(who: Who, p: PunchIn, settings: ClockSettings, now = new Date(), rules: ClockRules = RULES_OFF): Promise<PunchResult> {
   const nowIso = now.toISOString(), offline = !!p.device_at
   if (p.as && p.as !== who.staff_member_id) return { ok: false, status: 401, error: 'This was clocked under another login on this phone. It is sent when that person signs in.' }
   const id = p.client_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.client_id) ? p.client_id : null
@@ -72,6 +97,16 @@ export async function punch(who: Who, p: PunchIn, settings: ClockSettings, now =
   const atIso = at.toISOString(), extra: Array<Record<string, unknown>> = []
   if (offline) extra.push({ type: 'offline', action: p.action, device_at: new Date(Date.parse(String(p.device_at))).toISOString(), received_at: nowIso, client_id: id, ...(ahead ? { clock_ahead: true } : {}), ...(p.source === 'kiosk' && p.pin_checked === false ? { pin_checked: false } : {}) })
   else if (id && p.action !== 'in') extra.push({ type: 'tap', action: p.action, client_id: id })
+
+  // Never for a tap made with no signal: that work has already happened. A rule that cannot be read does not hold anyone up either.
+  if (!offline) {
+    const stop = await ruleFor(who, p.action, atIso, rules).catch((e: unknown) => { console.error('[clock-punch] rules not checked:', (e as Error).message); return null })
+    const why = String(p.anyway ?? '').trim().slice(0, 200)
+    if (stop && !why) return { ok: false, status: 409, error: stop.says, stop: { kind: stop.kind, go: GO_AHEAD[stop.kind] } }
+    if (stop) extra.push({ type: 'rule', kind: stop.kind, action: p.action, at: atIso, owner: stop.owner, why })
+  }
+  const answered = answerEntry(rules, p.action, atIso, p.answers)
+  if (answered) extra.push(answered)
 
   if (settings.location || settings.photo) {
     // The tablet is the venue: nothing is asked of it. A phone is asked only once its owner has agreed.

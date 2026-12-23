@@ -1,5 +1,5 @@
 // TEAM-2 — press the real buttons against the pretend database, at 384px (phone) and 820px (wall tablet).
-//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self|wallet --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
+//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self|wallet|rules --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
 // One part per run: each resets the pretend database and sets up what it needs, so a part never depends on another.
 // Service workers are blocked here, so "sent when back" is the app's own send, not the browser's background sync.
 import { mkdirSync } from 'node:fs'
@@ -244,6 +244,36 @@ if (part === 'wallet') {
   await step('wallet: all my pay slips', async () => { await p.getByRole('link', { name: 'All my pay slips' }).click(); await p.getByRole('heading', { name: 'My pay slips' }).waitFor({ timeout: 120000 }) })
   await go('/staff/portal/more')
   await step('more: pay slips are listed; Manage opens for someone who may', async () => { await see('My pay slips'); await p.waitForTimeout(2500); console.log('     manage shown:', await p.getByRole('link', { name: /^Manage/ }).count()); await wide(); await small() })
+}
+if (part === 'rules') {
+  await patch('staff_members', `id=eq.${me.id}`, { status: 'active', custom_fields: {} })
+  await open()
+  await go('/staff/setup')
+  await step('owner: write an opening list from the starter', async () => { await btn('Add a list').waitFor({ timeout: 240000 }); await tap('Add a list'); await p.getByLabel(/Jobs, one on each line/).fill('Lights on\nCount the till'); await wide(); await tap('Everyone, every shift'); await tap('Save the list'); await see(/Everyone, every shift, 2 jobs/); await wide(); await small() })
+  await step('owner: nobody is asked about their health', async () => { await p.getByLabel(/Ask your own/).fill('Are you feeling sick today?'); await tap('Ask it', 0, true); await see(/does not keep answers about anyone/) })
+  await step('owner: ask about the break, and set no early starts', async () => { await p.getByLabel(/Ask your own/).fill('Did you get your break?'); await tap('Ask it', 0, true); await see('Did you get your break?'); await see(/You hear about a no/); await tap('Not early'); await p.waitForTimeout(1500); const c = (await rows('agent_settings', '&agent_type=eq.team_app'))[0].config; if (c.clock_rules.early_minutes !== 0 || c.clock_rules.ask_out.length !== 1) throw new Error(JSON.stringify(c.clock_rules)); await wide() })
+  // A shift for this person that starts later today, on the venue's clock.
+  const wall = ms => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Australia/Melbourne' }).replace(' ', 'T'), at = Date.now() + 2 * 3600_000, start = wall(at), end = wall(at + 5 * 3600_000), monday = (() => { const d = new Date(start.slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) })()
+  const week = (await rows('pos_rosters')).find(r => String(r.week_start).slice(0, 10) === monday), others = (week?.shifts ?? []).filter(x => !(x.staff_member_id === me.id && x.start_time.slice(0, 10) === start.slice(0, 10)))
+  const mine = { id: 'aaaaaaaa-0000-4000-8000-000000000001', staff_member_id: me.id, staff_name: 'Aashi Gupta', staff_color: '#2D5240', start_time: start, end_time: end, break_minutes: 30, hours: 4.5, role: 'Barista', confirmed_by_staff: true, status: 'scheduled', cost_cents: 0 }
+  if (week) await patch('pos_rosters', `id=eq.${week.id}`, { shifts: [...others, mine], published: true, status: 'published' }); else await put('pos_rosters', { business_id: BIZ, week_start: monday, shifts: [mine], published: true, status: 'published' })
+  await go('/staff/portal')
+  await step('staff: the list is on their shift, and a tick is kept', async () => { const box = p.getByLabel('Lights on').first(); await box.waitFor({ timeout: 240000 }); await box.check(); await p.waitForTimeout(1500); const sh = (await rows('pos_rosters')).flatMap(r => r.shifts).find(x => x.id === mine.id); if (!sh.tasks?.some(t => t.title === 'Lights on' && t.done_at)) throw new Error('not kept: ' + JSON.stringify(sh.tasks)); await wide() })
+  await step('staff: two hours early, the clock says so and offers a way through', async () => { await tap('Clock in'); await see(/Your shift starts at/); if ((await openSheet()).length) throw new Error('it clocked'); await wide(); await small() })
+  await step('staff: goes ahead with a reason', async () => { await p.getByLabel(/Working now/).fill('Asked to come early'); await tap('I am starting work now'); await see(/Working since/); const e = (await openSheet())[0].allowances; if (!e.some(x => x.type === 'rule' && x.why === 'Asked to come early')) throw new Error(JSON.stringify(e)) })
+  await step('staff: the question at clock out', async () => { await tap('Clock out'); await see('Did you get your break?'); if (await p.getByRole('dialog').getByRole('button', { name: 'Clock out' }).isEnabled()) throw new Error('could skip it'); await tap('No', 0, true); await wide(); await p.getByRole('dialog').getByRole('button', { name: 'Clock out' }).click(); await see(/Clocked out at/) })
+  await go('/staff/setup')
+  await step('owner: sees the reason, the answer and the list', async () => { await p.getByText(/Asked to come early/).first().waitFor({ timeout: 120000 }); await see(/Answered no to/); await see(/1 of 2 done/); await wide() })
+  await go('/staff/portal/more')
+  await step('staff: shifts in the calendar, and the address answers', async () => {
+    await tap('Set it up'); const link = await p.getByLabel(/add this address/).inputValue(), r = await fetch(link), t = await r.text(); if (r.status !== 200 || !/BEGIN:VEVENT/.test(t) || !/text\/calendar/.test(r.headers.get('content-type'))) throw new Error(r.status + t.slice(0, 200)); await wide(); await small()
+    await tap('Turn it off'); await see(/no longer works/); const after = (await fetch(link, { cache: 'no-store' })).status; if (after !== 404) throw new Error('the old address answers ' + after)
+  })
+  await step('staff: how to put it on the phone', async () => { await see('Put My shifts on your phone'); await wide() })
+  await go('/staff/setup')
+  await btn('Make this tablet the clock').waitFor({ timeout: 60000 }); await tap('Make this tablet the clock'); await p.waitForURL(/kiosk/, { timeout: 120000 })
+  await p.setViewportSize({ width: 1180, height: 820 })
+  await step('tablet: on its side it uses the width, and has its own app', async () => { await see('Tap your name.'); const m = await p.evaluate(async () => { const l = [...document.querySelectorAll('link[rel=manifest]')].map(x => x.getAttribute('href')); return { l, m: await (await fetch(l[0])).json(), w: document.querySelector('main').getBoundingClientRect().width } }); if (m.l.length !== 1 || m.m.start_url !== '/staff/kiosk' || m.m.orientation !== 'any' || m.w < 900) throw new Error(JSON.stringify(m)); await wide() })
 }
 await b?.close()
 console.log(bad ? `${bad} step(s) failed` : 'all steps passed', '· screenshots in', out)

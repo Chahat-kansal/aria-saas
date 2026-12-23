@@ -11,16 +11,19 @@ import { clashesWithAvailability, unavailableWindow, type AvailabilityRow } from
 export const REST_HOURS = 10
 
 export interface FreeCheck {
-  shifts: Array<Pick<ShiftEntry, 'id' | 'staff_member_id' | 'start_time' | 'end_time'>>
+  shifts: Array<Pick<ShiftEntry, 'id' | 'staff_member_id' | 'start_time' | 'end_time'> & { break_minutes?: number }>
   leave: Array<{ staff_id: string; start_date: string; end_date: string; status: string }>
   unavailable: AvailabilityRow[]
   /** TEAM-3 — hours off between shifts the award asks for (award-rules.ts). Omitted = REST_HOURS. */
   rest_hours?: number | null
+  /** TEAM-3 — the owner's own stops, only when switched on. The earliest date a person's certificate ran out; the most hours in a Monday-to-Sunday week. */
+  lapsed?: Map<string, string>
+  max_week_hours?: number | null
 }
 const ms = (naive: string) => Date.parse(naive.slice(0, 16) + ':00Z')
 
 /** null = free. `ignore` holds shift ids being given away in the same move (a swap). */
-export function whyNotFree(staffId: string, start: string, end: string, c: FreeCheck, ignore: string[] = []): string | null {
+export function whyNotFree(staffId: string, start: string, end: string, c: FreeCheck, ignore: string[] = [], brk = 0): string | null {
   const day = start.slice(0, 10), lastDay = end.slice(0, 10)
   const away = c.leave.find(l => l.staff_id === staffId && l.start_date <= lastDay && l.end_date >= day)
   if (away) return away.status === 'approved' ? 'on leave that day' : 'has asked for leave that day'
@@ -32,6 +35,14 @@ export function whyNotFree(staffId: string, start: string, end: string, c: FreeC
     const gap = ms(s.start_time) >= ms(end) ? ms(s.start_time) - ms(end) : ms(start) - ms(s.end_time)
     const rest = c.rest_hours && c.rest_hours > 0 ? c.rest_hours : REST_HOURS
     if (gap < rest * 3600_000 && s.start_time.slice(0, 10) !== day) return `would have less than ${rest} hours off between shifts`
+  }
+  // Colleagues can see this sentence, so it does not say what is missing.
+  const out = c.lapsed?.get(staffId)
+  if (out && out < day) return "isn't cleared to work that day"
+  if (c.max_week_hours) {
+    const back = (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7, monday = ms(day + 'T00:00') - back * 86_400_000, hours = (a: string, b: string, brk = 0) => Math.max(0, (ms(b) - ms(a)) / 3600_000 - brk / 60)
+    const others = c.shifts.filter(s => s.staff_member_id === staffId && !ignore.includes(s.id) && ms(s.start_time) >= monday && ms(s.start_time) < monday + 7 * 86_400_000).reduce((t, s) => t + hours(s.start_time, s.end_time, s.break_minutes), 0)
+    if (others + hours(start, end, brk) > c.max_week_hours + 1e-9) return `would go past ${c.max_week_hours} hours that week`
   }
   return null
 }

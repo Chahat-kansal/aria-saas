@@ -48,6 +48,11 @@ const load: Record<string, () => Promise<Mod>> = {
   'staff/hiring/file': () => import('@/app/api/staff/hiring/file/route') as unknown as Promise<Mod>,
   'staff/people': () => import('@/app/api/staff/people/route') as unknown as Promise<Mod>,
   'staff/reports/builder': () => import('@/app/api/staff/reports/builder/route') as unknown as Promise<Mod>,
+  'staff/rules': () => import('@/app/api/staff/rules/route') as unknown as Promise<Mod>,
+  'staff/cover/plan': () => import('@/app/api/staff/cover/plan/route') as unknown as Promise<Mod>,
+  'staff/roster/outlook': () => import('@/app/api/staff/roster/outlook/route') as unknown as Promise<Mod>,
+  'staff/skills': () => import('@/app/api/staff/skills/route') as unknown as Promise<Mod>,
+  'staff/sites': () => import('@/app/api/staff/sites/route') as unknown as Promise<Mod>,
   'staff/early-pay': () => import('@/app/api/staff/early-pay/route') as unknown as Promise<Mod>,
   'staff/early-pay/[id]': () => import('@/app/api/staff/early-pay/[id]/route') as unknown as Promise<Mod>,
   'staff/leave': () => import('@/app/api/staff/leave/route') as unknown as Promise<Mod>,
@@ -86,6 +91,7 @@ const call = async (route: string, method: string) => {
 }
 /** [route, method, the permission that lets a manager in; null = the owner only] */
 const ROUTES: Array<[string, string, string | null]> = [
+  ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null], ['staff/cover/plan', 'GET', null], ['staff/roster/outlook', 'GET', 'edit_roster'],
   ['staff', 'GET', null], ['staff', 'POST', null], ['staff/[id]', 'GET', null], ['staff/[id]', 'PATCH', null],
   ['staff/members', 'GET', null], ['staff/members', 'POST', null], ['staff/members/[id]', 'GET', null], ['staff/members/[id]', 'PATCH', null],
   ['staff/members/[id]/pay-rates', 'GET', 'see_pay_rates'], ['staff/members/[id]/pay-rates', 'POST', null],
@@ -97,6 +103,7 @@ const ROUTES: Array<[string, string, string | null]> = [
   ['staff/hiring', 'GET', null], ['staff/hiring', 'PUT', null], ['staff/hiring', 'POST', null], ['staff/hiring/file', 'GET', null],
   ['staff/people', 'GET', null], ['staff/people', 'POST', null],
   ['staff/reports/builder', 'GET', null], ['staff/reports/builder', 'POST', null],
+  ['staff/sites', 'GET', null], ['staff/sites', 'POST', null],
   ['staff/early-pay', 'GET', null], ['staff/early-pay', 'PUT', null], ['staff/early-pay/[id]', 'POST', null],
   ['staff/leave', 'GET', 'approve_leave'], ['staff/leave', 'POST', null], ['staff/leave', 'PATCH', null], ['staff/leave/[id]', 'PATCH', 'approve_leave'], ['staff/leave/balances', 'GET', null], ['staff/leave/balances', 'PUT', null], ['staff/leave/calendar', 'GET', 'approve_leave'], ['staff/leave/calendar', 'POST', null],
   ['staff/documents', 'POST', null], ['staff/documents', 'PATCH', null], ['staff/documents/file', 'GET', null],
