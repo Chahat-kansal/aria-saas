@@ -65,6 +65,7 @@ export const NAV_STRUCTURE: NavSection[] = [
     items: [
       { label: 'Terminal', href: '/pos/terminal', icon: ShoppingCart },
       { label: 'Customer Display', href: '/pos/display', icon: Monitor, external: true },
+      { label: 'Keep one back', href: '/pos/keep-back', icon: ClipboardList },
       { label: 'Laybys', href: '/pos/laybys', icon: ClipboardList, industries: ['liquor', 'clothing', 'gift', 'electronics', 'other'] },
       { label: 'Split Groups', href: '/pos/split-groups', icon: Scissors, industries: ['cafe', 'restaurant', 'bakery'] },
       { label: 'Returns', href: '/pos/returns', icon: RotateCcw },

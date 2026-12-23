@@ -88,6 +88,7 @@ import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
 import LaybyDeposit, { useLaybyDeposit } from '@/components/pos/LaybyDeposit';
 import TipPicker, { useTips } from '@/components/pos/TipPicker';
+import KeepBackHint from '@/components/pos/KeepBackHint';
 import { useScaleLabels } from '@/components/pos/useScaleLabels';
 import { asCart, isGstFree, useDaySurcharge } from '@/components/pos/useDaySurcharge';
 import { alreadyPaid, billOf, lastRound, toPay, withBillLines, type BillRef, type HoldRule } from '@/lib/pos/bill-cart';
@@ -3534,6 +3535,7 @@ export default function TerminalPage() {
                 </div>
               )}
               <SendBar bills={bills} cart={cart} table={selectedTable} total={total} training={trainingMode} onSend={sendOrder} onLeave={clearSale} onTakeBack={c => setCart(c as CartItem[])} onRest={payRest} tips={tips} />
+              <KeepBackHint cart={cart} />
               {/* Customer lookup bar — all business types with loyalty, additive */}
               {loyaltyConfig && (
                 <CustomerLookupBar
