@@ -426,6 +426,8 @@ export default function TerminalPage() {
   });
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
+  const takenOffRef = useRef(new Set<string>()); // promotions staff took off this sale; they stay off until the cart is cleared
+  useEffect(() => { if (cart.length === 0) takenOffRef.current.clear(); }, [cart.length]);
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   const tips = useTips(); // POS-2 — off unless the owner turned tips on
   useEffect(() => {
@@ -1335,7 +1337,7 @@ export default function TerminalPage() {
   })), [orderedProducts]);
 
   const cartForAria = useMemo(
-    () => cart.map(c => ({ name: c.label ?? c.product.name, category: c.product.pos_categories?.name ?? null })),
+    () => cart.map(c => ({ product_id: c.product.id, name: c.label ?? c.product.name, category: c.product.pos_categories?.name ?? null })),
     [cart]
   );
 
@@ -1874,7 +1876,7 @@ export default function TerminalPage() {
     if (cart.length && !confirm('The cart has items in it. Replace them with this held bill?')) return;
     // POS-1 — if it cannot be taken off the list, another till has it: put the cart back, or it is paid twice.
     const before = cart;
-    setCart(p.items);
+    setCart(p.items); takenOffRef.current.clear();
     const undo = (why: string) => { setCart(before); alert(why); };
     try {
       const taken = await terminalActions.deleteParked(p.id);
@@ -3686,8 +3688,9 @@ export default function TerminalPage() {
                 {cart.length > 0 && (
                   <AriaInlineCard
                     cartItems={cartForAria}
+                    products={products}
                     customer={customer ? { name: customer.name } : null}
-                    onAddSuggestion={(name) => console.log('[Aria] suggestion accepted:', name)}
+                    onAddSuggestion={p => { void checkAndAddToCart(p as Product); }}
                   />
                 )}
 
@@ -3704,6 +3707,7 @@ export default function TerminalPage() {
                   <DiscountBar
                     businessType={businessType}
                     outsideFood={!foodVenue}
+                    takenOff={takenOffRef.current}
                     cart={cartForDiscount}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}
