@@ -1,0 +1,54 @@
+'use client'
+/**
+ * TEAM-3 — under the cost card on the roster: what is wrong with this week before it is published, one sentence each, and
+ * where wages sit against the owner's target. It rechecks as the roster is edited. It never blocks publishing.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+
+export interface RuleBreach { kind: string; level: 'breach' | 'check'; staff_member_id: string | null; shift_id: string | null; date: string; text: string }
+interface Data { breaches: RuleBreach[]; target: { pct: number | null; text: string; over: boolean | null } | null; target_pct: number | null; pay_notes: string[]; rules: { confirmed: boolean; names: string; read_on: string; sources: Array<{ name: string; url: string; current_to: string }> } }
+const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))' }
+
+export default function RosterRuleCheck({ weekStart, shifts, onChecked }: { weekStart: string; shifts: unknown[]; onChecked?: (breaches: RuleBreach[]) => void }) {
+  const [d, setD] = useState<Data | null>(null), [failed, setFailed] = useState(false), [target, setTarget] = useState(''), [more, setMore] = useState(false), [tick, setTick] = useState(0)
+  const cb = useRef(onChecked); cb.current = onChecked
+  const body = JSON.stringify({ week_start: weekStart, shifts })
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/staff/roster/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+        if (!r.ok) throw new Error()
+        const j = await r.json() as Data
+        if (live) { setD(j); setFailed(false); cb.current?.(j.breaches.filter(b => b.kind !== 'not_checked')) }
+      } catch { if (live) setFailed(true) }
+    }, 700)
+    return () => { live = false; clearTimeout(t) }
+  }, [body, tick])
+  const saveTarget = async () => {
+    const r = await saveFetch('/api/staff/roster/check', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labour_target_pct: target.trim() === '' ? null : target }) })
+    if (r.ok) { setTarget(''); setTick(x => x + 1) }
+  }
+  if (failed) return <p style={{ fontSize: 14, color: C.muted }}>The award check could not run. Publishing still works; check breaks and rest yourself.</p>
+  if (!d) return <div aria-busy="true" style={{ height: 56, borderRadius: 12, background: C.card }} />
+  const real = d.breaches.filter(b => b.kind !== 'not_checked'), notes = d.breaches.filter(b => b.kind === 'not_checked')
+  return (
+    <section aria-label="Award and fatigue check" style={{ background: C.card, border: '1px solid ' + C.line, borderRadius: 14, padding: 14, color: C.text }}>
+      <b style={{ fontSize: 15 }}>{real.length ? `${real.length} ${real.length === 1 ? 'thing' : 'things'} to look at before you publish` : 'Nothing breaks the award rules Aria can check'}</b>
+      {real.map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '8px 0 0', paddingLeft: 10, borderLeft: `3px solid ${b.level === 'breach' ? '#D9822B' : 'rgba(127,127,127,.5)'}` }}>{b.text}</p>)}
+      {d.target && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '12px 0 0', color: d.target.over ? '#D9822B' : C.text }}>{d.target.text}</p>}
+      {d.target && <div style={{ display: 'flex', gap: 8, alignItems: 'end', marginTop: 8, flexWrap: 'wrap' }}>
+        <label style={{ fontSize: 14, color: C.muted }}>Wage target, % of sales<input inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} placeholder={d.target_pct != null ? String(d.target_pct) : 'not set'} style={{ display: 'block', width: 130, minHeight: 44, marginTop: 4, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: C.text, padding: '6px 10px', fontSize: 16, fontFamily: 'inherit' }} /></label>
+        <button type="button" onClick={() => void saveTarget()} disabled={target.trim() === '' && d.target_pct == null} style={{ minHeight: 44, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'transparent', color: C.text, fontSize: 14.5, fontFamily: 'inherit', padding: '0 14px', cursor: 'pointer' }}>{target.trim() === '' && d.target_pct != null ? 'Clear target' : 'Save target'}</button>
+      </div>}
+      <button type="button" aria-expanded={more} onClick={() => setMore(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', color: 'var(--accent, #7FB897)', fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer', padding: 0, textDecoration: 'underline', marginTop: 6 }}>{more ? 'Hide what this checks' : 'What this checks, and what it does not'}</button>
+      {more && <div style={{ fontSize: 14, color: C.muted, lineHeight: 1.5 }}>
+        <p style={{ margin: '4px 0' }}>Checked: rest between shifts, shortest shift, daily hours, meal breaks, the 38-hour week, leave, lapsed certificates and notice of changes to a published week. Read from {d.rules.sources.map((s, i) => <span key={s.url}>{i ? ', ' : ''}<a href={s.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{s.name}</a> (current to {s.current_to})</span>)} on {d.rules.read_on}.</p>
+        <p style={{ margin: '4px 0' }}>Not checked: under-18 hours (state law), split shifts, span of hours, and anything you and a staff member have agreed in writing.</p>
+        {notes.map((b, i) => <p key={i} style={{ margin: '4px 0' }}>{b.text}</p>)}
+        {d.pay_notes.map(n => <p key={n} style={{ margin: '4px 0' }}>{n}</p>)}
+      </div>}
+    </section>
+  )
+}

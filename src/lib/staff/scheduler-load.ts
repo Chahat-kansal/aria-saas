@@ -2,6 +2,8 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
+import { effectiveRules, mealMinutesNeeded } from './award-rules'
+import { loadTeamRules } from './team-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
@@ -97,7 +99,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const [staffQ, hoursQ, availQ, leaveQ, rulesQ, extraQ, outletsQ, settingsQ, bizQ, thisWeek, before, after] = await Promise.all([
     supabaseAdmin.from('staff_members')
-      .select('id,first_name,last_name,position,employment_type,color,staff_member_skills(staff_skills(name))')
+      .select('id,first_name,last_name,position,employment_type,color,pay_rate_cents,staff_member_skills(staff_skills(name))')
       .eq('business_id', businessId).eq('status', 'active').order('first_name').limit(200),
     supabaseAdmin.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('business_id', businessId),
     supabaseAdmin.from('staff_availability')
@@ -145,6 +147,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   const keep = thisWeek.shifts.filter(s => s.start_time.slice(0, 10) < fromDate)
   const cfg = ((settingsQ.data as { config?: Record<string, unknown> } | null)?.config ?? {}) as { minimum_staff?: number; target_revenue_per_staff_hour?: number }
 
+  const eff = effectiveRules(ctx.awards), teamRules = await loadTeamRules(businessId)
+  const rates = ((staffQ.data ?? []) as unknown as Array<{ pay_rate_cents: number | null }>).map(m => Number(m.pay_rate_cents) || 0).filter(r => r > 0)
   const input: ScheduleInput = {
     weekStart, timezone: tz, state: ctx.state, awards: ctx.awards, staff,
     hours: (hoursQ.data ?? []) as HoursRow[],
@@ -159,6 +163,12 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
+    // TEAM-3 — the award's limits (award-rules.ts, the strictest of the awards that may cover the business) and the owner's wage target.
+    limits: {
+      restHours: eff.rest_hours, maxOrdinaryDayHours: eff.max_ordinary_day.ft_pt, minShiftHours: Math.max(eff.min_engagement.casual ?? 0, eff.min_engagement.part_time ?? 0) || null,
+      mealMinutes: onSite => { let m = 0; for (let i = 0; i < 3; i++) m = mealMinutesNeeded(ctx.awards, (onSite - m) / 60); return m },
+      labourTargetPct: teamRules.labour_target_pct, avgHourCents: rates.length ? Math.round(rates.reduce((a, r) => a + r, 0) / rates.length) : null,
+    },
   }
   const stateMissing = !normaliseAuState((bizQ.data as { business_state?: string | null } | null)?.business_state)
   return { input, keep, tz, weekStart, outletId, severalOutlets, state: ctx.state, stateMissing }

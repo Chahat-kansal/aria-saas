@@ -22,6 +22,8 @@ export interface PersonHr {
   outlets: string[]
   /** Who they report to (a staff_members id). */
   reports_to: string | null
+  /** Hospitality and restaurant awards pay a junior who serves alcohol the adult rate. null = not said, so the adult rate is used. */
+  serves_alcohol: boolean | null
 }
 
 const num = (v: unknown, max: number): number | null => { const n = Number(v); return v != null && v !== '' && Number.isFinite(n) && n > 0 && n <= max ? +n.toFixed(2) : null }
@@ -34,6 +36,7 @@ export function readHr(customFields: unknown): PersonHr {
     permissions: PERMISSIONS.filter(p => Array.isArray(h.permissions) && h.permissions.includes(p)),
     outlets: Array.isArray(h.outlets) ? h.outlets.filter((o): o is string => typeof o === 'string') : [],
     reports_to: typeof h.reports_to === 'string' && h.reports_to ? h.reports_to : null,
+    serves_alcohol: typeof h.serves_alcohol === 'boolean' ? h.serves_alcohol : null,
   }
 }
 
