@@ -1,3 +1,4 @@
+import { readAll } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { paidFromNote } from '@/lib/pos/gift-card-money'
 import { addUp } from '@/lib/pos/sale-lines'
@@ -70,24 +71,15 @@ export interface SessionRow { id: string; opened_at: string | null; closed_at?: 
 export async function readTillMoney(db: SupabaseClient, businessId: string, session: SessionRow): Promise<TillMoney> {
   const from = session.opened_at ?? new Date(0).toISOString(), to = session.closed_at ?? null
   const PAGE = 1000
-  const all = async <T,>(page: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> => {
-    const out: T[] = []
-    for (let at = 0; ; at += PAGE) {
-      const { data, error } = await page(at, at + PAGE - 1)
-      if (error) throw new Error(error.message)
-      out.push(...((data ?? []) as T[]))
-      if ((data ?? []).length < PAGE) return out
-    }
-  }
   const [sales, moves] = await Promise.all([
-    all<TillSaleRow>((a, b) => {
+    readAll<TillSaleRow>((a, b) => {
       // This register's own sales, and the ones that were saved without a register.
       let q = db.from('pos_sales').select('id, status, total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code, tip_total, session_id')
         .eq('business_id', businessId).in('status', ['completed', 'refunded']).gte('created_at', from).or(`session_id.eq.${session.id},session_id.is.null`)
       if (to) q = q.lte('created_at', to)
       return q.order('id').range(a, b)
     }),
-    all<CashMove>((a, b) => {
+    readAll<CashMove>((a, b) => {
       let q = db.from('pos_cash_movements').select('id, type, amount').eq('business_id', businessId).gte('created_at', from)
       if (to) q = q.lte('created_at', to)
       return q.order('id').range(a, b)

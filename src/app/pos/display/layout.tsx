@@ -8,7 +8,7 @@ export default function DisplayLayout({ children }: { children: React.ReactNode 
   // The app already gives every page its <html> and <body>. A second pair here made the browser throw the server's
   // page away and draw it again. The fonts and styles below work from inside the page.
   return (
-    <div style={{ width: '100%', height: '100dvh' }}>
+    <div data-pos="customer-display" style={{ width: '100%', height: '100dvh' }}>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"

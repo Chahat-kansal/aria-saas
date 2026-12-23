@@ -1,6 +1,9 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { readAll } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDailySeries } from '@/lib/pos/daily-series'
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { toAESTStart, toAESTEnd } from '@/lib/date-au'
@@ -23,39 +26,24 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   // INTEL-COMPUTE-2 — was neq('voided') (admits draft/refunded rows into the flagship Sales Report)
   // with a naive UTC-day boundary. status='completed' + toAESTStart/toAESTEnd is the same canonical
   // rule getRevenueSnapshot() uses.
-  let query = supabase
-    .from('pos_sales')
-    .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, customer_id, served_by')
-    .eq('business_id', bid)
-    .not('sale_number', 'is', null)
-    .in('status', REPORTABLE_STATUSES)
-    .gte('created_at', toAESTStart(from))
-    .lte('created_at', toAESTEnd(to))
-    .order('created_at', { ascending: false })
-    .limit(500);
-
-  // Filter by session if requested
-  if (sessionId) {
-    query = (query as any).eq('session_id', sessionId);
-  }
-
-  const { data: sales, error } = await query;
-
-  // If served_by column causes error, retry without it
-  const rows = error ? await (async () => {
-    let fb = supabase
-      .from('pos_sales')
-      .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, customer_id')
-      .eq('business_id', bid)
-      .in('status', REPORTABLE_STATUSES)
-      .gte('created_at', toAESTStart(from))
-      .lte('created_at', toAESTEnd(to))
-      .order('created_at', { ascending: false })
-      .limit(500);
-    if (sessionId) fb = (fb as any).eq('session_id', sessionId);
-    const { data: fallback } = await fb;
-    return fallback ?? [];
-  })() : (sales ?? []);
+  // POS-1 — every sale of the period, not the newest 500: the totals below are of what is read here.
+  const tz = await resolveBusinessTimezone(bid);
+  type Sale = { id: string; sale_number: string | null; total_amount: number | null; tax_amount: number | null; discount_amount: number | null; payment_method: string | null; status: string | null; created_at: string; customer_id: string | null; served_by: string | null };
+  let rows: Sale[];
+  try {
+    rows = await readAll<Sale>((a, b) => {
+      let q = supabase
+        .from('pos_sales')
+        .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, customer_id, served_by')
+        .eq('business_id', bid)
+        .not('sale_number', 'is', null)
+        .in('status', REPORTABLE_STATUSES)
+        .gte('created_at', toAESTStart(from, tz))
+        .lte('created_at', toAESTEnd(to, tz));
+      if (sessionId) q = q.eq('session_id', sessionId);
+      return q.order('created_at', { ascending: false }).order('id').range(a, b);
+    });
+  } catch (e) { return NextResponse.json({ error: 'The sales could not be read: ' + (e as Error).message }, { status: 500 }); }
 
   // Both queries above already filter to status='completed' — this just drops obviously invalid records
   const valid = rows.filter(s => (s.total_amount ?? 0) !== 0 || s.status !== null);
@@ -65,14 +53,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   const avg_basket_cents    = transaction_count > 0 ? Math.round(total_revenue_cents / transaction_count) : 0;
 
   // Revenue by day
-  const byDay: Record<string, number> = {};
-  for (const s of valid) {
-    const day = (s.created_at as string).slice(0, 10);
-    byDay[day] = (byDay[day] ?? 0) + (s.total_amount ?? 0);
-  }
-  const revenue_by_day = Object.entries(byDay)
-    .map(([date, revenue]) => ({ date, revenue }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const revenue_by_day = venueDailySeries(valid, tz).map(({ date, revenue }) => ({ date, revenue })); // the shop's day, not London's
 
   // Payment breakdown
   const by_method: Record<string, { count: number; total: number }> = {};

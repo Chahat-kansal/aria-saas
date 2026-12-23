@@ -1,6 +1,9 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { readAll } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { commissionRows, ruleText, type CommissionRule } from '@/lib/pos/commission'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { generateInsight } from '@/lib/aria-insights';
@@ -41,42 +44,19 @@ async function _GET(req: Request) {
   const from = searchParams.get('from') ?? new Date(Date.now() - 29 * 86400000).toISOString().split('T')[0];
   const to   = searchParams.get('to')   ?? new Date().toISOString().split('T')[0];
 
-  const [{ data: sales }, { data: rules }] = await Promise.all([
-    // INTEL-COMPUTE-2 — was .neq('status','voided') (admits draft/refunded rows into real staff
-    // commission payouts) with a naive UTC boundary (no AEST awareness). status='completed' is the
-    // same canonical filter getRevenueSnapshot() uses; toAESTStart/toAESTEnd give the real local day.
-    supabase
-      .from('pos_sales')
-      .select('total_amount, served_by')
-      .eq('business_id', bid)
-      .in('status', REPORTABLE_STATUSES)
-      .gte('created_at', toAESTStart(from))
-      .lte('created_at', toAESTEnd(to))
-      .limit(5000),
-    supabase
-      .from('pos_commission_rules')
-      .select('*')
-      .eq('business_id', bid)
-      .is('effective_until', null)
-      .limit(50),
-  ]);
-
-  const ruleList = (rules ?? []) as Array<{ id: string; staff_id: string | null; rule_type: string; rate_pct: number; flat_cents: number; applies_to: string; effective_from: string }>;
-  const defaultRule = ruleList.find(r => r.staff_id == null);
-
-  const staffMap = new Map<string, { name: string; total: number }>();
-  for (const s of (sales ?? []) as Array<{ total_amount: number; served_by?: string | null }>) {
-    const key = (s as any).served_by ?? 'Unknown';
-    const e = staffMap.get(key) ?? { name: key, total: 0 };
-    e.total += s.total_amount ?? 0;
-    staffMap.set(key, e);
-  }
-
-  const rows = Array.from(staffMap.values()).map(s => {
-    const rule = ruleList.find(r => r.staff_id === s.name) ?? defaultRule;
-    const commission = rule ? (s.total * ((rule.rate_pct ?? 0) / 100)) : 0;
-    return { name: s.name, total: s.total, rule: rule ? `${rule.rate_pct}% of sale` : 'No rule', commission };
-  }).sort((a, b) => b.commission - a.commission);
+  // INTEL-COMPUTE-2 — completed sales only, on the shop's own days (never drafts or voids in a staff payout).
+  const tz = await resolveBusinessTimezone(bid);
+  let sales: Array<{ total_amount: number | null; served_by: string | null }>;
+  try {
+    sales = await readAll((a, b) => supabase.from('pos_sales').select('id, total_amount, served_by')
+      .eq('business_id', bid).in('status', REPORTABLE_STATUSES)
+      .gte('created_at', toAESTStart(from, tz)).lte('created_at', toAESTEnd(to, tz)).order('id').range(a, b));
+  } catch (e) { return NextResponse.json({ error: 'The sales could not be read: ' + (e as Error).message }, { status: 500 }); }
+  const { data: rules, error: rulesErr } = await supabase.from('pos_commission_rules').select('id, name, rule_type, rate, min_sale_cents, applies_to_pos_users, created_at')
+    .eq('business_id', bid).eq('is_active', true).is('effective_until', null).order('created_at', { ascending: false }).limit(50);
+  if (rulesErr) return NextResponse.json({ error: 'The commission rules could not be read: ' + rulesErr.message }, { status: 500 });
+  const ruleList = ((rules ?? []) as CommissionRule[]).map(r => ({ ...r, text: ruleText(r) }));
+  const rows = commissionRows(sales, ruleList);
 
   const totalRevenue    = rows.reduce((s, r) => s + r.total, 0);
   const totalCommission = rows.reduce((s, r) => s + r.commission, 0);

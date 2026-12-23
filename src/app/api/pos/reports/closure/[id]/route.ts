@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { readAll, readAllFor, venueHour } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -32,18 +34,17 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   const endTime = (session.closed_at as string | null) || new Date().toISOString();
 
   // Use session.business_id (not the user's first business) — this was the root cause
-  const { data: sales } = await supabase
+  const tz = await resolveBusinessTimezone(sessionBid);
+  const sales = await readAll<any>((a, b) => supabase
     .from('pos_sales')
     .select('id,total_amount,payment_method,served_by,customer_id,created_at,discount_amount,tax_total,tax_amount')
     .eq('business_id', sessionBid)
     .gte('created_at', session.opened_at as string)
     .lte('created_at', endTime)
-    .in('status', REPORTABLE_STATUSES);
+    .in('status', REPORTABLE_STATUSES).order('id').range(a, b));
 
   const saleIds = (sales || []).map((s: any) => s.id);
-  const { data: items } = saleIds.length > 0
-    ? await supabase.from('pos_sale_items').select('sale_id,quantity,cost_price,unit_price').in('sale_id', saleIds)
-    : { data: [] };
+  const items = await readAllFor<any>(saleIds, (some, a, b) => supabase.from('pos_sale_items').select('id,sale_id,quantity,cost_price,unit_price').in('sale_id', some).order('id').range(a, b));
 
   const itemsBySale = new Map<string, any[]>();
   for (const item of (items || [])) {
@@ -103,7 +104,7 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
       transaction_count: d.count,
     })),
     hourly: Object.entries(byHour).sort(([a], [b]) => a.localeCompare(b)).map(([h, d]) => ({
-      label: `${h.slice(11)}:00`,
+      label: venueHour(h + ':00:00Z', tz),
       revenue: d.revenue, transactions: d.count,
       customers: d.customers.size,
       avg_sale: d.count > 0 ? d.revenue / d.count : 0,

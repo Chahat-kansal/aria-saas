@@ -46,9 +46,9 @@ export default function ClosuresReportPage() {
 
   const columns: Column[] = [
     { key: 'opened_at', label: 'DATE', sortable: true, format: (v) => fmtDateShort(v as string) },
-    { key: 'outlet_id', label: 'OUTLET', format: (v) => <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{String(v ?? '—').slice(0, 8)}</span> },
-    { key: 'opened_by', label: 'OPENED BY', format: (v) => String(v ?? '—') },
-    { key: 'closed_by', label: 'CLOSED BY', format: (v) => String(v ?? '—') },
+    { key: 'outlet_name', label: 'OUTLET', format: (v) => <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{String(v ?? '—')}</span> },
+    { key: 'opened_by_name', label: 'OPENED BY', format: (v) => String(v ?? '—') },
+    { key: 'closed_by_name', label: 'CLOSED BY', format: (v) => String(v ?? '—') },
     { key: 'open_float_cents', label: 'OPEN FLOAT', align: 'right', format: (v) => centsToAUD(v as number) },
     { key: 'expected_cash_cents', label: 'EXPECTED', align: 'right', format: (v) => centsToAUD(v as number) },
     { key: 'counted_cash_cents', label: 'COUNTED', align: 'right', format: (v) => centsToAUD(v as number) },

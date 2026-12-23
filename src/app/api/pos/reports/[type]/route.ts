@@ -1,6 +1,9 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { readAll, readAllFor } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDailySeries } from '@/lib/pos/daily-series'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -82,14 +85,17 @@ async function getDashboard(
 
   // INTEL-COMPUTE-3 — was neq('voided'), admitted draft/refunded rows. status='completed' matches
   // getRevenueSnapshot()'s canonical rule. Live handler — feeds /pos/reports/sales's dashboard tab.
-  let q = supabase.from('pos_sales')
+  const tz = await resolveBusinessTimezone(bid);
+  const sales = await readAll((a, b) => {
+    let q = supabase.from('pos_sales')
     .select('id,total_amount,tax_amount,discount_amount,payment_method,created_at,outlet_id,served_by,pos_customers(name)')
     .eq('business_id', bid)
     .in('status', REPORTABLE_STATUSES)
     .gte('created_at', fromISO)
     .lte('created_at', toISO);
-  if (outletId) q = q.eq('outlet_id', outletId);
-  const { data: sales } = await q.order('created_at');
+    if (outletId) q = q.eq('outlet_id', outletId);
+    return q.order('created_at').order('id').range(a, b);
+  });
 
   const rows = (sales ?? []) as unknown as Array<{
     id: string; total_amount: number; tax_amount: number; discount_amount: number;
@@ -103,17 +109,7 @@ async function getDashboard(
   const avgSale  = count ? revenue / count : 0;
 
   // Daily breakdown
-  const dayMap = new Map<string, { revenue: number; count: number }>();
-  for (const r of rows) {
-    const day = r.created_at.slice(0, 10);
-    const e = dayMap.get(day) ?? { revenue: 0, count: 0 };
-    e.revenue += r.total_amount ?? 0;
-    e.count += 1;
-    dayMap.set(day, e);
-  }
-  const daily = Array.from(dayMap.entries())
-    .map(([date, v]) => ({ date, ...v }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const daily = venueDailySeries(rows, tz); // the shop's day: a sale before 11 am was counted on the day before
 
   // Top 20 products — try RPC first, fall back to JS aggregation
   let topProducts: Array<{ name: string; revenue: number; quantity: number }> = [];
@@ -490,11 +486,9 @@ async function getAdvanced(
 
     // INTEL-COMPUTE-3 — had NO status filter at all (worse than neq('voided')) — draft, voided, and
     // refunded sales all leaked into this product-level revenue/profit report.
-    const { data: salesIds } = await supabase.from('pos_sales').select('id').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', fromISO).lte('created_at', toISO).limit(1000);
-    const { data: si } = await supabase.from('pos_sale_items')
-      .select('product_id,quantity,line_total,discount_percent')
-      .in('sale_id', (salesIds ?? []).map((s: { id: string }) => s.id))
-      .limit(5000);
+    const salesIds = await readAll<{ id: string }>((a, b) => supabase.from('pos_sales').select('id').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', fromISO).lte('created_at', toISO).order('id').range(a, b));
+    const si = await readAllFor(salesIds.map(s => s.id), (some, a, b) => supabase.from('pos_sale_items')
+      .select('id,product_id,quantity,line_total,discount_percent').in('sale_id', some).order('id').range(a, b));
 
     const salesByProd = new Map<string, { revenue: number; qty: number; discount: number }>();
     for (const s of (si ?? []) as Array<{ product_id: string; quantity: number; line_total: number; discount_percent: number }>) {

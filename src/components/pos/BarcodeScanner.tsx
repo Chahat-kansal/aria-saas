@@ -95,7 +95,7 @@ export default function BarcodeScanner({ onScan, onClose, isActive }: Props) {
     <div className="fixed inset-0 z-50 bg-black flex flex-col" style={{ fontFamily: "'Manrope',system-ui,sans-serif" }}>
 
       {/* Header */}
-      <div className="flex items-center justify-between px-4 pt-safe-top pt-4 pb-3 flex-shrink-0"
+      <div className="flex items-center justify-between px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3 flex-shrink-0"
         style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(10px)' }}>
         <button onClick={onClose}
           className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-white text-sm font-medium"

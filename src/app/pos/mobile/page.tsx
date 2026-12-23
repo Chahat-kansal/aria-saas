@@ -618,7 +618,7 @@ export default function MobileTerminal() {
     return (
       <div className="min-h-screen flex flex-col" style={{ background: '#0d0d14', fontFamily: "'Manrope',system-ui,sans-serif" }}>
         {/* Header */}
-        <div className="flex items-center gap-3 px-4 pt-safe-top pt-4 pb-4 flex-shrink-0"
+        <div className="flex items-center gap-3 px-4 pt-[max(16px,env(safe-area-inset-top))] pb-4 flex-shrink-0"
           style={{ borderBottom: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }}>
           <button onClick={() => setView('cart')}
             className="p-2.5 rounded-xl"
@@ -755,7 +755,7 @@ export default function MobileTerminal() {
         style={{ background: '#0d0d14', fontFamily: "'Manrope',system-ui,sans-serif" }}>
 
         {/* Header */}
-        <div className="px-4 pt-safe-top pt-4 pb-3 flex-shrink-0"
+        <div className="px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3 flex-shrink-0"
           style={{ borderBottom: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }}>
           <div className="flex items-center justify-between mb-3">
             <h1 className="text-white font-semibold text-lg">
@@ -1024,7 +1024,7 @@ export default function MobileTerminal() {
     <div className="min-h-screen flex flex-col" style={{ background: '#0d0d14', fontFamily: "'Manrope',system-ui,sans-serif" }}>
 
       {/* Title bar */}
-      <div className="flex items-center justify-between px-4 pt-safe-top pt-4 pb-3 flex-shrink-0"
+      <div className="flex items-center justify-between px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3 flex-shrink-0"
         style={{ background: '#13131a' }}>
         <div>
           <h1 className="text-white font-semibold text-lg leading-tight">Aria POS</h1>

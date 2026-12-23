@@ -973,3 +973,5 @@ html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .t
 }
 /* The handheld till: the round Aria button hung half off the screen, over Charge. */
 @media (max-width: 639px) { body:has([data-pos="handheld"]) :is(.aria-fab-brain, .aria-brain-drawer) { display: none !important; } }
+/* The customer looks at this screen. The owner's floating buttons (Aria's insights, talk) do not belong on it. */
+body:has([data-pos="customer-display"]) :is(.aria-fab-brain, .aria-brain-drawer, .aria-fab-talk, .ask-aria-fab) { display: none !important; }
