@@ -65,6 +65,16 @@
       "basis": "~450 system + ~25 a shift: 40 shifts and 10 people = ~1,600 in / 250 out (6 changes) at Haiku 4.5 $1/$5 = $0.0029; a 100-shift week ~3,100 in / 500 out = $0.0056. Low: never used. Mid: 4 presses a week on a small roster. High: 4 presses a day at ~$0.0047 (an 80-shift roster). No call is made without a press."
     },
     {
+      "key": "team3_staff_writer",
+      "label": "TEAM-3 — a job ad or a course drafted from the owner's notes, on a button press (haiku). The job ad needs the hiring AI switch, off by default",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0003,
+      "usdPerBusinessPerDayHigh": 0.0109,
+      "basis": "Ad ~700 in / 500 out = $0.0032; course ~1,200 in / 1,300 out = $0.0077, at Haiku 4.5 $1/$5. Mid: one course a month and 3 ads a year. High: one course and an ad every day. No call without a press."
+    },
+    {
       "key": "team3_hiring_summary",
       "label": "TEAM-3 — hiring: one application read against the owner's own list, on a button press (haiku). OFF until the owner switches it on",
       "source": "estimate",

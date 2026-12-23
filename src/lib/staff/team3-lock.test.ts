@@ -56,6 +56,7 @@ const load: Record<string, () => Promise<Mod>> = {
   'staff/handbook': () => import('@/app/api/staff/handbook/route') as unknown as Promise<Mod>,
   'staff/import': () => import('@/app/api/staff/import/route') as unknown as Promise<Mod>,
   'staff/people/record': () => import('@/app/api/staff/people/record/route') as unknown as Promise<Mod>,
+  'training/draft-from-notes': () => import('@/app/api/training/draft-from-notes/route') as unknown as Promise<Mod>,
   'staff/skills': () => import('@/app/api/staff/skills/route') as unknown as Promise<Mod>,
   'staff/sites': () => import('@/app/api/staff/sites/route') as unknown as Promise<Mod>,
   'staff/early-pay': () => import('@/app/api/staff/early-pay/route') as unknown as Promise<Mod>,
@@ -96,7 +97,7 @@ const call = async (route: string, method: string) => {
 }
 /** [route, method, the permission that lets a manager in; null = the owner only] */
 const ROUTES: Array<[string, string, string | null]> = [
-  ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null], ['staff/import', 'POST', null], ['staff/people/record', 'GET', null], ['staff/handbook', 'GET', null], ['staff/handbook', 'POST', null], ['staff/cover/plan', 'GET', null], ['staff/roster/outlook', 'GET', 'edit_roster'], ['staff/roster/breaks', 'POST', 'edit_roster'], ['staff/roster/typed', 'POST', 'edit_roster'],
+  ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null], ['training/draft-from-notes', 'POST', null], ['staff/import', 'POST', null], ['staff/people/record', 'GET', null], ['staff/handbook', 'GET', null], ['staff/handbook', 'POST', null], ['staff/cover/plan', 'GET', null], ['staff/roster/outlook', 'GET', 'edit_roster'], ['staff/roster/breaks', 'POST', 'edit_roster'], ['staff/roster/typed', 'POST', 'edit_roster'],
   ['staff', 'GET', null], ['staff', 'POST', null], ['staff/[id]', 'GET', null], ['staff/[id]', 'PATCH', null],
   ['staff/members', 'GET', null], ['staff/members', 'POST', null], ['staff/members/[id]', 'GET', null], ['staff/members/[id]', 'PATCH', null],
   ['staff/members/[id]/pay-rates', 'GET', 'see_pay_rates'], ['staff/members/[id]/pay-rates', 'POST', null],

@@ -758,7 +758,13 @@ interface StarterC { key: string; title: string; description: string; tier: stri
 interface RecipeOpt { id: string; name: string; category: string | null; allergens: string[] | null }
 
 function AriaDraftModal({ initial, onClose, onDone }: { initial: { tab: 'starter' | 'recipe'; recipeId?: string }; onClose: () => void; onDone: (openId?: string) => void }) {
-  const [tab, setTab] = useState<'starter' | 'recipe'>(initial.tab)
+  const [tab, setTab] = useState<'starter' | 'recipe' | 'notes'>(initial.tab)
+  const [noteTitle, setNoteTitle] = useState(''), [notes, setNotes] = useState('')
+  async function draftNotes() {
+    setBusy(true); setMsg('')
+    try { const d = await api<{ course_id: string; quiz_questions: number; dropped: number }>('/api/training/draft-from-notes', { method: 'POST', body: { title: noteTitle, notes } }); setMsg(`Drafted, with ${d.quiz_questions} quiz questions.${d.dropped ? ` ${d.dropped} left out because your notes did not say it.` : ''} Check it before you publish.`); setTimeout(() => onDone(d.course_id), 1500) }
+    catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
+  }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
@@ -797,6 +803,7 @@ function AriaDraftModal({ initial, onClose, onDone }: { initial: { tab: 'starter
         </div>
         <div style={{ display: 'flex', gap: 6, margin: '12px 0 16px' }}>
           <button onClick={() => setTab('starter')} style={tab === 'starter' ? btn(G) : ghost(G)}>Starter library</button>
+          <button onClick={() => setTab('notes')} style={tab === 'notes' ? btn(G) : ghost(G)}>From my notes</button>
           <button onClick={() => setTab('recipe')} style={tab === 'recipe' ? btn(G) : ghost(G)}>From a recipe</button>
         </div>
 
@@ -825,6 +832,15 @@ function AriaDraftModal({ initial, onClose, onDone }: { initial: { tab: 'starter
                   ))}
                 </div>}
             <button onClick={createStarter} disabled={busy || picked.size === 0} style={{ ...btn(G), width: '100%', marginTop: 14, opacity: busy || picked.size === 0 ? 0.5 : 1 }}>{busy ? 'Creating…' : `Create ${picked.size} draft course(s)`}</button>
+          </div>
+        )}
+
+        {tab === 'notes' && (
+          <div>
+            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', marginBottom: 10, lineHeight: 1.5 }}>Paste how you do something, in any order. Aria turns it into a lesson and a short quiz, using only what you wrote. Write allergens yourself: they are left out on purpose.</p>
+            <label style={{ fontSize: 14, display: 'block' }}>What it teaches<input value={noteTitle} maxLength={120} placeholder="Closing the coffee machine" onChange={e => setNoteTitle(e.target.value)} style={{ ...inp, minHeight: 44, marginTop: 4 }} /></label>
+            <label style={{ fontSize: 14, display: 'block', marginTop: 10 }}>Your notes<textarea value={notes} rows={8} maxLength={8000} onChange={e => setNotes(e.target.value)} style={{ ...inp, marginTop: 4, resize: 'vertical' }} /></label>
+            <button onClick={draftNotes} disabled={busy || noteTitle.trim().length < 2 || notes.trim().length < 40} style={{ ...btn(G), width: '100%', minHeight: 44, marginTop: 14, opacity: busy || noteTitle.trim().length < 2 || notes.trim().length < 40 ? 0.5 : 1 }}>{busy ? 'Drafting…' : 'Draft the course'}</button>
           </div>
         )}
 
