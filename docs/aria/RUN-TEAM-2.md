@@ -300,6 +300,28 @@ routes use the service-role client, 69 of them crons. Those that also read the l
 - Row 17 was already met by the notices of batch A (needs the push keys). Rows 47, 48, 49, 75, 93 are not to be built (table (a)).
 - Tests: `team2-rules.test.ts` (19), 10 mutations red. Browser: 11 of 11.
 
+## Last five rows: 117, 119, 121, 143, 173 (24 Dec)
+
+**What TEAM-3's New starters already covered.** 119: details with emergency contact, Fair Work statements, signing, bank, tax and super, on a private link. 121: a first-day
+checklist, ticked by the owner. 117: a policy signed by someone new, once. **Not covered, built here:**
+
+- **117, policies for the whole team** (`/staff/papers`, `/staff/portal/papers`). Put up once; each person taps "I have read this"; the owner sees who has and has not. A read is
+  tied to the exact words (a fingerprint). New words ask everyone again; old words and old reads are kept. "Read" is not a signature, and both screens say so. House rules from
+  New starters can be used as a start. No DDL: one `agent_settings` document, `team_papers`.
+- **119, the rest of it:** unfinished paperwork shows on Home with its link, and a person can open their own signed copies (TEAM-3 listed that as not built).
+- **121, first days:** the owner's words, a video link, a buddy and a list the new person ticks, from a week before to three weeks after. The buddy is told.
+- **143, recipe sign-off:** the owner's table on the Recipes page existed; staff could not see any of it. Off until the owner turns it on. Staff see amounts and method, never cost,
+  price or allergens, and tap "I can make this. Watch me"; only the owner signs off. Uses the existing `staff_recipe_training`.
+- **173, "Ask about me"** (`/staff/portal/ask`). **No model writes an answer.** Plain rules find the topic and the day; the answer is put together from that person's own roster,
+  timesheets, pay slips and leave. Only when the rules cannot place a question does Haiku pick a topic and a day from a fixed list; anything else it says is thrown away.
+  Allergens, prices, stock, sales, recipes and other people are refused before any call. Questions are not stored. 15 model calls a person a day.
+  **Cost (RULE 11): `team2_ask_me`, +$0.0006/business/day (high $0.0135), an estimate.** No real call has been made.
+- Two new notices: "Something to read" (staff) and "A recipe to sign off" (owner), under the same quiet hours.
+- `my-payslips.ts`: TEAM-3's own-pay-slips read, moved so Ask and the pay slip page share one copy.
+- Tests: `team2-papers.test.ts` (18), 9 mutations red. Browser at 384px: 10 of 10.
+- Fixed on the way: dates were cut from a UTC time, so before mid-morning "put up" and "read" showed yesterday. They now show the reader's own day (`dayOf`).
+- Limits: the refusals are word lists, so some harmless questions are refused. English only.
+
 ## For batch B, already in place
 
 - A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.

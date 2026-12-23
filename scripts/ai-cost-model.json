@@ -396,6 +396,17 @@
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     },
     {
+      "key": "team2_ask_me",
+      "label": "TEAM-2 — staff \"Ask about me\": sorts a question the rules could not place (Haiku 4.5 via the gateway, agent_key intent_classifier, summary staff_ask_me)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0006,
+      "usdPerBusinessPerDayHigh": 0.0135,
+      "basis": "Plain rules answer first at $0; the model only picks a topic and a day when they cannot, and never writes an answer. Per call ~180 tokens in, ~25 out at Haiku 4.5 $1/$5 per M = ~$0.0003. Mid ~2 unplaced questions/business/day, high ~45 (limit 15 per person per day). Allergen, price, stock and other-people questions are refused before any call.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
       "key": "team2_chat_translate",
       "label": "TEAM-2 — tap-to-translate in the staff chat (Haiku 4.5 via the gateway, agent_key staff_translate)",
       "source": "estimate",

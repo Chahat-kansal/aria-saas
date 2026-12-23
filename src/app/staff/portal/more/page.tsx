@@ -26,6 +26,9 @@ function TabletPin() {
 
 const LINKS = [
   { href: '/staff/portal/details', label: 'My details', note: 'Phone, emergency contact, bank, super and tax' },
+  { href: '/staff/portal/ask', label: 'Ask about me', note: 'Shifts, pay, hours and leave, in your own words' },
+  { href: '/staff/portal/papers', label: 'My papers', note: 'Policies to read and what you have signed' },
+  { href: '/staff/portal/recipes', label: 'Recipes', note: 'How to make it, and what you are signed off on' },
   { href: '/staff/payslips', label: 'My pay slips', note: 'Every pay run you were in' },
   { href: '/staff/portal/chat', label: 'Team chat', note: 'Everyone, groups and one-to-one' },
   { href: '/staff/portal/leave', label: 'Leave', note: 'Ask for time off, see what was approved' },
