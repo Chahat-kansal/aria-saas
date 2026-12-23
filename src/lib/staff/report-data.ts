@@ -9,7 +9,7 @@ import { REVENUE_PAGE_SIZE } from '@/lib/aria/revenue-snapshot'
 import { localWallClock } from './award-pay'
 import { loadLeaveOverview } from './leave-balance'
 import { loadPeople, loadTeam, working, type Person } from './people-store'
-import { shiftForClockIn } from './rostered'
+import { loadTeamDays, shiftForClockIn } from './rostered'
 import { clockSites, loadSitePeople, loadSites, siteFor } from './sites'
 import { mondayOf, venueDayWindow, venueToday } from './schedule-week'
 import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
@@ -76,6 +76,13 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
     if (without.length) notes.push(`Nothing on file for ${without.map(p => p.name).join(', ')}.`)
     return { period: null, notes, rows: docs.map(d => { const e = expiryState(d.expiry, today); return { ...about(by.get(d.staff_id)), what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, expiry: d.expiry?.slice(0, 10) ?? null, state: e.words, days_left: d.expiry ? ymdDiffDays(today, d.expiry.slice(0, 10)) : null, checked: d.checked ? 'Yes' : 'No', count: 1 } }) }
   }
+  if (def.dataset === 'contacts') {
+    const { data, error } = await supabaseAdmin.from('staff_members').select('id,mobile,emergency_contact_name,emergency_contact_phone,emergency_contact_relationship').eq('business_id', bid)
+    if (error) throw new Error('staff_members read failed: ' + error.message)
+    const rows = ((data ?? []) as Array<Record<string, string | null>>).filter(r => { const p = by.get(String(r.id)); return p && working(p) }), none = rows.filter(r => !r.emergency_contact_name || !r.emergency_contact_phone)
+    if (none.length) notes.push(`No full emergency contact for ${none.map(r => by.get(String(r.id))!.name).join(', ')}. They can add one in the staff app.`)
+    return { period: null, notes, rows: rows.map(r => ({ ...about(by.get(String(r.id))), mobile: r.mobile || null, contact: r.emergency_contact_name || null, relation: r.emergency_contact_relationship || null, phone: r.emergency_contact_phone || null })) }
+  }
   const period = periodDates(def.period, today)
   if (typeof period === 'string') return { error: period }
   const { from, to } = period
@@ -90,6 +97,17 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
     const left = here.filter(p => p.end_date && p.end_date <= to).length, avg = (on(from) + on(to)) / 2
     if (avg > 0) notes.push(`${left} left out of an average of ${avg} on the team: ${(left / avg * 100).toFixed(0)}% turnover for these dates.`)
     return { period, notes, rows: here.map(p => ({ ...about(p), start: p.start_date, end: p.end_date, months: p.start_date ? months(p.start_date, p.end_date && p.end_date < today ? p.end_date : today) : null, how: files[p.id]?.leaving?.how ?? (p.end_date ? null : 'Still here'), joined: p.start_date && p.start_date >= from ? 1 : 0, left: p.end_date && p.end_date <= to ? 1 : 0, count: 1 })) }
+  }
+
+  if (def.dataset === 'jobs') {
+    const wall = localWallClock(now.toISOString(), tz), out: Row[] = []
+    for (let a = from; a <= to; a = addDaysYmd(a, 28)) for (const s of (await loadTeamDays(bid, a, addDaysYmd(a, 27) < to ? addDaysYmd(a, 27) : to, tz)).shifts) {
+      if (!s.published || s.start_time > wall) continue
+      const date = s.start_time.slice(0, 10)
+      for (const t of s.tasks ?? []) out.push({ date, weekday: weekday(date), ...about(by.get(s.staff_member_id), s.staff_name), job: t.title, state: t.done_at ? 'Done' : 'Not ticked', at: t.done_at ? localWallClock(t.done_at, tz).slice(11, 16) : null, jobs: 1, done: t.done_at ? 1 : 0 })
+    }
+    notes.push('A job not ticked may still have been done.')
+    return { period, notes, rows: out }
   }
 
   const { sheets, shifts } = await days(bid, from, to, now), done = sheets.filter(s => s.hours !== null), running = sheets.length - done.length

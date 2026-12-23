@@ -195,7 +195,7 @@ describe('the whole path, against the fake database', () => {
 describe('the owner’s team rules and per-person settings', () => {
   beforeEach(() => reset({ staff_members: [{ id: 'ana', business_id: 'b1', first_name: 'Ana', last_name: 'Lee', custom_fields: { shirt: 'M' }, updated_at: '2026-12-01T00:00:00Z' }] }))
   it('everything is off or empty until set, and a save keeps what it did not touch', async () => {
-    expect(await loadTeamRules('b1')).toEqual({ leave_blackouts: [], timesheet_auto_approve: false, timesheet_tolerance_min: 0, labour_target_pct: null, outlet_budget_cents: {}, schedule_priority: 'balanced', block_lapsed: false, block_rest: false, block_over_38: false, swap_auto: false, swap_auto_max_cents: 0 })   // parity rows 4, 19 and 27 added the last six
+    expect(await loadTeamRules('b1')).toEqual({ leave_blackouts: [], timesheet_auto_approve: false, timesheet_tolerance_min: 0, labour_target_pct: null, outlet_budget_cents: {}, schedule_priority: 'balanced', block_lapsed: false, block_rest: false, block_over_38: false, swap_auto: false, swap_auto_max_cents: 0, tell_owner_late: false })   // parity rows 4, 19, 27 and 62 added the last seven
     await saveTeamRules('b1', { leave_blackouts: [{ id: 'x', from: '2026-12-20', to: '2026-12-26', reason: 'Christmas' }] })
     const r = await saveTeamRules('b1', { labour_target_pct: 28 })
     expect(r.leave_blackouts).toHaveLength(1)

@@ -10,7 +10,7 @@ import { mondayOf } from './schedule-week'
 export type FieldType = 'text' | 'date' | 'number' | 'hours' | 'money' | 'percent'
 /** `sum` and `avg` say what happens to the column when rows are grouped. A `derived` column is worked out after adding up. */
 export interface Field { id: string; label: string; type: FieldType; agg?: 'sum' | 'avg'; /** What an empty cell means, when it does not mean a missing record. */ none?: string; derived?: [top: string, bottom: string] | ['minus', string, string] }
-export type DatasetId = 'shifts' | 'attendance' | 'weeks' | 'hours' | 'leave' | 'papers' | 'people'
+export type DatasetId = 'shifts' | 'attendance' | 'weeks' | 'hours' | 'leave' | 'papers' | 'people' | 'jobs' | 'contacts'
 export interface Dataset { id: DatasetId; label: string; what: string; dated: boolean; fields: Field[] }
 const who: Field[] = [{ id: 'person', label: 'Person', type: 'text' }, { id: 'position', label: 'Job', type: 'text' }, { id: 'kind', label: 'Employment', type: 'text' }]
 const when: Field[] = [{ id: 'date', label: 'Date', type: 'date' }, { id: 'weekday', label: 'Day', type: 'text' }]
@@ -23,6 +23,8 @@ export const DATASETS: Dataset[] = [
   { id: 'leave', label: 'Leave owed', what: 'One row for each person and kind of leave, as it stands today.', dated: false, fields: [...who, { id: 'leave', label: 'Leave', type: 'text' }, { id: 'days', label: 'Days left', type: 'number', agg: 'sum' }, { id: 'hours', label: 'Hours left', type: 'hours', agg: 'sum' }, { id: 'value', label: 'Cost to pay out', type: 'money', agg: 'sum' }] },
   { id: 'papers', label: 'Certificates', what: 'One row for each current certificate.', dated: false, fields: [...who, { id: 'what', label: 'Certificate', type: 'text' }, { id: 'expiry', label: 'Runs out', type: 'date' }, { id: 'state', label: 'State', type: 'text' }, { id: 'days_left', label: 'Days left', type: 'number' }, { id: 'checked', label: 'Checked by you', type: 'text' }, { id: 'count', label: 'Certificates', type: 'number', agg: 'sum' }] },
   { id: 'people', label: 'People: who joined and who left', what: 'One row for each person who worked here in the period.', dated: true, fields: [...who, { id: 'start', label: 'Started', type: 'date' }, { id: 'end', label: 'Left', type: 'date', none: 'still here' }, { id: 'months', label: 'Months here', type: 'number', agg: 'avg' }, { id: 'how', label: 'How it ended', type: 'text' }, { id: 'joined', label: 'Joined', type: 'number', agg: 'sum' }, { id: 'left', label: 'Left in period', type: 'number', agg: 'sum' }, { id: 'count', label: 'People', type: 'number', agg: 'sum' }] },
+  { id: 'jobs', label: 'Jobs on shifts', what: 'One row for each job on a published shift that has started.', dated: true, fields: [...when, ...who, { id: 'job', label: 'The task', type: 'text' }, { id: 'state', label: 'Ticked off', type: 'text' }, { id: 'at', label: 'Ticked at', type: 'text', none: 'not ticked' }, { id: 'jobs', label: 'Tasks', type: 'number', agg: 'sum' }, { id: 'done', label: 'Done', type: 'number', agg: 'sum' }, { id: 'done_pct', label: 'Done, %', type: 'percent', derived: ['done', 'jobs'] }] },
+  { id: 'contacts', label: 'Emergency contacts', what: 'One row for each person working here now. Keep any copy you download somewhere private.', dated: false, fields: [...who, { id: 'mobile', label: 'Their mobile', type: 'text' }, { id: 'contact', label: 'Emergency contact', type: 'text' }, { id: 'relation', label: 'Who they are', type: 'text' }, { id: 'phone', label: 'Their phone', type: 'text' }] },
 ]
 export const datasetOf = (id: string): Dataset | undefined => DATASETS.find(d => d.id === id)
 
@@ -136,5 +138,7 @@ export const READY: SavedReport[] = [
   ready('papers', 'Certificates running out', 'papers', ['person', 'what', 'expiry', 'state'], { sort: { field: 'expiry', desc: false } }),
   ready('turnover', 'Who joined, who left, how long they stay', 'people', ['person', 'position', 'start', 'end', 'months', 'how'], { period: { kind: 'last_90_days' }, sort: { field: 'end', desc: true } }),
   ready('sites', 'Hours and wages by site', 'shifts', ['count', 'hours', 'wages'], { group_by: 'outlet' }),
+  ready('jobs', 'Jobs done and not done', 'jobs', ['date', 'person', 'job', 'state', 'at'], { period: { kind: 'this_week' }, sort: { field: 'date', desc: true } }),
+  ready('contacts', 'Emergency contacts', 'contacts', ['person', 'mobile', 'contact', 'relation', 'phone'], { sort: { field: 'person', desc: false } }),
   ready('actual', 'Roster against hours worked', 'weeks', ['rostered_hours', 'worked_hours', 'difference', 'wages'], { group_by: 'person' }),
 ]

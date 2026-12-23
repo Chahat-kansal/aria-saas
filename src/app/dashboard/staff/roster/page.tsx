@@ -6,6 +6,7 @@ import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
 import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
+import WeekOutlook from '@/components/staff/WeekOutlook'
 import RosterByArea from '@/components/staff/RosterByArea'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
@@ -375,6 +376,8 @@ export default function RosterPage() {
           <RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} />
         </div>
       )}
+
+      <div className="px-6 flex-shrink-0"><WeekOutlook weekStart={weekStart} /></div>
 
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
       {shifts.length > 0 && (

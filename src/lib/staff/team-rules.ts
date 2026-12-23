@@ -26,10 +26,12 @@ export interface TeamRules {
   /** Swaps and offers both people agree to go through without the owner, up to this much extra in wages. Off until switched on. */
   swap_auto: boolean
   swap_auto_max_cents: number
+  /** Buzz the owner's phone when someone rostered has not clocked in. Off until switched on. */
+  tell_owner_late: boolean
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/
-export const EMPTY_TEAM_RULES: TeamRules = { leave_blackouts: [], timesheet_auto_approve: false, timesheet_tolerance_min: 0, labour_target_pct: null, outlet_budget_cents: {}, schedule_priority: 'balanced', block_lapsed: false, block_rest: false, block_over_38: false, swap_auto: false, swap_auto_max_cents: 0 }
+export const EMPTY_TEAM_RULES: TeamRules = { leave_blackouts: [], timesheet_auto_approve: false, timesheet_tolerance_min: 0, labour_target_pct: null, outlet_budget_cents: {}, schedule_priority: 'balanced', block_lapsed: false, block_rest: false, block_over_38: false, swap_auto: false, swap_auto_max_cents: 0, tell_owner_late: false }
 
 export function normaliseTeamRules(raw: unknown): TeamRules {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -48,6 +50,7 @@ export function normaliseTeamRules(raw: unknown): TeamRules {
     outlet_budget_cents: budgets,
     schedule_priority: Object.hasOwn(PRIORITIES, String(r.schedule_priority)) ? r.schedule_priority as SchedulePriority : 'balanced',
     block_lapsed: r.block_lapsed === true, block_rest: r.block_rest === true, block_over_38: r.block_over_38 === true,
+    tell_owner_late: r.tell_owner_late === true,
     swap_auto: r.swap_auto === true, swap_auto_max_cents: Number(r.swap_auto_max_cents) > 0 ? Math.min(100_000, Math.round(Number(r.swap_auto_max_cents))) : 0,
   }
 }

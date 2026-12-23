@@ -30,7 +30,7 @@ export default function RulesPage() {
       {d === 'failed' && <p style={para}>This could not be loaded. Reload the page.</p>}
       {!d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
       {d && d !== 'failed' && <>
-        <Tabs on={tab} pick={setTab} tabs={[['cover', 'People needed'], ['build', 'Auto-built week'], ['stops', 'Stops and swaps'], ['areas', 'Areas']]} />
+        <Tabs on={tab} pick={setTab} tabs={[['cover', 'People needed'], ['build', 'Auto-built week'], ['stops', 'Stops, swaps, alerts'], ['areas', 'Areas']]} />
         {tab === 'cover' && (() => { const s = d.sites.find(x => x.id === site) ?? d.sites[0]; return !s ? <p style={para}>Add your outlet first. These rules belong to a site.</p> : <>
           {d.sites.length > 1 && <label style={lab}>Site<select value={s.id} onChange={e => setSite(e.target.value)} style={field}>{d.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
           <p style={para}>The least you want on, by day and hour. The auto-built week works to it, and the roster check says where a week falls short. It never stops you publishing.</p>
@@ -52,6 +52,9 @@ export default function RulesPage() {
             <Switch on={d.rules.swap_auto} disabled={busy} label="Let agreed swaps go through without me" help="Only when both people said yes, neither passes 38 hours, each is down for the job on the shift, and wages are known. Everything else still waits for you. Each one is logged." flip={v => set({ swap_auto: v })} />
             {d.rules.swap_auto && <Extra key={d.rules.swap_auto_max_cents} cents={d.rules.swap_auto_max_cents} busy={busy} save={c => set({ swap_auto_max_cents: c })} />}
           </section>
+          <section style={card}><b style={{ fontSize: 16 }}>Running late</b>
+            <Switch on={d.rules.tell_owner_late} disabled={busy} label="Tell my phone when someone has not clocked in" help="From 10 minutes after the start, checked every 15 minutes, once for each shift. Not between 9 pm and 7 am. Needs notifications switched on in your Aria app. It says the name and the start time, nothing else." flip={v => set({ tell_owner_late: v })} />
+          </section>
         </>}
         {tab === 'areas' && <>
           <p style={para}>Parts of the shop, like Bar or Floor. Pick one on a shift, then see the roster by area.</p>
@@ -68,7 +71,7 @@ function AddCover({ jobs, busy, add }: { jobs: string[]; busy: boolean; add: (r:
   const n = Number(min), bad = !days.length ? 'Pick a day.' : to <= from ? 'The end has to be after the start.' : !(Number.isInteger(n) && n >= 0 && n <= 50) || (n === 0 && !role) ? 'Say how many people, or pick a job.' : null
   return <section aria-label="Add a rule" style={card}><b style={{ fontSize: 16 }}>Add a rule</b>
     <div role="group" aria-label="Days" style={row}>{DAYS.map(([d, w]) => <button key={d} type="button" aria-pressed={days.includes(d)} style={btn(days.includes(d))} onClick={() => setDays(x => x.includes(d) ? x.filter(y => y !== d) : [...x, d])}>{w}</button>)}</div>
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0 10px' }}>
       <label style={lab}>From<select value={from} onChange={e => setFrom(Number(e.target.value))} style={field}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourWord(h)}</option>)}</select></label>
       <label style={lab}>To<select value={to} onChange={e => setTo(Number(e.target.value))} style={field}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h + 1}>{hourWord(h + 1)}</option>)}</select></label>
       <label style={lab}>At least this many<input inputMode="numeric" value={min} onChange={e => setMin(e.target.value)} style={field} /></label>
