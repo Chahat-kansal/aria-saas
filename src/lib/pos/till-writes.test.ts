@@ -11,7 +11,9 @@ vi.mock('@/lib/api/with-error-capture', () => ({
 }))
 import { PATCH as CLOSE_TILL } from '@/app/api/pos/cash-sessions/[id]/route'
 import { POST as NEW_TRANSFER } from '@/app/api/pos/transfers/route'
-import { POST as EXPIRY } from '@/app/api/pos/expiry-alerts/route'
+import { POST as EXPIRY, GET as EXPIRY_LIST } from '@/app/api/pos/expiry-alerts/route'
+import { GET as BALANCES, POST as CHANGE_BALANCE } from '@/app/api/pos/balances/route'
+import { GET as STOCK_REPORT } from '@/app/api/pos/reports/inventory/route'
 
 type Fn = (r: Request, c?: unknown) => Promise<Response>
 const call = async (f: unknown, body: unknown, ctx?: unknown) => {
@@ -68,6 +70,59 @@ describe('B22 — writing off expired stock records the waste', () => {
     h.db.fail['pos_waste_log:insert'] = 'refused'
     expect((await call(EXPIRY, { action: 'write_off', product_id: 'milk', write_off_qty: 4 })).status).toBe(500)
     expect(h.db.tables.pos_products[0].stock_quantity).toBe(10)
+  })
+})
+
+describe('the expiry warnings on Purchase Orders', () => {
+  beforeEach(() => { h.db = schemaDb({
+    pos_products: [{ id: 'milk', business_id: 'A', name: 'Milk', price: 4 }],
+    user_active_business: [{ user_id: 'owner', business_id: 'A' }], businesses: [{ id: 'A', user_id: 'owner', is_active: true }],
+    pos_expiry_alerts: [{ id: 'e', business_id: 'A', batch_id: 'b', product_id: 'milk', alert_type: 'expiring', acknowledged: false, days_until_expiry: 4, quantity_at_risk: 6, pos_products: { name: 'Milk' }, pos_product_batches: { expiry_date: '2026-12-28' } }],
+  }) })
+  // The warning row has no date of its own; the screen read one from it and showed "Invalid Date".
+  it('carry the date of the batch', async () => {
+    expect((await call(EXPIRY_LIST, {})).alerts).toMatchObject([{ product_name: 'Milk', expiry_date: '2026-12-28', quantity_at_risk: 6 }])
+  })
+  it('say so when they cannot be read', async () => {
+    h.db.fail['pos_expiry_alerts:select'] = 'down'
+    expect((await call(EXPIRY_LIST, {})).status).toBe(500)
+  })
+})
+
+describe('customer balances', () => {
+  beforeEach(() => { h.db = schemaDb({ user_active_business: [{ user_id: 'owner', business_id: 'A' }], pos_customers: [{ id: 'c1', business_id: 'A', name: 'Ben', balance: 12.5 }, { id: 'c2', business_id: 'B', name: 'Other shop', balance: 40 }] }) })
+  it('the list carries the figure the page shows, for this shop only', async () => {
+    expect((await call(BALANCES, {})).customers).toMatchObject([{ id: 'c1', account_balance: 12.5 }])
+  })
+  it('a charge comes off, and a refused save is not called saved', async () => {
+    expect(await call(CHANGE_BALANCE, { customer_id: 'c1', amount: 2.4, type: 'debit' })).toMatchObject({ status: 200, new_balance: 10.1 })
+    h.db.fail['pos_customers:update'] = 'refused'
+    expect((await call(CHANGE_BALANCE, { customer_id: 'c1', amount: 2, type: 'credit' })).status).toBe(500)
+    expect(h.db.tables.pos_customers[0].balance).toBe(10.1)
+  })
+})
+
+describe('the stock report', () => {
+  const report = async (q = '') => { const r = await (STOCK_REPORT as unknown as Fn)(new Request('http://x/api?' + q)); return { status: r.status, ...(await r.json()) } }
+  beforeEach(() => {
+    const now = new Date().toISOString(), p = (id: string, name: string, cost: number | null) => ({ id, business_id: 'A', name, sku: id, price: 10, cost_price: cost, is_active: true, track_stock: true, track_inventory: true })
+    h.db = schemaDb({
+      pos_products: [p('milk', 'Milk', 2), p('beans', 'Beans', null), p('jam', 'Jam', 1)],
+      pos_outlet_inventory: [{ id: 'a', business_id: 'A', product_id: 'milk', items_on_hand: 5 }, { id: 'b', business_id: 'A', product_id: 'beans', items_on_hand: 4 }, { id: 'c', business_id: 'A', product_id: 'jam', items_on_hand: 0 }],
+      pos_sales: [{ id: 's', business_id: 'A', status: 'completed', created_at: now }, { id: 'v', business_id: 'A', status: 'voided', created_at: now }],
+      pos_sale_items: [{ id: 'i1', business_id: 'A', sale_id: 's', product_id: 'milk', quantity: 60, created_at: now, pos_sales: { status: 'completed' } }, { id: 'i2', business_id: 'A', sale_id: 'v', product_id: 'beans', quantity: 60, created_at: now, pos_sales: { status: 'voided' } }],
+    })
+  })
+  it('gives units a day, days left and value; a voided sale is not a sale; no cost is unknown, never $0', async () => {
+    const { products } = await report(), by = (id: string) => products.find((p: { id: string }) => p.id === id)
+    expect(by('milk')).toMatchObject({ stock_quantity: 5, avg_daily: 2, days_of_stock: 2.5, cover: 'critical', value_cost: 10, value_retail: 50 })
+    expect(by('beans')).toMatchObject({ avg_daily: 0, cover: 'dead', value_cost: null, value_retail: 40 })
+    expect(by('jam').cover).toBe('out')
+  })
+  it('the search and the two filters do something', async () => {
+    expect((await report('search=bea')).products.map((p: { id: string }) => p.id)).toEqual(['beans'])
+    expect((await report('dead_stock=1')).products.map((p: { id: string }) => p.id)).toEqual(['beans'])
+    expect((await report('low_stock=1')).products.map((p: { id: string }) => p.id).sort()).toEqual(['jam', 'milk'])
   })
 })
 
