@@ -7,6 +7,7 @@ import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale'
 import { refundPreload } from '@/lib/loyalty/preload'
 import { moveCreditNote } from '@/lib/pos/credit-note'
 import { creditGiftCard } from '@/lib/pos/gift-card'
+import { isOpen, NOT_HERE } from '@/lib/pos/open-bill-kind'
 import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
 
 /**
@@ -16,11 +17,12 @@ import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
  */
 export type VoidResult = { ok: true; warnings: string[] } | { ok: false; status: number; error: string }
 
-type VoidableSale = RefundSaleRow & { id: string; status: string | null; sale_number?: string | null; outlet_id?: string | null; customer_id?: string | null; gift_card_id?: string | null }
+type VoidableSale = RefundSaleRow & { id: string; source?: string | null; status: string | null; sale_number?: string | null; outlet_id?: string | null; customer_id?: string | null; gift_card_id?: string | null }
 
 export async function voidSale(db: SupabaseClient, p: { businessId: string; sale: VoidableSale; userId: string; reason: string | null; writtenBy: string }): Promise<VoidResult> {
   const { businessId, sale } = p
   if (sale.status === 'voided') return { ok: false, status: 400, error: 'already_voided' }
+  if (isOpen(sale)) return { ok: false, status: 409, error: NOT_HERE }
   if (sale.status === 'refunded') return { ok: false, status: 400, error: 'A refund cannot be voided.' }
   const { data: refunds, error: refundsErr } = await db.from('pos_sales').select('id').eq('business_id', businessId).eq('status', 'refunded')
     .or(`original_sale_id.eq.${sale.id},parent_sale_id.eq.${sale.id}`).limit(1)

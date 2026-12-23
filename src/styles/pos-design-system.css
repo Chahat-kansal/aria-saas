@@ -867,6 +867,9 @@ html[data-theme="light"] .pos-shell [style*="isolation: isolate"] {
   body:has(.pos-shell) .aria-fab-brain,
   body:has(.pos-shell) .aria-brain-drawer { display: none !important; }
 
+  /* POS-2 — the till's Products / Cart / Aria bar. The page's background glow is painted over anything that is
+     not positioned, so on a phone the bar was there, could be tapped, and could not be seen. */
+  [data-pos="tab-bar"] { position: relative; z-index: 1; }
   /* Terminal top bar: the register actions wrap onto their own full-width row under the title
      instead of scrolling inside a 60%-wide strip that clipped "Close reg." at the edge. */
   .pos-term-actions {

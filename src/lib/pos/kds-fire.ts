@@ -8,6 +8,42 @@ interface FireOptions {
   table_label: string | null
   /** The note on the whole order, word for word. It goes on every ticket: a station sees only its own. */
   order_note?: string | null
+  /** An open bill: whatever staff sent goes through, also a "+ Item" line that is not in the catalogue. */
+  everything?: boolean
+}
+
+export interface KitchenItem { id: string; product_id: string | null; product_name: string | null; quantity: number | null; modifiers: unknown; item_notes: string | null; seat_number: number | null; course: number | null }
+
+/** One ticket per line, for the station its product is made at. POS-2: shared with open bills (open-bills.ts). */
+export function buildTickets(items: KitchenItem[], productMap: Map<string, Record<string, unknown>>, opts: FireOptions): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  for (const item of items) {
+    // "+ Note" on the till is a line without a product. It was written for the kitchen, so it goes there.
+    const isNote = !item.product_id && String(item.product_name ?? '').startsWith('📝')
+    const product = (item.product_id ? productMap.get(item.product_id) : isNote ? {} as Record<string, unknown> : null) ?? (opts.everything ? {} : null)
+    if (!product) continue
+
+    const station = String(product.kds_station ?? '').trim() || 'kitchen'
+    const prep_time = Number(product.prep_time_seconds) || null
+
+    out.push({
+      id: item.id,
+      business_id: opts.business_id,
+      outlet_id: opts.outlet_id,
+      sale_id: opts.sale_id,
+      sale_item_id: item.id,
+      station,
+      course: item.course ?? null,
+      seat_number: item.seat_number ?? null,
+      table_label: opts.table_label,
+      status: 'fired',
+      prep_time_seconds: prep_time,
+      quantity: Number(item.quantity) || 1,
+      modifiers_summary: optionTexts(item.modifiers).join('\n') || null,
+      notes: [item.item_notes, opts.order_note ? 'Order: ' + opts.order_note : null].filter(Boolean).join('\n') || null,
+    })
+  }
+  return out
 }
 
 // KDS-FIX-1 — root cause of pos_kds_tickets silently receiving zero new rows since 2026-07-02:
@@ -54,38 +90,14 @@ export async function fireKdsTickets(
     (products ?? []).map(p => [String(p.id), p as Record<string, unknown>])
   )
 
-  const ticketsToInsert: Array<Record<string, unknown>> = []
-  for (const item of saleItems) {
-    // "+ Note" on the till is a line without a product. It was written for the kitchen, so it goes there.
-    const isNote = !item.product_id && String(item.product_name ?? '').startsWith('📝')
-    const product = item.product_id ? productMap.get(item.product_id) : isNote ? {} as Record<string, unknown> : null
-    if (!product) continue
-
-    const station = String(product.kds_station ?? '').trim() || 'kitchen'
-    const prep_time = Number(product.prep_time_seconds) || null
-
-    ticketsToInsert.push({
-      business_id: opts.business_id,
-      outlet_id: opts.outlet_id,
-      sale_id: opts.sale_id,
-      sale_item_id: item.id,
-      station,
-      course: item.course ?? null,
-      seat_number: item.seat_number ?? null,
-      table_label: opts.table_label,
-      status: 'fired',
-      prep_time_seconds: prep_time,
-      quantity: Number(item.quantity) || 1,
-      modifiers_summary: optionTexts(item.modifiers).join('\n') || null,
-      notes: [item.item_notes, opts.order_note ? 'Order: ' + opts.order_note : null].filter(Boolean).join('\n') || null,
-    })
-  }
+  const ticketsToInsert = buildTickets(saleItems as KitchenItem[], productMap, opts)
 
   if (ticketsToInsert.length === 0) return { fired_count, errors }
 
   const { error, data: inserted } = await supabase
     .from('pos_kds_tickets')
-    .insert(ticketsToInsert)
+    // The ticket's id is the line's id: two triggers racing for the same sale cannot make two tickets.
+    .upsert(ticketsToInsert, { onConflict: 'id', ignoreDuplicates: true })
     .select('id')
 
   if (error) {

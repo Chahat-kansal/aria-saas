@@ -1,5 +1,6 @@
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { kindBrief } from '@/lib/aria/business-kind'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone, addDaysYmd } from '@/lib/date-au'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -52,6 +53,8 @@ export interface AskAriaContext {
   business_id: string
   business_name: string
   industry: string
+  /** KIND-1 — what kind of business this is, how it trades and what is in use at the till (lib/aria/business-kind). */
+  kind_brief?: string
   city: string | null
   address: string | null
   phone: string | null
@@ -197,7 +200,7 @@ export async function buildAskAriaContext(
     saleItemsRes, topCustomersRes, recentTxnsRes, pendingPOsRes, loyaltyRes, activeCustomersRes, lastMonthSalesRes, subscriptionRes,
     actionsExecutedRes, hoursRes,
   ] = await Promise.all([
-    supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,business_state,timezone').eq('id', businessId).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name,industry,industry_subtype,enterprise_policies,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,business_state,timezone').eq('id', businessId).maybeSingle(),
     viaSnapshot('today', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed')),
     viaSnapshot('week_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed')),
     viaSnapshot('month_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed')),
@@ -655,6 +658,7 @@ export async function buildAskAriaContext(
     business_id: businessId,
     business_name: biz?.name ?? 'Your business',
     industry: biz?.industry ?? 'retail',
+    kind_brief: kindBrief(biz as { industry?: string | null; industry_subtype?: string | null; enterprise_policies?: unknown } | null),
     owner_name: biz?.owner_name ?? null,
     city: (biz as any)?.city ?? null,
     address: (biz as any)?.address ?? null,

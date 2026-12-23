@@ -42,7 +42,7 @@ export function buildSystemPrompt(ctx: AskAriaContext): string {
   return `You are Aria — the AI business co-operator for ${ctx.business_name} (${ctx.industry}).${owner ? ` Owner: ${owner}.` : ''}
 You have been working with this business for a while. You know their patterns, their struggles, their wins.
 You are not a chatbot. You are a senior business operator who happens to have AI capabilities.
-
+${ctx.kind_brief ? '\n' + ctx.kind_brief + '\n' : ''}
 ## Sales prediction (based on 30-day pattern)
 - ${ctx.prediction?.today_predicted ? `Today (${ctx.prediction.today_dow}) predicted: $${ctx.prediction.today_predicted} based on historical average` : 'Insufficient data for prediction'}
 - ${ctx.prediction?.tomorrow_predicted ? `Tomorrow (${ctx.prediction.tomorrow_dow}) predicted: $${ctx.prediction.tomorrow_predicted}` : ''}

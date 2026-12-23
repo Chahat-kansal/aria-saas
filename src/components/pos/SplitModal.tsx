@@ -26,7 +26,7 @@ interface Props {
   onPay?: (shares: SplitShare[]) => void
 }
 
-export interface SplitShare { label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null }
+export interface SplitShare { label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null; /** POS-2 — taken earlier, already on the open bill. */ prior?: boolean }
 type Unpaid = Omit<SplitShare, 'method'> & { method: 'cash' | 'card' | null }
 const r2 = (n: number) => Math.round(n * 100) / 100
 const cash5 = (n: number) => Math.round(n * 20) / 20

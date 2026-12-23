@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { isOpen, NOT_HERE } from '@/lib/pos/open-bill-kind'
 
 type Ctx = { params: Promise<{ sale_id: string }> | { sale_id: string } }
 
@@ -13,8 +14,10 @@ async function _POST(_req: Request, ctx: Ctx) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: sale } = await supabase.from('pos_sales').select('id, status, business_id').eq('id', sale_id).maybeSingle()
+  const { data: sale, error: readErr } = await supabase.from('pos_sales').select('id, status, business_id, source').eq('id', sale_id).maybeSingle()
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
   if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+  if (isOpen(sale)) return NextResponse.json({ error: NOT_HERE }, { status: 409 })
   if (sale.status !== 'draft') return NextResponse.json({ error: 'Sale not in draft state' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', sale.business_id).eq('user_id', user.id).maybeSingle()
