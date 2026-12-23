@@ -44,3 +44,26 @@ The pages were read through a summariser, so each fact is the page's own sentenc
 - Deputy and Dayforce show a balance. Aria shows the sum: every week, the hours counted and why, so an argument ends at the line that is wrong.
 - The cost of leave in dollars sits beside the balances, because Aria has the pay rate in the same place.
 - Clash warnings use the published roster and job title Aria already holds, so "both are baristas" and "they are on 3 shifts that week" appear without the owner setting up leave rules.
+
+### Item 2: manager permissions
+
+**What it does.** On Staff → Permissions the owner opens a person and switches on any of five things: approve timesheets, approve leave, edit and publish the roster, see pay rates, run pay. All five are off for everyone until switched on, and one tap takes each back. A staff member with something switched on gets a "Manage" page in the staff app (`/staff/manage`) showing only those things.
+
+**How it is enforced.** In the server routes, never by loosening a database rule. The routes the owner already used now also ask `team-actor.ts`: the owner gets exactly what they had (same answers, same session client, not one extra query on the routes that had tests); a staff login gets in only with the permission, and then the route writes with the service client scoped to that person's own business. Stored in `staff_members.custom_fields.hr.permissions`, which a staff login can read and cannot write (STAFF-LOCK-1).
+
+- **Never your own.** A manager cannot approve or edit their own timesheet (bulk approve leaves it for the owner; one at a time is refused) or decide their own leave. No permission changes a pay rate: that route stays owner only, so nobody can change their own pay.
+- **A decision only.** With "approve leave" a manager can approve or decline. They cannot edit days, dates or who a request is for.
+- **Pay stays hidden** from a manager without "see pay rates": wage and cost figures in timesheets and the roster come back blank, not zero.
+- **Logged before it happens.** Every use by a manager writes an `audit_logs` row first (`team.permission_used`: who, when, what). If that row cannot be written the action is refused. Each switch the owner flips is `team.permission_changed`. Both show, newest first, under the switches.
+
+**Routes that now accept a permitted manager:** timesheets (list, review, approve, edit one), leave (list, calendar, decide), roster (read, save, publish), pay rates (read), pay runs (list, start, read, approve). **Still owner only:** setting leave balances, blocked-out dates, changing pay rates, adding or deleting timesheets, swaps and open shifts, cover, roster templates, ABA and exports, and the permissions themselves.
+
+**Proof.** `team3-permissions.test.ts`, 16 tests through the real route handlers: all ten routes refuse a staff login with nothing granted; a manager cannot grant; grant, use, revoke; own leave and own timesheet refused; another business's request is "not found"; a failed log write stops the action; no combination of permissions changes a pay rate; the owner's path records nothing extra. Mutation: removing the own-record check turned 1 test red. Sweep: the first cut of this broke 8 existing tests (the pay-run approval tests, a roster write test and the query-string rail), because it put a new ownership read in front of routes that already checked for the owner. Reworked so those routes keep their own check and only ask about a manager when it fails; all 766 tests in the staff, API-rail and screen-rail folders pass, none edited.
+
+**Found on the way, not changed.** A till login (`pos_users` with a sign-in) that sets itself as the active business passes `getBid`, so it already reaches the owner routes that use `getBid` (timesheets, roster, pay-rates read, pay-run start). That was true before this sprint and is unchanged; the new owner-only routes (permissions, balances, blocked-out dates) require the real owner. Tightening the old ones is an authorisation change for the founder to approve.
+
+**For TEAM-2.** `GET /api/staff/manage` returns the signed-in person's permissions. Show a "Manage" link to `/staff/manage` in the staff app's More page when the list is not empty. Nothing in the staff app links to it yet.
+
+**Not done.** Per-outlet permissions (a manager for one site only). A manager cannot edit a shift's time in place on the phone, only add and remove. Push or SMS to the owner when a manager acts (new wording, so not sent).
+
+**Idea.** Their roles are bundles (Supervisor, Location Manager) the owner has to learn. Aria has five plain switches per person, and the log reads as sentences ("Mia Chen: Approved leave 11 to 12 Jan"), so the owner can check what a manager did without a report.

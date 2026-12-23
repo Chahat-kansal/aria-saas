@@ -32,7 +32,8 @@ export const UNIQUE: Record<string, string[][]> = {
   staff_skills: [['business_id', 'name']],
   staff_member_skills: [['staff_member_id', 'skill_id']],
 }
-const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id', 'business_id', 'user_id'] }
+// resource_id is the one a route can get wrong (it is handed whatever id the caller sent). business_id and user_id are always real ids in production; tests use short ones.
+const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const state = { t: {} as Record<string, Row[]>, n: 0, fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }

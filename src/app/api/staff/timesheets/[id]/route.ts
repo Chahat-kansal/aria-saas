@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { isOwn, logTeamUse, OWN_RECORD, deny, routeGate } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -21,16 +22,18 @@ const TimesheetPatchBody = z.object({
 }).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let approve timesheets (team-actor.ts).
+  const g = await routeGate('approve_timesheets')
+  if ('denied' in g) return g.denied
+  const { db: supabase, user, bid, actor } = g
 
   const { data: existing } = await supabase.from('pos_timesheets')
     .select('*').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.approved) return NextResponse.json({ error: 'Cannot edit an approved timesheet' }, { status: 409 })
+  // TEAM-3 — a manager can never edit or approve their own timesheet; each use is recorded first, with who and when.
+  if (isOwn(actor, existing.staff_member_id as string | null)) return deny(OWN_RECORD)
+  { const refused = await logTeamUse(actor, 'approve_timesheets', `Changed a timesheet for ${String(existing.staff_name ?? 'a staff member')}`, { type: 'pos_timesheets', id: params.id }); if (refused) return refused }
 
   const parsed = await validateOptionalBody(req, TimesheetPatchBody)
   if ('error' in parsed) return parsed.error

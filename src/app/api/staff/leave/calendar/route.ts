@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { addDaysYmd } from '@/lib/date-au'
 import { auPublicHolidaysFor } from '@/lib/au-public-holidays'
 import { teamGate } from '@/lib/staff/team-actor'
@@ -21,13 +21,16 @@ import { venueToday } from '@/lib/staff/schedule-week'
 import { leaveToShown } from '@/lib/staff/leave-status'
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/
+const RouteQuery = z.object({ from: z.string().optional(), to: z.string().optional() }).passthrough()
 
 async function _GET(req: Request) {
   const g = await teamGate('approve_leave')
   if ('denied' in g) return g.denied
   const bid = g.actor.businessId
   const ctx = await loadAwardContext(bid), tz = ctx.timezone as string, today = venueToday(tz)
-  const sp = new URL(req.url).searchParams
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const sp = qp.params
   const from = YMD.test(sp.get('from') ?? '') ? sp.get('from')! : today.slice(0, 8) + '01'
   const to = YMD.test(sp.get('to') ?? '') && sp.get('to')! >= from ? sp.get('to')! : addDaysYmd(from, 41)
   const [leaveQ, staffQ, rules, balances] = await Promise.all([

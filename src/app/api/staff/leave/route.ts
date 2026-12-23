@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
+import { managerFor } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
@@ -91,9 +92,13 @@ async function _GET(req: Request) {
   const status = searchParams.get('status');
 
   // Get business_id for this owner
-  const { data: biz } = await supabase.from('businesses').select('id')
+  const { data: ownBiz } = await supabase.from('businesses').select('id')
     .eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle();
-  if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 });
+  // TEAM-3 — not the owner: a staff member gets in only if the owner has let them approve leave.
+  const mgr = ownBiz ? null : await managerFor(user.id, 'approve_leave')
+  if (!ownBiz && !mgr) return NextResponse.json({ error: 'No business' }, { status: 404 });
+  if (mgr && 'denied' in mgr) return mgr.denied
+  const biz = { id: ownBiz ? String(ownBiz.id) : (mgr as { actor: { businessId: string } }).actor.businessId }
 
   // Build query — join staff_members to get name
   let q = supabaseAdmin.from('staff_leave')

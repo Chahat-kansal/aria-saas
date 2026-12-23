@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { logTeamUse, routeGate } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster } from '@/lib/staff/roster'
 import { shiftNoticeParts, shiftSmsText } from '@/lib/staff/roster-notify'
@@ -58,11 +59,10 @@ async function sendShiftEmail(to: string, staffName: string, bizName: string, we
 }
 
 async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let edit roster (team-actor.ts).
+  const g = await routeGate('edit_roster')
+  if ('denied' in g) return g.denied
+  const { db: supabase, user, bid, actor } = g
 
   const parsed = await validateBody(req, PublishRosterBody)
   if ('error' in parsed) return parsed.error
@@ -70,6 +70,7 @@ async function _POST(req: Request) {
   const weekStart = String(body.week_start ?? '')
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
+  { const refused = await logTeamUse(actor, 'edit_roster', `Published the roster for the week of ${weekStart}`, { type: 'pos_rosters' }); if (refused) return refused }
   const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
   const bizName = (biz as { name?: string } | null)?.name ?? 'Your employer'
   const venueTz = await resolveBusinessTimezone(bid)

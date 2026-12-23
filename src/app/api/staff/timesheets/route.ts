@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { hidePay, may, routeGate } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
@@ -26,11 +27,10 @@ const TimesheetCreateBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ timesheets: [], totalHours: 0, totalPayCents: 0, activeCount: 0 })
+  // TEAM-3 — the owner as before, or a staff member the owner has let approve timesheets. Wage figures are blanked without "see pay rates".
+  const g = await routeGate('approve_timesheets')
+  if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ timesheets: [], totalHours: 0, totalPayCents: 0, activeCount: 0 }) : g.denied
+  const { bid, actor } = g
 
   const url = new URL(req.url)
   const weekStart = url.searchParams.get('week_start') ?? new Date().toISOString().slice(0, 10)
@@ -43,7 +43,7 @@ async function _GET(req: Request) {
   // hours x rate: payroll starts from it.
   const from = mondayOf(weekStart), checked = new Map((await loadCheckedDays(bid, from, addDaysYmd(from, 6))).sheets.map(s => [s.id, s]))
   const withPay = timesheets.map(t => ({ ...t, award_pay_cents: checked.get(t.id)?.pay_cents ?? null, issues: checked.get(t.id)?.issues.length ?? 0 }))
-  return NextResponse.json({ timesheets: withPay, totalHours: +totalHours.toFixed(2), totalPayCents, activeCount })
+  return NextResponse.json(may(actor, 'see_pay_rates') ? { timesheets: withPay, totalHours: +totalHours.toFixed(2), totalPayCents, activeCount } : hidePay(actor, { timesheets: withPay.map(t => ({ ...t, award_pay_cents: null })), totalHours: +totalHours.toFixed(2), totalPayCents: null, activeCount }))
 }
 
 async function _POST(req: Request) {
