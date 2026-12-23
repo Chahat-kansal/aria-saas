@@ -52,7 +52,7 @@ export function labourWeek(from: string, to: string, sheets: Array<{ date: strin
   return { from, to, worked_cents: worked, unknown_pay: unknown, hours: +[...days.values()].reduce((t, d) => t + d.hours, 0).toFixed(1), sales, pct: sales > 0 && worked > 0 && !unknown ? +(worked / 100 / sales * 100).toFixed(1) : null, days: [...days].sort().map(([date, d]) => ({ date, worked_cents: d.worked_cents, hours: +d.hours.toFixed(1) })) }
 }
 
-async function costChange(businessId: string, r: ShiftRequest): Promise<{ change: number | null; known: boolean }> {
+export async function costChange(businessId: string, r: ShiftRequest): Promise<{ change: number | null; known: boolean }> {
   const s = r.detail.shift
   const g = (x: typeof s) => ({ id: x.shift_id, start: x.start, end: x.end, break_minutes: x.break_minutes ?? 0, role: x.role })
   if (r.detail.kind === 'claim') { const c = (await costFor(businessId, g(s), [String(r.requester_id)])).get(String(r.requester_id)) ?? null; return { change: c, known: c !== null } }

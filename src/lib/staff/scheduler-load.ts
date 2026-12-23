@@ -4,7 +4,7 @@
  */
 import { effectiveRules, mealMinutesNeeded } from './award-rules'
 import { shiftsElsewhere } from './sites'
-import { loadTeamRules } from './team-rules'
+import { loadTeamRules, type SchedulePriority } from './team-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
@@ -66,6 +66,23 @@ async function loadSales(businessId: string, from: string, outletId: string | nu
     if (got.some(p => p.length < PAGE)) return out
   }
   return out
+}
+
+/** What the owner's chosen priority needs to know about each person. Nothing is read for the ordinary fair spread. */
+async function priorityFor(businessId: string, kind: SchedulePriority, ids: string[], weekStart: string, today: string, tz: string, holiday: (d: string) => boolean): Promise<ScheduleInput['priority']> {
+  if (kind === 'lowest_cost') {
+    const day = [1, 2, 3, 0].map(n => addDaysYmd(weekStart, n)).find(d => !holiday(d)) ?? addDaysYmd(weekStart, 1)
+    const priced = await hydrateShiftCosts(ids.map(id => ({ id, staff_member_id: id, staff_name: '', staff_color: '', outlet_id: null, area_id: null, area_name: null, role: null, start_time: `${day}T10:00:00`, end_time: `${day}T14:00:00`, break_minutes: 0, hours: 4, notes: null, ai_generated: true, confirmed_by_staff: false, status: 'scheduled' as const })), businessId, supabaseAdmin)
+    return { kind, hourCents: Object.fromEntries(priced.filter(s => s.cost_cents > 0 && !s.pay_flags?.includes('rate_unknown')).map(s => [s.staff_member_id, Math.round(s.cost_cents / 4)])) }
+  }
+  if (kind === 'past_pattern') {
+    const { data, error } = await supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in').eq('business_id', businessId).gte('clock_in', toAESTStart(addDaysYmd(today, -56), tz)).order('clock_in', { ascending: false }).limit(1000)
+    if (error) throw new Error('pos_timesheets read failed: ' + error.message)
+    const worked: Record<string, Record<number, number>> = {}
+    for (const r of (data ?? []) as Array<{ staff_member_id: string | null; clock_in: string }>) if (r.staff_member_id) { const d = weekdayOf(naiveWall(r.clock_in, tz).slice(0, 10)); (worked[r.staff_member_id] ??= {})[d] = (worked[r.staff_member_id][d] ?? 0) + 1 }
+    return { kind, worked }
+  }
+  return { kind }
 }
 
 export interface DraftOptions {
@@ -150,7 +167,9 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const eff = effectiveRules(ctx.awards), teamRules = await loadTeamRules(businessId)
   const rates = ((staffQ.data ?? []) as unknown as Array<{ pay_rate_cents: number | null }>).map(m => Number(m.pay_rate_cents) || 0).filter(r => r > 0)
+  const priority = await priorityFor(businessId, teamRules.schedule_priority, staff.map(s => s.id), weekStart, today, tz, d => isAuPublicHoliday(d, ctx.state) === true)
   const input: ScheduleInput = {
+    priority,
     weekStart, timezone: tz, state: ctx.state, awards: ctx.awards, staff,
     hours: (hoursQ.data ?? []) as HoursRow[],
     unavailable: (availQ.data ?? []) as Unavailability[],

@@ -19,6 +19,8 @@ export const COLUMNS: Record<string, string[]> = {
   team_kudos: ['id', 'business_id', 'from_staff_id', 'to_staff_id', 'shift_date', 'created_at'],
   aria_scheduled_reports: ['id', 'business_id', 'name', 'report_type', 'frequency', 'send_at_hour', 'send_on_days', 'recipients', 'format', 'last_sent_at', 'is_active', 'created_at', 'deliverable_spec'],
   pos_rosters: ['id', 'business_id', 'outlet_id', 'week_start', 'shifts', 'total_hours', 'total_cost_cents', 'published', 'published_at', 'generated_by_agent', 'created_at', 'status', 'aria_reasoning', 'approved_by', 'updated_at'],
+  pos_staffing_rules: ['id', 'business_id', 'outlet_id', 'day_of_week', 'hour_of_day', 'min_staff', 'required_role'],
+  staff_areas: ['id', 'business_id', 'outlet_id', 'name', 'description', 'color', 'sort_order', 'is_active', 'created_at'],
   staff_skills: ['id', 'business_id', 'name', 'description', 'color', 'sort_order', 'created_at'],
   staff_member_skills: ['staff_member_id', 'skill_id', 'certified_at'],
 }
@@ -36,6 +38,7 @@ export const UNIQUE: Record<string, string[][]> = {
   agent_settings: [['business_id', 'agent_type']],
   pos_rosters: [['business_id', 'outlet_id', 'week_start']],
   staff_skills: [['business_id', 'name']],
+  staff_areas: [['business_id', 'name']],
   staff_member_skills: [['staff_member_id', 'skill_id']],
 }
 // resource_id is the one a route can get wrong (it is handed whatever id the caller sent). business_id and user_id are always real ids in production; tests use short ones.

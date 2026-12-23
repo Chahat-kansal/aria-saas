@@ -66,7 +66,7 @@ export async function whoCanCover(businessId: string, id: string): Promise<{ gap
       const sid = String(m.id), hours = +pic.days.shifts.filter(s => s.staff_member_id === sid && s.start_time.slice(0, 10) >= g.week_start && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + s.hours, 0).toFixed(1)
       const skills = ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name?.trim().toLowerCase()).filter(Boolean)
       return {
-        id: sid, name: `${m.first_name} ${m.last_name}`.trim(), first: String(m.preferred_name || m.first_name), mobile: (m.mobile as string | null) ?? null, busy: whyNotFree(sid, g.start, g.end, pic),
+        id: sid, name: `${m.first_name} ${m.last_name}`.trim(), first: String(m.preferred_name || m.first_name), mobile: (m.mobile as string | null) ?? null, busy: whyNotFree(sid, g.start, g.end, pic, [], g.break_minutes),
         cost_cents: cost.get(sid) ?? null, hours_week: hours, has_skill: want && skills.length ? skills.includes(want) : null, over_38: hours + long > 38, on_call: (m.custom_fields as { on_call?: { on?: boolean } } | null)?.on_call?.on === true,
       }
     })),

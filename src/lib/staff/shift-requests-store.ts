@@ -13,6 +13,8 @@ import { loadAbsences, loadTeamDays, type LeaveSpan, type OpenShift, type TeamDa
 import { mondayOf, venueToday } from './schedule-week'
 import { whyNotFree, type FreeCheck } from './who-is-free'
 import { parseRequest, type RequestDetail, type RequestRow, type ShiftRef, type ShiftRequest } from './shift-requests'
+import { currentDocs, loadStaffDocs } from './staff-docs'
+import { loadTeamRules } from './team-rules'
 import { shiftInstant } from './roster-shape'
 
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; error: string; status: number }
@@ -30,6 +32,17 @@ export async function loadRequests(businessId: string, from: string): Promise<Sh
 async function awardRestHours(businessId: string): Promise<number | null> {
   return effectiveRules((await loadAwardContext(businessId)).awards).rest_hours
 }
+/** The stops the owner switched on (Staff, Roster rules), for swaps, offers, open shifts and cover. Nothing extra is read while they are off. */
+async function ownerStops(businessId: string, from: string, to: string, tz: string): Promise<{ lapsed?: Map<string, string>; week?: TeamDays['shifts'] }> {
+  const r = await loadTeamRules(businessId), out: { lapsed?: Map<string, string>; week?: TeamDays['shifts'] } = {}
+  if (r.block_lapsed) {
+    out.lapsed = new Map()
+    for (const d of currentDocs(await loadStaffDocs(businessId))) if (d.expiry && d.expiry < (out.lapsed.get(d.staff_id) ?? '9999')) out.lapsed.set(d.staff_id, d.expiry)
+  }
+  // Hours are counted Monday to Sunday, so the whole of each week in view is needed, not only the days asked for.
+  if (r.block_over_38) out.week = (await loadTeamDays(businessId, addDaysYmd(mondayOf(from), -1), addDaysYmd(mondayOf(to), 7), tz)).shifts
+  return out
+}
 export interface TeamPicture extends FreeCheck { leave: LeaveSpan[]; days: TeamDays; timezone: string; today: string }
 export async function loadPicture(businessId: string, from?: string, to?: string, now = new Date()): Promise<TeamPicture> {
   const timezone = await resolveBusinessTimezone(businessId), today = venueToday(timezone, now)
@@ -37,7 +50,8 @@ export async function loadPicture(businessId: string, from?: string, to?: string
   // A day either side, so a late finish or an early start next door counts as rest.
   const [days, absences] = await Promise.all([loadTeamDays(businessId, addDaysYmd(a, -1), addDaysYmd(b, 1), timezone), loadAbsences(businessId, a, b)])
   // TEAM-3 — swaps, offers and open shifts keep the award's own rest between shifts (12 hours in retail), not a flat 10.
-  return { days, shifts: days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours: await awardRestHours(businessId) }
+  const [rest_hours, stops] = await Promise.all([awardRestHours(businessId), ownerStops(businessId, a, b, timezone)])
+  return { days, shifts: stops.week ?? days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours, lapsed: stops.lapsed, max_week_hours: stops.week ? 38 : null }
 }
 
 const refOf = (s: { id: string; start_time: string; end_time: string; role: string | null; break_minutes: number }): ShiftRef => ({ shift_id: s.id, break_minutes: s.break_minutes, week_start: mondayOf(s.start_time.slice(0, 10)), start: s.start_time, end: s.end_time, role: s.role })
@@ -52,7 +66,7 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
     const o = pic.days.open.find(x => x.id === ask.shift_id)
     if (!o || !inFuture(o.start_time, pic.timezone)) return no('That open shift has gone.', 404)
     if (open.some(r => r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id && r.requester_id === staffId)) return no('You have already asked for this shift.')
-    const why = whyNotFree(staffId, o.start_time, o.end_time, pic)
+    const why = whyNotFree(staffId, o.start_time, o.end_time, pic, [], o.break_minutes)
     if (why) return no(`You can't take this one: ${why}.`)
     // TEAM-2 — what the owner said this shift needs. Loaded here, not at the top: that file reads this one.
     const { loadStandings, whyNotQualified } = await import('./open-rules-store')
@@ -79,7 +93,7 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
       if (mondayOf(theirs.start_time.slice(0, 10)) !== detail.shift.week_start) return no('Swaps have to be inside the same week.', 400)
       target = theirs.staff_member_id
       detail.theirs = refOf(theirs)
-      const why = whyNotFree(staffId, theirs.start_time, theirs.end_time, pic, [mine.id])
+      const why = whyNotFree(staffId, theirs.start_time, theirs.end_time, pic, [mine.id], theirs.break_minutes)
       if (why) return no(`You can't take their shift: ${why}.`)
     }
   }
@@ -96,7 +110,7 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
 }
 
 /** A colleague says yes or no, or the asker takes it back. */
-export async function answerRequest(businessId: string, staffId: string, id: string, answer: 'yes' | 'no' | 'withdraw'): Promise<Done> {
+export async function answerRequest(businessId: string, staffId: string, id: string, answer: 'yes' | 'no' | 'withdraw'): Promise<Done<{ went_through?: boolean }>> {
   const { data, error } = await supabaseAdmin.from('shift_swaps').select(COLS).eq('id', id).eq('business_id', businessId).maybeSingle()
   if (error) return no(error.message, 500)
   const row = data as RequestRow | null, r = row && parseRequest(row)
@@ -113,7 +127,7 @@ export async function answerRequest(businessId: string, staffId: string, id: str
     if (answer === 'yes') {
       const pic = await loadPicture(businessId)
       const take = d.shift
-      const why = whyNotFree(staffId, take.start, take.end, pic, d.theirs ? [d.theirs.shift_id] : [])
+      const why = whyNotFree(staffId, take.start, take.end, pic, d.theirs ? [d.theirs.shift_id] : [], take.break_minutes)
       if (why) return no(`You can't take this one: ${why}.`)
       d.peer = 'yes'; set.target_id = staffId
     } else if (r.target_id) { d.peer = 'no'; d.closed = 'peer_no'; d.closed_at = new Date().toISOString(); set.status = 'declined' } else return { ok: true } // "not me" to an offer made to everyone leaves it open for the others
@@ -121,7 +135,12 @@ export async function answerRequest(businessId: string, staffId: string, id: str
   // The row must still say what was read: two people saying yes at once cannot both win.
   const { data: saved, error: e } = await supabaseAdmin.from('shift_swaps').update({ ...set, notes: JSON.stringify(d) }).eq('id', id).eq('business_id', businessId).eq('status', 'pending').eq('notes', row.notes ?? '').select('id')
   if (e) return no(e.message, 500)
-  return saved?.length ? { ok: true } : no('Someone else answered first. Refresh to see it.')
+  if (!saved?.length) return no('Someone else answered first. Refresh to see it.')
+  if (answer !== 'yes') return { ok: true }
+  // TEAM-3 — the owner's standing rule, off until they switch it on. Loaded here, not at the top: that file reads this one.
+  const { settleSwap } = await import('./swap-auto')
+  const done = await settleSwap(businessId, id).catch((err: unknown) => { console.error('[shift-requests] the swap rule could not run:', (err as Error).message); return false })
+  return done ? { ok: true, went_through: true } : { ok: true }
 }
 
 async function person(businessId: string, id: string): Promise<{ id: string; name: string; color: string; position: string | null } | null> {
@@ -145,7 +164,7 @@ export async function reassignShift(businessId: string, weekStart: string, shift
   const r = await editWeek(supabaseAdmin, businessId, weekStart, pic.timezone, shiftId, async shifts => {
     const s = shifts.find(x => x.id === shiftId)
     if (!s || (opts.from && s.staff_member_id !== opts.from)) return { error: 'That shift has changed since this was asked.' }
-    const why = whyNotFree(to.id, s.start_time, s.end_time, pic, [shiftId])
+    const why = whyNotFree(to.id, s.start_time, s.end_time, pic, [shiftId], s.break_minutes)
     if (why) return { error: `${to.name} ${why.startsWith('on ') || why.startsWith('already') ? 'is ' : ''}${why}.` }
     const moved = await reprice(businessId, { ...s, ...FRESH, staff_member_id: to.id, staff_name: to.name, staff_color: to.color, confirmed_by_staff: opts.agreed, answered_at: opts.agreed ? at : null })
     return shifts.map(x => (x === s ? moved : x))
@@ -161,7 +180,7 @@ async function exchange(businessId: string, r: ShiftRequest): Promise<Done<{ pub
     const mine = shifts.find(s => s.id === r.detail.shift.shift_id && s.staff_member_id === a.id && s.start_time === r.detail.shift.start)
     const other = shifts.find(s => s.id === theirs.shift_id && s.staff_member_id === b.id && s.start_time === theirs.start)
     if (!mine || !other) return { error: 'One of these shifts has changed since they agreed. Ask them to swap again.' }
-    const why = whyNotFree(a.id, other.start_time, other.end_time, pic, both) ?? whyNotFree(b.id, mine.start_time, mine.end_time, pic, both)
+    const why = whyNotFree(a.id, other.start_time, other.end_time, pic, both, other.break_minutes) ?? whyNotFree(b.id, mine.start_time, mine.end_time, pic, both, mine.break_minutes)
     if (why) return { error: `This swap no longer works: one of them ${why}.` }
     const [x, y] = await Promise.all([
       reprice(businessId, { ...mine, ...FRESH, staff_member_id: b.id, staff_name: b.name, staff_color: b.color, confirmed_by_staff: true, answered_at: at }),
@@ -183,7 +202,7 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
   const o = pic.days.open.find(x => x.id === openId), to = await person(businessId, staffId)
   if (!o) return no('That open shift has already been filled or removed.', 404)
   if (!to) return no('That person is not on the active team.', 404)
-  const why = whyNotFree(to.id, o.start_time, o.end_time, pic)
+  const why = whyNotFree(to.id, o.start_time, o.end_time, pic, [], o.break_minutes)
   if (why) return no(`${to.name} ${why.startsWith('on ') || why.startsWith('already') ? 'is ' : ''}${why}.`)
   const { data: taken, error: takeErr } = await supabaseAdmin.from('staff_shifts').update({ status: 'filled', updated_at: new Date().toISOString() }).eq('id', openId).eq('business_id', businessId).eq('status', 'open').select('id')
   if (takeErr) return no(takeErr.message, 500)

@@ -3,9 +3,10 @@
  * at (auto-built or edited by hand), so a hand-made 1-hour shift or a late finish before an early start is caught too.
  *
  * Every limit comes from award-rules.ts (read from the awards on 23 Dec 2026) or the national 38-hour week. A rule Aria could
- * not read is listed as "not checked", never guessed. Nothing here blocks publishing: the owner decides.
+ * not read is listed as "not checked", never guessed. Nothing here blocks publishing: the owner decides (roster-check-load.ts holds the stops an owner can switch on).
  */
 import type { VerifiedAwardKind } from './award-pay'
+import { coverShortfalls, type HourRule } from './cover-rules-words'
 import { AWARD_RULES, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
 
 export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string }> }
@@ -24,8 +25,10 @@ export interface RosterCheckInput {
   /** True when staff can already see this week: changes inside the notice period are then called out. */
   published: boolean
   leave?: Array<{ staff_id: string; start_date: string; end_date: string }>
+  /** The owner's own cover rules for this site, who can do what, and days the shop may be shut. */
+  cover?: { rules: HourRule[]; can: (staffId: string, role: string) => boolean; skip?: string[] }
 }
-export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'two_places' | 'not_checked'
+export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'two_places' | 'cover' | 'not_checked'
 export interface Breach { kind: BreachKind; level: 'breach' | 'check'; staff_member_id: string | null; shift_id: string | null; date: string; text: string }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -94,6 +97,11 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
     }
     const age = ageOn(p?.date_of_birth, mine[0].start_time.slice(0, 10))
     if (age != null && age < 18) add({ kind: 'under_18', level: 'check', staff_member_id: id, shift_id: null, date: mine[0].start_time.slice(0, 10), text: `${name} is ${age}. Hours and times for under-18s are set by state law, and Aria does not check them.` })
+  }
+
+  if (input.cover && inWeek.length) {
+    const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(input.weekStart + 'T12:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)).filter(d => d >= input.today && !input.cover!.skip?.includes(d))
+    for (const c of coverShortfalls(days, [...inWeek, ...(input.near ?? [])], input.cover.rules, input.cover.can)) add({ kind: 'cover', level: 'check', staff_member_id: null, shift_id: null, ...c })
   }
 
   out.sort((a, b) => (a.level === b.level ? a.date.localeCompare(b.date) : a.level === 'breach' ? -1 : 1))

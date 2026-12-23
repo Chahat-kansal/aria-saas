@@ -18,6 +18,8 @@ import { carryAnswers, peopleToTell, toldKey } from '@/lib/staff/shift-answers'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { readWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
 import { checkSite } from '@/lib/staff/sites'
+import { checkWeek, stopped } from '@/lib/staff/roster-check-load'
+import { loadTeamRules } from '@/lib/staff/team-rules'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -83,6 +85,15 @@ async function _POST(req: Request) {
   const { shifts, skipped } = usableShifts(body.shifts, venueTz)
   if (skipped) return NextResponse.json({ error: `${skipped} of these shifts have no person or no valid start and end time. Fix them, then publish.` }, { status: 400 })
   const summary = summariseRoster(shifts, { timezone: venueTz })
+
+  // TEAM-3 — a stop the owner switched on themselves (Staff, Roster rules). With none on, nothing here refuses a publish.
+  try {
+    const rules = await loadTeamRules(bid)
+    if (rules.block_lapsed || rules.block_rest || rules.block_over_38) {
+      const no = stopped((await checkWeek(bid, weekStart, shifts, site)).breaches, rules)
+      if (no.length) return NextResponse.json({ error: `Not published, because of your own roster rules. ${no.map(b => b.text).join(' ')} Change the shift, or switch the rule off in Roster rules.`, stops: no.map(b => b.text) }, { status: 409 })
+    }
+  } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'The roster could not be checked.' }, { status: 500 }) }
 
   // LIVE-REPAIR-4 C1 — a roster that was not saved must not be announced to staff.
   // TEAM-1 — publishing a small change texted the whole team again. Who needs telling is worked out from what each person was last told.

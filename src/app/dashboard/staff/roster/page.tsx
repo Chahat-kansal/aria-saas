@@ -6,6 +6,7 @@ import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
 import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
+import RosterByArea from '@/components/staff/RosterByArea'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
 import ShiftModal from '@/components/staff/ShiftModal'
@@ -58,6 +59,7 @@ export default function RosterPage() {
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
   const [loadNote, setLoadNote] = useState<string | null>(null)
+  const [byArea, setByArea] = useState(false)
   const [breaches, setBreaches] = useState<RuleBreach[]>([])
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
@@ -332,6 +334,10 @@ export default function RosterPage() {
           </div>
         </div>
         {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
+          <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
+          {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea} onClick={() => setByArea(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea ? 'See it by person' : 'See it by area'}</button>}
+        </div>
         <RosterToolbar
           weekStart={weekStart}
           onPrevWeek={() => setWeekStart(prev => addWeeks(prev, -1))}
@@ -463,7 +469,7 @@ export default function RosterPage() {
           <div className="flex items-center justify-center h-32">
             <div className="w-6 h-6 rounded-full border-2 border-[#7FB897] border-t-transparent animate-spin" />
           </div>
-        ) : (
+        ) : byArea ? <RosterByArea shifts={shifts} days={weekDays} areas={areas} onEdit={handleShiftEdit} /> : (
           <RosterGrid
             loading={loading}
             weekDays={weekDays}

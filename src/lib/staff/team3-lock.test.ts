@@ -48,6 +48,8 @@ const load: Record<string, () => Promise<Mod>> = {
   'staff/hiring/file': () => import('@/app/api/staff/hiring/file/route') as unknown as Promise<Mod>,
   'staff/people': () => import('@/app/api/staff/people/route') as unknown as Promise<Mod>,
   'staff/reports/builder': () => import('@/app/api/staff/reports/builder/route') as unknown as Promise<Mod>,
+  'staff/rules': () => import('@/app/api/staff/rules/route') as unknown as Promise<Mod>,
+  'staff/skills': () => import('@/app/api/staff/skills/route') as unknown as Promise<Mod>,
   'staff/sites': () => import('@/app/api/staff/sites/route') as unknown as Promise<Mod>,
   'staff/early-pay': () => import('@/app/api/staff/early-pay/route') as unknown as Promise<Mod>,
   'staff/early-pay/[id]': () => import('@/app/api/staff/early-pay/[id]/route') as unknown as Promise<Mod>,
@@ -87,6 +89,7 @@ const call = async (route: string, method: string) => {
 }
 /** [route, method, the permission that lets a manager in; null = the owner only] */
 const ROUTES: Array<[string, string, string | null]> = [
+  ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null],
   ['staff', 'GET', null], ['staff', 'POST', null], ['staff/[id]', 'GET', null], ['staff/[id]', 'PATCH', null],
   ['staff/members', 'GET', null], ['staff/members', 'POST', null], ['staff/members/[id]', 'GET', null], ['staff/members/[id]', 'PATCH', null],
   ['staff/members/[id]/pay-rates', 'GET', 'see_pay_rates'], ['staff/members/[id]/pay-rates', 'POST', null],

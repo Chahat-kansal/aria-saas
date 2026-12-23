@@ -95,6 +95,8 @@ export interface ScheduleInput {
   booked?: BookedShift[]
   /** TEAM-3 — work the same people have at another site. It takes up their time and rest, and covers nothing here. */
   away?: BookedShift[]
+  /** TEAM-3 — what comes first once the work rules are met (team-rules.ts). Omitted = the long-standing fair spread. */
+  priority?: { kind: 'balanced' | 'lowest_cost' | 'equal_hours' | 'past_pattern'; /** An ordinary weekday hour's wage in cents, by person. Missing = not known. */ hourCents?: Record<string, number>; /** How often each person worked each weekday lately. */ worked?: Record<string, Record<number, number>> }
   minCover?: number
   salesPerPersonHour?: number
   /** Public holidays the owner says the venue is open on. */
@@ -316,7 +318,11 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       for (let end = start + len; end - start >= least && end > from; end -= SLOT) {
         if (refusal(p, d.date, start, end)) continue
         const after = paidMin(p) / 60 / p.target
-        const key = [wantRole && !hasRole(p, role as string) ? 1 : 0, after >= 1 || dayCount(p) >= PREFERRED_DAYS ? 1 : 0, -(end - start), after, dayCount(p)]
+        const skill = wantRole && !hasRole(p, role as string) ? 1 : 0, full = after >= 1 || dayCount(p) >= PREFERRED_DAYS ? 1 : 0, kind = input.priority?.kind
+        const key = kind === 'lowest_cost' ? [skill, input.priority?.hourCents?.[p.s.id] ?? 1e9, -(end - start), after, dayCount(p)]
+          : kind === 'equal_hours' ? [skill, paidMin(p), -(end - start), dayCount(p), 0]
+            : kind === 'past_pattern' ? [skill, full, -(input.priority?.worked?.[p.s.id]?.[d.dow] ?? 0), -(end - start), after]
+              : [skill, full, -(end - start), after, dayCount(p)]
         if (!best || compare(key, best.key) < 0) best = { p, end, key }
         break
       }
@@ -447,6 +453,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       : `Busier hours have more people, based on your last 4 weeks of sales (one person for every $${Math.round(perPerson)} an hour).`
         + (targetPerPerson != null && perPerson === targetPerPerson ? ` That is your ${lim.labourTargetPct}% wage target at an average of $${((lim.avgHourCents ?? 0) / 100).toFixed(2)} an hour before weekend and evening rates.` : '')
         + (thin.length ? ` ${list(thin.map(d => DAY_NAMES[d.dow]))} ${thin.length === 1 ? 'has' : 'have'} too few recent sales, so ${thin.length === 1 ? 'it uses' : 'they use'} opening hours only.` : ''),
+    shifts.length && input.priority && input.priority.kind !== 'balanced' ? { lowest_cost: 'You asked for the lowest wage cost, so whoever costs least on an ordinary weekday hour was put on first, within the work rules.', equal_hours: 'You asked for equal hours, so whoever had the fewest was put on first.', past_pattern: 'You asked for your usual pattern, so people who have worked that weekday in the last 8 weeks were put on first.' }[input.priority.kind] : '',
     closedDays.length ? `Nothing on ${list(closedDays.map(d => dayLabel(d.date)))}: your opening hours say you're closed.` : '',
     pastDays.length ? `${list(pastDays.map(d => dayLabel(d.date)))} ${pastDays.length === 1 ? 'has' : 'have'} already started or finished, so nothing new was added there.` : '',
     shifts.length ? 'Shifts run from opening to closing. Add set-up or pack-down time if you need it.' : '',
