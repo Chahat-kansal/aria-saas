@@ -228,3 +228,38 @@ it('any mix of hours, team size and leave stays inside the rules', () => {
     }
   }
 })
+
+/**
+ * TEAM-2 — hours wanted, and what each hour needs. MUTATION CHECKS: drop `past` from the ordering; drop `owed`; drop the `needs` push.
+ */
+describe('hours wanted are a preference', () => {
+  const w = (min: number | null, max: number | null, shifts: number | null = null) => ({ min, max, shifts })
+  const hours = (r: R, id: string) => r.shifts.filter(s => s.staff_member_id === id).reduce((t, s) => t + s.hours, 0)
+  it('nobody has said: the week is exactly as it was', () => {
+    const strip = (r: R) => r.shifts.map(({ id: _i, ...s }) => s)
+    expect(strip(scheduleWeek(base({ staff: team(5).map(p => ({ ...p, wants: null })) })))).toEqual(strip(scheduleWeek(base({ staff: team(5) }))))
+  })
+  it('someone who wants few hours stays under them while others can cover', () => {
+    const r = scheduleWeek(base({ staff: team(5).map(p => (p.id === 'ana' ? { ...p, wants: w(null, 12) } : p)) }))
+    expect(hours(r, 'ana')).toBeLessThanOrEqual(12); expectLegal(r, MEL, 10)
+    expect(hours(scheduleWeek(base({ staff: team(5) })), 'ana')).toBeGreaterThan(12)
+  })
+  it.each(['lowest_cost', 'past_pattern'] as const)('with "%s" chosen, it decides between people who are otherwise level', kind => {
+    // `eli` is last by name, so only the wish can put him first.
+    const cents = Object.fromEntries(team(5).map(p => [p.id, 3000])), week = (eli: object) => scheduleWeek(base({ priority: { kind, hourCents: cents, worked: {} }, staff: team(5).map(p => (p.id === 'eli' ? { ...p, ...eli } : p)) }))
+    expect(hours(week({}), 'eli')).toBeLessThan(30); expect(hours(week({ wants: w(30, 38) }), 'eli')).toBeGreaterThanOrEqual(30)
+  })
+  it('someone who wants more is filled up first', () => {
+    const r = scheduleWeek(base({ staff: team(5).map(p => (p.id === 'eli' ? { ...p, wants: w(30, 38) } : p)) }))
+    expect(hours(r, 'eli')).toBeGreaterThanOrEqual(30); expectLegal(r, MEL, 10)
+  })
+  it('cover still comes first, and it says so', () => {
+    const r = scheduleWeek(base({ staff: team(2).map(p => ({ ...p, wants: w(null, 8) })) }))
+    expect(hours(r, 'ana')).toBeGreaterThan(8); expect(r.reasoning + JSON.stringify(r)).toMatch(/more than the 8 they want/)
+  })
+  it('every open hour says how many it needs and why; a closed day says nothing', () => {
+    const r = scheduleWeek(base())
+    expect(r.days[0].needs?.map(n => n.hour)).toEqual([9, 10, 11, 12, 13, 14, 15, 16]); expect(r.days[0].needs?.every(n => n.people === 2 && n.why === 'minimum')).toBe(true)
+    expect(r.days[6].needs).toBeUndefined()
+  })
+})

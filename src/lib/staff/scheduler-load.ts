@@ -12,6 +12,7 @@ import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
 import { auPublicHolidaysFor, isAuPublicHoliday, normaliseAuState } from '@/lib/au-public-holidays'
 import { hydrateShiftCosts, loadAwardContext, summariseRoster, type ShiftEntry } from './roster'
 import type { LeaveRow, Unavailability } from './roster-cover'
+import { readWants, settled } from './hours-wanted'
 import { mondayOf, venueToday } from './schedule-week'
 import { naiveWall, unavailableOn, unavailableWindow, usableShifts } from './roster-shape'
 import { readWeek } from './roster-store'
@@ -118,7 +119,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const [staffQ, hoursQ, availQ, leaveQ, rulesQ, extraQ, outletsQ, settingsQ, bizQ, thisWeek, before, after] = await Promise.all([
     supabaseAdmin.from('staff_members')
-      .select('id,first_name,last_name,position,employment_type,color,pay_rate_cents,staff_member_skills(staff_skills(name))')
+      .select('id,first_name,last_name,position,employment_type,color,pay_rate_cents,custom_fields,staff_member_skills(staff_skills(name))')
       .eq('business_id', businessId).eq('status', 'active').order('first_name').limit(200),
     supabaseAdmin.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('business_id', businessId),
     supabaseAdmin.from('staff_availability')
@@ -145,6 +146,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     name: [m.first_name, m.last_name].filter(Boolean).join(' ').trim() || 'Staff member',
     color: (m.color as string | null) ?? null, position: (m.position as string | null) ?? null, employment_type: (m.employment_type as string | null) ?? null,
     skills: ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name).filter((n): n is string => Boolean(n)),
+    wants: settled(readWants(m.custom_fields)),
   }))
   if (!staff.length) throw new RosterDraftError('No active staff found. Add your team in Dashboard > Staff first.')
 
@@ -259,4 +261,10 @@ export async function describeRosterInputs(businessId: string, week: string, opt
     sales_weekdays: plan.days.filter(d => d.predicted_revenue !== null).map(d => d.weekday),
     min_cover: input.minCover ?? DEFAULT_MIN_COVER,
   }
+}
+
+/** TEAM-2 — people needed in each opening hour of a week, worked out by the scheduler itself so the roster and the auto-built week cannot disagree. Today counts, even once the doors are open. */
+export async function peopleNeeded(businessId: string, week: string, opts: DraftOptions = {}): Promise<{ days: ScheduleResult['days']; shortest_hours: number | null; meal: (onSiteMin: number) => number; holidays: ScheduleResult['holidays'] }> {
+  const { input } = await loadScheduleInput(businessId, week, opts), plan = scheduleWeek({ ...input, fromDate: undefined, staff: [], booked: [], away: [] })
+  return { days: plan.days, holidays: plan.holidays, shortest_hours: input.limits?.minShiftHours ?? null, meal: m => input.limits?.mealMinutes?.(m) ?? 0 }
 }

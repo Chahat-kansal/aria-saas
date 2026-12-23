@@ -6,11 +6,12 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { hydrateShiftCosts, type ShiftEntry } from './roster'
+import { isOver, readWants, settled, type Wants } from './hours-wanted'
 import { mondayOf } from './schedule-week'
 import { loadPicture, type TeamPicture } from './shift-requests-store'
-import { whyNotFree } from './who-is-free'
+import { whyNotFree, type FreeCheck } from './who-is-free'
 
-export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean }
+export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean; /** TEAM-2 — the hours a week they want, and whether this shift would take them past it. */ wants?: Wants | null; past_wants?: boolean }
 export interface Gap { id: string; kind: 'shift' | 'open'; week_start: string; start: string; end: string; break_minutes: number; role: string | null; /** TEAM-3 — the site it is at. */ outlet_id?: string | null; from: { id: string; name: string; reason: string | null; cost_cents: number | null } | null }
 
 export function findGap(pic: TeamPicture, id: string): Gap | null {
@@ -39,7 +40,7 @@ export async function payFor(businessId: string, staffId: string, shifts: Array<
 }
 
 export function rankCandidates(list: Candidate[]): Candidate[] {
-  const score = (c: Candidate) => [c.busy ? 1 : 0, c.has_skill === false ? 1 : 0, c.over_38 ? 1 : 0]
+  const score = (c: Candidate) => [c.busy ? 1 : 0, c.has_skill === false ? 1 : 0, c.over_38 ? 1 : 0, c.past_wants ? 1 : 0]
   return [...list].sort((a, b) => {
     const x = score(a), y = score(b)
     for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]
@@ -51,7 +52,11 @@ export function rankCandidates(list: Candidate[]): Candidate[] {
 export async function whoCanCover(businessId: string, id: string): Promise<{ gap: Gap; people: Candidate[] } | null> {
   const wide = await loadPicture(businessId), g = findGap(wide, id)
   if (!g) return null
-  const end = addDaysYmd(g.week_start, 6), pic = await loadPicture(businessId, g.week_start, end)
+  return candidatesFor(businessId, g, await loadPicture(businessId, g.week_start, addDaysYmd(g.week_start, 6)))
+}
+/** TEAM-2 — the same list for any stretch of time against any picture of the week, so a roster still being edited on screen gets the same answer as a saved one. */
+export async function candidatesFor(businessId: string, g: Gap, pic: Pick<TeamPicture, 'days'> & FreeCheck): Promise<{ gap: Gap; people: Candidate[] }> {
+  const end = addDaysYmd(g.week_start, 6)
   const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,mobile,custom_fields,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name').limit(100)
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const team = ((data ?? []) as unknown as Array<Record<string, unknown>>).filter(m => m.id !== g.from?.id)
@@ -65,7 +70,9 @@ export async function whoCanCover(businessId: string, id: string): Promise<{ gap
     people: rankCandidates(team.map(m => {
       const sid = String(m.id), hours = +pic.days.shifts.filter(s => s.staff_member_id === sid && s.start_time.slice(0, 10) >= g.week_start && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + s.hours, 0).toFixed(1)
       const skills = ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name?.trim().toLowerCase()).filter(Boolean)
+      const wants = settled(readWants(m.custom_fields))
       return {
+        wants, past_wants: isOver(hours + long, wants),
         id: sid, name: `${m.first_name} ${m.last_name}`.trim(), first: String(m.preferred_name || m.first_name), mobile: (m.mobile as string | null) ?? null, busy: whyNotFree(sid, g.start, g.end, pic, [], g.break_minutes),
         cost_cents: cost.get(sid) ?? null, hours_week: hours, has_skill: want && skills.length ? skills.includes(want) : null, over_38: hours + long > 38, on_call: (m.custom_fields as { on_call?: { on?: boolean } } | null)?.on_call?.on === true,
       }

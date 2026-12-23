@@ -57,6 +57,8 @@ export interface SchedulePerson {
   position?: string | null
   employment_type?: string | null
   skills?: string[]
+  /** TEAM-2 — the hours and shifts a week they want. A preference: work rules and cover come first. Omitted = not said. */
+  wants?: { min: number | null; max: number | null; shifts: number | null } | null
 }
 
 /** Work the person already has (a hand-added shift, last Sunday's roster). Naive venue time. */
@@ -136,6 +138,8 @@ export interface ScheduledDay {
   /** null = no recent sales for this weekday. Never a stand-in figure. */
   predicted_revenue: number | null
   recommended_staff: number
+  /** TEAM-2 — people needed in each opening hour, and what that came from. Missing when the day is not open. */
+  needs?: Array<{ hour: number; people: number; role: string | null; why: 'rule' | 'sales' | 'minimum' }>
 }
 export interface CoverGap { date: string; from: string; to: string; short_by: number; nobody: boolean }
 export type DraftedShift = Omit<ShiftEntry, 'cost_cents'>
@@ -231,7 +235,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     const hint = input.forecast?.find(f => f.date === date)?.predicted_revenue
     const scale = enough && daySales > 0 && hint != null && hint > 0 ? Math.min(2, Math.max(0.5, hint / daySales)) : 1
     const slots = Math.ceil((hours.close - hours.open) / SLOT)
-    const need: number[] = [], roles: Array<string | null> = []
+    const need: number[] = [], roles: Array<string | null> = [], needs: NonNullable<ScheduledDay['needs']> = []
     for (let i = 0; i < slots; i++) {
       const hour = Math.floor((hours.open + i * SLOT) / 60)
       const rules = (input.rules ?? []).filter(r => Number(r.day_of_week) === dow && Number(r.hour_of_day) === hour)
@@ -239,17 +243,18 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       const demand = enough ? Math.ceil(((sales.byDowHour[dow]?.[hour] ?? 0) * scale) / perPerson - 1e-9) : 0
       need.push(Math.max(minCover, ruled, demand))
       roles.push(rules.find(r => r.required_role)?.required_role ?? null)
+      if (!needs.some(n => n.hour === hour)) needs.push({ hour, people: need[i], role: roles[i], why: ruled >= need[i] ? 'rule' : demand >= need[i] ? 'sales' : 'minimum' })
     }
     open.push({ date, dow, open: hours.open, close: hours.close, slots, need, cover: need.map(() => 0), roles })
     days.push({
       ...base, status: 'open', open: hhmm(hours.open), close: hhmm(hours.close),
-      predicted_revenue: enough ? Math.round(daySales * scale) : null, recommended_staff: Math.max(...need),
+      predicted_revenue: enough ? Math.round(daySales * scale) : null, recommended_staff: Math.max(...need), needs,
     })
   }
 
   // ── 2. The people, and the work they already have ──────────────────────────────────────────
   const people: Person[] = [...staff].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
-    .map(s => ({ s, placed: [], target: s.employment_type === 'full_time' ? MAX_WEEK_HOURS : PART_TIME_TARGET_HOURS }))
+    .map(s => ({ s, placed: [], target: s.wants?.max ?? (s.employment_type === 'full_time' ? MAX_WEEK_HOURS : Math.max(PART_TIME_TARGET_HOURS, s.wants?.min ?? 0)) }))
   for (const [b, here] of [...(input.booked ?? []).map(x => [x, true] as const), ...(input.away ?? []).map(x => [x, false] as const)]) {
     const p = people.find(x => x.s.id === b.staff_member_id)
     const date = b.start_time.slice(0, 10)
@@ -318,11 +323,14 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       for (let end = start + len; end - start >= least && end > from; end -= SLOT) {
         if (refusal(p, d.date, start, end)) continue
         const after = paidMin(p) / 60 / p.target
-        const skill = wantRole && !hasRole(p, role as string) ? 1 : 0, full = after >= 1 || dayCount(p) >= PREFERRED_DAYS ? 1 : 0, kind = input.priority?.kind
-        const key = kind === 'lowest_cost' ? [skill, input.priority?.hourCents?.[p.s.id] ?? 1e9, -(end - start), after, dayCount(p)]
-          : kind === 'equal_hours' ? [skill, paidMin(p), -(end - start), dayCount(p), 0]
-            : kind === 'past_pattern' ? [skill, full, -(input.priority?.worked?.[p.s.id]?.[d.dow] ?? 0), -(end - start), after]
-              : [skill, full, -(end - start), after, dayCount(p)]
+        const skill = wantRole && !hasRole(p, role as string) ? 1 : 0, full = after >= 1 || dayCount(p) >= (p.s.wants?.shifts ?? PREFERRED_DAYS) ? 1 : 0, kind = input.priority?.kind
+        // Hours wanted: past their most is as good as full; short of their least comes first. Nobody has said = everyone is equal, as before.
+        const w = p.s.wants, would = (paidMin(p) + end - start - breakFor(end - start)) / 60
+        const past = w?.max != null && would > w.max + 1e-9 ? 1 : 0, owed = w?.min != null && paidMin(p) / 60 < w.min && !past ? 0 : 1
+        const key = kind === 'lowest_cost' ? [skill, input.priority?.hourCents?.[p.s.id] ?? 1e9, past, owed, -(end - start), after, dayCount(p)]
+          : kind === 'equal_hours' ? [skill, paidMin(p), past, owed, -(end - start), dayCount(p), 0]
+            : kind === 'past_pattern' ? [skill, full, -(input.priority?.worked?.[p.s.id]?.[d.dow] ?? 0), past, owed, -(end - start), after]
+              : [skill, Math.max(full, past), owed, -(end - start), after, dayCount(p)]
         if (!best || compare(key, best.key) < 0) best = { p, end, key }
         break
       }
@@ -426,7 +434,10 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       warnings.push(`${p.s.name} has no shifts: ${first && reasons.every(r => r === first) ? REFUSAL_TEXT[first] : 'everyone needed was already covered'}.`)
     }
     const h = paidMin(p) / 60
-    if (p.s.employment_type !== 'full_time' && h > PART_TIME_TARGET_HOURS) warnings.push(`${p.s.name} is on ${+h.toFixed(2)} hours, more than the ${PART_TIME_TARGET_HOURS} I aim for with part-time and casual staff.`)
+    const w = p.s.wants
+    if (w?.max != null && h > w.max + 1e-9) warnings.push(`${p.s.name} is on ${+h.toFixed(2)} hours, more than the ${w.max} they want. Nobody else could cover it.`)
+    else if (w?.min != null && h < w.min - 1e-9) warnings.push(`${p.s.name} is on ${+h.toFixed(2)} hours, less than the ${w.min} they want.`)
+    else if (w?.max == null && p.s.employment_type !== 'full_time' && h > PART_TIME_TARGET_HOURS) warnings.push(`${p.s.name} is on ${+h.toFixed(2)} hours, more than the ${PART_TIME_TARGET_HOURS} I aim for with part-time and casual staff.`)
   }
   const roleMissing = new Set<string>()
   for (const d of open) d.roles.forEach((role, i) => {
