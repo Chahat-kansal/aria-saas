@@ -84,7 +84,7 @@ describe('MB1 P4 card section', () => {
     card.cover = rankCover(draft, leave, staff, nobodyThu, { 'ben|s1': 3500 }, {})
     const html = renderToStaticMarkup(createElement(RosterPriceCardView, { card }))
     expect(html).toContain('Cover needed: 2 shifts land on leave')
-    expect(html).toContain('sick leave (pending)')
+    expect(html).toContain('away sick (pending)')   // TEAM-2: the roster says someone is away, never the kind of leave
     expect(html).toContain('1. Ben ($210.00')
     expect(html).toContain('forecast sales unknown')
     expect(html).toContain('may need to come down')

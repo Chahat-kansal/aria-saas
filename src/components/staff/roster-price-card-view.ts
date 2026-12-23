@@ -1,4 +1,5 @@
 'use client'
+import { awayWord } from '@/lib/staff/dayline'
 import { createElement as h, useState, type ReactElement } from 'react'
 import { formatComputedAt } from '@/lib/aria/figure-receipt'
 import type { CardFigure, PriceCard } from '@/lib/staff/roster-price-card'
@@ -62,7 +63,7 @@ function CoverView({ needs }: { needs: NonNullable<PriceCard['cover']> }): React
       'Cover needed: ' + needs.length + ' shift' + (needs.length === 1 ? '' : 's') + ' land on leave'),
     ...needs.map(n => h('div', { key: n.shift_id, className: 'text-xs mb-1.5', style: { color: 'rgba(255,255,255,0.75)' } },
       h('div', null, n.absent_name + ' · ' + n.date + ' ' + n.start_hhmm + '–' + n.end_hhmm
-        + (n.role ? ' · ' + n.role : '') + ' · ' + n.leave_type.replace(/_/g, ' ').replace(/\s*leave$/i, '') + ' leave'
+        + (n.role ? ' · ' + n.role : '') + ' · ' + awayWord(n.leave_type, true).toLowerCase()
         + (n.leave_status === 'pending' ? ' (pending)' : '')
         + ' · forecast sales ' + (n.forecast_sales == null ? 'unknown' : '$' + n.forecast_sales.toFixed(2))),
       n.candidates.length > 0
