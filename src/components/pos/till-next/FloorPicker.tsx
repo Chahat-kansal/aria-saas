@@ -60,6 +60,11 @@ export default function FloorPicker({ businessId, chosen, bills = [], onPick, on
           })}
         </div>
       )}
+      {/* On a phone the picture is small, so every table is also a full-size button below it. */}
+      {rows && <div className="tn-tables">{[...pins].sort((a, b) => a.row.name.localeCompare(b.row.name, undefined, { numeric: true })).map(({ row }) => {
+        const bill = bills.find(b => b.table_id === row.id), dirty = toClean(row.status), busy = !!bill || isBusy(row.status ?? null)
+        return <button key={row.id} data-state={row.id === chosen ? 'chosen' : dirty ? 'clean' : busy ? 'busy' : 'free'} onClick={() => (dirty ? void clean(row.id) : onPick({ id: row.id, name: row.name, status: row.status ?? 'available' }))}><b>{row.name}</b><small>{bill ? `$${bill.total.toFixed(2)}` : dirty ? 'clean?' : row.status === 'reserved' ? 'booked' : `${row.seats ?? 0} seats`}</small></button>
+      })}</div>}
       <footer><i data-state="free" />Free<i data-state="busy" />Taken<i data-state="chosen" />This sale</footer>
     </div>
   )

@@ -143,7 +143,7 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
   // The shell
   const { x0, x1, z0, z1 } = room, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
   floorTex.repeat.set(W / 2.6, D / 2.6)
-  const fl = put(new THREE.PlaneGeometry(W, D), M(0xffffff, 0.38, 0, { map: floorTex }), cx, 0, cz, S); fl.rotation.x = -Math.PI / 2; fl.castShadow = false
+  const fl = put(new THREE.PlaneGeometry(W, D), M(edit ? 0xffffff : 0xa39a94, 0.38, 0, { map: floorTex }), cx, 0, cz, S); fl.rotation.x = -Math.PI / 2; fl.castShadow = false
   box(S, cx, -0.34, cz, W + 0.24, 0.33, D + 0.24, slab, 0.03)
   box(S, cx, 0, z0 - 0.06, W + 0.24, WALL, 0.12, wall)
   box(S, x0 - 0.06, 0, cz, 0.12, 0.55, D, wall); box(S, x0 - 0.06, WALL - 0.25, cz, 0.12, 0.25, D, wall)
@@ -214,7 +214,7 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
       cyl(g, -L * 0.15 - 0.2, 1.02, b - 0.13, 0.11, 0.13, steel); if (L > 1.8) box(g, L / 2 - 0.36, 0, b, 0.7, 1.75, 0.66, steel, 0.02)
       const f = d / 2 - 0.22; box(g, 0, 0, f, L, 1.05, 0.42, green, 0.015); box(g, 0, 1.05, f, L + 0.06, 0.05, 0.5, stone); box(g, 0, 1.62, f, L, 0.04, 0.3, oak); box(g, 0, 1.6, f, L - 0.2, 0.015, 0.03, strip, 0).castShadow = false
       for (const u of [-1, 1]) box(g, u * (L / 2 - 0.05), 1.1, f, 0.04, 0.52, 0.28, dark); for (let i = 0; i < Math.floor(L / 0.5); i++) cyl(g, -L / 2 + 0.35 + 0.5 * i, 1.1, f, 0.12, 0.018, white)
-      const l = new THREE.PointLight(0xffd2a0, 5, 4, 2); l.position.set(s.x, 1.9, s.z); S.add(l)
+      const l = new THREE.PointLight(0xffe0be, 5, 4, 2); l.position.set(s.x, 1.9, s.z); S.add(l)
     } else if (s.kind === 'entrance') {
       box(g, 0, 0.002, 0, Math.max(0.7, s.w), 0.012, Math.max(0.5, s.d), M(0x2a2f2c, 0.95), 0.005)
       if (s.x - x0 < 1.2) { box(S, x0 + 0.005, 0, s.z, 0.05, 2.1, 0.95, oak); box(S, x0 + 0.04, 1, s.z + 0.36, 0.05, 0.16, 0.03, brass) } else if (s.z - z0 < 1.2) { box(S, s.x, 0, z0 + 0.005, 0.95, 2.1, 0.05, oak); box(S, s.x + 0.36, 1, z0 + 0.04, 0.03, 0.16, 0.05, brass) }
@@ -240,7 +240,7 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
     if (!l.on) continue
     cyl(S, l.x, y - 0.012, l.z, 0.15, 0.012, bulb).castShadow = false
     if (lit > 14) { const p = new THREE.PointLight(0xffb066, 2.2, 3, 2); p.position.set(l.x, 1.7, l.z); S.add(p) } else {
-      const s = new THREE.SpotLight(0xffc48a, 30, 5, 0.86, 0.75, 1.7); s.position.set(l.x, y - 0.03, l.z); s.target.position.set(l.x, 0, l.z); if (shadows-- > 0) { s.castShadow = true; s.shadow.mapSize.set(512, 512); s.shadow.radius = 4; s.shadow.bias = -0.002 } S.add(s, s.target)
+      const s = new THREE.SpotLight(0xffd9b0, 24, 5, 0.86, 0.75, 1.7); s.position.set(l.x, y - 0.03, l.z); s.target.position.set(l.x, 0, l.z); if (shadows-- > 0) { s.castShadow = true; s.shadow.mapSize.set(512, 512); s.shadow.radius = 4; s.shadow.bias = -0.002 } S.add(s, s.target)
     }
     const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 })); h.position.set(l.x, y - 0.02, l.z); h.scale.setScalar(0.95); S.add(h)
   }
