@@ -17,8 +17,14 @@ import { addDaysYmd } from '@/lib/date-au'
 import { localWallClock } from './award-pay'
 import { shiftInstant } from './roster-shape'
 import { mondayOf } from './schedule-week'
-import { requestWords, shiftWords, stageOf, type ShiftRequest } from './shift-requests'
+import { requestWords as requestWordsRaw, shiftWords as shiftWordsRaw, stageOf, type ShiftRequest } from './shift-requests'
 import { whyNotFree, type FreeCheck } from './who-is-free'
+
+// The older shift helper asks the server's own locale tables for the day, which write "Sat, 26 Dec" on some machines and "Sat 26 Dec" on
+// others. A notice is stored text: it reads one way wherever it was made.
+const oneWay = (s: string) => s.replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/g, '$1')
+const shiftWords: typeof shiftWordsRaw = x => oneWay(shiftWordsRaw(x))
+const requestWords: typeof requestWordsRaw = (r, name) => oneWay(requestWordsRaw(r, name))
 
 /** staff_messages.thread_id for rows that are notices, not chat. Fixed ids: the column has no foreign key. */
 export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'

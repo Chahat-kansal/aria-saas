@@ -5,7 +5,7 @@
 Branch `team-2`, worktree `/home/claude/wt/team2`. Not pushed. No DDL, no production write, nobody messaged, no row deleted.
 No AI call added: **+$0.0000/business/day**.
 
-**What now works end to end (tests, not yet a live database)**
+**What now works end to end (tests, and real buttons in a browser against a pretend database; never the live database)**
 - **Notices.** A staff member's inbox shows: roster out or changed (what moved, what was added, what they are no longer on), an open shift
   they could take, a colleague asking them, the answer to their own request, leave answered, a question on their hours, a certificate about
   to lapse, a must-read announcement. The owner gets the mirror: "Sam can't work Sat 9:00", a swap ready for a yes, leave asked for.
@@ -19,7 +19,16 @@ No AI call added: **+$0.0000/business/day**.
 - **A wall tablet clock** at `/staff/kiosk`: names, PIN, one big button. It runs on its own key, not on a login.
 - **Clock checks, off by default**: a location check that keeps only the distance from the venue, and an optional photo only the owner can
   open. A staff member reads a plain notice and agrees once. Three plain-rule "buddy clock" questions go to the owner.
+- **A question about hours.** On the timesheet check the owner taps Ask Sam; Sam answers under Hours in the app; the answer shows on that
+  timesheet. Kept on the timesheet itself. Nothing is texted.
 - **Availability**: a one-off can be removed; days and times are checked; saving a "can't work" on a day already rostered says so.
+
+**What pressing the real buttons found (all fixed, each with a test that goes red without the fix)**
+- Every phone and tablet clock tap would have **failed on the live database**: a look-up was written in a form the database refuses for a json
+  column. The first pretend database accepted it, so 40 tests were green. Both pretend databases now refuse what the real one refuses.
+- With no service worker installed, an offline tap sat on "Saving…" for ever.
+- The first tap after "I agree" sent no location.
+- A tap kept on a phone could have been recorded under the next person to sign in on it. It is now marked with whose it is and refused otherwise.
 
 **Three things to know**
 1. **Phones do not buzz yet.** Web push needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (and `NEXT_PUBLIC_VAPID_PUBLIC_KEY`). Until then the
@@ -121,22 +130,40 @@ shifts. "Get paid early" calls TEAM-3's early-pay routes and stays hidden until 
 
 ## Proof (batch A)
 
-- `team2.test.ts` (40 tests) and `availability-rules.test.ts` (5), against a small database that refuses what the live one refuses: unknown
-  columns on `staff_messages`, `push_tokens` and `pos_timesheets`, a notice sender who is not a staff member, a `push_tokens.platform` outside
-  ios/android/web, and a second row with the same id.
-- **12 mutations, all red**: an evening notice buzzing at once (6 tests red); no first-run guard; a notice buzzing every staff phone instead of
+- `team2.test.ts` (41 tests), `availability-rules.test.ts` (5) and `hours-questions.test.ts` (2, rendered HTML), against a small database that
+  refuses what the live one refuses: unknown columns on `staff_messages`, `push_tokens` and `pos_timesheets`, a notice sender who is not a
+  staff member, a `push_tokens.platform` outside ios/android/web, a second row with the same id, and a json filter that is not json text.
+- **14 mutations, all red**: an evening notice buzzing at once (6 tests red); no first-run guard; a notice buzzing every staff phone instead of
   its person's; no look-up of a tap already recorded; coordinates kept; a shared tablet counted as "one phone"; no lock after five wrong PINs;
   the owner's phone getting staff notices; a finish before the start accepted; anyone answering a question on somebody else's timesheet; the
-  owner stacking questions; notices listed as messages.
+  owner stacking questions; notices listed as messages; the look-up handed an array again (5 red); the owner's Ask button losing the name.
 - One older test was rewritten, not deleted (`team1-screens.test.ts`): "never asks for a location or a camera" became "never watches a
-  location or opens a live camera; only the clock card asks, behind the owner's switch and the person's agreement". The reason is written in the test.
-- Gates on the final tree: scoped type-check of every changed file and every consumer of the shared ones (96 files) exit 0; vitest on the
-  touched folders plus the repo-wide route, screen and database-shape rails: 90 files, 1028 tests, exit 0; eslint on changed files exit 0;
-  canon rail against main: pass. **The full-repo type-check did not complete on this box (out of memory, exit 137 and a heap abort, three
-  tries). The coordinator runs it.** No `next build`.
-- Browser, real buttons, pretend database: see "Seen on a screen" below.
-- NOT run against the live database. Web push was never sent to a real phone (no keys). Background Sync in a real Android browser, a real
-  wall tablet and a real camera were not exercised.
+  location or opens a live camera; only the clock card asks, behind the owner's switch and the person's agreement". The reason is in the test.
+- Gates on the final tree: scoped type-check of every changed file and every consumer of the shared ones (97 files) exit 0; vitest on the
+  touched folders plus the repo-wide route, screen and database-shape rails: 91 files, 1031 tests, exit 0; eslint on changed files exit 0;
+  canon rail against main: pass. No `next build` (the coordinator's).
+- **The full-repo type-check has NOT run on this branch.** Three tries ran out of memory while other teams were on the box (exit 137, then a
+  heap abort); a fourth waited in the queue behind other teams and was withdrawn at hand-back (its log says `TSC_EXIT=99`, although the task
+  wrapper reported "exit code 0"). The scoped check covers every file this branch changed and every file that imports the shared ones.
+
+### Seen on a screen (real buttons, Chromium, pretend database, `scripts/phone-pass/team2-flow.mjs`)
+
+Every step checks the page is no wider than the screen; the steps marked * also check that no control is under 44px.
+
+| Part | Screen | Steps | Result |
+|---|---|---|---|
+| `clock` | phone 384px | home with nobody on the clock*; no signal: clock in kept on the phone; break and back kept too, in order; back in range: all three sent once, each with the phone's time and the arrival time; the queue sent again changes nothing; the notice is read before the first tap that would take a location*; "I agree" and the clock-out goes through; a distance was kept (`distance_m 0, inside true`), no coordinates, and the agreement with its wording is on the person's record | 8 of 8 |
+| `tablet` | phone 384px then tablet 820px | the owner's set-up page*; set a tablet PIN for someone; set the venue point and switch the location check on; "Make this tablet the clock"; a wrong PIN is refused; name, PIN, clock in; no connection: a break is kept on the tablet and no PIN is asked; connection back: sent once, marked "PIN not checked", and nothing about location was asked of the tablet; the set-up page then shows the tablet and the "Clocked offline" line | 9 of 9 |
+| `inbox` | phone 384px | notices above messages*; a notice opens the screen it is about; a can't-work on a rostered day says so and can be taken back; a weak tablet PIN is refused in words, a good one saved | 4 of 4 |
+| `hours` | phone 384px | the manager's question shows on Hours*; answering it stores the answer beside the question; a new question raises a notice in the inbox | 3 of 3 |
+
+**NOT seen on a screen:** the owner's "Ask Sam" button where it lives, on the dashboard's timesheet check. The dashboard drew a blank page
+under the pretend database (TEAM-1 hit the same wall). Its rendered HTML is asserted in `hours-questions.test.ts` and the route and store behind
+it are tested. Also not seen: the photo path (needs a camera), the "Turn on" notifications card (needs keys), dark mode (the staff app has
+one light theme; the owner pages follow the dashboard's own colours).
+
+**NOT exercised at all:** the live database (constraints and columns were read, nothing was written); a real push to a real phone; Background
+Sync in a real Android browser (service workers are blocked in the test browser, so "sent when back" was the app's own send); a real tablet.
 
 ## Phases
 
@@ -144,5 +171,16 @@ shifts. "Get paid early" calls TEAM-3's early-pay routes and stays hidden until 
 |---|---|---|
 | A1 notices and push, A2 offline clock and wall tablet, A3 clock checks | `2b8ed154` | done; push inert until keys; checks off by default |
 | A4 availability | `85b0f2b3` | done |
-| A1b a question about hours, both ends | the commit after `85b0f2b3` | done |
-| Batch B | | not started |
+| A1b a question about hours, both ends | `fa675aa6` | done |
+| A2 fix: the look-up the live database would have refused | `b7dda7fb` | done |
+| A2/A3 fixes from the browser pass | `52e914f3` | done |
+| Rendered test for the question, stored dates read one way, this log | the commit after `52e914f3` | done |
+| Batch B (chat with tap-to-translate, bidding, self-service, Wallet, install and kiosk polish) | | not started |
+
+## For batch B, already in place
+
+- A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.
+- `saveOwnField` / `readOwnFields` is the one way a staff member's own settings are written; `requireOwner()` is the owner-only check.
+- `custom_fields.bank_change = { status: 'waiting', asked_at }` already raises the owner notice "asked to change the bank account their pay
+  goes to. It does not change until you confirm it." Item 7 writes that key; nothing writes it yet.
+- The wall tablet (item 9's kiosk mode) is built: `/staff/kiosk`, PIN, big buttons, offline.

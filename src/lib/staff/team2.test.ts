@@ -123,8 +123,6 @@ function seed() {
 }
 const publish = (shifts: unknown[], week = '2026-12-21') => { h.t.pos_rosters = [...h.t.pos_rosters.filter(r => r.week_start !== week), { business_id: B, week_start: week, shifts, published: true, status: 'published' }] }
 const notices = () => h.t.staff_messages.filter(m => m.thread_id === NOTICE_THREAD)
-/** Words built by the older shift helper carry the server's own date punctuation ('Sat, 26 Dec' on some, 'Sat 26 Dec' on others). */
-const plain = (s: unknown) => String(s).replace(/(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/g, '$1')
 beforeEach(() => { seed(); Object.assign(process.env, { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv' }) })
 
 describe('the roster, told once per week per person', () => {
@@ -232,7 +230,7 @@ describe('notices are read from what is stored, and stored once', () => {
     const o = h.t.staff_messages.filter(m => m.thread_id === OWNER_THREAD)
     expect(o).toHaveLength(1)
     expect(o[0]).toMatchObject({ recipient_id: null, is_broadcast: false, sender_id: 's1' })
-    expect(plain(o[0].body)).toBe("Sam Lee can't work Sat 26 Dec 09:00–15:00: “exam”. Find cover on the Staff page.")
+    expect(o[0].body).toBe("Sam Lee can't work Sat 26 Dec 09:00–15:00: “exam”. Find cover on the Staff page.")
     expect(h.pushed.map(p => p.endpoint)).toContain('https://push/owner')
     for (const who of ['s1', 's2']) expect((await getInbox(B, who)).length).toBe(0)
     expect((await ownerNotices(B, AFTERNOON)).mirror.map(m => m.title)).toEqual(["Someone can't work"])
@@ -287,7 +285,7 @@ describe('what each person is told', () => {
     expect(staffDrafts(f, 's1', new Map()).map(d => d.kind)).toEqual(['roster', 'open'])
     const alex = staffDrafts(f, 's2', new Map())
     expect(alex.map(d => d.kind)).toEqual(['ask']) // on leave on the 26th: not offered the open shift
-    expect(plain(alex[0].body)).toBe('Sam is asking you to take their shift Mon 28 Dec 09:00–15:00. “dentist”')
+    expect(alex[0].body).toBe('Sam is asking you to take their shift Mon 28 Dec 09:00–15:00. “dentist”')
     expect(ownerDrafts(f)).toEqual([])
   })
   it('leave that was answered, a certificate about to lapse, a new message, an urgent announcement', async () => {
