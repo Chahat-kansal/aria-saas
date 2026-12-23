@@ -91,10 +91,24 @@ const REWORDED = [
   ['>TAP TO PAY<', '>ON YOUR CARD MACHINE<'], ['>Payment approved<', '>Sale complete<'],
   [/<div style="font-size: 12px; color: var\(--text-tertiary\); text-align: center;">Tap, insert or swipe card<\/div>/g, '<div style="font-size: 13px; line-height: 1.5; max-width: 300px; color: var(--text-secondary); text-align: center;">Enter this amount on your card machine and take the payment there. This till does not charge the card. When it has gone through, confirm it here.</div>'],
 ];
+const PICTURE = 'width: 100%; height: 100%; position: relative; display: flex; align-items: flex-end; justify-content: center; overflow: hidden;';
+/** POS-1 — an item with no photo is a letter tile now, not a beer bottle (outside bottle shops). Both sides keep the frame, not the drawing. */
+function framesOnly(t) {
+  const frame = `<div style="${PICTURE}">`;
+  t = t.replaceAll(`<div data-redrawn="item-picture" style="${PICTURE}">`, frame);
+  let out = '', at = 0;
+  for (;;) {
+    const i = t.indexOf(frame, at); if (i < 0) return out + t.slice(at);
+    let j = i + frame.length, depth = 1;
+    while (depth > 0) { const o = t.indexOf('<div', j), c = t.indexOf('</div>', j); if (c < 0) return out + t.slice(at); if (o >= 0 && o < c) { depth++; j = o + 4; } else { depth--; j = c + 6; } }
+    out += t.slice(at, i) + frame + '</div>'; at = j;
+  }
+}
 function known(l) {
   if (/^(un)?store aria_pos_unsaved_sale:/.test(l)) { setAside++; return null; }
   let t = l.replace(/ data-product-id="[^"]*"/g, '');
   for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
+  t = framesOnly(t);
   if (t.includes('data-added=')) {
     const box = w.document.createElement('template');
     const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length);
