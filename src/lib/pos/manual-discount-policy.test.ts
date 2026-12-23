@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decideManualApply } from '@/lib/pos/manual-discount-policy'
+import { decideManualApply, syncPromotions } from '@/lib/pos/manual-discount-policy'
 import type { AppliedDiscount } from '@/lib/pos/discount-engine'
 
 // PROMO-EXCLUSIVE-UI-1 — the manual-path rule, unit-tested.
@@ -91,5 +91,25 @@ describe('the invariant, stated directly', () => {
     // anything over an existing exclusive -> refused (never both)
     expect(decideManualApply([EXCLUSIVE_A], STACKABLE_C).action).toBe('refuse')
     expect(decideManualApply([EXCLUSIVE_A], EXCLUSIVE_B).action).toBe('refuse')
+  })
+})
+
+describe('POS-1 — promotions follow the cart', () => {
+  const p = (promotion_id: string, amount_off: number, over = {}) => ({ promotion_id, promotion_name: promotion_id, type: 'bogo', amount_off, description: '', requires_code: false, stacks_with_others: true, stack_priority: 0, ...over })
+  const loyal = p('loyalty-redeem-r1', 5)
+  it('goes on, changes amount, and comes off when the cart no longer earns it; a loyalty reward is left alone', () => {
+    expect(syncPromotions([loyal], { auto: [p('b', 4)] })).toEqual({ remove: [], put: [p('b', 4)] })
+    expect(syncPromotions([loyal, p('b', 4)], { auto: [p('b', 8)] })).toEqual({ remove: ['b'], put: [p('b', 8)] })
+    expect(syncPromotions([loyal, p('b', 4)], { auto: [], manual: [] })).toEqual({ remove: ['b'], put: [] })
+    expect(syncPromotions([p('b', 4)], { auto: [p('b', 4)] })).toEqual({ remove: [], put: [] })
+  })
+  it('one staff picked that does not combine is not joined by an automatic one', () => {
+    const only = p('m', 3, { stacks_with_others: false })
+    expect(syncPromotions([only], { auto: [p('b', 4)], manual: [only] })).toEqual({ remove: [], put: [] })
+  })
+  it('a code stays unless the server says it no longer fits', () => {
+    const code = p('c', 2, { requires_code: true, code: 'HI' })
+    expect(syncPromotions([code], {})).toEqual({ remove: [], put: [] }); expect(syncPromotions([code], { coupons: [] }).remove).toEqual(['c'])
+    expect(syncPromotions([code], { coupons: [p('c', 3, { requires_code: true })] }).put).toMatchObject([{ amount_off: 3, code: 'HI' }])
   })
 })

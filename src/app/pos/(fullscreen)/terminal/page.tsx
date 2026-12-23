@@ -749,7 +749,10 @@ export default function TerminalPage() {
             }
           };
         } catch { /* BroadcastChannel not available */ }
+      }
 
+      // POS-1 — any business that takes online orders, not only a food venue
+      if (prod.takes_online_orders || tillServesFood(toBusinessType(prod.business_type, prod.business_subtype), readFeatureChoices({ pos_features: prod.pos_features }))) {
         // Poll for pending online orders every 30s — Sprint J
         const pollOnlineOrders = async () => {
           try {
@@ -764,7 +767,7 @@ export default function TerminalPage() {
                 // existed in this repo and 404'd in production. Synthesised now: no asset, no CDN,
                 // works offline. The old .catch(...[non-fatal]) is what hid it for months.
                 SFX.newOrder();
-              }
+              } else setPendingOnlineOrders(prev => prev.length ? [] : prev); // dealt with on another screen
             }
           } catch (e) { console.error('[non-fatal]', e) }
         };
@@ -2950,7 +2953,7 @@ export default function TerminalPage() {
             </button>
           )}
           {/* Online orders bell — Sprint J, cafe-only */}
-          {foodVenue && pendingOnlineOrders.length > 0 && (
+          {pendingOnlineOrders.length > 0 && (
             <button onClick={() => setShowOnlineBell(v => !v)}
               className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0"
               style={{ color: '#F59E0B', border: '1px solid rgba(245,158,11,0.4)', background: 'rgba(245,158,11,0.08)', position: 'relative' }}>
@@ -3696,9 +3699,11 @@ export default function TerminalPage() {
 
 
                 {/* Discount Bar — Sprint I, cafe-only, additive */}
-                {foodVenue && cart.length > 0 && (
+                {/* POS-1 — every business: a bottle shop's promotions never came off the bill */}
+                {cart.length > 0 && (
                   <DiscountBar
                     businessType={businessType}
+                    outsideFood={!foodVenue}
                     cart={cartForDiscount}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}
@@ -3829,7 +3834,7 @@ export default function TerminalPage() {
       </div>
 
       {/* Online orders bell drawer — Sprint J, cafe-only */}
-      {showOnlineBell && foodVenue && pendingOnlineOrders.length > 0 && (
+      {showOnlineBell && pendingOnlineOrders.length > 0 && (
         <div style={{ position: 'fixed', top: 48, right: 0, width: 320, zIndex: 410, background: 'var(--pos-elevated,#162030)', borderLeft: '1px solid rgba(245,158,11,0.3)', borderBottom: '1px solid rgba(245,158,11,0.3)', borderBottomLeftRadius: 14, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', fontFamily: "'Manrope',sans-serif", maxHeight: '60vh', overflowY: 'auto' }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: '#F59E0B' }}>🔔 Incoming online orders</span>

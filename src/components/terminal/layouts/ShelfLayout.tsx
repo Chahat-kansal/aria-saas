@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import { LayoutProps, ProductForTerminal } from './types'
 import { SoldOutBadge } from './SoldOutBadge'
+import { useBusinessKind } from '@/lib/pos/feature-choices'
 
 const CAT_EMOJI: Record<string, string> = {
   'beer': '🍺', 'beer & cider': '🍺', 'wine': '🍷', 'wine-red': '🍷',
@@ -35,6 +36,7 @@ function groupByCategory(products: ProductForTerminal[], selectedCategory?: stri
 }
 
 function ShelfTileImage({ product, cat }: { product: ProductForTerminal; cat: string }) {
+  const kind = useBusinessKind()
   if (product.image_url && product.image_source !== 'pending') {
     return (
       <img
@@ -45,6 +47,16 @@ function ShelfTileImage({ product, cat }: { product: ProductForTerminal; cat: st
         height={80}
         style={{ width: 60, height: 80, objectFit: 'contain' }}
       />
+    )
+  }
+  // POS-1 — the bottle is for a bottle shop. This is a bakery's starting layout, and it drew a lemon tart as a bottle.
+  if (kind !== 'liquor') {
+    return (
+      <div style={{
+        width: 60, height: 80, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(127,184,151,0.18)', border: '1px solid rgba(127,184,151,0.28)',
+        fontSize: 26, fontStyle: 'italic', fontWeight: 700, color: '#9AD0B2', fontFamily: "'Fraunces',Georgia,serif",
+      }}>{cat !== 'other' && CAT_EMOJI[cat] ? CAT_EMOJI[cat] : product.name.trim().charAt(0).toUpperCase()}</div>
     )
   }
   // Bottle silhouette fallback

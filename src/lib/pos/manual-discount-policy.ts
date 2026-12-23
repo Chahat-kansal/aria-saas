@@ -51,3 +51,28 @@ export function decideManualApply(
 
   return { action: 'apply' }
 }
+
+/**
+ * POS-1 — the promotions on the bill, brought up to date with what the cart qualifies for NOW.
+ * A promotion used to be put on once and kept as it was: buy two get one free stayed on after items came out,
+ * and its amount did not grow when more went in. Loyalty rewards are not promotions and are left alone.
+ * `answer.coupons` missing = the server did not say, so a code the customer gave stays.
+ */
+export function syncPromotions(applied: AppliedDiscount[], answer: { auto?: AppliedDiscount[]; manual?: AppliedDiscount[]; coupons?: AppliedDiscount[] }): { remove: string[]; put: AppliedDiscount[] } {
+  const now = new Map([...(answer.auto ?? []), ...(answer.manual ?? []), ...(answer.coupons ?? [])].map(d => [d.promotion_id, d]))
+  const remove: string[] = [], put: AppliedDiscount[] = [], kept: AppliedDiscount[] = []
+  for (const a of applied) {
+    if (a.promotion_id.startsWith('loyalty-redeem-')) continue
+    const fresh = now.get(a.promotion_id)
+    if (!fresh) { if (a.requires_code && !answer.coupons) kept.push(a); else remove.push(a.promotion_id); continue }
+    if (Math.abs(fresh.amount_off - a.amount_off) > 0.004) { remove.push(a.promotion_id); put.push({ ...fresh, ...(a.code ? { code: a.code } : {}) }) }
+    kept.push(fresh)
+  }
+  for (const d of answer.auto ?? []) {
+    if (kept.some(k => k.promotion_id === d.promotion_id)) continue
+    // The owner's "does not combine" switch holds here too: one chosen by staff is not joined by an automatic one.
+    if (decideManualApply(kept, d).action !== 'apply') continue
+    put.push(d); kept.push(d)
+  }
+  return { remove, put }
+}
