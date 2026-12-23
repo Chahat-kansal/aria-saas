@@ -283,8 +283,8 @@ export default function ReorderAgentPage() {
                             style={{ width: 64, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border-default)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 12, fontFamily: "'JetBrains Mono',monospace", textAlign: 'center', outline: 'none' }}
                           />
                         </td>
-                        <td style={{ padding: '8px 6px', fontSize: 12, color: 'var(--text-secondary)', fontFamily: "'JetBrains Mono',monospace" }}>A${l.unit_cost.toFixed(2)}</td>
-                        <td style={{ padding: '8px 6px', fontSize: 12, fontWeight: 700, fontFamily: "'JetBrains Mono',monospace", textAlign: 'right' }}>A${(l.qty * l.unit_cost).toFixed(2)}</td>
+                        <td style={{ padding: '8px 6px', fontSize: 12, color: 'var(--text-secondary)', fontFamily: "'JetBrains Mono',monospace" }}>{l.unit_cost > 0 ? 'A$' + l.unit_cost.toFixed(2) : 'No cost on file'}</td>
+                        <td style={{ padding: '8px 6px', fontSize: 12, fontWeight: 700, fontFamily: "'JetBrains Mono',monospace", textAlign: 'right' }}>{l.unit_cost > 0 ? 'A$' + (l.qty * l.unit_cost).toFixed(2) : '–'}</td>
                       </tr>
                     ))}
                   </tbody>

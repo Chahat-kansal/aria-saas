@@ -9,6 +9,8 @@ import type { HomeData } from '@/lib/staff/portal-home'
 import { venueDayTime } from '@/lib/ui/venue-time'
 import { Clock } from '@/components/staff-app/Clock'
 import { MyShift } from '@/components/staff-app/MyShift'
+import { FirstDays } from '@/components/staff-app/Papers'
+import { InstallCard } from '@/components/staff-app/Install'
 import { Btn, Card, dayWords, FIELD, hm, hoursWords, Label, money, Note, send, T, Title } from '@/components/staff-app/ui'
 
 const KEEP = 'aria-staff-home'
@@ -58,6 +60,8 @@ export default function StaffPortalHome() {
       </header>
       {stale && <div style={{ marginBottom: 14 }}><Note tone="warn">Showing what loaded last. Reconnect to see changes.</Note></div>}
       <Clock d={d} onDone={load} />
+      <FirstDays />
+      <div style={{ marginTop: 14 }}><InstallCard /></div>
 
       {d.changed.length > 0 && <><Title>What changed</Title><Card>{d.changed.map((c, i) => <p key={c.key} style={{ margin: i ? '10px 0 0' : 0, paddingTop: i ? 10 : 0, borderTop: i ? '1px solid ' + T.line : 'none', fontSize: 15, lineHeight: 1.45, color: T.ink }}>{c.text}</p>)}</Card></>}
 

@@ -52,6 +52,8 @@ export type AgentKey =
   | 'staff_translate'
   // TEAM-3 — reads one job application against the owner's own list, when the owner presses the button.
   | 'hiring_summary'
+  | 'roster_edit'
+  | 'staff_writer'
 
 export type AgentRole = 'agent' | 'judge' | 'data' | 'narrative' | 'classify' | 'chat' | 'export' | 'analysis' | 'other' | 'document' | 'forecast'
 

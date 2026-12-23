@@ -15,6 +15,8 @@ export function whenWords(naive: string, today: string): string {
   const d = Math.round((asDate(naive).getTime() - asDate(today).getTime()) / 86_400_000)
   return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : dayWords(naive, { weekday: 'long', day: 'numeric', month: 'short' })
 }
+/** The day an instant fell on for the person looking. Cutting the date off a UTC time shows yesterday until mid-morning here. */
+export const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 export const money = (cents: number) => '$' + (cents / 100).toFixed(2)
 export const hoursWords = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` }
 

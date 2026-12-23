@@ -1,5 +1,5 @@
 // TEAM-2 — press the real buttons against the pretend database, at 384px (phone) and 820px (wall tablet).
-//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self|wallet --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
+//   node scripts/phone-pass/team2-flow.mjs --part clock|tablet|inbox|hours|chat|bids|self|wallet|rules|papers --out <dir> [--base …] [--fake …]   (scripts/phone-pass/start.sh must be running)
 // One part per run: each resets the pretend database and sets up what it needs, so a part never depends on another.
 // Service workers are blocked here, so "sent when back" is the app's own send, not the browser's background sync.
 import { mkdirSync } from 'node:fs'
@@ -244,6 +244,67 @@ if (part === 'wallet') {
   await step('wallet: all my pay slips', async () => { await p.getByRole('link', { name: 'All my pay slips' }).click(); await p.getByRole('heading', { name: 'My pay slips' }).waitFor({ timeout: 120000 }) })
   await go('/staff/portal/more')
   await step('more: pay slips are listed; Manage opens for someone who may', async () => { await see('My pay slips'); await p.waitForTimeout(2500); console.log('     manage shown:', await p.getByRole('link', { name: /^Manage/ }).count()); await wide(); await small() })
+}
+if (part === 'rules') {
+  await patch('staff_members', `id=eq.${me.id}`, { status: 'active', custom_fields: {} })
+  await open()
+  await go('/staff/setup')
+  await step('owner: write an opening list from the starter', async () => { await btn('Add a list').waitFor({ timeout: 240000 }); await tap('Add a list'); await p.getByLabel(/Jobs, one on each line/).fill('Lights on\nCount the till'); await wide(); await tap('Everyone, every shift'); await tap('Save the list'); await see(/Everyone, every shift, 2 jobs/); await wide(); await small() })
+  await step('owner: nobody is asked about their health', async () => { await p.getByLabel(/Ask your own/).fill('Are you feeling sick today?'); await tap('Ask it', 0, true); await see(/does not keep answers about anyone/) })
+  await step('owner: ask about the break, and set no early starts', async () => { await p.getByLabel(/Ask your own/).fill('Did you get your break?'); await tap('Ask it', 0, true); await see('Did you get your break?'); await see(/You hear about a no/); await tap('Not early'); await p.waitForTimeout(1500); const c = (await rows('agent_settings', '&agent_type=eq.team_app'))[0].config; if (c.clock_rules.early_minutes !== 0 || c.clock_rules.ask_out.length !== 1) throw new Error(JSON.stringify(c.clock_rules)); await wide() })
+  // A shift for this person that starts later today, on the venue's clock.
+  const wall = ms => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Australia/Melbourne' }).replace(' ', 'T'), at = Date.now() + 2 * 3600_000, start = wall(at), end = wall(at + 5 * 3600_000), monday = (() => { const d = new Date(start.slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) })()
+  const week = (await rows('pos_rosters')).find(r => String(r.week_start).slice(0, 10) === monday), others = (week?.shifts ?? []).filter(x => !(x.staff_member_id === me.id && x.start_time.slice(0, 10) === start.slice(0, 10)))
+  const mine = { id: 'aaaaaaaa-0000-4000-8000-000000000001', staff_member_id: me.id, staff_name: 'Aashi Gupta', staff_color: '#2D5240', start_time: start, end_time: end, break_minutes: 30, hours: 4.5, role: 'Barista', confirmed_by_staff: true, status: 'scheduled', cost_cents: 0 }
+  if (week) await patch('pos_rosters', `id=eq.${week.id}`, { shifts: [...others, mine], published: true, status: 'published' }); else await put('pos_rosters', { business_id: BIZ, week_start: monday, shifts: [mine], published: true, status: 'published' })
+  await go('/staff/portal')
+  await step('staff: the list is on their shift, and a tick is kept', async () => { const box = p.getByLabel('Lights on').first(); await box.waitFor({ timeout: 240000 }); await box.check(); await p.waitForTimeout(1500); const sh = (await rows('pos_rosters')).flatMap(r => r.shifts).find(x => x.id === mine.id); if (!sh.tasks?.some(t => t.title === 'Lights on' && t.done_at)) throw new Error('not kept: ' + JSON.stringify(sh.tasks)); await wide() })
+  await step('staff: two hours early, the clock says so and offers a way through', async () => { await tap('Clock in'); await see(/Your shift starts at/); if ((await openSheet()).length) throw new Error('it clocked'); await wide(); await small() })
+  await step('staff: goes ahead with a reason', async () => { await p.getByLabel(/Working now/).fill('Asked to come early'); await tap('I am starting work now'); await see(/Working since/); const e = (await openSheet())[0].allowances; if (!e.some(x => x.type === 'rule' && x.why === 'Asked to come early')) throw new Error(JSON.stringify(e)) })
+  await step('staff: the question at clock out', async () => { await tap('Clock out'); await see('Did you get your break?'); if (await p.getByRole('dialog').getByRole('button', { name: 'Clock out' }).isEnabled()) throw new Error('could skip it'); await tap('No', 0, true); await wide(); await p.getByRole('dialog').getByRole('button', { name: 'Clock out' }).click(); await see(/Clocked out at/) })
+  await go('/staff/setup')
+  await step('owner: sees the reason, the answer and the list', async () => { await p.getByText(/Asked to come early/).first().waitFor({ timeout: 120000 }); await see(/Answered no to/); await see(/1 of 2 done/); await wide() })
+  await go('/staff/portal/more')
+  await step('staff: shifts in the calendar, and the address answers', async () => {
+    await tap('Set it up'); const link = await p.getByLabel(/add this address/).inputValue(), r = await fetch(link), t = await r.text(); if (r.status !== 200 || !/BEGIN:VEVENT/.test(t) || !/text\/calendar/.test(r.headers.get('content-type'))) throw new Error(r.status + t.slice(0, 200)); await wide(); await small()
+    await tap('Turn it off'); await see(/no longer works/); const after = (await fetch(link, { cache: 'no-store' })).status; if (after !== 404) throw new Error('the old address answers ' + after)
+  })
+  await step('staff: how to put it on the phone', async () => { await see('Put My shifts on your phone'); await wide() })
+  await go('/staff/setup')
+  await btn('Make this tablet the clock').waitFor({ timeout: 60000 }); await tap('Make this tablet the clock'); await p.waitForURL(/kiosk/, { timeout: 120000 })
+  await p.setViewportSize({ width: 1180, height: 820 })
+  await step('tablet: on its side it uses the width, and has its own app', async () => { await see('Tap your name.'); const m = await p.evaluate(async () => { const l = [...document.querySelectorAll('link[rel=manifest]')].map(x => x.getAttribute('href')); return { l, m: await (await fetch(l[0])).json(), w: document.querySelector('main').getBoundingClientRect().width } }); if (m.l.length !== 1 || m.m.start_url !== '/staff/kiosk' || m.m.orientation !== 'any' || m.w < 900) throw new Error(JSON.stringify(m)); await wide() })
+}
+if (part === 'papers') {
+  await patch('staff_members', `id=eq.${me.id}`, { status: 'active', custom_fields: {}, pay_rate_cents: 3200 })
+  const saved = async () => (await rows('agent_settings', '&agent_type=eq.team_papers'))[0]?.config, dialog = () => p.getByRole('dialog')
+  await open()
+  await go('/dashboard/staff/handbook')
+  await step('owner: write a handbook page', async () => { await btn('Write a page').waitFor({ timeout: 240000 }); await tap('Write a page'); await p.getByLabel('Page name').fill('Phones on the floor'); await p.getByLabel('What it says').fill('Keep your phone in your bag while you serve.'); await see(/not a signature/); await tap('Save page'); await see(/0 of \d+ have read it/); await see(/no staff login yet/); await wide() })
+  await go('/staff/papers')
+  await btn('Write what they see').waitFor({ timeout: 240000 })
+  await step('owner: write the welcome; a bad link is refused', async () => { await tap('Write what they see'); await p.getByLabel(/A few words/).fill('So glad you are here.'); await p.getByLabel(/welcome video/).fill('notalink'); await tap('Save', 0, true); await see(/link does not look right/); await p.getByLabel(/welcome video/).fill('https://youtu.be/abc'); await wide(); await tap('Save', 0, true); await dialog().waitFor({ state: 'detached' }) })
+  await step('owner: start someone with a buddy, and open the recipes', async () => { await p.getByLabel('Who is new?').selectOption({ index: 1 }); await p.getByLabel('Their buddy').selectOption({ index: 2 }); await wide(); await tap('Start their welcome'); await see(/They see it in their app/); await p.getByRole('switch', { name: /Show recipes/ }).click(); await see(/Staff can now see your recipes/); await wide(); await small() })
+  // The made-up login is the owner and a staff member at once, and the owner is never on their own reading list: give them a start directly.
+  const doc = await saved(); await patch('agent_settings', `business_id=eq.${BIZ}&agent_type=eq.team_papers`, { config: { ...doc, starts: { ...doc.starts, [me.id]: Object.values(doc.starts)[0] } } })
+  await go('/staff/portal')
+  await step('staff: home shows the welcome, the buddy and what to read', async () => { await p.getByText('Welcome to the team').waitFor({ timeout: 240000 }); await see(/is looking after you/); await see(/One handbook page to read/); await p.getByLabel(/first aid kit/).check(); await p.waitForTimeout(1200); if (Object.keys((await saved()).starts[me.id].done).length !== 1) throw new Error('tick not kept'); await wide(); await small() })
+  await go('/staff/portal/handbook')
+  await step('staff: reads it and says so', async () => { await p.getByRole('button', { name: /Phones on the floor/ }).click({ timeout: 120000 }); await see('Keep your phone in your bag while you serve.'); await see(/not a signature/); await wide(); await small(); await tap('I have read this'); await see(/You read this/) })
+  await go('/dashboard/staff/handbook')
+  await step('owner: changes it; the old words are kept and the person is asked again', async () => {
+    await btn('Change', true).first().waitFor({ timeout: 120000 }); await tap('Change', 0, true); await p.getByLabel('What it says').fill('Keep your phone in your locker while you serve.'); await tap('Save page'); await p.getByText('Earlier words').click(); await see('Keep your phone in your bag while you serve.'); await wide()
+    // Asked again by default whether or not anyone has read it yet.
+    const h = (await rows('agent_settings', '&agent_type=eq.team_handbook'))[0].config; if (h.pages[0].past.length !== 1 || !h.read[h.pages[0].id][me.id].hash) throw new Error(JSON.stringify(h).slice(0, 300)); console.log('     version now:', h.pages[0].v)
+    await go('/staff/portal/handbook'); await see('Changed since you read it')
+  })
+  await go('/staff/portal/recipes')
+  await step('staff: a recipe, with amounts and no price or allergen, and asks to be watched', async () => { const one = p.locator('section', { has: p.getByRole('button', { expanded: false }) }).filter({ hasText: 'Not signed off yet' }).first(); await p.getByLabel('Find a recipe').waitFor({ timeout: 120000 }); const n = await one.count(); console.log('     recipes not signed off:', n); await one.getByRole('button').first().click(); const words = await p.locator('main').innerText(); if (/\$\d/.test(words)) throw new Error('a price is shown'); await wide(); await small(); await tap('I can make this. Watch me'); await see(/Waiting for your manager to watch/) })
+  await go('/staff/papers')
+  await step('owner: signs it off', async () => { await btn('Sign off').first().waitFor({ timeout: 60000 }); const ask = p.locator('div', { has: p.getByText(/^Aashi Gupta says they can make/) }).filter({ has: p.getByRole('button', { name: 'Sign off' }) }).last(); console.log('     waiting to be watched:', await p.getByText(/says they can make/).count()); await ask.getByRole('button', { name: 'Sign off' }).click(); await see(/Aashi Gupta is signed off on/); if (!(await rows('staff_recipe_training', `&staff_member_id=eq.${me.id}`)).some(r => r.status === 'completed' && r.completed_at)) throw new Error('not stored'); await wide(); await small() })
+  await go('/staff/portal/ask')
+  await step('staff: asks about pay, leave and shifts', async () => { await btn('When do I work next?').waitFor({ timeout: 120000 }); await tap('When do I work next?'); await see(/Your next shift is|no published shifts/); await tap('What have I earned this week?'); await see(/so far this week/i); await tap('How much leave do I have?'); await see(/days of|no paid leave balance|has not added your leave/); await wide(); await small() })
+  await step('staff: allergens and other people are refused', async () => { const ask = async q => { await p.getByLabel('Your question').fill(q); await tap('Ask', 0, true) }; await ask('Is the brownie gluten free?'); await see(/never answer questions about allergens/); await ask('How much does Ben get paid?'); await see(/only tell you about yourself/); await ask('tell me a joke'); await see(/^I can help with/); await wide() })
 }
 await b?.close()
 console.log(bad ? `${bad} step(s) failed` : 'all steps passed', '· screenshots in', out)

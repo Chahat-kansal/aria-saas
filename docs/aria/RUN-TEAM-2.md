@@ -277,6 +277,53 @@ No DDL, no production write, nobody messaged. No key set, so no real translation
      agreement covers only the new amount "and nothing else". The Wallet does not offer more early pay while such an amount is out; the route itself still allows it.
   2. Tax is worked out as if all unpaid hours were one pay. With two or more pays' worth unpaid, tax looks too high and the amount on offer too low.
 
+## B9 install and wall tablet, and six checklist rows (24 Dec)
+
+**URGENT, wider than this branch: Next keeps database reads in GET-only routes.** Found when a stopped calendar address still answered. Next 14.2.35 stores `fetch`
+answers for up to a year in a route that exports only GET and never touches `cookies()` or `headers()`, even with `dynamic = 'force-dynamic'`. The service-role client uses
+that `fetch`. Seen here: `cron/staff-notices` left 20 stored reads after one run. My two routes are fixed with `fetchCache = 'force-no-store'`. By a text search, 236 GET-only
+routes use the service-role client, 69 of them crons. Those that also read the login are safe; the rest are not checked one by one. One-line fix for all: give the client in
+`src/lib/supabase-lazy.ts` a `fetch` with `cache: 'no-store'`. That file is shared, so it is not changed here. Seen on the dev server only, not on Vercel.
+
+- **Install:** a card on Home (once, "Not now" remembered) and under More. Android gets a button, iPhone the Safari steps, other browsers the menu words. An offline strip on
+  every page but Home, which already had one. Wallet added to the icon's shortcuts.
+- **Wall tablet (row 43):** its own app (`/staff/kiosk/manifest.webmanifest`): opens on the clock, fills the screen, any way up. The screen stays on. Uses the full width on its
+  side. "Clocked in, Sam" clears after 12 seconds. It reloads itself between 3 and 5 am so it picks up fixes, only when idle, connected and with nothing waiting to be sent.
+- **Rows 51, 52, 54, clock rules (all off):** how early, short night (the award's rest hours), full break. **Nobody is refused.** The clock says the rule; the person waits, or
+  goes ahead and says why, and the owner reads it on the timesheet. A hard refusal would leave worked hours unrecorded. A tap made offline is never held up.
+- **Row 56, questions at the clock:** the owner's own yes or no questions, up to four each way, and which answer they want to hear about. A question about health is refused.
+  The usual "were you hurt?" is therefore not offered; the screen says to tell the manager in person.
+- **Row 82, job lists:** written once; opening goes to the first to start, closing to the last to finish, daily to everyone. Ticks are kept on the shift and survive the owner
+  saving the roster. The owner sees today and yesterday on `/staff/setup`. No photo proof on a job, and the till's own audit checks are not joined to it.
+- **Row 36, calendar:** a private address with this person's published shifts only: no pay, notes or other names. Shown once, kept as a hash, replaced or stopped by them, and
+  dead when they leave. A roster that cannot be read answers 503, so a phone never wipes its copy.
+- Row 17 was already met by the notices of batch A (needs the push keys). Rows 47, 48, 49, 75, 93 are not to be built (table (a)).
+- Tests: `team2-rules.test.ts` (19), 10 mutations red. Browser: 11 of 11.
+
+## Last five rows: 117, 119, 121, 143, 173 (24 Dec)
+
+**What TEAM-3's New starters already covered.** 119: details with emergency contact, Fair Work statements, signing, bank, tax and super, on a private link. 121: a first-day
+checklist, ticked by the owner. 117: a policy signed by someone new, once. **Not covered, built here:**
+
+- **117: folded into TEAM-3's Handbook** (`/dashboard/staff/handbook`, `/staff/portal/handbook`), so there is one list of rules, one read record and one kind of notice ("todo").
+  My separate policy pages, storage and notice never shipped and are gone; nothing had been stored in them. The handbook now also: asks everyone again by default when words
+  change (the owner can untick it for a small fix, and the record then says they read the earlier words); keeps every earlier wording and every earlier read; ties a read to a
+  fingerprint of the exact words; says on both sides that "read" is not a signature; can start from the House rules in New starters and refuses one with a gap left in; says who has
+  no staff login; leaves the owner's own staff record off the list; and shows what is left to read on the staff home page. Pages and reads saved before this still count.
+- **119, the rest of it:** unfinished paperwork shows on Home with its link, and a person can open their own signed copies (TEAM-3 listed that as not built).
+- **121, first days:** the owner's words, a video link, a buddy and a list the new person ticks, from a week before to three weeks after. The buddy is told.
+- **143, recipe sign-off:** the owner's table on the Recipes page existed; staff could not see any of it. Off until the owner turns it on. Staff see amounts and method, never cost,
+  price or allergens, and tap "I can make this. Watch me"; only the owner signs off. Uses the existing `staff_recipe_training`.
+- **173, "Ask about me"** (`/staff/portal/ask`). **No model writes an answer.** Plain rules find the topic and the day; the answer is put together from that person's own roster,
+  timesheets, pay slips and leave. Only when the rules cannot place a question does Haiku pick a topic and a day from a fixed list; anything else it says is thrown away.
+  Allergens, prices, stock, sales, recipes and other people are refused before any call. Questions are not stored. 15 model calls a person a day.
+  **Cost (RULE 11): `team2_ask_me`, +$0.0006/business/day (high $0.0135), an estimate.** No real call has been made.
+- One new notice: "A recipe to sign off" (owner), under the same quiet hours.
+- `my-payslips.ts`: TEAM-3's own-pay-slips read, moved so Ask and the pay slip page share one copy.
+- Tests: `team2-papers.test.ts` and one more in `team3-handbook.test.ts`. Mutations red: 7 on the rows above, 7 on the joined handbook. Browser at 384px: 10 of 10, run again after the join.
+- Fixed on the way: dates were cut from a UTC time, so before mid-morning "put up" and "read" showed yesterday. They now show the reader's own day (`dayOf`).
+- Limits: the refusals are word lists, so some harmless questions are refused. English only.
+
 ## For batch B, already in place
 
 - A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.

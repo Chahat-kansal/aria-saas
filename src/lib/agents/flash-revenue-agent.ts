@@ -6,6 +6,9 @@ import { trackAICall } from '@/lib/aria/ai-telemetry';
 import { BaseAgent } from './base-agent';
 import type { AgentType, AgentRunResult } from './types';
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry';
+import { payForSheets } from '@/lib/staff/rates-on-file';
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
 import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot';
 
 // INTEL-COMPUTE-4 — every pos_sales query in this file's trigger checks (checkRevenueShortfall,
@@ -56,8 +59,12 @@ interface ExpiringProduct {
   price: number;
   stock_quantity: number;
   expiry_date: string;
-  cost_price?: number;
+  /** null = no cost on file. */
+  cost?: number | null;
 }
+
+/** A discount has to be one somebody chose. It fell back to 10, 12, 15 or 20% when the suggestion had none. */
+export const discountOk = (c: { discount_pct: number | null }): boolean => Number(c.discount_pct) > 0 && Number(c.discount_pct) < 100;
 
 export class FlashRevenueAgent extends BaseAgent {
   type: AgentType = 'flash_revenue';
@@ -310,12 +317,12 @@ Return ONLY valid JSON with no markdown.`;
       const remainingHours = Math.max(1, 22 - nowHour);
       const expectedRemaining = baselineHourlyRev > 0
         ? baselineHourlyRev * remainingHours
-        : Number(triggerData.shortfall_pct ?? 30) / 100 * Math.max(revenueIn2hBefore ?? 0, 50);
+        : 0; // nothing measured to work from. It assumed a 30% shortfall on at least $50.
       projectedImpactCents = Math.round(Math.max(0, expectedRemaining * recoveryRate) * 100);
     } else {
       // Use max of recent revenue or 2× hourly historical baseline — prevents $0 on quiet hours
       const baseRev = Math.max(revenueIn2hBefore ?? 0, baselineHourlyRev * 2);
-      projectedImpactCents = Math.round(baseRev * (intervention.expected_lift_pct ?? 15) / 100 * 100);
+      projectedImpactCents = Math.round(baseRev * (Number(intervention.expected_lift_pct) || 0) / 100 * 100);
     }
 
     // Confidence = data strength, not lift magnitude
@@ -446,9 +453,9 @@ Return ONLY valid JSON with no markdown.`;
   private async checkExpiryStock(business_id: string, minimumQty: number): Promise<FiredTrigger | null> {
     const fortyEightHours = new Date(Date.now() + 48 * 3600000).toISOString();
 
-    const { data: products } = await supabaseAdmin
+    const { data: products, error } = await supabaseAdmin
       .from('pos_products')
-      .select('id,name,price,cost_price,stock_quantity,expiry_date')
+      .select('id,name,price,stock_quantity,expiry_date')
       .eq('business_id', business_id)
       .eq('is_active', true)
       .not('expiry_date', 'is', null)
@@ -456,7 +463,9 @@ Return ONLY valid JSON with no markdown.`;
       .not('track_stock', 'is', false).not('track_inventory', 'is', false)
       .gt('stock_quantity', minimumQty);
 
+    if (error) throw new Error('expiring stock could not be read: ' + error.message);
     if (!products?.length) return null;
+    const costs = await resolveCostBatch(supabaseAdmin, business_id, null);
 
     return {
       type: 'expiry_stock',
@@ -464,7 +473,7 @@ Return ONLY valid JSON with no markdown.`;
       data: {
         products: products.map(p => ({ id: p.id, name: p.name, price: p.price, stock_quantity: p.stock_quantity, expiry_date: p.expiry_date })),
         count: products.length,
-        data: products,
+        data: products.map(p => ({ ...p, cost: costs.get(p.id)?.cost ?? null })),
       },
     };
   }
@@ -503,13 +512,15 @@ Return ONLY valid JSON with no markdown.`;
   private async checkCompetitorPromotion(business_id: string): Promise<FiredTrigger | null> {
     const twoHoursAgo = new Date(Date.now() - 7200000).toISOString();
 
-    const { data: snaps } = await supabaseAdmin
+    // NOT FIXED (listed in RUN-TEAM-3): competitor_snapshots has price_index, not price / previous_price, so this trigger has never fired.
+    const { data: snaps, error: snapErr } = await supabaseAdmin
       .from('competitor_snapshots')
       .select('competitor_name,price,previous_price,created_at')
       .eq('business_id', business_id)
       .gte('created_at', twoHoursAgo)
       .not('previous_price', 'is', null);
 
+    if (snapErr) console.error('[flash-revenue] competitor prices could not be read:', snapErr.message);
     const promotions = (snaps ?? []).filter(s => {
       const prev = Number(s.previous_price);
       const cur = Number(s.price);
@@ -576,10 +587,10 @@ Return ONLY valid JSON with no markdown.`;
   private async checkLabourOverallocation(business_id: string, threshold: number): Promise<FiredTrigger | null> {
     const midnight = new Date(toAESTStart(todayAEST())); // TZ-1: true AEST-midnight instant
 
-    const [{ data: activeShifts }, { data: todaySales }] = await Promise.all([
+    const [{ data: activeShifts, error: shiftErr }, { data: todaySales, error: saleErr }] = await Promise.all([
       supabaseAdmin
         .from('pos_timesheets')
-        .select('clock_in,pay_rate_cents')
+        .select('clock_in,pay_rate_cents,staff_member_id,staff_id')
         .eq('business_id', business_id)
         .is('clock_out', null)
         .eq('status', 'active'),
@@ -591,14 +602,15 @@ Return ONLY valid JSON with no markdown.`;
         .gte('created_at', midnight.toISOString()),
     ]);
 
+    if (shiftErr || saleErr) throw new Error('wages against sales could not be read: ' + (shiftErr ?? saleErr)!.message);
     const revenueToday = (todaySales ?? []).reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
     if (revenueToday < 50) return null;
 
     const now = Date.now();
-    const activeStaffCost = (activeShifts ?? []).reduce((s, t) => {
-      const hoursWorked = (now - new Date(t.clock_in).getTime()) / 3600000;
-      return s + hoursWorked * ((Number(t.pay_rate_cents) || 0) / 100);
-    }, 0);
+    // A shift with no rate counted as $0, so the percentage came out low. Now each person's own rate, and no claim when one is unknown.
+    const pay = await payForSheets(business_id, (activeShifts ?? []).map(t => ({ staff_member_id: t.staff_member_id, staff_id: t.staff_id, clock_in: t.clock_in, pay_rate_cents: t.pay_rate_cents, hours_worked: (now - new Date(t.clock_in).getTime()) / 3600000 })), await resolveBusinessTimezone(business_id));
+    if (pay.unknown > 0) return null;
+    const activeStaffCost = pay.total / 100;
 
     const labourPct = (activeStaffCost / revenueToday) * 100;
 
@@ -770,6 +782,7 @@ Return ONLY valid JSON with no markdown.`;
         published_at: new Date().toISOString(),
       });
 
+    if (error) console.error('[flash-revenue] community post not saved:', error.message);
     interventionData.community_post_created = !error;
     return error ? 0 : 1;
   }
@@ -780,24 +793,27 @@ Return ONLY valid JSON with no markdown.`;
     expiresAt: Date,
     interventionData: Record<string, unknown>,
   ): Promise<number> {
+    if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     const { data: promo, error } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
         business_id,
         name: 'Flash Loyalty Offer — ' + new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }),
+        type: 'percentage',
         discount_type: 'percentage',
-        discount_value: choice.discount_pct ?? 10,
-        applies_to: 'cart',
+        discount_percent: choice.discount_pct,
+        applies_to: 'all',
         requires_code: false,
         is_active: true,
         valid_from: new Date().toISOString(),
         valid_until: expiresAt.toISOString(),
-        min_purchase_amount: 20,
+        min_spend: 20,
       })
       .select('id')
       .maybeSingle();
 
     interventionData.promotion_id = promo?.id;
+    if (error) console.error('[flash-revenue] promotion not saved:', error.message);
     interventionData.promotion_created = !error;
     return error ? 0 : 1;
   }
@@ -808,6 +824,7 @@ Return ONLY valid JSON with no markdown.`;
     expiresAt: Date,
     interventionData: Record<string, unknown>,
   ): Promise<number> {
+    if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     if (!choice.product_ids?.length) return 0;
 
     const primaryProduct = choice.product_ids[0];
@@ -821,13 +838,14 @@ Return ONLY valid JSON with no markdown.`;
         .eq('business_id', business_id);
     }
 
-    const { data: promo } = await supabaseAdmin
+    const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
         business_id,
         name: 'Bundle Deal — ' + new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }),
+        type: 'percentage',
         discount_type: 'percentage',
-        discount_value: choice.discount_pct ?? 10,
+        discount_percent: choice.discount_pct,
         applies_to: 'product',
         product_ids: choice.product_ids,
         requires_code: false,
@@ -837,6 +855,7 @@ Return ONLY valid JSON with no markdown.`;
       })
       .select('id')
       .maybeSingle();
+    if (promoErr) { console.error('[flash-revenue] promotion not saved:', promoErr.message); interventionData.promotion_created = false; return 0; }
 
     interventionData.promotion_id = promo?.id;
     interventionData.bundle_products = choice.product_ids;
@@ -850,28 +869,33 @@ Return ONLY valid JSON with no markdown.`;
     interventionData: Record<string, unknown>,
     expiringProducts: ExpiringProduct[],
   ): Promise<number> {
+    if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     const targetProducts = choice.product_ids?.length ? expiringProducts.filter(p => choice.product_ids!.includes(p.id)) : expiringProducts.slice(0, 5);
     if (!targetProducts.length) return 0;
 
-    const discountMultiplier = 1 - (choice.discount_pct ?? 20) / 100;
+    const discountMultiplier = 1 - Number(choice.discount_pct) / 100;
     const originalPrices: Record<string, number> = {};
+    const noCost: string[] = [];
     let updated = 0;
 
     for (const product of targetProducts) {
+      // Without a cost on file there is no telling whether the new price loses money, so the price is left alone.
+      if (product.cost == null) { noCost.push(product.name); continue; }
       originalPrices[product.id] = product.price;
-      const newPrice = Math.max(product.cost_price ?? 0, product.price * discountMultiplier);
+      const newPrice = Math.max(product.cost, product.price * discountMultiplier);
       const { error } = await supabaseAdmin
         .from('pos_products')
         .update({ price: Math.round(newPrice * 100) / 100 })
         .eq('id', product.id)
         .eq('business_id', business_id);
-      if (!error) updated++;
+      if (error) { console.error('[flash-revenue] price not changed:', error.message); delete originalPrices[product.id]; } else updated++;
     }
 
-    interventionData.marked_down_products = targetProducts.map(p => p.name);
+    interventionData.marked_down_products = targetProducts.filter(p => p.id in originalPrices).map(p => p.name);
+    if (noCost.length) interventionData.no_cost_on_file = noCost;
     interventionData.original_prices = originalPrices;
     interventionData.revert_at = expiresAt.toISOString();
-    interventionData.discount_pct = choice.discount_pct ?? 20;
+    interventionData.discount_pct = choice.discount_pct;
     return updated;
   }
 
@@ -881,6 +905,7 @@ Return ONLY valid JSON with no markdown.`;
     expiresAt: Date,
     interventionData: Record<string, unknown>,
   ): Promise<number> {
+    if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     if (choice.product_ids?.length) {
       await supabaseAdmin
         .from('pos_products')
@@ -889,15 +914,16 @@ Return ONLY valid JSON with no markdown.`;
         .eq('business_id', business_id);
     }
 
-    const { data: promo } = await supabaseAdmin
+    const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
         business_id,
         name: 'Online Flash — ' + new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }),
+        type: 'percentage',
         discount_type: 'percentage',
-        discount_value: choice.discount_pct ?? 15,
-        applies_to: choice.product_ids?.length ? 'product' : 'cart',
-        product_ids: choice.product_ids ?? null,
+        discount_percent: choice.discount_pct,
+        applies_to: choice.product_ids?.length ? 'product' : 'all',
+        product_ids: choice.product_ids ?? [],
         requires_code: false,
         is_active: true,
         valid_from: new Date().toISOString(),
@@ -905,6 +931,7 @@ Return ONLY valid JSON with no markdown.`;
       })
       .select('id')
       .maybeSingle();
+    if (promoErr) { console.error('[flash-revenue] promotion not saved:', promoErr.message); interventionData.promotion_created = false; return 0; }
 
     interventionData.promotion_id = promo?.id;
     interventionData.featured_product_ids = choice.product_ids;
@@ -918,23 +945,27 @@ Return ONLY valid JSON with no markdown.`;
     interventionData: Record<string, unknown>,
     smsDayGap: number,
   ): Promise<number> {
+    if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     // Loyalty-member-only promotion
-    const { data: promo } = await supabaseAdmin
+    const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
         business_id,
         name: 'VIP Counter Offer — ' + new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }),
+        type: 'percentage',
         discount_type: 'percentage',
-        discount_value: choice.discount_pct ?? 12,
-        applies_to: 'cart',
+        discount_percent: choice.discount_pct,
+        applies_to: 'all',
         requires_code: false,
         is_active: true,
         valid_from: new Date().toISOString(),
         valid_until: expiresAt.toISOString(),
-        min_purchase_amount: 30,
+        min_spend: 30,
       })
       .select('id')
       .maybeSingle();
+    // Nobody is told about an offer the till does not have.
+    if (promoErr) { console.error('[flash-revenue] promotion not saved:', promoErr.message); interventionData.promotion_created = false; return 0; }
 
     // Notify loyalty members via SMS (with fatigue prevention)
     const smsCount = await this.executeSmsBlast(

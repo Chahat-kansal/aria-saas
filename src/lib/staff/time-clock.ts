@@ -10,7 +10,10 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueHm, venueYmd } from '@/lib/ui/venue-time'
 import { resolveHourlyRateCents } from './pay-rates'
 import { computeHours } from './timesheets'
+import { addDaysYmd } from '@/lib/date-au'
+import { localWallClock } from './award-pay'
 import { shiftInstant } from './roster-shape'
+import { loadTeamDays, shiftForClockIn } from './rostered'
 
 export interface BreakEntry { type: 'break'; start: string; end: string | null }
 export interface ClockRow { id: string; clock_in: string; clock_out: string | null; break_minutes: number | null; pay_rate_cents: number | null; allowances: unknown; notes: string | null }
@@ -51,6 +54,14 @@ export async function openSheet(who: Who): Promise<ClockRow | null> {
   return ((data ?? []) as ClockRow[])[0] ?? null
 }
 
+/** TEAM-3 — where this shift is, when the roster says: the site of the published shift being clocked on for. Never guessed, and never in the way of clocking on. */
+async function clockInSite(who: Who, at: string, tz: string): Promise<string | null> {
+  try {
+    const wall = localWallClock(at, tz), day = wall.slice(0, 10), team = await loadTeamDays(who.business_id, addDaysYmd(day, -1), addDaysYmd(day, 1), tz)
+    return shiftForClockIn(team.shifts.filter(s => s.published), who.staff_member_id, wall)?.outlet_id ?? null
+  } catch (e) { console.error('[clock] the site was not worked out:', e instanceof Error ? e.message : String(e)); return null }
+}
+
 export type ClockAction =
   | { action: 'in' } | { action: 'break_start' } | { action: 'break_end' }
   | { action: 'out'; break_minutes?: number | null }
@@ -72,10 +83,11 @@ export async function runClock(who: Who, a: ClockAction, now = new Date(), opts:
     const { data: m, error: e } = await supabaseAdmin.from('staff_members').select('first_name,last_name,pos_staff_id').eq('id', who.staff_member_id).eq('business_id', who.business_id).maybeSingle()
     if (e || !m) return no(e?.message ?? 'Your staff record was not found.', e ? 500 : 404)
     const rate = await resolveHourlyRateCents(who.business_id, who.staff_member_id, now, venueHm(at, tz), tz, supabaseAdmin)
+    const outlet = await clockInSite(who, at, tz)
     const { data, error } = await supabaseAdmin.from('pos_timesheets').insert({
       business_id: who.business_id, staff_id: m.pos_staff_id ?? who.staff_member_id, staff_member_id: who.staff_member_id, staff_name: `${m.first_name} ${m.last_name}`.trim(),
       clock_in: at, pay_rate_cents: rate, status: 'active', break_minutes: 0, allowances: [{ type: 'source', value: opts.source ?? 'phone', ...(opts.device ? { device: opts.device } : {}) }, ...extra], updated_at: at,
-      ...(opts.id ? { id: opts.id } : {}),
+      ...(opts.id ? { id: opts.id } : {}), ...(outlet ? { outlet_id: outlet } : {}),
     }).select(COLS).single()
     if (error) return (error as { code?: string }).code === '23505' ? no(DUPLICATE, 409) : no(error.message, 500)
     return { ok: true, row: data as ClockRow }

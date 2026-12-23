@@ -26,7 +26,7 @@ async function _GET() {
   const now = team.filter(working)
   return NextResponse.json({
     today, settings: doc.settings, due, outlets, how_ended: HOW_ENDED,
-    people: now.map(p => ({ id: p.id, name: p.name, first: p.first, position: p.position, start_date: p.start_date, reports_to: p.reports_to, thanks: thanks ? thanks[p.id] ?? 0 : null, file: doc.people[p.id] ?? EMPTY_FILE })),
+    people: now.map(p => ({ id: p.id, name: p.name, first: p.first, position: p.position, start_date: p.start_date, paused: p.status === 'on_leave', reports_to: p.reports_to, thanks: thanks ? thanks[p.id] ?? 0 : null, file: doc.people[p.id] ?? EMPTY_FILE })),
     org: orgTree(now.map(p => ({ id: p.id, name: p.name, position: p.position, reports_to: p.reports_to, outlets: p.outlets.flatMap(o => siteName(o) ?? []) }))),
     left: team.filter(p => !working(p) && doc.people[p.id]?.leaving).map(p => ({ id: p.id, name: p.name, leaving: doc.people[p.id].leaving })),
   })
@@ -44,6 +44,7 @@ const Action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('date_done'), ...who, id }),
   z.object({ action: z.literal('probation'), ...who, ends: YMD }), z.object({ action: z.literal('probation_outcome'), ...who, staying: z.boolean(), ends: YMD.nullable() }),
   z.object({ action: z.literal('reports_to'), ...who, boss: z.string().nullable() }),
+  z.object({ action: z.literal('pause'), ...who, back_on: YMD.nullable() }), z.object({ action: z.literal('unpause'), ...who }),
   z.object({ action: z.literal('leaving'), ...who, last_day: YMD, how: z.enum(HOW_ENDED), ended_by: words(80).min(2) }),
   z.object({ action: z.literal('leaving_tick'), ...who, index: z.number().int().min(0).max(19), done: z.boolean() }),
   z.object({ action: z.literal('leaving_cancel'), ...who }), z.object({ action: z.literal('leaving_finish'), ...who }),
@@ -82,6 +83,16 @@ async function _POST(req: Request) {
     const { data, error } = await supabaseAdmin.from('staff_members').update({ status: 'terminated', end_date: f.last_day, portal_enabled: false, updated_at: now }).eq('id', p.id).eq('business_id', bid).select('id')
     if (error || !(data ?? []).length) return no('That could not be saved. Nothing was changed.', 500)
   }
+  if (b.action === 'pause' || b.action === 'unpause') {
+    const on = b.action === 'pause'
+    if (b.action === 'pause' && b.back_on && b.back_on <= today) return no('The day they are back has to be after today.')
+    const logged = await logAuditEvent(supabaseAdmin, { businessId: bid, userId: g.actor.userId, action: 'team.paused', resourceType: 'staff_member', resourceId: p.id, request: req, metadata: { paused: on, back_on: b.action === 'pause' ? b.back_on : null } })
+    if (logged.error) return no('This could not be recorded, so nothing was changed. Try again.', 500)
+    const { data, error } = await supabaseAdmin.from('staff_members').update({ status: on ? 'on_leave' : 'active', updated_at: now }).eq('id', p.id).eq('business_id', bid).in('status', on ? ['active', 'probation'] : ['on_leave']).select('id')
+    if (error) return no(error.message, 500)
+    if (!(data ?? []).length) return no(on ? `${p.first} is already paused.` : `${p.first} is already back.`, 409)
+    if (b.action !== 'pause' || !b.back_on) return NextResponse.json({ ok: true })
+  }
   const exitList = b.action === 'leaving' ? (await loadPeople(bid)).settings.exit_list : []
   const err = await changeFile(bid, p.id, (f): PersonFile | string => {
     switch (b.action) {
@@ -97,6 +108,7 @@ async function _POST(req: Request) {
       case 'leaving': return { ...f, leaving: { last_day: b.last_day, how: b.how, ended_by: b.ended_by, list: f.leaving?.list ?? exitList.map(text => ({ text, done_on: null })), finished_at: null } }
       case 'leaving_tick': return f.leaving?.list[b.index] ? { ...f, leaving: { ...f.leaving, list: f.leaving.list.map((x, i) => (i === b.index ? { ...x, done_on: b.done ? today : null } : x)) } } : 'That line is no longer on the list.'
       case 'leaving_cancel': return { ...f, leaving: null }
+      case 'pause': return { ...f, dates: [...f.dates, { id: randomUUID(), what: `${p.first} is due back from a pause. Press “They are back”`, on: b.back_on!, done: false }].slice(-60) }
       case 'leaving_finish': return f.leaving ? { ...f, leaving: { ...f.leaving, finished_at: now } } : f
       default: return 'That is not something this page can do.'
     }

@@ -44,7 +44,7 @@ async function _POST(req: Request) {
     return r.ok ? NextResponse.json({ ok: true, name: r.name, published: r.published }) : NextResponse.json({ error: r.error }, { status: r.status })
   }
   if (g.kind === 'open') return NextResponse.json({ ok: true })
-  const made = await openShiftRows(bid, [{ date: g.start.slice(0, 10), start: g.start.slice(11, 16), end: g.end.slice(11, 16), break_minutes: g.break_minutes, role: g.role, notes: null }])
+  const made = await openShiftRows(bid, [{ date: g.start.slice(0, 10), start: g.start.slice(11, 16), end: g.end.slice(11, 16), break_minutes: g.break_minutes, role: g.role, notes: null, outlet_id: g.outlet_id }])
   if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status })
   const tz = await resolveBusinessTimezone(bid)
   const off = await editWeek(supabaseAdmin, bid, g.week_start, tz, id, shifts => shifts.filter(s => s.id !== id), s => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } })

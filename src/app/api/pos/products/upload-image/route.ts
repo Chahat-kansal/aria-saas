@@ -4,7 +4,7 @@ export const maxDuration = 60
 
 import sharp from 'sharp'
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'

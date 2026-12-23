@@ -1,7 +1,7 @@
 import { BaseAgent } from './base-agent';
 import { UNASSIGNED_SUPPLIER, supplierIdForDb } from './reorder-draft'
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
-import { resolveUnitCost } from '@/lib/orders/resolve-unit-cost'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 
 // Lead times by known AU supplier shorthand (days)
 const KNOWN_LEAD_TIMES: Record<string, number> = {
@@ -36,7 +36,8 @@ interface SupplierRow {
   delivery_days: number[] | null; order_cutoff_days: number[] | null; short_code: string | null;
 }
 interface POLine {
-  product: ProductRow; qty: number; unit_cost: number; total: number; urgency: number; avg_daily: number;
+  /** null = no cost on file. It used to be $0, or a catalogue figure that is only 40% of the sell price. */
+  product: ProductRow; qty: number; unit_cost: number | null; total: number | null; urgency: number; avg_daily: number;
   trend: 'up' | 'down' | 'same'; price_change_pct: number; stock_days: number;
 }
 
@@ -61,10 +62,11 @@ export class ReorderAgent extends BaseAgent {
 
     try {
       // Fetch active products with stock tracking
-      const { data: products } = await this.supabase.from('pos_products')
+      const { data: products, error: prodErr } = await this.supabase.from('pos_products')
         .select('id,name,sku,case_quantity,stock_quantity,cost_price,supplier_id')
         .eq('business_id', business_id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(500);
 
+      if (prodErr) throw new Error('product read failed: ' + prodErr.message);
       if (!products?.length) return { decisions: [], errors: [], duration_ms: Date.now() - started };
 
       // Fetch 30-day sales per product — two-step to exclude voided sales
@@ -73,12 +75,13 @@ export class ReorderAgent extends BaseAgent {
       const Z = zFromServiceLevel(serviceLevel);
 
       const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
-      const { data: recentSales } = await this.supabase.from('pos_sales')
+      const { data: recentSales, error: salesErr } = await this.supabase.from('pos_sales')
         .select('id,created_at')
         .eq('business_id', business_id)
         .eq('status', 'completed')
         .gte('created_at', cutoff)
         .limit(2000);
+      if (salesErr) throw new Error('sales read failed: ' + salesErr.message);
       const recentSaleIds = (recentSales ?? []).map(s => s.id);
       const saleDateMap = new Map<string, string>(
         (recentSales ?? []).map(s => [s.id, String(s.created_at).slice(0, 10)])
@@ -89,11 +92,12 @@ export class ReorderAgent extends BaseAgent {
       const dailyUnitsByProduct = new Map<string, Map<string, number>>();
 
       if (recentSaleIds.length > 0) {
-        const { data: saleItems } = await this.supabase.from('pos_sale_items')
+        const { data: saleItems, error: itemErr } = await this.supabase.from('pos_sale_items')
           .select('product_id,quantity,sale_id')
           .in('sale_id', recentSaleIds)
           .in('product_id', products.map(p => p.id))
           .limit(10000);
+        if (itemErr) throw new Error('sale items read failed: ' + itemErr.message);
         for (const si of (saleItems ?? [])) {
           sold30d.set(si.product_id, (sold30d.get(si.product_id) ?? 0) + (si.quantity ?? 0));
           const dateStr = saleDateMap.get(String(si.sale_id)) ?? '';
@@ -107,16 +111,18 @@ export class ReorderAgent extends BaseAgent {
 
       // Fetch 90-day sales for trend calculation
       const cutoff90 = new Date(Date.now() - 90 * 86400000).toISOString();
-      const { data: sales90 } = await this.supabase.from('pos_sales')
+      const { data: sales90, error: s90Err } = await this.supabase.from('pos_sales')
         .select('id').eq('business_id', business_id).eq('status', 'completed')
         .gte('created_at', cutoff90).limit(5000);
+      if (s90Err) throw new Error('90-day sales read failed: ' + s90Err.message);
       const sold90d = new Map<string, number>();
       if ((sales90 ?? []).length > 0) {
-        const { data: items90 } = await this.supabase.from('pos_sale_items')
+        const { data: items90, error: i90Err } = await this.supabase.from('pos_sale_items')
           .select('product_id,quantity')
           .in('sale_id', (sales90 ?? []).map(s => s.id))
           .in('product_id', products.map(p => p.id))
           .limit(20000);
+        if (i90Err) throw new Error('90-day sale items read failed: ' + i90Err.message);
         for (const si of (items90 ?? [])) {
           sold90d.set(si.product_id, (sold90d.get(si.product_id) ?? 0) + (si.quantity ?? 0));
         }
@@ -133,12 +139,13 @@ export class ReorderAgent extends BaseAgent {
 
       // Fetch price history for price-change detection (last 60 days)
       const cutoff60 = new Date(Date.now() - 60 * 86400000).toISOString();
-      const { data: recentPrices } = await this.supabase.from('supplier_product_prices')
+      const { data: recentPrices, error: priceErr } = await this.supabase.from('supplier_product_prices')
         .select('product_id,cost_price,recorded_at')
         .in('supplier_id', supplierIds)
         .gte('recorded_at', cutoff60)
         .order('recorded_at', { ascending: true })
         .limit(5000);
+      if (priceErr) { console.error('[reorder-agent] price history read failed:', priceErr.message); errors.push(new Error('price history read failed: ' + priceErr.message)); }
       const priceChangeMap = new Map<string, number>();
       const priceByProduct = new Map<string, { old: number; current: number }>();
       for (const p of (recentPrices ?? [])) {
@@ -155,6 +162,7 @@ export class ReorderAgent extends BaseAgent {
       const poBySupplier = new Map<string, { supplier: SupplierRow; lines: POLine[] }>();
       const UNASSIGNED = UNASSIGNED_SUPPLIER;
 
+      const costs = await resolveCostBatch(this.supabase, business_id, null);
       const aiSuggestionRows: Record<string, unknown>[] = [];
 
       for (const p of (products as ProductRow[])) {
@@ -202,7 +210,7 @@ export class ReorderAgent extends BaseAgent {
 
         const caseQty = p.case_quantity ?? 1;
         const orderQty = rawQty <= 0 ? caseQty : (rawQty < caseQty ? caseQty : Math.ceil(rawQty / caseQty) * caseQty);
-        const unitCost = await resolveUnitCost(this.supabase, p.id, business_id, { productCostPrice: p.cost_price })
+        const unitCost = costs.get(p.id)?.cost ?? null;
         const stockDays = avgDaily > 0 ? current / avgDaily : 999;
         const urgency = stockDays <= leadDays ? 1 : stockDays <= leadDays * 2 ? 0.7 : 0.3;
         const priceChangePct = Math.round((priceChangeMap.get(p.id) ?? 0) * 10) / 10;
@@ -219,7 +227,7 @@ export class ReorderAgent extends BaseAgent {
           });
         }
 
-        const line: POLine = { product: p, qty: orderQty, unit_cost: unitCost, total: orderQty * unitCost, urgency, avg_daily: avgDaily, trend, price_change_pct: priceChangePct, stock_days: Math.round(stockDays * 10) / 10 };
+        const line: POLine = { product: p, qty: orderQty, unit_cost: unitCost, total: unitCost === null ? null : orderQty * unitCost, urgency, avg_daily: avgDaily, trend, price_change_pct: priceChangePct, stock_days: Math.round(stockDays * 10) / 10 };
         const key = p.supplier_id ?? UNASSIGNED;
 
         if (!poBySupplier.has(key)) {
@@ -241,24 +249,28 @@ export class ReorderAgent extends BaseAgent {
       for (const [, po] of poBySupplier) {
         if (!po.lines.length) continue;
         po.lines.sort((a, b) => b.urgency - a.urgency);
-        const totalCost = po.lines.reduce((s, l) => s + l.total, 0);
-        const topLines = po.lines.slice(0, 5).map(l => `${l.product.name}: ${l.qty} units @ A$${l.unit_cost.toFixed(2)} = A$${l.total.toFixed(2)} (${l.avg_daily.toFixed(2)}/day avg)`).join('\n');
+        const totalCost = po.lines.reduce((s, l) => s + (l.total ?? 0), 0);
+        const noCost = po.lines.filter(l => l.unit_cost === null).map(l => l.product.name);
+        const left = noCost.length ? ` It leaves out ${noCost.slice(0, 5).join(', ')}${noCost.length > 5 ? ` and ${noCost.length - 5} more` : ''}: no cost on file.` : '';
+        const topLines = po.lines.slice(0, 5).map(l => `${l.product.name}: ${l.qty} units ${l.unit_cost === null ? '(no cost on file)' : `@ A$${l.unit_cost.toFixed(2)} = A$${l.total!.toFixed(2)}`} (${l.avg_daily.toFixed(2)}/day avg)`).join('\n');
 
-        const reasoning = await this.claudeReason({
+        const said = await this.claudeReason({
           system: 'You are Aria, generating purchase order reasoning for an Australian bottle shop owner. Be specific with numbers. Max 2 sentences. Australian English.',
-          user: `Purchase order for ${po.supplier.name}:\n${topLines}\nTotal: A$${totalCost.toFixed(2)}. Lines ordered by urgency. Explain why these items need reordering now.`,
+          user: `Purchase order for ${po.supplier.name}:\n${topLines}\n${noCost.length === po.lines.length ? 'The total is not known: no cost on file for any line.' : `Total: A$${totalCost.toFixed(2)}.${left}`} Lines ordered by urgency. Explain why these items need reordering now.`,
           maxTokens: 128,
           agent_key: 'reorder',
           role: 'reorder',
           business_id,
         });
 
+        const reasoning = noCost.length === po.lines.length ? said + ' The total is not known: no cost on file for any line.' : left ? said + ' The total is part of the order.' + left : said;
+
         // Save draft PO
         const { data: draft, error: draftErr } = await this.supabase.from('purchase_order_drafts').insert({
           business_id,
           draft_type: 'ai_generated',
           status: 'pending_approval',
-          items: po.lines.map(l => ({ product_id: l.product.id, product_name: l.product.name, current_stock: l.product.stock_quantity, suggested_qty: l.qty, unit_cost_cents: Math.round(l.unit_cost * 100), total_cost_cents: Math.round(l.total * 100), reason: `avg ${l.avg_daily.toFixed(2)}/day` })),
+          items: po.lines.map(l => ({ product_id: l.product.id, product_name: l.product.name, current_stock: l.product.stock_quantity, suggested_qty: l.qty, unit_cost_cents: l.unit_cost === null ? null : Math.round(l.unit_cost * 100), total_cost_cents: l.total === null ? null : Math.round(l.total * 100), reason: `avg ${l.avg_daily.toFixed(2)}/day` })),
           total_cost_cents: Math.round(totalCost * 100),
           aria_reasoning: reasoning,
           week_starting: new Date().toISOString().split('T')[0],
@@ -280,8 +292,10 @@ export class ReorderAgent extends BaseAgent {
             supplier_id: po.supplier.id,
             supplier_name: po.supplier.name,
             supplier_email: po.supplier.email,
-            lines: po.lines.map(l => ({ product_id: l.product.id, product_name: l.product.name, qty: l.qty, unit_cost: l.unit_cost, total: l.total, urgency: l.urgency, trend: l.trend, price_change_pct: l.price_change_pct })),
+            // The till screen (and a copy of it already open somewhere) formats unit_cost as a number, so unknown is a 0 with a flag beside it.
+            lines: po.lines.map(l => ({ product_id: l.product.id, product_name: l.product.name, qty: l.qty, unit_cost: l.unit_cost ?? 0, total: l.total ?? 0, cost_unknown: l.unit_cost === null, urgency: l.urgency, trend: l.trend, price_change_pct: l.price_change_pct })),
             total_cost: totalCost,
+            no_cost_on_file: noCost,
           },
           reasoning,
           confidence_score: Math.min(0.95, po.lines.reduce((s, l) => s + l.urgency, 0) / po.lines.length),

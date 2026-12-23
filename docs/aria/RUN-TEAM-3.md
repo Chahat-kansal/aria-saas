@@ -369,3 +369,207 @@ Fixing only the hour would have sent **$0.00** every night: the email read throu
 **Same fault, not fixed:** the weekly labour email is set for Monday 8 am in the same job, so it has never been sent either. Fixing it would start a new email to every business with an address on file, which is the founder's call.
 
 **Mutations, each red then restored:** signing again wipes the withdrawal; no refusal while withdrawn money is out; all hours taxed as one pay; approval not checked; exact-hour match.
+
+## Item 10: several sites
+
+**What it does.** Staff, Sites. For each site and week: hours and wages rostered against the site's own weekly budget, hours and wages worked, that site's sales, and who is helping out from another site. A second tab says where each person usually works and where else they may. The roster, its printed page, open shifts, the pre-publish check, the auto-built week and cover all know which site they are for. The staff app names the site on a shift. A ready report splits hours and wages by site.
+
+**Where an hour is counted.** The site on the clock record, then the published roster it matches, then the person's usual site (and the page says how many were placed that way). Otherwise it sits under "No site on record". It is never put on the first site to tidy a total. A clock-in now records the site of the shift it belongs to. No old record was changed: all 141 live timesheets have no site (read 24 Dec), so past weeks at Sip read "No site on record" until people have a usual site.
+
+**One person, every site.** Rest between shifts, the 38-hour count and being in two places at once are checked across sites. The auto-built week gives nobody a shift that clashes with one they already have elsewhere. A draft at the other site warns; a published one is a breach. Nothing blocks publishing.
+
+**Not built.** A separate award or pay rate per site. A manager limited to one site: a manager's permission covers every site. Moving a shift between sites by dragging.
+
+**Mutations, each red then restored:** site ownership not checked (1); the other site's roster ignored (1); unknown hours put on the first site (2); shifts elsewhere counted as cover here (1). **Sweep:** every reader of `pos_rosters` in the staff code. No model call.
+
+## Parity rows, first half (1 to 94 of the checklist), 24 Dec
+
+### Built now
+
+| Row | What it does now | On or off |
+|---|---|---|
+| 4 | Roster rules, Auto-built week: a fair spread (as before), lowest wage cost, equal hours, or who usually works that weekday | fair spread until changed |
+| 7 | Roster page: what is moving the sales forecast each day (weather, school holidays, events). It says these sizes are Aria's assumptions, not measured. The auto-built week does not use them | shown |
+| 8 | Roster rules, People needed: how many by day and hour, per site, and a job one of them must hold. The auto-built week works to it; the roster check says where a week falls short | none until set |
+| 11 | Needs you: today's wages so far, people still on included, against today's sales | shown |
+| 19 | Swaps both people agreed to can settle themselves, up to an amount of extra wages the owner sets. Only when wages are known, nobody passes 38 hours and each is down for the job. Logged first | **off** |
+| 21 | Staff, Someone is away: every shift in those days, who is free, what each costs, one tap to put them on or offer it. Does not ask why, and records nothing about it | page |
+| 24 | Areas can be added and switched off, and the roster read by area | none until added |
+| 26 | Screens to add skills came with TEAM-2; a cover rule can now ask for one | none until set |
+| 27, 28 | The owner's own hard stops: lapsed certificate, too little rest, past 38 hours. Publishing is refused with the reason, and so are swaps, open shifts and cover | **off** |
+| 62 | A push to the owner's phone when someone has not clocked in, from 10 minutes after the start, once a shift, never 9 pm to 7 am | **off** |
+| 83 | Report: jobs done and not done | page |
+| 94 | Report: emergency contacts, and who has none | page |
+
+**Wording of the one new message (to the owner only):** "{name} has not clocked in" / "They were due at {time}. Open Staff to call them or find cover."
+
+### Already covered
+
+9, 10, 12, 16, 30, 31, 34, 37, 38, 39, 40, 59, 61, 65, 72, 74, 77, 78 by items 1 to 5 and 10 or by TEAM-2, plus every row marked W.
+
+### Left, with the reason
+
+| Row | Why |
+|---|---|
+| 5 "extend Friday closers to 10" typed as a sentence | needs a model call and a preview screen; 2 to 4 days |
+| 25, 69 time split by area or job inside a shift | needs a table; the checklist says it does not matter for one shop |
+| 29 planned break times | 2 to 4 days; the shift already holds break minutes |
+| 33 public holidays not worked, 80 long service leave, 76 time off in lieu | legal rules not read. Not guessed |
+| 60 rounding clock times | can underpay people. Your decision |
+| 73 own leave types | the live table only takes a fixed list, so it needs a schema change |
+| 79 bidding for holidays | the checklist says it does not matter |
+| 84 jobs matched to skills and counted in the forecast | the checklist says it does not matter |
+| 85 files and video in news | the live table holds text only, so it needs a schema change |
+
+### Found and fixed on the way
+
+- The roster check read every certificate on file, so an old one beside its renewal was called lapsed. It now reads the newest of each kind.
+- A till login could add skills and areas through `/api/staff/skills`. Owner only now. (This closes that part of an earlier founder item.)
+- Areas switched off were still offered on a shift.
+- The auto-built week told owners with two sites to check for clashes themselves. It checks now, and says so.
+
+### Limits to know
+
+- "Lowest wage cost" compares one ordinary weekday hour. Weekend and evening rates can change who is cheapest that day; the shift itself is still priced properly.
+- A swap that passes the owner's rule is checked, then approved, a moment apart. The approval checks leave, clashes and rest again, but not the wage limit.
+- Late alerts need the owner's app notifications on. The live table only allows a few kinds of owner notice, so these are filed as "a decision is waiting". No schema change was made.
+- The away page looks 28 days ahead and shows 14 shifts at a time.
+
+**Mutations, each red then restored:** swap wage limit skipped (2 tests); all certificates read, not the newest (1); publish stop ignored (2); alone for part of an hour not counted (first pass stayed green, so the test was sharpened, then 1); late alert ignoring its switch (1); a percentage given with a wage missing (1); the same person picked twice without rest (1); future shifts counted as jobs not done (first pass stayed green, sharpened, then 1).
+
+**No model call in any of this.**
+
+## Item 10 and the first half of the rows: proof and what was not done
+
+**Browser, 384px, the real app against the pretend database.** Several sites 4 of 4. Rules, away and today 8 steps over two passes. First pass: 7 of 8 passed, but a rule save was refused, because the made-up rows held numbers no owner would type; that limit is now looser, so one odd old row cannot block saving. The two date boxes on the away page ran past the card; fixed. Second pass: 7 of 8, with the roster falling short of the cover rule now seen. The one failure was the script checking after 1.2 seconds while the save and reload took 1.7; the picture shows the choice kept. The script now waits, and was not run again.
+
+**Gates.** Type check of the staff area and everything it uses: 0 errors. `src/lib/staff` and `src/components/staff`: 906 tests green. Lint clean.
+
+**Not run.** The full type check, the full test suite, `next build`, the smoke suite, the hook. No push was sent to a phone, and nothing ran over live data.
+
+**Read live, 24 Dec:** `pos_staffing_rules` has no screen that wrote it and no unique key; `owner_notifications` accepts only decision and job notices; forecasts to 5 Jan carry +20% for school holidays every day.
+
+## Second half of the rows (95 to 175), and rows 5 and 29, 24 Dec
+
+`ship-3` (dbe69c1c) was merged first. Two conflicts, both in the staff app's list of shifts: job lists (TEAM-2) and site names (this branch) are both kept.
+
+### Built now
+
+| Row | What it does now | On or off |
+|---|---|---|
+| 29 | A planned time for each break: typed on the shift, or "Plan break times" for the week. Kept clear of each other, of the owner's busy hours, and before the award's longest stretch without a meal break. The auto-built week plans them too. Shown in the staff app, the wall print and the phone calendar. The roster check says when a break is outside the shift, too late, or leaves too few on | shown |
+| 5 | "Extend Friday closers to 10", typed. Aria lists each change, the wage difference and anything it would break. **It only proposes.** "Use these changes" puts them on screen unsaved; saving and publishing stay with the owner | on a press |
+| 105 | Pay changes are logged before they are made, without the figures. The activity log names staff events in plain words | on |
+| 110 | A reminder from 30 days before the visa end date on file, and after it | on; 0 of 6 live records have a date |
+| 111 | Pause someone for a season, with a reminder for the day they are due back | per person |
+| 113 | Bring a team across from a CSV file or a paste. A look first, then add. Tax file number, bank and health columns are refused by name. No login, no message. Keeps to the plan's staff limit | page |
+| 115 | Ask someone for a paper. It shows in their app and clears itself when they add it | on a press |
+| 116, 117 | A handbook in the staff app, with "I have read this" for each version and who has not read it | empty until written |
+| 124 | "Tidy my notes into an ad" on the job form | needs the hiring AI switch: **off** |
+| 138 | On each person: rostered, on time, late and no clock-in over 8 weeks. A count, no score | shown to the owner |
+| 140 | A course and quiz drafted from the owner's notes. Saved as a draft | on a press |
+| 142 | A must-do course they were given and have not finished: said in the roster check, and a stop on publishing, swaps and cover | warning on, stop **off** |
+| 163 | A pay rate from a date | on the profile |
+| 165 | Says when a 1 July has passed since the award rates were read | quiet until 1 July 2027 |
+
+**New in-app notices to staff** (they follow the quiet hours already in place): "Please read “{page}” in the handbook." and "Your manager asked for this: {paper}. Add it under Certificates." Each is sent only because the owner published that page or asked that person.
+
+**Model calls, both Haiku through the gateway, both only on a press.**
+- `roster_edit`: est. $0.0016/business/day (0 to $0.0190). Sent: names, jobs, days and times. Not sent: pay, contact details, notes.
+- `staff_writer`: est. $0.0003/business/day (0 to $0.0109). A sentence with a number the owner did not write is dropped, and so is anything on allergens or, in an ad, a protected subject. The screen says how many were left out.
+
+### Already covered
+
+100, 102, 112, 114, 118, 120 to 122, 125, 127, 128, 131 to 133, 135 (goals and reviews, no ratings), 144 to 151, 153, 155, 157, 159 to 162, 164, 169 to 171 by items 5 to 9 or earlier work. 107: who reports to whom. 130: the owner sends the words from their own phone.
+
+### Left, with the reason
+
+| Row | Why |
+|---|---|
+| 103 custom fields | the checklist says it does not matter; a private note or the handbook covers most of it |
+| 106 single sign-on for staff | does not matter for one shop; needs an identity provider |
+| 108, 123, 136, 137, 167 | made for companies with hundreds of staff |
+| 126 job boards | needs a partner account |
+| 129 scoring applicants | ruled out: a person decides |
+| 134 AI summary of notes about a person | the notes are private and could be used against someone. Your decision |
+| 152 study-loan, no-TFN and working-holiday tax | the ATO schedules were not read, so it is not guessed |
+| 154, 156 | super needs a clearing house (the file for one is there); lodging needs a registered service (the switch is there, no key) |
+| 158 | bank file needs the columns in `22_team3.sql` |
+| 166 | early pay is built and off; a card is not |
+| 168 sharing tips out | the pay slip can show them; how to share them is your call |
+| 172 approve timesheets from Ask Aria | belongs in Ask Aria's own approval path, not a second one here |
+| 175 open API | separate piece of work |
+
+### Found and fixed on the way
+
+1. **Leave could make someone vanish.** Adding approved leave that covered today set the person to "on leave", and nothing ever set them back. They would drop off the roster, cover and their own app for good. The leave dates alone now keep them off. No live person is affected (6 of 6 are active, read 24 Dec). The two tests that expected the old way were rewritten, with the reason.
+2. **A pay rise typed on the profile could be ignored.** Once someone had a dated pay rate, pricing used only that. A profile change now adds a dated rate from today.
+3. The profile offered a status, "inactive", that the live database refuses.
+
+### Mutations, each red then restored
+
+Two breaks allowed at once (1); break after the award's limit (1); a started shift removed by a typed change (1, after the first pass stayed green and the test was sharpened); a cost shown with a wage missing (1); a handbook page ticked after it changed (1); an old certificate counted as the one asked for (2); private columns read from a file (1); finished courses counted as unfinished (1); award rates always called old (1); plan limit ignored on import (1); invented numbers kept in a course (1); the hiring AI switch ignored (1); profile rate not carried to the dated rate (1); pay changed without a log (1).
+
+**Sweep.** Writers of `staff_members.status = 'on_leave'`: 1 before, now only Pause. Readers of `staff_pay_rates`: pay, the roster cost card and drafts all go through `pay-rates.ts`, so the new dated rate reaches them.
+
+**Found here, fixed since.** `labour-optimisation-agent.ts` priced everyone at $25 an hour. See LABOUR-TRUTH-1 below.
+
+### Proof, and what was not done
+
+**Browser, 384px, the real app against the pretend database.** 9 of 9 on the last pass: break times, a typed change, the handbook from both sides, asking for a paper, pause and back, the staff import, a pay rise from a date, and the course notes tab. The pass before was 7 of 8: the script pressed the wrong button on the training page. No model was reachable there, so a typed change was seen only saying it could not be read. The good path, the job ad and the course draft are covered by unit tests with a made-up reply.
+
+**Gates.** Type check of the staff area and everything it uses: 0 errors on the final code. Lint clean. The canon rail failed once, on a line in the pay-rates route that did not read its error: a failed read would have said "Not found". Fixed with a test, then it passed.
+
+**Not run.** The full type check, the full test suite, `next build`, the smoke suite, the hook. No real model call was made, so how well Haiku reads a typed roster change is not known yet. Nothing ran over live data.
+
+---
+
+## LABOUR-TRUTH-1: no made-up wages or stock costs (24 Dec 2026)
+
+**What was wrong, read live.** The labour agent asked `staff_members` for six columns that do not exist and `staff_pay_rates` for two. Both reads failed, nobody read the error, and it carried on with no staff at $25 an hour. All 384 saved forecast hours cost exactly $25.00. All 84 saved actions say "no available staff", about a roster it looked for in future clock-ins. `staff_members.hourly_rate` is no safer: its column default is 25.
+
+### The labour agent now
+
+- Every wage comes from `resolveHourlyRateCents`, person by person. A person with no rate is named. If nobody has one: no wage cost, no saving, no pay in a message, and the action names everyone missing.
+- A failed read is not "no rate on file". Every database error is read, logged and returned. The shared resolver now logs its own two.
+- Sales for an hour are that hour's usual total (it used the size of one typical sale). No location means no weather change (it assumed Sydney, and counted no answer as sunshine, +5%). Hours the shop does not sell in need nobody.
+- The roster is the published roster. Who is free is the same check swaps and cover use. The performance score is gone. Each thing is said once, not every night.
+- The "15% of sales at risk" figure is gone. Yesterday's real wages and the forecast's accuracy are now recorded.
+- `GET /api/agents/labour/forecast` had the same faults ($25, 15%, future clock-ins) and is fixed. The agents page now shows the reason under an action.
+
+### The sweep of `src/lib/agents`
+
+| Agent | Fixed |
+|---|---|
+| BAS | W1 and super used hours x `hourly_rate`, or $25. Now the pay on the timesheet, else that person's rate. Hours nobody can price are left out and named in the draft; that person gets no super amount |
+| Reorder | a catalogue cost that is only 40% of the price counted as real, and no cost was $0. Now the one cost resolver, and the order says which lines it leaves out |
+| Waste | 14 columns that do not exist, so it never made a prediction. Fixed. It no longer logs waste nobody recorded. Sales before 10 or 11 am were counted under the day before |
+| Menu | one missing column stopped every run, and no cost meant half the price. Fixed. No cost means no margin and no star/dog label |
+| Flash revenue | promotion columns, a discount of 10 to 20% nobody chose, a 30% shortfall on $50, unpaid shifts as $0, marking down stock with no known cost |
+| Cash flow | wages ignored the pay on the timesheet; unknown wages and costs were $0. Now counted and said in the advice |
+
+**Kept off on purpose.** With the columns fixed, these would have started by themselves. Each needs its own setting in the agent's config, off by default, no screen for it yet:
+`send_texts` (labour, also needs mode `auto`: early-finish and shift texts to staff; waste: a nightly text to the owner), `auto_discounts` (waste: 20% and 50% off on the till), `apply_menu_changes` (menu: re-order the till, hide products, tier dots, bundles, 20% clearances).
+Wording: the early-finish text is unchanged. The shift offer now says "about $X before tax", or leaves the pay out when it is not known.
+
+### Listed, not fixed
+
+| Where | What |
+|---|---|
+| `src/lib/aria/labour-realtime.ts` | the live labour % still falls back to $25. The owner app reads it and may be an old saved copy, so a figure that can be empty needs someone present |
+| cash flow, starting cash | with no bank feed it is 20% of sales less 10% of expenses. The finance pages are built on it. Your decision |
+| cash flow, ideas | "flash promo could make the gap + $500", $500 minimum weekly costs, 1.5% finance cost, 85% of invoices |
+| reconciliation | a missing pay rate is $0 in payroll and profit |
+| flash revenue | competitor trigger and community post use columns that do not exist. Recovery and lift percentages are assumed |
+| customer acquisition | `competitor_data`, `gbp_checklist`, `overall_aeo_score`, `businesses.description` do not exist |
+| CLV | impact is 30% or 15% of a predicted figure |
+| council executor | default discounts of 10% and 15%, and a 30% labour threshold |
+| BAS | tax withheld is a flat 19% unless set |
+| `super_obligations` | the live unique key allows one person a quarter, so a second person's super is refused. SQL is already in ddl-pack 16 |
+| old rows | the 384 forecast hours and 84 actions with the $25 stay as they are; new runs replace the days still ahead |
+
+**Tests.** `labour-rates.test.ts` (27) and `agent-money.test.ts` (18), on a pretend database that now also refuses a READ of a column that does not exist. Mutations: 20, all red at the end. Three stayed green first (the $25 put back, an unpublished week, super for someone partly unpaid) and those tests were sharpened. One menu check changed: the weather test now expects the time zone to be read first.
+
+**Gates.** Type check of the agents, their routes, the three changed screens and the staff area: 0 errors. 1,416 tests green (agents, staff, inventory, orders, agent routes). Lint: no errors. Not run: the full suite, `next build`, a browser, a real model call. Nothing was written to live.
+
+**Cost.** Two agents that never got as far as the model now do: menu, one Haiku call a day, about $0.0008 a business; waste, about $0.0011, only where a product has a prep time or shelf life (none today).

@@ -6,6 +6,7 @@
  * has no recipient and is never a broadcast, so no staff login can read it. Server only, service client: callers pass a
  * business they have already proved.
  */
+import { loadPapers, waitingSignOffs } from './team-papers-store'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -20,6 +21,8 @@ import { readTeamSettings } from './team-settings'
 import { questionsOn } from './timesheet-query'
 import { localWallClock } from './award-pay'
 import { buzzText, heldWords, kindOf, LINK, NOTICE_THREAD, NOTICE_THREADS, OWNER_THREAD, ownerDrafts, staffDrafts, TITLE, whenToBuzz, whenToBuzzOwner, type Buzz, type Draft, type Facts, type NoticeKind, type QuietMode } from './notices'
+import { todosFor } from './handbook'
+import { loadHandbook } from './handbook-store'
 import { pushToOwner, pushToStaff } from './staff-push'
 
 const DAY = 86_400_000
@@ -31,19 +34,25 @@ const ROW = 'id,recipient_id,sender_id,subject,body,thread_id,created_at,schedul
 
 export const quietModeOf = (custom: unknown): QuietMode => ((custom as { notices?: { quiet?: string } } | null)?.notices?.quiet === 'work_days' ? 'work_days' : 'evenings')
 
+/** Recipes waiting for the owner to watch. If they cannot be read, the other notices still go. */
+async function recipeFacts(businessId: string): Promise<Facts['recipes']> {
+  try { return (await loadPapers(businessId)).recipes_on ? await waitingSignOffs(businessId) : [] } catch (e) { console.error('[notices] recipes not read:', (e as Error).message); return [] }
+}
+
 export async function loadFacts(businessId: string, now = new Date()): Promise<StoredFacts> {
   const monday = mondayOf(venueToday(await resolveBusinessTimezone(businessId), now))
   // Whole weeks, from this Monday: a week half in view would look like shifts were added when the rest came into view.
   const pic = await loadPicture(businessId, monday, addDaysYmd(monday, WEEKS_AHEAD * 7 - 1), now)
   const since = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
-  const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings] = await Promise.all([
+  const handbook = await loadHandbook(businessId)
+  const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings, recipes] = await Promise.all([
     loadRequests(businessId, addDaysYmd(pic.today, -7)), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,user_id,portal_enabled,status,custom_fields').eq('business_id', businessId),
     supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,status,approved_at,created_at,notes').eq('business_id', businessId).or(`approved_at.gte.${since(3)},created_at.gte.${since(3)}`).limit(200),
     supabaseAdmin.from('staff_announcements').select('id,title,body,priority,expires_at,created_at').eq('business_id', businessId).gte('created_at', since(7)).limit(50),
     supabaseAdmin.from('staff_messages').select('id,sender_id,recipient_id,is_broadcast,subject,body,created_at,thread_id,held_reason').eq('business_id', businessId).gte('created_at', since(1)).order('created_at', { ascending: false }).limit(300),
     supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances').eq('business_id', businessId).gte('clock_in', since(14)).limit(1000),
-    supabaseAdmin.from('businesses').select('user_id').eq('id', businessId).maybeSingle(), readTeamSettings(businessId), loadStandings(businessId),
+    supabaseAdmin.from('businesses').select('user_id').eq('id', businessId).maybeSingle(), readTeamSettings(businessId), loadStandings(businessId), recipeFacts(businessId),
   ])
   for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)
   const staff = ((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; user_id: string | null; portal_enabled: boolean | null; status: string | null; custom_fields: unknown }>).filter(p => p.status !== 'terminated')
@@ -55,6 +64,8 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     shifts: pic.days.shifts, open: pic.days.open, requests, free: pic, unfit: (id, s) => whyNotQualified(settings.open_rules, standings.get(id), s),
     leave: ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; approved_at: string | null; created_at: string; notes: string | null }>)
       .filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => ({ id: l.id, staff_id: l.staff_id, leave_type: l.leave_type, start_date: l.start_date, end_date: l.end_date, status: l.status, decided_at: l.approved_at, created_at: l.created_at })),
+    // The owner wrote the handbook, so their own staff record is not asked to read it.
+    todo: [...active].flatMap(id => todosFor(handbook, id, docs, now.getTime()).filter(x => !x.key.startsWith('todo|page|') || staff.find(p => p.id === id)?.user_id !== (bizQ.data as { user_id?: string } | null)?.user_id)),
     papers: currentDocs(docs).filter(d => active.has(d.staff_id)).flatMap(d => { const e = expiryState(d.expiry, pic.today); return e.state === 'soon' || e.state === 'expired' ? [{ id: d.id, staff_id: d.staff_id, label: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, state: e.state, words: e.words }] : [] }),
     news: ((newsQ.data ?? []) as Array<{ id: string; title: string; body: string; priority: string; expires_at: string | null; created_at: string }>).filter(n => !n.expires_at || Date.parse(n.expires_at) > now.getTime()),
     messages: ((msgQ.data ?? []) as Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string; thread_id: string | null; held_reason: string | null }>).filter(m => (!m.thread_id || !NOTICE_THREADS.includes(m.thread_id)) && m.held_reason !== REMOVED)
@@ -64,6 +75,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     bank: staff.flatMap(p => { const b = (p.custom_fields as { bank_change?: { status?: string; asked_at?: string } } | null)?.bank_change; return b?.status === 'waiting' && b.asked_at ? [{ staff_id: p.id, asked_at: b.asked_at }] : [] }),
     money: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as { super_change?: { status?: string; asked_at?: string }; tax_form?: { declared_at?: string; applied_at?: string | null } }; return [...(c.super_change?.status === 'waiting' && c.super_change.asked_at ? [{ staff_id: p.id, what: 'super' as const, asked_at: c.super_change.asked_at }] : []), ...(c.tax_form?.declared_at && !c.tax_form.applied_at ? [{ staff_id: p.id, what: 'tax' as const, asked_at: c.tax_form.declared_at }] : [])] }),
     decided: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as Record<string, { status?: string; asked_at?: string; decided_at?: string } | undefined>; return (['bank', 'super'] as const).flatMap(what => { const r = c[what + '_change']; return r?.asked_at && r.decided_at && (r.status === 'confirmed' || r.status === 'refused') && now.getTime() - Date.parse(r.decided_at) < 7 * DAY ? [{ staff_id: p.id, what, asked_at: r.asked_at, status: r.status }] : [] }) }),
+    recipes,
     people: team.map(p => ({ id: p.id, first: p.first, last: p.last })), team,
     on_now: new Set(sheets.filter(s => !s.clock_out && s.staff_member_id && now.getTime() - Date.parse(s.clock_in) < LONGEST_SHIFT_HOURS * 3600_000).map(s => s.staff_member_id!)),
   }

@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 
 const CRON_SECRET = process.env.CRON_SECRET ?? ''
 const APP_URL     = process.env.NEXT_PUBLIC_APP_URL ?? 'https://ariaos.site'

@@ -88,11 +88,12 @@ describe('B1 POST — body cannot write protected columns', () => {
     expect(ins.payload).toEqual({ staff_id: 's1', leave_type: 'annual', start_date: '2026-12-20', end_date: '2026-12-22', notes: 'trip', business_id: 'b1', days_taken: 3 })
   })
 
-  it('owner approval at create still flips the staff member to on_leave', async () => {
+  // TEAM-3, 24 Dec 2026: this asserted the opposite. Nothing ever set the person back to active, so one approved day off took them off the team list for good.
+  it('owner approval at create leaves the staff member on the team: the leave row is what keeps them off those dates', async () => {
     const today = new Date().toISOString().split('T')[0]
     const res = await call('POST', { ...REAL_POST, start_date: today, end_date: today, status: 'approved' })
     expect(res.status).toBe(200)
-    expect(h.writes.find(w => w.table === 'staff_members')?.payload).toEqual({ status: 'on_leave' })
+    expect(h.writes.find(w => w.table === 'staff_members')).toBeUndefined()
   })
 })
 
@@ -143,10 +144,10 @@ describe('LR4 follow-ups — swap partner, ownership read errors, on_leave error
     expect(h.writes).toHaveLength(0)
   })
 
-  it('POST: a failed on_leave update is reported, not returned as success', async () => {
+  it('POST: leave that covers today no longer depends on a second write to the staff record', async () => {
     h.errors['staff_members:update'] = { message: 'nope' }
     const today = new Date().toISOString().split('T')[0]
     const res = await call('POST', { ...REAL_POST, start_date: today, end_date: today, status: 'approved' })
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(200)
   })
 })

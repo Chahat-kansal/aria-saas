@@ -22,9 +22,10 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
   const [startTime, setStartTime] = useState(initialShift?.start_time?.slice(11, 16) ?? '09:00')
   const [endTime, setEndTime] = useState(initialShift?.end_time?.slice(11, 16) ?? '17:00')
   const [breakMins, setBreakMins] = useState(String(initialShift?.break_minutes ?? 30))
+  const [breakAt, setBreakAt] = useState(initialShift?.break_at ?? '')
   const [areaId, setAreaId] = useState(initialShift?.area_id ?? '')
   const [notes, setNotes] = useState(initialShift?.notes ?? '')
-  const [jobs, setJobs] = useState((initialShift?.tasks ?? []).map(t => t.title).join('\n'))
+  const [jobs, setJobs] = useState((initialShift?.tasks ?? []).filter(t => !t.list).map(t => t.title).join('\n'))
 
   const startMs = new Date(`${day}T${startTime}`).getTime()
   const endMs = new Date(`${day}T${endTime}`).getTime()
@@ -46,9 +47,11 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
       start_time: `${day}T${startTime}:00`,
       end_time: `${day}T${endTime}:00`,
       break_minutes: Number(breakMins) || 0,
+      break_at: Number(breakMins) > 0 && breakAt ? breakAt : null,
       notes: notes || null,
       // TEAM-1 — a job keeps its id when its words are unchanged, so one already ticked stays ticked.
-      tasks: jobs.split('\n').map(t => t.trim()).filter(Boolean).slice(0, 15).map(title => initialShift?.tasks?.find(t => t.title === title) ?? { id: crypto.randomUUID(), title, done_at: null }),
+      // TEAM-2 — ticks on a job list are kept as they are; only the jobs typed here change.
+      tasks: [...(initialShift?.tasks ?? []).filter(t => t.list), ...jobs.split('\n').map(t => t.trim()).filter(Boolean).slice(0, 15).map(title => initialShift?.tasks?.find(t => !t.list && t.title === title) ?? { id: crypto.randomUUID(), title, done_at: null })],
       ai_generated: false,
       confirmed_by_staff: false,
       status: 'scheduled',
@@ -90,6 +93,11 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
           </div>
 
           <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{diffHours.toFixed(1)}h paid · cost calculated on save</p>
+
+          {Number(breakMins) > 0 && <div>
+            <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.6)' }} htmlFor="shift-break-at">Break starts at (optional)</label>
+            <input id="shift-break-at" type="time" value={breakAt} onChange={e => setBreakAt(e.target.value)} className={INP} style={{ ...INP_STYLE, minHeight: 44 }} />
+          </div>}
 
           {areas.length > 0 && (
             <div>

@@ -55,6 +55,8 @@ Return ONLY valid JSON. No prose. No code fences.`
     intent_classifier: `Schema: { "type": "insight", "title": "intent", "description": "classified intent", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     ask_aria: `Schema: { "type": "insight", "title": "answer", "description": "response text", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     reliability_eval: `Schema: { "type": "insight", "title": "n/a", "description": "reliability eval — not used by runAgent", "rationale": "n/a", "confidence": "high" }`,
+    roster_edit: `Schema: { "type": "insight", "title": "n/a", "description": "a roster change typed by the owner — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
+    staff_writer: `Schema: { "type": "insight", "title": "n/a", "description": "a job ad or lesson drafted from the owner's words — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     hiring_summary: `Schema: { "type": "insight", "title": "n/a", "description": "what an applicant wrote — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     scam_check: `Schema: { "type": "insight", "title": "n/a", "description": "scam check — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     // BRAIN-8 — both are called via the gateway (src/lib/artifacts/writer.ts), never runAgent.
@@ -140,7 +142,7 @@ export async function runAgent(
     promo: 'sonnet', pricing: 'sonnet', inventory: 'haiku',
     compliance: 'sonnet', product_lookup: 'haiku', hardware: 'haiku',
     ops_narrative: 'haiku', generic: 'haiku',
-    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku', inbox_copilot: 'haiku', artifact_board: 'haiku', artifact_mini_app: 'haiku', research_plan: 'haiku', research_synthesis: 'sonnet', staff_translate: 'haiku', hiring_summary: 'haiku',
+    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku', inbox_copilot: 'haiku', artifact_board: 'haiku', artifact_mini_app: 'haiku', research_plan: 'haiku', research_synthesis: 'sonnet', staff_translate: 'haiku', hiring_summary: 'haiku', roster_edit: 'haiku', staff_writer: 'haiku',
     ask_files: 'haiku', ask_troubleshoot: 'sonnet',
     rostering: 'sonnet', hypothesis_engine: 'haiku',
     signal_engine_synth: 'haiku', memory_extractor: 'haiku',

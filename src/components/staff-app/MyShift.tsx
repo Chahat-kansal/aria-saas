@@ -28,7 +28,7 @@ export function MyShift({ s, today, mates, onDone, big, asked }: { s: OwnShift; 
       <div style={{ fontSize: 14, color: T.muted, fontWeight: 500 }}>{whenWords(s.start_time, today)}</div>
       <div style={{ fontFamily: T.display, fontSize: big ? 34 : 25, fontWeight: 600, color: T.ink, lineHeight: 1.15, marginTop: 2, fontVariantNumeric: 'lining-nums' }}>{hm(s.start_time)} – {hm(s.end_time)}</div>
       <div style={{ fontSize: 14.5, color: T.ink, marginTop: 5, lineHeight: 1.5 }}>
-        {[s.role, s.area_name, s.break_minutes ? `${s.break_minutes} min break` : null].filter(Boolean).join(', ')}
+        {[s.site_name, s.role, s.area_name, s.break_minutes ? `${s.break_minutes} min break${s.break_at ? ` at ${s.break_at}` : ''}` : null].filter(Boolean).join(', ')}
         {mates?.length ? <span style={{ display: 'block', color: T.muted }}>With {mates.join(', ')}</span> : null}
         {s.notes ? <span style={{ display: 'block', marginTop: 4 }}>{s.notes}</span> : null}
       </div>

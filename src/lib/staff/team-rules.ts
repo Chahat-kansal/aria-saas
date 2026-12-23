@@ -3,6 +3,8 @@
  * compare-and-swap writer; no new table). Everything is OFF or empty until the owner sets it: nothing here is a default opinion.
  */
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
+import { PRIORITIES, type SchedulePriority } from './cover-rules-words'
+export type { SchedulePriority }
 
 export interface LeaveBlackout { id: string; from: string; to: string; reason: string }
 export interface TeamRules {
@@ -15,10 +17,23 @@ export interface TeamRules {
   labour_target_pct: number | null
   /** Weekly wage budget per outlet id, in cents. Missing = no budget set. */
   outlet_budget_cents: Record<string, number>
+  /** What the auto-built week puts first once the rules are met. 'balanced' is how it has always worked. */
+  schedule_priority: SchedulePriority
+  /** The owner's own hard stops, on publishing and on staff swaps and open shifts. All off until switched on. */
+  block_lapsed: boolean
+  block_rest: boolean
+  block_over_38: boolean
+  /** A must-do course they were given and have not finished. */
+  block_training: boolean
+  /** Swaps and offers both people agree to go through without the owner, up to this much extra in wages. Off until switched on. */
+  swap_auto: boolean
+  swap_auto_max_cents: number
+  /** Buzz the owner's phone when someone rostered has not clocked in. Off until switched on. */
+  tell_owner_late: boolean
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/
-export const EMPTY_TEAM_RULES: TeamRules = { leave_blackouts: [], timesheet_auto_approve: false, timesheet_tolerance_min: 0, labour_target_pct: null, outlet_budget_cents: {} }
+export const EMPTY_TEAM_RULES: TeamRules = { leave_blackouts: [], timesheet_auto_approve: false, timesheet_tolerance_min: 0, labour_target_pct: null, outlet_budget_cents: {}, schedule_priority: 'balanced', block_lapsed: false, block_rest: false, block_over_38: false, block_training: false, swap_auto: false, swap_auto_max_cents: 0, tell_owner_late: false }
 
 export function normaliseTeamRules(raw: unknown): TeamRules {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -35,6 +50,10 @@ export function normaliseTeamRules(raw: unknown): TeamRules {
     timesheet_tolerance_min: Number.isFinite(tol) && tol > 0 ? Math.min(30, Math.round(tol)) : 0,
     labour_target_pct: r.labour_target_pct != null && Number.isFinite(pct) && pct >= 1 && pct <= 100 ? +pct.toFixed(1) : null,
     outlet_budget_cents: budgets,
+    schedule_priority: Object.hasOwn(PRIORITIES, String(r.schedule_priority)) ? r.schedule_priority as SchedulePriority : 'balanced',
+    block_lapsed: r.block_lapsed === true, block_rest: r.block_rest === true, block_over_38: r.block_over_38 === true, block_training: r.block_training === true,
+    tell_owner_late: r.tell_owner_late === true,
+    swap_auto: r.swap_auto === true, swap_auto_max_cents: Number(r.swap_auto_max_cents) > 0 ? Math.min(100_000, Math.round(Number(r.swap_auto_max_cents))) : 0,
   }
 }
 

@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase-fresh'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { ocrReceipt } from '@/lib/pos/receipt-ocr'
 import { z } from 'zod'

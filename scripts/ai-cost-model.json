@@ -46,6 +46,8 @@
     { "key": "generic", "label": "Generic ariaInvoke agent calls", "model": "claude-haiku-4-5-20251001", "trigger": "mixed", "batchEligible": false, "callsPerBusinessPerDay": 1.3333, "inputTokensPerCall": 207, "outputTokensPerCall": 80, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "clv", "label": "Customer lifetime value", "model": "claude-haiku-4-5-20251001", "trigger": "cron h21 weekly", "batchEligible": true, "batchConversionDeferred": "see bas_compliance note -- also has a multi-step claudeStructured+claudeReason chain in customer-acquisition-agent.ts, architecturally harder to batch safely", "callsPerBusinessPerDay": 1, "inputTokensPerCall": 88, "outputTokensPerCall": 78, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "weekly_promos", "label": "Weekly promos generator", "model": "claude-sonnet-4-6", "trigger": "cron, weekly", "batchEligible": true, "batchConversionDeferred": "see bas_compliance note", "callsPerBusinessPerDay": 0.0667, "inputTokensPerCall": 174, "outputTokensPerCall": 399, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
+    { "key": "menu_engineering", "label": "Menu engineering summary (LABOUR-TRUTH-1: ran on no products until its column names were fixed)", "model": "claude-haiku-4-5-20251001", "trigger": "cron h06 daily", "batchEligible": true, "callsPerBusinessPerDay": 1, "inputTokensPerCall": 250, "outputTokensPerCall": 100, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
+    { "key": "waste_elimination", "label": "Waste agent prep note (LABOUR-TRUTH-1: only a business with a prep time or shelf life on a product; none live on 24 Dec 2026)", "model": "claude-haiku-4-5-20251001", "trigger": "cron waste-prep-guide daily", "batchEligible": true, "callsPerBusinessPerDay": 1, "inputTokensPerCall": 300, "outputTokensPerCall": 150, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "inventory_financing", "label": "Inventory financing", "model": "claude-haiku-4-5-20251001", "trigger": "cron h19 weekly", "batchEligible": true, "batchConversionDeferred": "see bas_compliance note", "callsPerBusinessPerDay": 0.2667, "inputTokensPerCall": 102, "outputTokensPerCall": 84, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "review_reputation", "label": "Review/reputation agent", "model": "claude-haiku-4-5-20251001", "trigger": "user action", "batchEligible": false, "callsPerBusinessPerDay": 0.0667, "inputTokensPerCall": 198, "outputTokensPerCall": 132, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "inventory_insight", "label": "Inventory insight", "model": "claude-haiku-4-5-20251001", "trigger": "user action", "batchEligible": false, "callsPerBusinessPerDay": 0.0667, "inputTokensPerCall": 80, "outputTokensPerCall": 85, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
@@ -54,6 +56,26 @@
     { "key": "conversation_summarizer_gpt4omini", "label": "Conversation summarizer (gpt-4o-mini, not Anthropic)", "model": "gpt-4o-mini", "trigger": "chat pipeline fallback", "batchEligible": false, "callsPerBusinessPerDay": 0.2, "inputTokensPerCall": 386, "outputTokensPerCall": 90, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 }
   ],
   "estimatedComponents": [
+    {
+      "key": "team3_roster_edit",
+      "label": "TEAM-3 — a roster change typed in words, on a button press (haiku). Proposes only",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0016,
+      "usdPerBusinessPerDayHigh": 0.0190,
+      "basis": "~450 system + ~25 a shift: 40 shifts and 10 people = ~1,600 in / 250 out (6 changes) at Haiku 4.5 $1/$5 = $0.0029; a 100-shift week ~3,100 in / 500 out = $0.0056. Low: never used. Mid: 4 presses a week on a small roster. High: 4 presses a day at ~$0.0047 (an 80-shift roster). No call is made without a press."
+    },
+    {
+      "key": "team3_staff_writer",
+      "label": "TEAM-3 — a job ad or a course drafted from the owner's notes, on a button press (haiku). The job ad needs the hiring AI switch, off by default",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0003,
+      "usdPerBusinessPerDayHigh": 0.0109,
+      "basis": "Ad ~700 in / 500 out = $0.0032; course ~1,200 in / 1,300 out = $0.0077, at Haiku 4.5 $1/$5. Mid: one course a month and 3 ads a year. High: one course and an ad every day. No call without a press."
+    },
     {
       "key": "team3_hiring_summary",
       "label": "TEAM-3 — hiring: one application read against the owner's own list, on a button press (haiku). OFF until the owner switches it on",
@@ -393,6 +415,17 @@
       "usdPerBusinessPerDayMid": 0.0006,
       "usdPerBusinessPerDayHigh": 0.006,
       "basis": "Per translation: ~150 system + ≤500 message tokens in, ≤600 out at Haiku 4.5 $1/$5 per M ≈ $0.0036 worst case, typical ~$0.0012. Mid 0.5 translations/business/day, high ~2 long ones. Allergen/dietary texts are refused BEFORE any call ($0). Reply-language fact: ~80 extra input tokens on a non-English question ≈ $0.00008 on Haiku — rounded into this line.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "team2_ask_me",
+      "label": "TEAM-2 — staff \"Ask about me\": sorts a question the rules could not place (Haiku 4.5 via the gateway, agent_key intent_classifier, summary staff_ask_me)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0006,
+      "usdPerBusinessPerDayHigh": 0.0135,
+      "basis": "Plain rules answer first at $0; the model only picks a topic and a day when they cannot, and never writes an answer. Per call ~180 tokens in, ~25 out at Haiku 4.5 $1/$5 per M = ~$0.0003. Mid ~2 unplaced questions/business/day, high ~45 (limit 15 per person per day). Allergen, price, stock and other-people questions are refused before any call.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     },
     {

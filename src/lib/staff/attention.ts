@@ -5,9 +5,12 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
+import { ratesStale } from './award-rules'
 import { costFor } from './cover'
 import { shiftInstant } from './roster-shape'
-import { shiftForClockIn } from './rostered'
+import { localWallClock } from './award-pay'
+import { shiftForClockIn, type RosteredShift } from './rostered'
+import type { Checked } from './timesheet-check'
 import { venueMonday } from './schedule-week'
 import { requestWords, stageOf, type ShiftRequest } from './shift-requests'
 import { loadPicture, loadRequests } from './shift-requests-store'
@@ -19,6 +22,8 @@ import { loadCheckedDays } from './timesheet-check-load'
 const CONFIRM_WITHIN_H = 48
 const LATE_AFTER_MIN = 10
 
+/** Today so far: finished shifts, plus everyone still on up to this minute, against today's sales. */
+export interface LabourToday { wages_cents: number; unknown_pay: number; on_now: number; sales: number; pct: number | null }
 export interface LabourWeek { from: string; to: string; worked_cents: number; unknown_pay: number; hours: number; sales: number; pct: number | null; days: Array<{ date: string; worked_cents: number; hours: number }> }
 export interface Attention {
   today: string; timezone: string
@@ -29,12 +34,15 @@ export interface Attention {
   not_confirmed: Array<{ name: string; start: string }>
   late_now: Array<{ name: string; start: string; minutes: number }>
   on_now: Array<{ name: string; since: string }>
-  leave: Array<{ id: string; name: string; type: string; from: string; to: string; shifts_affected: number }>
+  leave: Array<{ id: string; staff_id: string; name: string; type: string; from: string; to: string; shifts_affected: number }>
   papers: Array<{ staff_id: string; name: string; what: string; words: string; expired: boolean; next_shift: string | null }>
   /** TEAM-3 — dates about people that are due within a week or already past (people.ts). null = could not be read. */
   dates: DueDate[] | null
   sheets: { look: number; clean: number; weeks: string[] }
   labour: LabourWeek
+  labour_today: LabourToday
+  /** Set once the yearly award change has passed since Aria last read the rates. */
+  rates_note: string | null
 }
 
 export function labourWeek(from: string, to: string, sheets: Array<{ date: string; pay_cents: number | null; hours: number | null }>, sales: number): LabourWeek {
@@ -52,7 +60,7 @@ export function labourWeek(from: string, to: string, sheets: Array<{ date: strin
   return { from, to, worked_cents: worked, unknown_pay: unknown, hours: +[...days.values()].reduce((t, d) => t + d.hours, 0).toFixed(1), sales, pct: sales > 0 && worked > 0 && !unknown ? +(worked / 100 / sales * 100).toFixed(1) : null, days: [...days].sort().map(([date, d]) => ({ date, worked_cents: d.worked_cents, hours: +d.hours.toFixed(1) })) }
 }
 
-async function costChange(businessId: string, r: ShiftRequest): Promise<{ change: number | null; known: boolean }> {
+export async function costChange(businessId: string, r: ShiftRequest): Promise<{ change: number | null; known: boolean }> {
   const s = r.detail.shift
   const g = (x: typeof s) => ({ id: x.shift_id, start: x.start, end: x.end, break_minutes: x.break_minutes ?? 0, role: x.role })
   if (r.detail.kind === 'claim') { const c = (await costFor(businessId, g(s), [String(r.requester_id)])).get(String(r.requester_id)) ?? null; return { change: c, known: c !== null } }
@@ -62,6 +70,22 @@ async function costChange(businessId: string, r: ShiftRequest): Promise<{ change
   const all = [mine.get(a), mine.get(b), ...(theirs ? [theirs.get(a), theirs.get(b)] : [])]
   if (all.some(v => v == null)) return { change: null, known: false }
   return { change: (mine.get(b)! - mine.get(a)!) + (theirs ? theirs.get(a)! - theirs.get(b)! : 0), known: true }
+}
+
+/** Published shifts that have started with no clock-in and no "I can't". Someone else reading this needs the same answer (late-alert.ts). */
+export function lateShifts<T extends Pick<RosteredShift, 'staff_member_id' | 'start_time' | 'declined_at'>>(shifts: T[], sheets: Array<{ staff_member_id: string | null; date: string; from: string }>, t: number, tz: string): T[] {
+  return shifts.filter(s => t - shiftInstant(s.start_time, tz).getTime() > LATE_AFTER_MIN * 60_000 && !s.declined_at && !sheets.some(c => c.staff_member_id === s.staff_member_id && shiftForClockIn([s], c.staff_member_id, `${c.date}T${c.from}`)))
+}
+
+export async function labourToday(businessId: string, today: string, tz: string, sheets: Checked[], now: Date): Promise<LabourToday> {
+  const mine = sheets.filter(s => s.date === today), on = sheets.filter(s => s.running && s.staff_member_id), wall = localWallClock(now.toISOString(), tz)
+  const [sales, live] = await Promise.all([getRevenueForRange(businessId, today, today, tz), Promise.all(on.map(async s => {
+    // Someone who came on before midnight is only counted from midnight: this is today's line.
+    const start = s.date === today ? `${s.date}T${s.from}:00` : `${today}T00:00:00`
+    return wall.slice(0, 16) <= start.slice(0, 16) ? 0 : (await costFor(businessId, { id: s.id, start, end: wall.slice(0, 16) + ':00', break_minutes: 0, role: null }, [s.staff_member_id!])).get(s.staff_member_id!) ?? null
+  }))])
+  const all = [...mine.filter(s => !s.running && s.hours !== null).map(s => s.pay_cents), ...live], unknown = all.filter(c => c === null).length, wages = all.reduce<number>((a, c) => a + (c ?? 0), 0)
+  return { wages_cents: wages, unknown_pay: unknown, on_now: on.length, sales: sales.revenue, pct: !unknown && wages > 0 && sales.revenue > 0 ? +(wages / 100 / sales.revenue * 100).toFixed(1) : null }
 }
 
 export async function loadAttention(businessId: string, now = new Date()): Promise<Attention> {
@@ -84,8 +108,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   // "Late" only means something where people clock in.
   const clocks = checked.sheets.length > 0
   const clocked = checked.sheets.filter(s => s.date >= addDaysYmd(today, -1))
-  const late = !clocks ? [] : coming.filter(s => t - instant(s.start_time) > LATE_AFTER_MIN * 60_000 && !s.declined_at
-    && !clocked.some(c => c.staff_member_id === s.staff_member_id && shiftForClockIn([s], c.staff_member_id, `${c.date}T${c.from}`)))
+  const late = clocks ? lateShifts(coming, clocked, t, tz) : []
   const leave = pic.leave.filter(l => l.status === 'pending' && l.end_date >= today)
   const papers = currentDocs(docs).filter(d => people.get(d.staff_id)?.status === 'active').map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon')
   const waiting = checked.sheets.filter(s => !s.approved && !s.running)
@@ -98,10 +121,12 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
     not_confirmed: coming.filter(s => s.source === 'roster' && !s.confirmed_by_staff && !s.declined_at && instant(s.start_time) > t && instant(s.start_time) - t < CONFIRM_WITHIN_H * 3600_000).map(s => ({ name: s.staff_name, start: s.start_time })),
     late_now: late.map(s => ({ name: s.staff_name, start: s.start_time, minutes: Math.round((t - instant(s.start_time)) / 60_000) })),
     on_now: checked.sheets.filter(s => s.running).map(s => ({ name: s.name, since: s.from })),
-    leave: leave.map(l => ({ id: l.id, name: name(l.staff_id), type: l.leave_type, from: l.start_date, to: l.end_date, shifts_affected: coming.filter(s => s.staff_member_id === l.staff_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date).length })),
+    leave: leave.map(l => ({ id: l.id, staff_id: l.staff_id, name: name(l.staff_id), type: l.leave_type, from: l.start_date, to: l.end_date, shifts_affected: coming.filter(s => s.staff_member_id === l.staff_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date).length })),
     papers: papers.sort((a, b) => String(a.d.expiry).localeCompare(String(b.d.expiry))).map(({ d, e }) => ({ staff_id: d.staff_id, name: name(d.staff_id), what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, words: e.words, expired: e.state === 'expired', next_shift: coming.find(s => s.staff_member_id === d.staff_id && instant(s.start_time) > t)?.start_time ?? null })),
     dates,
     sheets: { look: waiting.filter(s => s.issues.length).length, clean: waiting.filter(s => s.clean).length, weeks: [...new Set(waiting.map(s => (s.date >= monday ? monday : lastMonday)))].sort() },
     labour: labourWeek(monday, today, checked.sheets.filter(s => s.date >= monday), sales.revenue),
+    rates_note: ratesStale(today),
+    labour_today: await labourToday(businessId, today, tz, checked.sheets, now),
   }
 }

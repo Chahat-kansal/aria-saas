@@ -9,6 +9,7 @@ import { editWeek } from '@/lib/staff/roster-store'
 import { applyAnswer, type Answer } from '@/lib/staff/shift-answers'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity, getOwnShifts } from '@/lib/staff/portal'
+import { readTeamSettings } from '@/lib/staff/team-settings'
 import { noticeNow } from '@/lib/staff/notices-store'
 import { z } from 'zod'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
@@ -51,9 +52,10 @@ async function _POST(req: Request) {
   const answer: Answer = body.answer === 'decline' ? { kind: 'decline', reason: String(body.reason ?? '') }
     : body.answer === 'task' ? { kind: 'task', task_id: String(body.task_id ?? ''), done: body.done !== false } : { kind: 'confirm' }
   if (answer.kind === 'decline' && !answer.reason.trim()) return NextResponse.json({ error: 'Tell your manager why, in a few words.' }, { status: 400 })
+  const lists = answer.kind === 'task' ? (await readTeamSettings(identity.business_id)).job_lists : []
   const timezone = await resolveBusinessTimezone(identity.business_id), at = new Date().toISOString()
   const saved = await editWeek(supabaseAdmin, identity.business_id, weekStart, timezone, shiftId, (shifts, published) => (
-    published ? applyAnswer(shifts, shiftId, identity.staff_member_id, answer, at) : { error: 'This roster is not published yet.' }
+    published ? applyAnswer(shifts, shiftId, identity.staff_member_id, answer, at, lists) : { error: 'This roster is not published yet.' }
   ))
   if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.status })
   // TEAM-2 — "I can't" reaches the owner now (their phone too, once push is set up), not when they next open the Staff page.

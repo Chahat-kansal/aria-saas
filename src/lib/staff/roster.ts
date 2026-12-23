@@ -40,9 +40,11 @@ export interface ShiftEntry {
   tasks?: ShiftTask[]
   /** start|end as last published to this person, so publishing again only tells people whose shifts changed. */
   told?: string | null
+  /** TEAM-3 — when the break is planned to start, 'HH:MM' venue time. Absent = no time planned (break-plan.ts). */
+  break_at?: string | null
 }
 
-export interface ShiftTask { id: string; title: string; done_at: string | null }
+export interface ShiftTask { id: string; title: string; done_at: string | null; /** The job list it came from (job-lists.ts). Absent = typed for this shift. */ list?: string }
 
 export interface RosterSummary {
   total_hours: number

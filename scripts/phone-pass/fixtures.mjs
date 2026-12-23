@@ -25,6 +25,7 @@ export const OVERRIDES = {
   pos_outlets: { count: 2, row: i => ({ id: i ? id('pos_outlets', 1) : OUTLET, name: i ? 'Queen Victoria Market Weekend Stall' : 'Main', is_default: !i, is_active: true, active: true, timezone: 'Australia/Melbourne' }) },
   menu_configs: { count: 1, row: { menu_key: 'main', menu_label: 'Main Menu', is_default: true, is_published: true, template_id: 'editorial', brand_kit: {}, section_order: [], item_overrides: {}, background_id: 'none', active_from: null, active_to: null, days_of_week: null } },
   feature_flags: { count: 0 },
+  pos_staffing_rules: { count: 0 },
   business_hours: { count: 7, row: i => ({ day_of_week: i, open_time: '07:00:00', close_time: '16:00:00', is_closed: i === 0 }) },
   staff_members: { count: 9, row: i => ({ status: 'active', name: null, preferred_name: null, pay_rate_cents: 3500, base_rate_cents: 3500, hourly_rate: 35, pay_type: 'hourly', department: i % 2 ? 'Front of House & Events' : 'Kitchen', position: i % 2 ? 'Senior Barista & Shift Supervisor' : 'Barista', employment_type: 'casual', end_date: null, profile_photo_url: null, user_id: i ? null : USER, portal_enabled: !i }) },
   pos_staff: { count: 6, row: i => ({ name: NAMES[i], is_active: true }) },

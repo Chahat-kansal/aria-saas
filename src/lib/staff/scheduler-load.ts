@@ -2,8 +2,10 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
-import { effectiveRules, mealMinutesNeeded } from './award-rules'
-import { loadTeamRules } from './team-rules'
+import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
+import { mealLimitHours, planBreaks } from './break-plan'
+import { shiftsElsewhere } from './sites'
+import { loadTeamRules, type SchedulePriority } from './team-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
@@ -47,7 +49,7 @@ export function salesPattern(sales: SaleRow[], timezone: string, isHoliday: (dat
 }
 
 /** Every completed sale in the window: PostgREST stops at 1,000 rows, so a busy venue needs pages. */
-async function loadSales(businessId: string, from: string, outletId: string | null): Promise<SaleRow[]> {
+export async function loadSales(businessId: string, from: string, outletId: string | null): Promise<SaleRow[]> {
   const page = async (n: number): Promise<SaleRow[]> => {
     let q = supabaseAdmin.from('pos_sales').select('created_at,total_amount')
       .eq('business_id', businessId).eq('status', 'completed').gte('created_at', from)
@@ -65,6 +67,23 @@ async function loadSales(businessId: string, from: string, outletId: string | nu
     if (got.some(p => p.length < PAGE)) return out
   }
   return out
+}
+
+/** What the owner's chosen priority needs to know about each person. Nothing is read for the ordinary fair spread. */
+async function priorityFor(businessId: string, kind: SchedulePriority, ids: string[], weekStart: string, today: string, tz: string, holiday: (d: string) => boolean): Promise<ScheduleInput['priority']> {
+  if (kind === 'lowest_cost') {
+    const day = [1, 2, 3, 0].map(n => addDaysYmd(weekStart, n)).find(d => !holiday(d)) ?? addDaysYmd(weekStart, 1)
+    const priced = await hydrateShiftCosts(ids.map(id => ({ id, staff_member_id: id, staff_name: '', staff_color: '', outlet_id: null, area_id: null, area_name: null, role: null, start_time: `${day}T10:00:00`, end_time: `${day}T14:00:00`, break_minutes: 0, hours: 4, notes: null, ai_generated: true, confirmed_by_staff: false, status: 'scheduled' as const })), businessId, supabaseAdmin)
+    return { kind, hourCents: Object.fromEntries(priced.filter(s => s.cost_cents > 0 && !s.pay_flags?.includes('rate_unknown')).map(s => [s.staff_member_id, Math.round(s.cost_cents / 4)])) }
+  }
+  if (kind === 'past_pattern') {
+    const { data, error } = await supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in').eq('business_id', businessId).gte('clock_in', toAESTStart(addDaysYmd(today, -56), tz)).order('clock_in', { ascending: false }).limit(1000)
+    if (error) throw new Error('pos_timesheets read failed: ' + error.message)
+    const worked: Record<string, Record<number, number>> = {}
+    for (const r of (data ?? []) as Array<{ staff_member_id: string | null; clock_in: string }>) if (r.staff_member_id) { const d = weekdayOf(naiveWall(r.clock_in, tz).slice(0, 10)); (worked[r.staff_member_id] ??= {})[d] = (worked[r.staff_member_id][d] ?? 0) + 1 }
+    return { kind, worked }
+  }
+  return { kind }
 }
 
 export interface DraftOptions {
@@ -149,7 +168,9 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const eff = effectiveRules(ctx.awards), teamRules = await loadTeamRules(businessId)
   const rates = ((staffQ.data ?? []) as unknown as Array<{ pay_rate_cents: number | null }>).map(m => Number(m.pay_rate_cents) || 0).filter(r => r > 0)
+  const priority = await priorityFor(businessId, teamRules.schedule_priority, staff.map(s => s.id), weekStart, today, tz, d => isAuPublicHoliday(d, ctx.state) === true)
   const input: ScheduleInput = {
+    priority,
     weekStart, timezone: tz, state: ctx.state, awards: ctx.awards, staff,
     hours: (hoursQ.data ?? []) as HoursRow[],
     unavailable: (availQ.data ?? []) as Unavailability[],
@@ -160,6 +181,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     forecast: opts.forecast,
     rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => !r.outlet_id || !outletId || r.outlet_id === outletId),
     booked: [...extra, ...before.shifts, ...after.shifts, ...keep],
+    // TEAM-3 — drafts at the other site count too: a new draft here must not take someone already pencilled in there.
+    away: severalOutlets ? await shiftsElsewhere(businessId, weekStart, tz, outletId) : [],
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
@@ -178,7 +201,8 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
   const { input, keep, tz, weekStart, outletId, severalOutlets, state, stateMissing } = await loadScheduleInput(businessId, week, opts)
   const plan = scheduleWeek(input)
 
-  const priced = await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin)
+  // TEAM-3 — each break gets a planned time, clear of the others. The owner can move or clear it.
+  const priced = planBreaks(await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin), input.rules ?? [], mealLimitHours(input.awards.map(k => AWARD_RULES[k].breaks.max_without_meal_hours)))
   const shifts = usableShifts([...keep, ...priced], tz).shifts
   const unknown = shifts.filter(s => !(s.cost_cents > 0)).length
   const warnings = [...plan.warnings]
@@ -193,7 +217,7 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
       : `Opening on ${h.name} costs $${(wages.total_cost_cents / 100).toFixed(2)} in wages for ${wages.total_hours} hours, at public holiday rates.`)
   }
   if (stateMissing && tz !== 'Australia/Melbourne') warnings.push(`Your state isn't set, so ${state} public holidays were used. Set it in Settings → Business Profile.`)
-  if (severalOutlets) warnings.push('You have more than one outlet. This roster is for one of them, and staff are not tied to an outlet, so check nobody is needed at another.')
+  if (severalOutlets) warnings.push('You have more than one outlet. This roster is for one of them. Nobody was given a shift that clashes with one they already have at another.')
 
   const totals = summariseRoster(shifts, { timezone: tz })
   return {
