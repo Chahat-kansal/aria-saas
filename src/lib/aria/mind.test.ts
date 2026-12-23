@@ -73,6 +73,16 @@ describe('MIND-1 the look-up loop', () => {
     await go(true, async () => { now++; most = Math.max(most, now); await new Promise(r => setTimeout(r, 5)); now--; return 1 })
     expect(most).toBe(2)
   })
+  it('a request the strong model refuses is answered by the older one; an outage is not repeated', async () => {
+    create.mockImplementation(async (b: Record<string, any>) => {
+      bodies.push(b)
+      if (b.model === 'claude-sonnet-5-5') throw new Error('400 invalid_request_error: nope')
+      return { content: [{ type: 'text', text: 'older model' }], stop_reason: 'end_turn', usage }
+    })
+    expect((await go(true, async () => 1)).raw).toBe('older model')
+    create.mockImplementation(async () => { throw new Error('Connection error.') })
+    expect((await go(true, async () => 1)).success).toBe(false)
+  })
   it('never sends more than the four cache marks the API allows', async () => {
     await go(true, async () => 1)
     for (const b of bodies) expect(JSON.stringify(b).split('"cache_control"').length - 1).toBeLessThanOrEqual(4)

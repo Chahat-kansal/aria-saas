@@ -702,5 +702,12 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
     } catch (e) { console.error('[non-fatal]', e) }
   }
 
+  // MIND-1 — the strong model refused the request itself (a rule of its own, a retired id). That is not an outage, so
+  // the older model answers with the same tools instead of the owner getting "try again". Its row above says why.
+  if (!success && params.model === 'mind' && toolCalls.length === 0 && /\b(400|404)\b|invalid_request|not_found/i.test(errorMessage ?? '')) {
+    console.error('[aria/anthropic] the mind model refused the request; answering with Sonnet:', errorMessage)
+    return callAnthropicWithTools({ ...params, model: 'sonnet' })
+  }
+
   return { raw, tool_calls: toolCalls, iterations: toolCalls.length, thinking_tokens: thinkingTokensTotal, cost_cents: cost, latency_ms: latency, success, error_message: errorMessage }
 }
