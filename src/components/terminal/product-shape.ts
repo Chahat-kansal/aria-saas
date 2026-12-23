@@ -15,6 +15,15 @@ export function pickTemplate(product: { name: string; category?: string | null; 
   // POS-1 — below this line the shape is guessed from words. In a café that drew a flat white as white wine and
   // an Americano as a can, so a venue that makes food to order only draws a bottle the owner asked for.
   if (BUSINESS_TYPE_INFO[kind].food) return 'generic'
+  if (kind !== 'liquor') {
+    // Whole words only: "Americano" holds "can", "ginger" holds "gin", "cabbage" holds "cab", "whitegoods" holds "white".
+    const words = cat + ' | ' + name
+    if (/\b(cans?|energy drinks?|soft drinks?|red bull|rtd)\b/.test(words)) return 'can-355'
+    if (/\b(wines?|sauvignon|sauv|chardonnay|shiraz|cabernet|merlot|pinot)\b/.test(words)) return /\b(white|sauvignon blanc|sauv|chardonnay|pinot gr)/.test(words) ? 'wine-burgundy' : 'wine-bordeaux'
+    if (/\b(whisky|whiskey|bourbon|scotch|vodka|gin|spirits?)\b/.test(words)) return 'spirit-wide'
+    if (/\bbeers?\b/.test(cat)) return 'beer-longneck'
+    return 'generic'
+  }
   if (cat.match(/energy|soft drink|rtd/)) return 'can-355'
   if (cat.includes('white')) return 'wine-burgundy'
   if (cat.match(/wine-red|wine/)) return 'wine-bordeaux'
@@ -26,5 +35,5 @@ export function pickTemplate(product: { name: string; category?: string | null; 
   if (name.match(/whisky|whiskey|bourbon|scotch/)) return 'spirit-wide'
   // POS-1 — an item with no photo was drawn as a beer bottle in every kind of business: a café's banana bread, a
   // grocer's almonds. Only a bottle shop keeps the bottle; everyone else gets the item's own letter tile.
-  return kind === 'liquor' ? 'beer-longneck' : 'generic'
+  return 'beer-longneck'
 }
