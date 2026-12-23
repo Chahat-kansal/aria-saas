@@ -17,6 +17,10 @@ Branch `team-3`, worktree `/home/claude/wt/team3`, from main `d1a3efc8`. Not pus
 | L5 | Long service leave comes from state and territory law (or a pre-modern award or agreement) | fairwork.gov.au/leave/long-service-leave |
 | L6 | Annual leave is paid at the base rate (no overtime, penalties, allowances, bonuses); leave loading only where an award or agreement gives it | fairwork.gov.au/leave/annual-leave/payment-for-annual-leave |
 | L7 | Final pay includes unused annual leave (and loading if it applies); "Sick and carer's leave is not paid out when employment ends" | fairwork.gov.au/ending-employment/notice-and-final-pay/final-pay |
+| L8 | Pay slips: within 1 working day of pay day, electronic or paper; must show employer and employee names, ABN, pay period and payment date, gross and net, the ordinary hourly rate with hours and amount, loadings/allowances/penalties, each deduction and where it went, super and the fund's name | fairwork.gov.au/pay-and-wages/paying-wages/pay-slips |
+| L9 | Deductions: only if "the employee agrees in writing and it's mainly for the employee's benefit" (or law, order, award, agreement); the amount stated; "can be withdrawn by the employee in writing at any time"; under 18 needs a parent's or guardian's written agreement. The page does not address pay advances | fairwork.gov.au/pay-and-wages/deductions-and-related-issues/deducting-pay |
+| L10 | Payday Super from 1 July 2026: contributions received by the fund "within 7 business days after each payday", 12% of qualifying earnings; a longer period can apply to a new employee's first contribution (not stated on the page read). "Business day" is not defined there | ato.gov.au …/payday-super/payday-super-resources/paying-super-for-your-employees |
+| L11 | STP Phase 2: amounts are reported by payment type. **The ATO's code lists could not be opened today (one page had no codes, one was a 404), so no ATO code is in any Aria file** | ato.gov.au …/single-touch-payroll-phase-2-employer-reporting-guidelines/reporting-the-amounts-you-have-paid |
 
 The pages were read through a summariser, so each fact is the page's own sentence as quoted back. Where a page did not state something, Aria says unknown.
 
@@ -131,31 +135,69 @@ The Fast Food copy the fetcher served was current to 1 July 2026, and the pay en
 
 (Filled in below.)
 
----
 
-## EARLY PAY (the owner's "can we build a wallet too", 23 Dec): scope taken into item 5, NOT BUILT YET
+## BATCH B (item 5 handed back with Batch A, at the coordinator's request)
 
-Recorded here on arrival so it is not lost. It replaces the plain "pay advance" in item 5 (Batch B). **Nothing below exists in code yet.** The route shapes are the contract TEAM-2 can build the staff screen against; they will be confirmed or corrected in this log when item 5 lands.
+### Item 5: the complete pay run, and early pay
 
-**The shape, chosen so that no licence is needed.** Only wages already earned. The employer pays it, from the business's own bank, by the owner. No fees, no interest. Aria never holds or moves money. Off for every venue until the owner switches it on.
+**What a pay run now holds.** After the hours are priced by the award engine (unchanged), `pay-extras.ts` adds:
+- **Allowances** the owner set on the person's profile (each pay, or each hour worked). Taxed with wages; the owner says per allowance whether super is paid on it (default yes).
+- **Paid leave.** Approved annual, sick and carer's and compassionate leave in the period is paid at the base rate (L6) for full-time and part-time staff, and someone on leave all week still gets a line. Before this an approved week of annual leave was paid nothing. Where Aria cannot price it (no day length, no rate, a casual, long service leave) it is not paid and the run says why.
+- **Deductions**, only with the date the person agreed in writing on record (L9). No date, or a withdrawn one: not taken, and the run says so.
+- **Early pay already received**, taken off net. A pay never goes below zero: what cannot come off carries to the next pay and is said.
+- A business that uses none of these gets exactly the lines it got before (tested).
 
-- Earned = approved or clocked hours priced by the verified engine (`award-pay.ts`), less estimated tax from `pay-tax.ts`. No rate on file = not available, with the reason.
-- Owner's limits: share of earned pay (default 50%), most per request and per pay period, no requests in the days before a pay run, approve each one or let it through inside the limits.
-- Every early payment is a payroll payment: on the payslip, in the STP data, and taken off the next pay only under a written authorisation. The Fair Work deductions page is to be read on the day it is built; a person under 18 gets no early pay without a parent's or guardian's written authorisation.
-- A pay never goes negative. Someone who leaves mid-period is flagged to the owner, never auto-recovered.
-- Tips: the person's share as its own line where the till records tips and the owner has set a split; "unknown" where the split is not set.
-- Only Aria can do this: before approving, the owner sees the effect on this week's cash from real takings and known bills.
-- A payout adapter (instant bank payout or a partner-issued card), provider-agnostic and inert until a licensed partner's key is added. No partner named on screen.
+**Pay slips (L8).** `payslip.ts` builds every field Fair Work lists and a list of anything missing in words ("The business ABN is not recorded", "Sam's super fund is not recorded"). The owner sees that check on the pay run page. Staff with a login open their own at `/staff/payslips` the moment a run is approved: the route returns only their own line. Before this a staff member could not see a pay slip at all (the print page calls an owner-only route).
 
-**Planned routes (owner side `/api/staff/early-pay/**` is TEAM-3's; the staff phone screen is TEAM-2's).**
+**Super (L10).** The pay run page shows the total and the date it has to reach the funds: 7 business days after pay day, counted Monday to Friday. Public holidays are not skipped, so the date is never later than the real one. Super fund, USI and member number are recorded per person (profile → Super fund). Pay days before 1 July 2026 show "ask your accountant", not a guessed quarter date.
 
-| Route | Who | Returns or takes |
+**Files.** From the pay run page: STP data (JSON, every amount named, no ATO codes, no tax file number, only "TFN on file: yes/no"), a super file (one row per person with fund, member number, amount, the due date and a "problem" column), and per-person summaries for MYOB and Employment Hero. The Xero CSV and the bank file are as they were. Each download is logged as staff pay data leaving Aria.
+
+**Final pay.** On the profile: unused annual leave in hours and dollars at the base rate, sick leave not paid out (L7), any early pay still out, and a list headed "Check with your accountant. Aria has not worked these out": notice, redundancy, leave loading, long service leave, tax on a termination payment.
+
+**Early pay (the owner's "wallet").** Built as wages, not lending:
+- Only pay already earned: finished hours not yet in an approved pay run, priced by the award engine, less tax estimated by `pay-tax.ts`. A shift with no pay rate makes the whole figure unknown, with the reason.
+- Off for every venue until the owner switches it on (Staff → Payroll → Early pay). Limits: share of earned pay (default 50%), most per request, most out at once, closed N days before pay day, approve each one or let the rule approve inside the limits.
+- The person types their name under wording that states the amount, that it comes off their next pay, no fee and no interest, and that they can withdraw in writing at any time. The words, the name, the time and a SHA-256 of all three are kept with the request.
+- Under 18: none without the date the owner sighted a parent's or guardian's written agreement. Date of birth unknown: none. (All six Sip dates of birth are empty, so nobody at Sip can use it until they are entered.)
+- The owner sees, before approving: "This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4,200.00 in the last 7 days. Bills on record due in the next 7 days: …". Takings come from the till; bills from `supplier_invoices`; with none on record it says it cannot tell.
+- The owner pays from their own bank and ticks "I've paid it". Aria moves nothing.
+- It comes off the next pay run as its own line and is on the pay slip ("Early pay you already received on 16/12/2026"). What has come off is read back from approved pay runs, never stored twice, so it cannot be taken twice (tested).
+- Withdrawn authorisation: nothing more is taken, unpaid requests are cancelled, and the owner is told the amount still out. Someone who has left: flagged on the pay run and the early-pay list, never recovered automatically.
+- Tips: read from the till (`pos_sale_splits.tip_amount`). Shown as their own line; "unknown" until the owner sets "shared by hours worked". Never paid through early pay. (No tips have ever been recorded at Sip.)
+
+**Inert until a key is added (no provider named on screen).**
+| Thing | Switch | Until then |
 |---|---|---|
-| `GET /api/staff/early-pay/me` | the signed-in staff member | `{ on, available_cents \| null, why_not: string \| null, earned_cents, tax_estimate_cents, already_taken_cents, limit: { share_pct, max_request_cents, max_period_cents }, period: { from, to, pay_day \| null }, authorisation: { signed_at \| null, text }, tips: { cents \| null, note }, history: [{ id, asked_at, amount_cents, status, paid_at \| null }] }` |
-| `POST /api/staff/early-pay/me` | staff | `{ amount_cents, authorise: true, typed_name }` → `{ id, status: 'waiting' \| 'approved' }` or 4xx with a sentence |
-| `POST /api/staff/early-pay/me/withdraw` | staff | withdraws the written authorisation for future pays (always allowed) |
-| `GET /api/staff/early-pay` | owner | settings, waiting requests each with the cash effect line, history |
-| `PUT /api/staff/early-pay` | owner | settings (on, limits, blackout days, auto-approve) |
-| `POST /api/staff/early-pay/[id]` | owner | `{ action: 'approve' \| 'decline' \| 'paid', note? }` |
+| Send STP to the ATO from the pay run | `STP_LODGE_URL` + `STP_LODGE_KEY` | The button is not shown; the STP data is a download |
+| Pay an early payment through a payout partner | `EARLY_PAY_PAYOUT_URL` + `EARLY_PAY_PAYOUT_KEY` | Owner pays from own bank and ticks paid |
+| Bank (ABA) file, for pay runs or an early payment | SQL draft `ddl-pack/22_team3.sql` block 1 (business bank columns) | The bank file refuses, as before |
 
-Statuses: `waiting`, `approved`, `declined`, `paid`, `recovered` (taken off a pay), `flagged` (person left).
+**Routes for TEAM-2 (as built; this replaces the planned list).**
+
+| Route | Who | Shape |
+|---|---|---|
+| `GET /api/staff/early-pay/me[?amount_cents=N]` | signed-in staff | `{ on, available_cents \| null, why_not \| null, earned_cents \| null, earned_hours, tax_estimate_cents, after_tax_cents \| null, already_taken_cents, limit: { share_pct, max_request_cents, max_period_cents }, period: { from, to, pay_day \| null }, authorisation: { withdrawn_on \| null, amount_cents, text \| null }, tips: { cents \| null, note }, fees, history: [{ id, asked_at, amount_cents, status, paid_at, taken_off_pay_cents }] }`. `text` is the exact wording for `amount_cents` (default: all that is available). Show `why_not` as given |
+| `POST /api/staff/early-pay/me` | staff | `{ amount_cents, authorise: true, typed_name }` → 201 `{ id, status: 'waiting' \| 'approved' }`; 400 or 409 `{ error }` is a sentence to show |
+| `POST /api/staff/early-pay/me/withdraw` | staff | no body → `{ ok, withdrawn_on, cancelled }` |
+| `GET /api/staff/payslips/me` | staff | `{ payslips: Payslip[] }` (type in `lib/staff/payslip.ts`). A page already exists at `/staff/payslips`: link it from More |
+| `GET /api/staff/manage` | staff | permissions; link `/staff/manage` when the list is not empty (item 2) |
+
+Statuses: `waiting`, `approved`, `declined`, `paid`, `cancelled`. Owner side: `GET/PUT /api/staff/early-pay`, `POST /api/staff/early-pay/[id]` `{ action: 'approve' \| 'decline' \| 'paid', how? }`.
+
+**New wording a person agrees to (in-app, for the founder or a lawyer to read once).** The early-pay authorisation: "I, {name}, ask {business} to pay me {amount} of wages I have already earned, before pay day. I agree in writing that {business} may take {amount} from my next pay, or from the pays after it if that pay is too small, to make up for this early payment and for nothing else. There is no fee and no interest. This is for my benefit. I can withdraw this agreement in writing at any time, and if I do, nothing more is taken from my pay under it. Dated {date}." No SMS or email was added.
+
+**Where it is kept (no new tables).** Pay items, super fund and the guardian date: `staff_members.custom_fields.hr`. Early pay: one `agent_settings` document, `agent_type 'early_pay'` (settings, the last 400 requests, withdrawals), written compare-and-swap. Run lines with their extras: `payroll_runs.line_items`, as before.
+
+**Proof.** `team3-pay.test.ts`, 29 tests: the extras to the cent with tax from `pay-tax.ts`; a pay slip's fields and its missing list; the super date; files carry no tax file number and no codes; every early-pay refusal; the authorisation wording; then through the real routes and the real `buildPayrollRun` against the fake database: off by default, only the owner switches it on, a request cannot exceed what is available (checked again inside the write, so two taps cannot take it twice), nobody approves their own, paid, comes off the next pay once, on the pay slip, withdrawn, left, and a staff login is refused by every owner route. Mutation: taking a deduction without an authorisation turned 1 test red. Two things caught on the way: a rail refused a date cut from a UTC timestamp on the pay run panel (it now comes from the server as a venue date), and `payroll-bank.test.ts`'s stand-in database lacked `limit` (one word added to the stand-in, no assertion changed). 891 tests across the staff, API-rail, screen-rail, inbox, cron and till-timesheet folders pass.
+
+**Unverified, and said on screen or in the file.** ATO STP Phase 2 codes (L11). The MYOB and Employment Hero import layouts (not checked against those vendors' pages; the files are per-person summaries). What counts as a business day for Payday Super. Whether early pay as built needs any licence is a legal question for the founder: it is built as an employer paying earned wages early with no fee, which is the shape the brief asked for, not legal advice.
+
+**Not done.** Overtime is not split out of wages in the STP data (the engine prices each hour once; it says so in the file). A separate "paid on" date (draft SQL block 2; today the payment date is the approval date). Emailing pay slips (new wording to staff; they are in the app instead). A SuperStream message or clearing-house upload format: the super file is the data, not a certified format. Leave loading. Study-loan and no-TFN tax: not added, as instructed. No new write of a tax file number anywhere. Early pay for salaried staff with no timesheets (nothing "earned" is on record). Tips paid through a pay run.
+
+**Found on the way.** The pay run pays super on all wages including overtime, which is more than the law asks; left as is (it favours the employee) and worth an accountant's eye. `ytd_gross_cents` on a line is built from pre-penalty pay; not changed.
+
+**Ideas.**
+- Dayforce Wallet moves money through a card and a partner bank. Aria's is the employer's own payroll paying earlier, so there is nothing to license, no fee to anyone, and the owner sees the week's takings and bills before saying yes. A payout partner can be plugged in later without changing a screen.
+- The authorisation is per request, in the person's own name, with the amount in it. That is what Fair Work asks for, and it doubles as the record if there is ever a dispute.
+- The pay slip check runs before pay day, so "the ABN is missing" is found by the owner, not by a Fair Work inspector.

@@ -9,6 +9,7 @@ import { useStepUp } from '@/components/security/useStepUp'
 import { formatAuDate } from '@/lib/date-au'
 import { StaffPapers } from '@/components/staff/StaffPapers'
 import { AwardSettingsCard } from '@/components/staff/AwardSettingsCard'
+import { PayItemsCard } from '@/components/staff/PayItemsCard'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
 
 type Tab = 'overview' | 'visa' | 'pay' | 'bank' | 'skills' | 'documents' | 'leave'
@@ -338,6 +339,8 @@ export default function StaffProfilePage() {
       {tab === 'overview' && <JoinCreditPanel staffMemberId={member.id} />}
       {/* TEAM-3 — award level, junior and liquor-service rules, and the award minimum Aria will use for this person. */}
       {tab === 'overview' && <AwardSettingsCard staffId={member.id} />}
+      {/* TEAM-3 — allowances, authorised deductions, super fund, guardian's agreement for an under-18, and a final-pay estimate. */}
+      {tab === 'overview' && <PayItemsCard staffId={member.id} />}
 
       {/* Overview */}
       {tab === 'overview' && (

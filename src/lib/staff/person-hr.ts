@@ -12,6 +12,14 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   see_pay_rates: 'See pay rates', run_pay: 'Run pay',
 }
 
+export interface PayItem {
+  id: string; kind: 'allowance' | 'deduction'; label: string; cents: number; per: 'pay' | 'hour'
+  /** Allowance: is super paid on it? The owner says; the default is yes. */
+  super: boolean
+  /** Deduction: who it is paid to, and the employee's written authorisation (date and how it was given). */
+  paid_to: string | null; authorised_on: string | null; authorised_by: string | null; withdrawn_on: string | null
+}
+
 export interface PersonHr {
   /** Agreed ordinary hours a week. Full-time is 38 unless the owner says otherwise; part-time is unknown until set. */
   week_hours: number | null
@@ -22,6 +30,12 @@ export interface PersonHr {
   outlets: string[]
   /** Who they report to (a staff_members id). */
   reports_to: string | null
+  /** Regular allowances and deductions (pay-extras.ts). A deduction is only ever taken with a written authorisation recorded. */
+  pay_items: PayItem[]
+  /** The person's super fund, for the payslip and the super file. null = not recorded. */
+  super_fund: { name: string; usi: string | null; member_number: string | null } | null
+  /** The date the owner sighted a parent's or guardian's written agreement to deductions (under-18s). */
+  guardian_agreed_on: string | null
   /** Hospitality and restaurant awards pay a junior who serves alcohol the adult rate. null = not said, so the adult rate is used. */
   serves_alcohol: boolean | null
 }
@@ -37,6 +51,14 @@ export function readHr(customFields: unknown): PersonHr {
     outlets: Array.isArray(h.outlets) ? h.outlets.filter((o): o is string => typeof o === 'string') : [],
     reports_to: typeof h.reports_to === 'string' && h.reports_to ? h.reports_to : null,
     serves_alcohol: typeof h.serves_alcohol === 'boolean' ? h.serves_alcohol : null,
+    pay_items: (Array.isArray(h.pay_items) ? h.pay_items : []).flatMap(raw => {
+      const i = (raw ?? {}) as Record<string, unknown>, cents = Math.round(Number(i.cents))
+      if (!(cents > 0) || !String(i.label ?? '').trim() || (i.kind !== 'allowance' && i.kind !== 'deduction')) return []
+      return [{ id: String(i.id ?? i.label), kind: i.kind, label: String(i.label).slice(0, 60), cents, per: i.per === 'hour' ? 'hour' as const : 'pay' as const, super: i.super !== false, paid_to: i.paid_to ? String(i.paid_to).slice(0, 80) : null, authorised_on: typeof i.authorised_on === 'string' ? i.authorised_on : null, authorised_by: i.authorised_by ? String(i.authorised_by).slice(0, 80) : null, withdrawn_on: typeof i.withdrawn_on === 'string' ? i.withdrawn_on : null }]
+    }),
+    super_fund: h.super_fund && typeof h.super_fund === 'object' && String((h.super_fund as Record<string, unknown>).name ?? '').trim()
+      ? { name: String((h.super_fund as Record<string, unknown>).name).slice(0, 100), usi: ((h.super_fund as Record<string, unknown>).usi ? String((h.super_fund as Record<string, unknown>).usi).slice(0, 30) : null), member_number: ((h.super_fund as Record<string, unknown>).member_number ? String((h.super_fund as Record<string, unknown>).member_number).slice(0, 40) : null) } : null,
+    guardian_agreed_on: typeof h.guardian_agreed_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.guardian_agreed_on) ? h.guardian_agreed_on : null,
   }
 }
 

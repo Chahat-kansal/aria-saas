@@ -33,6 +33,21 @@ export interface PayrollLineItem {
   bank_account: string | null
   bank_account_name: string | null
   tax_free_threshold: boolean
+  /**
+   * TEAM-3 — what pay-extras.ts adds after the hours are priced. gross_pay_cents is then the whole gross (wages for hours
+   * worked + allowances + paid leave); wages_cents keeps the hours-only figure. net_pay_cents is what goes to the bank:
+   * after tax, authorised deductions and early pay already received. All optional: an older stored run has none of them.
+   */
+  wages_cents?: number
+  allowance_items?: Array<{ label: string; cents: number; super: boolean }>
+  leave_items?: Array<{ leave_type: string; hours: number; cents: number }>
+  leave_pay_cents?: number
+  deduction_items?: Array<{ label: string; cents: number; paid_to: string | null }>
+  deductions_cents?: number
+  early_pay?: Array<{ id: string; cents: number; paid_on: string }>
+  early_pay_cents?: number
+  /** Sentences for the owner: what was not paid or not taken, and why. */
+  pay_notes?: string[]
 }
 
 // PAY-TAX-1 — tax and super come from pay-tax.ts (the ATO's own schedule). What stood here had brackets years out of date.
@@ -238,11 +253,15 @@ export async function buildPayrollRun(
   if (bizErr) throw new Error('businesses read failed: ' + bizErr.message)
   const b = (biz ?? {}) as { industry?: string | null; business_state?: string | null; timezone?: string | null }
 
-  return applyPenaltyRates(lines, timesheetsForPenalty, {
+  const priced = applyPenaltyRates(lines, timesheetsForPenalty, {
     ctx: awardContextFor(b.industry, b.business_state),
     timezone: b.timezone ?? null,
     persons: await loadPayPersons(businessId, memberIds),
   })
+  // TEAM-3 — allowances, paid leave, authorised deductions and early pay already received (pay-extras.ts). A business with
+  // none of them gets the same lines back.
+  const { addPayExtras } = await import('./pay-extras-load')
+  return addPayExtras(businessId, priced, periodStart, periodEnd)
 }
 
 // ─── Save Payroll Run ──────────────────────────────────────────────────────

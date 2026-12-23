@@ -35,7 +35,11 @@ export type AuditAction =
   | 'settings.supplier_site_permission'
   // TEAM-3 — what the owner lets a manager do, and every time a manager uses it (who and when).
   | 'team.permission_changed'
-  | 'team.permission_used';
+  | 'team.permission_used'
+  // TEAM-3 — early pay: the owner's switch and limits, and each approve, decline or paid.
+  | 'team.early_pay_settings'
+  | 'team.early_pay_decided'
+  | 'team.pay_items_changed';
 
 interface AuditEventParams {
   businessId: string;
