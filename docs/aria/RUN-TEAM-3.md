@@ -336,7 +336,7 @@ Already owner only, now in the same test: staff, staff/[id], staff/documents, st
 
 **Figures.** Read from records each time. Nothing on record stays "not on record": a total adds what is known and says how many rows were not, and a percentage is not given when a figure under it is missing. Reads page past 1,000 rows. Sales use the same rule as the revenue helper (completed only, venue day).
 
-**Email.** Uses the existing `aria_scheduled_reports` and the job that already sends the others, about 6 pm. A new type, `staff_report`. The general sales-PDF sender steps over it, or the owner would get a sales PDF as well. It goes **only to the owner's own sign-in address**. Off until the owner starts it. Nothing was sent. Wording: subject "{report}, {dates}"; foot "You asked for this in Staff, Reports. Turn it off there."
+**Email.** Uses the existing `aria_scheduled_reports` and the job that already sends the others, at 08:00 UTC: 6 pm in Melbourne, 7 pm in daylight saving. A new type, `staff_report`. The general sales-PDF sender steps over it, or the owner would get a sales PDF as well. It goes **only to the owner's own sign-in address**. Off until the owner starts it. Nothing was sent. Wording: subject "{report}, {dates}"; foot "You asked for this in Staff, Reports. Turn it off there."
 
 **Not the same as an award.** "Hours past 38" is a plain weekly count. "No clock-in" does not say someone was absent. Both say so on the report.
 
@@ -348,6 +348,6 @@ Already owner only, now in the same test: staff, staff/[id], staff/documents, st
 
 **Not run.** Full `tsc`, the full test suite, `next build`, the smoke suite, the hook. A real report email. Reports over live data.
 
-**Not built.** Reminders pushed to the owner's phone for people dates (they are on the page and under Needs you). A manager writing check-ins (owner only today). Charts. Reports emailed to anyone but the owner. Scheduling at a time other than 6 pm: the job that sends them runs once a day.
+**Not built.** Reminders pushed to the owner's phone for people dates (they are on the page and under Needs you). A manager writing check-ins (owner only today). Charts. Reports emailed to anyone but the owner. Choosing the time of day: the job that sends them runs once a day.
 
-**Found on the way, not changed.** The live 'daily_summary' schedule (1 row) is set for 8 am, but the job that reads it runs only at 6 pm, so that sender never matches it; the 8 pm-UTC sender still picks the row up. The same job deletes expired staff announcements at midnight, which never runs either.
+**Found on the way, not changed.** The live 'daily_summary' schedule (1 row) is set for 8 am, but the job that reads it runs once a day at 08:00 UTC, which it counts as hour 18, so that sender never matches it. The other sender (20:00 UTC) reads the same row, but returns early when no `scheduled_pdf_reports` row is due. So that daily summary may not be going out. Read from code, not from a log. The same job deletes expired staff announcements at midnight, which never runs either.
