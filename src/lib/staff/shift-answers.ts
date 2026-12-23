@@ -10,6 +10,7 @@
  * Pure and client-safe.
  */
 import type { ShiftEntry, ShiftTask } from './roster'
+import { jobsOn, type JobList } from './job-lists'
 import type { RemovedShift } from './roster-shape'
 
 type When = { wasPublished: boolean; at: string }
@@ -21,7 +22,9 @@ function mergeTasks(stored: ShiftTask[] | undefined, incoming: ShiftTask[] | und
   const list = incoming ?? stored
   if (!list) return undefined
   const done = new Map((stored ?? []).map(t => [t.id, t.done_at]))
-  return list.map(t => ({ id: String(t.id), title: String(t.title).slice(0, 120), done_at: keepDone ? done.get(t.id) ?? null : null }))
+  // A tick on a job list is saved while the owner's roster page is open, so their copy of the shift may not have it: it stays with the person.
+  const sent = new Set(list.map(t => t.id)), ticked = keepDone ? (stored ?? []).filter(t => t.list && !sent.has(t.id)) : []
+  return [...list.filter(t => keepDone || !t.list), ...ticked].map(t => ({ id: String(t.id), title: String(t.title).slice(0, 120), done_at: keepDone ? done.get(t.id) ?? null : null, ...(t.list ? { list: String(t.list) } : {}) }))
 }
 
 export function carryAnswers(stored: ShiftEntry[], incoming: ShiftEntry[], when: When): ShiftEntry[] {
@@ -48,15 +51,17 @@ export function tombstones(stored: ShiftEntry[], next: ShiftEntry[], when: When,
 
 export type Answer = { kind: 'confirm' } | { kind: 'decline'; reason: string } | { kind: 'task'; task_id: string; done: boolean }
 
-export function applyAnswer(shifts: ShiftEntry[], shiftId: string, staffId: string, answer: Answer, at: string): ShiftEntry[] | { error: string } {
+export function applyAnswer(shifts: ShiftEntry[], shiftId: string, staffId: string, answer: Answer, at: string, lists: JobList[] = []): ShiftEntry[] | { error: string } {
   const mine = shifts.find(s => s.id === shiftId && s.staff_member_id === staffId)
   if (!mine) return { error: 'That shift is no longer yours. Refresh to see your roster.' }
-  if (answer.kind === 'task' && !mine.tasks?.some(t => t.id === answer.task_id)) return { error: 'That job is no longer on your shift.' }
+  // The first tick on a job list puts that list on the shift.
+  const tasks = answer.kind === 'task' ? jobsOn(mine, shifts.filter(s => s.start_time.slice(0, 10) === mine.start_time.slice(0, 10)), lists) : []
+  if (answer.kind === 'task' && !tasks.some(t => t.id === answer.task_id)) return { error: 'That job is no longer on your shift.' }
   return shifts.map(s => {
     if (s !== mine) return s
     if (answer.kind === 'confirm') return { ...s, confirmed_by_staff: true, answered_at: at, declined_at: null, decline_reason: null, moved_from: null }
     if (answer.kind === 'decline') return { ...s, confirmed_by_staff: false, answered_at: at, declined_at: at, decline_reason: answer.reason.trim().slice(0, 200) || null, moved_from: null }
-    return { ...s, tasks: s.tasks!.map(t => (t.id === answer.task_id ? { ...t, done_at: answer.done ? at : null } : t)) }
+    return { ...s, tasks: tasks.map(t => (t.id === answer.task_id ? { ...t, done_at: answer.done ? at : null } : t)) }
   })
 }
 

@@ -1,5 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+// This job reads no cookies, so Next kept its database answers and gave the next run the same ones. Every run reads afresh.
+export const fetchCache = 'force-no-store'
 export const maxDuration = 120
 
 import { NextResponse } from 'next/server'

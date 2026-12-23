@@ -42,7 +42,7 @@ export interface ShiftEntry {
   told?: string | null
 }
 
-export interface ShiftTask { id: string; title: string; done_at: string | null }
+export interface ShiftTask { id: string; title: string; done_at: string | null; /** The job list it came from (job-lists.ts). Absent = typed for this shift. */ list?: string }
 
 export interface RosterSummary {
   total_hours: number
