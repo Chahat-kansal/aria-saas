@@ -31,6 +31,7 @@ const LINKS = [
   { href: '/staff/portal/leave', label: 'Leave', note: 'Ask for time off, see what was approved' },
   { href: '/staff/portal/availability', label: "When I can't work", note: 'So you are not rostered or offered those times' },
   { href: '/staff/portal/documents', label: 'Certificates', note: 'RSA, food safety, first aid' },
+  { href: '/staff/portal/handbook', label: 'Handbook', note: 'How things are done here, and papers to bring' },
   { href: '/staff/portal/checkins', label: 'Check-ins and goals', note: 'What your manager has shared with you' },
   { href: '/staff/portal/training', label: 'Training', note: 'Courses and quizzes' },
 ]

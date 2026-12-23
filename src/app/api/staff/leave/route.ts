@@ -154,17 +154,8 @@ async function _POST(req: Request) {
   }).select().single();
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
 
-  // If approved leave, update staff status
-  if (body.status === 'approved') {
-    const today = new Date().toISOString().split('T')[0];
-    if (start_date <= today && end_date >= today) {
-      const { error: statusErr } = await supabase.from('staff_members').update({ status: 'on_leave' }).eq('id', staff_id);
-      if (statusErr) {
-        return NextResponse.json({ error: `Leave saved, but the staff member was not marked on leave: ${statusErr.message}`, leave: data }, { status: 500 });
-      }
-    }
-  }
-
+  // TEAM-3 — this used to mark the person 'on_leave' when approved leave covered today. Nothing ever marked them back, so after one day
+  // off they were gone from the roster, cover and their own app. The leave row already keeps them off those dates.
   return NextResponse.json({ leave: data });
 }
 

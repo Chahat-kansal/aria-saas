@@ -19,6 +19,8 @@ export interface FreeCheck {
   /** TEAM-3 — the owner's own stops, only when switched on. The earliest date a person's certificate ran out; the most hours in a Monday-to-Sunday week. */
   lapsed?: Map<string, string>
   max_week_hours?: number | null
+  /** People with a must-do course still to finish. */
+  untrained?: Map<string, string[]>
 }
 const ms = (naive: string) => Date.parse(naive.slice(0, 16) + ':00Z')
 
@@ -38,7 +40,7 @@ export function whyNotFree(staffId: string, start: string, end: string, c: FreeC
   }
   // Colleagues can see this sentence, so it does not say what is missing.
   const out = c.lapsed?.get(staffId)
-  if (out && out < day) return "isn't cleared to work that day"
+  if ((out && out < day) || c.untrained?.has(staffId)) return "isn't cleared to work that day"
   if (c.max_week_hours) {
     const back = (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7, monday = ms(day + 'T00:00') - back * 86_400_000, hours = (a: string, b: string, brk = 0) => Math.max(0, (ms(b) - ms(a)) / 3600_000 - brk / 60)
     const others = c.shifts.filter(s => s.staff_member_id === staffId && !ignore.includes(s.id) && ms(s.start_time) >= monday && ms(s.start_time) < monday + 7 * 86_400_000).reduce((t, s) => t + hours(s.start_time, s.end_time, s.break_minutes), 0)

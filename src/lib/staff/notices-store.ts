@@ -20,6 +20,8 @@ import { readTeamSettings } from './team-settings'
 import { questionsOn } from './timesheet-query'
 import { localWallClock } from './award-pay'
 import { buzzText, heldWords, kindOf, LINK, NOTICE_THREAD, NOTICE_THREADS, OWNER_THREAD, ownerDrafts, staffDrafts, TITLE, whenToBuzz, whenToBuzzOwner, type Buzz, type Draft, type Facts, type NoticeKind, type QuietMode } from './notices'
+import { todosFor } from './handbook'
+import { loadHandbook } from './handbook-store'
 import { pushToOwner, pushToStaff } from './staff-push'
 
 const DAY = 86_400_000
@@ -36,6 +38,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
   // Whole weeks, from this Monday: a week half in view would look like shifts were added when the rest came into view.
   const pic = await loadPicture(businessId, monday, addDaysYmd(monday, WEEKS_AHEAD * 7 - 1), now)
   const since = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
+  const handbook = await loadHandbook(businessId)
   const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings] = await Promise.all([
     loadRequests(businessId, addDaysYmd(pic.today, -7)), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,user_id,portal_enabled,status,custom_fields').eq('business_id', businessId),
@@ -55,6 +58,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     shifts: pic.days.shifts, open: pic.days.open, requests, free: pic, unfit: (id, s) => whyNotQualified(settings.open_rules, standings.get(id), s),
     leave: ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; approved_at: string | null; created_at: string; notes: string | null }>)
       .filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => ({ id: l.id, staff_id: l.staff_id, leave_type: l.leave_type, start_date: l.start_date, end_date: l.end_date, status: l.status, decided_at: l.approved_at, created_at: l.created_at })),
+    todo: [...active].flatMap(id => todosFor(handbook, id, docs, now.getTime())),
     papers: currentDocs(docs).filter(d => active.has(d.staff_id)).flatMap(d => { const e = expiryState(d.expiry, pic.today); return e.state === 'soon' || e.state === 'expired' ? [{ id: d.id, staff_id: d.staff_id, label: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, state: e.state, words: e.words }] : [] }),
     news: ((newsQ.data ?? []) as Array<{ id: string; title: string; body: string; priority: string; expires_at: string | null; created_at: string }>).filter(n => !n.expires_at || Date.parse(n.expires_at) > now.getTime()),
     messages: ((msgQ.data ?? []) as Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string; thread_id: string | null; held_reason: string | null }>).filter(m => (!m.thread_id || !NOTICE_THREADS.includes(m.thread_id)) && m.held_reason !== REMOVED)

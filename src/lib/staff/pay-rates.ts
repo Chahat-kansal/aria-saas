@@ -2,6 +2,23 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { localWallClock } from './award-pay'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+/**
+ * TEAM-3 — a rate typed on the profile has to be the rate that is paid. Pricing reads the dated rates first and the profile only when there
+ * are none, so once someone has a dated rate, changing the profile changed nothing. This adds the new figure to the dated rates from today.
+ * Returns a sentence when it could not. No dated rate = nothing to do.
+ */
+export async function followRate(businessId: string, staffId: string, cents: number, now = new Date()): Promise<string | null> {
+  const { supabaseAdmin } = await import('@/lib/supabase-admin'), { resolveBusinessTimezone } = await import('@/lib/aria/business-timezone')
+  const today = localWallClock(now.toISOString(), await resolveBusinessTimezone(businessId)).slice(0, 10)
+  const { data, error } = await supabaseAdmin.from('staff_pay_rates').select('id,hourly_rate_cents,effective_from').eq('business_id', businessId).eq('staff_member_id', staffId).eq('rate_type', 'default').lte('effective_from', today).order('effective_from', { ascending: false }).limit(1)
+  if (error) return error.message
+  const cur = (data ?? [])[0] as { id: string; hourly_rate_cents: number; effective_from: string } | undefined
+  if (!cur || cur.hourly_rate_cents === cents) return null
+  const w = cur.effective_from === today ? await supabaseAdmin.from('staff_pay_rates').update({ hourly_rate_cents: cents, updated_at: now.toISOString() }).eq('id', cur.id).eq('business_id', businessId)
+    : await supabaseAdmin.from('staff_pay_rates').insert({ business_id: businessId, staff_member_id: staffId, rate_type: 'default', hourly_rate_cents: cents, effective_from: today, notes: 'Changed on the profile' })
+  return w.error ? w.error.message : null
+}
+
 export async function resolveHourlyRateCents(
   businessId: string,
   staffMemberId: string,

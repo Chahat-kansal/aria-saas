@@ -47,6 +47,7 @@ export default function RulesPage() {
             <Switch on={d.rules.block_lapsed} disabled={busy} label="A certificate that has run out" help="Uses the newest one on file. Someone with nothing on file is not stopped." flip={v => set({ block_lapsed: v })} />
             <Switch on={d.rules.block_rest} disabled={busy} label="Too little rest between shifts" help="The hours your award asks for. Swaps, open shifts and cover already keep this." flip={v => set({ block_rest: v })} />
             <Switch on={d.rules.block_over_38} disabled={busy} label="More than 38 hours in a week" help="Monday to Sunday, across all your sites." flip={v => set({ block_over_38: v })} />
+            <Switch on={d.rules.block_training} disabled={busy} label="A must-do course not finished" help="Only courses you marked as must-do and gave to that person. Someone who was never given it is not stopped." flip={v => set({ block_training: v })} />
           </section>
           <section style={card}><b style={{ fontSize: 16 }}>Swaps</b>
             <Switch on={d.rules.swap_auto} disabled={busy} label="Let agreed swaps go through without me" help="Only when both people said yes, neither passes 38 hours, each is down for the job on the shift, and wages are known. Everything else still waits for you. Each one is logged." flip={v => set({ swap_auto: v })} />

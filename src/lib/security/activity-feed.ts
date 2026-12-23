@@ -141,6 +141,22 @@ export function describeAudit(row: AuditRow, ownerId: string, team: Map<string, 
     case 'visa_document.downloaded': what = 'Downloaded a document'; break
     case 'visa_document.deleted': what = 'Deleted a document'; flagged = true; break
     case 'data.deletion_requested': what = 'Requested deletion of data'; flagged = true; break
+    // TEAM-3 — staff, rosters and pay. Figures are never in the log, so none is shown.
+    case 'team.pay_changed': what = `Changed pay for ${str(m.staff_name) ?? 'a staff member'}${str(m.from) ? `, from ${str(m.from)!.split('-').reverse().join('/')}` : ''}`; break
+    case 'team.permission_changed': what = `${m.on ? 'Gave' : 'Took away'} a manager permission${str(m.staff_name) ? ` for ${str(m.staff_name)}` : ''}`; break
+    case 'team.permission_used': what = `${str(m.by_name) ?? 'A manager'}: ${str(m.what) ?? 'used a permission you gave'}`; break
+    case 'team.roster_rules_changed': what = 'Changed the roster rules'; break
+    case 'team.swap_by_rule': what = `A swap went through by your rule${str(m.what) ? `: ${str(m.what)}` : ''}`; break
+    case 'team.staff_imported': what = `Added ${num(m.added) ?? 'some'} staff from a file`; break
+    case 'team.paused': what = m.paused === false ? 'Brought someone back from a pause' : 'Paused a staff member'; break
+    case 'team.left': what = 'Marked a staff member as left'; break
+    case 'team.pay_items_changed': what = 'Changed someone’s allowances or deductions'; break
+    case 'team.early_pay_settings': what = 'Changed the early pay settings'; break
+    case 'team.early_pay_decided': what = 'Decided an early pay request'; break
+    case 'team.document_signed': what = 'A new starter signed a document'; break
+    case 'team.onboarding': what = 'Updated a new starter'; break
+    case 'team.hiring': what = `Hiring${str(m.what) ? `: ${str(m.what)}` : ''}`; break
+    case 'staff.money_details_decided': what = 'Decided a change to someone’s bank or super details'; break
     default: what = row.action.replace(/[._]/g, ' ')
   }
   return {

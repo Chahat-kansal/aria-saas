@@ -35,8 +35,8 @@ export function normalisePeople(raw: unknown): PeopleDoc {
 export const healthWords = (...texts: string[]): string | null =>
   texts.some(t => protectedTopic(t) === 'health or disability') ? 'This mentions someone’s health. Aria does not keep health details about staff. Say what happened at work instead, for example “was away on Friday”.' : null
 
-export interface DatePerson { id: string; name: string; start_date: string | null; date_of_birth: string | null; employment_type: string | null }
-export interface DueDate { staff_id: string; name: string; on: string; kind: 'probation' | 'checkin' | 'goal' | 'date' | 'birthday' | 'service' | 'leaving'; words: string }
+export interface DatePerson { id: string; name: string; start_date: string | null; date_of_birth: string | null; employment_type: string | null; /** The end date on their visa record. No other visa detail is read here. */ visa_ends?: string | null }
+export interface DueDate { staff_id: string; name: string; on: string; kind: 'probation' | 'checkin' | 'goal' | 'date' | 'birthday' | 'service' | 'leaving' | 'visa'; words: string }
 const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Everything with a date on it, overdue first. Only recorded facts: a person with no start date or birth date simply has no such line. */
@@ -51,6 +51,7 @@ export function dueDates(people: DatePerson[], doc: PeopleDoc, small: boolean | 
     for (const g of f.goals) if (g.by && !g.done_on) add(g.by, 'goal', `Goal: ${g.text}`, true)
     for (const d of f.dates) if (!d.done) add(d.on, 'date', d.what, true)
     if (f.leaving && !f.leaving.finished_at) add(f.leaving.last_day, 'leaving', 'Last day', true)
+    if (p.visa_ends && p.visa_ends <= addDays(today, Math.max(ahead, 30)) && !f.leaving) out.push({ staff_id: p.id, name: p.name, on: p.visa_ends, kind: 'visa', words: 'The visa on file ends. Check their right to work, then update their record' })
     if (p.date_of_birth) for (const age of [16, 17, 18, 19, 20, 21]) { const on = addMonths(p.date_of_birth, age * 12); if (on >= today) add(on, 'birthday', `Turns ${age}. A junior rate may change`) }
     if (p.start_date) {
       if (small !== null) { const on = addMonths(p.start_date, small ? 12 : 6); if (on >= today) add(on, 'service', `${small ? '12' : '6'} months here. From now they can make an unfair dismissal claim`) }

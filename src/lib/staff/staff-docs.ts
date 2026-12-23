@@ -11,7 +11,7 @@ export const EXPIRY_WARN_DAYS = 30
 export const BUCKET = 'aria-files'
 export const docPath = (businessId: string, staffId: string, id: string) => `staff-docs/${businessId}/${staffId}/${id}`
 
-export interface StaffDoc { id: string; staff_id: string; type: string; name: string; expiry: string | null; has_file: boolean; checked: boolean; source: 'brought' | 'aria' }
+export interface StaffDoc { id: string; staff_id: string; type: string; name: string; expiry: string | null; has_file: boolean; checked: boolean; source: 'brought' | 'aria'; /** When they added it. */ added_at?: string | null }
 export type ExpiryState = 'expired' | 'soon' | 'ok' | 'none'
 
 export function expiryState(expiry: string | null, today: string): { state: ExpiryState; words: string } {
@@ -31,7 +31,7 @@ export async function loadStaffDocs(businessId: string, staffId?: string): Promi
   if (certs.error) throw new Error('training_certificates read failed: ' + certs.error.message)
   const s = (v: unknown) => (v == null ? null : String(v))
   return [
-    ...((docs.data ?? []) as Array<Record<string, unknown>>).map(d => ({ id: String(d.id), staff_id: String(d.staff_id), type: String(d.document_type), name: String(d.document_name), expiry: s(d.expiry_date), has_file: !!d.file_url, checked: d.is_verified === true, source: 'brought' as const })),
+    ...((docs.data ?? []) as Array<Record<string, unknown>>).map(d => ({ id: String(d.id), staff_id: String(d.staff_id), type: String(d.document_type), name: String(d.document_name), expiry: s(d.expiry_date), has_file: !!d.file_url, checked: d.is_verified === true, added_at: s(d.uploaded_at), source: 'brought' as const })),
     ...((certs.data ?? []) as Array<Record<string, unknown>>).map(c => ({ id: String(c.id), staff_id: String(c.staff_member_id), type: 'training', name: String(c.course_title ?? 'Training certificate'), expiry: s(c.expires_at)?.slice(0, 10) ?? null, has_file: false, checked: true, source: 'aria' as const })),
   ]
 }

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useEffect, useState, useCallback } from 'react'
@@ -351,7 +352,7 @@ export default function StaffProfilePage() {
           {row('Position', member.position, inp('position'))}
           {row('Employment type', member.employment_type?.replace('_', ' '),
             sel('employment_type', ['full_time','part_time','casual','contractor']))}
-          {row('Status', member.status, sel('status', ['active','inactive','terminated']))}
+          {row('Status', member.status, sel('status', ['active','on_leave','terminated']))}
           {row('Start date', member.start_date, inp('start_date', 'date'))}
           {row('Date of birth', member.date_of_birth, inp('date_of_birth', 'date'))}
           {row('Work email', member.work_email, inp('work_email', 'email'))}
@@ -434,6 +435,7 @@ export default function StaffProfilePage() {
                 style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
             {row('Pay frequency', member.pay_frequency, sel('pay_frequency', ['weekly','fortnightly','monthly']))}
           </div>
+          <NextRate id={params.id} onDone={load} />
           {rates.length > 0 && (
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Pay rate history</p>
@@ -527,4 +529,16 @@ export default function StaffProfilePage() {
       )}
     </div>
   )
+}
+
+/** TEAM-3 — a pay rise that starts on a day: rosters and pay before it keep the old rate. */
+function NextRate({ id, onDone }: { id: string; onDone: () => void | Promise<void> }) {
+  const [rate, setRate] = useState(''), [from, setFrom] = useState(''), [busy, setBusy] = useState(false), n = Number(rate), ok = n >= 5 && n <= 500 && !!from
+  const box: React.CSSProperties = { display: 'block', width: '100%', minHeight: 44, marginTop: 4, padding: '8px 12px', borderRadius: 10, fontSize: 16, background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }
+  const save = async () => { setBusy(true); const r = await saveFetch(`/api/staff/members/${id}/pay-rates`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hourly_rate_dollars: n, rate_type: 'default', effective_from: from }) }); setBusy(false); if (r.ok) { setRate(''); setFrom(''); await onDone() } }
+  return <div style={{ color: 'var(--text-secondary, #A8B5A8)', fontSize: 14 }}>
+    <b style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>A new rate from a date</b>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10, marginTop: 8 }}><label>New rate, $ an hour<input inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} style={box} /></label><label>Starts on<input type="date" value={from} onChange={e => setFrom(e.target.value)} style={box} /></label></div>
+    <button type="button" disabled={busy || !ok} onClick={() => void save()} style={{ minHeight: 44, marginTop: 10, padding: '0 16px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 15, opacity: busy || !ok ? 0.55 : 1, cursor: 'pointer' }}>{busy ? 'Saving…' : 'Set the new rate'}</button>
+  </div>
 }

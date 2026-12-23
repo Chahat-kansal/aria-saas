@@ -5,6 +5,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
+import { ratesStale } from './award-rules'
 import { costFor } from './cover'
 import { shiftInstant } from './roster-shape'
 import { localWallClock } from './award-pay'
@@ -40,6 +41,8 @@ export interface Attention {
   sheets: { look: number; clean: number; weeks: string[] }
   labour: LabourWeek
   labour_today: LabourToday
+  /** Set once the yearly award change has passed since Aria last read the rates. */
+  rates_note: string | null
 }
 
 export function labourWeek(from: string, to: string, sheets: Array<{ date: string; pay_cents: number | null; hours: number | null }>, sales: number): LabourWeek {
@@ -123,6 +126,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
     dates,
     sheets: { look: waiting.filter(s => s.issues.length).length, clean: waiting.filter(s => s.clean).length, weeks: [...new Set(waiting.map(s => (s.date >= monday ? monday : lastMonday)))].sort() },
     labour: labourWeek(monday, today, checked.sheets.filter(s => s.date >= monday), sales.revenue),
+    rates_note: ratesStale(today),
     labour_today: await labourToday(businessId, today, tz, checked.sheets, now),
   }
 }
