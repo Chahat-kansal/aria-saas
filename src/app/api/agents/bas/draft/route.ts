@@ -38,7 +38,7 @@ async function _GET() {
   const q = getCurrentQuarter(new Date(), (biz as { timezone?: string | null }).timezone ?? null)
   const ymd = (d: Date) => d.toISOString().slice(0, 10)
   return NextResponse.json({
-    drafts: drafts ?? [],
+    drafts: (drafts ?? []).map(d => ({ ...d, lodged_at: d.status === 'lodged' ? d.submitted_at : null })), // the column is submitted_at
     current_quarter: { quarter: q.quarter, period_start: ymd(q.period_start), period_end: ymd(q.period_end), due_date: ymd(q.due_date) },
   })
 }

@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { toAESTStart, startOfWeekAEST } from '@/lib/date-au';
 import { sendSMS } from '@/lib/clicksend';
@@ -655,7 +656,7 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
 
     // Update pos_customers: rfm_segment = clv_tier, churn_risk_score = churn_probability
     for (const f of scored.slice(0, 200)) {
-      await supabaseAdmin
+      noted(await supabaseAdmin
         .from('pos_customers')
         .update({
           rfm_segment: f.clv_tier,
@@ -663,7 +664,7 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
           churn_risk_updated_at: new Date().toISOString(),
         })
         .eq('id', f.customer_id)
-        .eq('business_id', business_id);
+        .eq('business_id', business_id), 'pos_customers update');
     }
 
     // ── STEP 9: Execute interventions if mode='auto' ──────────────────────────

@@ -37,18 +37,26 @@ async function _GET() {
 
   const { data: logs, error } = await supabaseAdmin
     .from('waste_log')
-    .select('id,product_id,waste_date,units_wasted,cost_per_unit,total_waste_value,reason,prevented_by_agent,logged_by,created_at,pos_products(name)')
+    .select('id,product_id,waste_date,units_wasted,cost_per_unit,total_waste_value,reason,prevented_by_agent,logged_by,created_at')
     .eq('business_id', biz.id)
     .gte('waste_date', thirtyDaysAgo)
     .order('waste_date', { ascending: false })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // waste_log has no foreign key to pos_products, so the names come from a second read.
+  const ids = [...new Set((logs ?? []).map(l => l.product_id).filter(Boolean))]
+  const { data: named, error: nameErr } = ids.length
+    ? await supabaseAdmin.from('pos_products').select('id,name').eq('business_id', biz.id).in('id', ids)
+    : { data: [], error: null }
+  if (nameErr) console.error('[agents/waste/log] product names not read:', nameErr.message)
+  const nameOf = new Map((named ?? []).map(p => [p.id as string, p.name as string]))
+
   // Group by product
   const byProduct: Record<string, { product_id: string; product_name: string; total_waste_value: number; total_units_wasted: number; entries: number }> = {}
   for (const log of logs ?? []) {
     const pid = log.product_id
-    const name = (log.pos_products as { name?: string } | null)?.name ?? pid
+    const name = nameOf.get(pid) ?? pid
     if (!byProduct[pid]) byProduct[pid] = { product_id: pid, product_name: name, total_waste_value: 0, total_units_wasted: 0, entries: 0 }
     byProduct[pid].total_waste_value += Number(log.total_waste_value ?? 0)
     byProduct[pid].total_units_wasted += Number(log.units_wasted ?? 0)
@@ -56,7 +64,7 @@ async function _GET() {
   }
 
   return NextResponse.json({
-    logs: logs ?? [],
+    logs: (logs ?? []).map(l => ({ ...l, pos_products: nameOf.has(l.product_id) ? { name: nameOf.get(l.product_id) } : null })),
     by_product: Object.values(byProduct).sort((a, b) => b.total_waste_value - a.total_waste_value),
   })
 }

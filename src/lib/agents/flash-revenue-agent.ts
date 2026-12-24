@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { todayAEST, toAESTStart } from '@/lib/date-au';
 import { sendSMS } from '@/lib/clicksend';
@@ -129,9 +130,11 @@ export class FlashRevenueAgent extends BaseAgent {
 
     if (!biz) return { decisions: [], errors: [new Error('Business not found')], duration_ms: Date.now() - t0 };
 
+    // 'competitor_promotion' is left out of the default list on purpose. It read columns that do not exist, so it has never
+    // fired; in auto mode it could start a discount. An owner turns it on by naming it in enabled_triggers.
     const enabledTriggers = config.enabled_triggers ?? [
       'revenue_shortfall', 'dead_period', 'expiry_stock', 'weather_event',
-      'competitor_promotion', 'quiet_day', 'labour_overallocation', 'basket_size_drop',
+      'quiet_day', 'labour_overallocation', 'basket_size_drop',
     ];
 
     // STEP 4 — Gather all 8 trigger metrics in parallel
@@ -510,22 +513,22 @@ Return ONLY valid JSON with no markdown.`;
   }
 
   private async checkCompetitorPromotion(business_id: string): Promise<FiredTrigger | null> {
-    const twoHoursAgo = new Date(Date.now() - 7200000).toISOString();
+    const oneDayAgo = new Date(Date.now() - 86400000).toISOString();
 
-    // NOT FIXED (listed in RUN-TEAM-3): competitor_snapshots has price_index, not price / previous_price, so this trigger has never fired.
-    const { data: snaps, error: snapErr } = await supabaseAdmin
-      .from('competitor_snapshots')
-      .select('competitor_name,price,previous_price,created_at')
+    // Product prices are kept on the watch itself (lib/aria/intelligence/competitor.ts): one price per product and no
+    // earlier one. So "they dropped their price" cannot be said; "they are more than 5% under yours" can.
+    const { data: watches, error: watchErr } = await supabaseAdmin
+      .from('aria_competitor_watches')
+      .select('competitor_name,last_result')
       .eq('business_id', business_id)
-      .gte('created_at', twoHoursAgo)
-      .not('previous_price', 'is', null);
+      .eq('is_active', true)
+      .gte('last_checked_at', oneDayAgo);
 
-    if (snapErr) console.error('[flash-revenue] competitor prices could not be read:', snapErr.message);
-    const promotions = (snaps ?? []).filter(s => {
-      const prev = Number(s.previous_price);
-      const cur = Number(s.price);
-      return prev > 0 && cur < prev * 0.95; // > 5% price drop
-    });
+    if (watchErr) console.error('[flash-revenue] competitor prices could not be read:', watchErr.message);
+    type Found = { product_name: string; competitor_price: number | null; your_price: number | null };
+    const promotions = (watches ?? []).flatMap(w =>
+      ((w.last_result as { products_found?: Found[] } | null)?.products_found ?? []).map(p => ({ competitor_name: w.competitor_name, product: p.product_name, theirs: Number(p.competitor_price ?? 0), yours: Number(p.your_price ?? 0) })),
+    ).filter(p => p.theirs > 0 && p.yours > 0 && p.theirs < p.yours * 0.95);
 
     if (!promotions.length) return null;
 
@@ -533,7 +536,7 @@ Return ONLY valid JSON with no markdown.`;
       type: 'competitor_promotion',
       severity: 'high',
       data: {
-        competitors: promotions.map(p => ({ name: p.competitor_name, price_drop_pct: Math.round((1 - Number(p.price) / Number(p.previous_price)) * 100) })),
+        competitors: promotions.map(p => ({ name: p.competitor_name, product: p.product, below_your_price_pct: Math.round((1 - p.theirs / p.yours) * 100) })),
         count: promotions.length,
       },
     };
@@ -772,19 +775,24 @@ Return ONLY valid JSON with no markdown.`;
     business_id: string,
     interventionData: Record<string, unknown>,
   ): Promise<number> {
+    const publish = (await this.getSettings(business_id)).config.publish_community_posts === true;
     const { error } = await supabaseAdmin
       .from('community_posts')
       .insert({
         business_id,
-        content: choice.message_text,
+        // The columns are body and status. This has never published, so it is saved as a draft for the owner to post,
+        // unless they have switched on config.publish_community_posts.
+        body: choice.message_text,
         post_type: 'flash_deal',
-        is_published: true,
-        published_at: new Date().toISOString(),
+        ai_generated: true,
+        status: publish ? 'published' : 'draft',
+        published_at: publish ? new Date().toISOString() : null,
       });
 
     if (error) console.error('[flash-revenue] community post not saved:', error.message);
     interventionData.community_post_created = !error;
-    return error ? 0 : 1;
+    interventionData.community_post_status = error ? null : publish ? 'published' : 'draft';
+    return error || !publish ? 0 : 1; // a draft has reached nobody
   }
 
   private async executeLoyaltyOffer(
@@ -831,11 +839,11 @@ Return ONLY valid JSON with no markdown.`;
     const bundleProduct = choice.product_ids[1] ?? null;
 
     if (bundleProduct) {
-      await supabaseAdmin
+      noted(await supabaseAdmin
         .from('pos_products')
         .update({ agent_bundle_product_id: bundleProduct, agent_bundle_price: choice.discount_pct ? undefined : undefined })
         .eq('id', primaryProduct)
-        .eq('business_id', business_id);
+        .eq('business_id', business_id), 'pos_products update');
     }
 
     const { data: promo, error: promoErr } = await supabaseAdmin
@@ -907,11 +915,11 @@ Return ONLY valid JSON with no markdown.`;
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     if (choice.product_ids?.length) {
-      await supabaseAdmin
+      noted(await supabaseAdmin
         .from('pos_products')
         .update({ featured: true })
         .in('id', choice.product_ids)
-        .eq('business_id', business_id);
+        .eq('business_id', business_id), 'pos_products update');
     }
 
     const { data: promo, error: promoErr } = await supabaseAdmin

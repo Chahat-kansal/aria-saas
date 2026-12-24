@@ -24,7 +24,8 @@ export interface AgentDecision {
   decision_data: Record<string, unknown>;
   reasoning: string;
   confidence_score: number; // 0-1
-  projected_impact_cents: number;
+  /** null = not measured. Never a guess. */
+  projected_impact_cents: number | null;
   status: 'pending' | 'approved' | 'rejected' | 'snoozed' | 'auto_executed' | 'expired';
   expires_at: string | null;
   created_at: string;

@@ -40,7 +40,7 @@ async function _GET(req: Request, { params }: { params: { id: string } }) {
     .eq('business_id', biz.id)
     .eq('period_start', String(draft.period_start))
 
-  return NextResponse.json({ draft, super_obligations: superObligations ?? [] })
+  return NextResponse.json({ draft: { ...draft, lodged_at: draft.status === 'lodged' ? draft.submitted_at : null }, super_obligations: superObligations ?? [] })
 }
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -62,9 +62,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (body.status) {
     const validStatuses = ['draft', 'reviewed', 'lodged', 'amended']
     if (!validStatuses.includes(body.status)) return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
+    // The live CHECK allows draft / submitted / lodged. 'reviewed' and 'amended' wait for ddl-pack/23; saying
+    // 'submitted' in their place would tell an accountant the BAS had gone to the ATO.
+    if (body.status === 'reviewed' || body.status === 'amended') return NextResponse.json({ error: 'Marking a BAS as ' + body.status + ' is not switched on yet. Nothing was changed.' }, { status: 409 })
     updates.status = body.status
-    if (body.status === 'reviewed') updates.reviewed_at = new Date().toISOString()
-    if (body.status === 'lodged') updates.lodged_at = body.lodged_at ?? new Date().toISOString()
+    if (body.status === 'lodged') updates.submitted_at = body.lodged_at ?? new Date().toISOString()
   }
 
   const { error } = await supabaseAdmin

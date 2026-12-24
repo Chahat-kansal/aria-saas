@@ -73,29 +73,34 @@ async function _POST() {
           result = { gst_treatment: 'taxable', ato_tax_code: '1A', confidence: 0.5, reasoning: 'Parse error' }
         } // JSON parse failure handled with default
 
+        // The table holds taxable / gst_free / input_taxed. Anything else goes to the owner instead of failing the batch.
+        if (!['taxable', 'gst_free', 'input_taxed'].includes(result.gst_treatment ?? 'taxable')) {
+          needsReview.push({ id: product.id, name: product.name, confidence: result.confidence ?? 0.5, reasoning: result.reasoning ?? 'Not a normal GST sale. Set this one yourself.' })
+          continue
+        }
         rows.push({
           business_id: biz.id,
           product_id: product.id,
           gst_treatment: result.gst_treatment ?? 'taxable',
           ato_tax_code: result.ato_tax_code ?? '1A',
-          classification_source: 'ai_suggested',
+          classification_source: 'ai', // the live CHECK allows ai / manual / ato; 'ai_suggested' was refused
           ai_confidence: result.confidence ?? 0.5,
           notes: result.reasoning ?? '',
-          classified_by: 'ai',
         })
 
         if ((result.confidence ?? 0.5) < 0.7) {
           needsReview.push({ id: product.id, name: product.name, confidence: result.confidence ?? 0.5, reasoning: result.reasoning ?? '' })
         }
 
-        classified_count++
       } catch (e) { console.error('[bas/classify-products] per-product classification error:', e) }
     }
 
     if (rows.length > 0) {
-      await supabaseAdmin
+      const { error: saveErr } = await supabaseAdmin
         .from('product_tax_classifications')
         .upsert(rows as Parameters<typeof supabaseAdmin.from>[0] extends never ? never : never[], { onConflict: 'business_id,product_id' })
+      if (saveErr) return NextResponse.json({ error: 'The classifications could not be saved: ' + saveErr.message, classified: classified_count }, { status: 500 })
+      classified_count += rows.length
     }
   }
 

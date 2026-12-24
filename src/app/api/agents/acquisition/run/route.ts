@@ -18,8 +18,9 @@ async function _POST() {
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   const agent = new CustomerAcquisitionAgent(supabase)
-  const result = await agent.run(biz.id)
+  const result = await agent.run(biz.id, { ownerAsked: true })
 
+  if (result.errors.length) return NextResponse.json({ error: 'The analysis did not finish: ' + result.errors[0].message, decisions: result.decisions.length, errors: result.errors.length }, { status: 500 })
   return NextResponse.json({ ok: true, decisions: result.decisions.length, errors: result.errors.length })
 }
 
