@@ -29,7 +29,7 @@ Batch 2 material (unbuilt, untested) is on `team-5-features`: do not merge it.
 - **Schedule:** the three views are still three. Nothing was removed; joining them is a later batch.
 
 ## Mutation checks
-17 of 17 turned `team5-fixes.test.ts` red, one at a time: no recipient taken as everyone; SMS count not checked; SMS without being asked; any login may send; another business's person; draft hides the week; publish leaves changes waiting; wall print shows unpublished; an old copy overwrites a swap; take-back ignored; overnight finish on the same day; base rate only; no rate as 0.00; waiting hours paid; formula in a cell; hours over other days; guessing between two people with one name.
+18 of 18 turned `team5-fixes.test.ts` red, one at a time: no recipient taken as everyone; SMS count not checked; SMS without being asked; any login may send; another business's person; draft hides the week; publish leaves changes waiting; wall print shows unpublished; an old copy overwrites a swap; take-back ignored; overnight finish on the same day; base rate only; no rate as 0.00; waiting hours paid; formula in a cell; hours over other days; guessing between two people with one name; a failed read shown as an empty week.
 Fixes 4, 6 and 7's screen half are held by reading the source, which is weaker; the browser pass pressed 4 and 6.
 
 ## Tests changed, and why
@@ -43,5 +43,19 @@ Fixes 4, 6 and 7's screen half are held by reading the source, which is weaker; 
 - Sending the first message creates a staff record for the owner, as before.
 - `src/app/dashboard/staff/pos-users` and `inventory-team` stay as the pages where a login is changed.
 
+## Also fixed on the way
+- **A roster that could not be read was drawn as an empty week** ("nothing is saved"), and Draft with Aria could then save over it. It now says so, offers Try again, shows no hours, and will not draft.
+- Timesheets showed $0.00 while it was still loading. Draft with Aria is sage, not purple.
+- The till's PIN screen stood in front of the old roster page's redirect, so the redirect is in `next.config.mjs` too.
+
 ## Gates
-GATES_HERE
+On the tree with ship-4 (`31a989aa`) merged in: types clean, 795 test files and 7,798 tests pass, build passes, lint and canon rail clean.
+After that run, one test line and two conditions on the roster page changed; types, lint and the team tests were run again on the final code, the build and the full test run were not.
+On this 8 GB machine the build needs `ARIA_BUILD_HEAP_MB=9000`; at the default it runs out of memory in its own type-check.
+
+**Browser** (`scripts/phone-pass/team5-flow.mjs`, 384px and 1280px, pretend database): 20 steps. Every step passed at both sizes, but not all in one run: on the merged tree desktop missed 1 (the first page took over 45 seconds to compile) and phone missed 1 (the test server restarted itself for memory). Both passed in the run before.
+
+## Not tested
+- No real text message was sent; the count, the confirm and the refusal are tested with a stand-in.
+- No real sign-in, no real phone, and nothing on the live site.
+- The manager's page (fix 7) and overnight shifts (fix 3) were tested in code, not pressed in the browser.

@@ -445,7 +445,7 @@ export default function RosterPage() {
 
       {/* Wage summary */}
       <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        {!loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
+        {!loading && !loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
       </div>
 
       {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
@@ -552,7 +552,7 @@ export default function RosterPage() {
           <div className="flex items-center justify-center h-32">
             <div className="w-6 h-6 rounded-full border-2 border-[#7FB897] border-t-transparent animate-spin" />
           </div>
-        ) : byArea ? <RosterByArea shifts={shifts} days={weekDays} areas={areas} onEdit={handleShiftEdit} /> : (
+        ) : loadFailed ? null : byArea ? <RosterByArea shifts={shifts} days={weekDays} areas={areas} onEdit={handleShiftEdit} /> : (
           <RosterGrid
             loading={loading}
             weekDays={weekDays}
