@@ -56,3 +56,13 @@ describe('booking pages', () => {
   it('the phone back button steps back through a booking', () => expect(code('src/components/booking/BookingFlow.tsx')).toMatch(/useBackCloses\(/))
   it('only a cancelled booking is shown in red', () => expect(code('src/app/book/[slug]/manage/page.tsx')).not.toMatch(/status === 'confirmed' \? ACCENT/))
 })
+
+describe('the customer account and card', () => {
+  it('the texts and emails switches are saved to the flags every send checks', () => {
+    expect(code('src/app/[slug]/account/AccountClient.tsx')).toMatch(/saveConsent\('sms_consent'[\s\S]*saveConsent\('email_consent'/)
+    const route = code('src/app/api/public/cx/[slug]/me/route.ts')
+    expect(route).toMatch(/patch\.sms_consent = body\.sms_consent/); expect(route).toMatch(/patch\.email_consent = body\.email_consent/)
+  })
+  it('a wallet button shows only where it can work', () => expect(code('src/app/[slug]/wallet/WalletClient.tsx')).toMatch(/walletPass\?\.apple &&[\s\S]*walletPass\?\.google &&/))
+  it('a number that is not a mobile does not become a member', () => expect(code('src/app/api/public/loyalty/[business_id]/enrol/route.ts')).toMatch(/if \(!normPhone\) return/))
+})

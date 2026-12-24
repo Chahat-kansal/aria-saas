@@ -119,6 +119,11 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     imageUrl: (newsPost.media_urls ?? [])[0] ?? null,
   } : null
 
+  // The card led to "not available" when the shop has no programme or is not taking members, as the booking card once did.
+  const { data: programme, error: progErr } = await supabaseAdmin.from('pos_loyalty_config').select('program_enabled, public_enrol_enabled').eq('business_id', biz.id as string).maybeSingle()
+  if (progErr) console.error('[hub] loyalty read failed:', progErr.message)
+  const joinable = !!programme && programme.program_enabled !== false && programme.public_enrol_enabled !== false
+
   const business: HubBusiness = {
     id: biz.id as string,
     name: (biz.name as string) ?? 'Our shop',
@@ -127,7 +132,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     bio: (biz.community_bio as string | null) ?? null,
     logoUrl: (biz.logo_url as string | null) ?? null,
     verified: !!biz.community_verified,
-    features,
+    features: joinable ? features : features.filter(f => f !== 'loyalty'),
     // The card showed whenever a link name was saved, also with bookings switched off, and led nowhere.
     bookingSlug: biz.bookings_enabled ? ((biz.booking_link_slug as string | null) || (biz.slug as string)) : null,
     website: (biz.website as string | null) ?? null,

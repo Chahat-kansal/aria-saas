@@ -247,7 +247,7 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
   const pillText = !isSignedIn ? 'Sign in to see your rewards'
     : ptsToNext > 0
       ? ('↗ ' + tierLabel + ' tier — ' + ptsToNext + ' pts to next reward')
-      : ('↗ ' + tierLabel + ' tier — all rewards unlocked!')
+      : rewardRules.length > 0 ? ('↗ ' + tierLabel + ' tier — all rewards unlocked!') : tierLabel + ' tier' // "all unlocked" was said with no rewards at all
 
   // Graceful state: loyalty disabled by owner
   if (!programEnabled) {
@@ -375,9 +375,9 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
               <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: INK, margin: '0 0 14px' }}>
                 Sign in to see your rewards
               </p>
-              <a href={'/' + slug + '/onboarding'} style={{
+              <a href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/rewards')} style={{
                 display: 'inline-block', background: ACCENT, color: ACCENT_TEXT,
-                borderRadius: 100, padding: '10px 24px',
+                borderRadius: 100, padding: '13px 30px',
                 fontFamily: FB, fontSize: 14, fontWeight: 700, textDecoration: 'none',
               }}>
                 Sign in

@@ -3,6 +3,7 @@ import { useRef, useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import JsBarcode from 'jsbarcode'
 import { CxTabBar } from '../CxTabBar'
+import { useVenue } from '@/components/public/venue'
 import { GrowingCard } from '@/components/loyalty/GrowingCard'
 import type { RewardProgress } from '@/lib/loyalty/closest-reward'
 
@@ -518,7 +519,7 @@ function TxnRow({ date, label, itemName, kind, bizName }: {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, tier: tierProp, walletBal, pointsBalance, programEnabled, preloadEnabled, pointValueCents, identityId, earnTxns, preloadTxns, topUpUrl, progress }: {
+export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, tier: tierProp, walletBal, pointsBalance, programEnabled, preloadEnabled, pointValueCents, identityId, earnTxns, preloadTxns, topUpUrl, progress, walletPass }: {
   slug: string
   bizName: string
   heroImageUrl?: string | null
@@ -536,14 +537,16 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
   preloadTxns: PreloadTxn[]
   topUpUrl: string | null
   progress?: RewardProgress | null
+  walletPass?: { apple: boolean; google: boolean }
 }) {
+  const { words } = useVenue()
   const isLoggedIn = isSignedIn
   const tier = tierProp ?? 'Member'
   const [scanOpen, setScanOpen] = useState(false)
 
   const heroBg = heroImageUrl
     ? ('url(' + heroImageUrl + ') center/cover no-repeat')
-    : 'url(/cx/wallet-bg.png) center/cover no-repeat'
+    : words.food ? 'url(/cx/wallet-bg.png) center/cover no-repeat' : 'linear-gradient(160deg, #35503f 0%, #14211a 100%)' // the stand-in photo is a café
 
   type MergedTxn = {
     id: string
@@ -625,7 +628,7 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
             <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 22, color: INK, margin: '0 0 14px' }}>
               Your loyalty card
             </p>
-            <a href={'/' + slug + '/onboarding'} style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '10px 24px', fontFamily: FB, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
+            <a href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/wallet')} style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '10px 24px', fontFamily: FB, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
               Sign in
             </a>
           </div>
@@ -638,9 +641,11 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
       {/* ── Wallet actions ── */}
       {isLoggedIn && (
         <div style={{ padding: '0 16px' }}>
-          {/* Apple + Google pills */}
+          {/* EXTERNAL-LINKS — each shows only where it works. With no wallet account set up a tap opened a page of raw
+              code ("Apple Wallet not configured"). */}
+          {!walletPass?.apple && !walletPass?.google && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, textAlign: 'center', lineHeight: 1.5, margin: '0 0 14px' }}>Tap your card to make the code big at the counter. Add this page to your home screen to find it quickly.</p>}
           <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
-            <a
+            {walletPass?.apple && <a
               href={'/api/public/cx/' + slug + '/wallet-pass?format=apple_json'}
               style={{
                 flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9,
@@ -650,11 +655,11 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
             >
               <IconApple />
               <div>
-                <p style={{ fontFamily: FB, fontSize: 9, color: 'rgba(255,255,255,0.6)', margin: 0, lineHeight: 1, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Add to</p>
+                <p style={{ fontFamily: FB, fontSize: 11, color: 'rgba(255,255,255,0.75)', margin: 0, lineHeight: 1, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Add to</p>
                 <p style={{ fontFamily: FB, fontSize: 13, color: '#fff', margin: 0, fontWeight: 700, lineHeight: 1.3 }}>Apple Wallet</p>
               </div>
-            </a>
-            <a
+            </a>}
+            {walletPass?.google && <a
               href={'/api/public/cx/' + slug + '/wallet-pass?format=google_redirect'}
               style={{
                 flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9,
@@ -664,10 +669,10 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
             >
               <IconGoogle />
               <div>
-                <p style={{ fontFamily: FB, fontSize: 9, color: 'rgba(255,255,255,0.6)', margin: 0, lineHeight: 1, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Add to</p>
+                <p style={{ fontFamily: FB, fontSize: 11, color: 'rgba(255,255,255,0.75)', margin: 0, lineHeight: 1, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Add to</p>
                 <p style={{ fontFamily: FB, fontSize: 13, color: '#fff', margin: 0, fontWeight: 700, lineHeight: 1.3 }}>Google Wallet</p>
               </div>
-            </a>
+            </a>}
           </div>
 
           {/* Top up — lime glow pill — only when topUpUrl is provided */}

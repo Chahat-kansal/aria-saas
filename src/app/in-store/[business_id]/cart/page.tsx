@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import QRCode from 'qrcode'
 
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e', LIVE = '#ff3b5e'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5f5f5f', ACCENT = '#d9f54e', LIVE = '#ff3b5e'
 const BORDER = `1.5px solid ${INK}`
 const FONT = 'Inter, system-ui, -apple-system, sans-serif'
 

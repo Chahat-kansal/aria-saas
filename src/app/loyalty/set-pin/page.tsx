@@ -3,7 +3,7 @@ import { useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5f5f5f', ACCENT = '#d9f54e'
 const BORDER = `1.5px solid ${INK}`
 const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 

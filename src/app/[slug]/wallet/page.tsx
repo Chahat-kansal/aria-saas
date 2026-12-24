@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { APPLE_PASS_SIGNED, appleConfigured, googleConfigured } from '@/lib/loyalty/wallet-pass'
 import { WalletClient } from './WalletClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
@@ -155,6 +156,7 @@ export default async function WalletPage({ params }: { params: { slug: string } 
       preloadTxns={preloadTxns}
       topUpUrl={topUpUrl}
       progress={progress}
+      walletPass={{ apple: appleConfigured() && APPLE_PASS_SIGNED, google: googleConfigured() }}
     />
   )
 }

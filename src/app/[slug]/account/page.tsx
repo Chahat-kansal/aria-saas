@@ -25,19 +25,19 @@ export default async function AccountPage({ params }: { params: { slug: string }
   if (!biz) notFound()
 
   const session = await getCxSessionServer(bid)
-  if (!session) redirect('/' + slug + '/onboarding')
+  if (!session) redirect('/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/account'))
 
   type CustomerRow = {
     id: string; name: string | null; email: string | null; phone: string | null
     points_balance: number | null; loyalty_tier: string | null
     visit_count: number | null; stamps_count: number | null; total_spent: string | null
-    last_visit_at: string | null
+    last_visit_at: string | null; sms_consent: boolean | null; email_consent: boolean | null
   }
 
   const [customer, identityRes] = await Promise.all([
     resolveCxCustomer<CustomerRow>(
       session.identity_id, bid,
-      'id, name, email, phone, points_balance, loyalty_tier, visit_count, stamps_count, total_spent, last_visit_at',
+      'id, name, email, phone, points_balance, loyalty_tier, visit_count, stamps_count, total_spent, last_visit_at, sms_consent, email_consent',
     ),
     supabaseAdmin
       .from('loyalty_identity')
@@ -62,6 +62,8 @@ export default async function AccountPage({ params }: { params: { slug: string }
       visitCount={Number(customer?.visit_count) || 0}
       totalSpent={(Number(customer?.total_spent) || 0).toFixed(2)}
       lastVisitAt={customer?.last_visit_at ?? null}
+      smsConsent={customer?.sms_consent === true}
+      emailConsent={customer?.email_consent === true}
     />
   )
 }

@@ -132,7 +132,7 @@ export function NotificationsClient({ slug, bizName, initialCustomerId }: {
       <div style={{ minHeight: '100dvh', background: BG, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: FB, color: INK, padding: '0 24px', textAlign: 'center' }}>
         <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 26, color: INK, margin: '0 0 8px' }}>Notifications</p>
         <p style={{ fontFamily: FB, fontSize: 14, color: INK_MUTED, margin: '0 0 24px' }}>Sign in to see your updates from {bizName}.</p>
-        <a href={'/' + slug + '/onboarding'} style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '12px 28px', fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>
+        <a href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/notifications')} style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '12px 28px', fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>
           Sign in
         </a>
         <CxTabBar slug={slug} active="notifications" />

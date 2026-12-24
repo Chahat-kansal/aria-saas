@@ -13,7 +13,7 @@ export async function rest(path, method = 'GET', body) {
   if (!r.ok) throw new Error(`${method} ${path}: ${t.slice(0, 200)}`)
   return d
 }
-export const clear = async (...ts) => { for (const t of ts) await rest(`${t}?id=not.is.null`, 'DELETE').catch(() => {}) }
+export const clear = async (...ts) => { for (const t of ts) await rest(`${t}?${t === 'pos_loyalty_config' ? 'business_id' : 'id'}=not.is.null`, 'DELETE').catch(() => {}) }
 export const writes = async () => (await rest('/__log')).filter(x => x.write)
 export const refused = async () => (await rest('/__log')).filter(x => x.error)
 

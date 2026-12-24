@@ -112,6 +112,22 @@ const F = {
     await rest('businesses?id=eq.' + BIZ, 'PATCH', { bookings_enabled: false }); await go('/book/sip-test'); ok(await p.getByText(/aren.t available/).count() === 1, 'bookings off says so')
   },
   bookliquor: () => F.book('liquor'),
+  async loyalty() {
+    await seed('liquor'); await clear('pos_customers', 'pos_loyalty_config', 'loyalty_reward_rules', 'loyalty_challenges'); await rest('pos_loyalty_config', 'POST', { business_id: BIZ, program_enabled: true, public_enrol_enabled: true, program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 10, stamp_reward_text: 'a gift', preload_amounts: [] })
+    const { p, go, errs, c } = await open(); await go('/loyalty/' + BIZ); await shot(p, 'loy-join')
+    await p.getByLabel('Full name *').fill('Aashi Gupta'); await p.getByLabel('Mobile number *').fill('123'); await p.getByRole('button', { name: /Join loyalty/ }).click(); await p.getByText(/valid Australian mobile/).waitFor({ timeout: 40_000 }); ok((await rest('pos_customers?select=id')).length === 0, 'a wrong number is refused and saves nobody')
+    await p.getByLabel('Mobile number *').fill('0400 000 123'); await p.getByRole('button', { name: /Join loyalty/ }).click(); await p.getByText(/You.re in/).waitFor({ timeout: 30_000 }); await shot(p, 'loy-in')
+    let [m] = await rest('pos_customers?select=*'); ok(m?.phone === '+61400000123' && m.name === 'Aashi Gupta', 'member saved', m && [m.phone, m.name])
+    await p.getByRole('link', { name: 'Open my card' }).click(); await p.waitForURL(/onboarding/); await p.waitForTimeout(1500); await signIn(p); await p.waitForURL(/\/wallet$/, { timeout: 60_000 }); await p.waitForTimeout(2000)
+    ;[m] = await rest('pos_customers?select=*'); ok((await rest('pos_customers?select=id')).length === 1 && m.name === 'Aashi Gupta', 'same member, name kept', m.name)
+    await rest('pos_customers?id=eq.' + m.id, 'PATCH', { points_balance: 120, loyalty_points: 120 }); await rest('loyalty_reward_rules', 'POST', { id: id('rr', 0), business_id: BIZ, rule_type: 'redemption', threshold_value: 100, is_active: true, config: { name: '$10 off a bottle', description: 'Any bottle over $20.' } }); await rest('loyalty_reward_rules', 'POST', { id: id('rr', 1), business_id: BIZ, rule_type: 'redemption', threshold_value: 500, is_active: true, config: { name: 'Magnum on us' } })
+    await go('/sip-test/wallet'); await shot(p, 'loy-wallet'); ok(!/Add to/i.test(await p.evaluate(() => document.body.innerText)), 'no wallet buttons that open a page of code')
+    await go('/sip-test/rewards'); await shot(p, 'loy-rewards'); await p.getByRole('link', { name: 'Redeem' }).click(); await p.waitForURL(/redeem/); await p.waitForTimeout(1500); await shot(p, 'loy-redeem'); await p.getByRole('link', { name: 'Show my code' }).click(); await p.waitForURL(/scan/); await p.waitForTimeout(1500); await shot(p, 'loy-scan')
+    await go('/sip-test/account'); await p.getByRole('switch', { name: 'SMS updates' }).click(); await p.waitForTimeout(1500); await shot(p, 'loy-account'); [m] = await rest('pos_customers?select=*'); ok(m.sms_consent === false, 'texts switched off are off in the record', m.sms_consent)
+    await p.reload(); await p.waitForTimeout(2000); ok(await p.getByRole('switch', { name: 'SMS updates' }).getAttribute('aria-checked') === 'false', 'and still off when the page is opened again')
+    await p.getByRole('button', { name: 'Edit' }).click(); await p.getByPlaceholder('Your name').fill('Aashi G'); await p.getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(1500); [m] = await rest('pos_customers?select=*'); ok(m.name === 'Aashi G', 'name saved')
+    await p.getByRole('button', { name: 'Sign out' }).click(); await p.waitForURL(/onboarding/); await go('/sip-test/account'); ok(/onboarding\?next=/.test(p.url()), 'signed out for good', p.url()); ok(!errs.length, 'no page errors', errs)
+  },
 }
 const names = process.argv.slice(2); for (const n of names.length ? names : Object.keys(F)) { console.log('# ' + n); try { await F[n]() } catch (e) { fails++; console.log('  FAIL stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } const r = (await refused()).map(x => x.error + ' ' + x.message); if (r.length) console.log('  database refused: ' + [...new Set(r)].slice(0, 6).join(' | ')) }
 await close(); console.log(fails ? fails + ' FAILED' : 'ALL OK'); process.exit(fails ? 1 : 0)

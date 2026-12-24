@@ -47,7 +47,9 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: 'Enrolment not available' }, { status: 404 })
   }
 
-  const normPhone = normalisePhone(phone)
+  // A number that is not one was saved as an empty phone and answered "you're in": a member nobody could ever find.
+  const normPhone = normalisePhone(String(phone))
+  if (!normPhone) return NextResponse.json({ error: 'Please enter a valid Australian mobile number.' }, { status: 400 })
 
   // SEC: per-phone throttle so the same number can't be repeatedly enrolled from different IPs.
   const phoneRl = await rateLimit(`enrol:phone:${normPhone}`, 5, 3600)
