@@ -107,10 +107,10 @@ async function _POST(req: Request) {
   const ninetyDaysAgo = new Date(Date.now() - 90 * 86400_000).toISOString()
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400_000).toISOString()
 
-  const { data: recentSales } = await allRows(supabaseAdmin.from('pos_sales')
+  const { data: recentSales } = await supabaseAdmin.from('pos_sales')
     .select('customer_id').eq('business_id', business_id)
     // revenue-rail: parked — NPS survey SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
-    .gte('created_at', thirtyDaysAgo).neq('status', 'voided').not('customer_id', 'is', null).order('id'))
+    .gte('created_at', thirtyDaysAgo).neq('status', 'voided').not('customer_id', 'is', null)
 
   const customerIds = [...new Set((recentSales ?? []).map(s => s.customer_id as string))]
   if (!customerIds.length) return NextResponse.json({ sent: 0, skipped: 0 })
@@ -118,8 +118,8 @@ async function _POST(req: Request) {
   const { data: customers } = await allRowsFor(customerIds, some => supabaseAdmin.from('pos_customers')
     .select('id, name, phone').in('id', some).not('phone', 'is', null).order('id'))
 
-  const { data: recentResponses } = await supabaseAdmin.from('nps_responses')
-    .select('customer_id').eq('business_id', business_id).gte('created_at', ninetyDaysAgo)
+  const { data: recentResponses } = await allRows(supabaseAdmin.from('nps_responses')
+    .select('customer_id').eq('business_id', business_id).gte('created_at', ninetyDaysAgo).order('id'))
   const recentSet = new Set((recentResponses ?? []).map(r => r.customer_id as string))
 
   let sent = 0, skipped = 0

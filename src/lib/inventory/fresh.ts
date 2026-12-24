@@ -5,7 +5,7 @@ import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
-import { resolveCostFor } from '@/lib/inventory/resolve-cost'
+import { resolveCostBatch, resolveCostFor } from '@/lib/inventory/resolve-cost'
 
 // INV-7 — fresh / production. The "sale is the sensor": selling (or prepping) a recipe-linked made-item depletes
 // its INGREDIENTS from stock via the CANONICAL adjustOutletStock (same path INV-2/4/5/6 use), attributed, FEFO
@@ -210,8 +210,9 @@ export async function expiryGroundTruth(sb: SupabaseClient, businessId: string):
     .lte('expiry_date', cutoffStr).order('id'))
   if (!batches?.length) return { expiry_at_risk_dollars: null, expiry_no_cost_count: 0, expired_not_wasted: 0, highest_at_risk_product: null }
   const pIds = [...new Set(batches.map(b => b.product_id as string))]
-  const { data: prods } = await allRowsFor(pIds, some => sb.from('pos_products').select('id, name, cost_price').in('id', some).order('id'))
-  const pCost = new Map((prods ?? []).map(p => [p.id as string, p.cost_price != null && Number(p.cost_price) > 0 ? Number(p.cost_price) : null]))
+  const { data: prods } = await allRowsFor(pIds, some => sb.from('pos_products').select('id, name').in('id', some).order('id'))
+  // The one cost resolver: a recorded purchase price comes before the catalogue's estimate.
+  const costs = await resolveCostBatch(sb, businessId, null)
   const pName = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
   let atRiskTotal = 0
   let noCostCount = 0
@@ -220,8 +221,8 @@ export async function expiryGroundTruth(sb: SupabaseClient, businessId: string):
   for (const b of batches) {
     const expiredAlready = (b.expiry_date as string) < aestNow
     if (expiredAlready) expiredNotWasted++
-    const cost = pCost.get(b.product_id as string) ?? null
-    if (cost == null) { noCostCount++; continue }
+    const cost = costs.get(b.product_id as string)?.cost ?? null
+    if (cost == null || cost <= 0) { noCostCount++; continue }
     const risk = Math.round(Number(b.quantity_remaining) * cost * 100) / 100
     atRiskTotal += risk
     const pid = b.product_id as string

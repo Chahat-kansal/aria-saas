@@ -67,7 +67,8 @@ export async function GET(req: Request) {
         .in('customer_id', some)
         .gt('created_at', camp.created_at)
         // revenue-rail: parked — sequence stop-on-return decides who gets the next send (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
-        .neq('status', 'voided').order('id'))
+        .neq('status', 'voided')
+        .order('id'))
       for (const sale of sales ?? []) {
         returnedKeys.add(`${campId}:${sale.customer_id}`)
       }

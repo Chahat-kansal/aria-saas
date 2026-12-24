@@ -83,25 +83,25 @@ export function stepWriter(taskId: string) {
   }
 }
 
-const READ_TOOLS = new Set(['query_sales', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings', 'query_calendar', 'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales', 'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks', 'web_search'])
+const READ_TOOLS = new Set(['query_sales', 'get_sales_list', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings', 'query_calendar', 'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales', 'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks', 'web_search'])
 const LABEL: Record<string, string> = { query_inventory: 'Reading your stock', query_customers: 'Reading your customers', query_bookings: 'Reading your bookings', query_calendar: 'Reading your calendar', get_reviews: 'Reading your reviews', query_bank_balance: 'Reading your bank balance', get_business_profile: 'Reading your business details', run_calculation: 'Working out the figures', web_search: 'Searching the web', query_online_orders: 'Reading your online orders' }
 const stepFor = (tool: string, input: unknown) => {
   const e = (input as { entity?: unknown } | null)?.entity
   return tool === 'query_business_data' && typeof e === 'string' ? 'Reading your ' + e.replace(/_/g, ' ') : LABEL[tool] ?? 'Reading your sales'
 }
 
-/** Drop every line whose figures were in nothing that was read. Table rows and prose alike. Pure.
- *  Today's date may be written as a date. It is not a source: on the 25th it let a made-up $25.00 through. */
-export function keepCheckedLines(markdown: string, sources: string, today?: string): { text: string; dropped: number } {
+const DATES = /\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g
+const datesIn = (t: string) => [...t.matchAll(DATES)].map(m => (m[1] ? m[1] + '-' + m[2] + '-' + m[3] : m[6] + '-' + m[5].padStart(2, '0') + '-' + m[4].padStart(2, '0')))
+/**
+ * Drop every line whose figures were in nothing that was read. Table rows and prose alike. A date proves only that date:
+ * its parts used to count as figures, so on the 25th of a month an invented $25.00 passed. Pure.
+ */
+export function keepCheckedLines(markdown: string, sources: string): { text: string; dropped: number } {
   let dropped = 0
-  const [y, m, d] = (today ?? '').split('-').map(Number)
-  const month = d ? new Date(Date.UTC(y, m - 1, d)).toLocaleString('en-AU', { month: 'long', timeZone: 'UTC' }) : ''
-  const date = d ? new RegExp(`\\b(?:${today}|0?${d}/0?${m}/${y}|0?${d} (?:${month}|${month.slice(0, 3)})(?: ${y})?)\\b`, 'gi') : null
+  const days = new Set(datesIn(sources)), figures = sources.replace(DATES, ' ')
   const text = markdown.split('\n').filter(l => {
     if (!/\d/.test(l) || /^\s*\|?[\s:|-]+\|?\s*$/.test(l)) return true
-    const figures = date ? l.replace(date, '') : l
-    if (!/\d/.test(figures)) return true
-    const ok = filterUngrounded([figures], sources).dropped.length === 0
+    const ok = datesIn(l).every(d => days.has(d)) && filterUngrounded([l.replace(DATES, ' ')], figures).dropped.length === 0
     if (!ok) dropped++
     return ok
   }).join('\n').trim()
@@ -126,7 +126,7 @@ async function written(businessId: string, prompt: string, context: string, w: R
   // Cheap model first; the stronger one only when that answer failed or lost figures to the check.
   for (const model of ['haiku', 'sonnet'] as const) {
     await w.start('Reading your records')
-    const read: string[] = [prompt, context]
+    const read: string[] = [prompt, context, today]
     let stop: unknown = null
     const r = await callModel({
       businessId, agentKey: 'ask_aria', role: 'document', model, systemPrompt: WRITER + '\nToday is ' + today + '.' + context, userPrompt: prompt,
@@ -142,7 +142,7 @@ async function written(businessId: string, prompt: string, context: string, w: R
     if (stop) throw stop
     if (!r.ok || !r.raw?.trim()) { last = r.error_message ?? 'no answer'; if (/credit balance|billing/i.test(last)) break; continue }
     await w.start('Checking every figure')
-    const checked = keepCheckedLines(r.raw.trim(), read.join('\n'), today)
+    const checked = keepCheckedLines(r.raw.trim(), read.join('\n'))
     if (checked.text.length < 40 || (checked.dropped > 0 && model === 'haiku')) { last = 'the figures could not be checked against your records'; continue }
     return { text: checked.text, note: checked.dropped > 0 ? checked.dropped + (checked.dropped === 1 ? ' line was' : ' lines were') + ' left out because a figure in it could not be traced to your records.' : null }
   }

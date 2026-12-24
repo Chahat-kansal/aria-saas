@@ -71,9 +71,9 @@ describe('what the owner is told', () => {
   it('keeps headings and table rules, checks the rest', () => {
     expect(keepCheckedLines('## Costs\n| A | B |\n|---|---|\n| Milk | $5.00 |\n| Oat | $9.00 |', '5')).toEqual({ text: '## Costs\n| A | B |\n|---|---|\n| Milk | $5.00 |', dropped: 1 })
   })
-  it("today's date can be written, but it vouches for no figure", () => {
-    const text = 'As of 25/12/2026, milk is $5.00.\nUp to 25 December 2026.\nBeans average $25.00.'
-    expect(keepCheckedLines(text, '5', '2026-12-25')).toEqual({ text: 'As of 25/12/2026, milk is $5.00.\nUp to 25 December 2026.', dropped: 1 })
+  it('a date proves that date and nothing else: its day is not a price', () => {
+    const read = 'today 2026-12-25 {"created_at":"2026-12-18T01:44:00.820Z","price":18.4}'
+    expect(keepCheckedLines('On 25/12/2026 milk was $18.40.\nOats average $25.00.\nOrdered on 18/12/2026.\nDue 3/01/2027.', read)).toEqual({ text: 'On 25/12/2026 milk was $18.40.\nOrdered on 18/12/2026.', dropped: 2 })
   })
   it('goal jobs: one per line, four at most', () => {
     expect(parseGoalJobs('1. Compare suppliers\n- Find quiet hours\n\n')).toEqual({ list: ['Compare suppliers', 'Find quiet hours'] })

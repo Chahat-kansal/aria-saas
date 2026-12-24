@@ -1,4 +1,3 @@
-import { allRows } from '@/lib/pos/read-all'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendSMS } from '@/lib/clicksend'
@@ -280,7 +279,7 @@ export class ReputationDefenceAgent extends BaseAgent {
     const windowStart = new Date(now.getTime() - (delayHours + 24) * 3600000).toISOString()
     const windowEnd = new Date(now.getTime() - delayHours * 3600000).toISOString()
 
-    const { data: sales } = await allRows(supabaseAdmin
+    const { data: sales } = await supabaseAdmin
       .from('pos_sales')
       .select('id, total_amount, customer_id, created_at')
       .eq('business_id', business_id)
@@ -290,7 +289,7 @@ export class ReputationDefenceAgent extends BaseAgent {
       .gte('created_at', windowStart)
       .lte('created_at', windowEnd)
       .gte('total_amount', minAmount)
-      .not('customer_id', 'is', null).order('id'))
+      .not('customer_id', 'is', null)
 
     const placeId = String(google_place_id ?? '')
     // LIVE-REPAIR-3 — g.page/<place_id>/review is not a working link for a Place ID; this is

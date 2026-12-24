@@ -1,4 +1,5 @@
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
 import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -100,8 +101,6 @@ export async function runLiveMonitor(businessId: string): Promise<LiveMonitorRes
 
   const [
     todaySales,
-    yesterdaySales,
-    lastWeekSales,
     todaySaleItems,
     products,
     stockMovements,
@@ -109,12 +108,6 @@ export async function runLiveMonitor(businessId: string): Promise<LiveMonitorRes
   ] = await Promise.all([
     safeQuery(supabase, 'pos_sales', q =>
       q.eq('business_id', businessId).eq('status', 'completed').gte('created_at', today).order('created_at', { ascending: false })
-    ),
-    safeQuery(supabase, 'pos_sales', q =>
-      q.eq('business_id', businessId).gte('created_at', yesterday.start).lte('created_at', yesterday.end).eq('status', 'completed')
-    ),
-    safeQuery(supabase, 'pos_sales', q =>
-      q.eq('business_id', businessId).gte('created_at', lastWeek.start).lte('created_at', lastWeek.end).eq('status', 'completed')
     ),
     (async (): Promise<Row[]> => {
       try {
@@ -137,10 +130,12 @@ export async function runLiveMonitor(businessId: string): Promise<LiveMonitorRes
     ),
   ]);
 
-  // --- Revenue aggregation ---
-  const todayRevenue = todaySales.reduce((s, r) => s + Math.round((Number(r.total_amount) || 0) * 100), 0);
-  const yesterdayRevenue = yesterdaySales.reduce((s, r) => s + Math.round((Number(r.total_amount) || 0) * 100), 0);
-  const lastWeekRevenue = lastWeekSales.reduce((s, r) => s + Math.round((Number(r.total_amount) || 0) * 100), 0);
+  // --- Revenue, from the one revenue helper (it stops when a page cannot be read) ---
+  const [todayRevenue, yesterdayRevenue, lastWeekRevenue] = (await Promise.all([
+    getRevenueForWindow(businessId, today, new Date().toISOString()),
+    getRevenueForWindow(businessId, yesterday.start, yesterday.end),
+    getRevenueForWindow(businessId, lastWeek.start, lastWeek.end),
+  ])).map(w => Math.round(w.revenue * 100));
 
   // --- Top products today ---
   const productRevMap: Record<string, { name: string; qty: number; revenue_cents: number }> = {};

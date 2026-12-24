@@ -9,7 +9,7 @@
   Of the 25 left, 14 wait for something you decide or apply, and 11 are not faults (checked by hand).
 - **Saves nobody checked: 1,047 found, 436 fixed, 611 left.** 8 of them were never even sent. Money, stock and customer
   saves went first. The other 611, and 3,729 reads, will leave a line in the server log once one line is wired (see Merging).
-- **Lists cut at 1,000 rows: 768 reads found, 716 fixed, 52 left with a reason each.** The database hands back at most 1,000
+- **Lists cut at 1,000 rows: 768 reads found, 713 fixed, 55 left with a reason each.** The database hands back at most 1,000
   rows and says nothing. Totals, reports, exports, agents and overnight jobs were adding up a part and calling it the total.
 - **A test now guards all of `src/`.** A new wrong name, a save that is never sent, or a new unchecked save fails the push.
 - **Three things to know:**
@@ -104,16 +104,19 @@ could stop at 1,000 rows, or at a smaller limit written in the code. Lists of id
 - The live figures in `live-monitor.ts` read columns that do not exist, so revenue was always $0. Fixed. No screen calls it today.
 - The business summary for chat was told "500 sales" when there were more. It now gets the real count from the database, only
   completed sales, and the lines of the newest sales in place of a random 200.
+- The expiry "dollars at risk" uses the one cost resolver, so a recorded purchase price comes before the catalogue's estimate.
 - Big shops wait a little longer on some reports: 1,000 rows per request.
 
 **The shop's own day.** In the files touched, "today", "this month", the hour of a sale and the weekday now follow the shop's
 time zone. Before, some used London time or Sydney time. This covers stock waste and adjustments, cash movements, hourly heatmap, live staffing,
 flash revenue, winback, page insights, the marketer's plan, weekly report, dashboard, portfolio and wholesale month to date.
 
-**52 left, in 25 files** (`scripts/db-shape/cut-short.json`, each with its reason)
+**55 left, in 28 files** (`scripts/db-shape/cut-short.json`, each with its reason)
 - 18 in `src/lib/aria-tools.ts`: fixed on branch ship-3.
 - The rest are one cart or one bill, a sample for a prompt, a queue the next run continues, or a spending limit.
-- Three are SMS limits (100, 200 and 500 people). Raising them sends more messages, so that is your decision.
+- Six decide who gets a message: three limits (100, 200 and 500 people), the NPS survey, "launch winback" and review requests.
+  Reading more rows would send more messages, so that is your decision. No bulk send reaches more people because of this work,
+  except where a long list of customers used to fail outright (NPS, scheduled campaigns): those now go to the people chosen.
 
 **Not fixed: the shop's own time in** booking reminders (changes when customers are contacted), warehouse delivery weekday,
 inventory due dates and the expiring list. The scan cannot see a read made through a helper that is given the table name.
@@ -146,6 +149,7 @@ Two such helpers were found by hand and fixed; there may be others.
 
 - `src/lib/supabase-fresh.ts`, in `freshFetch` after the fetch: `if (!res.ok) await logRefused(input, init, res)`
   (from `@/lib/db/log-refused`).
+- ship-3 and this branch both changed `src/lib/aria/ask/strategies/answer-council.ts`: keep both sides (its `waitUntil`, these `allRows`).
 - After ship-3: take the `src/lib/aria-tools.ts` entry out of `cut-short.json`. The test asks for it. `read-all.ts` has additions here.
 
 ## Gates
@@ -155,5 +159,5 @@ Run on the final tree, 25 Dec 2026:
 - `vitest`: 784 files, 7,686 tests, all pass. `eslint`: 0 errors on the changed files. Canon rail: pass.
 - **Not run:** `npm run build`, the pre-push hook, `check:live`, `eval:ask`, the smoke tests, any browser check.
 
-**Found on the way.** `run-job.test.ts` goes red on the 25th of any month, on `main` too. The check that drops made-up figures
-in background jobs took today's date as a source, so on the 25th a made-up "$25.00" passed. Fixed in its own commit.
+**Found on the way.** `run-job.test.ts` goes red on the 25th of any month, on `main` too: today's date vouched for a made-up
+"$25.00" in a background job. Branch ship-3 already has the better fix, so this branch carries ship-3's two files unchanged.

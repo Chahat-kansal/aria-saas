@@ -1,7 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -41,12 +40,12 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Get target customers
-  const { data: customers } = await allRows(supabaseAdmin
+  const { data: customers } = await supabaseAdmin
     .from('pos_customers')
     .select('id,name,phone,email,days_since_visit,marketing_consent')
     .eq('business_id', business_id)
     .eq('segment', target_segment)
-    .eq('marketing_consent', true).order('id'))
+    .eq('marketing_consent', true)
 
   if (!customers?.length) return NextResponse.json({ error: 'No eligible customers in this segment' }, { status: 400 })
 

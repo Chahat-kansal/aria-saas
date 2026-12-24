@@ -698,7 +698,7 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
     // "all systems are in steady state", so 94 nights of total agent failure read as calm.
     // Six cases now, every count taken from the health block rather than assumed.
     plan_narrative: buildCouncilNarrative(agentHealth, proposals.length).text,
-    projected_revenue_impact: proposals.reduce((s, p) => s + (p.projected_impact_dollars ?? 0), 0),
+    projected_revenue_impact: proposals.map(p => p.projected_impact_dollars ?? 0).reduce((s, n) => s + n, 0),
     projected_cost_saving: 0,
     priority_focus: priority,
     conflicts_resolved: [],

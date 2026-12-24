@@ -9,6 +9,11 @@
   "since": "2026-12-24",
   "why": "SMS go out to at most 200 people. Raising it sends more messages: a decision for the owner."
  },
+ "src/app/api/aria/nps/route.ts": {
+  "reads": 1,
+  "since": "2026-12-25",
+  "why": "Decides who gets a message. Reading more rows sends more messages: a decision for the owner."
+ },
  "src/app/api/aria/pos-suggestions/route.ts": {
   "reads": 2,
   "since": "2026-12-24",
@@ -18,6 +23,11 @@
   "reads": 1,
   "since": "2026-12-24",
   "why": "A queue: the next run takes the next 500."
+ },
+ "src/app/api/customers/winback/launch/route.ts": {
+  "reads": 1,
+  "since": "2026-12-25",
+  "why": "Decides who gets a message. Reading more rows sends more messages: a decision for the owner."
  },
  "src/app/api/market-prices/scan/route.ts": {
   "reads": 1,
@@ -48,6 +58,16 @@
   "reads": 1,
   "since": "2026-12-24",
   "why": "SMS go out to at most 100 of 200 people. Raising it sends more messages: a decision for the owner."
+ },
+ "src/lib/agents/reputation-defence-agent.ts": {
+  "reads": 1,
+  "since": "2026-12-25",
+  "why": "Decides who gets a message. Reading more rows sends more messages: a decision for the owner."
+ },
+ "src/lib/aria-tools.ts": {
+  "reads": 18,
+  "since": "2026-12-24",
+  "why": "Being fixed on branch ship-3 (readAll / readAllFor). Take this line out when it merges."
  },
  "src/lib/aria/approvals.ts": {
   "reads": 1,
@@ -88,11 +108,6 @@
   "reads": 2,
   "since": "2026-12-24",
   "why": "A list for one prompt."
- },
- "src/lib/aria-tools.ts": {
-  "reads": 18,
-  "since": "2026-12-24",
-  "why": "Being fixed on branch ship-3 (readAll / readAllFor). Take this line out when it merges."
  },
  "src/lib/artifacts/data-ledger.ts": {
   "reads": 1,
