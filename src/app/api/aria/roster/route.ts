@@ -110,7 +110,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     status: "draft", outletId: draft.outlet_id, replace, extra: { generated_by_agent: true, aria_reasoning: draft.reasoning },
   });
   if (!saved.ok) return 'exists' in saved ? alreadyThere(saved.exists) : NextResponse.json({ error: saved.error }, { status: 500 });
-  return NextResponse.json({ roster: { ...saved.roster, week_starting: weekStart }, ...extras });
+  return NextResponse.json({ roster: { ...saved.roster, week_starting: weekStart }, /* TEAM-5 — staff still see the published week; this draft waits beside it */ waiting: saved.waiting === true, ...extras });
 }
 
 function alreadyThere(exists: RosterExists) {

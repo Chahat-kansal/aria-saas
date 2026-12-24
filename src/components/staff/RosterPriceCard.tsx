@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import type { PriceCard } from '@/lib/staff/roster-price-card'
+import type { PricedDay } from '@/lib/staff/roster-price'
 import { RosterPriceCardView } from './roster-price-card-view'
 
 // MB1 PRICED-ROSTER P2 — the publish-moment card. Advisory: it never disables Publish (D2 parked).
@@ -14,7 +15,7 @@ export default function RosterPriceCard<T extends DraftLike>({ weekStart, shifts
   weekStart: string
   shifts: T[]
   /** Called with the card and the exact draft it priced (MB1 P5 keeps that draft as its baseline). */
-  onPriced?: (card: PriceCard, shifts: T[]) => void
+  onPriced?: (card: PriceCard, shifts: T[], days: PricedDay[]) => void
 }) {
   const [card, setCard] = useState<PriceCard | null>(null)
   const [hidden, setHidden] = useState(false)
@@ -31,10 +32,10 @@ export default function RosterPriceCard<T extends DraftLike>({ weekStart, shifts
         })
         if (res.status === 403) { setHidden(true); return }
         if (!res.ok) return
-        const data = await res.json() as { card?: PriceCard }
+        const data = await res.json() as { card?: PriceCard; priced?: { days?: PricedDay[] } }
         if (mine !== seq.current || !data.card) return
         setCard(data.card)
-        onPriced?.(data.card, shifts)
+        onPriced?.(data.card, shifts, data.priced?.days ?? [])
       } catch { /* advisory card — a failed read leaves the roster page untouched */ }
     }, 700)
     return () => clearTimeout(t)

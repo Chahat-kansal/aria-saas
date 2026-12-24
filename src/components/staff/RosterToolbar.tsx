@@ -52,8 +52,8 @@ export default function RosterToolbar(props: Props) {
         </button>
         <button onClick={props.onAIDraft} disabled={props.isGenerating}
           className={BTN_SECONDARY + ' disabled:opacity-50'}
-          style={{ background: 'rgba(147,51,234,0.1)', borderColor: 'rgba(147,51,234,0.3)', color: '#c084fc' }}>
-          {props.isGenerating ? '✨ Drafting…' : '✨ Draft with Aria'}
+          style={{ background: 'rgba(127,184,151,0.12)', borderColor: 'rgba(127,184,151,0.4)', color: '#9AD0B2' }}>
+          {props.isGenerating ? 'Drafting…' : 'Draft with Aria'}
         </button>
         <button onClick={props.onSave} disabled={!props.isDirty || props.isSaving}
           className={BTN + ' disabled:opacity-40'}

@@ -17,7 +17,7 @@ export default function PrintRoster() {
   useEffect(() => {
     const site = new URLSearchParams(window.location.search).get('site')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) { setD('failed'); return }
-    fetch(`/api/staff/roster?week_start=${week}${site ? `&outlet_id=${encodeURIComponent(site)}` : ''}`).then(async r => {
+    fetch(`/api/staff/roster?week_start=${week}&view=published${site ? `&outlet_id=${encodeURIComponent(site)}` : ''}`).then(async r => {
       if (!r.ok) throw new Error()
       const j = await r.json() as { shifts?: Shift[]; roster?: { published?: boolean; status?: string } | null; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
       setD({ site: j.sites?.find(s => s.id === j.outlet_id)?.name ?? null, shifts: j.shifts ?? [], published: !!j.roster && (j.roster.published === true || j.roster.status === 'published') })
