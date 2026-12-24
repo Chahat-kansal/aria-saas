@@ -4,6 +4,7 @@
  * if they withdrew it, when. A withdrawal belongs to the request it was made for. What has come off a pay is NOT stored here: it is read from approved pay runs, so the two can
  * never disagree. Server only. Every read checks its error (RULE 7).
  */
+import { allRows } from '@/lib/pos/read-all'
 import { createHash, randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
@@ -192,7 +193,7 @@ export async function ownerView(businessId: string, now = new Date()) {
   if (live.length) {
     // Only Aria has both: the till's own takings and the bills on record.
     try { takings = Math.round((await getRevenueForWindow(businessId, new Date(now.getTime() - 7 * 86_400_000).toISOString(), now.toISOString())).revenue * 100) } catch { takings = null }
-    const b = await supabaseAdmin.from('supplier_invoices').select('total,amount,status,due_date').eq('business_id', businessId).gte('due_date', today).lte('due_date', addDaysYmd(today, 7)).neq('status', 'paid')
+    const b = await allRows(supabaseAdmin.from('supplier_invoices').select('total,amount,status,due_date').eq('business_id', businessId).gte('due_date', today).lte('due_date', addDaysYmd(today, 7)).neq('status', 'paid').order('id'))
     if (b.error) throw new Error('supplier_invoices read failed: ' + b.error.message)
     const rows = (b.data ?? []) as Array<{ total: number | string | null; amount: number | string | null }>
     bills = rows.length ? Math.round(rows.reduce((t, r) => t + (Number(r.total) || Number(r.amount) || 0), 0) * 100) : null

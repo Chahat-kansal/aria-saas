@@ -1,0 +1,127 @@
+{
+ "src/app/api/aria/dynamic-pricing/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "500 products go into one prompt. More would not fit; the owner approves each price."
+ },
+ "src/app/api/aria/marketing-campaigns/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "SMS go out to at most 200 people. Raising it sends more messages: a decision for the owner."
+ },
+ "src/app/api/aria/pos-suggestions/route.ts": {
+  "reads": 2,
+  "since": "2026-12-24",
+  "why": "A sample for \"goes well with\" at the till, where speed matters more than every sale."
+ },
+ "src/app/api/cron/decision-notify-sweep/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A queue: the next run takes the next 500."
+ },
+ "src/app/api/market-prices/scan/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "MAX_PRODUCTS is a spending limit on paid lookups."
+ },
+ "src/app/api/marketing/campaigns/[id]/send/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A campaign goes to at most 500 people. Raising it sends more messages: a decision for the owner."
+ },
+ "src/app/api/public/instore/chat/route.ts": {
+  "reads": 2,
+  "since": "2026-12-24",
+  "why": "A sample for a suggestion on the customer screen."
+ },
+ "src/app/api/public/instore/recipe/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A list for one prompt."
+ },
+ "src/app/api/wholesale/orders/from-email/route.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A list for one prompt."
+ },
+ "src/lib/agents/flash-revenue-agent.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "SMS go out to at most 100 of 200 people. Raising it sends more messages: a decision for the owner."
+ },
+ "src/lib/aria/approvals.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A list for a screen: the newest 500 waiting decisions."
+ },
+ "src/lib/aria/ask/action-executor.ts": {
+  "reads": 3,
+  "since": "2026-12-24",
+  "why": "Reads the exact count beside the rows and refuses the change when more match (massDecision)."
+ },
+ "src/lib/aria/ask/action-planner.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A list for one prompt."
+ },
+ "src/lib/aria/hypothesis/surface-to-decisions.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "Looks for a repeat among the newest 500 titles."
+ },
+ "src/lib/aria/intelligence/competitor.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A list for one prompt."
+ },
+ "src/lib/aria/proactive/rules-store.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A queue: the next run takes the next 200."
+ },
+ "src/lib/aria/skills/runners-ledger.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "One kind of rare entry."
+ },
+ "src/lib/aria/website-assistant-data.ts": {
+  "reads": 2,
+  "since": "2026-12-24",
+  "why": "A list for one prompt."
+ },
+ "src/lib/aria-tools.ts": {
+  "reads": 18,
+  "since": "2026-12-24",
+  "why": "Being fixed on branch ship-3 (readAll / readAllFor). Take this line out when it merges."
+ },
+ "src/lib/artifacts/data-ledger.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "A list for one document."
+ },
+ "src/lib/inbox/flow-runner.ts": {
+  "reads": 2,
+  "since": "2026-12-24",
+  "why": "A queue: resumes after the last one it handled."
+ },
+ "src/lib/pos/create-sale.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "The sale itself: only the products in one cart."
+ },
+ "src/lib/pos/open-bills.ts": {
+  "reads": 5,
+  "since": "2026-12-24",
+  "why": "Only the lines, payments and bills of one table."
+ },
+ "src/lib/pos/void-sale.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "Only the products on one bill."
+ },
+ "src/lib/staff/clock-punch.ts": {
+  "reads": 1,
+  "since": "2026-12-24",
+  "why": "One person, one tap: each use adds .limit(1)."
+ }
+}

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
@@ -33,9 +34,9 @@ async function _GET(req: Request) {
   // It was hours x the base rate, which on a Sunday is less than the award.
   const timezone = await resolveBusinessTimezone(identity.business_id), today = venueToday(timezone)
   const { sheets } = await loadCheckedDays(identity.business_id, addDaysYmd(venueMonday(timezone), -7 * (weeks - 1)), today, { staffId: identity.staff_member_id })
-  const { data, error } = await supabaseAdmin.from('pos_timesheets').select('id,clock_in,clock_out,break_minutes,status,approved,notes,allowances')
-    .eq('business_id', identity.business_id).eq('staff_member_id', identity.staff_member_id).in('id', sheets.length ? sheets.map(s => s.id) : ['00000000-0000-0000-0000-000000000000'])
-    .order('clock_in', { ascending: false })
+  const { data, error } = await allRowsFor(sheets.length ? sheets.map(s => s.id) : ['00000000-0000-0000-0000-000000000000'], some => supabaseAdmin.from('pos_timesheets').select('id,clock_in,clock_out,break_minutes,status,approved,notes,allowances')
+    .eq('business_id', identity.business_id).eq('staff_member_id', identity.staff_member_id).in('id', some)
+    .order('clock_in', { ascending: false }).order('id'))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const checked = new Map(sheets.map(s => [s.id, s]))
   // TEAM-2 — questions from the manager still waiting for an answer. The raw clock entries stay on the server.

@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRows } from '@/lib/pos/read-all'
 import { tendersOf } from '@/lib/pos/refund-math'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -46,11 +47,11 @@ async function _GET(req: Request) {
 
   // Compute labour cost + ratio from timesheets overlapping each shift window
   const augmented = await Promise.all(reports.map(async (r: { shift_start: string; shift_end: string; total_revenue: number | null }) => {
-    const { data: ts } = await supabase.from('pos_timesheets')
+    const { data: ts } = await allRows(supabase.from('pos_timesheets')
       .select('hours_worked, pay_rate_cents, total_pay_cents')
       .eq('business_id', bid)
       .gte('clock_in', r.shift_start)
-      .lte('clock_in', r.shift_end);
+      .lte('clock_in', r.shift_end).order('id'));
     const totalHours = (ts ?? []).reduce((a, t: { hours_worked: number | null }) => a + Number(t.hours_worked ?? 0), 0);
     const labourCents = (ts ?? []).reduce((a, t: { hours_worked: number | null; pay_rate_cents: number | null; total_pay_cents: number | null }) => a + Number(t.total_pay_cents ?? Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0)), 0);
     const revenue = Number(r.total_revenue ?? 0);
@@ -112,9 +113,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   }
   const topProducts = Object.values(productMap).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
 
-  const { data: timesheets } = await supabaseAdmin.from('pos_timesheets')
+  const { data: timesheets } = await allRows(supabaseAdmin.from('pos_timesheets')
     .select('staff_name,hours_worked').eq('business_id', bid)
-    .gte('clock_in', shiftStart).lte('clock_in', shiftEnd)
+    .gte('clock_in', shiftStart).lte('clock_in', shiftEnd).order('id'))
   const staffOnShift = (timesheets ?? []).map((t: any) => ({ name: t.staff_name, hours: t.hours_worked != null ? +(Number(t.hours_worked)).toFixed(1) : null }))
 
   const varianceCents = Number(session.variance_cents ?? 0)

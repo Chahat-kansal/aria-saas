@@ -1,10 +1,14 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
+import { venueDayStart } from './venue-day'
 import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { reorderSuggestions } from '@/lib/inventory/buying'
 import { tempStatus, expiryGroundTruth } from '@/lib/inventory/fresh'
 import { computeAvT } from '@/lib/inventory/avt'
+import { businessToday } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { periodRange } from '@/lib/inventory/reports'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 
@@ -55,7 +59,7 @@ export async function weatherInsight(sb: SupabaseClient, businessId: string): Pr
 
   // daily revenue, last 30 days (AEST day buckets)
   const since = new Date(Date.now() - 31 * 86400_000).toISOString()
-  const { data: sales } = await sb.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since).limit(50000)
+  const { data: sales } = await allRows(sb.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since).order('id'))
   const revByDay = new Map<string, number>()
   for (const s of sales ?? []) revByDay.set(aestDate(new Date(s.created_at as string)), (revByDay.get(aestDate(new Date(s.created_at as string))) ?? 0) + (Number(s.total_amount) || 0))
 
@@ -80,7 +84,7 @@ export async function velocitySignals(sb: SupabaseClient, businessId: string, mi
     .gte('velocity_vs_avg', min).order('velocity_vs_avg', { ascending: false }).limit(limit)
   const ids = (scores ?? []).map(s => s.product_id as string)
   if (!ids.length) return []
-  const { data: prods } = await sb.from('pos_products').select('id, name').in('id', ids)
+  const { data: prods } = await allRowsFor(ids, some => sb.from('pos_products').select('id, name').in('id', some).order('id'))
   const names = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
   return (scores ?? []).map(s => ({ product_id: s.product_id as string, name: names.get(s.product_id as string) ?? 'Item', velocity_vs_avg: Number(s.velocity_vs_avg) || 0, pct: Math.round(((Number(s.velocity_vs_avg) || 1) - 1) * 100), abc_tier: (s.abc_tier as string) ?? 'C' }))
 }
@@ -144,9 +148,9 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
   let wasteTaskAdded = 0
   if (!haveWaste) {
     const waste7Start = new Date(Date.now() - 7 * 86400_000).toISOString()
-    const { data: wasteW } = await sb.from('pos_waste_log')
+    const { data: wasteW } = await allRows(sb.from('pos_waste_log')
       .select('product_name, cost_cents, reason').eq('business_id', businessId)
-      .gte('recorded_at', waste7Start).limit(2000)
+      .gte('recorded_at', waste7Start).order('id'))
     const wByProduct = new Map<string, { name: string; cents: number; reason: string }>()
     for (const w of wasteW ?? []) {
       const n = (w.product_name as string | null) ?? 'Item'
@@ -200,12 +204,11 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
     const todayAest = aestDate()
     const todayAestWd = new Date(todayAest + 'T12:00:00Z').getDay()
     const since56 = new Date(Date.now() - 56 * 86400_000).toISOString()
-    const { data: saleItems } = await sb.from('pos_sale_items')
+    const { data: saleItems } = await allRows(sb.from('pos_sale_items')
       .select('product_id, quantity, created_at')
       .eq('business_id', businessId)
       .gte('created_at', since56)
-      .gt('quantity', 0)
-      .limit(50000)
+      .gt('quantity', 0).order('id'))
 
     if (saleItems && saleItems.length > 0) {
       const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' })
@@ -240,7 +243,7 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
       const top = candidates.slice(0, 3)
       if (top.length) {
         const pids = top.map(c => c.product_id)
-        const { data: prods } = await sb.from('pos_products').select('id, name').in('id', pids)
+        const { data: prods } = await allRowsFor(pids, some => sb.from('pos_products').select('id, name').in('id', some).order('id'))
         const names = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
         const dowLabel = DAYS_EN[todayAestWd]
         const inserts = top.map(c => ({
@@ -262,26 +265,25 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
   let slowAdded = 0
   if (!haveSlow) {
     let invQ = sb.from('pos_outlet_inventory')
-      .select('product_id, items_on_hand').eq('business_id', businessId).gt('items_on_hand', 5).limit(200)
+      .select('product_id, items_on_hand').eq('business_id', businessId).gt('items_on_hand', 5)
     if (outletId) invQ = invQ.eq('outlet_id', outletId)
-    const { data: inv } = await invQ
+    const { data: inv } = await allRows(invQ.order('id'))
 
     if (inv && inv.length > 0) {
       const invPids = inv.map(r => r.product_id as string)
       const since14 = new Date(Date.now() - 14 * 86400_000).toISOString()
-      const { data: recentItems } = await sb.from('pos_sale_items')
+      const { data: recentItems } = await allRowsFor(invPids.slice(0, 400), some => sb.from('pos_sale_items')
         .select('product_id')
         .eq('business_id', businessId)
         .gte('created_at', since14)
-        .in('product_id', invPids.slice(0, 400))
-        .gt('quantity', 0)
-        .limit(5000)
+        .in('product_id', some)
+        .gt('quantity', 0).order('id'))
       const soldPids = new Set((recentItems ?? []).map(it => it.product_id as string))
       const stalePids = invPids.filter(pid => !soldPids.has(pid))
       if (stalePids.length) {
         const invMap = new Map(inv.map(r => [r.product_id as string, Number(r.items_on_hand) || 0]))
-        const { data: prods } = await sb.from('pos_products')
-          .select('id, name').in('id', stalePids.slice(0, 200)).eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false)
+        const { data: prods } = await allRowsFor(stalePids.slice(0, 200), some => sb.from('pos_products')
+          .select('id, name').in('id', some).eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'))
         // MS11 PHASE 1 — resolved cost, not the raw column. Unknown-cost items were ALREADY
         // excluded here (cost||0 → value 0 → fails the >=10 filter); the resolver keeps that
         // observable behaviour but the $ figure on the task is now a real cost, not price*0.4.
@@ -336,7 +338,7 @@ export async function generateAvTTasks(
     .select('id').eq('business_id', businessId).eq('due_date', due).eq('task_type', storedTaskType('portioning')).like('title', '%: check portioning').limit(1).maybeSingle()
   if (existing?.id) return { added: 0, skipped_thin: 0, skipped_no_data: 0 }
 
-  const range = periodRange(period)
+  const range = periodRange(period, undefined, await resolveBusinessTimezone(businessId))
   const avt = await computeAvT(sb, businessId, outletId, range.start, range.end, range.label)
 
   let added = 0; let skippedThin = 0; let skippedNoData = 0
@@ -391,21 +393,22 @@ export interface Pulse {
 export async function pulse(sb: SupabaseClient, businessId: string, outletIdIn?: string | null): Promise<Pulse> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn ?? null)
   const todayKey = aestDate()
-  const startIso = new Date(`${todayKey}T00:00:00+10:00`).toISOString()
+  const startIso = await venueDayStart(businessId)
   // today's sales for THIS outlet
-  let tq = sb.from('pos_sales').select('id, total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', startIso).limit(20000)
+  let tq = sb.from('pos_sales').select('id, total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', startIso)
   if (outletId) tq = tq.eq('outlet_id', outletId)
-  const { data: today } = await tq
+  const { data: today } = await allRows(tq.order('id'))
   const todayRevenue = Math.round((today ?? []).reduce((s, r) => s + (Number(r.total_amount) || 0), 0) * 100) / 100
   const todayTxns = (today ?? []).length
 
   // baseline: avg daily revenue over prior 30 days (excl today), same outlet
   const since = new Date(Date.now() - 31 * 86400_000).toISOString()
-  let bq = sb.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since).lt('created_at', startIso).limit(50000)
+  let bq = sb.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since).lt('created_at', startIso)
   if (outletId) bq = bq.eq('outlet_id', outletId)
-  const { data: prior } = await bq
+  const { data: prior } = await allRows(bq.order('id'))
   const byDay = new Map<string, number>()
-  for (const s of prior ?? []) { const k = aestDate(new Date(s.created_at as string)); byDay.set(k, (byDay.get(k) ?? 0) + (Number(s.total_amount) || 0)) }
+  const tz = await resolveBusinessTimezone(businessId)
+  for (const s of prior ?? []) { const k = businessToday(tz, new Date(s.created_at as string)); byDay.set(k, (byDay.get(k) ?? 0) + (Number(s.total_amount) || 0)) }
   const baselineAvg = byDay.size ? Math.round(([...byDay.values()].reduce((s, v) => s + v, 0) / byDay.size) * 100) / 100 : 0
   const vsBaseline = baselineAvg > 0 ? Math.round(((todayRevenue - baselineAvg) / baselineAvg) * 1000) / 10 : null
 
@@ -413,7 +416,7 @@ export async function pulse(sb: SupabaseClient, businessId: string, outletIdIn?:
   const saleIds = (today ?? []).map(s => s.id as string)
   const movers = new Map<string, { name: string; units: number }>()
   if (saleIds.length) {
-    const { data: items } = await sb.from('pos_sale_items').select('product_name, quantity, returned_quantity').in('sale_id', saleIds).limit(20000)
+    const { data: items } = await allRowsFor(saleIds, some => sb.from('pos_sale_items').select('product_name, quantity, returned_quantity').in('sale_id', some).order('id'))
     for (const it of items ?? []) { const n = (it.product_name as string) ?? 'Item'; const u = (Number(it.quantity) || 0) - (Number(it.returned_quantity) || 0); const c = movers.get(n) ?? { name: n, units: 0 }; c.units += u; movers.set(n, c) }
   }
   const topMovers = [...movers.values()].filter(m => m.units > 0).sort((a, b) => b.units - a.units).slice(0, 3)
@@ -440,9 +443,9 @@ export async function pulse(sb: SupabaseClient, businessId: string, outletIdIn?:
   // Top 5 costed waste items (7d). pos_waste_log has no outlet_id — business-scoped.
   // Null-cost rows excluded from $ ranking and counted separately (spec: "add product costs to see waste in dollars").
   const waste7Start = new Date(Date.now() - 7 * 86400_000).toISOString()
-  const { data: wasteRows } = await sb.from('pos_waste_log')
+  const { data: wasteRows } = await allRows(sb.from('pos_waste_log')
     .select('product_name, cost_cents, reason').eq('business_id', businessId)
-    .gte('recorded_at', waste7Start).limit(5000)
+    .gte('recorded_at', waste7Start).order('id'))
   const costedMap = new Map<string, { name: string; cost_cents: number; reason: string }>()
   const nullCostNames = new Set<string>()
   for (const w of wasteRows ?? []) {

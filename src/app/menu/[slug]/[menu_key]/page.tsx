@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -54,14 +55,14 @@ export default async function SpecificMenuPage({ params }: Props) {
       .select('id, name, color, ordering_archetype')
       .eq('business_id', bid)
       .order('name'),
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_products')
       .select('id, name, description, price, image_url, sort_order, category_id, ordering_mode, ordering_archetype, is_gluten_free, is_vegan, is_vegetarian, status')
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('name'),
+      .order('name').order('id')),
     supabaseAdmin
       .from('business_hours')
       .select('day_of_week, open_time, close_time, is_closed')

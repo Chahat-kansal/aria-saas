@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pointsToLevel } from '@/lib/community/levels'
 
@@ -87,10 +88,14 @@ export async function computeLeaderboardSnapshot(
   const customerIds = eligible.map(l => l.customer_id)
 
   // 2. Real signals, batched (no N+1 across members).
-  let salesQ = supabase.from('pos_sales').select('customer_id').eq('business_id', businessId).eq('status', 'completed').in('customer_id', customerIds)
-  if (windowStart) salesQ = salesQ.gte('created_at', windowStart)
-  let pointsQ = supabase.from('pos_loyalty_transactions').select('customer_id, points_delta').eq('business_id', businessId).in('customer_id', customerIds).gt('points_delta', 0)
-  if (windowStart) pointsQ = pointsQ.gte('created_at', windowStart)
+  const salesQ = allRowsFor(customerIds, some => {
+    const q = supabase.from('pos_sales').select('customer_id').eq('business_id', businessId).eq('status', 'completed').in('customer_id', some).order('id')
+    return windowStart ? q.gte('created_at', windowStart) : q
+  })
+  const pointsQ = allRowsFor(customerIds, some => {
+    const q = supabase.from('pos_loyalty_transactions').select('customer_id, points_delta').eq('business_id', businessId).in('customer_id', some).gt('points_delta', 0).order('id')
+    return windowStart ? q.gte('created_at', windowStart) : q
+  })
   // "Completed" = has a completed_at timestamp — the schema's status enum isn't verified live, the
   // timestamp is ground truth regardless of what status string a given row carries.
   let challengesQ = supabase.from('loyalty_challenges').select('customer_id').eq('business_id', businessId).in('customer_id', customerIds).not('completed_at', 'is', null)

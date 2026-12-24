@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -93,8 +94,8 @@ export async function POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Load existing emails + phones for dedup within this business — CANONICAL pos_customers only.
-  const { data: existing } = await supabaseAdmin
-    .from('pos_customers').select('email, phone').eq('business_id', businessId).is('deleted_at', null)
+  const { data: existing } = await allRows(supabaseAdmin
+    .from('pos_customers').select('email, phone').eq('business_id', businessId).is('deleted_at', null).order('id'))
   const emails = new Set<string>((existing ?? []).map(c => c.email).filter(Boolean) as string[])
   // Compare on the normalised form too — otherwise a CSV row normalising to a number already in
   // the table is not recognised as a duplicate and inserts a second customer.

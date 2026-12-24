@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, todayAEST, toAESTStart } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -75,12 +76,12 @@ export class WasteEliminationAgent extends BaseAgent {
       const dow = tomorrow.getUTCDay()
 
       // STEP 1: Fetch products needing prep prediction
-      const { data: products, error: prodErr } = await supabaseAdmin
+      const { data: products, error: prodErr } = await allRows(supabaseAdmin
         .from('pos_products')
         .select('id,name,category,prep_time_seconds,shelf_life_days')
         .eq('business_id', business_id)
         .eq('is_active', true)
-        .or('prep_time_seconds.gt.0,shelf_life_days.not.is.null')
+        .or('prep_time_seconds.gt.0,shelf_life_days.not.is.null').order('id'))
 
       told('products could not be read', prodErr, errors)
       if (!products || products.length === 0) {
@@ -136,13 +137,13 @@ export class WasteEliminationAgent extends BaseAgent {
       for (const product of products) {
         try {
           // Historical sales on same day of week for last 12 weeks
-          const { data: historicalSales, error: histErr } = await supabaseAdmin
+          const { data: historicalSales, error: histErr } = await allRows(supabaseAdmin
             .from('pos_sale_items')
             .select('quantity, pos_sales!inner(created_at, business_id, status)')
             .eq('product_id', product.id)
             .gte('pos_sales.created_at', twelveWeeksAgo)
             .eq('pos_sales.status', 'completed')
-            .eq('pos_sales.business_id', business_id)
+            .eq('pos_sales.business_id', business_id).order('id'))
 
           if (told('sales history could not be read', histErr, errors)) continue
 
@@ -445,13 +446,13 @@ export class WasteEliminationAgent extends BaseAgent {
 
   /** Units of one product sold since a time. null = could not be read, which is not the same as none. */
   private async soldSince(business_id: string, product_id: string, from: string): Promise<number | null> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await allRows(supabaseAdmin
       .from('pos_sale_items')
       .select('quantity, pos_sales!inner(created_at, business_id, status)')
       .eq('product_id', product_id)
       .gte('pos_sales.created_at', from)
       .eq('pos_sales.status', 'completed')
-      .eq('pos_sales.business_id', business_id)
+      .eq('pos_sales.business_id', business_id).order('id'))
     return told('sales could not be read', error) ? null : (data ?? []).reduce((s, i) => s + Number(i.quantity ?? 0), 0)
   }
 

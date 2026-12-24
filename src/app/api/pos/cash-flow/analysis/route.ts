@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -31,20 +32,20 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
   const fromStr = from.toISOString()
 
   // Bank transactions
-  const { data: txns } = await supabaseAdmin
+  const { data: txns } = await allRows(supabaseAdmin
     .from('bank_transactions')
     .select('amount, direction, description, category, transaction_date, account_id')
     .eq('business_id', bid)
     .gte('transaction_date', fromStr.split('T')[0])
-    .order('transaction_date', { ascending: false })
+    .order('transaction_date', { ascending: false }).order('id'))
 
   // POS sales (credit inflow)
-  const { data: sales } = await supabaseAdmin
+  const { data: sales } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('total_amount, created_at')
     .eq('business_id', bid)
     .eq('status', 'completed')
-    .gte('created_at', fromStr)
+    .gte('created_at', fromStr).order('id'))
 
   // Current balances across all bank accounts
   const { data: accounts, error: accErr } = await supabaseAdmin

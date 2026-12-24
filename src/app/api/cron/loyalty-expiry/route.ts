@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -49,12 +50,12 @@ async function _GET(req: Request) {
     const warnCutoff = new Date(Date.now() - (months * 30 - 30) * 86400_000).toISOString();
 
     // Find customers eligible for warning (inactive for months-1 months)
-    const { data: warnCusts } = await supabaseAdmin.from('pos_customers')
+    const { data: warnCusts } = await allRows(supabaseAdmin.from('pos_customers')
       .select('id, points_balance, last_visit_at')
       .eq('business_id', biz.id)
       .gt('points_balance', 0)
       .lt('last_visit_at', warnCutoff)
-      .gte('last_visit_at', expiryCutoff);
+      .gte('last_visit_at', expiryCutoff).order('id'));
 
     for (const c of warnCusts ?? []) {
       // One note per warning window: this job runs every day and the window is 30 days long.
@@ -74,11 +75,11 @@ async function _GET(req: Request) {
     }
 
     // Expire points for customers whose last visit is older than the full expiry window
-    const { data: expCusts } = await supabaseAdmin.from('pos_customers')
+    const { data: expCusts } = await allRows(supabaseAdmin.from('pos_customers')
       .select('id, points_balance')
       .eq('business_id', biz.id)
       .gt('points_balance', 0)
-      .lt('last_visit_at', expiryCutoff);
+      .lt('last_visit_at', expiryCutoff).order('id'));
 
     for (const c of expCusts ?? []) {
       const balance = Number(c.points_balance ?? 0);

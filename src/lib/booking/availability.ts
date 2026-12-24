@@ -5,6 +5,7 @@
  *  · a day the owner marked closed in trading hours was still bookable;
  *  · moving a booking checked nothing: any date and time was accepted, onto a table that was taken.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { businessToday, toAESTWallClock } from '@/lib/date-au'
 
@@ -71,8 +72,8 @@ export async function dayAvailability(o: {
     o.serviceId
       ? supabaseAdmin.from('booking_services').select('duration_minutes').eq('id', o.serviceId).eq('business_id', businessId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    supabaseAdmin.from('bookings').select('id,booking_time,duration_minutes,table_id')
-      .eq('business_id', businessId).gte('booking_date', date).lt('booking_date', nextDay(date)).neq('status', 'cancelled'),
+    allRows(supabaseAdmin.from('bookings').select('id,booking_time,duration_minutes,table_id')
+      .eq('business_id', businessId).gte('booking_date', date).lt('booking_date', nextDay(date)).neq('status', 'cancelled').order('id')),
     supabaseAdmin.from('businesses').select('booking_table_mode,timezone').eq('id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_tables')
       .select('id,name,display_name,seats,shape,pos_x,pos_y,width,height,rotation,seating_area,is_guest_selectable,element_type')

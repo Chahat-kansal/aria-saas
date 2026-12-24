@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -198,11 +199,11 @@ export async function getWeekTimesheets(businessId: string, weekStart: string): 
   // started before about 11 am was listed under the week before.
   const w = venueDayWindow(weekStart, addDaysYmd(weekStart, 6), await resolveBusinessTimezone(businessId))
 
-  const { data, error } = await supabase.from('pos_timesheets')
+  const { data, error } = await allRows(supabase.from('pos_timesheets')
     .select('*').eq('business_id', businessId)
     .gte('clock_in', w.from)
     .lte('clock_in', w.to)
-    .order('clock_in', { ascending: false })
+    .order('clock_in', { ascending: false }).order('id'))
   if (error) throw new Error('timesheets: ' + error.message) // was shown as an empty week
 
   return (data ?? []).map((t: Record<string, unknown>) => ({
@@ -220,10 +221,10 @@ export async function buildLabourReport(businessId: string, fromDate: string, to
   const supabase = createServerSupabaseClient()
 
   const [timesheetsQ, membersQ] = await Promise.all([
-    supabase.from('pos_timesheets')
+    allRows(supabase.from('pos_timesheets')
       .select('staff_member_id,staff_name,clock_in,clock_out,break_minutes,total_pay_cents,approved')
       .eq('business_id', businessId).gte('clock_in', fromDate).lte('clock_in', toDate)
-      .not('clock_out', 'is', null),
+      .not('clock_out', 'is', null).order('id')),
     supabase.from('staff_members')
       .select('id,first_name,last_name,position,employment_type').eq('business_id', businessId).eq('status', 'active'),
   ])

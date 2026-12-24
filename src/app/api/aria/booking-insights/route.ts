@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
@@ -14,12 +15,12 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 // re-validation that the active business is still owned/active (see with-error-capture.ts).
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
-  const { data: bookings } = await supabaseAdmin
+  const { data: bookings } = await allRows(supabaseAdmin
     .from('bookings')
     .select('booking_date,booking_time,status')
     .eq('business_id', bid)
     .gte('booking_date', thirtyDaysAgo)
-    .neq('status', 'cancelled')
+    .neq('status', 'cancelled').order('id'))
 
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
   const counts: Record<string, number> = {}

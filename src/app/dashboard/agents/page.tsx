@@ -866,7 +866,7 @@ export default function AgentsPage() {
                   const ua = URGENCY_ORDER[a.urgency] ?? 2
                   const ub = URGENCY_ORDER[b.urgency] ?? 2
                   if (ua !== ub) return ua - ub
-                  return b.projected_impact_dollars - a.projected_impact_dollars
+                  return (b.projected_impact_dollars ?? 0) - (a.projected_impact_dollars ?? 0)
                 }).map(p => {
                   const isExecuted = !!executedCards[p.id] || !!p.executed_at
                   const isRejected = p.council_decision === 'rejected'
@@ -883,7 +883,7 @@ export default function AgentsPage() {
                           <AgentBadge agentType={p.agent_type} />
                           <UrgencyBadge urgency={p.urgency} />
                         </div>
-                        {p.projected_impact_dollars > 0 && (
+                        {p.projected_impact_dollars != null && p.projected_impact_dollars > 0 && (
                           <ImpactChip dollars={p.projected_impact_dollars} />
                         )}
                       </div>
@@ -2402,7 +2402,7 @@ export default function AgentsPage() {
                               </span>
                             </div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              {p.projected_impact_dollars > 0 && <ImpactChip dollars={p.projected_impact_dollars} />}
+                              {p.projected_impact_dollars != null && p.projected_impact_dollars > 0 && <ImpactChip dollars={p.projected_impact_dollars} />}
                               {p.council_decision && (
                                 <span style={{ fontSize: 11, color: p.council_decision === 'approved' ? '#7FB897' : p.council_decision === 'rejected' ? '#EF4444' : 'rgba(255,255,255,0.55)', fontWeight: 600 }}>
                                   {p.council_decision}

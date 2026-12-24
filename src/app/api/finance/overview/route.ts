@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -49,9 +50,9 @@ async function _GET(req: Request) {
   const fromIso = toAESTStart(from, tz), toIso = toAESTEnd(to, tz)
 
   const [salesQ, tsQ, expQ, extQ, forecastQ, reconQ, anomQ] = await Promise.all([
-    db.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', fromIso).lte('created_at', toIso),
-    db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', bid).gte('clock_in', fromIso).lte('clock_in', toIso),
-    db.from('business_expenses').select('amount, category, label').eq('business_id', bid).gte('expense_date', from).lte('expense_date', to),
+    orStop(allRows(db.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', fromIso).lte('created_at', toIso).order('id'))),
+    orStop(allRows(db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', bid).gte('clock_in', fromIso).lte('clock_in', toIso).order('id'))),
+    orStop(allRows(db.from('business_expenses').select('amount, category, label').eq('business_id', bid).gte('expense_date', from).lte('expense_date', to).order('id'))),
     db.from('aria_external_costs').select('cost_cents').eq('business_id', bid).gte('created_at', fromIso).lte('created_at', toIso),
     db.from('cash_flow_forecasts').select('*').eq('business_id', bid).order('forecast_week', { ascending: false }).limit(1),
     db.from('daily_reconciliations').select('recon_date, pos_sales_total, pos_cash_total, pos_card_total, pos_other_total, variance_amount, variance_pct, status, bank_data_source, notes').eq('business_id', bid).order('recon_date', { ascending: false }).limit(14),

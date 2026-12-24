@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isStockTracked } from '@/lib/products/availability'
 import { venueClock } from '@/lib/pos/venue-clock'
@@ -85,7 +86,7 @@ export async function readKeepBack(db: SupabaseClient, businessId: string, timez
   }
   const due = whoIsDue(bought, today, new Set(sales.filter(s => day.get(s.id) === today).map(s => s.customer_id))), who = [...new Set(due.map(d => d.customerId))], names = new Map<string, string>()
   for (let i = 0; i < who.length; i += 100) {
-    const { data, error } = await db.from('pos_customers').select('id, name').eq('business_id', businessId).in('id', who.slice(i, i + 100))
+    const { data, error } = await allRowsFor(who.slice(i, i + 100), some => db.from('pos_customers').select('id, name').eq('business_id', businessId).in('id', some).order('id'))
     if (error) throw new Error(error.message)
     for (const c of (data ?? []) as Array<{ id: string; name: string | null }>) if (c.name) names.set(c.id, c.name)
   }

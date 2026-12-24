@@ -629,6 +629,18 @@ export function scanUnpaged(file: string, text: string): UnpagedFinding[] {
       }
     }
     const end = follow(n)
+    /** `allRows(…)`, `allRowsFor(ids, some => …)`: the pages are read there. */
+    const paged = (x: ts.Node): boolean => {
+      const p = ts.isArrowFunction(x.parent) && x.parent.body === x ? x.parent.parent : x.parent
+      if (ts.isCallExpression(p) && /^allRows(For)?$/.test(p.expression.getText(sf))) return true
+      // allRowsFor(ids, some => { const q = …; return q })
+      for (let up: ts.Node = x; up.parent; up = up.parent) {
+        if (ts.isArrowFunction(up)) return ts.isCallExpression(up.parent) && up.parent.expression.getText(sf) === 'allRowsFor'
+      }
+      return false
+    }
+    if (paged(end)) return
+    let later = false
     // `let q = db.from(…)` then `q = q.range(…)` in the same function.
     const v = end.parent
     if (ts.isVariableDeclaration(v) && ts.isIdentifier(v.name) && v.initializer === end) {
@@ -636,11 +648,13 @@ export function scanUnpaged(file: string, text: string): UnpagedFinding[] {
       let fn: ts.Node = v
       while (fn.parent && !ts.isFunctionLike(fn)) fn = fn.parent
       const go = (x: ts.Node) => {
-        if (ts.isIdentifier(x) && x.text === name && x !== v.name && ts.isPropertyAccessExpression(x.parent) && x.parent.expression === x) follow(x)
+        if (ts.isIdentifier(x) && x.text === name && x !== v.name && ts.isPropertyAccessExpression(x.parent) && x.parent.expression === x) { if (paged(follow(x))) later = true }
+        if (ts.isIdentifier(x) && x.text === name && x !== v.name && paged(x)) later = true
         ts.forEachChild(x, go)
       }
       go(fn)
     }
+    if (later) return
     const has = (m: string) => calls.find(c => c.m === m)
     if (['insert', 'update', 'upsert', 'delete', 'range', 'single', 'maybeSingle'].some(has)) return
     const sel = has('select')

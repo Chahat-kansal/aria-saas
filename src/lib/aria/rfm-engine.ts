@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 
@@ -41,10 +42,10 @@ function classifySegment(r: number, f: number, m: number, total: number, visits:
 
 export async function scoreCustomersForBusiness(businessId: string): Promise<{ scored: number }> {
   const spendCol = CANONICAL_COLS.CUSTOMER_SPEND
-  const { data: customers } = await supabaseAdmin
+  const { data: customers } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select(`id, ${spendCol}, visit_count, last_visit_at, last_visit, created_at`)
-    .eq('business_id', businessId)
+    .eq('business_id', businessId).order('id'))
 
   if (!customers || customers.length === 0) return { scored: 0 }
 
@@ -84,8 +85,8 @@ export async function scoreCustomersForBusiness(businessId: string): Promise<{ s
 }
 
 export async function generateWinbackRecommendations(businessId: string): Promise<{ recommendations_created: number }> {
-  const { data: segCounts } = await supabaseAdmin
-    .from('pos_customers').select('segment').eq('business_id', businessId)
+  const { data: segCounts } = await allRows(supabaseAdmin
+    .from('pos_customers').select('segment').eq('business_id', businessId).order('id'))
   if (!segCounts) return { recommendations_created: 0 }
 
   const counts: Record<string, number> = {}

@@ -1,6 +1,9 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { hourOfDayAEST, nowAEST } from '@/lib/date-au'
+import { allRows } from '@/lib/pos/read-all'
 import { resolveCostBatch, type ResolvedCost } from '@/lib/inventory/resolve-cost'
 import { bookingStatus } from '@/lib/bookings/no-show'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -58,8 +61,8 @@ async function onHandByProduct(
   supabase: ReturnType<typeof createServerSupabaseClient>,
   businessId: string,
 ): Promise<Record<string, number>> {
-  const { data } = await supabase.from('pos_outlet_inventory')
-    .select('product_id, items_on_hand').eq('business_id', businessId).limit(10000);
+  const { data } = await allRows(supabase.from('pos_outlet_inventory')
+    .select('product_id, items_on_hand').eq('business_id', businessId).order('id'));
   const m: Record<string, number> = {};
   for (const r of (data ?? []) as Array<{ product_id: string; items_on_hand: number | null }>) {
     m[r.product_id] = (m[r.product_id] ?? 0) + (Number(r.items_on_hand) || 0);
@@ -169,11 +172,11 @@ async function _POST(req: Request): Promise<Response> {
     const today = now.toISOString().split('T')[0];
 
     if (page === 'stock' || page === 'warehouse/stock') {
-      const { data: products } = await supabase
+      const { data: products } = await allRows(supabase
         .from('pos_products')
         .select('id, name, low_stock_threshold')
         .eq('business_id', business_id)
-        .eq('track_stock', true).not('track_inventory', 'is', false);
+        .eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
       const onHand = await onHandByProduct(supabase, business_id);
 
       const below = (products ?? []).filter(
@@ -201,11 +204,11 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'winback') {
-      const { data: lapsed } = await supabase
+      const { data: lapsed } = await allRows(supabase
         .from('pos_customers')
         .select('id, name, last_visit')
         .eq('business_id', business_id)
-        .lt('last_visit', sixtyDaysAgo);
+        .lt('last_visit', sixtyDaysAgo).order('id'));
 
       const count = (lapsed ?? []).length;
       const context = `${count} customers have not visited in over 60 days.${observedWindow(60, ageDays).full ? '' : ` (The account is only ${ageDays} day${ageDays === 1 ? '' : 's'} old, so any such visit dates come from imported history, not from Aria.)`}`;
@@ -219,11 +222,11 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'reviews') {
-      const { data: unanswered } = await supabase
+      const { data: unanswered } = await allRows(supabase
         .from('google_reviews')
         .select('id, rating')
         .eq('business_id', business_id)
-        .eq('has_reply', false);
+        .eq('has_reply', false).order('id'));
 
       const count = (unanswered ?? []).length;
       const ratings = (unanswered ?? []).map(
@@ -282,17 +285,17 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'variance') {
       const [movementsRes, salesRes] = await Promise.all([
-        supabase
+        allRows(supabase
           .from('stock_movements')
           .select('item_id, quantity:quantity_added, movement_type')
           .eq('business_id', business_id)
-          .gte('created_at', `${thirtyDaysAgo}T00:00:00`),
-        supabase
+          .gte('created_at', `${thirtyDaysAgo}T00:00:00`).order('id')),
+        allRows(supabase
           .from('pos_sales')
           .select('total_amount')
           .eq('business_id', business_id)
           .eq('status', 'completed')
-          .gte('created_at', `${thirtyDaysAgo}T00:00:00`),
+          .gte('created_at', `${thirtyDaysAgo}T00:00:00`).order('id')),
       ]);
 
       // stock_movements carries no cost, so each adjustment is valued at what the product costs now
@@ -330,12 +333,12 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'profit-leaks' || page === 'profit_leaks') {
-      const { data: discountedItems } = await supabase
+      const { data: discountedItems } = await allRows(supabase
         .from('pos_sale_items')
         .select('product_name, discount_percent, unit_price, quantity')
         .eq('business_id', business_id)
         .gt('discount_percent', 0)
-        .gte('created_at', `${thirtyDaysAgo}T00:00:00`);
+        .gte('created_at', `${thirtyDaysAgo}T00:00:00`).order('id'));
 
       const items = discountedItems ?? [];
       const totalDiscountValue = items.reduce(
@@ -376,11 +379,11 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'reorder') {
-      const { data: reorderItems } = await supabase
+      const { data: reorderItems } = await allRows(supabase
         .from('pos_products')
         .select('id, name, low_stock_threshold')
         .eq('business_id', business_id)
-        .eq('track_stock', true).not('track_inventory', 'is', false);
+        .eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
       const onHand = await onHandByProduct(supabase, business_id);
 
       const belowReorder = (reorderItems ?? []).filter(
@@ -412,22 +415,21 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'pos/terminal') {
-      const { data: sales } = await supabase
+      const { data: sales } = await allRows(supabase
         .from('pos_sales')
         .select('created_at, total_amount')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', `${thirtyDaysAgo}T00:00:00`);
+        .gte('created_at', `${thirtyDaysAgo}T00:00:00`).order('id'));
 
+      const shopTz = await resolveBusinessTimezone(business_id);
       const byHour: Record<number, number> = {};
       for (const sale of sales ?? []) {
-        const hour = new Date(
-          (sale as { created_at: string }).created_at
-        ).getHours();
+        const hour = hourOfDayAEST((sale as { created_at: string }).created_at, shopTz);
         byHour[hour] = (byHour[hour] ?? 0) + 1;
       }
 
-      const currentHour = now.getHours();
+      const currentHour = nowAEST(shopTz).getUTCHours();
       const upcomingHours = [1, 2, 3].map((offset) => (currentHour + offset) % 24);
       const upcomingBusy = upcomingHours
         .map((h) => ({ hour: h, count: byHour[h] ?? 0 }))
@@ -448,17 +450,17 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'dashboard') {
       const [salesRes, productsRes, onHand] = await Promise.all([
-        supabase
+        allRows(supabase
           .from('pos_sales')
           .select('total_amount')
           .eq('business_id', business_id)
           .eq('status', 'completed')
-          .gte('created_at', `${today}T00:00:00`),
-        supabase
+          .gte('created_at', `${today}T00:00:00`).order('id')),
+        allRows(supabase
           .from('pos_products')
           .select('id')
           .eq('business_id', business_id)
-          .eq('track_stock', true).not('track_inventory', 'is', false),
+          .eq('track_stock', true).not('track_inventory', 'is', false).order('id')),
         onHandByProduct(supabase, business_id),
       ]);
 
@@ -483,12 +485,12 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'cash-flow') {
-      const { data: sales } = await supabase.from('pos_sales')
+      const { data: sales } = await allRows(supabase.from('pos_sales')
         .select('total_amount, created_at, status')
         .eq('business_id', business_id).eq('status', 'completed')
-        .gte('created_at', thirtyDaysAgo).limit(2000);
-      const { data: expenses } = await supabase.from('business_expenses')
-        .select('label, amount').eq('business_id', business_id);
+        .gte('created_at', thirtyDaysAgo).order('id'));
+      const { data: expenses } = await allRows(supabase.from('business_expenses')
+        .select('label, amount').eq('business_id', business_id).order('id'));
       const rev = (sales ?? []).reduce((s: number, r: { total_amount: number | null }) => s + (Number(r.total_amount ?? 0)), 0);
       // FIX-ROUND-4A P1 — revenue per day over the days Aria could have seen, not a fixed 30.
       const revDays = Math.max(1, observedWindow(30, ageDays).days);
@@ -503,9 +505,9 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'orders') {
-      const { data: pos } = await supabase.from('pos_purchase_orders')
+      const { data: pos } = await allRows(supabase.from('pos_purchase_orders')
         .select('id, status, total, created_at, supplier_id')
-        .eq('business_id', business_id).gte('created_at', thirtyDaysAgo);
+        .eq('business_id', business_id).gte('created_at', thirtyDaysAgo).order('id'));
       const list = pos ?? [];
       // FIX-ROUND-3A P6 (audit row 46) — with 0 purchase orders the model filled the gap with "connect
       // supplier orders in Settings", an option that does not exist. Nothing to read → say so.
@@ -521,12 +523,12 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'stocktake') {
-      const { data: products } = await supabase.from('pos_products')
-        .select('id, name').eq('business_id', business_id).eq('track_stock', true).not('track_inventory', 'is', false).limit(500);
+      const { data: products } = await allRows(supabase.from('pos_products')
+        .select('id, name').eq('business_id', business_id).eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
       const onHand = await onHandByProduct(supabase, business_id);
-      const { data: sales } = await supabase.from('pos_sale_items')
+      const { data: sales } = await allRows(supabase.from('pos_sale_items')
         .select('product_id, quantity, pos_sales!inner(business_id, created_at)')
-        .eq('pos_sales.business_id', business_id).gte('pos_sales.created_at', thirtyDaysAgo).limit(5000);
+        .eq('pos_sales.business_id', business_id).gte('pos_sales.created_at', thirtyDaysAgo).order('id'));
       type SI = { product_id: string | null; quantity: number | null };
       const sold: Record<string, number> = {};
       for (const r of (sales ?? []) as unknown as SI[]) {
@@ -542,9 +544,9 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'suppliers') {
-      const { data: pos } = await supabase.from('pos_purchase_orders')
+      const { data: pos } = await allRows(supabase.from('pos_purchase_orders')
         .select('id, supplier_id, created_at, expected_at:expected_date, received_at, pos_suppliers(name)')
-        .eq('business_id', business_id).gte('created_at', sixtyDaysAgo).limit(500);
+        .eq('business_id', business_id).gte('created_at', sixtyDaysAgo).order('id'));
       type Row = { supplier_id: string | null; created_at: string; expected_at: string | null; received_at: string | null; pos_suppliers: { name: string | null } | null };
       const per: Record<string, { name: string; orders: number; late: number; total_cents: number }> = {};
       for (const r of ((pos ?? []) as unknown as Row[])) {
@@ -611,9 +613,9 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'bookings') {
-      const { data: bks } = await supabase.from('bookings')
+      const { data: bks } = await allRows(supabase.from('bookings')
         .select('booking_date, booking_time, status, cancellation_reason, no_show_score, party_size')
-        .eq('business_id', business_id).gte('booking_date', thirtyDaysAgo).limit(500);
+        .eq('business_id', business_id).gte('booking_date', thirtyDaysAgo).order('id'));
       type B = { booking_date: string; booking_time: string | null; status: string | null; cancellation_reason: string | null; no_show_score: number | null; party_size: number | null };
       const list = (bks ?? []) as B[];
       const upcoming = list.filter(b => b.booking_date >= today && b.status !== 'cancelled');
@@ -654,9 +656,9 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'loyalty') {
       const [{ data: custs, error: custErr }, { data: loyCfg, error: cfgErr }] = await Promise.all([
-        supabase.from('pos_customers')
+        allRows(supabase.from('pos_customers')
           .select('points_balance, loyalty_points, visit_count, last_visit, total_spent, total_spend')
-          .eq('business_id', business_id).limit(2000),
+          .eq('business_id', business_id).order('id')),
         supabaseAdmin.from('pos_loyalty_config').select('public_enrol_enabled').eq('business_id', business_id).maybeSingle(),
       ]);
       if (custErr) throw new Error('loyalty customer read failed: ' + custErr.message);
@@ -679,9 +681,9 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'customers') {
       const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString()
-      const { data: custs } = await supabase.from('pos_customers')
+      const { data: custs } = await allRows(supabase.from('pos_customers')
         .select('visit_count, last_visit, total_spent')
-        .eq('business_id', business_id).limit(2000);
+        .eq('business_id', business_id).order('id'));
       type C = { visit_count: number | null; last_visit: string | null; total_spent: number | null };
       const list = (custs ?? []) as C[];
       // Champions: high visit_count (≥10) and visited in last 90 days

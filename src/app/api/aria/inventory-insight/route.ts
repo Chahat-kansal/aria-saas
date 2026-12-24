@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -29,23 +30,22 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
   for (const p of sv.products) valueAtCost[p.id] = (valueAtCost[p.id] ?? 0) + (p.value_at_cost ?? 0);
 
   // Canonical on-hand per product (includes zero rows → real low/out-of-stock). Per resolved outlet.
-  let invQ = supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).limit(10000);
+  let invQ = supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid);
   if (outletId) invQ = invQ.eq('outlet_id', outletId);
-  const { data: invRows } = await invQ;
+  const { data: invRows } = await allRows(invQ.order('id'));
   const onHand: Record<string, number> = {};
   for (const r of (invRows ?? []) as InvRow[]) onHand[r.product_id] = (onHand[r.product_id] ?? 0) + (Number(r.items_on_hand) || 0);
 
-  const { data: products } = await supabase.from('pos_products')
+  const { data: products } = await allRows(supabase.from('pos_products')
     .select('id, name, cost_price, low_stock_threshold')
-    .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).limit(2000);
+    .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
   const prods = (products ?? []) as Product[];
 
   const sinceISO = new Date(Date.now() - 90 * 86400_000).toISOString();
-  const { data: sales } = await supabase.from('pos_sale_items')
+  const { data: sales } = await allRows(supabase.from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
-    .gte('pos_sales.created_at', sinceISO)
-    .limit(20000);
+    .gte('pos_sales.created_at', sinceISO).order('id'));
 
   const sold: Record<string, number> = {};
   for (const r of (sales ?? []) as unknown as Sale[]) {

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
@@ -68,12 +69,12 @@ async function _POST(req: Request) {
 
   // Fetch 90-day sales data
   const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const { data: salesData } = await supabase
+  const { data: salesData } = await allRows(supabase
     .from('pos_sale_items')
     .select('quantity, unit_price, sale_id')
     .eq('product_id', product_id)
     .eq('business_id', business_id)
-    .gte('created_at', ninetyDaysAgo);
+    .gte('created_at', ninetyDaysAgo).order('id'));
 
   const items = salesData ?? [];
   const totalSold = items.reduce((sum, i) => sum + (i.quantity as number ?? 0), 0);

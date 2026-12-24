@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -18,9 +19,9 @@ const ReorderSettingsBody = z.object({
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   const [{ data: settings }, { data: products }] = await Promise.all([
     supabaseAdmin.from('reorder_settings').select('*').eq('business_id', bid).maybeSingle(),
-    supabaseAdmin.from('pos_products')
+    allRows(supabaseAdmin.from('pos_products')
       .select('id, name, sku, stock_quantity, reorder_point, reorder_qty, target_stock, reorder_notes, low_stock_threshold, pos_categories(name)')
-      .eq('business_id', bid).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).order('name'),
+      .eq('business_id', bid).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).order('name').order('id')),
   ])
 
   return NextResponse.json({ settings, products: products ?? [] })

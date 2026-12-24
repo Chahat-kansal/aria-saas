@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
@@ -37,7 +38,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
 
   const [{ data: biz }, { data: products, error: prodErr }, { data: hours }] = await Promise.all([
     sb.from('businesses').select('name, slug, timezone, is_active').eq('id', settings.business_id).maybeSingle(),
-    sb.from('pos_products').select('id, name, price, category, image_url, status').eq('business_id', settings.business_id).eq('is_active', true).is('deleted_at', null).order('category').order('name').limit(200),
+    allRows(sb.from('pos_products').select('id, name, price, category, image_url, status').eq('business_id', settings.business_id).eq('is_active', true).is('deleted_at', null).order('category').order('name').order('id')),
     sb.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', settings.business_id),
   ])
   if (!biz?.is_active) return NextResponse.json({ error: 'Store not found' }, { status: 404 })

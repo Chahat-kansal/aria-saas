@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -57,12 +58,12 @@ export async function GET() {
 
   if (catErr) return NextResponse.json({ error: catErr.message }, { status: 500 })
 
-  const { data: products, error: prodErr } = await supabaseAdmin
+  const { data: products, error: prodErr } = await allRows(supabaseAdmin
     .from('pos_products')
     .select('category_id')
     .eq('business_id', bid)
     .is('deleted_at', null)
-    .eq('is_active', true)
+    .eq('is_active', true).order('id'))
 
   if (prodErr) return NextResponse.json({ error: prodErr.message }, { status: 500 })
 

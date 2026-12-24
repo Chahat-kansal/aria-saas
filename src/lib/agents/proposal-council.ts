@@ -11,6 +11,7 @@
  * re-export shim, and `.eslintrc.json` blocks the old specifier so it cannot come back by muscle
  * memory.
  */
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
@@ -578,9 +579,9 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
     agent_type: d.agent_type,
     proposal_type: mapActionTypeToProposalType(String(d.decision_data.action_type ?? '')),
     proposal_data: d.decision_data,
-    projected_impact_dollars: d.projected_impact_cents / 100,
+    projected_impact_dollars: d.projected_impact_cents == null ? null : d.projected_impact_cents / 100,
     confidence: d.confidence_score,
-    urgency: getUrgency(d.projected_impact_cents / 100),
+    urgency: getUrgency((d.projected_impact_cents ?? 0) / 100),
     conflicts_with: null as string[] | null,
     synergises_with: null as string[] | null,
   }))
@@ -637,8 +638,8 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
   const todayStart = new Date(toAESTStart(todayAEST())) // TZ-1: true AEST-midnight instant
   const yesterday = new Date(todayStart); yesterday.setDate(yesterday.getDate() - 1)
   const [todaySalesRes, yestSalesRes, cashRes, agentPerfRes] = await Promise.all([
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', todayStart.toISOString()).eq('status', 'completed'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', yesterday.toISOString()).lt('created_at', todayStart.toISOString()).eq('status', 'completed'),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', todayStart.toISOString()).eq('status', 'completed').order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', yesterday.toISOString()).lt('created_at', todayStart.toISOString()).eq('status', 'completed').order('id')),
     supabaseAdmin.from('cash_flow_forecasts').select('opening_cash_position').eq('business_id', business_id).order('created_at', { ascending: false }).order('week_number', { ascending: true }).limit(1).maybeSingle(),
     supabaseAdmin.from('agent_decisions').select('agent_type, outcome').eq('business_id', business_id).eq('status', 'auto_executed').gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
   ])
@@ -697,7 +698,7 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
     // "all systems are in steady state", so 94 nights of total agent failure read as calm.
     // Six cases now, every count taken from the health block rather than assumed.
     plan_narrative: buildCouncilNarrative(agentHealth, proposals.length).text,
-    projected_revenue_impact: proposals.reduce((s, p) => s + p.projected_impact_dollars, 0),
+    projected_revenue_impact: proposals.reduce((s, p) => s + (p.projected_impact_dollars ?? 0), 0),
     projected_cost_saving: 0,
     priority_focus: priority,
     conflicts_resolved: [],

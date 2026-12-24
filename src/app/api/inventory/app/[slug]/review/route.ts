@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { venueDayStart } from '@/lib/inventory/venue-day'
+import { allRowsFor } from '@/lib/pos/read-all'
 import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -26,11 +28,6 @@ const ReviewBody = z.object({
 // idempotent (atomic status claim → a re-accept can't double-adjust).
 
 type Params = { params: Promise<{ slug: string }> }
-
-function aestStartIso(): string {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
-  return new Date(`${day}T00:00:00+10:00`).toISOString()
-}
 
 interface ReviewRow {
   id: string; flag_type: string; product_id: string | null
@@ -60,7 +57,7 @@ async function _GET(req: Request, { params }: Params) {
   const productIds = Array.from(new Set(rows.map(r => r.product_id).filter(Boolean) as string[]))
   const staffIds = Array.from(new Set(rows.map(r => r.raised_by_staff_id).filter(Boolean) as string[]))
   const [prodRes, staffRes] = await Promise.all([
-    productIds.length ? supabaseAdmin.from('pos_products').select('id, name, sku').in('id', productIds) : Promise.resolve({ data: [] }),
+    productIds.length ? allRowsFor(productIds, some => supabaseAdmin.from('pos_products').select('id, name, sku').in('id', some).order('id')) : Promise.resolve({ data: [] }),
     staffIds.length ? supabaseAdmin.from('pos_staff').select('id, name').in('id', staffIds) : Promise.resolve({ data: [] }),
   ])
   const prodMap = new Map((prodRes.data ?? []).map((p: { id: string; name: string; sku: string | null }) => [p.id, p]))
@@ -84,7 +81,7 @@ async function _GET(req: Request, { params }: Params) {
     }
   })
 
-  const startIso = aestStartIso()
+  const startIso = await venueDayStart(bid)
   const [{ count: openCount }, { count: resolvedToday }] = await Promise.all([
     supabaseAdmin.from('inventory_review_queue').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'open'),
     supabaseAdmin.from('inventory_review_queue').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'resolved').gte('resolved_at', startIso),

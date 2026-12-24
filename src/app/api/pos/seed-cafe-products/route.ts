@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -106,10 +107,10 @@ async function _POST() {
     .eq('business_id', biz.id)
 
   const fetchAllProducts = async () => {
-    const { data } = await supabase
+    const { data } = await allRows(supabase
       .from('pos_products')
       .select('id')
-      .eq('business_id', biz.id)
+      .eq('business_id', biz.id).order('id'))
     return data ?? []
   }
 
@@ -159,8 +160,8 @@ async function _POST() {
   // Kick off image refresh in background (non-blocking — best effort)
   const accessKey = process.env.UNSPLASH_ACCESS_KEY
   if (accessKey) {
-    const { data: allProds } = await supabase
-      .from('pos_products').select('id, name').eq('business_id', biz.id).eq('is_active', true)
+    const { data: allProds } = await allRows(supabase
+      .from('pos_products').select('id, name').eq('business_id', biz.id).eq('is_active', true).order('id'))
     if (allProds?.length) {
       void Promise.all(
         allProds.map(async p => {
@@ -196,8 +197,8 @@ async function _GET(_req: Request) {
   const businessId = active?.business_id
   if (!businessId) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const { data: products } = await supabase
-    .from('pos_products').select('id, name').eq('business_id', businessId)
+  const { data: products } = await allRows(supabase
+    .from('pos_products').select('id, name').eq('business_id', businessId).order('id'))
 
   let updated = 0
   for (const product of products ?? []) {

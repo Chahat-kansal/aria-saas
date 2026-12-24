@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
@@ -21,7 +22,7 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
   const twelveMonthsAgo = new Date(now);
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
-  const { data: customers, error: custErr } = await supabase.from('customers').select('id,name').eq('business_id', bid).order('id').limit(1000);
+  const { data: customers, error: custErr } = await allRows(supabase.from('customers').select('id,name').eq('business_id', bid).order('id'));
   if (custErr) return NextResponse.json({ error: 'customers read failed: ' + custErr.message }, { status: 500 });
   if (!customers?.length) return NextResponse.json({ processed: 0, segments: {} });
 

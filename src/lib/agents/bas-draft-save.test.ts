@@ -9,7 +9,7 @@ import { priorQuarter, quarterForYmd } from './bas-agent'
 const h = vi.hoisted(() => ({ upsertError: null as null | { message: string }, upserts: 0 }))
 function chain(table: string) {
   const self: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'lt', 'gt', 'in', 'is', 'order', 'limit', 'not', 'or']) self[m] = () => self
+  for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'lt', 'gt', 'in', 'is', 'order', 'limit', 'not', 'or', 'range']) self[m] = () => self
   self.maybeSingle = async () => ({ data: null, error: null })
   self.single = async () => ({ data: null, error: null })
   self.upsert = () => {

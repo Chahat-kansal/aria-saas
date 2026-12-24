@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { matchInvoiceToDock, type CountEvidence, type DockLine } from './invoice-dock-match'
@@ -185,9 +186,9 @@ async function loadBankChangeSignals(
   }
   if (ctx.priorAmounts === undefined && bill.supplierName) {
     let q = sb.from('supplier_invoices').select('total, invoice_number')
-      .eq('business_id', businessId).ilike('supplier_name', bill.supplierName.replace(/[%_\\]/g, m => '\\' + m)).limit(200)
+      .eq('business_id', businessId).ilike('supplier_name', bill.supplierName.replace(/[%_\\]/g, m => '\\' + m))
     if (bill.invoiceNumber) q = q.neq('invoice_number', bill.invoiceNumber)
-    const { data, error } = await q
+    const { data, error } = await allRows(q.order('id'))
     if (error) { console.error('[invoice-dock] prior bills read failed', error.message); ctx.priorAmounts = null }
     else ctx.priorAmounts = (data ?? []).map(r => Number(r.total)).filter(n => Number.isFinite(n))
   }

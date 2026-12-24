@@ -1,3 +1,4 @@
+import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { payForSheets, type PaidSheet } from '@/lib/staff/rates-on-file'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -111,13 +112,13 @@ export class ReconciliationAgent extends BaseAgent {
     const dayEnd = toAESTEnd(dateStr)
 
     // POS sales totals for the day
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('id,total_amount,payment_method')
       .eq('business_id', business_id)
       .eq('status', 'completed') // INTEL-COMPUTE-2 — was neq('voided'), admitted draft/refunded
       .gte('created_at', dayStart)
-      .lte('created_at', dayEnd)
+      .lte('created_at', dayEnd).order('id')))
 
     const salesArr = sales ?? []
     const pos_sales_total = salesArr.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
@@ -129,7 +130,7 @@ export class ReconciliationAgent extends BaseAgent {
     const saleIds = salesArr.map(r => String(r.id))
     let usedPayments = false
     if (saleIds.length) {
-      const { data: pays } = await supabaseAdmin.from('pos_sale_payments').select('method,amount_cents').in('sale_id', saleIds)
+      const { data: pays } = await orStop(allRowsFor(saleIds, some => supabaseAdmin.from('pos_sale_payments').select('method,amount_cents').in('sale_id', some).order('id')))
       if (pays && pays.length) {
         usedPayments = true
         for (const p of pays) {
@@ -250,13 +251,13 @@ export class ReconciliationAgent extends BaseAgent {
       try {
         const invDate = new Date(String(invoice.invoice_date))
         const daysRange = 7 * 86400000
-        const { data: matchingPOs } = await supabaseAdmin
+        const { data: matchingPOs } = await orStop(allRows(supabaseAdmin
           .from('pos_purchase_orders')
           .select('id,total,created_at,pos_suppliers(name)')
           .eq('business_id', business_id)
           .eq('status', 'received')
           .gte('created_at', new Date(invDate.getTime() - daysRange).toISOString())
-          .lte('created_at', new Date(invDate.getTime() + daysRange).toISOString())
+          .lte('created_at', new Date(invDate.getTime() + daysRange).toISOString()).order('id')))
 
         const invTotal = Number(invoice.total)
         const match = (matchingPOs ?? []).find(po => {
@@ -298,11 +299,11 @@ export class ReconciliationAgent extends BaseAgent {
     const d90 = new Date(Date.now() - 90 * 86400000).toISOString()
     const d30 = new Date(Date.now() - 30 * 86400000).toISOString()
 
-    const { data: expenses, error } = await supabaseAdmin
+    const { data: expenses, error } = await allRows(supabaseAdmin
       .from('business_expenses')
       .select('id,label,amount,category,expense_date')
       .eq('business_id', business_id)
-      .gte('expense_date', d90)
+      .gte('expense_date', d90).order('id'))
     if (error) return { decisions, totalAnomalyValue }
 
     const recent = (expenses ?? []).filter(e => String(e.expense_date) >= d30)
@@ -396,21 +397,21 @@ export class ReconciliationAgent extends BaseAgent {
     const since7 = new Date(now - 7 * 86400000).toISOString()
 
     // Weekly POS revenue = (last 28d completed revenue) / 4.
-    const { data: sales } = await supabaseAdmin.from('pos_sales')
-      .select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', since28)
+    const { data: sales } = await orStop(allRows(supabaseAdmin.from('pos_sales')
+      .select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', since28).order('id')))
     const rev28 = (sales ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
     const predicted_pos_revenue = Math.round((rev28 / 4) * 100) / 100
 
     // Weekly payroll from last 7d timesheets (total_pay_cents ?? rate×hours), CENTS → DOLLARS.
-    const { data: ts, error: tsErr } = await supabaseAdmin.from('pos_timesheets')
-      .select('staff_member_id,staff_id,clock_in,hours_worked,total_pay_cents,pay_rate_cents').eq('business_id', business_id).gte('clock_in', since7)
+    const { data: ts, error: tsErr } = await allRows(supabaseAdmin.from('pos_timesheets')
+      .select('staff_member_id,staff_id,clock_in,hours_worked,total_pay_cents,pay_rate_cents').eq('business_id', business_id).gte('clock_in', since7).order('id'))
     // null = not known. A shift with no pay rate used to count as $0 of wages, which made the week look better than it is.
     const wages = await this.wagesFor(business_id, ts, tsErr)
     const predicted_payroll = wages.dollars
 
     // Weekly expense buckets from last 28d business_expenses (by expense_date), /4.
-    const { data: exps } = await supabaseAdmin.from('business_expenses')
-      .select('amount,category').eq('business_id', business_id).gte('expense_date', since28.slice(0, 10))
+    const { data: exps } = await orStop(allRows(supabaseAdmin.from('business_expenses')
+      .select('amount,category').eq('business_id', business_id).gte('expense_date', since28.slice(0, 10)).order('id')))
     let supplier = 0, rentUtil = 0, otherFixed = 0
     for (const e of exps ?? []) {
       const cat = String(e.category ?? '').toLowerCase(); const amt = Number(e.amount ?? 0)
@@ -481,12 +482,12 @@ export class ReconciliationAgent extends BaseAgent {
     const monthEnd = new Date(toAESTStart(`${nextMonthYear}-${String(nextMonth).padStart(2, '0')}-01`))
 
     // Revenue
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,status')
       .eq('business_id', business_id)
       .gte('created_at', monthStart.toISOString())
-      .lt('created_at', monthEnd.toISOString())
+      .lt('created_at', monthEnd.toISOString()).order('id')))
 
     const allSales = sales ?? []
     // INTEL-COMPUTE-2 — was `!== 'voided' && !== 'refunded'`, which still admitted 'draft' rows.
@@ -497,12 +498,12 @@ export class ReconciliationAgent extends BaseAgent {
 
     // COGS from supplier invoices
     let cogs_from_supplier_invoices = 0
-    const { data: invoices, error: cogsErr } = await supabaseAdmin
+    const { data: invoices, error: cogsErr } = await allRows(supabaseAdmin
       .from('supplier_invoices')
       .select('total')
       .eq('business_id', business_id)
       .gte('invoice_date', monthStart.toISOString().slice(0, 10))
-      .lt('invoice_date', monthEnd.toISOString().slice(0, 10))
+      .lt('invoice_date', monthEnd.toISOString().slice(0, 10)).order('id'))
     if (cogsErr) console.error('[reconciliation] supplier invoice costs read failed (counted as 0):', cogsErr.message)
     cogs_from_supplier_invoices = (invoices ?? []).reduce((s, r) => s + Number(r.total ?? 0), 0)
 
@@ -510,24 +511,24 @@ export class ReconciliationAgent extends BaseAgent {
     const gross_margin_pct = net_revenue > 0 ? (gross_profit / net_revenue) * 100 : 0
 
     // Labour cost from timesheets (pay_rate_cents is CENTS per RULE 6)
-    const { data: timesheets, error: timesheetErr } = await supabaseAdmin
+    const { data: timesheets, error: timesheetErr } = await allRows(supabaseAdmin
       .from('pos_timesheets')
       .select('staff_member_id,staff_id,clock_in,hours_worked,total_pay_cents,pay_rate_cents')
       .eq('business_id', business_id)
       .gte('clock_in', monthStart.toISOString())
-      .lt('clock_in', monthEnd.toISOString())
+      .lt('clock_in', monthEnd.toISOString()).order('id'))
 
     // null = not known: at least one shift has no pay rate on file. It used to count as $0, which overstated the profit.
     const wages = await this.wagesFor(business_id, timesheets, timesheetErr)
     const labour_cost = wages.dollars
 
     // Other expenses from business_expenses
-    const { data: expRows } = await supabaseAdmin
+    const { data: expRows } = await orStop(allRows(supabaseAdmin
       .from('business_expenses')
       .select('amount,category')
       .eq('business_id', business_id)
       .gte('expense_date', monthStart.toISOString().slice(0, 10))
-      .lt('expense_date', monthEnd.toISOString().slice(0, 10))
+      .lt('expense_date', monthEnd.toISOString().slice(0, 10)).order('id')))
       .then(r => r, () => ({ data: null }))
 
     let rent_utilities = 0, marketing_cost = 0, other_expenses = 0

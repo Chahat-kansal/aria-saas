@@ -70,7 +70,7 @@ export interface AgentCouncilProposal {
   agent_type: string;
   proposal_type: string;
   proposal_data: Record<string, unknown>;
-  projected_impact_dollars: number;
+  projected_impact_dollars: number | null; // null: the agent gave no figure
   confidence: number;
   urgency: 'critical' | 'high' | 'normal' | 'low';
   conflicts_with: string[] | null;

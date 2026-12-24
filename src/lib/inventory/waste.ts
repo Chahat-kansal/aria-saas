@@ -1,3 +1,5 @@
+import { venueDayStart } from './venue-day'
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -46,11 +48,6 @@ interface WasteParams {
   reason?: string | null
   staffId: string
   staffName: string
-}
-
-function aestStartIso(daysAgo = 0): string {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date(Date.now() - daysAgo * 86400_000))
-  return new Date(`${day}T00:00:00+10:00`).toISOString()
 }
 
 export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promise<WasteResult> {
@@ -108,17 +105,17 @@ export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promis
 async function detectSpike(
   supabase: SupabaseClient, p: WasteParams, outletId: string | null, justWasted: number, onHandBefore: number, reason: string,
 ): Promise<{ spike: boolean; review_id: string | null }> {
-  const todayStart = aestStartIso(0)
-  const weekStart = aestStartIso(7)
+  const todayStart = await venueDayStart(p.businessId)
+  const weekStart = await venueDayStart(p.businessId, 7)
 
   // Today's TOTAL waste for this product (includes the row we just wrote).
-  const { data: todayRows } = await supabase.from('pos_waste_log').select('quantity')
-    .eq('business_id', p.businessId).eq('product_id', p.productId).gte('recorded_at', todayStart)
+  const { data: todayRows } = await allRows(supabase.from('pos_waste_log').select('quantity')
+    .eq('business_id', p.businessId).eq('product_id', p.productId).gte('recorded_at', todayStart).order('id'))
   const todayQty = (todayRows ?? []).reduce((s, r) => s + (Number(r.quantity) || 0), 0)
 
   // Prior 7 days (excluding today) → daily-average baseline.
-  const { data: priorRows } = await supabase.from('pos_waste_log').select('quantity')
-    .eq('business_id', p.businessId).eq('product_id', p.productId).gte('recorded_at', weekStart).lt('recorded_at', todayStart)
+  const { data: priorRows } = await allRows(supabase.from('pos_waste_log').select('quantity')
+    .eq('business_id', p.businessId).eq('product_id', p.productId).gte('recorded_at', weekStart).lt('recorded_at', todayStart).order('id'))
   const prior7 = (priorRows ?? []).reduce((s, r) => s + (Number(r.quantity) || 0), 0)
   const baselineDaily = prior7 / 7
 
@@ -145,7 +142,7 @@ async function detectSpike(
 
 /** Today's waste list + total cost (cents) for a business/outlet — drives the staff-app "waste today" panel. */
 export async function wasteTodaySummary(supabase: SupabaseClient, businessId: string, outletId: string | null) {
-  const todayStart = aestStartIso(0)
+  const todayStart = await venueDayStart(businessId)
   // pos_waste_log has no outlet_id column → business-scoped for the day (single-outlet correct; multi-outlet
   // shows the business total for today, which is the honest figure available).
   void outletId
@@ -164,12 +161,12 @@ export async function wasteTodaySummary(supabase: SupabaseClient, businessId: st
 
 /** GroundTruth signals: today's + 7-day waste $, top wasted item, dominant reason — feed the business brain. */
 export async function wasteGroundTruth(supabase: SupabaseClient, businessId: string): Promise<{ waste_today_dollars: number; waste_spikes_open: number; waste_7d_dollars: number; top_waste_item: string | null; dominant_reason: string | null }> {
-  const todayStart = aestStartIso(0)
-  const week7Start = aestStartIso(7)
+  const todayStart = await venueDayStart(businessId)
+  const week7Start = await venueDayStart(businessId, 7)
   const [{ data: todayRows }, { count: spikes }, { data: weekRows }] = await Promise.all([
-    supabase.from('pos_waste_log').select('cost_cents').eq('business_id', businessId).gte('recorded_at', todayStart),
+    allRows(supabase.from('pos_waste_log').select('cost_cents').eq('business_id', businessId).gte('recorded_at', todayStart).order('id')),
     supabase.from('inventory_review_queue').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('flag_type', 'waste_spike').eq('status', 'open'),
-    supabase.from('pos_waste_log').select('product_name, cost_cents, reason').eq('business_id', businessId).gte('recorded_at', week7Start).limit(5000),
+    allRows(supabase.from('pos_waste_log').select('product_name, cost_cents, reason').eq('business_id', businessId).gte('recorded_at', week7Start).order('id')),
   ])
   const todayCents = (todayRows ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0)
   const weekCents = (weekRows ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0)

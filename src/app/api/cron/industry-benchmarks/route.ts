@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -63,23 +64,21 @@ export async function GET(req: Request) {
     if (ids.length < PRIVACY_FLOOR) { skipped.push({ industry, sample_size: 0 }); continue }
 
     // Period sales (completed) for every business in this industry
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await allRowsFor(ids, some => supabaseAdmin
       .from('pos_sales')
       .select('business_id, total_amount, customer_id, created_at')
-      .in('business_id', ids)
+      .in('business_id', some)
       .eq('status', 'completed')
-      .gte('created_at', since7d)
-      .limit(100000)
+      .gte('created_at', since7d).order('id'))
 
     // Prior-window customer ids per business (for new-vs-returning classification)
-    const { data: prior } = await supabaseAdmin
+    const { data: prior } = await allRowsFor(ids, some => supabaseAdmin
       .from('pos_sales')
       .select('business_id, customer_id')
-      .in('business_id', ids)
+      .in('business_id', some)
       .eq('status', 'completed')
       .gte('created_at', priorStart)
-      .lt('created_at', priorEnd)
-      .limit(100000)
+      .lt('created_at', priorEnd).order('id'))
 
     const priorByBiz = new Map<string, Set<string>>()
     for (const r of (prior ?? []) as Array<{ business_id: string; customer_id: string | null }>) {

@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
@@ -63,7 +64,7 @@ async function _POST(req: Request) {
 
     let customers: Array<{ id: string; name: string; phone: string | null; email: string | null }> = []
     if (body.customer_ids?.length) {
-      const { data } = await supabaseAdmin.from('pos_customers').select('id,name,phone,email').in('id', body.customer_ids).eq('business_id', bid)
+      const { data } = await allRowsFor(body.customer_ids, some => supabaseAdmin.from('pos_customers').select('id,name,phone,email').in('id', some).eq('business_id', bid).order('id'))
       customers = data ?? []
     } else {
       const ninetyDaysAgo = new Date(Date.now() - 90 * 86400_000).toISOString()

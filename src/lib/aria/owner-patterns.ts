@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // AM-1 — OWNER BEHAVIOUR patterns derived from activity_log (when the owner works, what they do
@@ -32,13 +33,12 @@ function daypart(h: number): string { return h < 6 ? 'overnight' : h < 12 ? 'mor
 export async function computeOwnerPatterns(businessId: string): Promise<OwnerPattern> {
   const now = new Date().toISOString()
   const since = new Date(Date.now() - WINDOW_DAYS * 86400000).toISOString()
-  const { data } = await supabaseAdmin
+  const { data } = await allRows(supabaseAdmin
     .from('activity_log')
     .select('action_type, created_at')
     .eq('business_id', businessId)
     .gte('created_at', since)
-    .order('created_at', { ascending: false })
-    .limit(5000)
+    .order('created_at', { ascending: false }).order('id'))
 
   const sample = ((data ?? []) as Array<{ action_type: string | null; created_at: string | null }>)
     .filter(r => r.created_at)

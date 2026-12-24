@@ -130,7 +130,7 @@ describe('describeSplit', () => {
 describe('computeIdentitySplits', () => {
   /** Stand-in for the one filtered read this makes. */
   const dbReturning = (res: { data: C[] | null; error: { message?: string } | null }) => ({
-    from: () => ({ select: () => ({ not: () => ({ is: async () => res }) }) }),
+    from: () => ({ select: () => ({ not: () => ({ is: () => { const q = { order: () => q, range: async () => res }; return q } }) }) }),
   })
 
   it('reports checked:true and the splits it found', async () => {

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { DEFAULT_TZ, addDaysYmd, businessToday, toAESTStart } from '@/lib/date-au';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { redirect } from 'next/navigation';
@@ -97,10 +98,10 @@ async function RetailCafeDashboard({ business }: { business: any }) {
     supabase.from('profit_leaks').select('*').eq('business_id', business.id).eq('status', 'detected').limit(5),
     supabase.from('competitor_alerts').select('*').eq('business_id', business.id).order('created_at', { ascending: false }).limit(5),
     supabase.from('customers').select('*').eq('business_id', business.id).in('churn_risk', ['medium', 'high']).limit(5),
-    supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', todayStart).eq('status', 'completed'),
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', yesterdayStart).lt('created_at', todayStart).eq('status', 'completed'),
-    supabase.from('pos_products').select('id, name, stock_quantity, low_stock_threshold').eq('business_id', business.id).eq('track_stock', true).not('track_inventory', 'is', false).lte('stock_quantity', 5),
+    allRows(supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth).order('id')),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', todayStart).eq('status', 'completed').order('id')),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', yesterdayStart).lt('created_at', todayStart).eq('status', 'completed').order('id')),
+    allRows(supabase.from('pos_products').select('id, name, stock_quantity, low_stock_threshold').eq('business_id', business.id).eq('track_stock', true).not('track_inventory', 'is', false).lte('stock_quantity', 5).order('id')),
     // WIRE-2 — gift card liability for the overview KPI (owners forget this exists)
     supabase.from('pos_gift_cards').select('balance, voided_at').eq('business_id', business.id).eq('is_active', true),
   ]);
@@ -334,7 +335,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
   ] = await Promise.all([
     supabase.from('activity_log').select('*').eq('business_id', business.id).order('created_at', { ascending: false }).limit(8),
     supabase.from('bookings').select('*').eq('business_id', business.id).gte('booking_date', `${today}T00:00:00`).lte('booking_date', `${today}T23:59:59`).limit(10),
-    supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
+    allRows(supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth).order('id')),
     supabase.from('quotes').select('*').eq('business_id', business.id).eq('status', 'sent').order('created_at', { ascending: false }).limit(5),
     supabase.from('customers').select('*').eq('business_id', business.id).in('churn_risk', ['medium', 'high']).limit(5),
   ]);
@@ -446,7 +447,7 @@ async function SalonGymDashboard({ business }: { business: any }) {
     { data: slowDays },
   ] = await Promise.all([
     supabase.from('bookings').select('*').eq('business_id', business.id).gte('booking_date', `${today}T00:00:00`).lte('booking_date', `${today}T23:59:59`).limit(10),
-    supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
+    allRows(supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth).order('id')),
     supabase.from('customers').select('*').eq('business_id', business.id).in('churn_risk', ['medium', 'high']).limit(6),
     supabase.from('customers').select('*').eq('business_id', business.id).lte('last_visit', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()).limit(5),
     supabase.from('bookings').select('booking_date').eq('business_id', business.id).gte('booking_date', today).lte('booking_date', in7Days).limit(7),
@@ -572,7 +573,7 @@ async function RealEstateDashboard({ business }: { business: any }) {
     { data: competitors },
     { data: activity },
   ] = await Promise.all([
-    supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
+    allRows(supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth).order('id')),
     supabase.from('bookings').select('*').eq('business_id', business.id).gte('booking_date', `${today}T00:00:00`).lte('booking_date', `${today}T23:59:59`).limit(8),
     supabase.from('customers').select('*').eq('business_id', business.id).gte('created_at', startOfWeek).order('created_at', { ascending: false }).limit(6),
     supabase.from('competitor_alerts').select('*').eq('business_id', business.id).order('created_at', { ascending: false }).limit(5),

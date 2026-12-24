@@ -2,9 +2,11 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 45
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, hourOfDayAEST, toAESTWallClock, addDaysYmd, toAESTEnd } from '@/lib/date-au'
 import { ARIA_VOICE } from '@/lib/aria-voice-guide'
 import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
@@ -128,16 +130,17 @@ async function _POST(req: Request) {
     }
   }
 
-  const now = new Date()
-  const todayStart = new Date(toAESTStart(todayAEST())) // TZ-1: true AEST-midnight instant
-  const yesterdayStart = new Date(todayStart)
-  yesterdayStart.setDate(yesterdayStart.getDate() - 1)
+  const shopTz = await resolveBusinessTimezone(biz.id)
+  const day = todayAEST(shopTz)
+  const todayStart = new Date(toAESTStart(day, shopTz)) // TZ-1: the shop's midnight
+  const yesterdayStart = new Date(toAESTStart(addDaysYmd(day, -1), shopTz))
   // WEEK-1: "THIS WEEK" = calendar week, Monday 00:00 AEST → now (was rolling 7 days)
-  const weekStart = new Date(toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)))
+  const weekStart = new Date(toAESTStart(startOfWeekAEST(shopTz).toISOString().slice(0, 10), shopTz))
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59)
+  const firstOfMonth = day.slice(0, 7) + '-01', lastOfPrevious = addDaysYmd(firstOfMonth, -1)
+  const monthStart = new Date(toAESTStart(firstOfMonth, shopTz))
+  const lastMonthStart = new Date(toAESTStart(lastOfPrevious.slice(0, 7) + '-01', shopTz))
+  const lastMonthEnd = new Date(toAESTEnd(lastOfPrevious, shopTz))
 
   // INTEL-COMPUTE-1 — every pos_sales query below used to filter `!= 'voided'`, which silently
   // counts 'draft' (held/parked cart) rows as revenue and includes negative-total 'refunded' rows —
@@ -159,71 +162,62 @@ async function _POST(req: Request) {
     { data: customerActivity },
     weather,
   ] = await Promise.all([
-    supabase.from('pos_sales')
+    allRows(supabase.from('pos_sales')
       .select('id,total_amount,payment_method,created_at,served_by')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
-      .gte('created_at', todayStart.toISOString())
-      .limit(200),
-    supabase.from('pos_sales')
+      .gte('created_at', todayStart.toISOString()).order('id')),
+    allRows(supabase.from('pos_sales')
       .select('id,total_amount')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
       .gte('created_at', yesterdayStart.toISOString())
-      .lt('created_at', todayStart.toISOString())
-      .limit(200),
-    supabase.from('pos_sales')
+      .lt('created_at', todayStart.toISOString()).order('id')),
+    allRows(supabase.from('pos_sales')
       .select('total_amount')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
-      .gte('created_at', weekStart.toISOString())
-      .limit(500),
-    supabase.from('pos_sales')
+      .gte('created_at', weekStart.toISOString()).order('id')),
+    allRows(supabase.from('pos_sales')
       .select('total_amount')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
-      .gte('created_at', monthStart.toISOString())
-      .limit(500),
-    supabase.from('pos_sales')
+      .gte('created_at', monthStart.toISOString()).order('id')),
+    allRows(supabase.from('pos_sales')
       .select('total_amount')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
       .gte('created_at', lastMonthStart.toISOString())
-      .lte('created_at', lastMonthEnd.toISOString())
-      .limit(500),
-    supabase.from('pos_sale_items')
+      .lte('created_at', lastMonthEnd.toISOString()).order('id')),
+    allRows(supabase.from('pos_sale_items')
       .select('product_name,quantity,line_total')
       .eq('business_id', biz.id)
-      .gte('created_at', weekStart.toISOString())
-      .limit(500),
-    supabase.from('pos_products')
+      .gte('created_at', weekStart.toISOString()).order('id')),
+    allRows(supabase.from('pos_products')
       .select('id,name,stock_quantity,price,category_id')
       .eq('business_id', biz.id)
       .eq('is_active', true)
       .not('track_stock', 'is', false).not('track_inventory', 'is', false)
-      .lt('stock_quantity', 10),
-    supabase.from('pos_products')
+      .lt('stock_quantity', 10).order('id')),
+    allRows(supabase.from('pos_products')
       .select('id,name,stock_quantity,price,category_id')
       .eq('business_id', biz.id)
-      .eq('is_active', true)
-      .limit(200),
+      .eq('is_active', true).order('id')),
     supabase.from('pos_promotions')
       .select('name,active')
       .eq('business_id', biz.id)
       .eq('active', true),
-    supabase.from('pos_sales')
+    allRows(supabase.from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
-      .gte('created_at', thirtyDaysAgo.toISOString())
-      .limit(1000),
-    supabase.from('pos_sales')
+      .gte('created_at', thirtyDaysAgo.toISOString()).order('id')),
+    allRows(supabase.from('pos_sales')
       .select('customer_id,created_at')
       .eq('business_id', biz.id)
       .eq('status', 'completed')
       .gte('created_at', thirtyDaysAgo.toISOString())
-      .not('customer_id', 'is', null)
-      .limit(1000),
+      .not('customer_id', 'is', null).order('id')),
     getWeatherForecast(biz.city || 'Melbourne').catch(() => []),
   ])
 
@@ -265,7 +259,7 @@ async function _POST(req: Request) {
 
   const hourlyToday: Record<number, number> = {}
   for (const sale of (todaySales || [])) {
-    const hour = new Date(sale.created_at).getHours()
+    const hour = hourOfDayAEST(sale.created_at, shopTz)
     hourlyToday[hour] = (hourlyToday[hour] || 0) + (sale.total_amount ?? 0)
   }
 
@@ -278,7 +272,7 @@ async function _POST(req: Request) {
 
   const dayMap: Record<number, number> = {}
   for (const sale of (salesLast30 ?? [])) {
-    const dow = new Date(sale.created_at).getDay()
+    const dow = toAESTWallClock(sale.created_at, shopTz).getUTCDay()
     dayMap[dow] = (dayMap[dow] ?? 0) + (sale.total_amount ?? 0)
   }
   const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']

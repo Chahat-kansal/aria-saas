@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // I12 CAUSAL Part 2 — probabilistic causal inference. For an event at time T we compare the 14-day
@@ -52,12 +53,12 @@ export async function analyzeEvent(eventId: string): Promise<CausalHypothesis | 
   const volStart = new Date(T.getTime() - 84 * 86400000) // 12 weeks before T
 
   const [preRes, postRes, volRes, coRes] = await Promise.all([
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed')
-      .gte('created_at', preStart.toISOString()).lt('created_at', T.toISOString()),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed')
-      .gte('created_at', T.toISOString()).lt('created_at', effectivePostEnd.toISOString()),
-    supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed')
-      .gte('created_at', volStart.toISOString()).lt('created_at', T.toISOString()),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed')
+      .gte('created_at', preStart.toISOString()).lt('created_at', T.toISOString()).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed')
+      .gte('created_at', T.toISOString()).lt('created_at', effectivePostEnd.toISOString()).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed')
+      .gte('created_at', volStart.toISOString()).lt('created_at', T.toISOString()).order('id')),
     // co-occurring events in [T-14d, T+14d], excluding self
     supabaseAdmin.from('intelligence_events').select('id, event_type, title, triggered_at')
       .eq('business_id', businessId).neq('id', eventId)

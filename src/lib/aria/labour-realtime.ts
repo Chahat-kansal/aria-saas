@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST } from '@/lib/date-au'
 import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
@@ -29,11 +30,11 @@ export async function getLabourRealtime(businessId: string): Promise<LabourRealt
   const now = new Date()
 
   const [activeStaffRes, snapshot, settingsRes] = await Promise.all([
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_timesheets')
       .select('clock_in,staff_member_id,staff_id,pay_rate_cents')
       .eq('business_id', businessId)
-      .is('clock_out', null),
+      .is('clock_out', null).order('id')),
     // OWNER-APP PH-1 — was a hand-rolled pos_sales sum here (caught by canon-rail-guard's ad-hoc-
     // revenue-sum rule on push). Uses the canonical getRevenueSnapshot() instead — the same source
     // the owner-app's own Today screen uses for its SALES stat, so the two numbers (sales, and

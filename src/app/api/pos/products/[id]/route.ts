@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { bothStockFlags, isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server'
@@ -298,9 +299,9 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     const change = applyPackSizeChange(body.new_purchase_uom, body.new_purchase_uom_qty)
     if (!change.ok) return NextResponse.json({ error: change.reason }, { status: 400 })
 
-    const { data: inv } = await supabase.from('pos_outlet_inventory')
+    const { data: inv } = await allRows(supabase.from('pos_outlet_inventory')
       .select('outlet_id, items_on_hand, item_cost, last_item_cost')
-      .eq('business_id', bid).eq('product_id', id)
+      .eq('business_id', bid).eq('product_id', id).order('id'))
     const grid = (inv ?? []).map(r => ({
       outlet_id: r.outlet_id,
       items_on_hand: r.items_on_hand,   // base units — will NOT change

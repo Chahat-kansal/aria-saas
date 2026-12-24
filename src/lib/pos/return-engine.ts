@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import { SupabaseClient } from '@supabase/supabase-js'
@@ -154,9 +155,9 @@ export async function processReturn(
 
   // 3. What it is worth: the customer's own payment for these units, from the sale itself. The price the
   // till sends used to be trusted, and ignored discounts: a $20 item sold at half price gave back $20.
-  const { data: earlierRows, error: earlierErr } = await supabase.from('pos_sales')
+  const { data: earlierRows, error: earlierErr } = await allRows(supabase.from('pos_sales')
     .select('total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code')
-    .eq('business_id', business_id).eq('status', 'refunded').or(`original_sale_id.eq.${original_sale_id},parent_sale_id.eq.${original_sale_id}`)
+    .eq('business_id', business_id).eq('status', 'refunded').or(`original_sale_id.eq.${original_sale_id},parent_sale_id.eq.${original_sale_id}`).order('id'))
   if (earlierErr) return { ok: false, error: earlierErr.message, status: 500 }
   const already: Tenders = {}
   let refundedBefore = 0

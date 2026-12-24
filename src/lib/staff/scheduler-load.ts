@@ -2,6 +2,7 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
 import { mealLimitHours, planBreaks } from './break-plan'
 import { shiftsElsewhere } from './sites'
@@ -78,7 +79,7 @@ async function priorityFor(businessId: string, kind: SchedulePriority, ids: stri
     return { kind, hourCents: Object.fromEntries(priced.filter(s => s.cost_cents > 0 && !s.pay_flags?.includes('rate_unknown')).map(s => [s.staff_member_id, Math.round(s.cost_cents / 4)])) }
   }
   if (kind === 'past_pattern') {
-    const { data, error } = await supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in').eq('business_id', businessId).gte('clock_in', toAESTStart(addDaysYmd(today, -56), tz)).order('clock_in', { ascending: false }).limit(1000)
+    const { data, error } = await allRows(supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in').eq('business_id', businessId).gte('clock_in', toAESTStart(addDaysYmd(today, -56), tz)).order('clock_in', { ascending: false }).order('id'))
     if (error) throw new Error('pos_timesheets read failed: ' + error.message)
     const worked: Record<string, Record<number, number>> = {}
     for (const r of (data ?? []) as Array<{ staff_member_id: string | null; clock_in: string }>) if (r.staff_member_id) { const d = weekdayOf(naiveWall(r.clock_in, tz).slice(0, 10)); (worked[r.staff_member_id] ??= {})[d] = (worked[r.staff_member_id][d] ?? 0) + 1 }
@@ -127,8 +128,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status')
       .eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', weekEnd).gte('end_date', weekStart),
     supabaseAdmin.from('pos_staffing_rules').select('day_of_week,hour_of_day,min_staff,required_role,outlet_id').eq('business_id', businessId),
-    supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status')
-      .eq('business_id', businessId).gte('start_time', toAESTStart(addDaysYmd(weekStart, -1), tz)).lt('start_time', toAESTStart(addDaysYmd(weekStart, 8), tz)),
+    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status')
+      .eq('business_id', businessId).gte('start_time', toAESTStart(addDaysYmd(weekStart, -1), tz)).lt('start_time', toAESTStart(addDaysYmd(weekStart, 8), tz)).order('id')),
     supabaseAdmin.from('pos_outlets').select('id').eq('business_id', businessId),
     supabaseAdmin.from('agent_settings').select('config').eq('business_id', businessId).eq('agent_type', 'labour_optimisation').maybeSingle(),
     supabaseAdmin.from('businesses').select('business_state').eq('id', businessId).maybeSingle(),

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
@@ -26,14 +27,14 @@ async function _POST(req: Request) {
   const today = new Date()
   const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
 
-  const { data: customers } = await supabaseAdmin
+  const { data: customers } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select('id, name, phone, points_balance, loyalty_points')
     .eq('business_id', business_id)
     .eq('marketing_consent', true)
     .not('birthday', 'is', null)
     .not('phone', 'is', null)
-    .like('birthday', `%-${mmdd}`)
+    .like('birthday', `%-${mmdd}`).order('id'))
 
   let sent = 0
   const results: Array<{ name: string; ok: boolean; error?: string }> = []

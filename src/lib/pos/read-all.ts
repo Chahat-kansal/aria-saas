@@ -28,7 +28,9 @@ export function venueHour(iso: string, tz?: string | null): string {
   return businessNow(tz, new Date(iso)).time.replace(/:\d\d/, '')
 }
 
-type Answer<T> = { data: T[] | null; error: { message: string } | null; count?: number | null }
+/** Far past any real list: a read that gets here is asking the wrong question, and must not run until the server stops it. */
+const MAX_ROWS = 500_000
+type Answer<T> = { data: T[] | null; error: { message: string; code?: string } | null; count?: number | null }
 type Query<T> = { range: (from: number, to: number) => PromiseLike<Answer<T>> }
 /**
  * COLUMN-TRUTH — the same reading, for a query that is already written: `await allRows(db.from(…).select(…)….order('id'))`
@@ -39,6 +41,10 @@ export async function allRows<T>(query: Query<T>): Promise<Answer<T>> {
   const out: T[] = []
   let count: number | null = null
   for (let at = 0; ; at += PAGE) {
+    if (at >= MAX_ROWS) {
+      console.error('[read-all] stopped: more than', MAX_ROWS, 'rows')
+      return { data: null, error: { message: `more than ${MAX_ROWS} rows` }, count: null }
+    }
     const res = await query.range(at, at + PAGE - 1)
     if (res.error) {
       console.error('[read-all] stopped at row', at, res.error.message)
@@ -59,4 +65,10 @@ export async function allRowsFor<T>(ids: readonly unknown[], query: (some: strin
     out.push(...(res.data ?? []))
   }
   return { data: out, error: null, count: out.length }
+}
+/** `await orStop(allRows(…))` for money: a figure that goes to a bank, an accountant, the ATO or Xero stops here instead of becoming $0. */
+export async function orStop<T>(read: Promise<Answer<T>>): Promise<Answer<T>> {
+  const res = await read
+  if (res.error) throw new Error('not everything could be read, so no figure was made: ' + res.error.message)
+  return res
 }

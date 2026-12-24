@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
@@ -31,13 +32,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
       .select('id, name, color')
       .eq('business_id', business_id)
       .order('name'),
-    sb.from('pos_products')
+    allRows(sb.from('pos_products')
       .select('id, name, description, price, image_url, sort_order, category_id, status')
       .eq('business_id', business_id)
       .eq('is_active', true)
       .is('deleted_at', null)
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('name'),
+      .order('name').order('id')),
   ])
 
   if (catsRes.error || productsRes.error) {

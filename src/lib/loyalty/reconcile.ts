@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 // ARIA-LOYALTY-FIX-1 §2b — make ledger/balance drift VISIBLE.
 //
 // pos_customers.points_balance is a denormalised running total. pos_loyalty_transactions is the
@@ -56,8 +57,8 @@ type DriftDb = { from: (table: string) => any }
 export async function computeLoyaltyDrift(db: DriftDb): Promise<BusinessDrift[]> {
   try {
     const [{ data: custs }, { data: ledger }] = await Promise.all([
-      db.from('pos_customers').select('business_id, points_balance'),
-      db.from('pos_loyalty_transactions').select('business_id, points_delta'),
+      allRows(db.from('pos_customers').select('business_id, points_balance').order('id')),
+      allRows(db.from('pos_loyalty_transactions').select('business_id, points_delta').order('id')),
     ]) as Array<{ data: Array<Record<string, unknown>> | null }>
 
     const bal = new Map<string, number>()
@@ -183,11 +184,11 @@ export async function computeIdentitySplits(db: DriftDb): Promise<IdentitySplitR
   try {
     // Filtered server-side on the index's own predicate. findIdentitySplits re-applies both filters
     // anyway — belt and braces, and it keeps the pure function honest when called with raw rows.
-    const { data, error } = await db
+    const { data, error } = await allRows(db
       .from('pos_customers')
       .select('id, business_id, loyalty_identity_id, deleted_at')
       .not('loyalty_identity_id', 'is', null)
-      .is('deleted_at', null) as { data: IdentityHolderRow[] | null; error: { message?: string } | null }
+      .is('deleted_at', null).order('id')) as { data: IdentityHolderRow[] | null; error: { message?: string } | null }
 
     if (error) {
       const message = error.message ?? String(error)

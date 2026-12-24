@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
@@ -89,10 +90,10 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   )]
 
   const [prodRes, modRes, settingsRes, menusRes, outletRes] = await Promise.all([
-    sb.from('pos_products')
+    allRowsFor(productIds, some => sb.from('pos_products')
       .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status')
       .eq('business_id', business_id)
-      .in('id', productIds),
+      .in('id', some).order('id')),
     modifierIds.length > 0
       ? sb.from('pos_modifiers')
           .select('id, name, price_cents')

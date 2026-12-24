@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -243,12 +244,12 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
     try {
       const { data: bizInfo } = await supabaseAdmin.from('businesses').select('industry').eq('id', bid).maybeSingle()
       const industry = (bizInfo?.industry as string | null) ?? null
-      const { data: noImgProducts } = await supabaseAdmin
+      const { data: noImgProducts } = await allRows(supabaseAdmin
         .from('pos_products')
         .select('id, name')
         .eq('business_id', bid)
         .is('image_url', null)
-        .in('name', noImageNames.slice(0, 50))
+        .in('name', noImageNames.slice(0, 50)).order('id'))
       for (const p of noImgProducts ?? []) {
         autoFetchProductImage({ productId: p.id as string, productName: p.name as string, industry, businessId: bid })
       }

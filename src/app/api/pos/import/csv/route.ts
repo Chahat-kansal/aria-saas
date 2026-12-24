@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -144,10 +145,10 @@ async function _POST(req: Request) {
     const errors: string[] = [];
 
     // Fetch existing barcodes + SKUs to detect duplicates
-    const { data: existing } = await supabase
+    const { data: existing } = await allRows(supabase
       .from('pos_products')
       .select('id, barcode, sku')
-      .eq('business_id', bid);
+      .eq('business_id', bid).order('id'));
 
     const byBarcode = new Map((existing ?? []).filter(p => p.barcode).map(p => [String(p.barcode), p.id]));
     const bySku     = new Map((existing ?? []).filter(p => p.sku).map(p => [String(p.sku), p.id]));

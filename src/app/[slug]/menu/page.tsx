@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { CxMenuClient, type CxCategory, type CxProduct } from './CxMenuClient'
@@ -31,7 +32,7 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
       .order('sort_order', { ascending: true, nullsFirst: false })
       .order('name')
       .limit(100),
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_products')
       .select('id, name, description, price, image_url, category_id, featured, sort_order, status')
       .eq('business_id', bid)
@@ -39,8 +40,7 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
       .is('deleted_at', null)
       .order('featured', { ascending: false, nullsFirst: false })
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('name')
-      .limit(500), // 50 hid every item after the 50th from a venue with more (Sip has 74)
+      .order('name').order('id')), // 50 hid every item after the 50th from a venue with more (Sip has 74)
   ])
 
   const categories: CxCategory[] = (catsRes.data ?? []) as CxCategory[]

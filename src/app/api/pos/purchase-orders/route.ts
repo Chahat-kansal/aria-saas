@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRowsFor } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -82,8 +83,8 @@ async function _POST(req: Request) {
   const askedIds = [...new Set(lineInput.map(l => l.product_id).filter((x): x is string | number => x != null).map(String))]
   const ownProducts = new Set<string>()
   if (askedIds.length) {
-    const { data: prods, error: prodErr } = await supabaseAdmin.from('pos_products')
-      .select('id').eq('business_id', bizId).in('id', askedIds)
+    const { data: prods, error: prodErr } = await allRowsFor(askedIds, some => supabaseAdmin.from('pos_products')
+      .select('id').eq('business_id', bizId).in('id', some).order('id'))
     if (prodErr) return NextResponse.json({ error: prodErr.message }, { status: 500 })
     for (const p of prods ?? []) ownProducts.add(String(p.id))
     if (ownProducts.size !== askedIds.length) return NextResponse.json({ error: 'Product not found' }, { status: 404 })

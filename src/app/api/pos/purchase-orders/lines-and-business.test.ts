@@ -41,8 +41,8 @@ vi.mock('@/lib/supabase-admin', () => ({
   supabaseAdmin: {
     from: (table: string) => {
       const q: Record<string, unknown> = {
-        select: () => q, eq: () => q, limit: () => q,
-        in: async (_k: string, ids: string[]) => ({ data: ids.map(id => ({ id })), error: null }),
+        select: () => q, eq: () => q, limit: () => q, order: () => q, range: () => q,
+        in: (_k: string, ids: string[]) => { const some = { order: () => some, range: async () => ({ data: ids.map(id => ({ id })), error: null }) }; return some },
         maybeSingle: async () => ({ data: { id: 'sup1' }, error: null }),
         insert: (rows: unknown) => {
           if (table === 'pos_purchase_order_lines') {

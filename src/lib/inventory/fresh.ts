@@ -1,3 +1,7 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { businessToday, addDaysYmd, nowAEST } from '@/lib/date-au'
+import { venueDayStart } from './venue-day'
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -112,9 +116,10 @@ export interface MarkdownProposal { product_id: string; name: string; batch_ref:
  *  auto-applies; staff applies through the existing pricing flow. No rule match → not proposed (no fabrication). */
 export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, outletIdIn: string | null): Promise<{ proposals: MarkdownProposal[]; rules: number; expiring: number }> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn)
-  const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
-  const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date(Date.now() + 86400_000))
-  const dow = (new Date().getDay() + 6) % 7 + 1 // 1=Mon..7=Sun
+  const tz = await resolveBusinessTimezone(businessId)
+  const todayKey = businessToday(tz)
+  const tomorrow = addDaysYmd(todayKey, 1)
+  const dow = (nowAEST(tz).getUTCDay() + 6) % 7 + 1 // 1=Mon..7=Sun
 
   const { data: rules } = await sb.from('pos_eod_markdown_rules').select('name, trigger_time, discount_pct, category_id, days_of_week, is_active').eq('business_id', businessId).eq('is_active', true)
   const activeRules = (rules ?? []).filter(r => {
@@ -123,11 +128,11 @@ export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, o
   })
   let exq = sb.from('pos_product_batches').select('product_id, batch_ref, expiry_date, quantity_remaining').eq('business_id', businessId).eq('expiry_tracked', true).gt('quantity_remaining', 0).lte('expiry_date', tomorrow)
   if (outletId) exq = exq.eq('outlet_id', outletId)
-  const { data: batches } = await exq
+  const { data: batches } = await allRows(exq.order('id'))
   if (!activeRules.length || !(batches ?? []).length) return { proposals: [], rules: activeRules.length, expiring: (batches ?? []).length }
 
   const pids = [...new Set((batches ?? []).map(b => b.product_id as string))]
-  const { data: prods } = await sb.from('pos_products').select('id, name, price, category_id').in('id', pids)
+  const { data: prods } = await allRowsFor(pids, some => sb.from('pos_products').select('id, name, price, category_id').in('id', some).order('id'))
   const pmap = new Map((prods ?? []).map(p => [p.id as string, p]))
   const proposals: MarkdownProposal[] = []
   for (const b of batches ?? []) {
@@ -174,7 +179,7 @@ export async function ensureTempTask(sb: SupabaseClient, businessId: string, out
 export interface TempStatus { logged_today: boolean; failed_today: number; recent: Array<{ location: string; reading_c: number; passed: boolean; logged_at: string; by: string | null }> }
 export async function tempStatus(sb: SupabaseClient, businessId: string, outletIdIn: string | null): Promise<TempStatus> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn)
-  const todayStart = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())}T00:00:00+10:00`).toISOString()
+  const todayStart = await venueDayStart(businessId)
   let q = sb.from('pos_temperature_logs').select('location, reading_c, passed, logged_at, logged_by_name').eq('business_id', businessId).order('logged_at', { ascending: false }).limit(20)
   if (outletId) q = q.eq('outlet_id', outletId)
   const { data } = await q
@@ -199,13 +204,13 @@ export async function expiryGroundTruth(sb: SupabaseClient, businessId: string):
   const cutoff = new Date(aestNow)
   cutoff.setDate(cutoff.getDate() + 7)
   const cutoffStr = cutoff.toISOString().slice(0, 10)
-  const { data: batches } = await sb.from('pos_product_batches')
+  const { data: batches } = await allRows(sb.from('pos_product_batches')
     .select('product_id, quantity_remaining, expiry_date')
     .eq('business_id', businessId).eq('expiry_tracked', true).gt('quantity_remaining', 0)
-    .lte('expiry_date', cutoffStr).limit(300)
+    .lte('expiry_date', cutoffStr).order('id'))
   if (!batches?.length) return { expiry_at_risk_dollars: null, expiry_no_cost_count: 0, expired_not_wasted: 0, highest_at_risk_product: null }
   const pIds = [...new Set(batches.map(b => b.product_id as string))]
-  const { data: prods } = await sb.from('pos_products').select('id, name, cost_price').in('id', pIds)
+  const { data: prods } = await allRowsFor(pIds, some => sb.from('pos_products').select('id, name, cost_price').in('id', some).order('id'))
   const pCost = new Map((prods ?? []).map(p => [p.id as string, p.cost_price != null && Number(p.cost_price) > 0 ? Number(p.cost_price) : null]))
   const pName = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
   let atRiskTotal = 0

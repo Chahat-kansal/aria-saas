@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getAdminClient, isAdminEmail } from '@/lib/admin'
@@ -67,8 +68,8 @@ async function _GET(req: Request) {
   ] = await Promise.all([
     db.from('v_ai_costs').select('business_id, reference_id, provider, amount_usd_cents, created_at, metadata').gte('created_at', monthStart.toISOString()).limit(50_000),
     db.from('v_ai_costs').select('amount_usd_cents').gte('created_at', lastMonthStart.toISOString()).lt('created_at', monthStart.toISOString()).limit(50_000),
-    db.from('cost_events').select('business_id, category, provider, amount_usd_cents, created_at').neq('category', 'ai').gte('created_at', monthStart.toISOString()).limit(50_000),
-    db.from('cost_events').select('category, amount_usd_cents').neq('category', 'ai').gte('created_at', lastMonthStart.toISOString()).lt('created_at', monthStart.toISOString()).limit(50_000),
+    allRows(db.from('cost_events').select('business_id, category, provider, amount_usd_cents, created_at').neq('category', 'ai').gte('created_at', monthStart.toISOString()).order('id')),
+    allRows(db.from('cost_events').select('category, amount_usd_cents').neq('category', 'ai').gte('created_at', lastMonthStart.toISOString()).lt('created_at', monthStart.toISOString()).order('id')),
     db.from('businesses').select('id, name, plan').eq('is_active', true),
     db.from('cost_subscriptions').select('id, provider, plan_name, amount_usd_cents, billing_cadence, category').eq('active', true),
     db.from('cost_subscriptions').select('id, provider, plan_name, amount_usd_cents, renewal_date, category').eq('active', true).not('renewal_date', 'is', null).gte('renewal_date', todayKey).lte('renewal_date', sixtyDaysOut).order('renewal_date', { ascending: true }),

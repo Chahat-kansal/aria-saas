@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -64,11 +65,11 @@ async function _POST(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: customers } = await supabaseAdmin
+  const { data: customers } = await allRows(supabaseAdmin
     .from('customers')
     .select('id, visit_count, total_spent, total_spend, last_visit, created_at')
     .eq('business_id', business_id)
-    .eq('archived', false)
+    .eq('archived', false).order('id'))
 
   if (!customers || customers.length === 0) return NextResponse.json({ updated: 0 })
 

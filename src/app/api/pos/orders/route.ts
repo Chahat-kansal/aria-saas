@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -46,11 +47,11 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ orders: [] });
 
-  const { data, error: ordErr } = await supabase
+  const { data, error: ordErr } = await allRows(supabase
     .from('pos_purchase_orders')
     .select('*, pos_suppliers(name)')
     .eq('business_id', bid)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id'));
 
   if (ordErr?.code === '42P01') return NextResponse.json({ orders: [] });
   return NextResponse.json({ orders: data || [] });

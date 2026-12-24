@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { must, notSaved, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -18,11 +19,11 @@ async function _GET(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single();
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const { data: products } = await supabase.from('pos_products')
+  const { data: products } = await allRows(supabase.from('pos_products')
     .select('id, name, sku, stock_quantity, track_stock, is_active, stocktake_frozen, pos_categories(name)')
     .eq('business_id', business_id)
     .eq('is_active', true)
-    .order('name');
+    .order('name').order('id'));
 
   const frozen = (products ?? []).filter((p: any) => p.stocktake_frozen).length;
   return NextResponse.json({ products: products ?? [], frozen_count: frozen });

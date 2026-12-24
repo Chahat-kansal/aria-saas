@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -97,8 +98,8 @@ async function _POST(req: Request) {
   // customer_ids (client-supplied) were never verified to belong to that business before being
   // written into campaign_sends via supabaseAdmin (no RLS backstop) — a foreign customer_id could
   // ride along in a legitimate owner's own sequence. Filter down to only this business's customers.
-  const { data: ownedCustomers } = await supabaseAdmin
-    .from('pos_customers').select('id').eq('business_id', business_id).in('id', customer_ids)
+  const { data: ownedCustomers } = await allRowsFor(customer_ids, some => supabaseAdmin
+    .from('pos_customers').select('id').eq('business_id', business_id).in('id', some).order('id'))
   const validCustomerIds = (ownedCustomers ?? []).map(c => c.id as string)
   if (!validCustomerIds.length) return NextResponse.json({ error: 'No valid customers for this business' }, { status: 400 })
 

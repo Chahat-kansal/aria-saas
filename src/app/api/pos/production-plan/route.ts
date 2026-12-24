@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 55
+import { allRows } from '@/lib/pos/read-all'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
@@ -78,10 +79,10 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       .eq('business_id', bid).eq('is_active', true).limit(100)
 
     // Get sales history
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await allRows(supabaseAdmin
       .from('pos_sale_items')
       .select('product_id, product_name, quantity')
-      .eq('business_id', bid).limit(2000)
+      .eq('business_id', bid).order('id'))
 
     const productMap: Record<string, { name: string; category: string | null }> = {}
     for (const p of (products ?? [])) {

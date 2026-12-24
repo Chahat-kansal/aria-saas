@@ -1,3 +1,5 @@
+import { venueDayStart } from './venue-day'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { must, noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -89,7 +91,7 @@ export async function resolveHold(sb: SupabaseClient, businessId: string, holdId
 export async function quarantineView(sb: SupabaseClient, businessId: string, outletIdIn?: string | null): Promise<{ holds: Hold[]; failed_temps: Array<{ location: string; reading_c: number; logged_at: string }>; total_at_risk: number }> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn ?? null)
   const holds = await listHolds(sb, businessId, outletId)
-  const todayStart = new Date(`${aestDate()}T00:00:00+10:00`).toISOString()
+  const todayStart = await venueDayStart(businessId)
   let tq = sb.from('pos_temperature_logs').select('location, reading_c, logged_at').eq('business_id', businessId).eq('passed', false).gte('logged_at', todayStart).order('logged_at', { ascending: false }).limit(20)
   if (outletId) tq = tq.eq('outlet_id', outletId)
   const { data: temps } = await tq
@@ -141,7 +143,7 @@ export async function shrinkageReport(sb: SupabaseClient, businessId: string, ou
   const add = (c: string, p: string, d: number) => { if (d <= 0) return; cat.set(c, round2((cat.get(c) ?? 0) + d)); prod.set(p, round2((prod.get(p) ?? 0) + d)) }
 
   // waste (cents → dollars); reason 'expiry' / 'recall_disposal' bucketed separately
-  const { data: waste } = await sb.from('pos_waste_log').select('product_name, reason, cost_cents, recorded_at').eq('business_id', businessId).gte('recorded_at', since).limit(5000)
+  const { data: waste } = await allRows(sb.from('pos_waste_log').select('product_name, reason, cost_cents, recorded_at').eq('business_id', businessId).gte('recorded_at', since).order('id'))
   for (const w of waste ?? []) {
     const d = (Number(w.cost_cents) || 0) / 100
     const reason = (w.reason as string) ?? ''
@@ -151,7 +153,7 @@ export async function shrinkageReport(sb: SupabaseClient, businessId: string, ou
   // accepted negative count-variances (real shrinkage owner accepted) → loss $ from evidence.variance_cents
   const { data: revs } = await sb.from('inventory_review_queue').select('product_id, variance, evidence').eq('business_id', businessId).eq('flag_type', 'count_variance').eq('resolution', 'accepted').lt('variance', 0).gte('created_at', since).limit(5000)
   const negIds = [...new Set((revs ?? []).map(r => r.product_id as string).filter(Boolean))]
-  const { data: negProds } = negIds.length ? await sb.from('pos_products').select('id, name').in('id', negIds) : { data: [] }
+  const { data: negProds } = negIds.length ? await allRowsFor(negIds, some => sb.from('pos_products').select('id, name').in('id', some).order('id')) : { data: [] }
   const nameMap = new Map((negProds ?? []).map((p: { id: string; name: string }) => [p.id, p.name]))
   // INV-BASELINE-1 PHASE 3 — a variance we cannot price is EXCLUDED, not counted as zero.
   // Two sources of value, in order: the evidence snapshot written at count time, else a live cost

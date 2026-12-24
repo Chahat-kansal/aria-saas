@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
@@ -98,8 +99,8 @@ async function _POST(req: Request) {
     // A reward can name a category. Which category an item is in is read here, not taken from the till.
     let billLines = items as BillLine[]
     if (paysFor(stampItems) || Array.from(rewards.values()).some(r => r && r.items.category_ids.length > 0)) {
-      const { data: cats, error: catErr } = await supabase.from('pos_products').select('id, category_id').eq('business_id', business.id)
-        .in('id', billLines.map(l => l.product_id).filter(Boolean))
+      const { data: cats, error: catErr } = await allRowsFor(billLines.map(l => l.product_id).filter(Boolean), some => supabase.from('pos_products').select('id, category_id').eq('business_id', business.id)
+        .in('id', some).order('id'))
       if (catErr) logger.warn('pos/sale could not read item categories for a reward', { route: 'pos/sale', businessId: business.id, error: catErr.message })
       const byId = new Map(((cats ?? []) as Array<{ id: string; category_id: string | null }>).map(c => [c.id, c.category_id]))
       billLines = billLines.map(l => ({ ...l, category_id: byId.get(l.product_id) ?? null }))

@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
@@ -47,8 +48,8 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const ago30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
 
   const [sales7Raw, sales30Raw, custCountRaw, custEmailCountRaw, promosRaw] = await Promise.allSettled([
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', ago7d),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', ago30d),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', ago7d).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', ago30d).order('id')),
     supabaseAdmin.from('pos_customers').select('*', { count: 'exact', head: true }).eq('business_id', bid),
     supabaseAdmin.from('pos_customers').select('*', { count: 'exact', head: true }).eq('business_id', bid).not('email', 'is', null).neq('email', ''),
     supabaseAdmin.from('pos_promotions').select('id,name,active,starts_at,ends_at').eq('business_id', bid).order('created_at', { ascending: false }).limit(10),

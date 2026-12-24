@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
@@ -90,9 +91,9 @@ export async function checkConditionAlerts(businessId: string): Promise<number> 
       case 'revenue_below': {
         const hours = Number(config.period_hours) || 24
         const since = new Date(Date.now() - hours * 3600_000).toISOString()
-        const { data: sales } = await supabaseAdmin.from('pos_sales')
+        const { data: sales } = await allRows(supabaseAdmin.from('pos_sales')
           // RULE 6 — real sales only (was unfiltered: held drafts and refunds counted as takings).
-          .select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since)
+          .select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since).order('id'))
         const revenue = (sales ?? []).reduce((s, x: Record<string, unknown>) => s + (Number(x.total_amount) || 0), 0)
         // ASK-DECLUTTER-1 / GROUNDING-TEETH — a target made only of 9s (999999, the fabricated June target)
         // is a placeholder, not the owner's number: it never fires, so the owner never reads "$0 of $999,999".

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { WalletClient } from './WalletClient'
@@ -113,11 +114,11 @@ export default async function WalletPage({ params }: { params: { slug: string } 
       const saleIds = rawEarn.map(t => t.sale_id).filter((s): s is string => !!s)
       const saleItemMap: Record<string, string> = {}
       if (saleIds.length > 0) {
-        const { data: items } = await supabaseAdmin
+        const { data: items } = await allRowsFor(saleIds, some => supabaseAdmin
           .from('pos_sale_items')
           .select('sale_id, product_name')
-          .in('sale_id', saleIds)
-          .order('line_total', { ascending: false })
+          .in('sale_id', some)
+          .order('line_total', { ascending: false }).order('id'))
         for (const item of (items ?? []) as Array<{ sale_id: string | null; product_name: string | null }>) {
           if (item.sale_id && item.product_name && !saleItemMap[item.sale_id]) {
             saleItemMap[item.sale_id] = item.product_name

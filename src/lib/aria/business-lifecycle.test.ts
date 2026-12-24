@@ -63,7 +63,7 @@ function fakeDb(results: Record<string, { data?: unknown; count?: number | null;
     from(table: string) {
       const r = results[table] ?? { data: null, count: 0, error: null }
       const q: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'neq', 'order', 'limit']) q[m] = () => q
+      for (const m of ['select', 'eq', 'neq', 'order', 'limit', 'range']) q[m] = () => q
       q.maybeSingle = () => Promise.resolve({ data: r.data ?? null, error: r.error ?? null })
       q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: r.data ?? [], count: r.count ?? 0, error: r.error ?? null }).then(res)
       return q

@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { allRows } from '@/lib/pos/read-all'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
@@ -169,13 +170,13 @@ async function _GET(req: Request) {
   if (!['csv', 'pdf'].includes(format)) return NextResponse.json({ error: 'format must be csv or pdf' }, { status: 400 })
 
   const [timesheetsQ, membersQ] = await Promise.all([
-    supabaseAdmin.from('pos_timesheets')
+    allRows(supabaseAdmin.from('pos_timesheets')
       .select('staff_member_id, staff_name, clock_in, clock_out, break_minutes, pay_rate_cents, total_pay_cents, hours_worked, approved, status')
       .eq('business_id', bid)
       .gte('clock_in', startDate + 'T00:00:00')
       .lte('clock_in', endDate + 'T23:59:59')
       .eq('status', 'approved')
-      .not('clock_out', 'is', null),
+      .not('clock_out', 'is', null).order('id')),
     supabaseAdmin.from('staff_members')
       .select('id, first_name, last_name, employment_type, pay_rate_cents, superannuation_rate')
       .eq('business_id', bid)

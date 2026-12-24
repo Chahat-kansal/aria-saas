@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
-import { filesUnder, loadSchema, scanErrors, scanSource, type Finding } from '../../../scripts/db-shape/scan'
+import { filesUnder, loadSchema, scanErrors, scanSource, scanUnpaged, type Finding } from '../../../scripts/db-shape/scan'
 
 /**
  * COLUMN-TRUTH RAIL — every database call in src/ names real tables, real columns and allowed values.
@@ -107,5 +107,37 @@ describe('a write reads its answer', () => {
     const by: Record<string, number> = {}
     for (const w of writes) by[w.file] = (by[w.file] ?? 0) + 1
     expect(Object.entries(by).filter(([f, n]) => n > (unread[f] ?? 0)).map(([f, n]) => `${f}: ${n}, was ${unread[f] ?? 0}`)).toEqual([])
+  })
+})
+
+/**
+ * LISTS CUT AT 1,000. The API returns at most 1,000 rows and says nothing about the rest, whatever .limit() asks for. On
+ * 24 Dec 2026 that made Aria tell an owner May was $6,650 from 320 sales; it was $19,144 from 966. So a read of a table that
+ * grows is paged (allRows / allRowsFor / readAll in lib/pos/read-all.ts), counted by the database, or listed here with why.
+ */
+describe('a read of a growing table is never cut short in silence', () => {
+  const allowed: Record<string, { reads: number; since: string; why: string }> = JSON.parse(fs.readFileSync('scripts/db-shape/cut-short.json', 'utf8'))
+  const n = (src: string) => scanUnpaged('x.ts', src).length
+
+  it('the scan tells a cut read from a whole one', () => {
+    expect(n(`const { data } = await db.from('pos_sales').select('total_amount').eq('business_id', b)`)).toBe(1)
+    expect(n(`const { data } = await db.from('pos_sales').select('total_amount').eq('business_id', b).limit(5000)`)).toBe(1)
+    expect(n(`let q = db.from('pos_sales').select('id'); if (o) q = q.eq('outlet_id', o); const { data } = await q`)).toBe(1)
+    expect(n(`const { data } = await allRows(db.from('pos_sales').select('id').order('id'))`)).toBe(0)
+    expect(n(`const { data } = await allRowsFor(ids, some => db.from('pos_sale_items').select('id').in('sale_id', some).order('id'))`)).toBe(0)
+    expect(n(`const rows = await readAll((a, b) => db.from('pos_sales').select('id').order('id').range(a, b))`)).toBe(0)
+    expect(n(`let q = db.from('pos_sales').select('id'); if (o) q = q.eq('outlet_id', o); const { data } = await allRows(q.order('id'))`)).toBe(0)
+    expect(n(`await db.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', b)`)).toBe(0)
+    expect(n(`await db.from('pos_sales').select('id').eq('id', x).maybeSingle()`)).toBe(0)
+    expect(n(`await db.from('pos_sales').select('id').order('created_at').limit(20)`)).toBe(0)
+    expect(n(`await db.from('pos_sale_items').select('id').eq('sale_id', x)`)).toBe(0)
+  })
+
+  it('no new cut read, and the list only shrinks', () => {
+    const by: Record<string, number> = {}
+    for (const f of files) for (const u of scanUnpaged(f, text.get(f)!)) by[u.file] = (by[u.file] ?? 0) + 1
+    expect(Object.entries(by).filter(([f, k]) => k > (allowed[f]?.reads ?? 0)).map(([f, k]) => `${f}: ${k}, allowed ${allowed[f]?.reads ?? 0}`)).toEqual([])
+    expect(Object.keys(allowed).filter(f => !by[f])).toEqual([])
+    expect(Object.values(allowed).filter(a => a.why.length < 15)).toEqual([])
   })
 })

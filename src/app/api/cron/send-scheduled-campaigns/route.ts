@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { sendSMS } from '@/lib/clicksend'
 export const runtime = 'nodejs'
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
 
   const [{ data: campaignsRaw }, { data: customers }] = await Promise.all([
     supabaseAdmin.from('campaigns').select('*').in('id', campaignIds),
-    supabaseAdmin.from('pos_customers').select('id, name, phone, email').in('id', customerIds),
+    allRowsFor(customerIds, some => supabaseAdmin.from('pos_customers').select('id, name, phone, email').in('id', some).order('id')),
   ])
 
   const campMap = Object.fromEntries(
@@ -59,15 +60,14 @@ export async function GET(req: Request) {
     for (const campId of seqCampIds) {
       const camp = campMap[campId]
       if (!camp?.created_at || !camp.business_id) continue
-      const { data: sales } = await supabaseAdmin
+      const { data: sales } = await allRowsFor(seqCustIds, some => supabaseAdmin
         .from('pos_sales')
         .select('customer_id')
         .eq('business_id', camp.business_id)
-        .in('customer_id', seqCustIds)
+        .in('customer_id', some)
         .gt('created_at', camp.created_at)
         // revenue-rail: parked — sequence stop-on-return decides who gets the next send (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
-        .neq('status', 'voided')
-        .limit(500)
+        .neq('status', 'voided').order('id'))
       for (const sale of sales ?? []) {
         returnedKeys.add(`${campId}:${sale.customer_id}`)
       }

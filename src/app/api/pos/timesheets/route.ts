@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server'
 import { getBid } from '@/lib/auth/get-bid'
@@ -52,13 +53,13 @@ async function _GET(req: Request) {
   const to = toParam ? new Date(toParam) : new Date();
   const from = fromParam ? new Date(fromParam) : new Date(to.getTime() - 14 * 24 * 60 * 60 * 1000);
 
-  const { data, error } = await supabase
+  const { data, error } = await allRows(supabase
     .from('pos_timesheets')
     .select('id, business_id, staff_id, staff_name, clock_in, clock_out, break_minutes, pay_rate_cents, notes, created_at, approved, approved_at, status')
     .eq('business_id', bid)
     .gte('clock_in', from.toISOString())
     .lte('clock_in', to.toISOString())
-    .order('clock_in', { ascending: false });
+    .order('clock_in', { ascending: false }).order('id'));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

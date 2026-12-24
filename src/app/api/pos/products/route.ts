@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 60;
 
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { businessType, featureOn, isTypeMissing, readFeatureChoices } from '@/lib/industry/business-type';
 import { bothStockFlags, isStockTracked, type StockFlags } from '@/lib/products/availability'
@@ -144,15 +145,14 @@ async function _GET(req: Request) {
   if (bizErr) console.error('[pos/products] business not read, the till falls back to general retail:', bizErr.message);
   const [{ data: online, error: onlineErr }, { data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
     supabase.from('pos_online_settings').select('enabled, accept_orders').eq('business_id', bid).maybeSingle(),
-supabase
+allRows(supabase
       .from('pos_products')
       .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
       .eq('business_id', bid)
       .is('deleted_at', null)
       .neq('agent_hidden', true)
       .order('grid_position', { ascending: true, nullsFirst: false })
-      .order('name', { ascending: true })
-      .limit(5000),
+      .order('name', { ascending: true }).order('id')),
     supabase
       .from('pos_categories')
       .select('*')
@@ -173,8 +173,8 @@ supabase
   try {
     const outletId = await resolveOutletId(supabase, bid, searchParams.get('outlet_id'));
     if (outletId && productList.length) {
-      const { data: inv } = await supabase.from('pos_outlet_inventory')
-        .select('product_id, items_on_hand').eq('business_id', bid).eq('outlet_id', outletId).limit(10000);
+      const { data: inv } = await allRows(supabase.from('pos_outlet_inventory')
+        .select('product_id, items_on_hand').eq('business_id', bid).eq('outlet_id', outletId).order('id'));
       const ohMap = new Map((inv ?? []).map(r => [r.product_id as string, Number(r.items_on_hand)]));
       productList = productList.map(p => ohMap.has(p.id) ? { ...p, stock_quantity: ohMap.get(p.id) ?? p.stock_quantity } : p);
     }

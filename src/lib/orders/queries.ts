@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { PurchaseOrder, PurchaseOrderLine, ReorderSchedule, MarketPriceResult } from './types'
 
@@ -38,8 +39,8 @@ export async function getPurchaseOrders(
     .eq('business_id', businessId)
     .order('created_at', { ascending: false })
   if (status) q = q.eq('status', status)
-  const { data, error } = await q
-  if (error?.code === '42P01') return [] // table not yet migrated
+  const { data, error } = await allRows(q.order('id'))
+  if ((error as { code?: string } | null)?.code === '42P01') return [] // table not yet migrated
   return (data ?? []) as PurchaseOrder[]
 }
 

@@ -1,3 +1,4 @@
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // MB2 INVOICE-VS-DOCK — the READ side. Loads the dock (PO lines + received qty + the next count)
@@ -41,16 +42,16 @@ export async function loadPriceHistory(
   const ids = Array.from(new Set(productIds.filter(Boolean)))
   if (ids.length === 0) return out
   const since = new Date(Date.now() - days * 86400_000).toISOString()
-  const { data: pos, error: poErr } = await sb.from('pos_purchase_orders')
+  const { data: pos, error: poErr } = await allRows(sb.from('pos_purchase_orders')
     .select('id')
     .eq('business_id', businessId).eq('supplier_id', supplierId).eq('status', 'received')
-    .gte('received_at', since).limit(500)
+    .gte('received_at', since).order('id'))
   if (poErr) throw new Error('[invoice-dock] PO history read failed: ' + poErr.message)
   const poIds = (pos ?? []).map(p => p.id as string)
   if (poIds.length === 0) return out
-  const { data: lines, error: lErr } = await sb.from('pos_purchase_order_items')
+  const { data: lines, error: lErr } = await allRowsFor(poIds, some => sb.from('pos_purchase_order_items')
     .select('product_id, unit_cost')
-    .in('order_id', poIds).in('product_id', ids).limit(5000)
+    .in('order_id', some).in('product_id', ids).order('id'))
   if (lErr) throw new Error('[invoice-dock] PO line history read failed: ' + lErr.message)
   for (const l of lines ?? []) {
     const c = Number(l.unit_cost)

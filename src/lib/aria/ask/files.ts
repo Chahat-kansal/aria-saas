@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
 
@@ -21,14 +22,13 @@ async function fetchSales(businessId: string, period: string) {
   // a real 30-day export measured $430.40 (unfiltered) vs $396.40 (canonical) — an 8.6%
   // overstatement including even voided sales.
   const since = periodToDate(period)
-  const { data } = await supabaseAdmin
+  const { data } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('id,created_at,total_amount,payment_method,register_id,pos_users(name)')
     .eq('business_id', businessId)
     .eq('status', 'completed')
     .gte('created_at', since)
-    .order('created_at', { ascending: false })
-    .limit(2000)
+    .order('created_at', { ascending: false }).order('id'))
   return (data ?? []).map((r: Record<string, unknown>) => ({
     date: String(r.created_at ?? '').slice(0, 19).replace('T', ' '),
     total: (Number(r.total_amount) || 0).toFixed(2),
@@ -38,11 +38,10 @@ async function fetchSales(businessId: string, period: string) {
 }
 
 async function fetchInventory(businessId: string) {
-  const { data } = await supabaseAdmin
+  const { data } = await allRows(supabaseAdmin
     .from('pos_outlet_inventory')
     .select('items_on_hand,items_reorder_level,pos_products(name,sku)')
-    .eq('business_id', businessId)
-    .limit(2000)
+    .eq('business_id', businessId).order('id'))
   return (data ?? []).map((r: Record<string, unknown>) => ({
     name: String((r.pos_products as Record<string,unknown> | null)?.name ?? ''),
     sku: String((r.pos_products as Record<string,unknown> | null)?.sku ?? ''),
@@ -66,11 +65,10 @@ async function fetchStaff(businessId: string) {
 }
 
 async function fetchCustomers(businessId: string) {
-  const { data } = await supabaseAdmin
+  const { data } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select('name,email,phone,created_at,loyalty_points')
-    .eq('business_id', businessId)
-    .limit(2000)
+    .eq('business_id', businessId).order('id'))
   return (data ?? []).map((r: Record<string, unknown>) => ({
     name: String(r.name ?? ''),
     email: String(r.email ?? ''),
@@ -81,11 +79,10 @@ async function fetchCustomers(businessId: string) {
 }
 
 async function fetchProducts(businessId: string) {
-  const { data } = await supabaseAdmin
+  const { data } = await allRows(supabaseAdmin
     .from('pos_products')
     .select('name,sku,price,cost_price,stock_quantity,category_id,brand_id')
-    .eq('business_id', businessId)
-    .limit(2000)
+    .eq('business_id', businessId).order('id'))
   return (data ?? []).map((r: Record<string, unknown>) => ({
     name: String(r.name ?? ''),
     sku: String(r.sku ?? ''),

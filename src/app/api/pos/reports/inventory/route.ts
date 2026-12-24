@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -27,7 +28,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
 
     if (category) query = query.eq('category_id', category);
 
-    const { data: products, error } = await query;
+    const { data: products, error } = await allRows(query.order('id'));
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     // INTEL-COMPUTE-2 — was stock_quantity * cost_price, the stale/unmaintained column pair behind
@@ -37,7 +38,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
     // getBusinessItems() and warehouse/kpis/route.ts already use. status (out/low/ok) now uses the
     // same real on-hand quantity, not the stale column.
     const [{ data: outletInv, error: stockErr }, costMap] = await Promise.all([
-      supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid),
+      allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).order('id')),
       resolveCostBatch(supabase, bid, null),
     ]);
     if (stockErr) return NextResponse.json({ error: stockErr.message }, { status: 500 });

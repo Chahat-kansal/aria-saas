@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { withCronRetry } from '@/lib/api/retry'
@@ -45,12 +46,12 @@ async function _GET(req: Request) {
 
   for (const biz of businesses) {
     try {
-      const { data: sales } = await supabaseAdmin
+      const { data: sales } = await orStop(allRows(supabaseAdmin
         .from('pos_sales')
         .select('id, total_amount, tax_amount, tax_total, payment_method')
         .eq('business_id', biz.id)
         .gte('created_at', dayStart)
-        .lte('created_at', dayEnd)
+        .lte('created_at', dayEnd).order('id')))
 
       if (!sales || sales.length === 0) continue
 

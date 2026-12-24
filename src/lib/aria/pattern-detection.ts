@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // PATTERN-MEMORY-1 (I3) — SQL-only (NO LLM, deterministic) detection of DURABLE data patterns,
@@ -29,8 +30,8 @@ export async function detectPatterns(businessId: string): Promise<DetectedPatter
 
   // ── 1. WEEKDAY_BASELINE (last 56 days) ──────────────────────────────────────
   try {
-    const { data } = await supabaseAdmin.from('pos_sales').select('total_amount, created_at')
-      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since56)
+    const { data } = await allRows(supabaseAdmin.from('pos_sales').select('total_amount, created_at')
+      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since56).order('id'))
     const rows = (data ?? []) as Array<{ total_amount: number | null; created_at: string }>
     const dayAgg = new Map<string, { tot: number; dow: number }>()
     for (const r of rows) { const a = aest(r.created_at); const k = a.toISOString().slice(0, 10); const c = dayAgg.get(k) ?? { tot: 0, dow: a.getUTCDay() }; c.tot += Number(r.total_amount ?? 0); dayAgg.set(k, c) }
@@ -48,8 +49,8 @@ export async function detectPatterns(businessId: string): Promise<DetectedPatter
 
   // ── 2. PEAK_HOUR (last 30 days, top 3 hours by transaction count) ───────────
   try {
-    const { data } = await supabaseAdmin.from('pos_sales').select('created_at')
-      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30)
+    const { data } = await allRows(supabaseAdmin.from('pos_sales').select('created_at')
+      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).order('id'))
     const rows = (data ?? []) as Array<{ created_at: string }>
     if (rows.length >= 20) {
       const hours = new Map<number, number>()
@@ -65,9 +66,9 @@ export async function detectPatterns(businessId: string): Promise<DetectedPatter
 
   // ── 3. ITEM_CO_OCCURRENCE (last 30 days basket analysis) ────────────────────
   try {
-    const { data } = await supabaseAdmin.from('pos_sale_items')
+    const { data } = await allRows(supabaseAdmin.from('pos_sale_items')
       .select('sale_id, product_name, pos_sales!inner(business_id, status, created_at)')
-      .eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', since30).limit(5000)
+      .eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', since30).order('id'))
     const rows = (data ?? []) as Array<{ sale_id: string | null; product_name: string }>
     const baskets = new Map<string, Set<string>>()
     for (const r of rows) { if (!r.sale_id || !r.product_name) continue; const s = baskets.get(r.sale_id) ?? new Set<string>(); s.add(r.product_name); baskets.set(r.sale_id, s) }
@@ -94,8 +95,8 @@ export async function detectPatterns(businessId: string): Promise<DetectedPatter
 
   // ── 4. SEASONAL_TREND (month-over-month, last 6 months) ─────────────────────
   try {
-    const { data } = await supabaseAdmin.from('pos_sales').select('total_amount, created_at')
-      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since180)
+    const { data } = await allRows(supabaseAdmin.from('pos_sales').select('total_amount, created_at')
+      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since180).order('id'))
     const rows = (data ?? []) as Array<{ total_amount: number | null; created_at: string }>
     const months = new Map<string, number>()
     for (const r of rows) { const k = aest(r.created_at).toISOString().slice(0, 7); months.set(k, (months.get(k) ?? 0) + Number(r.total_amount ?? 0)) }
@@ -115,8 +116,8 @@ export async function detectPatterns(businessId: string): Promise<DetectedPatter
 
   // ── 5. CUSTOMER_RETENTION_PATTERN (last 90 days) ────────────────────────────
   try {
-    const { data } = await supabaseAdmin.from('pos_sales').select('total_amount, customer_id')
-      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since90).not('customer_id', 'is', null)
+    const { data } = await allRows(supabaseAdmin.from('pos_sales').select('total_amount, customer_id')
+      .eq('business_id', businessId).eq('status', 'completed').gte('created_at', since90).not('customer_id', 'is', null).order('id'))
     const rows = (data ?? []) as Array<{ total_amount: number | null; customer_id: string }>
     if (rows.length >= 20) {
       const byCust = new Map<string, { visits: number; rev: number }>()

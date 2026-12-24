@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getAdminClient, isAdminEmail, logAdminAction } from '@/lib/admin'
@@ -53,13 +54,13 @@ async function _GET(req: Request) {
     db.from('aria_monthly_spend').select('total_cents').eq('year_month', lastYm),
     db.from('businesses').select('id, name'),
     db.from('business_subscriptions').select('business_id, tier, sonnet_monthly_budget_cents').eq('status', 'active'),
-    db.from('aria_ai_calls').select('business_id, agent_key, model_id, cost_usd_cents, created_at').gte('created_at', thirtyDaysAgo.toISOString()).gt('cost_usd_cents', 0).limit(10000),
+    allRows(db.from('aria_ai_calls').select('business_id, agent_key, model_id, cost_usd_cents, created_at').gte('created_at', thirtyDaysAgo.toISOString()).gt('cost_usd_cents', 0).order('id')),
     // AI-HEALTH-1 — a SECOND query, deliberately alongside the spend one rather than replacing it.
     // The spend query's .gt('cost_usd_cents', 0) is CORRECT for cost totals and must not move the
     // numbers this page already reports. But a failed call costs $0, so that same filter made every
     // failure invisible on the only surface that reads this table — which is how a 48% Anthropic
     // failure rate ran for weeks unnoticed. No cost filter here, and success is selected.
-    db.from('aria_ai_calls').select('provider, agent_key, success, error_message, created_at').gte('created_at', thirtyDaysAgo.toISOString()).limit(20000),
+    allRows(db.from('aria_ai_calls').select('provider, agent_key, success, error_message, created_at').gte('created_at', thirtyDaysAgo.toISOString()).order('id')),
   ])
 
   const nameOf = new Map((businesses ?? []).map(b => [b.id as string, b.name as string]))

@@ -75,7 +75,7 @@ describe('customers', () => {
     // The live index has COALESCE(subject_id, …) in it, which the stand-in does not enforce: answer as Postgres would.
     const from = h.db.from
     h.db.from = (t: string) => { const q = from(t); q.insert = () => ({ select: () => ({ maybeSingle: async () => ({ data: null, error: { code: '23505', message: 'duplicate key' } }) }) }); return q }
-    expect(await applyLabel({ ...p, rule: 'joined' })).toMatchObject({ name: 'Wine club', rule: 'joined' })
+    expect(await applyLabel({ ...p, rule: { why: 'joined' } })).toMatchObject({ name: 'Wine club', rule: { why: 'joined' } })
     expect(h.db.tables.pos_tags).toHaveLength(1)
   })
 })

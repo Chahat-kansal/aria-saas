@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -39,12 +40,12 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   }
 
   // Top 3 products from recent sales
-  const { data: items } = await supabaseAdmin
+  const { data: items } = await allRowsFor((await supabaseAdmin.from('pos_sales').select('id').eq('customer_id', params.id).eq('business_id', customer.business_id).eq('status', 'completed').limit(50)).data?.map((s: { id: string }) => s.id) ?? [], some => supabaseAdmin
     .from('pos_sale_items')
     .select('product_name, quantity')
     .in('sale_id',
-      (await supabaseAdmin.from('pos_sales').select('id').eq('customer_id', params.id).eq('business_id', customer.business_id).eq('status', 'completed').limit(50)).data?.map((s: { id: string }) => s.id) ?? []
-    )
+      some
+    ).order('id'))
 
   const productMap: Record<string, number> = {}
   for (const item of items ?? []) {

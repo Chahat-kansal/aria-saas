@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -72,7 +73,7 @@ async function _GET(req: Request) {
   // Fetch customer info for PII check
   const customerIds = [...new Set((orders ?? []).map((o: { customer_id: string | null }) => o.customer_id).filter(Boolean))]
   const { data: customers } = customerIds.length > 0
-    ? await supabaseAdmin.from('customers').select('id, name, business_name, email, abn').in('id', customerIds as string[])
+    ? await allRowsFor(customerIds as string[], some => supabaseAdmin.from('customers').select('id, name, business_name, email, abn').in('id', some).order('id'))
     : { data: [] }
 
   const customerList = (customers ?? []) as Array<{ id: string; name?: string | null; business_name?: string | null; email?: string | null; abn?: string | null }>

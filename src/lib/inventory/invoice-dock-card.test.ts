@@ -115,7 +115,7 @@ describe('reviewSupplierBill — MB2 P3 runner (propose only)', () => {
       from(t: string) {
         const single = () => Promise.resolve({ data: (tables[t] ?? [])[0] ?? null, error: null })
         const q = {
-          select() { return q }, eq() { return q }, gte() { return q }, lte() { return q }, in() { return q }, not() { return q }, order() { return q }, limit() { return q },
+          select() { return q }, eq() { return q }, gte() { return q }, lte() { return q }, in() { return q }, not() { return q }, order() { return q }, range() { return q }, limit() { return q },
           maybeSingle: single,
           insert() { writes.push(t); return Promise.resolve({ error: null }) },
           update() { writes.push(t); return q }, upsert() { writes.push(t); return q }, delete() { writes.push(t); return q },

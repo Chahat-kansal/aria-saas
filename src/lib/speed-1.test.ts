@@ -31,7 +31,7 @@ function table(name: string) {
   const filters: Array<[string, unknown]> = []
   let single = false
   const q: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'limit', 'gte', 'lt', 'lte', 'not', 'is', 'in', 'like', 'neq']) q[m] = () => q
+  for (const m of ['select', 'order', 'limit', 'gte', 'lt', 'lte', 'not', 'is', 'in', 'like', 'neq', 'range']) q[m] = () => q
   q.eq = (c: string, v: unknown) => { filters.push([c, v]); return q }
   q.or = (expr: string) => { if (name === 'pos_users') filters.push(['__or', [...expr.matchAll(/\.eq\.([^,]+)/g)].map(m => m[1])]); return q }
   q.maybeSingle = () => { single = true; return q }

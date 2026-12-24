@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { validateBody } from '@/lib/api/validate';
@@ -54,10 +55,10 @@ async function _POST(req: Request) {
     const message: string = body.message ?? '';
     if (!message?.trim()) return NextResponse.json({ error: 'message required' }, { status: 400 });
 
-    const { data: customers } = await supabase.from('pos_customers')
+    const { data: customers } = await allRowsFor(customerIds, some => supabase.from('pos_customers')
       .select('id, name, phone')
       .eq('business_id', business_id)
-      .in('id', customerIds);
+      .in('id', some).order('id'));
 
     let sent = 0; let errors = 0;
     for (const c of customers ?? []) {

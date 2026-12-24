@@ -1,6 +1,7 @@
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { todayAEST, toAESTStart } from '@/lib/date-au';
+import { todayAEST, toAESTStart, nowAEST, toAESTWallClock } from '@/lib/date-au';
 import { sendSMS } from '@/lib/clicksend';
 import { sendEmail } from '@/lib/external-apis';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
@@ -94,9 +95,8 @@ export class FlashRevenueAgent extends BaseAgent {
       intervention_success_rates?: Record<string, number>;
     };
 
-    // STEP 1 — Trading hours check (using AEST UTC+10 approximation via server time)
-    const nowUTC = new Date();
-    const aestHour = (nowUTC.getUTCHours() + 10) % 24;
+    // STEP 1 — Trading hours check, on the shop's own clock
+    const aestHour = nowAEST(await resolveBusinessTimezone(business_id)).getUTCHours();
     const tradingStart = config.trading_hours_start ?? 7;
     const tradingEnd = config.trading_hours_end ?? 22;
     if (aestHour < tradingStart || aestHour >= tradingEnd) {
@@ -316,7 +316,7 @@ Return ONLY valid JSON with no markdown.`;
       const sigmaBelow = Number(triggerData.sigma_below ?? 1.5);
       const recoveryRate = Math.min(0.65, sigmaBelow * 0.20);
       // Remaining operating hours today (assume 9am–10pm = 13h window)
-      const nowHour = new Date().getHours();
+      const nowHour = nowAEST(await resolveBusinessTimezone(business_id)).getUTCHours();
       const remainingHours = Math.max(1, 22 - nowHour);
       const expectedRemaining = baselineHourlyRev > 0
         ? baselineHourlyRev * remainingHours
@@ -371,23 +371,23 @@ Return ONLY valid JSON with no markdown.`;
     const nowHour = new Date().getUTCHours();
     const thirtyOneDaysAgo = new Date(Date.now() - 31 * 86400000).toISOString();
 
-    const { data: currentSales } = await supabaseAdmin
+    const { data: currentSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', oneHourAgo);
+      .gte('created_at', oneHourAgo).order('id'));
 
     const currentRevenue = (currentSales ?? []).reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
 
     // Baseline: same hour across last 30 days
-    const { data: historicSales } = await supabaseAdmin
+    const { data: historicSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
       .gte('created_at', thirtyOneDaysAgo)
-      .lt('created_at', oneHourAgo);
+      .lt('created_at', oneHourAgo).order('id'));
 
     const samePeriodSales = (historicSales ?? []).filter(s => {
       const h = new Date(s.created_at).getUTCHours();
@@ -456,7 +456,7 @@ Return ONLY valid JSON with no markdown.`;
   private async checkExpiryStock(business_id: string, minimumQty: number): Promise<FiredTrigger | null> {
     const fortyEightHours = new Date(Date.now() + 48 * 3600000).toISOString();
 
-    const { data: products, error } = await supabaseAdmin
+    const { data: products, error } = await allRows(supabaseAdmin
       .from('pos_products')
       .select('id,name,price,stock_quantity,expiry_date')
       .eq('business_id', business_id)
@@ -464,7 +464,7 @@ Return ONLY valid JSON with no markdown.`;
       .not('expiry_date', 'is', null)
       .lt('expiry_date', fortyEightHours)
       .not('track_stock', 'is', false).not('track_inventory', 'is', false)
-      .gt('stock_quantity', minimumQty);
+      .gt('stock_quantity', minimumQty).order('id'));
 
     if (error) throw new Error('expiring stock could not be read: ' + error.message);
     if (!products?.length) return null;
@@ -545,19 +545,20 @@ Return ONLY valid JSON with no markdown.`;
   private async checkQuietDay(business_id: string, currentHour: number): Promise<FiredTrigger | null> {
     const eightyFourDaysAgo = new Date(Date.now() - 84 * 86400000).toISOString();
 
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', eightyFourDaysAgo);
+      .gte('created_at', eightyFourDaysAgo).order('id'));
 
     if (!sales?.length) return null;
 
     // Group by day-of-week
+    const tz = await resolveBusinessTimezone(business_id);
     const byDow: Record<number, number[]> = {};
     for (const s of sales) {
-      const dow = new Date(s.created_at).getDay();
+      const dow = toAESTWallClock(s.created_at, tz).getUTCDay();
       if (!byDow[dow]) byDow[dow] = [];
       byDow[dow].push(Number(s.total_amount) || 0);
     }
@@ -570,7 +571,7 @@ Return ONLY valid JSON with no markdown.`;
     if (dowAvgs.length < 5) return null;
 
     dowAvgs.sort((a, b) => a.avg - b.avg);
-    const todayDow = new Date().getDay();
+    const todayDow = nowAEST(tz).getUTCDay();
     const bottomTwo = dowAvgs.slice(0, 2).map(d => d.dow);
 
     if (bottomTwo.includes(todayDow) && currentHour >= 9 && currentHour <= 14) {
@@ -591,18 +592,18 @@ Return ONLY valid JSON with no markdown.`;
     const midnight = new Date(toAESTStart(todayAEST())); // TZ-1: true AEST-midnight instant
 
     const [{ data: activeShifts, error: shiftErr }, { data: todaySales, error: saleErr }] = await Promise.all([
-      supabaseAdmin
+      allRows(supabaseAdmin
         .from('pos_timesheets')
         .select('clock_in,pay_rate_cents,staff_member_id,staff_id')
         .eq('business_id', business_id)
         .is('clock_out', null)
-        .eq('status', 'active'),
-      supabaseAdmin
+        .eq('status', 'active').order('id')),
+      allRows(supabaseAdmin
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', midnight.toISOString()),
+        .gte('created_at', midnight.toISOString()).order('id')),
     ]);
 
     if (shiftErr || saleErr) throw new Error('wages against sales could not be read: ' + (shiftErr ?? saleErr)!.message);
@@ -637,24 +638,24 @@ Return ONLY valid JSON with no markdown.`;
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
     const nowHour = new Date().getUTCHours();
 
-    const { data: lastHourSales } = await supabaseAdmin
+    const { data: lastHourSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', oneHourAgo);
+      .gte('created_at', oneHourAgo).order('id'));
 
     if (!lastHourSales || lastHourSales.length < 3) return null;
 
     const lastHourAvg = lastHourSales.reduce((s, r) => s + (Number(r.total_amount) || 0), 0) / lastHourSales.length;
 
-    const { data: historicSales } = await supabaseAdmin
+    const { data: historicSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
       .gte('created_at', thirtyDaysAgo)
-      .lt('created_at', oneHourAgo);
+      .lt('created_at', oneHourAgo).order('id'));
 
     const samePeriod = (historicSales ?? []).filter(s => new Date(s.created_at).getUTCHours() === nowHour);
     if (samePeriod.length < 10) return null;

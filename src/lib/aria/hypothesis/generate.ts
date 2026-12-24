@@ -1,3 +1,6 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { toAESTWallClock } from '@/lib/date-au'
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
@@ -58,11 +61,11 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
   const privacy = await readPrivacySettings(businessId)
   const [bizRes, salesRes, sales7dRes, productsRes, customersRes, memoryRes, weightsRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,industry_subtype,city,timezone').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount,payment_method,created_at,served_by').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago).order('created_at'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount,payment_method,created_at,served_by').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago).order('created_at').order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago).order('id')),
     // MS10 PHASE 3 — cost via resolveCostBatch (see the low-margin filter below).
-    supabaseAdmin.from('pos_products').select('id,name,price,stock_quantity,low_stock_threshold,reorder_point,is_active,track_stock,track_inventory').eq('business_id', businessId).eq('is_active', true),
-    supabaseAdmin.from('pos_customers').select('segment,rfm_score_total,days_since_visit,lifetime_value_cents').eq('business_id', businessId),
+    allRows(supabaseAdmin.from('pos_products').select('id,name,price,stock_quantity,low_stock_threshold,reorder_point,is_active,track_stock,track_inventory').eq('business_id', businessId).eq('is_active', true).order('id')),
+    allRows(supabaseAdmin.from('pos_customers').select('segment,rfm_score_total,days_since_visit,lifetime_value_cents').eq('business_id', businessId).order('id')),
     !privacy.memoryEnabled
       ? Promise.resolve({ data: [] as Array<{ kind: string; content: string; importance: number }> })
       : (privacy.sensitiveOptIn
@@ -121,9 +124,10 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
     segCounts[s] = (segCounts[s] || 0) + 1
   }
 
+  const tz = await resolveBusinessTimezone(businessId)
   const byDay: Record<number, { revenue: number; count: number }> = {}
   for (const s of sales30d) {
-    const d = new Date(s.created_at as string).getDay()
+    const d = toAESTWallClock(s.created_at as string, tz).getUTCDay()
     if (!byDay[d]) byDay[d] = { revenue: 0, count: 0 }
     byDay[d].revenue += Number(s.total_amount || 0)
     byDay[d].count++

@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -168,9 +169,9 @@ async function historyStateMap(supabase: SupabaseClient, businessId: string): Pr
     const { data: latest } = await supabase.from('product_velocity').select('computed_at')
       .eq('business_id', businessId).order('computed_at', { ascending: false }).limit(1).maybeSingle()
     if (!latest?.computed_at) return map
-    const { data } = await supabase.from('product_velocity')
+    const { data } = await allRows(supabase.from('product_velocity')
       .select('product_id, history_state, first_sale_movement_at, units_28d')
-      .eq('business_id', businessId).eq('computed_at', latest.computed_at as string).limit(10000)
+      .eq('business_id', businessId).eq('computed_at', latest.computed_at as string).order('id'))
     const now = Date.now()
     for (const r of data ?? []) {
       const pid = r.product_id as string
@@ -201,13 +202,13 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
     .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
   if (!latest?.scored_at) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
 
-  const { data: scores } = await supabase.from('product_performance_scores')
+  const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, abc_tier')
-    .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).limit(10000)
+    .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).order('id'))
   if (!scores?.length) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
 
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods, error: prodsErr } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', some).order('id'))
   if (prodsErr) throw new Error('par levels: products could not be read: ' + prodsErr.message)
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
 
@@ -218,8 +219,8 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
   const outletId = await resolveOutletId(supabase, businessId)
   const onHandMap = new Map<string, number>()
   if (outletId) {
-    const { data: inv } = await supabase.from('pos_outlet_inventory').select('product_id, items_on_hand')
-      .eq('business_id', businessId).eq('outlet_id', outletId).in('product_id', ids.slice(0, 10000))
+    const { data: inv } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_outlet_inventory').select('product_id, items_on_hand')
+      .eq('business_id', businessId).eq('outlet_id', outletId).in('product_id', some).order('id'))
     for (const r of inv ?? []) onHandMap.set(r.product_id as string, Number(r.items_on_hand) || 0)
   }
 
@@ -295,20 +296,20 @@ export async function computeParReadonly(supabase: SupabaseClient, businessId: s
     .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
   const velMap = new Map<string, { upd: number; tier: string }>()
   if (latest?.scored_at) {
-    const { data: scores } = await supabase.from('product_performance_scores')
+    const { data: scores } = await allRows(supabase.from('product_performance_scores')
       .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, abc_tier')
-      .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).limit(10000)
+      .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).order('id'))
     for (const s of scores ?? []) {
       const days = Math.max(1, (Number(s.period_hours) || 24) / 24)
       velMap.set(s.product_id as string, { upd: ((Number(s.units_sold_this_period) || 0) + (Number(s.units_sold_baseline_same_period) || 0)) / days, tier: (s.abc_tier as string) ?? 'dead' })
     }
   }
-  const { data: prods } = await supabase.from('pos_products')
-    .select('id, name, reorder_point, target_stock, reorder_qty, reorder_notes').eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(10000)
+  const { data: prods } = await allRows(supabase.from('pos_products')
+    .select('id, name, reorder_point, target_stock, reorder_qty, reorder_notes').eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'))
   const outletId = await resolveOutletId(supabase, businessId)
   const onHandMap = new Map<string, number>()
   if (outletId) {
-    const { data: inv } = await supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).eq('outlet_id', outletId).limit(10000)
+    const { data: inv } = await allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
     for (const r of inv ?? []) onHandMap.set(r.product_id as string, Number(r.items_on_hand) || 0)
   }
   const historyMap = await historyStateMap(supabase, businessId)

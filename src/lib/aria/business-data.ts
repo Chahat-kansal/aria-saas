@@ -1,3 +1,6 @@
+import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { toAESTStart, todayAEST } from '@/lib/date-au'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 
@@ -79,10 +82,13 @@ function latestTimestamp(rows: Row[]) {
 async function safeSelect(
   supabase: SupabaseServerClient,
   table: string,
-  build: (query: any) => any
+  build: (query: any) => any,
+  /** How many rows there really are, per table: the lists below are samples of the newest rows. */
+  counts?: Record<string, number>
 ): Promise<Row[]> {
   try {
-    const { data, error } = await build(supabase.from(table).select('*'));
+    const { data, error, count } = await build(supabase.from(table).select('*', { count: 'exact' }));
+    if (counts && typeof count === 'number') counts[table] = count;
     if (error) {
       console.warn(`[aria/business-data] ${table} skipped: ${error.message}`);
       return [];
@@ -129,6 +135,7 @@ export async function collectBusinessData(
 
   const since90 = daysAgo(90);
   const since30 = daysAgo(30);
+  const counts: Record<string, number> = {};
 
   const [
     squareConnections,
@@ -136,7 +143,6 @@ export async function collectBusinessData(
     posSales,
     squareItems,
     posProducts,
-    posSaleItems,
     stockMovements,
     warehouseLots,
     warehouseItemLocations,
@@ -152,40 +158,32 @@ export async function collectBusinessData(
   ] = await Promise.all([
     // SEC-5 — Square connection now lives in the encrypted store; select only non-token columns
     safeSelect(db, 'pos_oauth_integrations', q => q.select('id, business_id, integration_key, status, last_sync_at, external_account_id, token_expires_at').eq('integration_key', 'square').eq('business_id', businessId).limit(5)),
-    safeSelect(db, 'square_sales', q => q.eq('business_id', businessId).gte('sold_at', since90).order('sold_at', { ascending: false }).limit(RECENT_LIMIT)),
-    safeSelect(db, 'pos_sales', q => q.eq('business_id', businessId).gte('created_at', since90).order('created_at', { ascending: false }).limit(RECENT_LIMIT)),
-    safeSelect(db, 'square_items', q => q.eq('business_id', businessId).order('name').limit(RECENT_LIMIT)),
-    safeSelect(db, 'pos_products', q => q.eq('business_id', businessId).order('name').limit(RECENT_LIMIT)),
-    // pos_sale_items has no business_id column — join via pos_sales
-    (async (): Promise<Row[]> => {
-      try {
-        const { data: salesData } = await db.from('pos_sales').select('id')
-          .eq('business_id', businessId).gte('created_at', since90).limit(DETAIL_LIMIT);
-        const ids = (salesData ?? []).map((s: Row) => s.id as string);
-        if (!ids.length) return [];
-        const { data, error } = await db.from('pos_sale_items').select('*')
-          .in('sale_id', ids).limit(DETAIL_LIMIT);
-        if (error) { console.warn('[aria/business-data] pos_sale_items skipped:', error.message); return []; }
-        return asArray(data);
-      } catch (e) { console.warn('[aria/business-data] pos_sale_items unavailable', e); return []; }
-    })(),
-    safeSelect(db, 'stock_movements', q => q.eq('business_id', businessId).gte('scanned_at', since90).limit(DETAIL_LIMIT)),
-    safeSelect(db, 'warehouse_lots', q => q.eq('business_id', businessId).limit(RECENT_LIMIT)),
-    safeSelect(db, 'warehouse_item_locations', q => q.eq('business_id', businessId).limit(RECENT_LIMIT)),
-    safeSelect(db, 'pos_suppliers', q => q.eq('business_id', businessId).limit(RECENT_LIMIT)),
-    safeSelect(db, 'warehouse_supplier_performance', q => q.eq('business_id', businessId).gte('created_at', since90).limit(RECENT_LIMIT)),
-    safeSelect(db, 'warehouse_purchase_orders', q => q.eq('business_id', businessId).gte('created_at', since90).limit(RECENT_LIMIT)),
-    safeSelect(db, 'pos_customers', q => q.eq('business_id', businessId).order('last_visit', { ascending: false }).limit(RECENT_LIMIT)),
-    safeSelect(db, 'square_customers', q => q.eq('business_id', businessId).limit(RECENT_LIMIT)),
-    safeSelect(db, 'staff_members', q => q.eq('business_id', businessId).limit(RECENT_LIMIT)),
-    safeSelect(db, 'pos_staff', q => q.eq('business_id', businessId).limit(RECENT_LIMIT)),
-    safeSelect(db, 'imported_files', q => q.eq('business_id', businessId).order('created_at', { ascending: false }).limit(50)),
-    safeSelect(db, 'aria_actions', q => q.eq('business_id', businessId).order('created_at', { ascending: false }).limit(100)),
+    safeSelect(db, 'square_sales', q => q.eq('business_id', businessId).gte('sold_at', since90).order('sold_at', { ascending: false }).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'pos_sales', q => q.eq('business_id', businessId).eq('status', 'completed').gte('created_at', since90).order('created_at', { ascending: false }).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'square_items', q => q.eq('business_id', businessId).order('name').limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'pos_products', q => q.eq('business_id', businessId).order('name').limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'stock_movements', q => q.eq('business_id', businessId).gte('scanned_at', since90).order('scanned_at', { ascending: false }).limit(DETAIL_LIMIT), counts),
+    safeSelect(db, 'warehouse_lots', q => q.eq('business_id', businessId).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'warehouse_item_locations', q => q.eq('business_id', businessId).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'pos_suppliers', q => q.eq('business_id', businessId).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'warehouse_supplier_performance', q => q.eq('business_id', businessId).gte('created_at', since90).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'warehouse_purchase_orders', q => q.eq('business_id', businessId).gte('created_at', since90).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'pos_customers', q => q.eq('business_id', businessId).order('last_visit', { ascending: false }).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'square_customers', q => q.eq('business_id', businessId).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'staff_members', q => q.eq('business_id', businessId).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'pos_staff', q => q.eq('business_id', businessId).limit(RECENT_LIMIT), counts),
+    safeSelect(db, 'imported_files', q => q.eq('business_id', businessId).order('created_at', { ascending: false }).limit(50), counts),
+    safeSelect(db, 'aria_actions', q => q.eq('business_id', businessId).order('created_at', { ascending: false }).limit(100), counts),
   ]);
 
+  /** The real number of rows in these tables; how many were read when the database gave no count. */
+  const howMany = (read: Row[], ...tables: string[]) => Math.max(read.length, tables.reduce((n, t) => n + (counts[t] ?? 0), 0));
   const sales = [...squareSales, ...posSales];
   const products = [...squareItems, ...posProducts];
-  const saleItems = posSaleItems;
+  // What was in the newest sales, newest first.
+  const { data: soldLines } = await allRowsFor<Row>(posSales.map(sale => sale.id), some =>
+    db.from('pos_sale_items').select('*').in('sale_id', some).order('id'));
+  const saleItems = (soldLines ?? []).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const inventory = [...stockMovements, ...warehouseLots, ...warehouseItemLocations];
   const suppliers = posSuppliers;
   const supplierCosts = [...supplierPerformance, ...purchaseOrders];
@@ -228,18 +226,19 @@ export async function collectBusinessData(
   // Fetch wholesale context
   const wholesaleCtx = await (async (): Promise<WholesaleContext> => {
     try {
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
+      const tz = await resolveBusinessTimezone(businessId);
+      const monthStart = toAESTStart(todayAEST(tz).slice(0, 8) + '01', tz);
       const since90 = daysAgo(90);
 
       const [monthOrders, outstandingOrders, allOrders90] = await Promise.all([
-        db.from('wholesale_orders').select('total').eq('business_id', businessId)
+        orStop<Row>(allRows(db.from('wholesale_orders').select('total').eq('business_id', businessId)
           .in('status', ['confirmed', 'invoiced', 'sent', 'partial', 'paid'])
-          .gte('created_at', monthStart),
-        db.from('wholesale_orders').select('total').eq('business_id', businessId)
-          .in('status', ['sent', 'partial']),
-        db.from('wholesale_orders').select('customer_id, total, created_at').eq('business_id', businessId)
+          .gte('created_at', monthStart).order('id'))),
+        orStop<Row>(allRows(db.from('wholesale_orders').select('total').eq('business_id', businessId)
+          .in('status', ['sent', 'partial']).order('id'))),
+        orStop<Row>(allRows(db.from('wholesale_orders').select('customer_id, total, created_at').eq('business_id', businessId)
           .in('status', ['confirmed', 'invoiced', 'sent', 'partial', 'paid'])
-          .gte('created_at', since90),
+          .gte('created_at', since90).order('id'))),
       ]);
 
       const revenue_this_month = (monthOrders.data ?? []).reduce((s: number, o: Row) => s + (Number(o.total) || 0), 0);
@@ -255,7 +254,7 @@ export async function collectBusinessData(
 
       let top_customers: Array<{ customer_id: string; name: string; revenue: number }> = [];
       if (topCustIds.length > 0) {
-        const { data: custData } = await db.from('customers').select('id, name, business_name').in('id', topCustIds);
+        const { data: custData } = await allRowsFor<Row>(topCustIds, some => db.from('customers').select('id, name, business_name').in('id', some).order('id'));
         top_customers = topCustIds.map(id => {
           const c = (custData ?? []).find((x: Row) => x.id === id);
           return { customer_id: id, name: (c?.business_name ?? c?.name ?? id) as string, revenue: custRevMap[id] ?? 0 };
@@ -265,11 +264,11 @@ export async function collectBusinessData(
       // Reorder reminders: customers with avg cycle < 30d and last order > avg ago
       const reorder_reminders: Array<{ customer_id: string; name: string; message: string }> = [];
       try {
-        const { data: allCustOrders } = await db.from('wholesale_orders')
+        const { data: allCustOrders } = await allRows<Row>(db.from('wholesale_orders')
           .select('customer_id, created_at')
           .eq('business_id', businessId)
           .in('status', ['confirmed', 'invoiced', 'sent', 'partial', 'paid'])
-          .order('created_at', { ascending: true });
+          .order('created_at', { ascending: true }).order('id'));
 
         const custOrderDates: Record<string, string[]> = {};
         for (const o of (allCustOrders ?? [])) {
@@ -353,14 +352,14 @@ export async function collectBusinessData(
     imports,
     previous_actions: previousActions,
     raw_counts: {
-      sales: sales.length,
-      products: products.length,
-      inventory: inventory.length,
-      suppliers: suppliers.length + supplierCosts.length,
-      customers: allCustomers.length,
-      staff: staff.length,
-      imports: imports.length,
-      actions: previousActions.length,
+      sales: howMany(sales, 'square_sales', 'pos_sales'),
+      products: howMany(products, 'square_items', 'pos_products'),
+      inventory: howMany(inventory, 'stock_movements', 'warehouse_lots', 'warehouse_item_locations'),
+      suppliers: howMany([...suppliers, ...supplierCosts], 'pos_suppliers', 'warehouse_supplier_performance', 'warehouse_purchase_orders'),
+      customers: howMany(allCustomers, 'pos_customers', 'square_customers'),
+      staff: howMany(staff, 'staff_members', 'pos_staff'),
+      imports: howMany(imports, 'imported_files'),
+      actions: howMany(previousActions, 'aria_actions'),
     },
     wholesale: wholesaleCtx,
   };

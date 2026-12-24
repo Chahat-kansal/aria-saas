@@ -56,7 +56,7 @@ vi.mock('@/lib/supabase-admin', () => {
   const make = (table?: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const self: any = {}
-    for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'order', 'limit', 'ilike', 'neq', 'is', 'not']) self[m] = () => self
+    for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'order', 'limit', 'ilike', 'neq', 'is', 'not', 'range']) self[m] = () => self
     self.gte = (c: string, v: unknown) => { if (table === 'pos_sales' && c === 'created_at') venue.salesGte.push(String(v)); return self }
     const payload = () => {
       if (queriesThrow) throw new Error('ECONNRESET reading pos_sales')

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -38,7 +39,7 @@ async function _GET() {
   }
   const ids = Object.keys(counts).filter(id => id !== 'unknown');
   const { data: customers } = ids.length > 0
-    ? await supabase.from('pos_customers').select('id, name').in('id', ids)
+    ? await allRowsFor(ids, some => supabase.from('pos_customers').select('id, name').in('id', some).order('id'))
     : { data: [] };
   const nameMap = new Map((customers ?? []).map((c: { id: string; name: string }) => [c.id, c.name]));
   const leaderboard = Object.entries(counts)

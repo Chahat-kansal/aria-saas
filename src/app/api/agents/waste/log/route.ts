@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -35,19 +36,19 @@ async function _GET() {
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
 
-  const { data: logs, error } = await supabaseAdmin
+  const { data: logs, error } = await allRows(supabaseAdmin
     .from('waste_log')
     .select('id,product_id,waste_date,units_wasted,cost_per_unit,total_waste_value,reason,prevented_by_agent,logged_by,created_at')
     .eq('business_id', biz.id)
     .gte('waste_date', thirtyDaysAgo)
-    .order('waste_date', { ascending: false })
+    .order('waste_date', { ascending: false }).order('id'))
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   // waste_log has no foreign key to pos_products, so the names come from a second read.
   const ids = [...new Set((logs ?? []).map(l => l.product_id).filter(Boolean))]
   const { data: named, error: nameErr } = ids.length
-    ? await supabaseAdmin.from('pos_products').select('id,name').eq('business_id', biz.id).in('id', ids)
+    ? await allRowsFor(ids, some => supabaseAdmin.from('pos_products').select('id,name').eq('business_id', biz.id).in('id', some).order('id'))
     : { data: [], error: null }
   if (nameErr) console.error('[agents/waste/log] product names not read:', nameErr.message)
   const nameOf = new Map((named ?? []).map(p => [p.id as string, p.name as string]))

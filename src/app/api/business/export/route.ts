@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -58,39 +59,34 @@ async function _GET(req: Request) {
     expensesRes,
     loyaltyConfigRes,
   ] = await Promise.all([
-    supabaseAdmin.from('pos_products')
+    orStop(allRows(supabaseAdmin.from('pos_products')
       .select('id, name, sku, barcode, price, category, stock_quantity, track_stock, is_active, created_at')
       .eq('business_id', business_id)
       .is('deleted_at', null)
-      .order('created_at', { ascending: true })
-      .limit(10000),
+      .order('created_at', { ascending: true }).order('id'))),
 
-    supabaseAdmin.from('pos_sales')
+    orStop(allRows(supabaseAdmin.from('pos_sales')
       .select('id, sale_number, total_amount, payment_method, status, customer_id, created_at, pos_sale_items(product_name, quantity, unit_price, line_total)')
       .eq('business_id', business_id)
       // revenue-rail: not-revenue — records export: every row carries its status column; drafts/refunds are records, not a revenue figure
       .neq('status', 'voided')
-      .order('created_at', { ascending: true })
-      .limit(50000),
+      .order('created_at', { ascending: true }).order('id'))),
 
-    supabaseAdmin.from('pos_customers')
+    orStop(allRows(supabaseAdmin.from('pos_customers')
       .select('id, name, email, phone, birthday, tags, points_balance, total_spent, visit_count, last_visit_at, marketing_consent, created_at')
       .eq('business_id', business_id)
       .is('deleted_at', null)
-      .order('created_at', { ascending: true })
-      .limit(10000),
+      .order('created_at', { ascending: true }).order('id'))),
 
-    supabaseAdmin.from('invoices')
+    orStop(allRows(supabaseAdmin.from('invoices')
       .select('id, invoice_number, status, bill_to_name, bill_to_email, subtotal, gst_total, total, issue_date, due_date, paid_at, created_at')
       .eq('business_id', business_id)
-      .order('created_at', { ascending: true })
-      .limit(10000),
+      .order('created_at', { ascending: true }).order('id'))),
 
-    supabaseAdmin.from('business_expenses')
+    orStop(allRows(supabaseAdmin.from('business_expenses')
       .select('id, label, amount, category, date, created_at')
       .eq('business_id', business_id)
-      .order('date', { ascending: true })
-      .limit(10000),
+      .order('date', { ascending: true }).order('id'))),
 
     supabaseAdmin.from('pos_loyalty_config')
       .select('*')

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
@@ -28,11 +29,11 @@ export class SupplierNegotiationAgent extends BaseAgent {
 
     try {
       // STEP 1: Get all invoices for last 12 months
-      const { data: invoices, error: invErr } = await supabaseAdmin
+      const { data: invoices, error: invErr } = await allRows(supabaseAdmin
         .from('supplier_invoices')
         .select('id,supplier_name,invoice_date,due_date,total')
         .eq('business_id', business_id)
-        .gte('invoice_date', twelveMonthsAgo.slice(0, 10))
+        .gte('invoice_date', twelveMonthsAgo.slice(0, 10)).order('id'))
 
       if (invErr) throw new Error('supplier invoices read failed: ' + invErr.message)
 
@@ -71,11 +72,11 @@ export class SupplierNegotiationAgent extends BaseAgent {
         .eq('business_id', business_id)
 
       // Get oldest invoice per supplier to estimate relationship_years
-      const { data: oldestInvoices } = await supabaseAdmin
+      const { data: oldestInvoices } = await allRows(supabaseAdmin
         .from('supplier_invoices')
         .select('supplier_name,invoice_date')
         .eq('business_id', business_id)
-        .order('invoice_date', { ascending: true })
+        .order('invoice_date', { ascending: true }).order('id'))
 
       const oldestBySupplier: Record<string, string> = {}
       for (const inv of oldestInvoices ?? []) {

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { signManagerToken, verifyManagerToken } from '@/lib/pos/manager-token'
@@ -127,6 +128,6 @@ export async function listOwnerDecisions(
   q = q.eq('status', toDbStatus(opts.status && opts.status !== 'all' ? opts.status : 'waiting'))
   if (opts.domain && opts.domain !== 'all') q = q.eq('domain', opts.domain)
   q = q.order('created_at', { ascending: false })
-  const { data } = await q
+  const { data } = await allRows(q.order('id'))
   return ((data ?? []) as Array<Record<string, unknown>>).map(toOwnerDecision)
 }

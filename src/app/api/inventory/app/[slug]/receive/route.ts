@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -39,7 +40,7 @@ async function _GET(req: Request, { params }: Params) {
   ])
   const poIds = (sent ?? []).map(p => p.id as string)
   const { data: items } = poIds.length
-    ? await supabaseAdmin.from('pos_purchase_order_items').select('id, order_id, product_id, product_name, quantity_ordered, quantity_received, unit_cost, receive_status').in('order_id', poIds)
+    ? await allRowsFor(poIds, some => supabaseAdmin.from('pos_purchase_order_items').select('id, order_id, product_id, product_name, quantity_ordered, quantity_received, unit_cost, receive_status').in('order_id', some).order('id'))
     : { data: [] }
   const byPo = new Map<string, Array<Record<string, unknown>>>()
   for (const it of items ?? []) { const k = it.order_id as string; if (!byPo.has(k)) byPo.set(k, []); byPo.get(k)!.push(it) }

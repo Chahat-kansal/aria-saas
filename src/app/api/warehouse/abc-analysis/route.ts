@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -35,22 +36,22 @@ async function _POST(req: Request) {
   const since = new Date(Date.now() - days * 86400000).toISOString();
 
   // Get all sale items in the window
-  const salesRes = await supabase
+  const salesRes = await allRows(supabase
     .from('pos_sales')
     .select('id')
     .eq('business_id', business_id)
     .gte('created_at', since)
-    .eq('status', 'completed');
+    .eq('status', 'completed').order('id'));
 
   const saleIds = (salesRes.data ?? []).map((s: any) => s.id);
   if (saleIds.length === 0) {
     return NextResponse.json({ items: [], total_revenue_cents: 0, analysis_period_days: days, no_data: true });
   }
 
-  const itemsRes = await supabase
+  const itemsRes = await allRowsFor(saleIds.slice(0, 1000), some => supabase
     .from('pos_sale_items')
     .select('product_id, product_name, quantity, unit_price')
-    .in('sale_id', saleIds.slice(0, 1000));
+    .in('sale_id', some).order('id'));
 
   const saleItems = itemsRes.data ?? [];
 
@@ -69,10 +70,10 @@ async function _POST(req: Request) {
   // Get categories for known products
   const productIds = Object.keys(byProduct).filter(id => id !== 'unknown');
   if (productIds.length > 0) {
-    const { data: products } = await supabase
+    const { data: products } = await allRowsFor(productIds.slice(0, 200), some => supabase
       .from('pos_products')
       .select('id, pos_categories(name)')
-      .in('id', productIds.slice(0, 200));
+      .in('id', some).order('id'));
     for (const p of (products ?? [])) {
       const pid = (p as any).id;
       if (byProduct[pid]) {

@@ -1,6 +1,9 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { hourOfDayAEST } from '@/lib/date-au'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -22,14 +25,15 @@ async function _GET() {
   if (!bid) return NextResponse.json({ suggestions: [], hourly: [] });
 
   const since = new Date(Date.now() - 28 * 86400_000).toISOString();
-  const { data } = await supabase.from('pos_sales')
+  const { data } = await allRows(supabase.from('pos_sales')
     .select('total_amount, created_at, status')
-    .eq('business_id', bid).eq('status', 'completed').gte('created_at', since).limit(20000);
+    .eq('business_id', bid).eq('status', 'completed').gte('created_at', since).order('id'));
 
   const rows = (data ?? []) as SaleRow[];
   const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, revenue: 0, count: 0 }));
+  const tz = await resolveBusinessTimezone(bid);
   for (const s of rows) {
-    const h = new Date(s.created_at).getHours();
+    const h = hourOfDayAEST(s.created_at, tz);
     hourly[h].revenue += Math.max(0, Number(s.total_amount ?? 0));
     hourly[h].count++;
   }

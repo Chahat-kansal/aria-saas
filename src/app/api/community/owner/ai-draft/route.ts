@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
 
+import { allRows } from '@/lib/pos/read-all'
 import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -52,10 +53,10 @@ async function _POST(req: Request) {
       .select('name, price, stock_quantity, track_stock, track_inventory, status')
       .eq('business_id', bid).eq('is_active', true)
       .order('updated_at', { ascending: false }).limit(30),
-    supabaseAdmin.from('pos_sale_items')
+    allRows(supabaseAdmin.from('pos_sale_items')
       .select('product_name, quantity, pos_sales!inner(business_id, created_at, status)')
       .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
-      .gte('pos_sales.created_at', new Date(Date.now() - 30 * 86400000).toISOString()).limit(500),
+      .gte('pos_sales.created_at', new Date(Date.now() - 30 * 86400000).toISOString()).order('id')),
   ])
 
   const biz = bizRes.data as { name?: string | null; industry?: string | null; city?: string | null; suburb?: string | null } | null

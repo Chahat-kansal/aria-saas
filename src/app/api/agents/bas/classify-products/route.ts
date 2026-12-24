@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -34,11 +35,11 @@ async function _POST() {
 
   const classifiedIds = new Set((classified ?? []).map(c => c.product_id))
 
-  const { data: products } = await supabaseAdmin
+  const { data: products } = await allRows(supabaseAdmin
     .from('pos_products')
     .select('id,name,category,description')
     .eq('business_id', biz.id)
-    .eq('is_active', true)
+    .eq('is_active', true).order('id'))
 
   const unclassified = (products ?? []).filter(p => !classifiedIds.has(p.id))
 

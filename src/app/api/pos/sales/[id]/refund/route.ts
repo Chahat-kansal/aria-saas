@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -41,7 +42,7 @@ async function _POST(req: Request, { params }: Params) {
   // between a double-click and a double refund — and because the stock restore below runs AFTER the
   // insert, it is also the only thing preventing double-restocking. Shipped in the same commit as
   // the write for exactly that reason.
-  const { data: priorRefunds } = await supabase.from('pos_sales').select('total_amount').eq('parent_sale_id', id).eq('status', 'refunded')
+  const { data: priorRefunds } = await allRows(supabase.from('pos_sales').select('total_amount').eq('parent_sale_id', id).eq('status', 'refunded').order('id'))
   let alreadyRefunded = 0
   for (const r of priorRefunds ?? []) alreadyRefunded += Math.abs(Number(r.total_amount) || 0)
   const refundAmount = amount ?? original.total_amount

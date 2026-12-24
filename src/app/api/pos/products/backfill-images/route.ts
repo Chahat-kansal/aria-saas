@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -24,11 +25,11 @@ async function _POST(_req: Request) {
     .single()
   if (!business) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const { data: products } = await supabase
+  const { data: products } = await allRows(supabase
     .from('pos_products')
     .select('id, name')
     .eq('business_id', active.business_id)
-    .is('image_url', null)
+    .is('image_url', null).order('id'))
 
   if (!products || products.length === 0) {
     return NextResponse.json({ ok: true, queued: 0, message: 'All products already have images' })

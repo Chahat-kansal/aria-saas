@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
@@ -73,12 +74,11 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
   if (list.length === 0) return NextResponse.json({ suggestions: [], generated: 0 })
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString()
-  const { data: sales } = await supabaseAdmin.from('pos_sale_items')
+  const { data: sales } = await allRows(supabaseAdmin.from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
     .eq('pos_sales.status', 'completed')
-    .gte('pos_sales.created_at', thirtyDaysAgo)
-    .limit(10000)
+    .gte('pos_sales.created_at', thirtyDaysAgo).order('id'))
 
   type SI = { product_id: string | null; quantity: number | null; total: number | null }
   const soldQty: Record<string, number> = {}

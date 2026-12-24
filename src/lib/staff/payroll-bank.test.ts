@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase-admin', () => {
     const q: Record<string, unknown> = {}
     // TEAM-3 (23 Dec 2026) — 'limit' added to this stand-in: buildPayrollRun now also reads the early-pay document through the
     // shared loadDoc (lib/inbox/store.ts), which ends .limit(1).maybeSingle(). No assertion in this file changed.
-    for (const k of ['select', 'eq', 'gte', 'lte', 'in', 'limit']) q[k] = () => q
+    for (const k of ['select', 'eq', 'gte', 'lte', 'in', 'limit', 'order', 'range']) q[k] = () => q
     q.maybeSingle = async () => ({ data: table === 'businesses' ? { industry: 'cafe', business_state: 'VIC', timezone: 'Australia/Melbourne' } : null, error: null })
     q.then = (resolve: (v: unknown) => unknown) => {
       if (table === 'pos_timesheets') return resolve({ data: [{ id: 't1', staff_member_id: 'sam', staff_name: 'Sam', clock_in: '2027-01-05T22:00:00Z', clock_out: '2027-01-06T06:00:00Z', total_pay_cents: 20000, pay_rate_cents: 2500, hours_worked: 8 }], error: null })
