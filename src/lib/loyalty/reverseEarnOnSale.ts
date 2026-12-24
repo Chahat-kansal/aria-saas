@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 interface ReverseParams {
@@ -79,24 +80,24 @@ export async function reverseEarnOnSale({ businessId, saleId, totalAmount }: Rev
 
   // 4. Balance reversal — only after a successful ledger write.
   if (pointsToReverse > 0) {
-    await supabaseAdmin.rpc('increment_numeric', {
+    noted(await supabaseAdmin.rpc('increment_numeric', {
       p_table: 'pos_customers', p_id: earnRow.customer_id, p_column: 'points_balance', p_amount: -pointsToReverse,
-    })
-    await supabaseAdmin.rpc('increment_loyalty_points', {
+    }), 'increment_numeric rpc')
+    noted(await supabaseAdmin.rpc('increment_loyalty_points', {
       customer_id: earnRow.customer_id, points: -pointsToReverse,
-    })
+    }), 'increment_loyalty_points rpc')
   }
   if (stampsToReverse > 0) {
-    await supabaseAdmin.rpc('increment_numeric', {
+    noted(await supabaseAdmin.rpc('increment_numeric', {
       p_table: 'pos_customers', p_id: earnRow.customer_id, p_column: 'stamps_count', p_amount: -stampsToReverse,
-    })
+    }), 'increment_numeric rpc')
   }
 
   // 5. total_spent reversal — a voided sale shouldn't count toward lifetime spend either.
   if (typeof totalAmount === 'number' && isFinite(totalAmount) && totalAmount > 0) {
-    await supabaseAdmin.rpc('increment_numeric', {
+    noted(await supabaseAdmin.rpc('increment_numeric', {
       p_table: 'pos_customers', p_id: earnRow.customer_id, p_column: 'total_spent', p_amount: -totalAmount,
-    })
+    }), 'increment_numeric rpc')
   }
 
   return { reversed: true, pointsReversed: pointsToReverse, stampsReversed: stampsToReverse }

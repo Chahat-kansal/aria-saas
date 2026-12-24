@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -78,8 +79,8 @@ async function _POST(req: Request) {
     const referee = Math.max(0, Math.min(100000, Math.round(Number(body.referee_points) || 0)));
     const { data: existing } = await supabase.from('pos_loyalty_config').select('business_id').eq('business_id', bid).maybeSingle();
     const patch = { referrals_enabled: enabled, referral_bonus_points: referrer, referee_bonus_points: referee };
-    if (existing) await supabase.from('pos_loyalty_config').update(patch).eq('business_id', bid);
-    else await supabase.from('pos_loyalty_config').insert({ business_id: bid, ...patch });
+    if (existing) must(await supabase.from('pos_loyalty_config').update(patch).eq('business_id', bid), 'pos_loyalty_config update');
+    else noted(await supabase.from('pos_loyalty_config').insert({ business_id: bid, ...patch }), 'pos_loyalty_config insert');
     return NextResponse.json({ ok: true, config: { enabled, referrer_points: referrer, referee_points: referee } });
   }
 
@@ -90,7 +91,7 @@ async function _POST(req: Request) {
     if (!cust) return NextResponse.json({ error: 'customer not found' }, { status: 404 });
     if (cust.referral_code) return NextResponse.json({ referral_code: cust.referral_code });
     const code = genCode(cust.name as string);
-    await supabase.from('pos_customers').update({ referral_code: code }).eq('id', cust.id);
+    noted(await supabase.from('pos_customers').update({ referral_code: code }).eq('id', cust.id), 'pos_customers update');
     return NextResponse.json({ referral_code: code });
   }
 

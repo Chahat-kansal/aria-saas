@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { readPaidBy, recordGiftCardMoney } from '@/lib/pos/gift-card-money'
 import { NextResponse } from 'next/server'
 import { businessToday } from '@/lib/date-au'
@@ -79,11 +80,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
     if (!updated) return NextResponse.json({ error: 'The card was used somewhere else just now. Check its balance and try again.' }, { status: 409 })
 
-    await supabaseAdmin.from('gift_card_transactions').insert({
+    noted(await supabaseAdmin.from('gift_card_transactions').insert({
       business_id: biz.id, gift_card_id: id, type: 'redeem',
       amount: charge, balance_after: newBalance,
       sale_id: body.sale_id ?? null, staff_name: staffName, note: body.note ?? null,
-    })
+    }), 'gift_card_transactions insert')
     return NextResponse.json({ gift_card: updated, charged: charge, remaining: newBalance })
   }
 
@@ -114,10 +115,10 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       .eq('id', id).select().single()
     if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
 
-    await supabaseAdmin.from('gift_card_transactions').insert({
+    noted(await supabaseAdmin.from('gift_card_transactions').insert({
       business_id: biz.id, gift_card_id: id, type: 'void',
       amount: currentBalance, balance_after: 0, staff_name: staffName, note: body.reason ?? null,
-    })
+    }), 'gift_card_transactions insert')
     return NextResponse.json({ gift_card: updated })
   }
 

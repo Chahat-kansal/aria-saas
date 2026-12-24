@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -22,11 +23,11 @@ type Params = { params: { id: string } }
 // result never leaks) belongs in the next invoicing sprint, when the email template is being
 // edited anyway and both halves can ship together.
 export async function GET(_req: NextRequest, { params }: Params) {
-  await supabaseAdmin
+  noted(await supabaseAdmin
     .from('invoices')
     .update({ viewed_at: new Date().toISOString() })
     .eq('id', params.id)
-    .is('viewed_at', null)
+    .is('viewed_at', null), 'invoices update')
 
   const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
   return new NextResponse(gif, {

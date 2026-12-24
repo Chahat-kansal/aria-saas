@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -88,22 +89,22 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
 
     const messageText = interpolate((c.message as string) ?? '', vars)
 
-    const { data: recipientRow } = await supabaseAdmin.from('campaign_recipients').upsert({
+    const { data: recipientRow } = noted(await supabaseAdmin.from('campaign_recipients').upsert({
       campaign_id: params.id,
       customer_id: cu.id as string,
       business_id: c.business_id as string,
       channel: (c.channel as string) ?? 'sms',
       status: 'pending',
-    }, { onConflict: 'campaign_id,customer_id' }).select('id').maybeSingle()
+    }, { onConflict: 'campaign_id,customer_id' }).select('id').maybeSingle(), 'campaign_recipients upsert')
 
     if (c.channel === 'sms' || c.channel === 'both') {
       if (!cu.phone) {
         noPhone++
-        if (recipientRow) await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: 'no_phone' }).eq('id', (recipientRow as Record<string,unknown>).id as string)
+        if (recipientRow) noted(await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: 'no_phone' }).eq('id', (recipientRow as Record<string,unknown>).id as string), 'campaign_recipients update')
         continue
       }
       if (!smsEnabled) {
-        if (recipientRow) await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: 'twilio_not_configured' }).eq('id', (recipientRow as Record<string,unknown>).id as string)
+        if (recipientRow) noted(await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: 'twilio_not_configured' }).eq('id', (recipientRow as Record<string,unknown>).id as string), 'campaign_recipients update')
         failed++
         continue
       }
@@ -111,15 +112,15 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
         const smsResult = await sendSMS(cu.phone as string, messageText, { category: 'marketing', businessId: c.business_id as string, customerId: cu.id as string })
         const rId = (recipientRow as Record<string,unknown>)?.id as string
         if (smsResult.ok) {
-          if (rId) await supabaseAdmin.from('campaign_recipients').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', rId)
+          if (rId) noted(await supabaseAdmin.from('campaign_recipients').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', rId), 'campaign_recipients update')
           sent++
         } else {
-          if (rId) await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: smsResult.error ?? 'sms_error' }).eq('id', rId)
+          if (rId) noted(await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: smsResult.error ?? 'sms_error' }).eq('id', rId), 'campaign_recipients update')
           failed++
         }
       } catch (e) {
         const rId = (recipientRow as Record<string,unknown>)?.id as string
-        if (rId) await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: (e as Error).message.slice(0, 200) }).eq('id', rId)
+        if (rId) noted(await supabaseAdmin.from('campaign_recipients').update({ status: 'failed', error_message: (e as Error).message.slice(0, 200) }).eq('id', rId), 'campaign_recipients update')
         failed++
       }
       await new Promise(r => setTimeout(r, 100))

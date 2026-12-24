@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { addUp } from '@/lib/pos/sale-lines'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -114,7 +115,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   }
 
   // Update sale status to open (being split)
-  if (!paid) await supabase.from('pos_sales').update({ status: 'open' }).eq('id', sale_id)
+  if (!paid) noted(await supabase.from('pos_sales').update({ status: 'open' }).eq('id', sale_id), 'pos_sales update')
 
   return NextResponse.json({ splits: inserted ?? [] }, { status: 201 })
 }

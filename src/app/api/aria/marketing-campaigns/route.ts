@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -85,7 +86,7 @@ async function _POST(req: Request) {
         } catch (e) { console.error('[non-fatal]', e) }
       }
     }
-    await supabaseAdmin.from('pos_marketing_campaigns').update({ sent_count: (campaign as any).sent_count + sentCount, last_run_at: new Date().toISOString() }).eq('id', body.campaign_id)
+    noted(await supabaseAdmin.from('pos_marketing_campaigns').update({ sent_count: (campaign as any).sent_count + sentCount, last_run_at: new Date().toISOString() }).eq('id', body.campaign_id), 'pos_marketing_campaigns update')
     return NextResponse.json({ ok: true, sent_count: sentCount, total_customers: customers.length })
   }
 

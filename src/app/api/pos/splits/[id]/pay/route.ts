@@ -25,7 +25,7 @@ async function _POST(req: Request, ctx: Ctx, { supabase, userId, businessId: bid
     business_id: bid,
     method,
     amount,
-    tip_portion: tip_portion ?? null,
+    tip_portion: tip_portion ?? 0, // NOT NULL: a payment without a tip was refused
     reference: reference ?? null,
     processor: processor ?? null,
     taken_by: userId,
@@ -33,24 +33,28 @@ async function _POST(req: Request, ctx: Ctx, { supabase, userId, businessId: bid
   if (payErr) return NextResponse.json({ error: payErr.message }, { status: 500 })
 
   // Sum all payments for this split
-  const { data: payments } = await supabase.from('pos_split_payments').select('amount').eq('split_id', id)
+  const { data: payments, error: sumErr } = await supabase.from('pos_split_payments').select('amount').eq('split_id', id)
+  if (sumErr) return NextResponse.json({ error: 'The payment was taken, but the bill could not be updated. Check it before charging again.' }, { status: 500 })
   const totalPaid = (payments ?? []).reduce((s: number, p: any) => s + (p.amount ?? 0), 0)
 
   // Sprint A depth: track amount_paid on split record; flip to 'paid' when fully covered
   const newStatus = totalPaid >= (Number(split.total_amount) || 0) - 0.05 ? 'paid' : 'unpaid'
-  await supabase.from('pos_sale_splits').update({
+  const { error: splitErr } = await supabase.from('pos_sale_splits').update({
     amount_paid: +totalPaid.toFixed(2),
     status: newStatus,
     paid_at: newStatus === 'paid' ? new Date().toISOString() : null,
   }).eq('id', id)
+  if (splitErr) return NextResponse.json({ error: 'The payment was taken, but the bill could not be updated. Check it before charging again.' }, { status: 500 })
 
   if (newStatus === 'paid') {
 
     // Check if ALL splits for the sale are paid
     // revenue-rail: not-revenue — pos_sale_splits status, not pos_sales revenue
-    const { data: allSplits } = await supabase.from('pos_sale_splits').select('status').eq('sale_id', split.sale_id).neq('status', 'voided')
-    const allPaid = (allSplits ?? []).every((s: any) => s.status === 'paid')
-    await supabase.from('pos_sales').update({ status: allPaid ? 'completed' : 'partial_paid' }).eq('id', split.sale_id)
+    const { data: allSplits, error: allErr } = await supabase.from('pos_sale_splits').select('status').eq('sale_id', split.sale_id).neq('status', 'voided')
+    // A failed read is not "everyone has paid".
+    const allPaid = !allErr && (allSplits ?? []).every((s: any) => s.status === 'paid')
+    const { error: saleErr } = await supabase.from('pos_sales').update({ status: allPaid ? 'completed' : 'partial_paid' }).eq('id', split.sale_id)
+    if (allErr || saleErr) return NextResponse.json({ ok: true, total_paid: totalPaid, warning: 'The payment was taken, but the sale was not marked as paid. Check it in Sales.' })
   }
 
   // Log activity (non-blocking)

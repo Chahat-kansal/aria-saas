@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -28,13 +29,13 @@ async function _POST(req: Request, ctx: Ctx) {
   if (source.status === 'paid' || target.status === 'paid') return NextResponse.json({ error: 'Cannot combine paid splits' }, { status: 400 })
 
   // Merge source into target
-  await supabase.from('pos_sale_splits').update({
+  must(await supabase.from('pos_sale_splits').update({
     subtotal: (target.subtotal ?? 0) + (source.subtotal ?? 0),
     tax_amount: (target.tax_amount ?? 0) + (source.tax_amount ?? 0),
     tip_amount: (target.tip_amount ?? 0) + (source.tip_amount ?? 0),
     total_amount: (target.total_amount ?? 0) + (source.total_amount ?? 0),
     person_label: `${target.person_label} + ${source.person_label}`,
-  }).eq('id', id)
+  }).eq('id', id), 'pos_sale_splits update')
 
   // Move items and payments from source to target
   const [itemsMoveErr, paymentsMoveErr] = await Promise.all([
@@ -45,7 +46,7 @@ async function _POST(req: Request, ctx: Ctx) {
   if (paymentsMoveErr) console.error('[splits/combine] payments move failed:', paymentsMoveErr.message)
 
   // Void the merged-away split
-  await supabase.from('pos_sale_splits').update({ status: 'voided' }).eq('id', merge_split_id)
+  must(await supabase.from('pos_sale_splits').update({ status: 'voided' }).eq('id', merge_split_id), 'pos_sale_splits update')
 
   return NextResponse.json({ ok: true })
 }

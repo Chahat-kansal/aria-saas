@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -91,12 +92,12 @@ async function _POST(req: Request) {
     const seg = segment(r, f, m, daysSince, visits, agedays)
     const risk = churnRisk(daysSince, seg)
 
-    await supabaseAdmin.from('customers').update({
+    noted(await supabaseAdmin.from('customers').update({
       rfm_score_numeric: total,
       customer_segment: seg,
       churn_risk: risk,
       updated_at: new Date().toISOString(),
-    }).eq('id', c.id)
+    }).eq('id', c.id), 'customers update')
     updated++
   }
 

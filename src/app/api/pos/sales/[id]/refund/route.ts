@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -83,7 +84,7 @@ async function _POST(req: Request, { params }: Params) {
     for (const it of refundItems) {
       // SECURITY-P5 Tier 2 — supabaseAdmin (not the caller's session role) keeps this RPC callable
       // after EXECUTE is revoked from anon/authenticated at the DB level.
-      await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: it.product_id, p_column: 'stock_quantity', p_amount: Math.abs(it.quantity) }) // cache
+      noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: it.product_id, p_column: 'stock_quantity', p_amount: Math.abs(it.quantity) }), 'increment_numeric rpc') // cache
       const itemsOnHand = await adjustOutletStock(supabase, { businessId: bid, outletId: refundOutletId, productId: it.product_id, delta: Math.abs(Number(it.quantity)) }) // canonical
       refundMovementLines.push({ itemId: it.product_id, quantitySold: Math.abs(Number(it.quantity)), newStock: itemsOnHand })
     }

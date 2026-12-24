@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -55,7 +56,7 @@ async function _POST(req: Request) {
 
   if (body.action === 'resolve' && body.id) {
     // Scope the update to this owner's business (no cross-business resolve).
-    await supabaseAdmin.from('loyalty_fraud_flags').update({ resolved: true }).eq('id', body.id).eq('business_id', bid);
+    must(await supabaseAdmin.from('loyalty_fraud_flags').update({ resolved: true }).eq('id', body.id).eq('business_id', bid), 'loyalty_fraud_flags update');
     return NextResponse.json({ ok: true });
   }
 
