@@ -1,0 +1,50 @@
+/** EXTERNAL-LINKS — rules every page a customer opens must keep. */
+import { describe, expect, it } from 'vitest'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { shopWords } from './shop-words'
+import { shownStatus } from '@/lib/products/availability'
+import { isUnnamed } from '@/lib/loyalty/unnamed'
+
+const files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.tsx$/.test(f) && !/\.test\./.test(f) ? [p] : [] })
+const PAGES = ['src/app/[slug]', 'src/app/menu', 'src/app/store', 'src/app/kiosk'].flatMap(files)
+const code = (p: string) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+
+describe('words by kind of shop', () => {
+  it('a café has a menu and tables; a bottle shop and a gift shop do not', () => {
+    for (const k of ['cafe', 'restaurant', 'bakery']) expect(shopWords(k).list).toBe('Menu')
+    for (const k of ['liquor', 'gift', 'retail', null]) expect(Object.values(shopWords(k)).join(' ')).not.toMatch(/menu|table|kitchen|fresh|sugar|sauce/i)
+  })
+  it('no page draws a coffee cup for an item with no photo', () => {
+    expect(PAGES.filter(p => !/OrderTrackingClient/.test(p) && code(p).includes('☕'))).toEqual([])
+  })
+})
+
+describe('what a customer sees as sold out is what the order route refuses', () => {
+  const p = { status: null, track_stock: true, track_inventory: true, stock_quantity: 0 }
+  it('counted with none left is sold out while orders are on, and readable when they are off', () => {
+    expect(shownStatus(p, true)).toBe('sold_out')
+    expect(shownStatus(p, false)).toBeNull()
+    expect(shownStatus({ ...p, track_stock: false }, true)).toBeNull()
+    expect(shownStatus({ ...p, stock_quantity: 3 }, true)).toBeNull()
+    expect(shownStatus({ ...p, status: 'sold_out', stock_quantity: 9 }, false)).toBe('sold_out')
+  })
+  it('every page that reads products to order from uses it', () => {
+    for (const f of ['src/app/[slug]/page.tsx', 'src/app/[slug]/menu/page.tsx', 'src/app/[slug]/search/page.tsx', 'src/app/[slug]/item/[id]/page.tsx', 'src/app/menu/[slug]/page.tsx', 'src/app/menu/[slug]/[menu_key]/page.tsx']) expect(code(f), f).toMatch(/shownStatus\(/)
+  })
+  it('every menu page carries the weekend and holiday notice', () => {
+    for (const f of ['src/app/menu/[slug]/page.tsx', 'src/app/menu/[slug]/[menu_key]/page.tsx']) expect(code(f), f).toMatch(/dayNotice=\{dayNotice\}/)
+  })
+})
+
+describe('the name typed at sign-in', () => {
+  it('is sent, and replaces the stand-in "Member"', () => {
+    expect(isUnnamed('Member')).toBe(true); expect(isUnnamed(' ')).toBe(true); expect(isUnnamed('Aashi')).toBe(false)
+    expect(code('src/app/[slug]/onboarding/OnboardingClient.tsx')).toMatch(/action: 'verify'[^}]*name:/)
+    expect(code('src/app/api/cx/[slug]/auth/route.ts')).toMatch(/linkOrCreateMembership\([^)]*body\.name/)
+  })
+})
+
+it('choose-one options swap with one tap', () => {
+  for (const f of ['Generic', 'Food']) expect(code(`src/components/ordering/archetypes/${f}Archetype.tsx`).match(/const isDisabled = [^\n]*/g)!.every(l => l.includes('maxSelections !== 1'))).toBe(true)
+})

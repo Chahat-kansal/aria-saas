@@ -4,6 +4,8 @@ export const dynamic = 'force-dynamic'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { shownStatus } from '@/lib/products/availability'
+import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { SearchClient } from './SearchClient'
 
 export type SearchProduct = {
@@ -26,7 +28,7 @@ export default async function SearchPage({ params }: { params: { slug: string } 
 
   const { data: products, error } = await supabaseAdmin
     .from('pos_products')
-    .select('id, name, description, price, image_url, status')
+    .select('id, name, description, price, image_url, status, track_stock, track_inventory, stock_quantity')
     .eq('business_id', bid)
     .eq('is_active', true) // switched-off and deleted items were listed here, with an Order button
     .is('deleted_at', null)
@@ -35,10 +37,12 @@ export default async function SearchPage({ params }: { params: { slug: string } 
 
   if (error) console.error('[search] pos_products query error:', error.message)
 
+  const { enabled: ordering } = await loadPublicOrdering(bid)
+
   return (
     <SearchClient
       slug={slug}
-      products={(products ?? []) as SearchProduct[]}
+      products={(products ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as SearchProduct[]}
     />
   )
 }

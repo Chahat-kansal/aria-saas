@@ -1,0 +1,94 @@
+// The main job of each page, done with real presses, and the saved row read back.  node scripts/external/flows.mjs [name …]
+import { mkdirSync } from 'node:fs'
+import { open, close, seed, customer, rest, id, sha, clear, refused, BASE, BIZ, OUTLET } from './lib.mjs'
+const OUT = '/tmp/ext/flows'; mkdirSync(OUT, { recursive: true })
+let fails = 0
+const ok = (c, what, got) => { if (!c) fails++; console.log((c ? '  ok   ' : '  FAIL ') + what + (c || got === undefined ? '' : '  got ' + JSON.stringify(got)?.slice(0, 300))) }
+const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.jpg`, type: 'jpeg', quality: 80, timeout: 60_000 })
+const orders = () => rest('pos_online_orders?select=*')
+const code = async (phone = '+61400000123') => { await clear('cx_otp_codes'); await rest('cx_otp_codes', 'POST', { business_id: BIZ, phone, code_hash: sha('123456'), attempts: 0, expires_at: new Date(Date.now() + 6e5).toISOString() }) }
+/** The text message is the one thing not real here: "send" is answered in the browser and the code is put in the database. */
+async function signIn(p, name = 'Aashi') {
+  await p.route('**/api/cx/*/auth', async r => { const b = r.request().postDataJSON(); if (b.action === 'send') { await code(); return r.fulfill({ json: { ok: true } }) } return r.continue() })
+  await p.getByPlaceholder('First name').fill(name); await p.getByPlaceholder('04xx xxx xxx').fill('0400000123'); await p.getByRole('button', { name: /send code/i }).click()
+  await p.waitForTimeout(800); await p.locator('input').first().pressSequentially('123456', { delay: 40 })
+}
+const F = {
+  async menu(kind = 'cafe') {
+    await seed(kind); const { p, go, errs } = await open()
+    await go('/menu/sip-test')
+    const sold = kind === 'cafe' ? 'Iced Long Black' : 'Mornington Pinot Noir 750ml', plain = kind === 'cafe' ? 'Almond Croissant' : 'Barossa Shiraz 750ml'
+    ok(await p.getByRole('button', { name: 'Add ' + sold }).count() === 0, 'counted with none left cannot be added')
+    if (kind === 'cafe') {
+      await p.getByRole('button', { name: 'Add Flat White' }).click(); await p.getByText('Large').first().click(); await p.getByText('Oat', { exact: true }).first().click(); await shot(p, 'menu-item')
+      ok(await p.getByRole('button', { name: /Add to order · \$6\.50/ }).count() === 1, 'size and milk add up')
+      await p.goBack(); await p.waitForTimeout(500)
+      ok(/\/menu\/sip-test$/.test(p.url()) && await p.getByRole('button', { name: /Add to order/ }).count() === 0, 'back closes the item, stays on the menu', p.url())
+      await p.getByRole('button', { name: 'Add Flat White' }).click(); await p.getByText('Large').first().click(); await p.getByText('Oat', { exact: true }).first().click(); await p.getByRole('button', { name: /Add to order/ }).click()
+    }
+    if (kind === 'cafe') await p.getByRole('button', { name: 'Add ' + plain }).click(); else { await p.getByRole('button', { name: 'Add ' + plain, exact: true }).click() }
+    await p.waitForTimeout(400); await shot(p, 'menu-bar-' + kind)
+    await p.getByRole('button', { name: /View order/ }).click(); await p.waitForTimeout(300); await shot(p, 'menu-cart-' + kind)
+    await p.getByRole('button', { name: /^Pay \$/ }).click(); await p.getByPlaceholder('Jane Smith').fill('Aashi Gupta'); await p.getByPlaceholder('0400 000 000').fill('0400000123')
+    await p.getByRole('button', { name: /Delivery/ }).click(); await p.locator('#menu-address').fill('12 Smith St, Southbank')
+    await shot(p, 'menu-checkout-' + kind)
+    await p.getByRole('button', { name: /Place order/ }).click()
+    await p.getByRole('link', { name: 'Sign in to continue' }).click(); await p.waitForURL(/onboarding/); await p.waitForTimeout(1500); await shot(p, 'signin')
+    await signIn(p); await p.waitForURL(/\/menu\/sip-test$/, { timeout: 60_000 }); await p.waitForTimeout(2500)
+    ok(await p.locator('#menu-address').inputValue().catch(() => null) === '12 Smith St, Southbank', 'back at the checkout with the address kept')
+    await p.getByRole('button', { name: /Place order/ }).click(); await p.getByText('Order placed!').waitFor({ timeout: 60_000 }); await shot(p, 'menu-done-' + kind)
+    const [o] = await orders(), want = kind === 'cafe' ? 6.5 + 7.5 + 6 : 24 + 6
+    ok(o?.customer_name === 'Aashi', 'the order carries the name typed at sign-in', o?.customer_name)
+    ok(o && Number(o.total) === want && o.fulfillment_type === 'delivery' && o.delivery_address === '12 Smith St, Southbank' && o.status === 'pending', 'order saved with total, address, status', o && { t: o.total, a: o.delivery_address, s: o.status })
+    ok(!!o?.sale_id, 'the sale behind it exists', o?.sale_id)
+    await p.getByRole('link', { name: /Track your order/ }).click(); await p.getByText('Order received').waitFor({ timeout: 60_000 }); await p.waitForTimeout(800); await shot(p, 'track-' + kind)
+    ok(await p.getByText('Picked up', { exact: true }).count() === 0 && await p.getByText('Delivered', { exact: true }).count() === 1, 'a delivery is not told to pick up')
+    if (kind !== 'cafe') ok(!/Made fresh|Preparing|🍽|☕|👨/.test(await p.evaluate(() => document.body.innerText)), 'no café words on a bottle shop order')
+    await rest('pos_online_orders?id=eq.' + o.id, 'PATCH', { status: 'ready' }); await p.waitForTimeout(11_500); await shot(p, 'track-ready-' + kind)
+    ok(/On its\s+way/.test(await p.evaluate(() => document.body.innerText)), 'the page moves when the shop does')
+    ok(!errs.length, 'no page errors', errs)
+  },
+  liquor: () => F.menu('liquor'),
+  async store() {
+    await seed('liquor', { online: { min_order_amount: 30 } }); const { p, go, errs } = await open(384, { cookies: [await customer()] })
+    await go('/store/sip-test')
+    ok(await p.getByRole('button', { name: 'Add Mornington Pinot Noir 750ml' }).count() === 0, 'sold out cannot be added')
+    await p.getByRole('button', { name: 'Add Barossa Shiraz 750ml' }).click(); await p.waitForTimeout(300); await shot(p, 'store-bar')
+    await p.getByRole('button', { name: /View order/ }).click(); await p.waitForTimeout(300)
+    ok(await p.getByText(/more to reach the \$30\.00 minimum/).count() === 1, 'says how much more is needed')
+    await p.goBack(); await p.waitForTimeout(400); ok(/\/store\/sip-test$/.test(p.url()) && await p.getByRole('dialog').count() === 0, 'back closes the order')
+    await p.getByRole('button', { name: /View order/ }).click(); await p.getByRole('dialog').getByRole('button', { name: /One more/ }).click()
+    await p.getByRole('dialog').getByRole('button', { name: 'Delivery' }).click(); await p.getByLabel('Your name').fill('Aashi Gupta')
+    await p.getByRole('button', { name: /Place delivery order/ }).click(); await p.waitForTimeout(400); ok(await p.getByRole('alert').filter({ hasText: 'address' }).count() === 1, 'asks for the address'); await shot(p, 'store-order')
+    await p.getByLabel('Delivery address').fill('12 Smith St'); await p.getByRole('button', { name: /Place delivery order/ }).click(); await p.getByText('Order placed!').waitFor({ timeout: 60_000 }); await shot(p, 'store-done')
+    const [o] = await orders(); ok(o && Number(o.total) === 54 && o.delivery_address === '12 Smith St', 'saved: two bottles and delivery', o && { t: o.total, a: o.delivery_address }); ok(!errs.length, 'no page errors', errs)
+  },
+  async app() {
+    await seed('cafe'); const { p, go, errs } = await open(384, { cookies: [await customer()] })
+    await go('/sip-test/menu'); await p.getByRole('button', { name: 'Choose Flat White' }).click(); await p.waitForURL(/\/item\//); await p.waitForTimeout(1200)
+    await p.getByRole('button', { name: /Add to cart/ }).click(); await p.waitForTimeout(300); ok(await p.getByText(/Please choose an option/).count() === 1, 'asks for the size first')
+    await p.getByRole('button', { name: /^Large/ }).click(); await p.getByRole('button', { name: 'One more' }).click(); await shot(p, 'app-item'); await p.getByRole('button', { name: /Add to cart · \$11\.60/ }).click(); await p.waitForURL(/\/cart/); await p.waitForTimeout(1200)
+    await go('/sip-test/menu'); await shot(p, 'app-menu-bar'); await p.getByRole('link', { name: /View order · 2 items/ }).click(); await p.waitForURL(/\/cart/); await p.waitForTimeout(1200); await shot(p, 'app-cart')
+    await p.getByRole('button', { name: /Place order/ }).click(); await p.waitForURL(/\/order\//, { timeout: 60_000 }); const [o] = await orders()
+    ok(o && Number(o.total) === 11.6 && o.fulfillment_type === 'pickup', 'order saved', o && o.total); ok(!errs.length, 'no page errors', errs)
+    await go('/sip-test/history'); await shot(p, 'app-history'); ok(await p.getByText(o.order_number).count() > 0, 'it is in the history')
+  },
+  async kiosk() {
+    await seed('cafe'); await rest('pos_customers', 'POST', { id: id('kme', 0), business_id: BIZ, name: 'Aashi Gupta', points_balance: 340, stamps_count: 0, loyalty_identity_id: id('kident', 0) }); await rest('loyalty_identity', 'POST', { id: id('kident', 0), short_code: '1234567890' })
+    const { p, go, errs } = await open(820); await go('/kiosk/' + OUTLET); await shot(p, 'kiosk-menu')
+    ok(await p.getByRole('button', { name: /Iced Long Black/ }).isDisabled().catch(() => null) === true, 'sold out cannot be pressed')
+    await p.getByRole('button', { name: /Flat White/ }).click(); ok(await p.getByRole('button', { name: /Add to order/ }).isDisabled(), 'size must be chosen'); await p.getByRole('button', { name: 'Close' }).click(); ok(await p.getByRole('dialog').count() === 0, 'an item opened by mistake can be closed')
+    await p.getByRole('button', { name: /Flat White/ }).click(); await p.getByRole('button', { name: 'Regular' }).click(); await p.getByRole('button', { name: /^Large/ }).click(); await shot(p, 'kiosk-item'); await p.getByRole('button', { name: /Add to order · A\$5\.80/ }).click()
+    await p.getByRole('button', { name: /Checkout/ }).click(); await p.getByLabel('Your name').fill('Aashi'); await p.getByLabel('Loyalty code').fill('1234567890'); await p.getByRole('button', { name: 'Apply' }).click(); await p.waitForTimeout(2500); ok(await p.getByText('340 pts').count() === 1, 'the card is found')
+    await p.getByRole('button', { name: /One more/ }).click(); await shot(p, 'kiosk-checkout'); await p.getByRole('button', { name: 'Place order' }).click(); await p.waitForTimeout(3000)
+    ok(await p.getByRole('alert').filter({ hasText: /sign in/i }).count() === 1, 'KNOWN DECISION: refused, and says why'); await p.getByRole('button', { name: /One less/ }).click(); await p.getByRole('button', { name: /One less/ }).click(); ok(await p.getByText('Your order').count() === 0, 'an emptied order goes back to the menu'); ok(!errs.length, 'no page errors', errs)
+  },
+  async pickup() {
+    await seed('liquor'); await rest('pos_online_orders', 'POST', ['pending', 'preparing', 'ready'].map((status, i) => ({ id: id('po', i), business_id: BIZ, outlet_id: OUTLET, order_number: 'ONL-10' + i, customer_name: ['Aashi Gupta', 'Ben Lee', 'Alexandria Papadopoulos'][i], total: 20, status, items: [], fulfillment_type: 'pickup', created_at: new Date().toISOString(), updated_at: new Date().toISOString() })))
+    const { p, go, errs } = await open(820); await go('/pickup-display/' + OUTLET, 1500); await shot(p, 'pickup'); const t = await p.evaluate(() => document.body.innerText)
+    ok(/ONL-101/.test(t) && /ONL-102/.test(t), 'being made and ready are both listed', t.slice(0, 200)); ok(!/Gupta|Papadopoulos/.test(t), 'first names only')
+    await rest('pos_online_orders?id=eq.' + id('po', 1), 'PATCH', { status: 'ready' }); await p.waitForTimeout(6000); ok(/READY[\s\S]*ONL-101/i.test(await p.evaluate(() => document.body.innerText)), 'moves across by itself'); ok(!errs.length, 'no page errors', errs)
+  },
+}
+const names = process.argv.slice(2); for (const n of names.length ? names : Object.keys(F)) { console.log('# ' + n); try { await F[n]() } catch (e) { fails++; console.log('  FAIL stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } const r = (await refused()).map(x => x.error + ' ' + x.message); if (r.length) console.log('  database refused: ' + [...new Set(r)].slice(0, 6).join(' | ')) }
+await close(); console.log(fails ? fails + ' FAILED' : 'ALL OK'); process.exit(fails ? 1 : 0)

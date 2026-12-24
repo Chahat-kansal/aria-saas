@@ -7,6 +7,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { customerPageMetadata } from '@/lib/public/metadata'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
+import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
+import { shownStatus } from '@/lib/products/availability'
 import { HubClient, type HubBusiness, type CxCustomer } from './HubClient'
 
 // Top-level route names that must never be treated as a business slug.
@@ -71,7 +73,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   const [productsRes, rewardRes, postsRes] = await Promise.all([
     supabaseAdmin
       .from('pos_products')
-      .select('id, name, price, image_url, description, status')
+      .select('id, name, price, image_url, description, status, track_stock, track_inventory, stock_quantity')
       .eq('business_id', biz.id as string)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -100,7 +102,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
       .limit(2),
   ])
 
-  const products: ProdRow[] = (productsRes.data ?? []) as ProdRow[]
+  const { enabled: ordering } = await loadPublicOrdering(biz.id as string)
+  const products: ProdRow[] = (productsRes.data ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
   const rewardThreshold: number | null = (rewardRes.data as { threshold_value?: number | null } | null)?.threshold_value ?? null
   const posts: PostRow[] = (postsRes.data ?? []) as PostRow[]
 

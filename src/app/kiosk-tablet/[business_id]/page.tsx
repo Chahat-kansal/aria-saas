@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { redirect } from 'next/navigation'
 
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5b5b5b'
 
 // Counter-tablet entry: owner pastes /kiosk-tablet/{id}?key={tablet_api_key} onto the
 // shop tablet once. The key is validated and a 30-day session cookie is set. This URL

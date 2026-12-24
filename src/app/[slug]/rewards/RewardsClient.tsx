@@ -5,7 +5,7 @@ const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 

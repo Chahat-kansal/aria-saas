@@ -2,10 +2,12 @@
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
+import { useVenue } from '@/components/public/venue'
+import { ItemLetter } from '@/components/public/ItemPicture'
 
 const BG = '#14130f'
 const INK = '#ffffff'
-const INK_MUTED = 'rgba(255,255,255,0.5)'
+const INK_MUTED = 'rgba(255,255,255,0.68)'
 const CARD = '#1c1c1a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
@@ -76,6 +78,7 @@ function ProductRow({ product, slug, onAddCart }: {
       {/* Photo — taps to item detail */}
       <a
         href={itemUrl}
+        aria-label={product.name}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           width: 88, height: 88, borderRadius: 14, flexShrink: 0, overflow: 'hidden',
@@ -88,7 +91,7 @@ function ProductRow({ product, slug, onAddCart }: {
             (74 items, about 13 MB, on a phone). Same crop. */}
         {product.image_url
           ? <img src={product.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-          : '☕'}
+          : <ItemLetter name={product.name} dark size={40} />}
       </a>
 
       {/* Text column — name, desc, then price + add row */}
@@ -125,13 +128,14 @@ function ProductRow({ product, slug, onAddCart }: {
             {'$' + (Number(product.price) || 0).toFixed(2)}
           </p>
           {soldOut ? (
-            <span style={{ fontFamily: FB, fontSize: 13, fontWeight: 700, color: INK, lineHeight: '40px' }}>Sold out</span>
+            <span style={{ fontFamily: FB, fontSize: 13, fontWeight: 700, color: INK, lineHeight: '44px' }}>Sold out</span>
           ) : <button
             onClick={() => {
               window.location.href = itemUrl
             }}
+            aria-label={'Choose ' + product.name}
             style={{
-              width: 40, height: 40, borderRadius: 12, flexShrink: 0,
+              width: 44, height: 44, borderRadius: 12, flexShrink: 0,
               background: ACCENT, color: ACCENT_TEXT,
               border: 'none', cursor: 'pointer',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -159,12 +163,16 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
   const [activeCat, setActiveCat] = useState<string | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [cartCount, setCartCount] = useState(0)
+  const [cartTotal, setCartTotal] = useState(0)
+  const { words } = useVenue()
 
   // Persist cart count across navigation
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('aria_cart_' + slug)
-      if (saved) setCartCount(parseInt(saved, 10) || 0)
+      // Counted from the basket itself: the separate number stayed behind when the basket was emptied elsewhere.
+      const items = JSON.parse(localStorage.getItem('aria_cart_items_' + slug) ?? '[]') as Array<{ quantity: number; price: number; modifiers?: Array<{ price_cents: number }> }>
+      setCartCount(items.reduce((s, i) => s + i.quantity, 0))
+      setCartTotal(items.reduce((s, i) => s + i.quantity * ((Number(i.price) || 0) + (i.modifiers ?? []).reduce((m, x) => m + (x.price_cents || 0), 0) / 100), 0))
     } catch { /* no localStorage */ }
   }, [slug])
 
@@ -188,7 +196,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
   const showFeatured = !activeCat && !search && !!featured
 
   return (
-    <div style={{ width: '100%', maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, paddingBottom: 100 }}>
+    <div style={{ width: '100%', maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, paddingBottom: cartCount > 0 ? 170 : 100 }}>
       <style>{`
         body { background: #14130f }
         *, *::before, *::after { box-sizing: border-box }
@@ -218,9 +226,9 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
               {!logoUrl && bizName[0]}
             </div>
             <p style={{
-              fontFamily: FB, fontSize: 9, fontWeight: 500, color: 'rgba(255,255,255,0.5)',
+              fontFamily: FB, fontSize: 11, fontWeight: 500, color: 'rgba(255,255,255,0.7)',
               margin: 0, letterSpacing: '0.03em',
-              maxWidth: 54, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              maxWidth: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               textAlign: 'center',
             }}>
               {bizName}
@@ -232,7 +240,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
             fontFamily: FD, fontStyle: 'italic', fontSize: 42, fontWeight: 600,
             margin: 0, color: INK, flex: 1, letterSpacing: '-0.01em',
           }}>
-            Menu
+            {words.list}
           </h1>
 
           {/* Search + Scan pill — lime outline */}
@@ -244,11 +252,8 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
             boxShadow: '0 0 16px rgba(217,245,78,0.4)',
             overflow: 'hidden',
           }}>
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 13px', cursor: 'pointer' }}
-              onClick={() => setSearchOpen(s => !s)}
-            >
-              <IconSearch />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 44, padding: '0 13px' }}>
+              <button aria-label={searchOpen ? 'Close search' : words.find} aria-expanded={searchOpen} onClick={() => { if (searchOpen) setSearch(''); setSearchOpen(s => !s) }} style={{ background: 'none', border: 'none', padding: 0, minHeight: 44, minWidth: 24, cursor: 'pointer' }}><IconSearch /></button>
               {searchOpen && (
                 <input
                   autoFocus
@@ -260,24 +265,26 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
                   onClick={e => e.stopPropagation()}
                   style={{
                     background: 'none', border: 'none', outline: 'none',
-                    fontFamily: FB, fontSize: 13, color: ACCENT,
-                    width: 72, padding: 0,
+                    fontFamily: FB, fontSize: 16, color: ACCENT,
+                    width: 84, padding: 0,
                   }}
                 />
               )}
               {searchOpen && search && (
                 <button
                   onClick={e => { e.stopPropagation(); setSearch('') }}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: ACCENT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}
+                  aria-label="Clear search"
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', minWidth: 32, minHeight: 44, padding: 0, color: ACCENT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}
                 >
                   ✕
                 </button>
               )}
             </div>
             <div style={{ width: 1, height: 18, background: 'rgba(217,245,78,0.35)', flexShrink: 0 }} />
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 13px', cursor: 'pointer' }}>
+            {/* It looked like a button and did nothing. It opens the customer's code. */}
+            <a href={'/' + slug + '/scan'} aria-label="Your code" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44, padding: '0 13px' }}>
               <IconScan />
-            </div>
+            </a>
           </div>
         </div>
 
@@ -288,7 +295,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
               onClick={() => setActiveCat(null)}
               style={{
                 flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer',
-                padding: '8px 16px',
+                minHeight: 44, padding: '8px 16px',
                 fontFamily: FB, fontSize: 14, fontWeight: !activeCat ? 700 : 400,
                 color: !activeCat ? INK : INK_MUTED,
                 borderBottom: !activeCat ? ('2.5px solid ' + ACCENT) : '2.5px solid transparent',
@@ -303,7 +310,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
                 onClick={() => setActiveCat(activeCat === c.id ? null : c.id)}
                 style={{
                   flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer',
-                  padding: '8px 16px',
+                  minHeight: 44, padding: '8px 16px',
                   fontFamily: FB, fontSize: 14, fontWeight: activeCat === c.id ? 700 : 400,
                   color: activeCat === c.id ? INK : INK_MUTED,
                   borderBottom: activeCat === c.id ? ('2.5px solid ' + ACCENT) : '2.5px solid transparent',
@@ -373,11 +380,19 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
         ) : (
           <div style={{ textAlign: 'center', padding: '48px 0', color: INK_MUTED }}>
             <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, margin: 0 }}>
-              {search ? ('No items match "' + search + '"') : 'No items yet'}
+              {search ? ('Nothing matches "' + search + '"') : activeCat ? 'Nothing here yet' : words.empty}
             </p>
           </div>
         )}
       </div>
+
+      {/* EXTERNAL-LINKS — there was no way from here to the basket at all. */}
+      {cartCount > 0 && (
+        <a href={'/' + slug + '/cart'} style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 88, width: 'calc(100vw - 32px)', maxWidth: '28rem', minHeight: 52, zIndex: 900, borderRadius: 26, background: ACCENT, color: ACCENT_TEXT, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 22px', fontSize: 15, fontWeight: 700, textDecoration: 'none', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }}>
+          <span>{'View order · ' + cartCount + (cartCount === 1 ? ' item' : ' items')}</span>
+          <span>{'$' + cartTotal.toFixed(2)}</span>
+        </a>
+      )}
 
       <CxTabBar slug={slug} active="menu" dark cartCount={cartCount} />
     </div>

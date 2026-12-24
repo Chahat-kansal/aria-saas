@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { encryptCustomerPII, decryptCustomerPII } from '@/lib/aria/customer-pii'
 import { normalisePhone } from '@/lib/clicksend'
+import { isUnnamed } from './unnamed'
 
 // LOY-PHONE — an identity may be keyed by email and/or phone; a membership matches/creates by whichever
 // identifier is present (email preferred, else phone).
@@ -50,7 +51,7 @@ export async function linkOrCreateMembership(
 
   if (existing) {
     const patch: Record<string, unknown> = { loyalty_identity_id: identityId }
-    if (providedName && providedName.trim() && !existing.name) {
+    if (providedName && providedName.trim() && isUnnamed(existing.name)) {
       const nm = providedName.trim().slice(0, 80)
       Object.assign(patch, { name: nm, ...encryptCustomerPII({ name: nm }, businessId) })
     }

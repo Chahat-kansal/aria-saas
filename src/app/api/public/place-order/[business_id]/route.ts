@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase-fresh'
 
 const stripeOrders = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { isUnnamed } from '@/lib/loyalty/unnamed'
 import { linkOrCreateMembership } from '@/lib/loyalty/membership'
 import { normalisePhone } from '@/lib/clicksend'
 import { getCxSession } from '@/lib/cx/get-cx-session'
@@ -78,7 +79,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const sessionCustTyped = sessionCust as { id: string; name: string | null; phone: string | null } | null
   const customerPhone = session.phone ?? sessionCustTyped?.phone ?? null
-  const customerName = (sessionCustTyped?.name ?? '').trim() || String(body.customer_name ?? '').trim().slice(0, 80) || session.email?.split('@')[0] || 'Member'
+  const customerName = (isUnnamed(sessionCustTyped?.name) ? '' : sessionCustTyped!.name!.trim()) || String(body.customer_name ?? '').trim().slice(0, 80) || session.email?.split('@')[0] || 'Member'
 
   // ── Server-side price verification ──
   // client-supplied unit_price is NEVER used for financial computation.
