@@ -64,11 +64,6 @@
   "since": "2026-12-25",
   "why": "Decides who gets a message. Reading more rows sends more messages: a decision for the owner."
  },
- "src/lib/aria-tools.ts": {
-  "reads": 18,
-  "since": "2026-12-24",
-  "why": "Being fixed on branch ship-3 (readAll / readAllFor). Take this line out when it merges."
- },
  "src/lib/aria/approvals.ts": {
   "reads": 1,
   "since": "2026-12-24",

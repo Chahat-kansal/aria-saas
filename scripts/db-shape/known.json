@@ -53,18 +53,6 @@
    "fault": "pos_suppliers update is_active",
    "since": "2026-12-24",
    "why": "Waits for ddl-pack/23 block 4. Nothing calls it; it answers with an error, not a false ok."
-  },
-  {
-   "file": "src/lib/aria/permissions/index.ts",
-   "fault": "aria_tool_permissions from TABLE missing",
-   "since": "2026-12-24",
-   "why": "Waits for ddl-pack/14_parity10_tool_permissions. The code falls back to asking every time."
-  },
-  {
-   "file": "src/lib/inventory/bill-checks.ts",
-   "fault": "supplier_payment_seen from TABLE missing",
-   "since": "2026-12-24",
-   "why": "Waits for ddl-pack/16_gaps1_supplier_payment_seen. The scan says it cannot compare bank details yet."
   }
  ],
  "fine": [

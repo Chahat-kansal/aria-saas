@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRows } from '@/lib/pos/read-all'
 import { businessType } from '@/lib/industry/business-type'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
@@ -53,7 +54,7 @@ export async function readFigures(businessId: string): Promise<Figures> {
     pages<{ product_id: string | null; product_name: string | null; quantity: number | null; line_total: number | null }>('sale items', (a, z) => supabaseAdmin.from('pos_sale_items').select('product_id, product_name, quantity, line_total, pos_sales!inner(business_id, status, created_at)').eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', from).lte('pos_sales.created_at', to).order('id').range(a, z)),
     resolveCostBatch(supabaseAdmin, businessId, null),
     pages<PaidSheet>('timesheets', (a, z) => supabaseAdmin.from('pos_timesheets').select('staff_member_id, staff_id, clock_in, hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', from).lte('clock_in', to).order('id').range(a, z)),
-    supabaseAdmin.from('business_expenses').select('label, category, amount, expense_date, date').eq('business_id', businessId).limit(1000),
+    allRows(supabaseAdmin.from('business_expenses').select('label, category, amount, expense_date, date').eq('business_id', businessId).order('id')),
   ])
   if (expenses.error) throw new Error('expenses read failed: ' + expenses.error.message)
 
