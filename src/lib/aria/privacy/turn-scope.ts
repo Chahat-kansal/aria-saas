@@ -18,6 +18,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
  */
 interface TurnPrivacy {
   private: boolean
+  /** FEAT-186 (A15) — the owner switched memory off for this chat: nothing recalled, nothing kept. */
+  memoryOff?: boolean
   /** PARITY-FEAT-1 P4 — the goal this chat sits in, if any (set by the ask route's parse step). */
   goal?: TurnGoal | null
   /** FEEDBACK-LEARN-1 P1 — the owner's rating of the previous answer in this chat, if any. */
@@ -68,6 +70,15 @@ export function runInTurnScope<T>(fn: () => T): T {
 export function markTurnPrivate(): void {
   const s = store.getStore()
   if (s) s.private = true
+}
+
+/** FEAT-186 — memory is off for this chat. A no-op outside a scope. Never un-marks. */
+export function markTurnMemoryOff(): void {
+  const s = store.getStore()
+  if (s) s.memoryOff = true
+}
+export function turnMemoryOff(): boolean {
+  return store.getStore()?.memoryOff === true
 }
 
 /** PARITY-FEAT-1 P4 — attach the chat's goal to this turn. A no-op outside a scope. */

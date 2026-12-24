@@ -1,3 +1,5 @@
+-- NOT NEEDED since FEAT-186 (24 Dec 2026), kept for the record: src/lib/aria/permissions keeps the owner's choices in agent_settings ('aria_tool_permissions').
+-- Applying it is harmless and does nothing: no code reads it.
 -- PARITY-10 P4 — per-tool permission states for Aria's own tools (Read freely / Ask each time / Never).
 -- NOT APPLIED. Written by the PARITY-10 run for the founder to approve and apply via Supabase MCP (RULE 10a).
 -- Until it is applied, src/lib/aria/permissions reads the table's absence as "use the defaults" (said on the

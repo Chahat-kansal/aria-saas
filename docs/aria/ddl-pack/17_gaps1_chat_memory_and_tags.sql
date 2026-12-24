@@ -1,3 +1,5 @@
+-- NOT NEEDED since FEAT-186 (24 Dec 2026), kept for the record: src/lib/aria/privacy/chat-marks.ts keeps the switch and the tags in agent_settings ('chat_marks').
+-- Applying it is harmless and does nothing: no code reads it.
 -- DDL-PACK · 17 · GAPS-1 — a per-chat memory switch (A15) and the owner's own chat tags (A18)
 -- PROPOSED. NOT APPLIED. Written by the GAPS-1 run (23 Dec 2026); RULE 10a — Claude applies after founder yes.
 -- No code reads these yet: a switch that cannot be saved would be a fake control, so neither is on screen.

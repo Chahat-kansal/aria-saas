@@ -6,6 +6,8 @@ import {
   findLateStaff, lateStaffDraft, normaliseAuMobile, shiftsFromHourBlocks, shiftsFromRoster, smsHref, typicalSoFar, vsTypical,
   type ClockIn, type ScheduledShift,
 } from '@/lib/phone/device-actions'
+import { loadHiring } from '@/lib/staff/hiring-store'
+import { timeWords, type HiringDoc } from '@/lib/staff/hiring'
 
 /**
  * PARITY-14+15 P1 — the data behind the phone tile (N3) and the "hand it to your phone" list (N4/N5).
@@ -83,13 +85,13 @@ export interface DeliveryItem {
   total: number | null
 }
 
-export interface PhoneActions { late_staff: LateStaffItem[]; deliveries: DeliveryItem[]; rostered_today: number }
+export interface PhoneActions { late_staff: LateStaffItem[]; deliveries: DeliveryItem[]; meetings: MeetingItem[]; rostered_today: number }
 
 function localHourMinute(iso: string, tz: string): string {
   return new Date(iso).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz })
 }
 
-export async function loadPhoneActions(businessId: string, venueName: string, now: Date = new Date()): Promise<PhoneActions> {
+export async function loadPhoneActions(businessId: string, venueName: string, now: Date = new Date(), opts: { hiring?: boolean } = {}): Promise<PhoneActions> {
   const tz = await resolveBusinessTimezone(businessId)
   const today = todayAEST(tz)
   const dayStart = toAESTStart(today, tz)
@@ -161,7 +163,11 @@ export async function loadPhoneActions(businessId: string, venueName: string, no
     total: p.total === null || p.total === undefined ? null : Number(p.total),
   }))
 
-  return { late_staff, deliveries, rostered_today: new Set(shifts.map(s => s.staffMemberId)).size }
+  // FEAT-186 (N4) — interviews and paid trials with an agreed time. A failed read hides them (logged): it must not
+  // cost the owner the late staff and deliveries above. Only for an owner or manager: applicants are not staff business.
+  const meetings = !opts.hiring ? [] : await loadHiring(businessId).then(d => agreedMeetings(d, tz, now)).catch((e: Error) => { console.error('[phone-data] hiring read failed:', e.message); return [] as MeetingItem[] })
+
+  return { late_staff, deliveries, meetings, rostered_today: new Set(shifts.map(s => s.staffMemberId)).size }
 }
 
 /** One delivery as a calendar event (all-day on its expected date; the owner taps Add). */
@@ -187,3 +193,33 @@ export async function deliveryIcsEvent(businessId: string, purchaseOrderId: stri
   }
 }
 
+/** FEAT-186 (N4) — a time both sides have agreed with someone who applied. */
+export interface MeetingItem { application_id: string; kind: 'interview' | 'trial'; name: string; job: string; start: string; duration_min: number; place: string; when: string }
+const WALL = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/
+/** Stored as the venue's own clock with no zone; the phone needs the instant. */
+function wallToInstant(wall: string, tz: string): string | null {
+  const m = WALL.exec(wall)
+  return m ? new Date(Date.parse(toAESTHourStart(m[1], Number(m[2]), tz)) + Number(m[3]) * 60_000).toISOString() : null
+}
+/** Only what is agreed and still to come: a time the person picked, or a trial shift they said yes to. Soonest first. Pure. */
+export function agreedMeetings(doc: HiringDoc, tz: string, now: Date): MeetingItem[] {
+  const out: MeetingItem[] = []
+  for (const a of Object.values(doc.apps)) {
+    const wall = a.stage === 'interview' ? a.interview?.chosen ?? null : a.stage === 'trial' && a.trial?.answer === 'yes' ? a.trial.start : null
+    const start = wall ? wallToInstant(wall, tz) : null
+    if (!wall || !start || Date.parse(start) < now.getTime()) continue
+    const end = a.stage === 'trial' && a.trial ? wallToInstant(a.trial.end, tz) : null
+    out.push({
+      application_id: a.id, kind: a.stage === 'trial' ? 'trial' : 'interview', name: a.name, job: doc.jobs[a.job_id]?.title ?? 'a job', start,
+      duration_min: end ? Math.max(15, Math.round((Date.parse(end) - Date.parse(start)) / 60_000)) : 30,
+      place: (a.stage === 'trial' ? a.trial?.place : a.interview?.place) ?? '', when: timeWords(wall),
+    })
+  }
+  return out.sort((x, y) => x.start.localeCompare(y.start)).slice(0, 20)
+}
+/** One interview or trial for the phone's calendar. No phone number, email or notes: calendars are shared. */
+export async function meetingIcsEvent(businessId: string, applicationId: string, now = new Date()) {
+  const m = agreedMeetings(await loadHiring(businessId), await resolveBusinessTimezone(businessId), now).find(x => x.application_id === applicationId)
+  if (!m) return null
+  return { uid: m.kind + '-' + m.application_id, title: (m.kind === 'trial' ? 'Paid trial: ' : 'Interview: ') + m.name, start: m.start, durationMin: m.duration_min, location: m.place || undefined, description: 'For ' + m.job + '. Added from Aria.' }
+}

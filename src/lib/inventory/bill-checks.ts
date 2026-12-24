@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getFingerprintSecret } from '@/lib/security/pay-safe'
 import { reviewSupplierBill, reviewSupplierPaymentDetails } from './invoice-dock-review'
+import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { mask, normPaymentField, PAYMENT_CHANGE_KIND, type PaymentChange, type PaymentDetails, type PaymentField } from './supplier-payment-details'
 
 /**
@@ -61,20 +62,31 @@ export function matchSupplier(name: string | null, suppliers: Array<{ id: string
   return near.length === 1 ? near[0].id : null
 }
 
-const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
+/**
+ * FEAT-186 — where the last details seen are kept: one agent_settings document per business
+ * ('supplier_bank_seen', { suppliers: { <supplier id>: fields } }) through the shared compare-and-swap writer, so
+ * this protection works without a new table (ddl-pack 16 is not needed). Only keyed fingerprints and the last three
+ * digits are in it. The owner's own session can reach that row; the fingerprint key is on the server only.
+ */
+interface SeenDoc { suppliers: Record<string, { fields: Seen; bill_key: string; seen_at: string }> }
+function normaliseSeen(raw: unknown): SeenDoc {
+  const s = raw && typeof raw === 'object' ? (raw as { suppliers?: unknown }).suppliers : null
+  return { suppliers: s && typeof s === 'object' && !Array.isArray(s) ? { ...(s as SeenDoc['suppliers']) } : {} }
+}
+const rememberSeen = (bid: string, supplierId: string, now: Seen, billKey: string) => mutateDoc(bid, 'supplier_bank_seen', normaliseSeen, d => ({
+  doc: { suppliers: { ...d.suppliers, [supplierId]: { fields: { ...(d.suppliers[supplierId]?.fields ?? {}), ...now }, bill_key: billKey, seen_at: new Date().toISOString() } } },
+}))
 
 async function checkBank(sb: SupabaseClient, bid: string, bill: ScannedBill, supplierId: string, billKey: string): Promise<BillCheck['bank']> {
   if (FIELDS.every(f => !normPaymentField(f, bill.payment?.[f]))) return 'not_on_bill'
   const secret = getFingerprintSecret()
   if (!secret) return 'cannot_compare'
   const now = fingerprintFields(bill.payment, secret)
-  const { data, error } = await sb.from('supplier_payment_seen').select('fields, bill_key').eq('business_id', bid).eq('supplier_id', supplierId).maybeSingle()
-  if (error) {
-    if (TABLE_MISSING.has(error.code)) return 'cannot_compare' // ddl-pack 16 is not applied yet
-    console.error('[bill-checks] last-seen read failed:', error.message)
+  let before: Seen | null
+  try { before = normaliseSeen((await loadDoc(bid, 'supplier_bank_seen')).config).suppliers[supplierId]?.fields ?? null } catch (e) {
+    console.error('[bill-checks] last-seen read failed:', (e as Error).message)
     return 'failed'
   }
-  const before = (data?.fields ?? null) as Seen | null
   const change = compareSeen(now, before)
   if (change.status === 'changed') {
     // The old details stay the ones on file until the owner says yes to THIS card, which asks them to phone
@@ -84,15 +96,13 @@ async function checkBank(sb: SupabaseClient, bid: string, bill: ScannedBill, sup
       .in('status', ['approved', 'executed']).eq('action_data->>supplier_id', supplierId).eq('action_data->>details_key', key).limit(1)
     if (okErr) console.error('[bill-checks] confirmation read failed; still flagged:', okErr.message)
     if (ok && ok.length > 0) {
-      const { error: accErr } = await sb.from('supplier_payment_seen').upsert({ business_id: bid, supplier_id: supplierId, fields: { ...before, ...now }, bill_key: billKey, seen_at: new Date().toISOString() }, { onConflict: 'business_id,supplier_id' })
-      if (accErr) console.error('[bill-checks] confirmed details not saved:', accErr.message)
+      await rememberSeen(bid, supplierId, now, billKey).catch((e: Error) => console.error('[bill-checks] confirmed details not saved:', e.message))
       return 'unchanged'
     }
     await reviewSupplierPaymentDetails(sb, bid, { billKey, supplierId, supplierName: bill.supplierName ?? 'This supplier', invoiceNumber: bill.invoiceNumber }, bill.payment, null, { amount: bill.total, receivedAt: new Date() }, { ...change, key })
     return 'changed'
   }
-  const { error: upErr } = await sb.from('supplier_payment_seen').upsert({ business_id: bid, supplier_id: supplierId, fields: { ...before, ...now }, bill_key: billKey, seen_at: new Date().toISOString() }, { onConflict: 'business_id,supplier_id' })
-  if (upErr) { console.error('[bill-checks] last-seen not saved:', upErr.message); return change.status === 'no_baseline' ? 'cannot_compare' : 'unchanged' }
+  try { await rememberSeen(bid, supplierId, now, billKey) } catch (e) { console.error('[bill-checks] last-seen not saved:', (e as Error).message); return change.status === 'no_baseline' ? 'cannot_compare' : 'unchanged' }
   return change.status === 'no_baseline' ? 'first_seen' : 'unchanged'
 }
 

@@ -108,6 +108,8 @@ html[data-ax-dark] .ax-surface{--voice-note-bg:var(--ink);--voice-note-ink:var(-
 html[data-ax-dark] .brow .cb,html[data-ax-dark] .brow .ax-tools-btn,html[data-ax-dark] .brow>span>button{background:transparent}
 html[data-ax-dark] .brow .ax-tools-btn{background:rgba(255,255,255,0.06)}
 html[data-ax-dark] .brow .send2{background:rgba(255,255,255,0.08)}
+html[data-ax-dark] .ax-tagedit input{background:var(--card);border:1px solid rgba(255,255,255,0.18)}
+html[data-ax-dark] .ax-tagrow button{background:var(--card);border:1px solid rgba(255,255,255,0.14)}
 html[data-ax-dark] .ax-surface{background:linear-gradient(163deg,#0C1018 0%,#101725 40%,#0E1420 70%,#0B0F17 100%)}
 html[data-ax-dark] .th .av,html[data-ax-dark] .m .a.aria,html[data-ax-dark] .ph .d{background:linear-gradient(140deg,#1D4FD0,#2563EB)}
 html[data-ax-dark] .m.me .bub{background:linear-gradient(138deg,#1D4FD0,#2563EB)}

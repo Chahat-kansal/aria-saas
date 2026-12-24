@@ -469,6 +469,12 @@ Read the real figures with your tools FIRST. Row 1 is the headers, so the first 
     description: 'Identified profit leaks for this business with monthly loss amounts and recommendations. Use for "where am I losing money" or profit leak questions.',
     input_schema: { type: 'object', properties: {}, required: [] },
   },
+  // FEAT-186 (#38) — the owner's shares of sales beside the tax office's published range for shops like theirs.
+  {
+    name: 'compare_with_similar',
+    description: 'How this shop compares with Australian shops of its kind and size: cost of goods, wages and rent as a share of sales, beside the range the Australian Taxation Office publishes. Use for "am I normal", "are my wages too high", "how do I compare with other cafés". A null share is not known: say what is missing. Name the ATO as the source.',
+    input_schema: { type: 'object', properties: {}, required: [] },
+  },
   // PARITY-10 P1 — a built-in JOB SKILL, run by code (src/lib/aria/skills/runners.ts): the same runner
   // the owner's `/bas`, `/order`… invoke. Returns the filled template + its figures. Never sends, posts,
   // publishes or changes a price, roster or stock level; the supplier order is saved as DRAFT POs only.
@@ -1817,6 +1823,12 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return getReviews(inp as { period: string }, businessId);
     case 'get_profit_leaks':
       return getProfitLeaks(businessId);
+
+    case 'compare_with_similar': {
+      const { loadComparison } = await import('@/lib/aria/similar/load')
+      const c = await loadComparison(businessId)
+      return { ...c, page: '/dashboard/compare', note: 'Shares are percent of sales without GST. Costs and wages are the last 28 days; turnover is a year.' }
+    }
 
     case 'run_skill': {
       // PARITY-10 P1 — the same runner the `skill` lane calls; the business id is the server's, never the model's.

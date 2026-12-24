@@ -1535,13 +1535,18 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Write any new memories from this conversation — non-blocking (regex, AI extraction, outcome)
-  maybeWriteMemory(bid, message, historyContent, savedConvId).catch(() => {})
-  extractAndStoreMemories(bid, message, historyContent, savedConvId).catch(() => {})
-  maybeWriteOutcome(bid, message, historyContent, savedConvId).catch(() => {})
+  // FEAT-186 — held open with waitUntil. Left loose, the function could be paused as soon as the answer had gone:
+  // the extractor's own log shows calls "timed out after 30000ms" that way, and what was learned was lost.
+  const quiet = (what: string) => (e: unknown) => { console.error('[aria/ask] after the answer, ' + what + ' failed:', (e as Error)?.message) }
+  waitUntil(Promise.all([
+    maybeWriteMemory(bid, message, historyContent, savedConvId).catch(quiet('memory')),
+    extractAndStoreMemories(bid, message, historyContent, savedConvId).catch(quiet('memory extraction')),
+    maybeWriteOutcome(bid, message, historyContent, savedConvId).catch(quiet('outcome')),
+  ]))
   // Summarise conversation for multi-session context — fire-and-forget
   if (savedConvId) {
     const _scid = savedConvId
-    Promise.resolve(supabaseAdmin.from('aria_conversations').select('messages').eq('id', _scid).eq('business_id', bid).maybeSingle())
+    waitUntil(Promise.resolve(supabaseAdmin.from('aria_conversations').select('messages').eq('id', _scid).eq('business_id', bid).maybeSingle())
       .then(({ data: conv }) => {
         const msgs = Array.isArray((conv as { messages?: Array<{ role: string; content: string }> } | null)?.messages)
           ? (conv as { messages: Array<{ role: string; content: string }> }).messages
@@ -1553,8 +1558,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
           revenue_this_week_calendar: +(ctx.revenue_week_cents / 100).toFixed(2),
           revenue_this_month: +(ctx.revenue_month_cents / 100).toFixed(2),
         })
-        summariseConversation(bid, msgs, _scid, mainGroundTruth).catch(() => {})
-      }).catch(() => {})
+        return summariseConversation(bid, msgs, _scid, mainGroundTruth)
+      }).catch(quiet('the summary')))
   }
 
   // Track actual spend in DB for cost guard

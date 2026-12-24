@@ -157,8 +157,8 @@ export default function CustomersPage() {
                 <td style={cell}>
                   <div style={{ display: 'flex', gap: 14 }}>
                     <span onClick={() => router.push(`/pos/customers/${c.id}`)} style={{ color: '#2196f3', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>👁 View</span>
-                    <span onClick={() => router.push(`/pos/customers/${c.id}/edit`)} style={{ color: '#4caf50', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>✏️ Edit</span>
-                    <span onClick={async () => { if (!confirm('Delete this customer?')) return; await fetch(`/api/pos/customers?id=${c.id}`, { method: 'DELETE' }); load() }} style={{ color: '#f44336', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>🗑 Delete</span>
+                    <span onClick={() => router.push(`/pos/customers/${c.id}?edit=1`)} style={{ color: '#4caf50', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>✏️ Edit</span>
+                    <span onClick={async () => { if (!confirm('Delete this customer?')) return; const r = await fetch(`/api/pos/customers/${c.id}`, { method: 'DELETE' }).catch(() => null); if (!r?.ok) alert(`${c.name} was not deleted. Please try again.`); load() }} style={{ color: '#f44336', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>🗑 Delete</span>
                   </div>
                 </td>
               </tr>

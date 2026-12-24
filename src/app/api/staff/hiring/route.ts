@@ -34,7 +34,7 @@ async function _GET() {
   const floors = kinds.map(k => ({ award: AWARD_RULES[k].name, cents: Math.round(Math.min(...AWARD_RULES[k].classifications.map(c => c.hourly)) * 100) }))
   const apps = Object.values(d.apps)
   return NextResponse.json({
-    today: venueToday(ctx.timezone as string), business: { name: b.name }, link: jobsUrl(b.slug), settings: d.settings, floors, gaps, gap_days: GAP_DAYS,
+    today: venueToday(ctx.timezone as string), business: { id: bid, name: b.name }, link: jobsUrl(b.slug), settings: d.settings, floors, gaps, gap_days: GAP_DAYS,
     jobs: Object.values(d.jobs).sort((x, y) => y.created_at.localeCompare(x.created_at)),
     // Oldest first, always: the order they applied in is the only order.
     applications: apps.sort((x, y) => x.at.localeCompare(y.at)).map(a => ({ ...a, file: a.file ? { kind: a.file.kind } : null, link: applicantUrl(bid, a), fit: gapFit(a.available, gaps), applied_before: apps.some(o => o.id !== a.id && o.at < a.at && o.email.toLowerCase() === a.email.toLowerCase()) })),
