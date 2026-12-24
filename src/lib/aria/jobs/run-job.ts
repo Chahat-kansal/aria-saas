@@ -83,7 +83,7 @@ export function stepWriter(taskId: string) {
   }
 }
 
-const READ_TOOLS = new Set(['query_sales', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings', 'query_calendar', 'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales', 'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks', 'web_search'])
+const READ_TOOLS = new Set(['query_sales', 'get_sales_list', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings', 'query_calendar', 'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales', 'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks', 'web_search'])
 const LABEL: Record<string, string> = { query_inventory: 'Reading your stock', query_customers: 'Reading your customers', query_bookings: 'Reading your bookings', query_calendar: 'Reading your calendar', get_reviews: 'Reading your reviews', query_bank_balance: 'Reading your bank balance', get_business_profile: 'Reading your business details', run_calculation: 'Working out the figures', web_search: 'Searching the web', query_online_orders: 'Reading your online orders' }
 const stepFor = (tool: string, input: unknown) => {
   const e = (input as { entity?: unknown } | null)?.entity

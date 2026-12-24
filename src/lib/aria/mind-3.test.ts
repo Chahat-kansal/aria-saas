@@ -45,3 +45,12 @@ it('MIND-3 the name of a look-up never reaches the owner', () => {
   expect(withoutToolNames("Today's $21.00 is one sale (get_summary), and you are closed (Thursday).", ['get_summary', 'query_sales'])).toBe("Today's $21.00 is one sale, and you are closed (Thursday).")
   expect(withoutToolNames('From `query_sales`: 3', ['query_sales'])).toBe('From your records: 3')
 })
+
+describe('MIND-4', () => {
+  it('a single sale can be opened, newest first', async () => {
+    db.sales = [{ id: 'z', sale_number: 'POS-1828', total_amount: 21, status: 'completed', payment_method: 'card', created_at: '2026-12-23T15:19:30Z', customer_id: null }]
+    const r = await executePOSTool('get_sales_list', { limit: 1 }, 'b') as { sales: Array<{ sale_number: string; when: string; items: unknown[] }> }
+    expect(r.sales[0].sale_number).toBe('POS-1828')
+    expect(r.sales[0].when).toContain('2026-12-24') // the shop's day, not London's
+  })
+})

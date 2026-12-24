@@ -1,3 +1,4 @@
+import { withoutDates } from './without-dates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { matchesAny } from './evidence/number-matcher'
 
@@ -38,6 +39,7 @@ function isPercentToken(token: string): boolean { return /%\s*$/.test(token.trim
 /** Extract every numeric literal from a string — for building an allowed-set out of ground-truth prose. */
 export function numbersIn(corpus: string): number[] {
   const out: number[] = []
+  corpus = withoutDates(corpus)
   for (const m of corpus.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) {
     const v = parseFloat(m.replace(/,/g, ''))
     if (Number.isFinite(v)) out.push(v)

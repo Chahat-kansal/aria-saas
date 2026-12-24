@@ -429,6 +429,20 @@ Read the real figures with your tools FIRST. Row 1 is the headers, so the first 
     },
   },
   {
+    name: 'get_sales_list',
+    description: 'Individual sales with what was in each one: items, quantities, prices, payment, customer, who served. Newest first, or one sale by its number. Use for "what was my last sale", "what did they buy", "show sale POS-1828", or to look inside a day.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        sale_number: { type: 'string', description: 'One sale, e.g. POS-1828' },
+        date_from: { type: 'string', description: 'YYYY-MM-DD, the shop\'s own day' },
+        date_to: { type: 'string', description: 'YYYY-MM-DD' },
+        limit: { type: 'number', description: 'How many sales, at most 50. Default 10' },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'get_summary',
     description: 'Business performance summary for a period: total revenue, sale count, average ticket, unique customers. Use for overview or "how did we do" questions.',
     input_schema: {
@@ -1491,6 +1505,37 @@ async function getTop(
   return { error: 'Unknown subject: ' + input.subject + '. Valid: products, customers, staff, payment_methods, categories' };
 }
 
+/** MIND-4 — Aria could total sales but not open one, and told the owner a sale of three items had none. */
+async function getSalesList(input: { sale_number?: string; date_from?: string; date_to?: string; limit?: number }, businessId: string): Promise<unknown> {
+  const tz = await resolveBusinessTimezone(businessId);
+  let q = supabaseAdmin.from('pos_sales')
+    .select('id, sale_number, status, total_amount, payment_method, served_by, customer_id, created_at')
+    .eq('business_id', businessId);
+  q = input.sale_number ? q.eq('sale_number', input.sale_number.trim().toUpperCase()) : q.eq('status', 'completed');
+  if (input.date_from) q = q.gte('created_at', toAESTStart(input.date_from, tz));
+  if (input.date_to) q = q.lte('created_at', toAESTEnd(input.date_to, tz));
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(Math.min(50, Math.max(1, Math.round(input.limit ?? 10))));
+  if (error) throw new Error('get_sales_list: read failed: ' + error.message);
+  const sales = data ?? [];
+  if (!sales.length) return { sales: [], note: 'No sale matches.' };
+  const items = await allItems<{ sale_id: string; product_name: string | null; quantity: number | null; unit_price: number | null; line_total: number | null }>(sales.map(s => s.id), (ids, a, b) => supabaseAdmin
+    .from('pos_sale_items').select('sale_id, product_name, quantity, unit_price, line_total').in('sale_id', ids).order('id').range(a, b), 'get_sales_list');
+  const who = [...new Set(sales.map(s => s.customer_id).filter((x): x is string => !!x))];
+  const names: Record<string, string> = {};
+  if (who.length) {
+    const { data: cs, error: cErr } = await supabaseAdmin.from('pos_customers').select('id, name').eq('business_id', businessId).in('id', who);
+    if (cErr) throw new Error('get_sales_list: customers read failed: ' + cErr.message);
+    for (const c of cs ?? []) names[c.id] = c.name ?? '';
+  }
+  return {
+    sales: sales.map(s => ({
+      sale_number: s.sale_number, when: localWallClock(s.created_at, tz), status: s.status, total: Number(s.total_amount) || 0,
+      payment: s.payment_method, served_by: s.served_by, customer: s.customer_id ? names[s.customer_id] || null : null,
+      items: items.filter(i => i.sale_id === s.id).map(i => ({ item: i.product_name, quantity: Number(i.quantity) || 0, price: Number(i.unit_price) || 0, line_total: Number(i.line_total) || 0 })),
+    })),
+  };
+}
+
 async function getSummary(input: { period: string }, businessId: string): Promise<unknown> {
   const from = getPeriodStart(input.period, await resolveBusinessTimezone(businessId));
   // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter + RULE 7 error read.
@@ -1764,6 +1809,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return getBusinessProfile(businessId);
     case 'get_top':
       return getTop(inp as { subject: string; period: string; limit?: number }, businessId);
+    case 'get_sales_list':
+      return getSalesList(inp as { sale_number?: string; date_from?: string; date_to?: string; limit?: number }, businessId);
     case 'get_summary':
       return getSummary(inp as { period: string }, businessId);
     case 'get_reviews':

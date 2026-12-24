@@ -1445,6 +1445,8 @@ export interface CouncilRunMeta {
   honesty_flags: string[] | null
   synthesis_model: string | null
   escalation_reason: string | null
+  /** MIND-4 — the dashboard answer built from this run, so the next load shows it instead of paying again. */
+  page?: unknown
 }
 
 // ── Council run logging ────────────────────────────────────────────
@@ -1458,6 +1460,7 @@ export async function insertCouncilRun(
     honesty_flags?: string[]
     synthesis_model?: string
     escalation_reason?: string
+    page?: unknown
   }
 ): Promise<void> {
   try {
@@ -1468,6 +1471,7 @@ export async function insertCouncilRun(
       honesty_flags: opts?.honesty_flags ?? council?.honesty_flags ?? null,
       synthesis_model: opts?.synthesis_model ?? council?.synthesis_model ?? null,
       escalation_reason: opts?.escalation_reason ?? council?.escalation_reason ?? null,
+      ...(opts?.page ? { page: opts.page } : {}),
     }
     const { error } = await supabaseAdmin.from('council_runs').insert({
       business_id: businessId,

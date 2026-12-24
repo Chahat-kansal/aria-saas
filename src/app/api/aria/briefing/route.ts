@@ -15,6 +15,7 @@ import { runAriaCouncil, insertCouncilRun } from '@/lib/aria/answer-council'
 import type { CouncilOutput } from '@/lib/aria/answer-council'
 import { runOrchestrator } from '@/lib/aria/agents/orchestrator'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
+import { recentBriefPage } from '@/lib/aria/brief-reuse'
 import { pickCanonicalBriefing } from '@/lib/aria/briefing-guard'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
@@ -133,9 +134,8 @@ async function _GET(req: Request) {
   const searchParams = qp.params
   const businessId = searchParams.get('businessId');
   if (!businessId) return NextResponse.json({ error: 'businessId required' }, { status: 400 });
-  const forceRefresh = searchParams.get('fresh') === 'true'
-    || searchParams.get('force_refresh') === 'true'
-    || searchParams.get('force') === 'true'
+  const pressedRefresh = searchParams.get('force_refresh') === 'true' || searchParams.get('force') === 'true'
+  const forceRefresh = searchParams.get('fresh') === 'true' || pressedRefresh
 
   const { data: business } = await supabase
     .from('businesses')
@@ -199,6 +199,15 @@ async function _GET(req: Request) {
         generated_at: cached.generated_at,
       })
     }
+  }
+
+  // MIND-4 (25 Dec 2026) — before the day's brief is written (about 4 am), every dashboard load ran the whole council:
+  // eight times in 15 minutes on 25 Dec, about US 7 cents each, while a question to Aria costs under half a cent.
+  // `fresh=true` is sent after each invoice or win-back and nobody reads its answer. A brief under six hours old is
+  // shown again; the owner's own Refresh always makes a new one.
+  if (!pressedRefresh) {
+    const page = await recentBriefPage(businessId)
+    if (page) return NextResponse.json({ ...page, from_cache: true })
   }
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -304,7 +313,6 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
   }
 
   if (council && council.final_briefing) {
-    await insertCouncilRun(businessId, 'briefing', council, false)
     // Fire-and-forget orchestrator — does not delay the briefing response
     if (!usedFallback) {
       runOrchestrator(council, businessId, 'briefing').catch(e =>
@@ -313,7 +321,7 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
     }
     // BRAIN-QUALITY-3 — server-side backstop: no near-duplicates, badge agrees with wording, no internal tokens.
     const recommendations = shapeBriefingRecs(buildBriefingRecs(council))
-    return NextResponse.json({
+    const page = {
       briefing: council.final_briefing,
       recommendations,
       ask_blocks: council.ask_blocks ?? [],
@@ -322,7 +330,10 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
       confidence_map: council.confidence_map,
       layout: council.layout ?? null,
       council_mode: true,
-    })
+      generated_at: new Date().toISOString(),
+    }
+    await insertCouncilRun(businessId, 'briefing', council, false, { page })
+    return NextResponse.json(page)
   }
 
   // FALLBACK: original single-model briefing path — unchanged
