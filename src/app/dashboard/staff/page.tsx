@@ -1,52 +1,28 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useRead } from '@/lib/query/use-read'
-import React, { useEffect, useState, useCallback } from 'react'
-import { reportBrowserExport } from '@/lib/security/export-beacon'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import type { StaffMember } from '@/types/staff'
 import { NeedsYou } from '@/components/staff/NeedsYou'
-import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
 import { useRouter } from 'next/navigation'
 import { AriaSays } from '@/components/dashboard/AriaSays'
-import { tabFromQuery } from '@/lib/ui/query-tab'
-import { formatAuDate, addDaysYmd } from '@/lib/date-au'
 import { clockInOptions, type PickerOption } from '@/lib/staff/clock-in-picker'
-import { templateShifts, usableShifts } from '@/lib/staff/roster-shape'
+import { usableShifts } from '@/lib/staff/roster-shape'
 import { localWallClock } from '@/lib/staff/award-pay'
-import type { RosterInputs } from '@/lib/staff/scheduler-load'
 import type { ShiftEntry } from '@/lib/staff/roster'
-import { venueMonday, venueToday, weekDatesFrom, shiftWeek, venueDayWindow } from '@/lib/staff/schedule-week'
+import { venueMonday, venueToday, venueDayWindow } from '@/lib/staff/schedule-week'
 
 const G = '#7FB897', G2 = '#1D9E75'
 const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
-const tabBtnStyle = (a: boolean): React.CSSProperties => ({ padding: '6px 16px', borderRadius: 7, border: `1px solid ${a ? 'rgba(127,184,151,0.4)' : 'rgba(255,255,255,0.08)'}`, background: a ? 'rgba(127,184,151,0.1)' : 'transparent', color: a ? G : 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 const smBtn = (c = G2): React.CSSProperties => ({ padding: '4px 12px', borderRadius: 6, border: `1px solid ${c}44`, background: `${c}15`, color: c, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 const inp: React.CSSProperties = { padding: '6px 10px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#e8ede7', fontSize: 12, fontFamily: 'inherit' }
 
-type Tab = 'schedule' | 'timesheets' | 'performance' | 'leave' | 'team'
-
-interface MR extends StaffMember {
-  staff_member_skills?: Array<{ staff_skills: { name: string; color: string } | null }>
-}
-interface TS { id: string; staff_name: string; clock_in: string; clock_out: string | null; total_minutes: number | null; pay_rate_cents?: number; approved: boolean; status: string }
-interface Shift { id: string; staff_name: string | null; shift_date: string; start_time: string; end_time: string; role: string; ai_generated: boolean }
-interface LR { id: string; staff_name: string | null; leave_type: string; start_date: string; end_date: string; notes: string | null; status: string }
-interface FD { day: string; date: string; /** null = no recent sales for that weekday */ predicted_revenue: number | null; recommended_staff: number }
-interface PerfRow { name: string; revenue: number; count: number; hours: number }
-interface RosterShift { staff_id: string; staff_name: string; date: string; start_time: string; end_time: string; break_minutes?: number; role?: string; hours?: number; cost_cents?: number }
-interface Roster { id: string; week_starting: string; status: string; shifts: RosterShift[]; total_hours: number; total_cost_cents: number; aria_reasoning?: string }
+interface TS { id: string; staff_name: string; clock_in: string; clock_out: string | null; total_minutes: number | null }
 
 const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4']
 const ini = (n: string) => n.split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2)
 const avatarBg = (n: string) => COLORS[(n.charCodeAt(0) ?? 0) % COLORS.length]
-const fmtTime = (ts: string) => ts?.includes('T') ? ts.slice(11, 16) : (ts?.slice(0, 5) ?? '--:--')
-/** staff_shifts times are instants: show them on the venue's clock. */
-const venueTime = (ts: string, tz: string | null) => ts ? localWallClock(ts, tz ?? 'Australia/Melbourne').slice(11, 16) : '--:--'
-const fmtHrs = (m: number | null) => m == null ? '—' : `${Math.floor(m / 60)}h ${m % 60}m`
 // FIX-ROUND-5 P2 — weeks and days are the VENUE's, not the device's and not UTC (see lib/staff/schedule-week.ts).
 // The old monOfWeek() rendered local midnight as a UTC date, so on an Australian phone the week ran Sun–Sat.
 // `businesses.timezone` arrives on the provider's row (it selects *); null → Melbourne, the rail's default.
@@ -148,45 +124,10 @@ function ClockWidget({ bid }: { bid: string }) {
   )
 }
 
-function LabourMetrics({ bid }: { bid: string }) {
-  // FIX-ROUND-7 P3 (phone audit 5, U5) — "Labour cost (wk) $0 · Revenue (wk) $0" with no shifts and no
-  // sales, while Shift reports showed "—" for the same thing. A figure with nothing behind it (no closed
-  // shift / no sale this week, or the read failed) renders "—", never $0.
-  const tz = useVenueTz(), mon = venueMonday(tz), w = venueDayWindow(mon, weekDatesFrom(mon)[6], tz)
-  const ts = useRead<{ sessions?: TS[] }>(bid ? `/api/pos/timesheets?${q(w)}` : null, { what: 'this week’s hours' }).data
-  const sl = useRead<{ sales?: Array<Record<string, unknown>> }>(bid ? `/api/pos/sales?business_id=${bid}&since=${encodeURIComponent(w.from)}&limit=1000` : null, { what: 'this week’s sales' }).data
-  const d = (() => {
-    if (ts && sl) {
-      const done: TS[] = (ts.sessions ?? []).filter((s: TS) => s.clock_out)
-      const labour = done.reduce((s, t) => s + ((t.total_minutes ?? 0) / 60) * ((t.pay_rate_cents ?? 0) / 100), 0)
-      const unpriced = done.filter(t => !((t.pay_rate_cents ?? 0) > 0)).length // was priced at a guessed $25/h
-      const hours = done.reduce((s, t) => s + (t.total_minutes ?? 0) / 60, 0)
-      const revenue = (sl.sales ?? []).reduce((s: number, x: Record<string, unknown>) => s + Number(x.total_amount ?? 0), 0)
-      return { labour, revenue, hours, shifts: done.length, unpriced, sales: (sl.sales ?? []).length, loaded: true }
-    }
-    return { labour: 0, revenue: 0, hours: 0, shifts: 0, unpriced: 0, sales: 0, loaded: false }
-  })()
-  const ratio = d.revenue > 0 && d.unpriced === 0 ? (d.labour / d.revenue) * 100 : 0
-  const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
-  const metrics: [string, string, string][] = [['Labour cost (wk)', d.loaded && d.shifts > d.unpriced ? `$${d.labour.toFixed(0)}` : '—', G], ['Revenue (wk)', d.loaded && d.sales > 0 ? `$${d.revenue.toFixed(0)}` : '—', G], ['Hours worked', d.loaded && d.shifts > 0 ? `${d.hours.toFixed(1)}h` : '—', G], ['Labour ratio', d.revenue > 0 && d.unpriced === 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 && d.unpriced === 0 ? rc : 'rgba(255,255,255,0.55)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
-  return (
-    <div className="m-stat-row" style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-      {metrics.map(([label, val, color]) => (
-        <div key={label} style={{ flex: 1, minWidth: 110, ...card, padding: '12px 14px' }}>
-          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
-          <p style={{ fontSize: 18, fontWeight: 700, color }}>{val}</p>
-          {label === 'Labour cost (wk)' && d.unpriced > 0 && <p style={{ fontSize: 10, color: '#f59e0b' }}>{d.unpriced} shift{d.unpriced === 1 ? '' : 's'} with no pay rate not counted</p>}
-          {label === 'Labour ratio' && <p style={{ fontSize: 9, color: 'rgba(255,255,255,0.5)' }}>Benchmark 25–35%</p>}
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** The week's published or draft shifts for today, next to who has clocked in. */
 function RosteredToday() {
   const tz = useVenueTz()
-  const read = useRead<{ roster?: { published?: boolean; status?: string } | null; shifts?: ShiftEntry[] }>(`/api/staff/roster?week_start=${venueMonday(tz)}`, { what: 'today’s roster', quiet: true }), j = read.data, today = venueToday(tz)
+  const read = useRead<{ roster?: { published?: boolean; status?: string } | null; shifts?: ShiftEntry[] }>(`/api/staff/roster?view=published&week_start=${venueMonday(tz)}`, { what: 'today’s roster', quiet: true }), j = read.data, today = venueToday(tz)
   const d = j ? { published: j.roster?.published === true || j.roster?.status === 'published', shifts: usableShifts(j.shifts, tz).shifts.filter(s => s.start_time.slice(0, 10) === today).sort((a, b) => a.start_time.localeCompare(b.start_time)) } : read.error ? 'failed' as const : null
   return (
     <section style={{ ...card, marginBottom: 16 }}>
@@ -225,7 +166,6 @@ export default function StaffPage() {
       {bid && <RosteredToday />}
       {bid && <LiveWidget bid={bid} />}
       {bid && <ClockWidget bid={bid} />}
-      {bid && <LabourMetrics bid={bid} />}
     </div>
   )
 }

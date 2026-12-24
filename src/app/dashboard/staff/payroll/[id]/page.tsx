@@ -77,7 +77,7 @@ export default function PayrollRunPage() {
     <div className="p-6 max-w-4xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       <header className="flex justify-between items-baseline flex-wrap gap-4">
         <div>
-          <button onClick={() => router.back()} className="text-xs mb-1 block hover:underline" style={{ color: '#7FB897' }}>
+          <button onClick={() => router.push('/dashboard/staff/payroll')} className="text-sm mb-1 block hover:underline" style={{ color: '#7FB897', minHeight: 44 }}>
             ← Back to payroll
           </button>
           <h1 className="text-2xl font-medium">

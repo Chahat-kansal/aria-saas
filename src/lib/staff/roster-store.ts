@@ -12,6 +12,7 @@ import { mondayOf } from './schedule-week'
 import { usableShifts, type UsableShifts } from './roster-shape'
 import type { ShiftEntry } from './roster'
 import { removedShifts } from './roster-shape'
+import { loadPending, savePending, withPending } from './roster-pending'
 import { carryAnswers, tombstones } from './shift-answers'
 
 export interface RosterRow {
@@ -75,8 +76,12 @@ export interface SaveWeekInput {
   extra?: Record<string, unknown>
   /** TEAM-1 — applied to each shift after staff answers are carried over (publish marks what people were told). */
   stamp?: (s: ShiftEntry) => ShiftEntry
+  /** TEAM-5 — true = the owner asked for a published week to be taken back from staff. Without it, saving a draft over one keeps it showing. */
+  hide?: boolean
+  /** Whose changes these are, for the waiting copy. */
+  by?: string
 }
-export type SaveWeekResult = { ok: true; roster: RosterRow } | { ok: false; exists: RosterExists } | { ok: false; error: string }
+export type SaveWeekResult = { ok: true; roster: RosterRow; /** Kept beside the published week, which staff still see as it was. */ waiting?: boolean } | { ok: false; exists: RosterExists } | { ok: false; error: string }
 
 /** Draft or published, always in the ShiftEntry shape, always under a Monday, always with an outlet. */
 export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<SaveWeekResult> {
@@ -87,6 +92,11 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
 
   const published = i.status === 'published'
   const at = new Date().toISOString()
+  // TEAM-5 — a draft saved over a published week used to hide the week from the whole team. It waits beside it until it is published.
+  if (!published && now.published && now.row && !i.hide) {
+    try { await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts: i.shifts, at, by: i.by ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
+    return { ok: true, roster: { ...now.row, shifts: i.shifts }, waiting: true }
+  }
   // TEAM-1 — a browser sends back the week as it was when the page opened. Confirmations, declines and ticked jobs that
   // arrived since then live only in the stored row, so they are read from there, never from the request.
   const carried = carryAnswers(now.shifts, i.shifts, { wasPublished: now.published, at }).map(i.stamp ?? (s => s))
@@ -106,6 +116,8 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
     if (error) return { ok: false, error: error.message }
     if (!data && !i.replace) return { ok: false, exists }
     if (!data) return { ok: false, error: 'The roster could not be saved. Reload the page and try again.' }
+    // Published, or taken back: nothing is waiting any more. If this fails the week is still right, so it is logged, not reported as a failed save.
+    if (now.published || published) await dropPending(i.businessId, now.outletId, weekStart)
     return { ok: true, roster: data as RosterRow }
   }
   const { data, error } = await db.from('pos_rosters').insert(values).select('*').single()
@@ -114,6 +126,16 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
     return { ok: false, error: now.outletId ? error.message : 'Set up an outlet before saving a roster (' + error.message + ')' }
   }
   return { ok: true, roster: data as RosterRow }
+}
+
+const dropPending = async (businessId: string, outletId: string | null, week: string) => { try { if (await loadPending(businessId, outletId, week)) await savePending(businessId, outletId, week, null) } catch (e) { console.error('[roster-store] waiting changes were not cleared:', e instanceof Error ? e.message : String(e)) } }
+
+/** TEAM-5 — the week as the owner is working on it: what staff see, with the owner's waiting changes on top. */
+export async function readWorkingWeek(db: SupabaseClient, businessId: string, weekStart: string, timezone: string | null, outletId?: string | null): Promise<WeekRoster & { waiting: { at: string; by: string } | null }> {
+  const now = await readWeek(db, businessId, weekStart, timezone, outletId)
+  if (!now.published) return { ...now, waiting: null }
+  const p = await loadPending(businessId, now.outletId, mondayOf(weekStart))
+  return p ? { ...now, shifts: withPending(now.shifts, p), waiting: { at: p.at, by: p.by } } : { ...now, waiting: null }
 }
 
 export type WeekEdit = (shifts: ShiftEntry[], published: boolean) => Promise<ShiftEntry[] | { error: string }> | ShiftEntry[] | { error: string }

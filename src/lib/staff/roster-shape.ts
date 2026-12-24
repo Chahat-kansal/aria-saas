@@ -43,6 +43,9 @@ export function moveShiftTime(iso: string, days: number, timezone?: string | nul
   return addDaysYmd(wall.slice(0, 10), days) + wall.slice(10)
 }
 
+/** TEAM-5 — a finish at or before the start is after midnight, so it is on the next day. Both as 'HH:MM'. */
+export const finishDay = (day: string, start: string, end: string): string => (end <= start ? addDaysYmd(day, 1) : day)
+
 /** 0 = Sunday … 6 = Saturday, from the shift's own calendar date — never the device's or server's zone. */
 export function shiftWeekday(iso: string, timezone?: string | null): number {
   return new Date(localWallClock(iso, timezone).slice(0, 10) + 'T12:00:00Z').getUTCDay()
@@ -147,5 +150,5 @@ export function unavailableWindow(row: AvailabilityRow): string | null {
 export function clashesWithAvailability(row: AvailabilityRow, start: string, end: string): boolean {
   if (!unavailableOn(row, start.slice(0, 10))) return false
   if (!unavailableWindow(row)) return true
-  return (row.unavailable_from ?? '00:00').slice(0, 5) < end.slice(11, 16) && (row.unavailable_until ?? '23:59').slice(0, 5) > start.slice(11, 16)
+  return (row.unavailable_from ?? '00:00').slice(0, 5) < (end.slice(0, 10) > start.slice(0, 10) ? '24:00' : end.slice(11, 16)) && (row.unavailable_until ?? '23:59').slice(0, 5) > start.slice(11, 16)
 }

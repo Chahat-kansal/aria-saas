@@ -483,6 +483,7 @@ export default function StaffProfilePage() {
       {/* Skills */}
       {tab === 'skills' && (
         <div>
+          <p style={{ fontSize: 14.5, margin: '0 0 10px' }}>Skills are given on <Link href="/staff/setup" style={{ color: '#7FB897' }}>Staff app set-up</Link>.</p>
           {!(member.staff_member_skills ?? []).length
             ? <p className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>No skills assigned.</p>
             : <div className="flex flex-wrap gap-2">

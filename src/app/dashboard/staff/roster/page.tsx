@@ -3,10 +3,11 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
+import type { PricedDay } from '@/lib/staff/roster-price'
 import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
-import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
+import { clashesWithAvailability, finishDay, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
 import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
 import DayLine from '@/components/staff/DayLine'
@@ -35,7 +36,7 @@ function addWeeks(weekStart: string, n: number): string {
   return shiftWeek(weekStart, n)
 }
 
-interface RosterAnswer { shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
+interface RosterAnswer { roster?: unknown; published?: boolean; waiting?: unknown; shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
 
 const EMPTY_SUMMARY: RosterSummary = { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] }
 
@@ -56,6 +57,8 @@ export default function RosterPage() {
   const [isDirty, setIsDirty] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
+  // TEAM-5 — what staff can see of this week, and whether the owner has saved changes they can't see yet.
+  const [seen, setSeen] = useState<{ published: boolean; waiting: boolean; saved: boolean }>({ published: false, waiting: false, saved: false })
   const [isGenerating, setIsGenerating] = useState(false)
   const [drafting, setDrafting] = useState(false), [extras, setExtras] = useState<DraftExtras | null>(null)
   const [aiReasoning, setAiReasoning] = useState<string | null>(null)
@@ -68,7 +71,7 @@ export default function RosterPage() {
   const [showTemplates, setShowTemplates] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
-  const [loadNote, setLoadNote] = useState<string | null>(null)
+  const [loadNote, setLoadNote] = useState<string | null>(null), [loadFailed, setLoadFailed] = useState(false)
   const [byArea, setByArea] = useState(false)
   // TEAM-2 — the third view. A phone opens on it, because the grid needs a wide screen; after that it opens on whichever was used last.
   const [view, setView] = useState<'grid' | 'line'>('grid')
@@ -90,7 +93,9 @@ export default function RosterPage() {
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
   const priceBaseline = useRef<{ week: string; shifts: ShiftEntry[]; shown_at: string } | null>(null)
-  const onPriced = useCallback((_card: unknown, priced: ShiftEntry[]) => {
+  const [pricedDays, setPricedDays] = useState<PricedDay[] | null>(null)
+  const onPriced = useCallback((_card: unknown, priced: ShiftEntry[], days: PricedDay[]) => {
+    setPricedDays(days)
     if (priceBaseline.current && priceBaseline.current.week === weekStart) return
     priceBaseline.current = { week: weekStart, shifts: priced, shown_at: new Date().toISOString() }
   }, [weekStart])
@@ -119,6 +124,7 @@ export default function RosterPage() {
       setLoadNote(null)
       setConflicts([])
       setExtras(null)
+      setPricedDays(null)
     }
     try {
       type Members = { members?: StaffMember[] }; type Areas = { areas?: AreaOption[] }
@@ -136,10 +142,16 @@ export default function RosterPage() {
       setLoadNote(rosterRead ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
       const next = usableShifts(rosterData.shifts, venueTz).shifts
       setShifts(prev => (again && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))   // the same week is not priced and checked again
+      setSeen({ published: rosterData.published === true, waiting: !!rosterData.waiting, saved: !!rosterData.roster })
+      setLoadFailed(!rosterRead)
       setSummary(rosterData.summary ?? EMPTY_SUMMARY)
       if (staffData.members || !again) setStaff((staffData.members ?? []).map((m: StaffMember) => ({ ...m, color: m.color ?? '#6366f1' })))
       if (areasData.areas || !again) setAreas(areasData.areas ?? [])
-    } catch { /* keep empty state */ }
+    } catch {
+      // TEAM-5 — a failed read used to be swallowed here, and the page showed an empty week.
+      setShifts([]); setSummary(EMPTY_SUMMARY); setSeen({ published: false, waiting: false, saved: false }); setLoadFailed(true)
+      setLoadNote('This week\'s roster could not be loaded. Reload the page before you change anything.')
+    }
     setLoading(false)
     // Load availability, leave, and templates in parallel (non-blocking)
     const weekEndStr = weekDatesFrom(weekStart)[6]
@@ -243,14 +255,29 @@ export default function RosterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site }),
       })
-      const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; error?: string }
+      const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string }
       if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return }
       if (data.shifts) { setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
       setIsDirty(false)
-      showToast('Roster saved as draft')
+      setSeen(v => ({ ...v, saved: true, waiting: data.waiting === true }))
+      showToast(data.waiting ? 'Saved. Staff still see the week as you published it. Publish to show them the changes.' : 'Roster saved as draft')
     } catch { showToast('Save failed — try again') }
     setIsSaving(false)
+  }
+
+  /** Throw away saved changes staff have not seen, or take a published week back from them. Both read the week again. */
+  const dropChanges = async () => {
+    if (!confirm('Drop your changes and go back to the week your staff can see?')) return
+    if ((await saveFetch(`/api/staff/roster?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { method: 'DELETE' })).ok) { await loadWeek(); showToast('Back to the week your staff can see.') }
+  }
+  const takeBack = async () => {
+    if (!confirm('Take this week back from your staff? They stop seeing it straight away, until you publish it again.')) return
+    if ((await saveFetch('/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site, hide: true }) })).ok) { await loadWeek(); showToast('Staff can’t see this week now.') }
+  }
+  const deleteTemplate = async (t: typeof templates[0]) => {
+    if (!confirm(`Delete the template "${t.name}"? This can't be undone.`)) return
+    if ((await saveFetch(`/api/staff/roster/templates?id=${t.id}`, { method: 'DELETE' })).ok) setTemplates(v => v.filter(x => x.id !== t.id))
   }
 
   const saveTemplate = async () => {
@@ -271,7 +298,7 @@ export default function RosterPage() {
       const dayOffset = shiftWeekday(s.start_time)
       const idx = dayOffset === 0 ? 6 : dayOffset - 1
       const targetDate = weekDays[idx] ?? weekDays[0]
-      return { ...s, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${targetDate}T${s.end_time.slice(11, 16)}:00` }
+      return { ...s, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${finishDay(targetDate, s.start_time.slice(11, 16), s.end_time.slice(11, 16))}T${s.end_time.slice(11, 16)}:00` }
     })
     setShifts(mapped); setIsDirty(true); detectConflicts(mapped)
     setShowTemplates(false); showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
@@ -295,13 +322,16 @@ export default function RosterPage() {
       recordPriceEdit('publish', shifts)
       showToast(publishedWords(data))
       setIsDirty(false)
+      setSeen({ published: true, waiting: false, saved: true })
     } catch { showToast('Publish failed') }
     setIsPublishing(false)
   }
 
   const handleAIDraft = async (o: { min_cover: number; open_holidays: string[] }) => {
+    // A draft is saved over the week, so never over one that could not be read.
+    if (loadFailed) { showToast('This week could not be loaded, so nothing was drafted. Reload the page first.'); return }
     // ROSTER-ONE — the draft is saved straight away, so ask before it takes the place of what is here.
-    if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft? Staff stop seeing this week until you publish again.`)) return
+    if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft?${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''}`)) return
     setIsGenerating(true)
     setAiReasoning(null)
     try {
@@ -329,8 +359,8 @@ export default function RosterPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site }),
           })
-          const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary }
-          if (saveRes.ok && saved.shifts) { setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
+          const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean }
+          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
           else { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
         } catch { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
       } else {
@@ -384,13 +414,15 @@ export default function RosterPage() {
         <div className="flex items-baseline justify-between mb-4">
           <div>
             <h1 className="font-semibold text-white text-lg">Roster Builder</h1>
-            <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Click any cell to add a shift</p>
+            {!loading && !loadNote && <p role="status" data-seen={seen.published ? 'published' : 'draft'} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0', color: 'var(--text-secondary, #A8B5A8)' }}><b style={{ color: seen.published ? '#9AD0B2' : '#F2C078' }}>{seen.published ? 'Published' : 'Draft'}</b>{seen.published ? seen.waiting ? '. You have saved changes your staff can’t see yet. Publish to show them.' : '. Your staff can see this week.' : seen.saved ? '. Your staff can’t see this week yet.' : '. Nothing is saved for this week yet.'}{isDirty ? ' You have changes that are not saved.' : ''}</p>}
           </div>
         </div>
         {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
           <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
           {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
+          {seen.waiting && <button type="button" onClick={() => void dropChanges()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Drop my changes</button>}
+          {seen.published && <button type="button" onClick={() => void takeBack()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Take it back from staff</button>}
           {shifts.length > 0 && <button type="button" onClick={handleClear} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Clear the week</button>}
           {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea && view === 'grid'} onClick={() => { pickView('grid'); setByArea(v => view === 'line' ? true : !v) }} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea && view === 'grid' ? 'See it by person' : 'See it by area'}</button>}
           <button type="button" aria-pressed={view === 'line'} onClick={() => pickView(view === 'line' ? 'grid' : 'line')} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{view === 'line' ? 'See the grid' : 'Day line'}</button>
@@ -422,7 +454,7 @@ export default function RosterPage() {
       {/* AI Reasoning banner */}
       {aiReasoning && (
         <div className="px-6 py-2.5 text-xs flex items-start gap-2 flex-shrink-0"
-          style={{ background: 'rgba(147,51,234,0.1)', borderBottom: '1px solid rgba(147,51,234,0.2)', color: '#c084fc' }}>
+          style={{ background: 'rgba(127,184,151,0.1)', borderBottom: '1px solid rgba(127,184,151,0.25)', color: '#9AD0B2' }}>
           <span className="mt-0.5">✨</span>
           <span>{aiReasoning}</span>
           <button onClick={() => setAiReasoning(null)} className="ml-auto opacity-60 hover:opacity-100">✕</button>
@@ -431,7 +463,7 @@ export default function RosterPage() {
 
       {/* Wage summary */}
       <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <WageSummary summary={summary} weekDays={weekDays} />
+        {!loading && !loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
       </div>
 
       {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
@@ -448,7 +480,7 @@ export default function RosterPage() {
       {shifts.length > 0 && (
         <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
           <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} onChecked={setBreaches} />
-          <a href={`/print/roster/${weekStart}${site ? `?site=${site}` : ''}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print the saved roster for the wall →</a>
+          <a href={`/print/roster/${weekStart}${site ? `?site=${site}` : ''}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print {seen.published ? 'what staff can see' : 'the saved roster'} for the wall →</a>
         </div>
       )}
 
@@ -460,7 +492,7 @@ export default function RosterPage() {
 
       {loadNote && (
         <div className="px-6 py-2 flex-shrink-0" role="status" style={{ background: 'rgba(245,158,11,0.08)', borderBottom: '1px solid rgba(245,158,11,0.25)' }}>
-          <p className="text-xs" style={{ color: '#f59e0b', margin: '2px 0' }}>{loadNote}</p>
+          <p role="alert" style={{ color: '#F2C078', fontSize: 14.5, margin: '2px 0' }}>{loadNote}{loadFailed && <button type="button" onClick={() => void loadWeek()} style={{ minHeight: 44, marginLeft: 12, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(242,192,120,.5)', background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button>}</p>
         </div>
       )}
 
@@ -478,9 +510,10 @@ export default function RosterPage() {
           {templates.length > 0 && (
             <div className="flex gap-2 flex-wrap mb-2">
               {templates.map(t => (
-                <button key={t.id} onClick={() => loadTemplate(t)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'rgba(127,184,151,0.1)', color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)', cursor: 'pointer' }}>
-                  {t.name} ({(t.shifts ?? []).length} shifts)
-                </button>
+                <span key={t.id} style={{ display: 'inline-flex', border: '1px solid rgba(127,184,151,0.3)', borderRadius: 10, overflow: 'hidden' }}>
+                  <button type="button" onClick={() => loadTemplate(t)} style={{ minHeight: 44, padding: '0 14px', fontSize: 14, background: 'rgba(127,184,151,0.1)', color: 'var(--text-primary, #E8EDE7)', border: 'none', cursor: 'pointer' }}>{t.name} ({(t.shifts ?? []).length} shifts)</button>
+                  <button type="button" aria-label={`Delete the template ${t.name}`} onClick={() => void deleteTemplate(t)} style={{ minWidth: 44, minHeight: 44, fontSize: 14, background: 'transparent', color: 'var(--text-secondary, #A8B5A8)', border: 'none', borderLeft: '1px solid rgba(127,184,151,0.3)', cursor: 'pointer' }}>✕</button>
+                </span>
               ))}
             </div>
           )}
@@ -537,7 +570,7 @@ export default function RosterPage() {
           <div className="flex items-center justify-center h-32">
             <div className="w-6 h-6 rounded-full border-2 border-[#7FB897] border-t-transparent animate-spin" />
           </div>
-        ) : byArea ? <RosterByArea shifts={shifts} days={weekDays} areas={areas} onEdit={handleShiftEdit} /> : (
+        ) : loadFailed ? null : byArea ? <RosterByArea shifts={shifts} days={weekDays} areas={areas} onEdit={handleShiftEdit} /> : (
           <RosterGrid
             loading={loading}
             weekDays={weekDays}

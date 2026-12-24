@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import type { ShiftEntry } from '@/lib/staff/roster'
+import { finishDay } from '@/lib/staff/roster-shape'
 
 interface StaffOption { id: string; first_name: string; last_name: string; color: string; position: string }
 interface AreaOption { id: string; name: string }
@@ -27,12 +28,13 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
   const [notes, setNotes] = useState(initialShift?.notes ?? '')
   const [jobs, setJobs] = useState((initialShift?.tasks ?? []).filter(t => !t.list).map(t => t.title).join('\n'))
 
+  const endDay = finishDay(day, startTime, endTime)
   const startMs = new Date(`${day}T${startTime}`).getTime()
-  const endMs = new Date(`${day}T${endTime}`).getTime()
+  const endMs = new Date(`${endDay}T${endTime}`).getTime()
   const diffHours = Math.max(0, (endMs - startMs) / 3600_000 - (Number(breakMins) || 0) / 60)
 
   const handleSave = () => {
-    if (!staffId || !startTime || !endTime) return
+    if (!staffId || !startTime || !endTime || startTime === endTime) return
     const sm = staff.find(s => s.id === staffId)
     const area = areas.find(a => a.id === areaId)
     onSave({
@@ -45,7 +47,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
       area_name: area?.name ?? null,
       role: sm?.position ?? null,
       start_time: `${day}T${startTime}:00`,
-      end_time: `${day}T${endTime}:00`,
+      end_time: `${endDay}T${endTime}:00`,
       break_minutes: Number(breakMins) || 0,
       break_at: Number(breakMins) > 0 && breakAt ? breakAt : null,
       notes: notes || null,
@@ -92,7 +94,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
             </div>
           </div>
 
-          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{diffHours.toFixed(1)}h paid · cost calculated on save</p>
+          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{diffHours.toFixed(1)}h paid{endDay !== day ? ', finishes the next morning' : ''} · cost calculated on save</p>
 
           {Number(breakMins) > 0 && <div>
             <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.6)' }} htmlFor="shift-break-at">Break starts at (optional)</label>
@@ -121,7 +123,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
         </div>
 
         <div className="flex gap-2 pt-1">
-          <button onClick={handleSave} disabled={!staffId}
+          <button onClick={handleSave} disabled={!staffId || startTime === endTime}
             className="flex-1 py-2 rounded-xl text-sm font-medium transition-opacity disabled:opacity-40"
             style={{ background: '#2D5240', color: '#fff' }}>
             {initialShift?.id ? 'Update shift' : 'Add shift'}

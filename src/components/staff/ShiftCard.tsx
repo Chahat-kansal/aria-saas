@@ -36,7 +36,10 @@ export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
       )}
       <button
         onClick={e => { e.stopPropagation(); onDelete(shift.id) }}
-        className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-500 text-[10px] leading-none"
+        type="button"
+        aria-label={`Take ${shift.staff_name} off, ${start} to ${end}`}
+        className="absolute top-0 right-0 text-red-300 hover:text-red-400 leading-none"
+        style={{ minWidth: 28, minHeight: 28, fontSize: 14 }}
       >
         ✕
       </button>

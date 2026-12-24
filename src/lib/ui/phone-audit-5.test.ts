@@ -126,9 +126,11 @@ describe('V11 / U5 — zero is not an alarm', () => {
     expect(m).not.toMatch(/background: '#13131a'/)
   })
   it('Staff labour/revenue show — with nothing behind them', () => {
-    const s = src('app/dashboard/staff/page.tsx')
-    expect(s).toMatch(/d\.loaded && d\.shifts > d\.unpriced \? `\$\$\{d\.labour/)
-    expect(s).toMatch(/d\.loaded && d\.sales > 0 \? `\$\$\{d\.revenue/)
+    // TEAM-5 — the tiles are gone: the box above them said the same week at award rates, so one page had two wage figures. The one that is left says "none yet".
+    expect(src('app/dashboard/staff/page.tsx')).not.toMatch(/LabourMetrics|pay_rate_cents/)
+    const s = src('components/staff/NeedsYou.tsx')
+    expect(s).toContain("l.hours ? `$${(l.worked_cents / 100).toFixed(0)}` : 'none yet'")
+    expect(s).toContain("', no sales recorded'")
   })
 })
 

@@ -129,6 +129,8 @@ const nextConfig = {
       { source: '/pos/mobile-scanner',              destination: '/pos/import/scan',                 permanent: false },
       { source: '/pos/customer-segments',           destination: '/pos/customers/segments',          permanent: false },
       { source: '/pos/reorder',                     destination: '/pos/agents/reorder',              permanent: false },
+      // TEAM-5 — here as well as on the page: the till's PIN screen would otherwise stand in front of it.
+      { source: '/pos/timesheets/roster',           destination: '/dashboard/staff/roster',          permanent: false },
       { source: '/pos/schedule',                    destination: '/pos/agents/schedule',             permanent: false },
       { source: '/pos/customer-display',            destination: '/pos/display',                     permanent: false },
       { source: '/pos/import-products',             destination: '/pos/import',                      permanent: false },

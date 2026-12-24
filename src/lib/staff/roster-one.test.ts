@@ -127,7 +127,10 @@ describe('Generate roster', () => {
     expect(JSON.stringify(rosters()[0])).toBe(before)
     expect((await generate({ week_starting: '2027-01-04', replace: true })).status).toBe(200)
     expect(rosters()).toHaveLength(1)
-    expect(rosters()[0]).toMatchObject({ status: 'draft', published: false })
+    // TEAM-5 — this used to expect the published week to turn into a draft, which took it off every staff phone. Staff keep the week
+    // they were given; the new draft waits beside it, and the owner's grid shows it (team5-fixes.test.ts).
+    if (state.published) expect(JSON.stringify(rosters()[0])).toBe(before)
+    else expect(rosters()[0]).toMatchObject({ status: 'draft', published: false })
   })
   it('an older hourly draft counts as "something there", and is replaced cleanly when chosen', async () => {
     rosters().push({ id: 'old', business_id: 'b1', outlet_id: 'main', week_start: '2027-01-04', shifts: [HOURLY, HOURLY], status: 'draft', published: false })
@@ -139,7 +142,7 @@ describe('Generate roster', () => {
   })
   it('this week: leaves the days already worked alone, and Christmas empty', async () => {
     const worked = { id: 'w1', staff_member_id: 'ana', staff_name: 'ana T', start_time: '2026-12-22T09:00:00', end_time: '2026-12-22T17:00:00', break_minutes: 30, hours: 7.5, cost_cents: 26250 }
-    rosters().push({ id: 'r', business_id: 'b1', outlet_id: 'main', week_start: '2026-12-21', shifts: [worked], status: 'published', published: true })
+    rosters().push({ id: 'r', business_id: 'b1', outlet_id: 'main', week_start: '2026-12-21', shifts: [worked], status: 'draft', published: false }) // TEAM-5: a published week is no longer written over
     const r = await generate({ week_starting: '2026-12-21', replace: true })
     const days = (rosters()[0].shifts as Row[]).map(s => String(s.start_time).slice(0, 10))
     expect((rosters()[0].shifts as Row[])[0]).toMatchObject({ id: 'w1', cost_cents: 26250 })

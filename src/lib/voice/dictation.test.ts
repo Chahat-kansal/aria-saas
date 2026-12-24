@@ -12,10 +12,8 @@ describe('PARITY-13 P2 (M7) — dictation appends into a field', () => {
     expect(appendDictation(null, null)).toBe('')
   })
   it('the staff message and announcement bodies carry the mic', () => {
-    for (const p of ['src/app/dashboard/staff/messages/page.tsx', 'src/app/dashboard/staff/announcements/page.tsx']) {
-      const s = readFileSync(p, 'utf8')
-      expect(s, p).toContain("<DictateInto value={form.body} onChange={body => setForm(f => ({ ...f, body }))}")
-    }
+    // TEAM-5 — both are written on Messages now, in one box.
+    expect(readFileSync('src/app/dashboard/staff/messages/page.tsx', 'utf8')).toContain('<DictateInto value={body} onChange={b => { setBody(b)')
     expect(readFileSync('src/components/voice/DictateInto.tsx', 'utf8')).toContain('onTranscript={t => onChange(appendDictation(value, t))}')
   })
 })

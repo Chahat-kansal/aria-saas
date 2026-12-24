@@ -1,88 +1,49 @@
 'use client'
-import { useReader } from '@/lib/query/use-read'
 /** TEAM-4 — sales and hours per person. It was a tab on the Staff page; every /dashboard/staff?tab=performance link lands here. */
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
-import { addDaysYmd } from '@/lib/date-au'
-import { venueToday, venueDayWindow } from '@/lib/staff/schedule-week'
+import { useRead } from '@/lib/query/use-read'
+import { btn } from '@/components/staff/hr-ui'
+import { formatAuDate } from '@/lib/date-au'
+import type { Performance } from '@/lib/staff/performance'
 
 const G = '#7FB897'
 const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
-const tabBtnStyle = (a: boolean): React.CSSProperties => ({ padding: '6px 16px', borderRadius: 7, border: `1px solid ${a ? 'rgba(127,184,151,0.4)' : 'rgba(255,255,255,0.08)'}`, background: a ? 'rgba(127,184,151,0.1)' : 'transparent', color: a ? G : 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 
-
-interface TS { staff_name: string; clock_out: string | null; total_minutes: number | null }
-interface PerfRow { name: string; revenue: number; count: number; hours: number }
-const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4']
+const COLORS = ['#2D5240','#3F7D5F','#8A6A2F','#9A4F45','#4A6572','#5E7A3A']
 const ini = (n: string) => n.split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2)
 const avatarBg = (n: string) => COLORS[(n.charCodeAt(0) ?? 0) % COLORS.length]
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{ini(name)}</div>
 }
 
-function useVenueTz(): string | null {
-  const { business } = useBusinessContext()
-  return (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
-}
-const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`
+const PERIODS = [7, 30, 90] as const
+const usd = (c: number) => '$' + Math.round(c / 100).toLocaleString('en-AU')
 
-function PerformanceTab({ bid }: { bid: string }) {
-  const [rows, setRows] = useState<PerfRow[]>([])
-  const [period, setPeriod] = useState(30)
-  const [loading, setLoading] = useState(false)
-  const tz = useVenueTz(), read = useReader()
-
-  useEffect(() => {
-    if (!bid) return
-    setLoading(true)
-    const since = new Date(Math.floor(Date.now() / 3600_000) * 3600_000 - period * 86400000).toISOString()   // to the hour, so the address stays the same
-    const todayV = venueToday(tz) // FIX-ROUND-5 P2 — the last 7 venue days, venue midnight to venue midnight
-    Promise.all([
-      read<{ sales?: Array<Record<string, unknown>> }>(`/api/pos/sales?business_id=${bid}&limit=2000&since=${since}`, { what: 'sales by person' }),
-      read<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`, { what: 'hours by person' }),
-    ]).then(([sl, ts]) => {
-      const sm: Record<string, { revenue: number; count: number }> = {}
-      ;(sl.sales ?? []).filter((s: Record<string, unknown>) => s.status === 'completed' && s.served_by).forEach((s: Record<string, unknown>) => {
-        const k = s.served_by as string; sm[k] = sm[k] ?? { revenue: 0, count: 0 }; sm[k].revenue += Number(s.total_amount ?? 0); sm[k].count++
-      })
-      const hm: Record<string, number> = {}
-      ;(ts.sessions ?? []).filter((s: TS) => s.clock_out).forEach((s: TS) => { hm[s.staff_name] = (hm[s.staff_name] ?? 0) + (s.total_minutes ?? 0) / 60 })
-      const all = new Set([...Object.keys(sm), ...Object.keys(hm)])
-      const data: PerfRow[] = [...all].map(name => ({ name, revenue: sm[name]?.revenue ?? 0, count: sm[name]?.count ?? 0, hours: hm[name] ?? 0 }))
-      data.sort((a, b) => (b.hours > 0 ? b.revenue / b.hours : 0) - (a.hours > 0 ? a.revenue / a.hours : 0))
-      setRows(data); setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [bid, period, tz, read])
-
-  const MEDALS = ['🥇', '🥈', '🥉']
+function PerformanceTab() {
+  const [period, setPeriod] = useState<number>(30), r = useRead<Performance>(`/api/staff/performance?days=${period}`, { what: 'sales and hours', quiet: true }), d = r.data ?? (r.error ? 'failed' as const : null)
+  const best = d && d !== 'failed' ? Math.max(1, ...d.people.map(p => p.per_hour_cents ?? 0)) : 1, muted = 'var(--text-secondary, #A8B5A8)'
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        {[7, 30, 90].map(p => <button key={p} onClick={() => setPeriod(p)} style={tabBtnStyle(period === p)}>{p}d</button>)}
-      </div>
-      {loading ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Loading…</p>
-        : rows.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No sales with a staff name, and no hours worked, in this period.</p>
-        : rows.map((r, i) => {
-          const rph = r.hours > 0 ? r.revenue / r.hours : 0
-          const best = (() => { const b = rows[0]; return b.hours > 0 ? b.revenue / b.hours : 1 })()
-          return (
-            <div key={r.name} style={{ ...card, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{MEDALS[i] ?? i + 1}</span>
-              <Avatar name={r.name} size={34} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{r.name}</span>
-                  <span style={{ fontSize: 12, color: G, fontWeight: 700 }}>${Math.round(r.revenue).toLocaleString()}</span>
-                </div>
-                <div style={{ height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginBottom: 4 }}>
-                  <div style={{ height: 4, width: `${Math.round((rph / (best || 1)) * 100)}%`, background: 'linear-gradient(90deg,#1D9E75,#7FB897)', borderRadius: 2 }} />
-                </div>
-                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: 0 }}>{r.count} sales · ${r.count > 0 ? Math.round(r.revenue / r.count) : 0} avg · {r.hours.toFixed(1)}h worked · <strong style={{ color: G }}>${rph.toFixed(0)}/hr</strong></p>
-              </div>
+      <div role="group" aria-label="Period" style={{ display: 'flex', gap: 8, marginBottom: 10 }}>{PERIODS.map(p => <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)} style={btn(period === p)}>{p} days</button>)}</div>
+      {d === null && <div aria-busy="true" style={{ height: 160, borderRadius: 12, background: 'var(--bg-surface)' }} />}
+      {d === 'failed' && <p style={{ fontSize: 15 }}>This could not be loaded. Reload the page.</p>}
+      {d && d !== 'failed' && <>
+        <p style={{ fontSize: 14, color: muted, margin: '0 0 10px' }}>{formatAuDate(d.from)} to {formatAuDate(d.to)}, sales and hours over the same days.{d.unnamed ? ` ${d.unnamed} ${d.unnamed === 1 ? 'sale has' : 'sales have'} no staff name and ${d.unnamed === 1 ? 'is' : 'are'} not counted here.` : ''}</p>
+        {!d.people.length && <p style={{ fontSize: 15 }}>No sales with a staff name, and no hours worked, in this period.</p>}
+        {d.people.map((r, i) => (
+          <div key={r.name} style={{ ...card, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ fontSize: 15, width: 22, textAlign: 'center', color: muted }}>{i + 1}</span><Avatar name={r.name} size={34} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 4, fontSize: 15 }}><b style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{r.name}</b><b>{r.per_hour_cents === null ? 'no hourly figure' : `${usd(r.per_hour_cents)} an hour`}</b></div>
+              <div style={{ height: 4, background: 'rgba(127,127,127,0.18)', borderRadius: 2, marginBottom: 4 }}><div style={{ height: 4, width: `${Math.round(((r.per_hour_cents ?? 0) / best) * 100)}%`, background: G, borderRadius: 2 }} /></div>
+              <p style={{ fontSize: 14, color: muted, margin: 0 }}>{r.count ? `${usd(r.sales_cents)} from ${r.count} ${r.count === 1 ? 'sale' : 'sales'}, ${usd(r.sales_cents / r.count)} each` : 'no sales under this name'}. {r.hours ? `${r.hours.toFixed(1)} hours worked` : 'No hours on the clock under this name'}.</p>
             </div>
-          )
-        })}
+          </div>
+        ))}
+        <p style={{ fontSize: 14, color: muted, lineHeight: 1.5 }}>Sales go to the name on the till, hours to the name on the clock. If they differ, the same person shows twice.</p>
+      </>}
     </div>
   )
 }
@@ -93,7 +54,7 @@ export default function PerformancePage() {
   return (
     <div className="m-pad" style={{ padding: 24, maxWidth: 1000, color: '#e8ede7' }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 14px' }}>Performance</h1>
-      {bid && <PerformanceTab bid={bid} />}
+      {bid && <PerformanceTab key={bid} />}
       {bid && <div style={{ marginTop: 16 }}><JoinCreditPanel key={bid} /></div>}
     </div>
   )
