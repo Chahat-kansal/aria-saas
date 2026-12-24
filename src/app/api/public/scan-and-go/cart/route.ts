@@ -40,7 +40,7 @@ async function resolveProduct(bid: string, barcode?: string, productId?: string)
   }
   if (!pid) return null
   const { data: prod } = await supabaseAdmin.from('pos_products')
-    .select('id, name, price, price_cents, age_restricted, is_age_restricted, status').eq('id', pid).eq('business_id', bid).maybeSingle()
+    .select('id, name, price, price_cents, age_restricted, is_age_restricted, status').eq('id', pid).eq('business_id', bid).eq('is_active', true).is('deleted_at', null).maybeSingle()
   if (!prod) return null
   if (isSoldOut(prod)) return { sold_out: true as const, name: (prod.name as string) ?? 'Item' }
   const price_cents = (prod.price_cents as number | null) ?? Math.round(Number(prod.price ?? 0) * 100)

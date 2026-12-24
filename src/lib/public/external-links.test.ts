@@ -66,3 +66,17 @@ describe('the customer account and card', () => {
   it('a wallet button shows only where it can work', () => expect(code('src/app/[slug]/wallet/WalletClient.tsx')).toMatch(/walletPass\?\.apple &&[\s\S]*walletPass\?\.google &&/))
   it('a number that is not a mobile does not become a member', () => expect(code('src/app/api/public/loyalty/[business_id]/enrol/route.ts')).toMatch(/if \(!normPhone\) return/))
 })
+
+describe('scan as you shop and the in-store chat', () => {
+  const cart = code('src/app/in-store/[business_id]/cart/page.tsx')
+  it('every check on the basket names the shop, which the route insists on', () => {
+    const calls = cart.match(/scan-and-go\/cart\?[^`]*/g) ?? []
+    expect(calls.length).toBeGreaterThan(1); expect(calls.every(c => c.includes('business_id='))).toBe(true)
+  })
+  it('the points number can be typed', () => expect(cart).toMatch(/setLoyaltyPhone\(e\.target\.value\)/))
+  it('an item taken off sale cannot be scanned in', () => expect(code('src/app/api/public/scan-and-go/cart/route.ts')).toMatch(/eq\('is_active', true\)\.is\('deleted_at', null\)/))
+  it('no unfinished words or dietary questions are offered as buttons', () => {
+    const chips = code('src/app/in-store/[business_id]/KioskClient.tsx').match(/CHIPS_BY_INDUSTRY[\s\S]*?\n\}/)![0]
+    expect((chips.match(/"[^"]*"/g) ?? []).filter(s => /[[\]{}]/.test(s))).toEqual([]); expect(chips).not.toMatch(/gluten|allerg/i)
+  })
+})
