@@ -13,6 +13,8 @@ import { validateBody, zId } from '@/lib/api/validate'
 const AiDraftBody = z.object({
   week_start: z.string().nullish(),
   outlet_id: zId.nullish(),
+  min_cover: z.number().int().min(1).max(20).nullish(),
+  open_holidays: z.array(z.string()).max(14).nullish(),
 }).passthrough()
 
 async function _POST(req: Request) {
@@ -27,9 +29,9 @@ async function _POST(req: Request) {
   const weekStart = String(body.week_start ?? '')
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
-  const draft = await generateRosterDraft(bid, weekStart, body.outlet_id ? String(body.outlet_id) : null)
+  const draft = await generateRosterDraft(bid, weekStart, body.outlet_id ? String(body.outlet_id) : null, { minCover: body.min_cover ?? undefined, openHolidays: body.open_holidays ?? undefined })
   // ROSTER-ONE — the draft is already priced by the award engine (scheduler-load.ts).
-  return NextResponse.json({ shifts: draft.shifts, reasoning: draft.reasoning, cost_cents: draft.cost_cents, conflicts: draft.conflicts })
+  return NextResponse.json({ shifts: draft.shifts, reasoning: draft.reasoning, cost_cents: draft.cost_cents, conflicts: draft.conflicts, holidays: draft.holidays, forecast: draft.forecast })
 }
 
 export const POST = withErrorCapture('staff/roster/ai-draft', _POST)

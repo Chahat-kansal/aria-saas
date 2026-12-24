@@ -33,7 +33,7 @@ const root = join(__dirname, '..', '..', '..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
 describe('browser-built staff exports are hooked', () => {
   it.each([
-    ['src/app/dashboard/staff/page.tsx', 'csvExport = () =>'],
+    ['src/components/staff/TimesheetExport.tsx', 'csvExport = async () =>'],
     ['src/app/dashboard/staff/training/page.tsx', 'function downloadCSV('],
     ['src/app/pos/timesheets/page.tsx', 'function exportCSV('],
   ])('%s reports its CSV inside %s', (file, fnStart) => {
