@@ -37,7 +37,7 @@ function from(table: string) {
     return { data: hit.slice(0, max).map(r => ({ ...r })), error: null }
   }
   const q: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'not']) q[m] = () => q
+  for (const m of ['select', 'order', 'not', 'range']) q[m] = () => q
   q.limit = (n: number) => { max = n; return q }
   q.eq = (k: string, v: unknown) => { tests.push(r => r[k] === v); return q }
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }

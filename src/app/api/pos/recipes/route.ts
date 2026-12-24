@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -162,7 +163,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   if (Array.isArray(ingredients) && ingredients.length > 0) {
-    await supabase.from('recipe_ingredients').insert(
+    const { error: ingErr } = await supabase.from('recipe_ingredients').insert(
       ingredients.map((ing: {
         product_id?: string; ingredient_name?: string; quantity?: number; unit?: string;
         cost_cents?: number; cost_per_unit?: number; notes?: string; wastage_pct?: number;
@@ -172,7 +173,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
         product_id: ing.product_id ?? null,
         ingredient_name: ing.ingredient_name ?? '',
         quantity: ing.quantity ?? 1,
-        unit: ing.unit ?? null,
+        ...(ing.unit ? { unit: ing.unit } : {}), // NOT NULL with a default: null was refused, and every ingredient with it
         cost_cents: ing.cost_cents ?? null,
         cost_per_unit: ing.cost_per_unit ?? null,
         wastage_pct: ing.wastage_pct ?? 0,
@@ -180,6 +181,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
         created_at: new Date().toISOString(),
       }))
     )
+    if (ingErr) return NextResponse.json({ error: 'The recipe was saved without its ingredients: ' + ingErr.message, recipe }, { status: 500 })
   }
 
   return NextResponse.json({ recipe })
@@ -191,7 +193,7 @@ async function _DELETE(req: Request, _context: unknown, { supabase, businessId: 
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  await supabase.from('recipe_ingredients').delete().eq('recipe_id', id)
+  must(await supabase.from('recipe_ingredients').delete().eq('recipe_id', id), 'recipe_ingredients delete')
   const { error } = await supabase.from('recipes').delete().eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

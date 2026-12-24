@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -72,12 +74,11 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
   if (list.length === 0) return NextResponse.json({ suggestions: [], generated: 0 })
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString()
-  const { data: sales } = await supabaseAdmin.from('pos_sale_items')
+  const { data: sales } = await allRows(supabaseAdmin.from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
     .eq('pos_sales.status', 'completed')
-    .gte('pos_sales.created_at', thirtyDaysAgo)
-    .limit(10000)
+    .gte('pos_sales.created_at', thirtyDaysAgo).order('id'))
 
   type SI = { product_id: string | null; quantity: number | null; total: number | null }
   const soldQty: Record<string, number> = {}
@@ -250,7 +251,7 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
   if (sug.status !== 'pending') return NextResponse.json({ error: 'Already actioned' }, { status: 400 })
 
   if (action === 'approve') {
-    await supabaseAdmin.from('pos_products').update({ price: sug.suggested_price }).eq('id', sug.product_id).eq('business_id', bid)
+    must(await supabaseAdmin.from('pos_products').update({ price: sug.suggested_price }).eq('id', sug.product_id).eq('business_id', bid), 'pos_products update')
     await supabaseAdmin.from('pricing_suggestions').update({ status: 'applied', applied_at: new Date().toISOString() }).eq('id', id)
   } else {
     await supabaseAdmin.from('pricing_suggestions').update({ status: 'rejected' }).eq('id', id)

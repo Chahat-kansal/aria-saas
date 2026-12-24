@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -46,11 +47,11 @@ async function _POST(_req: Request, { params }: Params) {
       .single()
 
     if (newOutlet) {
-      await supabase.from('pos_outlet_inventory').insert({
+      noted(await supabase.from('pos_outlet_inventory').insert({
         business_id: bid,
         product_id: id,
         outlet_id: newOutlet.id,
-      })
+      }), 'pos_outlet_inventory insert')
     }
   } else {
     const records = outlets.map(o => ({

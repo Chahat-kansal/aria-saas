@@ -1,5 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import {
@@ -24,10 +27,10 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   const baselineOffsetDays = Math.max(1, Number(searchParams.get('baseline_offset_days')) || 7)
 
   // Default: today
-  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0)
-  const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999)
-  const starts_at = searchParams.get('starts_at') ?? todayStart.toISOString()
-  const ends_at = searchParams.get('ends_at') ?? todayEnd.toISOString()
+  const shopTz = await resolveBusinessTimezone(bid)
+  const today = todayAEST(shopTz)
+  const starts_at = searchParams.get('starts_at') ?? toAESTStart(today, shopTz)
+  const ends_at = searchParams.get('ends_at') ?? toAESTEnd(today, shopTz)
 
   // Baseline window
   const baseStart = new Date(starts_at)
@@ -36,16 +39,16 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   baseEnd.setDate(baseEnd.getDate() - baselineOffsetDays)
 
   const [todayRes, baselineRes] = await Promise.all([
-    supabase.from('pos_sales')
+    orStop(allRows(supabase.from('pos_sales')
       .select('id, sale_number, total_amount, subtotal, tax_amount, discount_amount, payment_method, status, created_at, served_by')
       .eq('business_id', bid)
       .gte('created_at', starts_at)
-      .lte('created_at', ends_at),
-    supabase.from('pos_sales')
+      .lte('created_at', ends_at).order('id'))),
+    orStop(allRows(supabase.from('pos_sales')
       .select('id, sale_number, total_amount, subtotal, tax_amount, discount_amount, payment_method, status, created_at, served_by')
       .eq('business_id', bid)
       .gte('created_at', baseStart.toISOString())
-      .lte('created_at', baseEnd.toISOString()),
+      .lte('created_at', baseEnd.toISOString()).order('id'))),
   ])
 
   const todaySales = (todayRes.data ?? []) as SaleRow[]
@@ -55,9 +58,9 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   const saleIds = todaySales.map(s => s.id)
   let todayItems: SaleItemRow[] = []
   if (saleIds.length > 0) {
-    const { data: items } = await supabase.from('pos_sale_items')
+    const { data: items } = await orStop(allRowsFor(saleIds, some => supabase.from('pos_sale_items')
       .select('sale_id, product_id, product_name, quantity, line_total')
-      .in('sale_id', saleIds)
+      .in('sale_id', some).order('id')))
     todayItems = (items ?? []) as SaleItemRow[]
   }
 

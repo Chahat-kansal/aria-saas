@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
   }
 
   // Mark reminder sent
-  await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', booking_id)
+  noted(await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', booking_id), 'bookings update')
 
   return NextResponse.json({ ok: true, message })
 }

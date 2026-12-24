@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { nameWithoutOptions } from '@/lib/pos/kitchen-text'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -53,7 +54,7 @@ async function _GET(req: Request) {
   const saleItemIds = [...new Set(rows.map(t => t.sale_item_id as string | null).filter((id): id is string => !!id))]
   const productNameMap: Record<string, string> = {}
   if (saleItemIds.length > 0) {
-    const { data: saleItems } = await supabase.from('pos_sale_items').select('id, product_name').in('id', saleItemIds)
+    const { data: saleItems } = await allRowsFor(saleItemIds, some => supabase.from('pos_sale_items').select('id, product_name').in('id', some).order('id'))
     for (const si of saleItems ?? []) {
       const row = si as { id: string; product_name: string | null }
       if (row.id && row.product_name) productNameMap[row.id] = row.product_name

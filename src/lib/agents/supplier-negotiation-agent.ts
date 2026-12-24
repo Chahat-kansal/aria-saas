@@ -1,6 +1,8 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
+import { negotiationPriority } from './negotiation-priority'
 
 interface NegotiationBriefResponse {
   negotiation_goal: string
@@ -24,16 +26,14 @@ export class SupplierNegotiationAgent extends BaseAgent {
     const thirteenMonthsAgo = new Date(Date.now() - 396 * 86400000).toISOString()
     const elevenMonthsAgo = new Date(Date.now() - 335 * 86400000).toISOString()
     const twoMonthsAgo = new Date(Date.now() - 60 * 86400000).toISOString()
-    const ninetyDaysFromNow = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)
-    const thirtyDaysFromNow = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
 
     try {
       // STEP 1: Get all invoices for last 12 months
-      const { data: invoices, error: invErr } = await supabaseAdmin
+      const { data: invoices, error: invErr } = await allRows(supabaseAdmin
         .from('supplier_invoices')
         .select('id,supplier_name,invoice_date,due_date,total')
         .eq('business_id', business_id)
-        .gte('invoice_date', twelveMonthsAgo.slice(0, 10))
+        .gte('invoice_date', twelveMonthsAgo.slice(0, 10)).order('id'))
 
       if (invErr) throw new Error('supplier invoices read failed: ' + invErr.message)
 
@@ -72,11 +72,11 @@ export class SupplierNegotiationAgent extends BaseAgent {
         .eq('business_id', business_id)
 
       // Get oldest invoice per supplier to estimate relationship_years
-      const { data: oldestInvoices } = await supabaseAdmin
+      const { data: oldestInvoices } = await allRows(supabaseAdmin
         .from('supplier_invoices')
         .select('supplier_name,invoice_date')
         .eq('business_id', business_id)
-        .order('invoice_date', { ascending: true })
+        .order('invoice_date', { ascending: true }).order('id'))
 
       const oldestBySupplier: Record<string, string> = {}
       for (const inv of oldestInvoices ?? []) {
@@ -206,12 +206,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
           leverageScore = Math.max(0, Math.min(100, leverageScore))
 
           // Priority
-          let priority = 'low'
-          const renewalSoon = contractRenewalDate && contractRenewalDate <= thirtyDaysFromNow
-          const renewalNinety = contractRenewalDate && contractRenewalDate <= ninetyDaysFromNow
-          if (avgCreepPct > 8 || renewalSoon) priority = 'urgent'
-          else if (avgCreepPct > 5 || renewalNinety || totalOvercharge > 500) priority = 'high'
-          else if (avgCreepPct > 3 || vsCompetitorPct > 5) priority = 'medium'
+          const priority = negotiationPriority({ price_creep_pct: avgCreepPct, contract_renewal_date: contractRenewalDate, total_overcharge_12m: totalOvercharge, vs_competitor_supplier_pct: vsCompetitorPct })
 
           profiles.push({
             business_id,
@@ -233,7 +228,6 @@ export class SupplierNegotiationAgent extends BaseAgent {
             relationship_years: Math.round(relationshipYears * 10) / 10,
             key_products: keyProducts,
             negotiation_priority: priority,
-            updated_at: new Date().toISOString(),
           })
         } catch (e) {
           errors.push(e instanceof Error ? e : new Error(String(e)))
@@ -244,7 +238,8 @@ export class SupplierNegotiationAgent extends BaseAgent {
       if (profiles.length > 0) {
         const { error: profErr } = await supabaseAdmin
           .from('supplier_negotiation_profiles')
-          .upsert(profiles as Record<string, unknown>[], { onConflict: 'business_id,supplier_name' })
+          // Three of these are worked out, not stored: the table has no such columns, and naming them refused every profile.
+          .upsert(profiles.map(({ relationship_years: _y, key_products: _k, negotiation_priority: _p, ...row }) => row), { onConflict: 'business_id,supplier_name' })
         if (profErr) throw new Error('supplier profiles were not saved: ' + profErr.message)
       }
 
@@ -326,7 +321,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
             .eq('supplier_name', profile.supplier_name as string)
             .maybeSingle()
 
-          await supabaseAdmin
+          const { error: briefErr } = await supabaseAdmin
             .from('supplier_negotiation_briefs')
             .insert({
               business_id,
@@ -345,6 +340,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
               monthly_saving_if_successful: monthlySavingIfSuccessful,
               status: 'pending',
             })
+          if (briefErr) throw new Error('negotiation brief was not saved: ' + briefErr.message)
 
           decisions.push({
             business_id,

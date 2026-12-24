@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -53,7 +54,7 @@ async function _POST(req: Request) {
 
   // Load products, active promotions, and settings in parallel
   const [productsRes, settingsRes] = await Promise.all([
-    supabase.from('pos_products').select('id, name, price, stock_quantity, track_stock, track_inventory').in('id', productIds).eq('business_id', resolvedBid),
+    allRowsFor(productIds, some => supabase.from('pos_products').select('id, name, price, stock_quantity, track_stock, track_inventory').in('id', some).eq('business_id', resolvedBid).order('id')),
     supabase.from('pos_settings').select('loyalty_points_per_dollar').eq('business_id', resolvedBid).maybeSingle(),
   ]);
   let promosData: any[] = [];

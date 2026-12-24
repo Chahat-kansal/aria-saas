@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -69,14 +70,14 @@ export default async function MenuPage({ params }: Props) {
       .eq('business_id', bid)
       .order('sort_order') // the order the owner gave them; it was A to Z whatever they chose
       .order('name'),
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_products')
       .select('id, name, description, price, image_url, sort_order, category_id, ordering_mode, ordering_archetype, is_gluten_free, is_vegan, is_vegetarian, status, track_stock, track_inventory, stock_quantity')
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('name'),
+      .order('name').order('id')),
     supabaseAdmin
       .from('business_hours')
       .select('day_of_week, open_time, close_time, is_closed')

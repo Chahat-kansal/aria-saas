@@ -1,5 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { runLater } from '@/lib/db/run-later'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -86,9 +88,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { us
         if (!onlineOrder || onlineOrder.status === 'ready' || onlineOrder.status === 'completed') return
 
         const readyNow = new Date().toISOString()
-        await supabaseAdmin.from('pos_online_orders')
+        must(await supabaseAdmin.from('pos_online_orders')
           .update({ status: 'ready', ready_at: readyNow, updated_at: readyNow })
-          .eq('id', (onlineOrder as { id: string }).id)
+          .eq('id', (onlineOrder as { id: string }).id), 'pos_online_orders update')
 
         // Notify customer their order is ready
         const snap = onlineOrder as { id: string; customer_name: string | null; customer_phone: string | null; customer_email: string | null; order_number: string | null; customer_id: string | null }
@@ -138,13 +140,13 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { us
           }
         }
       } catch (e) {
-        void supabaseAdmin.from('activity_log').insert({
+        runLater(supabaseAdmin.from('activity_log').insert({
           business_id: syncBid,
           action_type: 'kds_online_sync_error',
           description: '[kds/bump] online order sync failed: ' + (e as Error).message,
           metadata: { sale_id: syncSaleId },
           created_at: new Date().toISOString(),
-        })
+        }), 'activity_log')
       }
     })())
   }

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import crypto from 'node:crypto'
@@ -87,7 +88,7 @@ async function _POST(req: Request) {
   }
 
   const sub = subtotal(items)
-  await supabaseAdmin.from('pos_self_checkout_carts').update({ items, subtotal_cents: sub }).eq('id', cart.id)
+  must(await supabaseAdmin.from('pos_self_checkout_carts').update({ items, subtotal_cents: sub }).eq('id', cart.id), 'pos_self_checkout_carts update')
   return NextResponse.json({ ok: true, token: cart.token, items, subtotal_cents: sub })
 }
 

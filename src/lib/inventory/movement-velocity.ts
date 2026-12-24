@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // INV-VELOCITY-1 — per-product, per-outlet velocity computed from stock_movements (reliable since
@@ -56,8 +57,8 @@ export async function computeMovementVelocity(supabase: SupabaseClient, business
   const [{ data: aggData }, { data: outletsData }, { data: productsData }, { data: invOutletsData }] = await Promise.all([
     supabase.rpc('movement_velocity_aggregate', { p_business: businessId }),
     supabase.from('pos_outlets').select('id, name').eq('business_id', businessId).eq('is_active', true),
-    supabase.from('pos_products').select('id, name').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true),
-    supabase.from('pos_outlet_inventory').select('outlet_id').eq('business_id', businessId),
+    allRows(supabase.from('pos_products').select('id, name').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true).order('id')),
+    allRows(supabase.from('pos_outlet_inventory').select('outlet_id').eq('business_id', businessId).order('id')),
   ])
 
   const agg = (aggData ?? []) as AggRow[]
@@ -172,7 +173,7 @@ export async function readMovementVelocity(supabase: SupabaseClient, businessId:
     .select('product_id, outlet_id, history_state, units_7d, units_28d, units_90d, velocity_7d_per_day, velocity_28d_per_day, velocity_90d_per_day, first_sale_movement_at, last_sale_movement_at, pos_products(name), pos_outlets(name)')
     .eq('business_id', businessId).eq('computed_at', latest.computed_at as string)
   if (outletId) q = q.eq('outlet_id', outletId)
-  const { data } = await q.limit(10000)
+  const { data } = await allRows(q.order('id'))
   return (data ?? []).map((r: Record<string, unknown>) => ({
     product_id: r.product_id as string,
     product_name: (r.pos_products as { name?: string } | null)?.name ?? 'Unknown',

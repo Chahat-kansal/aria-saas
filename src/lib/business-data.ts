@@ -3,6 +3,7 @@
  * Every AI feature calls these functions — never queries square_* or pos_* tables directly.
  * Returns normalized types regardless of whether the business uses Square or AriaPOS.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { resolveCostBatch, looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
@@ -100,12 +101,12 @@ export async function getBusinessItems(
   }
 
   // aria_pos (default)
-  const { data } = await supabase
+  const { data } = await allRows(supabase
     .from('pos_products')
     .select('*')
     .eq('business_id', businessId)
     .eq('is_active', true)
-    .order('name');
+    .order('name').order('id'));
 
   // INTEL-COMPUTE-1 — pos_products.stock_quantity/cost_price are legacy, unmaintained columns
   // (RULE 6): the real current stock lives per-outlet on pos_outlet_inventory.items_on_hand, and the
@@ -117,7 +118,7 @@ export async function getBusinessItems(
   // stock_quantity is kept only as a last-resort fallback for businesses with no outlet-inventory
   // rows at all — a lesser-quality real source, never a fabricated one.
   const [{ data: inv }, costMap] = await Promise.all([
-    supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId),
+    allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).order('id')),
     resolveCostBatch(supabase, businessId, null),
   ]);
   const stockByProduct = new Map<string, number>();
@@ -182,13 +183,13 @@ export async function getBusinessSales(
   }
 
   // aria_pos
-  const { data } = await supabase
+  const { data } = await allRows(supabase
     .from('pos_sales')
     .select('*, pos_sale_items(*)')
     .eq('business_id', businessId)
     .gte('created_at', since.toISOString())
     .eq('status', 'completed')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id'));
 
   return (data ?? []).map((r) => ({
     id: r.id,
@@ -238,11 +239,11 @@ export async function getBusinessCustomers(
   }
 
   // aria_pos
-  const { data } = await supabase
+  const { data } = await allRows(supabase
     .from('pos_customers')
     .select('*')
     .eq('business_id', businessId)
-    .order('last_visit', { ascending: false });
+    .order('last_visit', { ascending: false }).order('id'));
 
   return (data ?? []).map((r) => {
     const daysSince = r.last_visit
@@ -286,11 +287,11 @@ export async function calculateVariance(
   const [items, sales, movements] = await Promise.all([
     getBusinessItems(businessId, dataSource),
     getBusinessSales(businessId, thirtyDaysAgo, dataSource),
-    supabase.from('stock_movements')
+    allRows(supabase.from('stock_movements')
       .select('item_id, quantity_added')
       .eq('business_id', businessId)
       .eq('movement_type', 'receipt_scan')
-      .gte('scanned_at', thirtyDaysAgo.toISOString()),
+      .gte('scanned_at', thirtyDaysAgo.toISOString()).order('id')),
   ]);
 
   // Units received per item (last 30 days)

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -110,13 +111,13 @@ async function _DELETE(req: Request, { params }: Params) {
   if (type === 'default') {
     const modifier_id = searchParams.get('modifier_id')
     if (!modifier_id) return NextResponse.json({ error: 'modifier_id required' }, { status: 400 })
-    await supabase.from('pos_product_default_modifiers').delete().eq('product_id', id).eq('modifier_id', modifier_id)
+    must(await supabase.from('pos_product_default_modifiers').delete().eq('product_id', id).eq('modifier_id', modifier_id), 'pos_product_default_modifiers delete')
     return NextResponse.json({ ok: true })
   }
 
   const pmg_id = searchParams.get('pmg_id')
   if (!pmg_id) return NextResponse.json({ error: 'pmg_id required' }, { status: 400 })
-  await supabase.from('pos_product_modifier_groups').delete().eq('id', pmg_id).eq('product_id', id)
+  must(await supabase.from('pos_product_modifier_groups').delete().eq('id', pmg_id).eq('product_id', id), 'pos_product_modifier_groups delete')
   return NextResponse.json({ ok: true })
 }
 

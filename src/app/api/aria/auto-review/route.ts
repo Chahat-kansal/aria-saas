@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -54,13 +55,13 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
     } catch (e) { sendStatus = 'failed'; errorMsg = String(e) }
   } else { sendStatus = 'skipped'; errorMsg = 'No phone' }
 
-  await supabaseAdmin.from('pos_review_requests').insert({
+  noted(await supabaseAdmin.from('pos_review_requests').insert({
     business_id: bid, customer_id: customer.id, sale_id: body.sale_id ?? null,
     customer_name: customer.name, customer_phone: customer.phone ?? null, customer_email: customer.email ?? null,
     channel: customer.phone ? 'sms' : 'email', message_text: messageText,
     sent_at: sendStatus === 'sent' ? new Date().toISOString() : null,
     send_status: sendStatus, error_msg: errorMsg || null,
-  })
+  }), 'pos_review_requests insert')
 
   return NextResponse.json({ ok: sendStatus === 'sent', send_status: sendStatus, error: errorMsg || null })
 }

@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 
@@ -63,7 +64,7 @@ export default function AssemblyPage() {
     if (!business?.id || !form.bom_id || !form.quantity_planned) return;
     setSaving(true);
     const selectedBom = boms.find(b => b.id === form.bom_id);
-    await fetch('/api/warehouse/assembly', {
+    const res = await fetch('/api/warehouse/assembly', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -77,6 +78,7 @@ export default function AssemblyPage() {
       }),
     });
     setSaving(false);
+    if (!res.ok) { alert((await res.json().catch(() => null))?.error ?? 'This was not saved. Please try again.'); return; }
     setShowAdd(false);
     setForm({ bom_id: '', quantity_planned: '', planned_start: '', planned_end: '', notes: '' });
     load();
@@ -84,7 +86,7 @@ export default function AssemblyPage() {
 
   async function updateStatus(id: string, status: string) {
     if (!business?.id) return;
-    await fetch(`/api/warehouse/assembly?id=${id}`, {
+    await saveFetch(`/api/warehouse/assembly?id=${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, status }),

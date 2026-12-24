@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { assessCardCost, SURCHARGE_BAN_FACTS, type CardCostInputs, type CardMix } from '@/lib/aria/compute/card-cost'
@@ -32,12 +33,11 @@ async function _GET(_req: Request, _ctx: unknown, { supabase, businessId }: Busi
   const surchargePct = settings?.surcharge_enabled && isPercent && rawRate > 0 ? rawRate : null
 
   // ── card share of takings, and how much of the history it was measured over ────────────────────
-  const { data: payRows, error: payErr } = await supabase
+  const { data: payRows, error: payErr } = await allRows(supabase
     .from('pos_sale_payments')
     .select('method, amount_cents, sale_id, pos_sales!inner(business_id, status)')
     .eq('pos_sales.business_id', businessId)
-    .eq('pos_sales.status', 'completed')
-    .limit(20000)
+    .eq('pos_sales.status', 'completed').order('id'))
   if (payErr) console.error('[card-cost] pos_sale_payments read failed:', payErr.message)
 
   const { count: completedCount, error: countErr } = await supabase

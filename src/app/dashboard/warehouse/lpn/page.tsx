@@ -47,12 +47,15 @@ export default function LpnPage() {
   async function handleSave() {
     if (!business?.id || !form.lpn_number.trim()) return;
     setSaving(true);
-    await fetch('/api/warehouse/lpn', {
+    const res = await fetch('/api/warehouse/lpn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, lpn_number: form.lpn_number, lpn_type: form.lpn_type, notes: form.notes || undefined }),
     });
+    const saved = await res.json().catch(() => null);
     setSaving(false);
+    if (!res.ok) { alert(saved?.error ?? 'This was not saved. Please try again.'); return; }
+    if (saved?.not_saved?.includes('notes')) alert('Saved, but the note was not kept. Notes on pallets are not switched on yet.');
     setShowAdd(false);
     setForm({ lpn_number: '', lpn_type: 'carton', notes: '' });
     load();
@@ -60,11 +63,12 @@ export default function LpnPage() {
 
   async function updateStatus(id: string, status: string) {
     if (!business?.id) return;
-    await fetch(`/api/warehouse/lpn?id=${id}`, {
+    const res = await fetch(`/api/warehouse/lpn?id=${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, status }),
     });
+    if (!res.ok) alert('The status was not changed. Please try again.');
     load();
   }
 

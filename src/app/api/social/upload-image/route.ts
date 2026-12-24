@@ -43,13 +43,13 @@ async function _POST(req: NextRequest) {
   )
 
   try {
-    await supabaseAdmin.from('social_asset_library').insert({
+    const { error: libErr } = await supabaseAdmin.from('social_asset_library').insert({
       business_id: businessId,
-      name: file.name,
+      label: file.name,
       url: blob.url,
-      type: 'image',
-      size_bytes: file.size,
+      asset_type: 'image',
     })
+    if (libErr) console.error('[social/upload-image] not added to the library:', libErr.message)
   } catch (e) { console.error('[silent-catch]', e) }
 
   return NextResponse.json({ url: blob.url, ok: true })

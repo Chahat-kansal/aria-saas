@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -41,7 +42,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   const { data: inserted, error: insErr } = await supabase.from('pos_sale_splits').insert(splits).select()
   if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
 
-  await supabase.from('pos_sales').update({ status: 'open' }).eq('id', sale_id)
+  noted(await supabase.from('pos_sales').update({ status: 'open' }).eq('id', sale_id), 'pos_sales update')
 
   return NextResponse.json({ splits: inserted ?? [] }, { status: 201 })
 }

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export interface InvoiceStats {
@@ -18,9 +19,9 @@ interface Row { id: string; status: string | null; total: number | string | null
 // Single source of truth for invoice stats — reused by the daily briefing,
 // weekly report, and the invoices dashboard banner.
 export async function getInvoiceStats(db: SupabaseClient, businessId: string): Promise<InvoiceStats> {
-  const { data } = await db.from('invoices')
+  const { data } = await allRows(db.from('invoices')
     .select('id,status,total,due_date,paid_at,bill_to_name,issue_date')
-    .eq('business_id', businessId)
+    .eq('business_id', businessId).order('id'))
   const rows = (data ?? []) as Row[]
 
   const todayStr = new Date().toISOString().slice(0, 10)

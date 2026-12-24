@@ -5,6 +5,7 @@
  * record. It is separate from a till login, so a tablet never holds or learns a till or manager PIN. Five wrong tries
  * lock that person's PIN on the tablet for ten minutes. Server only.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { hashStaffPin, isValidStaffPin, verifyStaffPin } from '@/lib/pos/staff-pin'
@@ -42,7 +43,7 @@ export async function kioskPeople(businessId: string, now = new Date()): Promise
   const tz = await resolveBusinessTimezone(businessId), today = venueToday(tz, now), at = now.toISOString()
   const [staffQ, sheetQ, bizQ, days] = await Promise.all([
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,color,custom_fields').eq('business_id', businessId).eq('status', 'active').order('first_name'),
-    supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in,clock_out,break_minutes,allowances').eq('business_id', businessId).is('clock_out', null).gte('clock_in', new Date(now.getTime() - LONGEST_SHIFT_HOURS * 3600_000).toISOString()),
+    allRows(supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in,clock_out,break_minutes,allowances').eq('business_id', businessId).is('clock_out', null).gte('clock_in', new Date(now.getTime() - LONGEST_SHIFT_HOURS * 3600_000).toISOString()).order('id')),
     supabaseAdmin.from('businesses').select('name').eq('id', businessId).maybeSingle(),
     loadTeamDays(businessId, today, today, tz),
   ])

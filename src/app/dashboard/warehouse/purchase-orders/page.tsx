@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -79,7 +80,7 @@ export default function PurchaseOrdersPage() {
     if (!business?.id || !receivePoId) return
     setReceiving(true)
     const lines = Object.entries(receiveLines).filter(([, v]) => v.qty > 0).map(([item_id, v]) => ({ item_id, received_qty: v.qty, to_backroom: v.to_backroom }))
-    await fetch('/api/warehouse/purchase-orders/receive', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, po_id: receivePoId, lines }) })
+    await saveFetch('/api/warehouse/purchase-orders/receive', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, po_id: receivePoId, lines }) })
     setReceiving(false); setReceivePoId(null); setReceiveLines({}); load()
   }
 

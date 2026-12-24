@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -39,13 +40,12 @@ async function _GET(req: Request) {
   const days = parseInt(searchParams.get('days') ?? '30')
   const since = new Date(Date.now() - days * 86400000).toISOString()
 
-  const { data: entries, error } = await supabase
+  const { data: entries, error } = await allRows(supabase
     .from('pos_waste_log')
     .select('*')
     .eq('business_id', bid)
     .gte('recorded_at', since)
-    .order('recorded_at', { ascending: false })
-    .limit(200)
+    .order('recorded_at', { ascending: false }).order('id'))
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const total_cost_cents = (entries ?? []).reduce((s, e) => s + (e.cost_cents ?? 0), 0)

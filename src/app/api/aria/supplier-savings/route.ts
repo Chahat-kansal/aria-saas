@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -13,10 +14,9 @@ interface PoItem { product_id: string | null; product_name: string | null; unit_
 
 async function _POST(_req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   // Build a price-per-product map across suppliers from purchase orders
-  const { data: items, error: itemsErr } = await supabase.from('pos_purchase_order_items')
+  const { data: items, error: itemsErr } = await allRows(supabase.from('pos_purchase_order_items')
     .select('product_id, product_name, unit_cost, pos_purchase_orders!inner(business_id, supplier_id, pos_suppliers(name))')
-    .eq('pos_purchase_orders.business_id', bid)
-    .limit(2000);
+    .eq('pos_purchase_orders.business_id', bid).order('id'));
   if (itemsErr) return NextResponse.json({ error: 'Supplier prices could not be read' }, { status: 500 });
 
   type PoItemWithJoin = PoItem & { pos_purchase_orders: { supplier_id: string | null; pos_suppliers: { name: string | null } | null } };

@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createSale, type CreateSaleItem } from '@/lib/pos/create-sale'
 import { normalisePhone } from '@/lib/phone'
@@ -86,10 +87,10 @@ export async function recoverSaleForOnlineOrder(businessId: string, orderId: str
     }
 
     const saleId = (result.sale as { id: string }).id
-    await supabaseAdmin.from('pos_online_orders')
+    noted(await supabaseAdmin.from('pos_online_orders')
       .update({ sale_id: saleId })
       .eq('id', orderId)
-      .is('sale_id', null)      // set-once: a concurrent poll cannot overwrite a sale already linked
+      .is('sale_id', null), 'pos_online_orders update')      // set-once: a concurrent poll cannot overwrite a sale already linked
 
     console.log('[recover-online-order-sale] recovered sale', saleId, 'for order', order.order_number)
     return saleId

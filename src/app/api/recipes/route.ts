@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -84,7 +85,7 @@ async function _POST(req: NextRequest) {
       notes: ing.notes ?? null,
       product_id: ing.product_id ?? null,
     }));
-    await supabase.from('recipe_ingredients').insert(rows);
+    noted(await supabase.from('recipe_ingredients').insert(rows), 'recipe_ingredients insert');
   }
 
   return NextResponse.json({ recipe });

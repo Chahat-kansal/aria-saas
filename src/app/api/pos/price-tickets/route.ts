@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -34,11 +35,11 @@ async function _POST(req: Request) {
   const { product_ids, template = 'everyday', promotional_price } = parsed.data;
   if (!product_ids?.length) return NextResponse.json({ error: 'product_ids required' }, { status: 400 });
 
-  const { data: products } = await supabase
+  const { data: products } = await allRowsFor(product_ids, some => supabase
     .from('pos_products')
     .select('id, name, price, cost_price, barcode, sku, pos_categories(name)')
     .eq('business_id', bid)
-    .in('id', product_ids);
+    .in('id', some).order('id'));
 
   if (!products?.length) return NextResponse.json({ error: 'No products found' }, { status: 404 });
 

@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 export async function rollbackAction(
@@ -21,25 +22,25 @@ export async function rollbackAction(
   try {
     if (log.action_type === 'bulk_price_update' && Array.isArray(before.products)) {
       for (const p of before.products as Array<{ id: string; price: number }>) {
-        await supabaseAdmin.from('pos_products')
+        noted(await supabaseAdmin.from('pos_products')
           .update({ price: Number(p.price), updated_at: new Date().toISOString() })
-          .eq('id', p.id).eq('business_id', businessId)
+          .eq('id', p.id).eq('business_id', businessId), 'pos_products update')
         revertedCount++
       }
     } else if (log.action_type === 'adjust_stock' && Array.isArray(before.products)) {
       for (const p of before.products as Array<{ id: string; stock: number }>) {
-        await supabaseAdmin.from('pos_products')
+        noted(await supabaseAdmin.from('pos_products')
           .update({ stock_quantity: Number(p.stock), updated_at: new Date().toISOString() })
-          .eq('id', p.id).eq('business_id', businessId)
+          .eq('id', p.id).eq('business_id', businessId), 'pos_products update')
         revertedCount++
       }
     } else if (log.action_type === 'mark_products') {
       const field = String(before.field ?? '')
       const prevValue = before.previous_value as boolean
       if (field && Array.isArray(log.entity_ids) && log.entity_ids.length) {
-        await supabaseAdmin.from('pos_products')
+        noted(await supabaseAdmin.from('pos_products')
           .update({ [field]: prevValue, updated_at: new Date().toISOString() })
-          .in('id', log.entity_ids as string[]).eq('business_id', businessId)
+          .in('id', log.entity_ids as string[]).eq('business_id', businessId), 'pos_products update')
         revertedCount = (log.entity_ids as string[]).length
       }
     } else {

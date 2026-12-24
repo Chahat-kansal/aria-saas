@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -25,9 +26,9 @@ async function _POST() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const { data: customers } = await supabase.from('pos_customers')
+  const { data: customers } = await allRows(supabase.from('pos_customers')
     .select('id, total_spent, points_balance, loyalty_points, last_visit_at, loyalty_tier')
-    .eq('business_id', bid).limit(2000);
+    .eq('business_id', bid).order('id'));
 
   const rows = (customers ?? []) as CustRow[];
   const spendOf = (c: CustRow) => Number(c.total_spent ?? 0);

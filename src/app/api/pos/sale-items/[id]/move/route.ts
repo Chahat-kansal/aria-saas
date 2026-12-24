@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { writeAuditLog } from '@/lib/pos/check-permission'
@@ -30,7 +31,7 @@ async function _POST(req: Request, { params }: Params) {
     .from('pos_sales').select('id').eq('id', target_sale_id).eq('business_id', bid).maybeSingle()
   if (!targetSale) return NextResponse.json({ error: 'Target sale not found' }, { status: 404 })
 
-  await supabase.from('pos_sale_items').update({ sale_id: target_sale_id }).eq('id', id)
+  must(await supabase.from('pos_sale_items').update({ sale_id: target_sale_id }).eq('id', id), 'pos_sale_items update')
 
   // FIX-SAFETY-1 P4 — canonical admin writer (the user-session insert was always rejected by RLS).
   await writeAuditLog(supabase, {

@@ -1,6 +1,7 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, zoneAbbreviation } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, zoneAbbreviation, startOfDayAEST } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { getWeatherContext } from './get-weather-context'
 import { industryFacts, posReadinessFact } from '@/lib/aria/ask/context-facts'
@@ -169,8 +170,8 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     try {
       const since7 = new Date(Date.now() - 7 * 86400000).toISOString()
       const [tsRes, salesRes] = await Promise.all([
-        db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since7).limit(2000),
-        db.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', since7).eq('status', 'completed').limit(5000),
+        allRows(db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since7).order('id')),
+        allRows(db.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', since7).eq('status', 'completed').order('id')),
       ])
       const ts = (tsRes.data ?? []) as Array<{ hours_worked: number | null; total_pay_cents: number | null; pay_rate_cents: number | null }>
       // Wages paid (labour cost), not revenue.
@@ -253,9 +254,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     try {
       const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
       const [salesR, tsR, expR, extR, fcR, reconR, anomR] = await Promise.all([
-        db.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).limit(10000),
-        db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since30).limit(2000),
-        db.from('business_expenses').select('amount, category').eq('business_id', businessId).gte('expense_date', since30.slice(0, 10)).limit(2000),
+        allRows(db.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).order('id')),
+        allRows(db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since30).order('id')),
+        allRows(db.from('business_expenses').select('amount, category').eq('business_id', businessId).gte('expense_date', since30.slice(0, 10)).order('id')),
         db.from('aria_external_costs').select('cost_cents').eq('business_id', businessId).gte('created_at', since30).limit(5000),
         db.from('cash_flow_forecasts').select('forecast_week, risk_level, risk_reason, closing_cash_position').eq('business_id', businessId).order('forecast_week', { ascending: false }).limit(1),
         db.from('daily_reconciliations').select('recon_date, variance_amount, status').eq('business_id', businessId).order('recon_date', { ascending: false }).limit(1),
@@ -328,9 +329,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
   // WIRE-6 — online ordering facts (today's orders, pending-accept, online revenue). Grounded.
   const onlineOrderingP = (async () => {
     try {
-      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0)
-      const { data: orders, error: ordersErr } = await db.from('pos_online_orders')
-        .select('status, total, created_at').eq('business_id', businessId).gte('created_at', dayStart.toISOString()).limit(2000)
+      const dayStart = startOfDayAEST(undefined, await resolveBusinessTimezone(businessId))
+      const { data: orders, error: ordersErr } = await allRows(db.from('pos_online_orders')
+        .select('status, total, created_at').eq('business_id', businessId).gte('created_at', dayStart.toISOString()).order('id'))
       if (ordersErr) throw ordersErr
       const { data: settings, error: settingsErr } = await db.from('pos_online_settings').select('store_slug, accept_orders, enabled').eq('business_id', businessId).maybeSingle()
       if (settingsErr) throw settingsErr
@@ -411,26 +412,26 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     // labour-percentage block further down). status='completed' is the canonical filter
     // getRevenueSnapshot() uses.
     businessQ,
-    db.from('pos_sales').select('total_amount, created_at')
-      .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed'),
-    db.from('pos_sales').select('total_amount')
-      .eq('business_id', businessId).gte('created_at', d30).eq('status', 'completed'),
-    db.from('pos_sales').select('total_amount')
-      .eq('business_id', businessId).gte('created_at', d90).eq('status', 'completed'),
-    db.from('pos_sales').select('total_amount')
+    allRows(db.from('pos_sales').select('total_amount, created_at')
+      .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed').order('id')),
+    allRows(db.from('pos_sales').select('total_amount')
+      .eq('business_id', businessId).gte('created_at', d30).eq('status', 'completed').order('id')),
+    allRows(db.from('pos_sales').select('total_amount')
+      .eq('business_id', businessId).gte('created_at', d90).eq('status', 'completed').order('id')),
+    allRows(db.from('pos_sales').select('total_amount')
       .eq('business_id', businessId)
-      .gte('created_at', ly7start).lte('created_at', ly7end).eq('status', 'completed'),
-    db.from('pos_sales').select('total_amount')
+      .gte('created_at', ly7start).lte('created_at', ly7end).eq('status', 'completed').order('id')),
+    allRows(db.from('pos_sales').select('total_amount')
       .eq('business_id', businessId)
-      .gte('created_at', ly30start).lte('created_at', ly30end).eq('status', 'completed'),
+      .gte('created_at', ly30start).lte('created_at', ly30end).eq('status', 'completed').order('id')),
     // SKU aggregation from sale_items — line_total canonical (RULE 6, product_sales registry domain)
     // ASK-LATENCY-1 item 2 — the sale-id read is CHAINED into this entry instead of awaited while the
     // array literal was being built (which made every read in this allSettled wait for it first).
     // Same two queries, same ids, same `?? []`; it now runs alongside the other 21.
-    Promise.resolve(db.from('pos_sales').select('id')
-      .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed'))
-      .then(ids => db.from('pos_sale_items').select(`product_name, ${CANONICAL_COLS.PRODUCT_UNITS}, ${CANONICAL_COLS.PRODUCT_REVENUE}`)
-        .in('sale_id', ids.data?.map((s: any) => s.id) ?? [])),
+    Promise.resolve(allRows(db.from('pos_sales').select('id')
+      .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed').order('id')))
+      .then(ids => allRowsFor(ids.data?.map((s: any) => s.id) ?? [], some => db.from('pos_sale_items').select(`product_name, ${CANONICAL_COLS.PRODUCT_UNITS}, ${CANONICAL_COLS.PRODUCT_REVENUE}`)
+        .in('sale_id', some).order('id'))),
     db.from('pos_customers').select('id, name, total_spent, last_visit, visit_count')
       .eq('business_id', businessId).order('total_spent', { ascending: false }).limit(5),
     db.from('reviews').select('rating, text, created_at')
@@ -453,10 +454,10 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       .order('monthly_loss', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    db.from('business_expenses')
+    allRows(db.from('business_expenses')
       .select('amount')
       .eq('business_id', businessId)
-      .gte('expense_date', d7),
+      .gte('expense_date', d7).order('id')),
     // Real POS customer count — distinct from the CRM 'customers' table
     db.from('pos_customers').select('*', { count: 'exact', head: true }).eq('business_id', businessId),
     // POS customers with a non-null email
@@ -470,9 +471,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       .order('created_at', { ascending: false })
       .limit(20),
     // SWLM-1: "Same week last month" — calendar week 4 weeks ago (Mon AEST → Mon AEST)
-    db.from('pos_sales').select('total_amount')
+    allRows(db.from('pos_sales').select('total_amount')
       .eq('business_id', businessId)
-      .gte('created_at', d35).lt('created_at', d28).eq('status', 'completed'),
+      .gte('created_at', d35).lt('created_at', d28).eq('status', 'completed').order('id')),
     // CANONICAL recommendations (aria_actions). See THREE-TABLE NOTE in return JSON below.
     db.from('aria_actions')
       .select('id, title, category, priority, recommendation, expected_impact, created_at', { count: 'exact' })
@@ -482,10 +483,10 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       .order('created_at', { ascending: false })
       .limit(10),
     // WEEK-1: "this week" = calendar week (Monday 00:00 AEST → now) for week_tracking / on-track checks
-    db.from('pos_sales').select('total_amount')
+    allRows(db.from('pos_sales').select('total_amount')
       .eq('business_id', businessId)
       .gte('created_at', toAESTStart(startOfWeekAEST(tz).toISOString().slice(0, 10), tz))
-      .eq('status', 'completed'),
+      .eq('status', 'completed').order('id')),
     // I2 GOAL-AWARE: full goal trajectory (status/projection/pace/reasoning) — runs in parallel.
     computeGoalContext(businessId),
   ])

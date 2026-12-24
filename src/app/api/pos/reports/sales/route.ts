@@ -1,7 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-import { readAll } from '@/lib/pos/read-all'
+import { readAll, allRowsFor } from '@/lib/pos/read-all'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDailySeries } from '@/lib/pos/daily-series'
 import { NextResponse } from 'next/server';
@@ -89,10 +89,10 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
       const allItems: Array<{ sale_id: string; product_name: string; category: string; quantity: number; unit_price: number }> = [];
       for (let i = 0; i < saleIds.length; i += chunkSize) {
         const chunk = saleIds.slice(i, i + chunkSize);
-        const { data: items, error: itemsErr } = await supabase
+        const { data: items, error: itemsErr } = await allRowsFor(chunk, some => supabase
           .from('pos_sale_items')
           .select('sale_id, product_name, quantity, unit_price, pos_products(category)')
-          .in('sale_id', chunk);
+          .in('sale_id', some).order('id'));
         if (itemsErr) return NextResponse.json({ error: 'Sale lines could not be read: ' + itemsErr.message }, { status: 500 });
         if (items) allItems.push(...items.map(({ pos_products: p, ...i }) => ({ ...i, category: (p as { category?: string } | null)?.category ?? '' })) as typeof allItems);
       }

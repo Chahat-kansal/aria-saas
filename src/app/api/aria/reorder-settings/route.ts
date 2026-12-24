@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -17,9 +19,9 @@ const ReorderSettingsBody = z.object({
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   const [{ data: settings }, { data: products }] = await Promise.all([
     supabaseAdmin.from('reorder_settings').select('*').eq('business_id', bid).maybeSingle(),
-    supabaseAdmin.from('pos_products')
+    allRows(supabaseAdmin.from('pos_products')
       .select('id, name, sku, stock_quantity, reorder_point, reorder_qty, target_stock, reorder_notes, low_stock_threshold, pos_categories(name)')
-      .eq('business_id', bid).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).order('name'),
+      .eq('business_id', bid).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).order('name').order('id')),
   ])
 
   return NextResponse.json({ settings, products: products ?? [] })
@@ -48,12 +50,12 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   // Apply per-product overrides
   if (product_overrides && Array.isArray(product_overrides)) {
     for (const ov of product_overrides) {
-      await supabaseAdmin.from('pos_products').update({
+      noted(await supabaseAdmin.from('pos_products').update({
         reorder_qty: ov.reorder_qty != null ? Number(ov.reorder_qty) : null,
         reorder_point: ov.reorder_point != null ? Number(ov.reorder_point) : null,
         target_stock: ov.target_stock != null ? Number(ov.target_stock) : null,
         reorder_notes: ov.reorder_notes || null,
-      }).eq('id', ov.id).eq('business_id', bid)
+      }).eq('id', ov.id).eq('business_id', bid), 'pos_products update')
     }
   }
 

@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -27,9 +28,9 @@ async function _GET() {
   if (!bid) return NextResponse.json({ total_cents: 0, by_provider: {}, by_agent: {}, last_7d: [], call_count: 0, success_rate: 100 })
 
   const cutoff = new Date(Date.now() - 30 * 86400_000).toISOString()
-  const { data: calls, error } = await supabase.from('aria_ai_calls')
+  const { data: calls, error } = await allRows(supabase.from('aria_ai_calls')
     .select('agent_key, provider, cost_usd_cents, success, created_at')
-    .eq('business_id', bid).gte('created_at', cutoff)
+    .eq('business_id', bid).gte('created_at', cutoff).order('id'))
 
   if (error?.code === '42P01') {
     return NextResponse.json({ total_cents: 0, by_provider: {}, by_agent: {}, last_7d: [], call_count: 0, success_rate: 100, note: 'aria_ai_calls table not yet created' })

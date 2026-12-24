@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -67,7 +68,7 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
   if (body.is_active !== undefined) update.is_active = body.is_active
   if (body.products_to_watch !== undefined) update.products_to_watch = body.products_to_watch
 
-  await supabaseAdmin.from('aria_competitor_watches').update(update).eq('id', body.id).eq('business_id', bid)
+  must(await supabaseAdmin.from('aria_competitor_watches').update(update).eq('id', body.id).eq('business_id', bid), 'aria_competitor_watches update')
   return NextResponse.json({ ok: true })
 }
 

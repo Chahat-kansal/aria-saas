@@ -1,3 +1,5 @@
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -153,9 +155,9 @@ export async function processReturn(
 
   // 3. What it is worth: the customer's own payment for these units, from the sale itself. The price the
   // till sends used to be trusted, and ignored discounts: a $20 item sold at half price gave back $20.
-  const { data: earlierRows, error: earlierErr } = await supabase.from('pos_sales')
+  const { data: earlierRows, error: earlierErr } = await allRows(supabase.from('pos_sales')
     .select('total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code')
-    .eq('business_id', business_id).eq('status', 'refunded').or(`original_sale_id.eq.${original_sale_id},parent_sale_id.eq.${original_sale_id}`)
+    .eq('business_id', business_id).eq('status', 'refunded').or(`original_sale_id.eq.${original_sale_id},parent_sale_id.eq.${original_sale_id}`).order('id'))
   if (earlierErr) return { ok: false, error: earlierErr.message, status: 500 }
   const already: Tenders = {}
   let refundedBefore = 0
@@ -313,7 +315,7 @@ export async function processReturn(
   if (refund_method === 'exchange' && exchange_cart?.length) {
     const exchangeTotal = exchange_cart.reduce((s, i) => s + (Number(i.unit_price) || 0) * i.qty, 0)
     const netDifference = exchangeTotal - totalRefund
-    const { data: exSale } = await supabase.from('pos_sales').insert({
+    const { data: exSale } = noted(await supabase.from('pos_sales').insert({
       business_id,
       original_sale_id,
       sale_number: returnNumber + '-EX',
@@ -326,11 +328,11 @@ export async function processReturn(
       customer_id: customer_id ?? null,
       notes: `Exchange for ${returnNumber}`,
       pos_user_id: pos_user_id ?? null,
-    }).select('id').single()
+    }).select('id').single(), 'pos_sales insert')
     exchangeSaleId = exSale?.id ?? null
 
     if (exchangeSaleId) {
-      await supabase.from('pos_sale_items').insert(
+      noted(await supabase.from('pos_sale_items').insert(
         exchange_cart.map(i => ({
           sale_id: exchangeSaleId,
           product_id: i.product_id,
@@ -340,7 +342,7 @@ export async function processReturn(
           line_total: (Number(i.unit_price) || 0) * i.qty,
           business_id,
         }))
-      )
+      ), 'pos_sale_items insert')
     }
   }
 

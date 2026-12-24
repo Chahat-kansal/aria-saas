@@ -13,7 +13,7 @@ vi.mock('@/lib/supabase-admin', () => {
       select: (s: string) => { rec.select = s; return q },
       eq: (c: string, v: unknown) => { rec.filters.push([c, v]); preds.push(r => r[c] === v); return q },
       in: (c: string, vs: unknown[]) => { rec.filters.push([c, vs]); preds.push(r => vs.includes(r[c])); return q },
-      is: () => q, ilike: () => q, or: () => q, limit: () => q,
+      is: () => q, ilike: () => q, or: () => q, limit: () => q, order: () => q, range: () => q,
       then: (res: (v: unknown) => unknown) => Promise.resolve({ data: (tables[table] ?? []).filter(r => preds.every(p => p(r))), error: null }).then(res),
     }
     return q

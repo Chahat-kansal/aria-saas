@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { BaseAgent } from './base-agent'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -81,10 +82,10 @@ export class MenuEngineeringAgent extends BaseAgent {
       const thirtyDaysAgo = new Date(nowUtc.getTime() - 30 * 86400000)
 
       // STEP 1: FETCH PRODUCTS
-      const { data: prodData, error: prodErr } = await supabaseAdmin.from('pos_products')
+      const { data: prodData, error: prodErr } = await allRows(supabaseAdmin.from('pos_products')
         .select('id,name,price,category_id,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,stock_quantity,track_stock,track_inventory,prep_time_seconds')
         .eq('business_id', business_id)
-        .eq('is_active', true)
+        .eq('is_active', true).order('id'))
 
       note('products could not be read', prodErr)
       const costs = (prodData ?? []).length ? await resolveCostBatch(supabaseAdmin, business_id, null) : new Map()
@@ -95,13 +96,12 @@ export class MenuEngineeringAgent extends BaseAgent {
 
       // STEP 2: Fetch business sale IDs to prevent cross-business item contamination
       // (.eq('pos_sales.business_id', ...) on pos_sale_items is not a valid PostgREST filter without !inner join)
-      const { data: bizSalesRaw, error: salesErr } = await supabaseAdmin
+      const { data: bizSalesRaw, error: salesErr } = await allRows(supabaseAdmin
         .from('pos_sales')
         .select('id,created_at')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', thirtyDaysAgo.toISOString())
-        .limit(5000)
+        .gte('created_at', thirtyDaysAgo.toISOString()).order('id'))
       // Scoring a menu on sales that could not be read would call everything a dog.
       if (note('sales could not be read', salesErr)) return { decisions: [], errors, duration_ms: Date.now() - t0 }
       const bizSales = bizSalesRaw ?? []
@@ -115,9 +115,9 @@ export class MenuEngineeringAgent extends BaseAgent {
         if (ids.length === 0) return []
         const result: SaleItemRow[] = []
         for (let i = 0; i < ids.length; i += 500) {
-          const { data, error } = await supabaseAdmin.from('pos_sale_items')
+          const { data, error } = await allRowsFor(ids.slice(i, i + 500), some => supabaseAdmin.from('pos_sale_items')
             .select('product_id,quantity,line_total,sale_id,created_at')
-            .in('sale_id', ids.slice(i, i + 500))
+            .in('sale_id', some).order('id'))
           if (error) throw new Error('sale items could not be read: ' + error.message)
           result.push(...(data ?? []) as SaleItemRow[])
         }
@@ -476,12 +476,12 @@ export class MenuEngineeringAgent extends BaseAgent {
           const execAt = new Date(action.executed_at)
           const endAt = new Date(execAt.getTime() + 4 * 3600000)
 
-          const { data: afterItems, error: afterErr } = await supabaseAdmin
+          const { data: afterItems, error: afterErr } = await allRows(supabaseAdmin
             .from('pos_sale_items')
             .select('line_total')
             .eq('product_id', action.product_id)
             .gte('created_at', execAt.toISOString())
-            .lt('created_at', endAt.toISOString())
+            .lt('created_at', endAt.toISOString()).order('id'))
 
           if (note('sales after a change could not be read', afterErr)) continue
 

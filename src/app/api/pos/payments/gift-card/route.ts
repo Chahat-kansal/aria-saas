@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { creditNoteProblem, findCreditNote } from '@/lib/pos/credit-note'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
@@ -115,17 +116,17 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (!redeem) {
     // Card was depleted by a concurrent redemption between validation and deduct — remove the idempotency
     // placeholder so this sale can be retried, and report a clean insufficient-balance error to the loser.
-    await supabase.from('gift_card_transactions').delete()
-      .eq('gift_card_id', card.id).eq('sale_id', sale_id).eq('type', 'redeem');
+    noted(await supabase.from('gift_card_transactions').delete()
+      .eq('gift_card_id', card.id).eq('sale_id', sale_id).eq('type', 'redeem'), 'gift_card_transactions delete');
     return NextResponse.json({ error: 'Gift card has insufficient balance' }, { status: 409 });
   }
   const realCharge = Number(redeem.charged);
   const realBalance = Number(redeem.new_balance);
   // Reconcile the ledger row to the REAL charged/balance if a cross-sale race shifted them from the estimate.
   if (realCharge !== actualCharge || realBalance !== newBalance) {
-    await supabase.from('gift_card_transactions')
+    noted(await supabase.from('gift_card_transactions')
       .update({ amount: realCharge, balance_after: realBalance })
-      .eq('gift_card_id', card.id).eq('sale_id', sale_id).eq('type', 'redeem');
+      .eq('gift_card_id', card.id).eq('sale_id', sale_id).eq('type', 'redeem'), 'gift_card_transactions update');
   }
 
   // Velocity fraud check — flag 3+ redemptions on the same card within 10 minutes
@@ -135,12 +136,12 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     .select('id', { count: 'exact', head: true })
     .eq('gift_card_id', card.id).eq('type', 'redeem').gte('created_at', tenMinsAgo);
   if ((recentCount ?? 0) >= 3) {
-    await supabase.from('pos_gift_cards').update({ is_flagged: true, flag_reason: `${recentCount} redemptions in 10 minutes` }).eq('id', card.id);
+    noted(await supabase.from('pos_gift_cards').update({ is_flagged: true, flag_reason: `${recentCount} redemptions in 10 minutes` }).eq('id', card.id), 'pos_gift_cards update');
   }
 
-  await supabase.from('pos_sales').update({
+  noted(await supabase.from('pos_sales').update({
     gift_card_id: card.id, gift_card_code: code, gift_card_amount: realCharge,
-  }).eq('id', sale_id).eq('business_id', bid);
+  }).eq('id', sale_id).eq('business_id', bid), 'pos_sales update');
 
   return NextResponse.json({
     ok: true, charged: realCharge, remaining_balance: realBalance,

@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -28,14 +29,14 @@ async function _GET(req: Request) {
   const gate = await requireSection(bid, 'Warehouse')
   if (gate) return gate
 
-  const { data: products } = await supabase
+  const { data: products } = await allRows(supabase
     .from('pos_products')
     .select('id, name, sku, stock_quantity, shelf_capacity, qty_backroom, cost_price, price, image_url')
     .eq('business_id', bid)
     .eq('is_active', true)
     .eq('track_stock', true).not('track_inventory', 'is', false)
     .gt('shelf_capacity', 0)
-    .gt('qty_backroom', 0)
+    .gt('qty_backroom', 0).order('id'))
 
   const items = (products ?? []).filter(p => {
     const cap = Number(p.shelf_capacity ?? 0)

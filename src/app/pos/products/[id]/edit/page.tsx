@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { notFound } from 'next/navigation'
 import ProductEditShell from '@/components/products/edit/ProductEditShell'
@@ -24,7 +25,7 @@ export default async function ProductEditPage({ params }: { params: Promise<{ id
   ] = await Promise.all([
     supabase.from('pos_products').select('*').eq('id', id).eq('business_id', bid).maybeSingle(),
     supabase.from('pos_product_prices').select('*').eq('product_id', id).eq('business_id', bid).order('quantity'),
-    supabase.from('pos_outlet_inventory').select('*').eq('product_id', id).eq('business_id', bid),
+    allRows(supabase.from('pos_outlet_inventory').select('*').eq('product_id', id).eq('business_id', bid).order('id')),
     supabase.from('pos_product_barcodes').select('*').eq('product_id', id).eq('business_id', bid).order('is_primary', { ascending: false }),
     supabase.from('pos_product_loyalty').select('*').eq('product_id', id).eq('business_id', bid).maybeSingle(),
     supabase.from('pos_product_images').select('*').eq('product_id', id).eq('business_id', bid).order('sort_order'),

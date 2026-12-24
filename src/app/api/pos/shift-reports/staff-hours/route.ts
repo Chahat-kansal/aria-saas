@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -25,17 +26,15 @@ async function _GET(req: Request) {
   const days = Math.min(parseInt(new URL(req.url).searchParams.get('days') ?? '7'), 90);
   const since = new Date(Date.now() - days * 86400_000).toISOString();
 
-  const { data: timesheets } = await supabase.from('pos_timesheets')
+  const { data: timesheets } = await allRows(supabase.from('pos_timesheets')
     .select('staff_name, hours_worked, pay_rate_cents, total_pay_cents, clock_in, clock_out')
     .eq('business_id', bid)
-    .gte('clock_in', since)
-    .limit(2000);
+    .gte('clock_in', since).order('id'));
 
-  const { data: sales } = await supabase.from('pos_sales')
+  const { data: sales } = await allRows(supabase.from('pos_sales')
     .select('total_amount, served_by, created_at, status')
     .eq('business_id', bid)
-    .gte('created_at', since)
-    .limit(5000);
+    .gte('created_at', since).order('id'));
 
   const ts = (timesheets ?? []) as TS[];
   const sl = ((sales ?? []) as Sale[]).filter(s => s.status === 'completed');

@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -56,7 +57,7 @@ async function _GET(req: Request) {
   if (tier) query = query.eq('clv_tier', tier);
   if (priority) query = query.eq('intervention_priority', priority);
 
-  const { data: allScores, error } = await query.limit(500);
+  const { data: allScores, error } = await allRows(query.order('id'));
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   // Deduplicate by customer (most recent score per customer)

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // PLAN-PERSISTENCE-1 (I5) — Open-loop detection.
@@ -55,12 +56,12 @@ export async function getOpenLoops(businessId: string): Promise<OpenLoop[]> {
     // One sales query covering every relevant window: from (oldest executed_at − 7d) to now. Bucket in JS.
     const oldestExecuted = Math.min(...openActions.map(a => new Date(a.updated_at as string).getTime()))
     const salesFrom = new Date(oldestExecuted - 7 * DAY).toISOString()
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
       .eq('status', 'completed')
-      .gte('created_at', salesFrom)
+      .gte('created_at', salesFrom).order('id'))
     const saleRows = (sales ?? []) as Array<{ total_amount: number | null; created_at: string }>
 
     const sumBetween = (startMs: number, endMs: number): number => {

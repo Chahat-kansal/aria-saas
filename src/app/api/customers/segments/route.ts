@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -26,10 +27,10 @@ async function _GET(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Use DB segment column — populated by customer-scoring cron
-  const { data: rows, count } = await supabaseAdmin
+  const { data: rows, count } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select('segment', { count: 'exact', head: false })
-    .eq('business_id', business_id)
+    .eq('business_id', business_id).order('id'))
 
   const segCounts: Record<string, number> = {}
   for (const r of rows ?? []) {

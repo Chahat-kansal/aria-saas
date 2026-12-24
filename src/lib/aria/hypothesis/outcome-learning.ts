@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { persistMemories } from '../memory/extract'
 
@@ -218,12 +219,12 @@ async function snapshotBaseline(businessId: string, category: string): Promise<n
     // runOutcomeChecks has ever written (so far, exactly one) was measured against this contaminated
     // figure. Fixed to the canonical status='completed' filter — the same real-money boundary as
     // getRevenueSnapshot() and every other revenue site in this codebase.
-    const { data } = await supabaseAdmin
+    const { data } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', businessId)
       .eq('status', 'completed')
-      .gte('created_at', since)
+      .gte('created_at', since).order('id'))
     return (data ?? []).reduce((s, r) => s + Math.round(Number((r as Record<string,unknown>).total_amount || 0) * 100), 0)
   } catch {
     return null
@@ -280,12 +281,12 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
   }
 
   // ── Phase 2: resolve pending outcomes that are 7+ days old ──────────────
-  const { data: pendingRows } = await supabaseAdmin
+  const { data: pendingRows } = await allRows(supabaseAdmin
     .from('aria_autopilot_actions')
     .select('id, category, action_id, created_at')
     .eq('business_id', businessId)
     .eq('outcome', 'pending')
-    .lt('created_at', sevenDaysAgo)
+    .lt('created_at', sevenDaysAgo).order('id'))
 
   for (const row of (pendingRows ?? []) as Record<string, unknown>[]) {
     const rowId     = row.id as string
@@ -305,12 +306,12 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
         // refund rows as revenue; real sales are `status = 'completed'` (as in revenueCents() above).
         // A failed read used to look like $0 and could flip the verdict; it now throws → 'unknown'.
         const [{ data: beforeSales, error: beforeErr }, { data: afterSales, error: afterErr }] = await Promise.all([
-          supabaseAdmin.from('pos_sales').select('total_amount')
+          allRows(supabaseAdmin.from('pos_sales').select('total_amount')
             .eq('business_id', businessId).eq('status', 'completed')
-            .gte('created_at', beforeStart).lt('created_at', beforeEnd),
-          supabaseAdmin.from('pos_sales').select('total_amount')
+            .gte('created_at', beforeStart).lt('created_at', beforeEnd).order('id')),
+          allRows(supabaseAdmin.from('pos_sales').select('total_amount')
             .eq('business_id', businessId).eq('status', 'completed')
-            .gte('created_at', afterStart).lte('created_at', afterEnd),
+            .gte('created_at', afterStart).lte('created_at', afterEnd).order('id')),
         ])
         if (beforeErr || afterErr) throw new Error((beforeErr ?? afterErr)?.message ?? 'sales read failed')
         const beforeRev = (beforeSales ?? []).reduce((s, r) => s + Number((r as Record<string,unknown>).total_amount || 0), 0)

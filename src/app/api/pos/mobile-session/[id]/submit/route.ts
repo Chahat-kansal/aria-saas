@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -54,9 +55,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
       const { data: product } = await supabase.from('pos_products')
         .select('stock_quantity').eq('id', item.product_id).maybeSingle();
       if (!product) continue;
-      await supabase.from('pos_products').update({
+      noted(await supabase.from('pos_products').update({
         stock_quantity: (product.stock_quantity || 0) + item.scanned_qty,
-      }).eq('id', item.product_id).eq('business_id', bid);
+      }).eq('id', item.product_id).eq('business_id', bid), 'pos_products update');
     }
   }
 
@@ -77,7 +78,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
       reason: 'Scanned via mobile order builder',
     }));
 
-    await supabase.from('purchase_order_drafts').insert({
+    noted(await supabase.from('purchase_order_drafts').insert({
       business_id: bid,
       draft_type: 'manual',
       status: 'draft',
@@ -85,18 +86,18 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
       total_cost_cents: totalCostCents,
       notes: notes || `Mobile scan order — ${new Date().toLocaleString('en-AU')}`,
       week_starting: new Date().toISOString().split('T')[0],
-    });
+    }), 'purchase_order_drafts insert');
   }
 
   // Mark session as completed. bid is now always session.business_id (see above), but the
   // explicit filter here is defense-in-depth against a future refactor reintroducing a
   // client-controlled override on this specific write.
-  await supabase.from('mobile_inventory_sessions').update({
+  noted(await supabase.from('mobile_inventory_sessions').update({
     status: 'completed',
     completed_at: new Date().toISOString(),
     submitted_by: user.email,
     notes: notes || session.notes,
-  }).eq('id', params.id).eq('business_id', bid);
+  }).eq('id', params.id).eq('business_id', bid), 'mobile_inventory_sessions update');
 
   return NextResponse.json({ ok: true, type: session.session_type, items_processed: items.length });
 }

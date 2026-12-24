@@ -1,3 +1,5 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { must, noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
@@ -22,15 +24,15 @@ export interface BuyGroup { supplier_id: string | null; supplier_name: string; n
 async function productSupplierMap(sb: SupabaseClient, businessId: string, productIds: string[], supplierNames: Map<string, string>): Promise<Map<string, { id: string; name: string }>> {
   const map = new Map<string, { id: string; name: string }>()
   if (!productIds.length) return map
-  const { data: prods } = await sb.from('pos_products').select('id, supplier_id').in('id', productIds).eq('business_id', businessId)
+  const { data: prods } = await allRowsFor(productIds, some => sb.from('pos_products').select('id, supplier_id').in('id', some).eq('business_id', businessId).order('id'))
   for (const p of prods ?? []) { const sid = p.supplier_id as string | null; if (sid) map.set(p.id as string, { id: sid, name: supplierNames.get(sid) ?? 'Supplier' }) }
   const missing = productIds.filter(id => !map.has(id))
   if (missing.length) {
     // history fallback: most recent PO line per missing product → that PO's supplier
-    const { data: lines } = await sb.from('pos_purchase_order_items')
+    const { data: lines } = await allRowsFor(missing, some => sb.from('pos_purchase_order_items')
       .select('product_id, pos_purchase_orders!inner(supplier_id, business_id, created_at)')
-      .in('product_id', missing).eq('pos_purchase_orders.business_id', businessId)
-      .order('pos_purchase_orders(created_at)', { ascending: false }).limit(2000)
+      .in('product_id', some).eq('pos_purchase_orders.business_id', businessId)
+      .order('pos_purchase_orders(created_at)', { ascending: false }).order('id'))
     for (const l of lines ?? []) {
       const pid = l.product_id as string
       const sid = (l.pos_purchase_orders as { supplier_id?: string } | null)?.supplier_id ?? null
@@ -57,7 +59,7 @@ export async function reorderSuggestions(sb: SupabaseClient, businessId: string,
   // per-outlet on-hand overlay (stock is per-outlet)
   const onHand = new Map<string, number>()
   if (outletId) {
-    const { data: inv } = await sb.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).eq('outlet_id', outletId).limit(10000)
+    const { data: inv } = await allRows(sb.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
     for (const r of inv ?? []) onHand.set(r.product_id as string, Number(r.items_on_hand) || 0)
   }
   const below = par.rows
@@ -150,7 +152,7 @@ export async function createDraftPO(sb: SupabaseClient, businessId: string, supp
     receive_status: 'pending',
   }))
   const { error: le } = await sb.from('pos_purchase_order_items').insert(items)
-  if (le) { await sb.from('pos_purchase_orders').delete().eq('id', po.id); return null } // don't leave a header with no lines
+  if (le) { noted(await sb.from('pos_purchase_orders').delete().eq('id', po.id), 'pos_purchase_orders delete'); return null } // don't leave a header with no lines
   return {
     id: po.id as string, order_number: po.order_number as string, status: po.status as string,
     total: Number(po.total) || subtotal,
@@ -162,10 +164,10 @@ export async function createDraftPO(sb: SupabaseClient, businessId: string, supp
 /** PART 2 — OWNER approves → atomic draft→sent + send to the supplier (Resend email; CSV note if no email). The
  *  ONLY transition that "spends". Caller must have already verified the actor is privileged (staffCanAdjust). */
 export async function approveAndSendPO(sb: SupabaseClient, businessId: string, poId: string, staffName: string): Promise<{ ok: boolean; idempotent?: boolean; channel?: 'email' | 'none'; order_number?: string; supplier_email?: string | null }> {
-  const { data: claimed } = await sb.from('pos_purchase_orders')
+  const { data: claimed } = must(await sb.from('pos_purchase_orders')
     .update({ status: 'sent', notes: `Approved & sent by ${staffName}` })
     .eq('business_id', businessId).eq('id', poId).eq('status', 'draft')
-    .select('id, order_number, supplier_id, total').maybeSingle()
+    .select('id, order_number, supplier_id, total').maybeSingle(), 'pos_purchase_orders update')
   if (!claimed?.id) return { ok: true, idempotent: true }
 
   const { data: sup } = await sb.from('pos_suppliers').select('name, email, order_email').eq('id', claimed.supplier_id as string).maybeSingle()
@@ -192,17 +194,17 @@ export async function deliveryAccuracyGroundTruth(
   sb: SupabaseClient, businessId: string
 ): Promise<{ short_lines_30d: number; short_dollars_30d: number; worst_supplier: string | null; worst_supplier_short_rate: number | null }> {
   const thirtyAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString()
-  const { data: pos, error: posErr } = await sb.from('pos_purchase_orders')
+  const { data: pos, error: posErr } = await allRows(sb.from('pos_purchase_orders')
     .select('id, pos_suppliers(name)')
     .eq('business_id', businessId).eq('status', 'received')
-    .gte('received_at', thirtyAgo).limit(500)
+    .gte('received_at', thirtyAgo).order('id'))
   if (posErr) console.error('[buying] received orders read failed:', posErr.message)
   const poIds = (pos ?? []).map(p => p.id as string)
   const supplierOf = new Map((pos ?? []).map(p => [p.id as string, String((p.pos_suppliers as unknown as { name?: string } | null)?.name ?? 'Unknown')]))
   if (!poIds.length) return { short_lines_30d: 0, short_dollars_30d: 0, worst_supplier: null, worst_supplier_short_rate: null }
-  const { data: lines } = await sb.from('pos_purchase_order_items')
+  const { data: lines } = await allRowsFor(poIds, some => sb.from('pos_purchase_order_items')
     .select('order_id, quantity_ordered, quantity_received, unit_cost')
-    .in('order_id', poIds).in('receive_status', ['received', 'partial']).limit(5000)
+    .in('order_id', some).in('receive_status', ['received', 'partial']).order('id'))
   let shortCount = 0
   let shortDollars = 0
   const supplierStats = new Map<string, { total: number; short: number }>()

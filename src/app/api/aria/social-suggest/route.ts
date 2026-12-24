@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { usableShifts } from '@/lib/staff/roster-shape'
 import * as Sentry from '@sentry/nextjs';
 import { parseLLMJsonOr } from '@/lib/ai-json';
@@ -111,7 +112,7 @@ async function _POST(req: Request) {
   ] = await Promise.all([
     supabase.from('businesses').select('id,name,industry,city').eq('id', business_id).eq('user_id', user.id).maybeSingle(),
     // Registry: pos_sale_items.line_total is canonical item revenue (RULE 6 — no total_price)
-    supabaseAdmin.from('pos_sale_items').select('product_name,quantity,line_total').eq('business_id', business_id).gte('created_at', sevenDaysAgo),
+    allRows(supabaseAdmin.from('pos_sale_items').select('product_name,quantity,line_total').eq('business_id', business_id).gte('created_at', sevenDaysAgo).order('id')),
     supabaseAdmin.from('social_preferences').select('*').eq('business_id', business_id).maybeSingle(),
     supabaseAdmin.from('pos_promotions').select('name,discount_percent,promotion_type').eq('business_id', business_id).eq('active', true),
   ]);

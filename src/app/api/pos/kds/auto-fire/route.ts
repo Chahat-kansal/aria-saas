@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { runLater } from '@/lib/db/run-later'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -41,13 +42,13 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   // its only caller (the terminal) fires it via fetch(...).catch(() => {}), which never inspects
   // the response body — a real failure was completely invisible. Surface it now.
   if (result.errors.length > 0) {
-    void supabaseAdmin.from('activity_log').insert({
+    runLater(supabaseAdmin.from('activity_log').insert({
       business_id: bid,
       action_type: 'kds_auto_fire_error',
       description: '[pos/kds/auto-fire] fireKdsTickets failed: ' + result.errors.join('; '),
       metadata: { sale_id, errors: result.errors },
       created_at: new Date().toISOString(),
-    })
+    }), 'activity_log')
   }
 
   return NextResponse.json(result)

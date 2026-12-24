@@ -1,5 +1,7 @@
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { bothStockFlags, isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -157,7 +159,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     }
     // Also update pos_products.price for the default price set qty=1
     if (body.default_price != null) {
-      await supabase.from('pos_products').update({ price: body.default_price, updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid)
+      noted(await supabase.from('pos_products').update({ price: body.default_price, updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid), 'pos_products update')
     }
     return NextResponse.json({ ok: true })
   }
@@ -166,11 +168,11 @@ async function _PATCH(req: NextRequest, { params }: Params) {
   if (action === 'update_costs') {
     const rows = (body.costs as any[]) ?? []
     for (const r of rows) {
-      await supabase.from('pos_outlet_inventory').update({
+      noted(await supabase.from('pos_outlet_inventory').update({
         case_cost: r.case_cost ?? null,
         item_cost: r.item_cost ?? null,
         updated_at: new Date().toISOString(),
-      }).eq('id', r.id).eq('business_id', bid)
+      }).eq('id', r.id).eq('business_id', bid), 'pos_outlet_inventory update')
     }
     return NextResponse.json({ ok: true })
   }
@@ -184,7 +186,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     for (const r of rows) {
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
       for (const k of ALLOWED) if (k in r) patch[k] = r[k]
-      await supabase.from('pos_outlet_inventory').update(patch).eq('id', r.id).eq('business_id', bid)
+      noted(await supabase.from('pos_outlet_inventory').update(patch).eq('id', r.id).eq('business_id', bid), 'pos_outlet_inventory update')
     }
     return NextResponse.json({ ok: true })
   }
@@ -278,7 +280,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     }
     // Keep pos_products.image_url in sync with primary image
     const primary = images.find((i: any) => i.is_primary)
-    if (primary) await supabase.from('pos_products').update({ image_url: primary.image_url, updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid)
+    if (primary) noted(await supabase.from('pos_products').update({ image_url: primary.image_url, updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid), 'pos_products update')
     return NextResponse.json({ ok: true })
   }
 
@@ -297,9 +299,9 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     const change = applyPackSizeChange(body.new_purchase_uom, body.new_purchase_uom_qty)
     if (!change.ok) return NextResponse.json({ error: change.reason }, { status: 400 })
 
-    const { data: inv } = await supabase.from('pos_outlet_inventory')
+    const { data: inv } = await allRows(supabase.from('pos_outlet_inventory')
       .select('outlet_id, items_on_hand, item_cost, last_item_cost')
-      .eq('business_id', bid).eq('product_id', id)
+      .eq('business_id', bid).eq('product_id', id).order('id'))
     const grid = (inv ?? []).map(r => ({
       outlet_id: r.outlet_id,
       items_on_hand: r.items_on_hand,   // base units — will NOT change

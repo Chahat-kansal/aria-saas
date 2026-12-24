@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -92,10 +93,10 @@ async function _DELETE() {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ ok: true })
-  await supabaseAdmin
+  must(await supabaseAdmin
     .from('pos_layout_preferences')
     .update({ nav_order: null, nav_groups: null, updated_at: new Date().toISOString() })
-    .eq('business_id', bid)
+    .eq('business_id', bid), 'pos_layout_preferences update')
   return NextResponse.json({ ok: true })
 }
 

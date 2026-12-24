@@ -2,12 +2,14 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
-import { toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { toAESTStart, toAESTEnd, addDaysYmd, startOfWeekAEST } from '@/lib/date-au'
 import { guardOutput, numbersIn } from '@/lib/aria/ground-guard'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
@@ -38,12 +40,10 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   const parsed = await validateBody(req, WeeklyReportBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
-  const now = new Date()
-  const dow = now.getDay(); const daysToMon = dow === 0 ? 6 : dow - 1
-  const thisMon = new Date(now); thisMon.setDate(now.getDate() - daysToMon)
-  const lastMon = new Date(thisMon); lastMon.setDate(thisMon.getDate() - 7)
+  const shopTz = await resolveBusinessTimezone(bid)
+  const lastMon = addDaysYmd(startOfWeekAEST(shopTz).toISOString().slice(0, 10), -7)
 
-  const weekStart = body.week_start ?? lastMon.toISOString().slice(0, 10)
+  const weekStart = body.week_start ?? lastMon
   const weekEnd = new Date(new Date(weekStart).getTime() + 6 * 86400_000).toISOString().slice(0, 10)
   const prevStart = new Date(new Date(weekStart).getTime() - 7 * 86400_000).toISOString().slice(0, 10)
 
@@ -51,10 +51,10 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   // hardcoded UTC boundary. status='completed' + toAESTStart/toAESTEnd matches
   // getRevenueSnapshot()'s canonical rule.
   const [salesQ, prevQ, lowQ, custQ, auditQ, bizQ] = await Promise.all([
-    supabaseAdmin.from('pos_sales').select('total_amount,payment_method,served_by,pos_sale_items(quantity,unit_price,pos_products(name))').eq('business_id', bid).gte('created_at', toAESTStart(weekStart)).lte('created_at', toAESTEnd(weekEnd)).eq('status', 'completed'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', toAESTStart(prevStart)).lt('created_at', toAESTStart(weekStart)).eq('status', 'completed'),
+    orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount,payment_method,served_by,pos_sale_items(quantity,unit_price,pos_products(name))').eq('business_id', bid).gte('created_at', toAESTStart(weekStart, shopTz)).lte('created_at', toAESTEnd(weekEnd, shopTz)).eq('status', 'completed').order('id'))),
+    orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', toAESTStart(prevStart, shopTz)).lt('created_at', toAESTStart(weekStart, shopTz)).eq('status', 'completed').order('id'))),
     supabaseAdmin.from('pos_products').select('name,stock_quantity').eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).lt('stock_quantity', 5).limit(10),
-    supabaseAdmin.from('pos_customers').select('id').eq('business_id', bid).gte('created_at', weekStart + 'T00:00:00Z').lte('created_at', weekEnd + 'T23:59:59Z'),
+    orStop(allRows(supabaseAdmin.from('pos_customers').select('id').eq('business_id', bid).gte('created_at', toAESTStart(weekStart, shopTz)).lte('created_at', toAESTEnd(weekEnd, shopTz)).order('id'))),
     supabaseAdmin.from('pos_shift_audits').select('total_checks,passed_checks,flagged_items').eq('business_id', bid).gte('shift_date', weekStart).lte('shift_date', weekEnd),
     supabaseAdmin.from('businesses').select('name,industry,owner_name').eq('id', bid).maybeSingle(),
   ])

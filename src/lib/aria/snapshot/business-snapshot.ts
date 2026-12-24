@@ -38,6 +38,7 @@
  * Writes use the admin client (RLS: owner SELECT only). Every caller has already resolved `businessId`
  * through its route's ownership rail; nothing here takes a business id from a request body.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, businessNow, toAESTStart, todayAEST } from '@/lib/date-au'
@@ -319,7 +320,7 @@ export async function buildBusinessSnapshot(businessId: string, opts: BuildOptio
       }
     }),
     fact(['costs'], unknown, async () => {
-      const ids = ((must(await db.from('pos_products').select('id').eq('business_id', businessId).eq('is_active', true).limit(10000), 'active products') ?? []) as Array<{ id: string }>).map(r => r.id)
+      const ids = ((must(await allRows(db.from('pos_products').select('id').eq('business_id', businessId).eq('is_active', true).order('id')), 'active products') ?? []) as Array<{ id: string }>).map(r => r.id)
       const resolved = await resolveCostBatch(db as never, businessId, null)
       if (ids.length > 0 && !ids.some(id => resolved.has(id))) throw new Error('cost resolution returned no entry for any active product (read failed)')
       let recorded = 0, catalogue = 0

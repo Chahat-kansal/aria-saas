@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { COMMUNITY_BUSINESS_CARD, getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
@@ -197,9 +198,9 @@ export async function GET(req: Request) {
 
     if (bizIds.length > 0) {
       // BUSY-NOW: count completed sales in the last 2h (chip shows at >= 3)
-      const { data: salesRows } = await supabaseAdmin
+      const { data: salesRows } = await allRowsFor(bizIds, some => supabaseAdmin
         .from('pos_sales').select('business_id')
-        .in('business_id', bizIds).eq('status', 'completed').gte('created_at', twoHoursAgo)
+        .in('business_id', some).eq('status', 'completed').gte('created_at', twoHoursAgo).order('id'))
       for (const s of (salesRows ?? []) as { business_id: string }[]) {
         busyMap[s.business_id] = (busyMap[s.business_id] ?? 0) + 1
       }
@@ -211,10 +212,10 @@ export async function GET(req: Request) {
       for (const f of (freshRows ?? []) as { business_id: string }[]) freshMap[f.business_id] = true
 
       // FRESH-BATCH (POS): a product added in the last 24h
-      const { data: prodRows } = await supabaseAdmin
+      const { data: prodRows } = await allRowsFor(bizIds, some => supabaseAdmin
         .from('pos_products').select('business_id, name, created_at')
-        .in('business_id', bizIds).eq('is_active', true).gte('created_at', dayAgo)
-        .order('created_at', { ascending: false })
+        .in('business_id', some).eq('is_active', true).gte('created_at', dayAgo)
+        .order('created_at', { ascending: false }).order('id'))
       for (const p of (prodRows ?? []) as { business_id: string; name: string | null }[]) {
         if (!freshProductMap[p.business_id] && p.name) freshProductMap[p.business_id] = p.name
       }

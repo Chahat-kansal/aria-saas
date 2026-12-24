@@ -1,3 +1,4 @@
+import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
@@ -33,20 +34,20 @@ export async function aggregateWeeklyReport(businessId: string, weekStart: Date)
 
   const [salesRes, priorRes, tsRes, newCustRes] = await Promise.all([
     // Revenue = pos_sales WHERE status='completed' (DOLLARS)
-    supabaseAdmin.from('pos_sales')
+    orStop(allRows(supabaseAdmin.from('pos_sales')
       .select('id, total_amount, customer_id')
       .eq('business_id', businessId).in('status', REPORTABLE_STATUSES)
-      .gte('created_at', weekStartUtc).lt('created_at', weekEndUtc),
+      .gte('created_at', weekStartUtc).lt('created_at', weekEndUtc).order('id'))),
     // Prior week completed revenue (for the change %)
-    supabaseAdmin.from('pos_sales')
+    orStop(allRows(supabaseAdmin.from('pos_sales')
       .select('total_amount')
       .eq('business_id', businessId).in('status', REPORTABLE_STATUSES)
-      .gte('created_at', priorStartUtc).lt('created_at', weekStartUtc),
+      .gte('created_at', priorStartUtc).lt('created_at', weekStartUtc).order('id'))),
     // WIRE-3 labour: pos_timesheets in the week
-    supabaseAdmin.from('pos_timesheets')
+    orStop(allRows(supabaseAdmin.from('pos_timesheets')
       .select('hours_worked, total_pay_cents, pay_rate_cents')
       .eq('business_id', businessId)
-      .gte('clock_in', weekStartUtc).lt('clock_in', weekEndUtc).limit(5000),
+      .gte('clock_in', weekStartUtc).lt('clock_in', weekEndUtc).order('id'))),
     // Customer movement: new pos_customers created in the week
     supabaseAdmin.from('pos_customers')
       .select('id', { count: 'exact', head: true })
@@ -76,8 +77,8 @@ export async function aggregateWeeklyReport(businessId: string, weekStart: Date)
     // chunk the IN list to stay well under URL/row limits
     for (let i = 0; i < saleIds.length; i += 200) {
       const chunk = saleIds.slice(i, i + 200)
-      const { data: items } = await supabaseAdmin.from('pos_sale_items')
-        .select('product_name, quantity, line_total').in('sale_id', chunk)
+      const { data: items } = await orStop(allRowsFor(chunk, some => supabaseAdmin.from('pos_sale_items')
+        .select('product_name, quantity, line_total').in('sale_id', some).order('id')))
       for (const it of (items ?? []) as Array<{ product_name: string | null; quantity: number | null; line_total: number | null }>) {
         const name = it.product_name ?? 'Unknown'
         const cur = productMap.get(name) ?? { units: 0, revenue: 0 }

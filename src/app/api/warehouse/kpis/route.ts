@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -23,10 +24,10 @@ async function _GET(req: Request) {
   const today = new Date().toISOString().split('T')[0];
 
   const [products, pendingPOs, expiringLots, outletInv, costMap] = await Promise.all([
-    supabase.from('pos_products').select('id, low_stock_threshold, track_stock, track_inventory').eq('business_id', business_id).eq('is_active', true),
+    allRows(supabase.from('pos_products').select('id, low_stock_threshold, track_stock, track_inventory').eq('business_id', business_id).eq('is_active', true).order('id')),
     supabase.from('pos_purchase_orders').select('id', { count: 'exact', head: true }).eq('business_id', business_id).in('status', ['draft', 'sent']),
     supabase.from('warehouse_lots').select('quantity_remaining, unit_cost_cents').eq('business_id', business_id).eq('status', 'active').lte('expiry_date', thirtyDaysOut).gte('expiry_date', today).gt('quantity_remaining', 0),
-    supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', business_id),
+    allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', business_id).order('id')),
     resolveCostBatch(supabase, business_id, null),
   ]);
 

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { getCommunityMember, createCommunityMember, leaveCommunity } from '@/lib/community/session'
 import { limit } from '@/lib/rate-limit'
@@ -90,7 +91,7 @@ export async function PATCH(req: Request) {
     if (Object.keys(patch).length === 0) return NextResponse.json({ ok: true })
 
     const { supabaseAdmin } = await import('@/lib/supabase-admin')
-    await supabaseAdmin.from('community_members').update(patch).eq('id', member.id)
+    must(await supabaseAdmin.from('community_members').update(patch).eq('id', member.id), 'community_members update')
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('[community/session PATCH]', err)

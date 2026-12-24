@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
@@ -52,14 +53,14 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
 
   // ATOMIC guard against double-spend: only update if the balance is still what we read
   // (optimistic lock). A concurrent redeem changes the balance → 0 rows → 409, no double-spend.
-  const { data: updated } = await supabase.from('pos_store_credits').update({
+  const { data: updated } = must(await supabase.from('pos_store_credits').update({
     balance: newBalance,
     is_active: newBalance > 0,
     redeemed_at: newBalance === 0 ? new Date().toISOString() : null,
-  }).eq('id', credit.id).eq('balance', currentBalance).select('id').maybeSingle()
+  }).eq('id', credit.id).eq('balance', currentBalance).select('id').maybeSingle(), 'pos_store_credits update')
   if (!updated) return NextResponse.json({ error: 'Balance changed during redemption — please retry' }, { status: 409 })
 
-  await supabase.from('pos_store_credit_txns').insert({
+  noted(await supabase.from('pos_store_credit_txns').insert({
     business_id: bid,
     credit_id: credit.id,
     sale_id: sale_id ?? null,
@@ -67,7 +68,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
     type: 'redeem',
     balance_after: newBalance,
     note: sale_id ? `Redeemed on sale ${String(sale_id).slice(-6).toUpperCase()}` : 'Redeemed at register',
-  })
+  }), 'pos_store_credit_txns insert')
 
   return NextResponse.json({ ok: true, balance_after: newBalance, credit_id: credit.id })
 }

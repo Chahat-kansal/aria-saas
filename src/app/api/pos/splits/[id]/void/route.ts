@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -19,7 +20,7 @@ async function _POST(_req: Request, ctx: Ctx) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', split.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabase.from('pos_sale_splits').update({ status: 'voided' }).eq('id', id)
+  must(await supabase.from('pos_sale_splits').update({ status: 'voided' }).eq('id', id), 'pos_sale_splits update')
   return NextResponse.json({ ok: true })
 }
 

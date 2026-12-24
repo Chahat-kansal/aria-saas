@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -94,7 +95,7 @@ async function _PATCH(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', kw.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  await supabase.from('seo_keywords').update({ tracked }).eq('id', keyword_id)
+  must(await supabase.from('seo_keywords').update({ tracked }).eq('id', keyword_id), 'seo_keywords update')
   return NextResponse.json({ ok: true, tracked })
 }
 

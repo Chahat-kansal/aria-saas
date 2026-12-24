@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -64,19 +65,21 @@ async function _PATCH(req: Request) {
   if (quantity_remaining !== undefined) updates.quantity_remaining = quantity_remaining;
   if (status) updates.status = status;
 
-  await supabase.from('warehouse_lots').update(updates).eq('id', id).eq('business_id', business_id);
+  // Read BEFORE the update: it used to be read after, so the difference was always 0 and no movement was ever logged.
+  const { data: before } = must(await supabase.from('warehouse_lots').select('quantity_remaining').eq('id', id).eq('business_id', business_id).maybeSingle(), 'the lot (not read)');
+  if (!before) return NextResponse.json({ error: 'Lot not found' }, { status: 404 });
+  must(await supabase.from('warehouse_lots').update(updates).eq('id', id).eq('business_id', business_id), 'warehouse_lots update');
 
   // Log movement if quantity changed
   if (quantity_remaining !== undefined && body.item_id) {
-    const { data: lot } = await supabase.from('warehouse_lots').select('quantity_remaining').eq('id', id).single();
-    const diff = quantity_remaining - (lot?.quantity_remaining ?? 0);
+    const diff = quantity_remaining - Number(before?.quantity_remaining ?? 0);
     if (diff !== 0) {
-      await supabase.from('stock_movements').insert({
+      noted(await supabase.from('stock_movements').insert({
         business_id, item_id: body.item_id,
         movement_type: status === 'recalled' ? 'recall' : 'lot_adjustment',
         quantity_added: diff, new_stock: quantity_remaining,
         notes: reason ?? 'Manual lot adjustment',
-      }).then(() => null, () => null);
+      }), 'stock_movements insert');
     }
   }
   return NextResponse.json({ ok: true });

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -98,12 +99,12 @@ export async function loadPhoneActions(businessId: string, venueName: string, no
   const dayEnd = toAESTStart(addDaysYmd(today, 1), tz)
 
   const [shiftsRes, rostersRes, clockRes, poRes] = await Promise.all([
-    supabaseAdmin.from('staff_shifts').select('staff_member_id, staff_name, start_time, end_time, status')
-      .eq('business_id', businessId).gte('start_time', dayStart).lt('start_time', dayEnd).limit(500),
+    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id, staff_name, start_time, end_time, status')
+      .eq('business_id', businessId).gte('start_time', dayStart).lt('start_time', dayEnd).order('id')),
     supabaseAdmin.from('pos_rosters').select('shifts, week_start')
       .eq('business_id', businessId).eq('published', true).lte('week_start', today).gte('week_start', addDaysYmd(today, -6)).limit(5),
-    supabaseAdmin.from('pos_timesheets').select('staff_member_id, clock_in')
-      .eq('business_id', businessId).gte('clock_in', new Date(Date.parse(dayStart) - 2 * 3_600_000).toISOString()).limit(1000),
+    allRows(supabaseAdmin.from('pos_timesheets').select('staff_member_id, clock_in')
+      .eq('business_id', businessId).gte('clock_in', new Date(Date.parse(dayStart) - 2 * 3_600_000).toISOString()).order('id')),
     supabaseAdmin.from('pos_purchase_orders').select('id, order_number, supplier_id, expected_date, total, status')
       .eq('business_id', businessId).gte('expected_date', today).lte('expected_date', addDaysYmd(today, 14))
       .order('expected_date', { ascending: true }).limit(50),

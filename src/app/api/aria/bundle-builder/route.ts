@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -74,12 +76,11 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
   // ── Pull last 60d of basket items ───────────────────────────────────
   const since = new Date(Date.now() - 60 * 86400_000).toISOString()
-  const { data: items } = await supabaseAdmin.from('pos_sale_items')
+  const { data: items } = await allRows(supabaseAdmin.from('pos_sale_items')
     .select('sale_id, product_id, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
     .eq('pos_sales.status', 'completed')
-    .gte('pos_sales.created_at', since)
-    .limit(20000)
+    .gte('pos_sales.created_at', since).order('id'))
 
   type Row = { sale_id: string | null; product_id: string | null }
   const bySale: Record<string, string[]> = {}
@@ -117,9 +118,9 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
   if (productIds.size === 0) return NextResponse.json({ generated: 0 })
 
   // ── Load product details for math + naming ─────────────────────────
-  const { data: prods } = await supabaseAdmin.from('pos_products')
+  const { data: prods } = await allRowsFor(Array.from(productIds), some => supabaseAdmin.from('pos_products')
     .select('id, name, price')
-    .in('id', Array.from(productIds))
+    .in('id', some).order('id'))
 
   type Prod = { id: string; name: string; price: number | null }
   // MS11 PHASE 2 — resolved costs. A bundle price computed over `cost_price ?? 0` understated the
@@ -250,7 +251,7 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
   if (bundle_pitch !== undefined) patch.bundle_pitch = bundle_pitch
   if (bundle_price !== undefined) patch.bundle_price = bundle_price
 
-  await supabaseAdmin.from('product_bundles').update(patch).eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('product_bundles').update(patch).eq('id', id).eq('business_id', bid), 'product_bundles update')
   return NextResponse.json({ ok: true })
 }
 
@@ -261,7 +262,7 @@ async function _DELETE(req: Request, _context: unknown, { businessId: bid }: Bus
   const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  await supabaseAdmin.from('product_bundles').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('product_bundles').delete().eq('id', id).eq('business_id', bid), 'product_bundles delete')
   return NextResponse.json({ ok: true })
 }
 

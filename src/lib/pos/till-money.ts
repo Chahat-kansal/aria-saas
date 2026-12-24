@@ -1,4 +1,4 @@
-import { readAll } from '@/lib/pos/read-all'
+import { readAll, allRowsFor, allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { paidFromNote } from '@/lib/pos/gift-card-money'
 import { addUp } from '@/lib/pos/sale-lines'
@@ -89,7 +89,7 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const tipped = new Map(sales.filter(s => s.payment_method === 'split' && Number(s.tip_total) > 0).map(s => [String(s.id), s]))
   const ids = [...tipped.keys()]
   for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await db.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', ids.slice(i, i + 100))
+    const { data, error } = await allRowsFor(ids.slice(i, i + 100), some => db.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', some).order('id'))
     if (error) throw new Error(error.message)
     for (const l of (data ?? []) as Array<{ sale_id: string; tip_amount: number | null }>) { const s = tipped.get(l.sale_id)!; s.cash_tip = (s.cash_tip ?? 0) + (Number(l.tip_amount) || 0) }
   }
@@ -105,18 +105,18 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const worth = (l: Part) => (Number(l.amount) || 0) + (Number(l.tip_amount) || 0)
   let q = db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('business_id', businessId).eq('method', 'cash').in('reference', ['part:', 'part:' + session.id]).gte('created_at', from)
   if (to) q = q.lte('created_at', to)
-  const taken = await q.limit(1000)
+  const taken = await allRows(q.order('id'))
   if (taken.error) throw new Error(taken.error.message)
   let part = addUp((taken.data ?? []) as Part[], worth)
   const split = sales.filter(s => s.payment_method === 'split' && s.status === 'completed').map(s => String(s.id))
   for (let i = 0; i < split.length; i += 100) {
-    const { data, error } = await db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('method', 'cash').like('reference', 'part:%').in('sale_id', split.slice(i, i + 100))
+    const { data, error } = await allRowsFor(split.slice(i, i + 100), some => db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('method', 'cash').like('reference', 'part:%').in('sale_id', some).order('id'))
     if (error) throw new Error(error.message)
     part -= addUp((data ?? []) as Part[], worth)
   }
   let cards = db.from('gift_card_transactions').select('amount, note').eq('business_id', businessId).in('type', ['issue', 'topup']).gte('created_at', from)
   if (to) cards = cards.lte('created_at', to)
-  const { data: sold, error: soldErr } = await cards.limit(PAGE)
+  const { data: sold, error: soldErr } = await allRows(cards.order('id'))
   if (soldErr) throw new Error(soldErr.message)
   const byCard = addUp((sold ?? []) as Array<{ amount: number; note: string | null }>, t => paidFromNote(t.note) === 'card' ? c(t.amount) : 0)
   return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100, laybyByCard }

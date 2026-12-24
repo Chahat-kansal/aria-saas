@@ -1,5 +1,7 @@
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { todayAEST, toAESTStart } from '@/lib/date-au';
+import { todayAEST, toAESTStart, nowAEST, toAESTWallClock } from '@/lib/date-au';
 import { sendSMS } from '@/lib/clicksend';
 import { sendEmail } from '@/lib/external-apis';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
@@ -93,9 +95,8 @@ export class FlashRevenueAgent extends BaseAgent {
       intervention_success_rates?: Record<string, number>;
     };
 
-    // STEP 1 — Trading hours check (using AEST UTC+10 approximation via server time)
-    const nowUTC = new Date();
-    const aestHour = (nowUTC.getUTCHours() + 10) % 24;
+    // STEP 1 — Trading hours check, on the shop's own clock
+    const aestHour = nowAEST(await resolveBusinessTimezone(business_id)).getUTCHours();
     const tradingStart = config.trading_hours_start ?? 7;
     const tradingEnd = config.trading_hours_end ?? 22;
     if (aestHour < tradingStart || aestHour >= tradingEnd) {
@@ -129,9 +130,11 @@ export class FlashRevenueAgent extends BaseAgent {
 
     if (!biz) return { decisions: [], errors: [new Error('Business not found')], duration_ms: Date.now() - t0 };
 
+    // 'competitor_promotion' is left out of the default list on purpose. It read columns that do not exist, so it has never
+    // fired; in auto mode it could start a discount. An owner turns it on by naming it in enabled_triggers.
     const enabledTriggers = config.enabled_triggers ?? [
       'revenue_shortfall', 'dead_period', 'expiry_stock', 'weather_event',
-      'competitor_promotion', 'quiet_day', 'labour_overallocation', 'basket_size_drop',
+      'quiet_day', 'labour_overallocation', 'basket_size_drop',
     ];
 
     // STEP 4 — Gather all 8 trigger metrics in parallel
@@ -313,7 +316,7 @@ Return ONLY valid JSON with no markdown.`;
       const sigmaBelow = Number(triggerData.sigma_below ?? 1.5);
       const recoveryRate = Math.min(0.65, sigmaBelow * 0.20);
       // Remaining operating hours today (assume 9am–10pm = 13h window)
-      const nowHour = new Date().getHours();
+      const nowHour = nowAEST(await resolveBusinessTimezone(business_id)).getUTCHours();
       const remainingHours = Math.max(1, 22 - nowHour);
       const expectedRemaining = baselineHourlyRev > 0
         ? baselineHourlyRev * remainingHours
@@ -368,23 +371,23 @@ Return ONLY valid JSON with no markdown.`;
     const nowHour = new Date().getUTCHours();
     const thirtyOneDaysAgo = new Date(Date.now() - 31 * 86400000).toISOString();
 
-    const { data: currentSales } = await supabaseAdmin
+    const { data: currentSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', oneHourAgo);
+      .gte('created_at', oneHourAgo).order('id'));
 
     const currentRevenue = (currentSales ?? []).reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
 
     // Baseline: same hour across last 30 days
-    const { data: historicSales } = await supabaseAdmin
+    const { data: historicSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
       .gte('created_at', thirtyOneDaysAgo)
-      .lt('created_at', oneHourAgo);
+      .lt('created_at', oneHourAgo).order('id'));
 
     const samePeriodSales = (historicSales ?? []).filter(s => {
       const h = new Date(s.created_at).getUTCHours();
@@ -453,7 +456,7 @@ Return ONLY valid JSON with no markdown.`;
   private async checkExpiryStock(business_id: string, minimumQty: number): Promise<FiredTrigger | null> {
     const fortyEightHours = new Date(Date.now() + 48 * 3600000).toISOString();
 
-    const { data: products, error } = await supabaseAdmin
+    const { data: products, error } = await allRows(supabaseAdmin
       .from('pos_products')
       .select('id,name,price,stock_quantity,expiry_date')
       .eq('business_id', business_id)
@@ -461,7 +464,7 @@ Return ONLY valid JSON with no markdown.`;
       .not('expiry_date', 'is', null)
       .lt('expiry_date', fortyEightHours)
       .not('track_stock', 'is', false).not('track_inventory', 'is', false)
-      .gt('stock_quantity', minimumQty);
+      .gt('stock_quantity', minimumQty).order('id'));
 
     if (error) throw new Error('expiring stock could not be read: ' + error.message);
     if (!products?.length) return null;
@@ -510,22 +513,22 @@ Return ONLY valid JSON with no markdown.`;
   }
 
   private async checkCompetitorPromotion(business_id: string): Promise<FiredTrigger | null> {
-    const twoHoursAgo = new Date(Date.now() - 7200000).toISOString();
+    const oneDayAgo = new Date(Date.now() - 86400000).toISOString();
 
-    // NOT FIXED (listed in RUN-TEAM-3): competitor_snapshots has price_index, not price / previous_price, so this trigger has never fired.
-    const { data: snaps, error: snapErr } = await supabaseAdmin
-      .from('competitor_snapshots')
-      .select('competitor_name,price,previous_price,created_at')
+    // Product prices are kept on the watch itself (lib/aria/intelligence/competitor.ts): one price per product and no
+    // earlier one. So "they dropped their price" cannot be said; "they are more than 5% under yours" can.
+    const { data: watches, error: watchErr } = await supabaseAdmin
+      .from('aria_competitor_watches')
+      .select('competitor_name,last_result')
       .eq('business_id', business_id)
-      .gte('created_at', twoHoursAgo)
-      .not('previous_price', 'is', null);
+      .eq('is_active', true)
+      .gte('last_checked_at', oneDayAgo);
 
-    if (snapErr) console.error('[flash-revenue] competitor prices could not be read:', snapErr.message);
-    const promotions = (snaps ?? []).filter(s => {
-      const prev = Number(s.previous_price);
-      const cur = Number(s.price);
-      return prev > 0 && cur < prev * 0.95; // > 5% price drop
-    });
+    if (watchErr) console.error('[flash-revenue] competitor prices could not be read:', watchErr.message);
+    type Found = { product_name: string; competitor_price: number | null; your_price: number | null };
+    const promotions = (watches ?? []).flatMap(w =>
+      ((w.last_result as { products_found?: Found[] } | null)?.products_found ?? []).map(p => ({ competitor_name: w.competitor_name, product: p.product_name, theirs: Number(p.competitor_price ?? 0), yours: Number(p.your_price ?? 0) })),
+    ).filter(p => p.theirs > 0 && p.yours > 0 && p.theirs < p.yours * 0.95);
 
     if (!promotions.length) return null;
 
@@ -533,7 +536,7 @@ Return ONLY valid JSON with no markdown.`;
       type: 'competitor_promotion',
       severity: 'high',
       data: {
-        competitors: promotions.map(p => ({ name: p.competitor_name, price_drop_pct: Math.round((1 - Number(p.price) / Number(p.previous_price)) * 100) })),
+        competitors: promotions.map(p => ({ name: p.competitor_name, product: p.product, below_your_price_pct: Math.round((1 - p.theirs / p.yours) * 100) })),
         count: promotions.length,
       },
     };
@@ -542,19 +545,20 @@ Return ONLY valid JSON with no markdown.`;
   private async checkQuietDay(business_id: string, currentHour: number): Promise<FiredTrigger | null> {
     const eightyFourDaysAgo = new Date(Date.now() - 84 * 86400000).toISOString();
 
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', eightyFourDaysAgo);
+      .gte('created_at', eightyFourDaysAgo).order('id'));
 
     if (!sales?.length) return null;
 
     // Group by day-of-week
+    const tz = await resolveBusinessTimezone(business_id);
     const byDow: Record<number, number[]> = {};
     for (const s of sales) {
-      const dow = new Date(s.created_at).getDay();
+      const dow = toAESTWallClock(s.created_at, tz).getUTCDay();
       if (!byDow[dow]) byDow[dow] = [];
       byDow[dow].push(Number(s.total_amount) || 0);
     }
@@ -567,7 +571,7 @@ Return ONLY valid JSON with no markdown.`;
     if (dowAvgs.length < 5) return null;
 
     dowAvgs.sort((a, b) => a.avg - b.avg);
-    const todayDow = new Date().getDay();
+    const todayDow = nowAEST(tz).getUTCDay();
     const bottomTwo = dowAvgs.slice(0, 2).map(d => d.dow);
 
     if (bottomTwo.includes(todayDow) && currentHour >= 9 && currentHour <= 14) {
@@ -588,18 +592,18 @@ Return ONLY valid JSON with no markdown.`;
     const midnight = new Date(toAESTStart(todayAEST())); // TZ-1: true AEST-midnight instant
 
     const [{ data: activeShifts, error: shiftErr }, { data: todaySales, error: saleErr }] = await Promise.all([
-      supabaseAdmin
+      allRows(supabaseAdmin
         .from('pos_timesheets')
         .select('clock_in,pay_rate_cents,staff_member_id,staff_id')
         .eq('business_id', business_id)
         .is('clock_out', null)
-        .eq('status', 'active'),
-      supabaseAdmin
+        .eq('status', 'active').order('id')),
+      allRows(supabaseAdmin
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', midnight.toISOString()),
+        .gte('created_at', midnight.toISOString()).order('id')),
     ]);
 
     if (shiftErr || saleErr) throw new Error('wages against sales could not be read: ' + (shiftErr ?? saleErr)!.message);
@@ -634,24 +638,24 @@ Return ONLY valid JSON with no markdown.`;
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
     const nowHour = new Date().getUTCHours();
 
-    const { data: lastHourSales } = await supabaseAdmin
+    const { data: lastHourSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', oneHourAgo);
+      .gte('created_at', oneHourAgo).order('id'));
 
     if (!lastHourSales || lastHourSales.length < 3) return null;
 
     const lastHourAvg = lastHourSales.reduce((s, r) => s + (Number(r.total_amount) || 0), 0) / lastHourSales.length;
 
-    const { data: historicSales } = await supabaseAdmin
+    const { data: historicSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
       .gte('created_at', thirtyDaysAgo)
-      .lt('created_at', oneHourAgo);
+      .lt('created_at', oneHourAgo).order('id'));
 
     const samePeriod = (historicSales ?? []).filter(s => new Date(s.created_at).getUTCHours() === nowHour);
     if (samePeriod.length < 10) return null;
@@ -772,19 +776,24 @@ Return ONLY valid JSON with no markdown.`;
     business_id: string,
     interventionData: Record<string, unknown>,
   ): Promise<number> {
+    const publish = (await this.getSettings(business_id)).config.publish_community_posts === true;
     const { error } = await supabaseAdmin
       .from('community_posts')
       .insert({
         business_id,
-        content: choice.message_text,
+        // The columns are body and status. This has never published, so it is saved as a draft for the owner to post,
+        // unless they have switched on config.publish_community_posts.
+        body: choice.message_text,
         post_type: 'flash_deal',
-        is_published: true,
-        published_at: new Date().toISOString(),
+        ai_generated: true,
+        status: publish ? 'published' : 'draft',
+        published_at: publish ? new Date().toISOString() : null,
       });
 
     if (error) console.error('[flash-revenue] community post not saved:', error.message);
     interventionData.community_post_created = !error;
-    return error ? 0 : 1;
+    interventionData.community_post_status = error ? null : publish ? 'published' : 'draft';
+    return error || !publish ? 0 : 1; // a draft has reached nobody
   }
 
   private async executeLoyaltyOffer(
@@ -831,11 +840,11 @@ Return ONLY valid JSON with no markdown.`;
     const bundleProduct = choice.product_ids[1] ?? null;
 
     if (bundleProduct) {
-      await supabaseAdmin
+      noted(await supabaseAdmin
         .from('pos_products')
         .update({ agent_bundle_product_id: bundleProduct, agent_bundle_price: choice.discount_pct ? undefined : undefined })
         .eq('id', primaryProduct)
-        .eq('business_id', business_id);
+        .eq('business_id', business_id), 'pos_products update');
     }
 
     const { data: promo, error: promoErr } = await supabaseAdmin
@@ -907,11 +916,11 @@ Return ONLY valid JSON with no markdown.`;
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     if (choice.product_ids?.length) {
-      await supabaseAdmin
+      noted(await supabaseAdmin
         .from('pos_products')
         .update({ featured: true })
         .in('id', choice.product_ids)
-        .eq('business_id', business_id);
+        .eq('business_id', business_id), 'pos_products update');
     }
 
     const { data: promo, error: promoErr } = await supabaseAdmin

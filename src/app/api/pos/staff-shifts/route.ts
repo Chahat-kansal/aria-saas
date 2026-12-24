@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
@@ -35,14 +37,14 @@ async function _GET(req: Request) {
   const from = searchParams.get('from') ?? new Date().toISOString().slice(0, 10)
   const to = searchParams.get('to') ?? from
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await allRows(supabaseAdmin
     .from('staff_shifts')
     .select('id, staff_member_id, staff_name, shift_date, start_time, end_time, role, status, notes, ai_generated, break_minutes')
     .eq('business_id', bid)
     .gte('shift_date', from)
     .lte('shift_date', to)
     .order('shift_date')
-    .order('start_time')
+    .order('start_time').order('id'))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // TEAM-1 — a filled open shift now lives on the roster; showing both would show the person twice.
   return NextResponse.json({ shifts: (data ?? []).filter(s => s.status !== 'filled') })
@@ -127,7 +129,7 @@ async function _DELETE(req: Request, _ctx: unknown, { businessId: bid }: Busines
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  await supabaseAdmin.from('staff_shifts').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('staff_shifts').delete().eq('id', id).eq('business_id', bid), 'staff_shifts delete')
   return NextResponse.json({ ok: true })
 }
 

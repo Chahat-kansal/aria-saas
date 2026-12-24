@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { notSaved, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -57,38 +58,45 @@ async function _POST(req: Request) {
   const receivedItems = Array.from(receivedMap.entries()).map(([item_id, received_qty]) => ({ item_id, received_qty }))
 
   // Update stock for each received line
+  const problems: string[] = []
+  const nameOf = new Map(lineItems.map(l => [l.item_id || l.item_name, l.item_name]))
   for (const line of lines) {
     if (!line.item_id || line.received_qty <= 0) continue
+    const label = `stock for ${nameOf.get(line.item_id) ?? 'one line'}`
     const isBackroom = line.to_backroom ?? false
 
     if (isBackroom) {
       // Pull current backroom qty and add to it
-      const { data: prod } = await supabaseAdmin
+      const { data: prod, error: readErr } = await supabaseAdmin
         .from('pos_products')
         .select('qty_backroom')
         .eq('id', line.item_id)
         .eq('business_id', business_id)
-        .single()
-      const newBackroom = Number(prod?.qty_backroom ?? 0) + line.received_qty
-      await supabaseAdmin
+        .maybeSingle()
+      // A read that failed is not "0 in stock": adding to 0 would wipe the real count.
+      if (readErr || !prod) { console.error('[po/receive] product not read:', readErr?.message ?? 'not linked to a product'); problems.push(label); continue }
+      const newBackroom = Number(prod.qty_backroom ?? 0) + line.received_qty
+      noted(await supabaseAdmin
         .from('pos_products')
         .update({ qty_backroom: newBackroom, updated_at: new Date().toISOString() })
         .eq('id', line.item_id)
-        .eq('business_id', business_id)
+        .eq('business_id', business_id), label, problems)
     } else {
       // Add to floor (stock_quantity)
-      const { data: prod } = await supabaseAdmin
+      const { data: prod, error: readErr } = await supabaseAdmin
         .from('pos_products')
         .select('stock_quantity')
         .eq('id', line.item_id)
         .eq('business_id', business_id)
-        .single()
-      const newQty = Number(prod?.stock_quantity ?? 0) + line.received_qty
-      await supabaseAdmin
+        .maybeSingle()
+      // A read that failed is not "0 in stock": adding to 0 would wipe the real count.
+      if (readErr || !prod) { console.error('[po/receive] product not read:', readErr?.message ?? 'not linked to a product'); problems.push(label); continue }
+      const newQty = Number(prod.stock_quantity ?? 0) + line.received_qty
+      noted(await supabaseAdmin
         .from('pos_products')
         .update({ stock_quantity: newQty, updated_at: new Date().toISOString() })
         .eq('id', line.item_id)
-        .eq('business_id', business_id)
+        .eq('business_id', business_id), label, problems)
     }
   }
 
@@ -99,7 +107,7 @@ async function _POST(req: Request) {
   })
   const newStatus = allReceived ? 'received' : 'partial'
 
-  await supabaseAdmin
+  noted(await supabaseAdmin
     .from('warehouse_purchase_orders')
     .update({
       status: newStatus,
@@ -108,9 +116,9 @@ async function _POST(req: Request) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', po_id)
-    .eq('business_id', business_id)
+    .eq('business_id', business_id), 'the order status', problems)
 
-  return NextResponse.json({ ok: true, status: newStatus, received_items: receivedItems })
+  return NextResponse.json({ ok: true, status: newStatus, received_items: receivedItems, ...notSaved(problems) })
 }
 
 export const POST = withErrorCapture('warehouse/purchase-orders/receive', _POST)

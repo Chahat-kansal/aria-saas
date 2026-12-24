@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -277,7 +278,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     line_total: (Number(item.line_total) || 0) + (Number(item.gst_amount) || 0),
     position: idx,
   }))
-  await supabaseAdmin.from('invoice_line_items').insert(lineRows)
+  noted(await supabaseAdmin.from('invoice_line_items').insert(lineRows), 'invoice_line_items insert')
 
   // Build and upload PDF
   const invoiceRecord = inv as Record<string, unknown>
@@ -322,14 +323,14 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
 
   // Update invoice with pdf_url
   if (pdfUrl) {
-    await supabaseAdmin.from('invoices').update({ pdf_url: pdfUrl }).eq('id', (inv as { id: string }).id)
+    noted(await supabaseAdmin.from('invoices').update({ pdf_url: pdfUrl }).eq('id', (inv as { id: string }).id), 'invoices update')
   }
 
   // Update wholesale order
-  await supabaseAdmin.from('wholesale_orders').update({
+  noted(await supabaseAdmin.from('wholesale_orders').update({
     invoice_id: (inv as { id: string }).id,
     status: 'invoiced',
-  }).eq('id', params.id)
+  }).eq('id', params.id), 'wholesale_orders update')
 
   // Log to aria_autopilot_actions
   try {

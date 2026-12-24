@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { redirect } from 'next/navigation'
@@ -20,7 +21,7 @@ export default async function PriceTicketsPage() {
 
   await ensureDefaultTemplate(supabaseAdmin, bizId)  // INV-TICKETS: a printable default if the owner has none
   const [{ data: products }, { data: templates }] = await Promise.all([
-    supabaseAdmin.from('pos_products').select('id,name,sku,barcode,price,description,brand,volume,volume_unit,alcohol_percentage,image_url').eq('business_id', bizId).eq('is_active', true).order('name'),
+    allRows(supabaseAdmin.from('pos_products').select('id,name,sku,barcode,price,description,brand,volume,volume_unit,alcohol_percentage,image_url').eq('business_id', bizId).eq('is_active', true).order('name').order('id')),
     supabaseAdmin.from('pos_shelf_ticket_templates').select('*').eq('business_id', bizId).order('created_at'),
   ])
 

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -37,11 +38,10 @@ export async function GET(req: NextRequest) {
     promosResult,
   ] = await Promise.allSettled([
     // product_sales domain: pos_sale_items.line_total + quantity (CANONICAL_COLS.PRODUCT_REVENUE)
-    supabaseAdmin.from('pos_sale_items')
+    allRows(supabaseAdmin.from('pos_sale_items')
       .select(`product_name,${CANONICAL_COLS.PRODUCT_UNITS},${CANONICAL_COLS.PRODUCT_REVENUE}`)
       .eq('business_id', business_id)
-      .gte('created_at', sevenDaysAgo)
-      .limit(500),
+      .gte('created_at', sevenDaysAgo).order('id')),
 
     // product_stock domain: pos_products.stock_quantity (CANONICAL_COLS.PRODUCT_STOCK)
     supabaseAdmin.from('pos_products')
@@ -72,11 +72,11 @@ export async function GET(req: NextRequest) {
       .limit(3),
 
     // Revenue last 7 days vs prior 7 days (revenue domain: pos_sales.total_amount)
-    supabaseAdmin.from('pos_sales')
+    allRows(supabaseAdmin.from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', fourteenDaysAgo),
+      .gte('created_at', fourteenDaysAgo).order('id')),
 
     // slow_day domain: daily-bucketing method (computed separately)
     computeSlowDay(business_id),

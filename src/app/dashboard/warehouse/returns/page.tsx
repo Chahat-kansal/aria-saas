@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 
@@ -63,7 +64,7 @@ export default function ReturnsPage() {
     setSaving(true);
     const credit_cents = Math.round(parseFloat(form.credit || '0') * 100);
     const items = [{ item_name: form.item_desc, quantity: parseInt(form.item_qty) || 1, action: 'restock', credit_cents }];
-    await fetch('/api/warehouse/returns', {
+    await saveFetch('/api/warehouse/returns', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -85,7 +86,7 @@ export default function ReturnsPage() {
 
   async function updateStatus(id: string, status: string) {
     if (!business?.id) return;
-    await fetch(`/api/warehouse/returns?id=${id}`, {
+    await saveFetch(`/api/warehouse/returns?id=${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, status }),

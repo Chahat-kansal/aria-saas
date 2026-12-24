@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -27,9 +28,9 @@ async function _POST() {
 
   // Pick slow-moving items as candidates (low recent sales but in stock)
   const sevenAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
-  const { data: items } = await supabase.from('pos_sale_items')
+  const { data: items } = await allRows(supabase.from('pos_sale_items')
     .select('product_name, quantity, pos_sales!inner(business_id, created_at, status)')
-    .eq('pos_sales.business_id', bid).gte('pos_sales.created_at', sevenAgo).limit(2000);
+    .eq('pos_sales.business_id', bid).gte('pos_sales.created_at', sevenAgo).order('id'));
   const counts: Record<string, number> = {};
   for (const r of (items ?? []) as unknown as ItemRow[]) {
     const n = r.product_name ?? 'unknown';

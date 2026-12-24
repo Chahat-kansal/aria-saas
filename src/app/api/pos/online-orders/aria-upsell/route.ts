@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+import { noted } from '@/lib/db/saved'
 import { isSoldOut } from '@/lib/products/availability'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { createClient } from '@/lib/supabase-fresh'
@@ -45,7 +46,7 @@ async function _POST(req: Request) {
     messages: [{ role: 'user', content: `Customer ordered: ${itemList}. Available products: ${productList}. Suggest ONE complementary add-on in 1 sentence, casual Australian tone, under 80 chars. e.g. "Add a slice of banana bread for $4.50?"` }],
   })
   const upsell = ((resp.content[0] as { type: string; text: string }).text ?? '').trim()
-  await db.from('pos_online_orders').update({ aria_upsell: upsell }).eq('id', order_id as string).eq('business_id', business_id as string)
+  noted(await db.from('pos_online_orders').update({ aria_upsell: upsell }).eq('id', order_id as string).eq('business_id', business_id as string), 'pos_online_orders update')
   waitUntil(logAICallSafe({ business_id: String(business_id), agent_key: 'online_order_upsell', provider: 'anthropic', role: 'other', model_id: 'claude-haiku-4-5-20251001', input_tokens: resp.usage.input_tokens, output_tokens: resp.usage.output_tokens, success: true, request_summary: 'online_order_upsell', response_summary: upsell }))
   return NextResponse.json({ upsell })
 }

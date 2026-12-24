@@ -1,3 +1,5 @@
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import type { PurchaseOrder, PurchaseOrderLine, ReorderSchedule, MarketPriceResult } from './types'
 
 type SB = ReturnType<typeof import('@/lib/supabase-server').createServerSupabaseClient>
@@ -37,8 +39,8 @@ export async function getPurchaseOrders(
     .eq('business_id', businessId)
     .order('created_at', { ascending: false })
   if (status) q = q.eq('status', status)
-  const { data, error } = await q
-  if (error?.code === '42P01') return [] // table not yet migrated
+  const { data, error } = await allRows(q.order('id'))
+  if ((error as { code?: string } | null)?.code === '42P01') return [] // table not yet migrated
   return (data ?? []) as PurchaseOrder[]
 }
 
@@ -63,7 +65,7 @@ export async function getPurchaseOrder(supabase: SB, id: string, businessId: str
 export async function createPurchaseOrder(
   supabase: SB, businessId: string, source: string, createdBy: string
 ): Promise<PurchaseOrder | null> {
-  const { data: numData } = await supabase.rpc('generate_po_number', { p_business_id: businessId })
+  const { data: numData } = noted(await supabase.rpc('generate_po_number', { p_business_id: businessId }), 'generate_po_number rpc')
   const orderNumber = numData ?? `PO-${Date.now()}`
 
   const { data, error } = await supabase

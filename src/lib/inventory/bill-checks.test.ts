@@ -15,7 +15,7 @@ const sb = { from: (t: string) => {
   let rows = (db[t] ?? []).slice()
   const err = null
   const q: Record<string, unknown> = {
-    select: () => q, order: () => q, limit: () => q, not: () => q, gte: () => q, lte: () => q, ilike: () => q, neq: () => q,
+    select: () => q, order: () => q, limit: () => q, range: () => q, not: () => q, gte: () => q, lte: () => q, ilike: () => q, neq: () => q,
     eq: (k: string, v: unknown) => { const [c, p] = k.split('->>'); rows = rows.filter(r => (p ? (r[c] as Row)?.[p] : r[c]) === v); return q },
     in: (k: string, v: unknown[]) => { rows = rows.filter(r => v.includes(r[k])); return q },
     maybeSingle: async () => ({ data: err ? null : rows[0] ?? null, error: err }),

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -26,7 +27,7 @@ async function _POST(_req: Request, ctx: Ctx) {
   const { count: splitCount } = await supabase.from('pos_sale_splits').select('id', { count: 'exact', head: true }).eq('sale_id', sale_id)
   const newStatus = (splitCount ?? 0) > 0 ? 'open' : 'completed'
 
-  await supabase.from('pos_sales').update({ status: newStatus }).eq('id', sale_id)
+  must(await supabase.from('pos_sales').update({ status: newStatus }).eq('id', sale_id), 'pos_sales update')
   return NextResponse.json({ sale_id, status: newStatus })
 }
 

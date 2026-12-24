@@ -37,6 +37,7 @@
 // without explicit owner confirmation. Intercepted in the main tool-loop's executeTool below.
 const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'send_sms_now'])
 
+import { allRows } from '@/lib/pos/read-all'
 import { draftFromTool, planMessage } from '@/lib/aria/ask/message-draft'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { makeTurnResult } from '../pipeline/types'
@@ -170,8 +171,8 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
     // same-week-last-month figure. status='completed' matches getRevenueSnapshot()'s canonical rule.
     const [{ data: bizTarget }, { data: swlmRows }] = await Promise.all([
       supabaseAdmin.from('businesses').select('weekly_revenue_target').eq('id', bid).maybeSingle(),
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid)
-        .gte('created_at', d35str).lt('created_at', d28str).eq('status', 'completed'),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid)
+        .gte('created_at', d35str).lt('created_at', d28str).eq('status', 'completed').order('id')),
     ])
     const wTarget = bizTarget?.weekly_revenue_target ? Number(bizTarget.weekly_revenue_target) : null
     const swlmRev = (swlmRows ?? []).reduce(

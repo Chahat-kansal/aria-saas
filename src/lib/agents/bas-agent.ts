@@ -1,3 +1,4 @@
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { payForSheets, type PaidSheet } from '@/lib/staff/rates-on-file'
 import { superRateFor } from '@/lib/staff/pay-tax'
@@ -127,24 +128,24 @@ export class BasAgent extends BaseAgent {
     // INTEL-COMPUTE-2 — was neq('voided'), which admits draft (held/parked cart) and refunded rows
     // into the actual BAS G1 figure lodged with the ATO. completed is the only real, finished-sale
     // status.
-    const { data: salesData } = await supabaseAdmin
+    const { data: salesData } = await orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', business_id)
       .gte('created_at', startStr)
       .lte('created_at', endStr)
-      .eq('status', 'completed')
+      .eq('status', 'completed').order('id')))
 
     const g1TotalSales = (salesData ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
 
     // STEP 2+3: GST-free and input-taxed sales
-    const { data: saleItems } = await supabaseAdmin
+    const { data: saleItems } = await orStop(allRows(supabaseAdmin
       .from('pos_sale_items')
       .select('line_total, product_id, pos_sales!inner(created_at, business_id, status)')
       .gte('pos_sales.created_at', startStr)
       .lte('pos_sales.created_at', endStr)
       .eq('pos_sales.status', 'completed') // INTEL-COMPUTE-2 — was neq('voided'), admitted draft/refunded
-      .eq('pos_sales.business_id', business_id)
+      .eq('pos_sales.business_id', business_id).order('id')))
 
     // Get all product classifications for business
     const { data: classifications } = await supabaseAdmin
@@ -176,13 +177,13 @@ export class BasAgent extends BaseAgent {
     let field1bGstCredits = 0
     let g11NoncapitalPurchases = 0
     try {
-      const { data: invoices } = await supabaseAdmin
+      const { data: invoices } = await orStop(allRows(supabaseAdmin
         .from('supplier_invoices')
         .select('total')
         .eq('business_id', business_id)
         .gte('invoice_date', period_start.toISOString().slice(0, 10))
         .lte('invoice_date', period_end.toISOString().slice(0, 10))
-        .neq('status', 'disputed')
+        .neq('status', 'disputed').order('id')))
 
       g11NoncapitalPurchases = (invoices ?? []).reduce((s, i) => s + Number(i.total ?? 0), 0)
       field1bGstCredits = g11NoncapitalPurchases * gstRate / (1 + gstRate)
@@ -195,12 +196,12 @@ export class BasAgent extends BaseAgent {
     // LABOUR-TRUTH-1 — this multiplied hours by staff_members.hourly_rate, a column whose DEFAULT is 25, and by 25 again when it was empty. A BAS
     // figure cannot rest on that. Each sheet now costs what was recorded on it, else the person's own rate that day; one nobody can price is left
     // out, and the draft says so.
-    const { data: timesheets, error: sheetErr } = await supabaseAdmin
+    const { data: timesheets, error: sheetErr } = await allRows(supabaseAdmin
       .from('pos_timesheets')
       .select('clock_in, hours_worked, staff_member_id, staff_id, staff_name, total_pay_cents, pay_rate_cents, staff_members(first_name, last_name, id)')
       .eq('business_id', business_id)
       .gte('clock_in', startStr)
-      .lte('clock_in', endStr)
+      .lte('clock_in', endStr).order('id'))
 
     if (sheetErr) throw new Error('timesheets could not be read: ' + sheetErr.message)
     const sheets = (timesheets ?? []) as unknown as Array<PaidSheet & { staff_name: string | null; staff_members: { id?: string; first_name?: string; last_name?: string } | null }>

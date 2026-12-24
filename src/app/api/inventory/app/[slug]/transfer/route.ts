@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must, notSaved, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -69,43 +70,57 @@ async function _POST(req: Request, { params }: Params) {
 
   // ── APPROVE (draft/requested → approved): no stock move ──
   if (body.action === 'approve') {
-    const { data } = await supabaseAdmin.from('pos_inventory_transfers')
+    const { data } = must(await supabaseAdmin.from('pos_inventory_transfers')
       .update({ status: 'approved', approved_at: nowIso })
-      .eq('id', id).eq('business_id', bid).in('status', ['draft', 'requested']).select('id').maybeSingle()
+      .eq('id', id).eq('business_id', bid).in('status', ['draft', 'requested']).select('id').maybeSingle(), 'pos_inventory_transfers update')
     return NextResponse.json({ ok: !!data, action: 'approve', idempotent: !data, stock_changed: false })
   }
 
   // ── SEND (approved → in_transit): decrement FROM outlet ──
   if (body.action === 'send') {
-    const { data: claimed } = await supabaseAdmin.from('pos_inventory_transfers')
+    const { data: claimed } = must(await supabaseAdmin.from('pos_inventory_transfers')
       .update({ status: 'in_transit', shipped_at: nowIso })
-      .eq('id', id).eq('business_id', bid).eq('status', 'approved').select('id, from_outlet_id').maybeSingle()
+      .eq('id', id).eq('business_id', bid).eq('status', 'approved').select('id, from_outlet_id').maybeSingle(), 'pos_inventory_transfers update')
     if (!claimed) return NextResponse.json({ ok: true, action: 'send', idempotent: true, stock_changed: false })
-    const { data: lines } = await supabaseAdmin.from('pos_inventory_transfer_items').select('id, product_id, quantity_approved').eq('transfer_id', id)
+    const { data: lines, error: linesErr } = await supabaseAdmin.from('pos_inventory_transfer_items').select('id, product_id, quantity_approved').eq('transfer_id', id)
+    // The lines could not be read and nothing has moved: put the transfer back, so trying again works.
+    if (linesErr) {
+      noted(await supabaseAdmin.from('pos_inventory_transfers').update({ status: 'approved', shipped_at: null }).eq('id', id).eq('business_id', bid), 'transfer put back')
+      return NextResponse.json({ error: 'The lines of this transfer could not be read. Nothing was moved. Please try again.' }, { status: 500 })
+    }
+    const problems: string[] = []
     for (const l of lines ?? []) {
       const qty = Math.round(Number(l.quantity_approved) || 0)
       if (!l.product_id || qty <= 0) continue
-      await supabaseAdmin.from('pos_inventory_transfer_items').update({ quantity_sent: qty }).eq('id', l.id)
-      await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId: claimed.from_outlet_id as string, productId: l.product_id as string, delta: -qty })
-      await supabaseAdmin.from('pos_stock_adjustments').insert({ business_id: bid, product_id: l.product_id, outlet_id: claimed.from_outlet_id, adjustment_qty: -qty, reason: 'transfer_out', adjusted_by: acting.staff_name })
+      noted(await supabaseAdmin.from('pos_inventory_transfer_items').update({ quantity_sent: qty }).eq('id', l.id), 'pos_inventory_transfer_items update')
+      const onHand = await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId: claimed.from_outlet_id as string, productId: l.product_id as string, delta: -qty })
+      if (onHand === null) problems.push('stock for one or more products')
+      noted(await supabaseAdmin.from('pos_stock_adjustments').insert({ business_id: bid, product_id: l.product_id, outlet_id: claimed.from_outlet_id, adjustment_qty: -qty, reason: 'transfer_out', adjusted_by: acting.staff_name }), 'pos_stock_adjustments insert')
     }
-    return NextResponse.json({ ok: true, action: 'send', idempotent: false, stock_changed: true })
+    return NextResponse.json({ ok: true, action: 'send', idempotent: false, stock_changed: true, ...notSaved(problems) })
   }
 
   // ── RECEIVE (in_transit → received): increment TO outlet ──
-  const { data: claimed } = await supabaseAdmin.from('pos_inventory_transfers')
+  const { data: claimed } = must(await supabaseAdmin.from('pos_inventory_transfers')
     .update({ status: 'received', received_at: nowIso })
-    .eq('id', id).eq('business_id', bid).eq('status', 'in_transit').select('id, to_outlet_id').maybeSingle()
+    .eq('id', id).eq('business_id', bid).eq('status', 'in_transit').select('id, to_outlet_id').maybeSingle(), 'pos_inventory_transfers update')
   if (!claimed) return NextResponse.json({ ok: true, action: 'receive', idempotent: true, stock_changed: false })
-  const { data: lines } = await supabaseAdmin.from('pos_inventory_transfer_items').select('id, product_id, quantity_sent').eq('transfer_id', id)
+  const { data: lines, error: linesErr } = await supabaseAdmin.from('pos_inventory_transfer_items').select('id, product_id, quantity_sent').eq('transfer_id', id)
+  // The lines could not be read and nothing has moved: put the transfer back, so trying again works.
+  if (linesErr) {
+    noted(await supabaseAdmin.from('pos_inventory_transfers').update({ status: 'in_transit', received_at: null }).eq('id', id).eq('business_id', bid), 'transfer put back')
+    return NextResponse.json({ error: 'The lines of this transfer could not be read. Nothing was moved. Please try again.' }, { status: 500 })
+  }
+  const problems: string[] = []
   for (const l of lines ?? []) {
     const qty = Math.round(Number(l.quantity_sent) || 0)
     if (!l.product_id || qty <= 0) continue
-    await supabaseAdmin.from('pos_inventory_transfer_items').update({ quantity_received: qty, variance_units: 0 }).eq('id', l.id)
-    await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId: claimed.to_outlet_id as string, productId: l.product_id as string, delta: qty })
-    await supabaseAdmin.from('pos_stock_adjustments').insert({ business_id: bid, product_id: l.product_id, outlet_id: claimed.to_outlet_id, adjustment_qty: qty, reason: 'transfer_in', adjusted_by: acting.staff_name })
+    noted(await supabaseAdmin.from('pos_inventory_transfer_items').update({ quantity_received: qty, variance_units: 0 }).eq('id', l.id), 'pos_inventory_transfer_items update')
+    const onHand = await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId: claimed.to_outlet_id as string, productId: l.product_id as string, delta: qty })
+    if (onHand === null) problems.push('stock for one or more products')
+    noted(await supabaseAdmin.from('pos_stock_adjustments').insert({ business_id: bid, product_id: l.product_id, outlet_id: claimed.to_outlet_id, adjustment_qty: qty, reason: 'transfer_in', adjusted_by: acting.staff_name }), 'pos_stock_adjustments insert')
   }
-  return NextResponse.json({ ok: true, action: 'receive', idempotent: false, stock_changed: true })
+  return NextResponse.json({ ok: true, action: 'receive', idempotent: false, stock_changed: true, ...notSaved(problems) })
 }
 
 export const GET = withErrorCapture('inventory/app/transfer:get', _GET)

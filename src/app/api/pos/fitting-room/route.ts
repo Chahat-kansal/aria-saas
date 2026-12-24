@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -67,7 +68,7 @@ async function _PATCH(req: Request) {
   if (body.items !== undefined) update.items = body.items
   if (body.status !== undefined) { update.status = body.status; if (body.status !== 'active') update.closed_at = new Date().toISOString() }
   if (body.customer_name !== undefined) update.customer_name = body.customer_name
-  await supabaseAdmin.from('pos_fitting_room_sessions').update(update).eq('id', body.id).eq('business_id', bid)
+  must(await supabaseAdmin.from('pos_fitting_room_sessions').update(update).eq('id', body.id).eq('business_id', bid), 'pos_fitting_room_sessions update')
   return NextResponse.json({ ok: true })
 }
 

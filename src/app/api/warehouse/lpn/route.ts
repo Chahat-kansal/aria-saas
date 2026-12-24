@@ -5,6 +5,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
+// The page reads location_name and weight_kg; the table keeps location_id and total_weight_kg.
+const shape = (row: Record<string, unknown>) => {
+  const { warehouse_locations: loc, ...rest } = row as Record<string, unknown> & { warehouse_locations?: { label?: string | null; bay?: string; shelf?: string } | null };
+  return { ...rest, location_name: loc ? (loc.label ?? [loc.bay, loc.shelf].filter(Boolean).join('-')) : null, weight_kg: rest.total_weight_kg ?? null };
+};
+// warehouse_lpn has no notes column (docs/aria/ddl-pack/23_column_truth.sql), so a note is reported as not saved.
+const notSaved = (notes: unknown) => (typeof notes === 'string' && notes.trim() ? { not_saved: ['notes'] } : {});
+
 type SupabaseClient = ReturnType<typeof createServerSupabaseClient>;
 
 async function verifyOwnership(supabase: SupabaseClient, userId: string, businessId: string) {
@@ -33,14 +41,15 @@ async function _GET(req: Request) {
 
   let query = supabase
     .from('warehouse_lpn')
-    .select('*')
+    .select('*, warehouse_locations(label, bay, shelf)')
     .eq('business_id', business_id)
     .order('created_at', { ascending: false });
 
   if (lpn_number) query = query.ilike('lpn_number', `%${lpn_number}%`);
 
-  const { data } = await query.limit(200);
-  return NextResponse.json({ lpns: data ?? [] });
+  const { data, error } = await query.limit(200);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ lpns: (data ?? []).map(shape) });
 }
 
 async function _POST(req: Request) {
@@ -59,7 +68,7 @@ async function _POST(req: Request) {
     notes?: string;
   };
 
-  const { business_id, lpn_number, lpn_type, location_id, location_name, items, weight_kg, notes } = body;
+  const { business_id, lpn_number, lpn_type, location_id, items, weight_kg, notes } = body;
   if (!business_id || !lpn_number) {
     return NextResponse.json({ error: 'business_id and lpn_number required' }, { status: 400 });
   }
@@ -82,7 +91,7 @@ async function _POST(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ lpn: data }, { status: 201 });
+  return NextResponse.json({ lpn: shape(data), ...notSaved(notes) }, { status: 201 });
 }
 
 async function _PATCH(req: Request) {
@@ -112,11 +121,10 @@ async function _PATCH(req: Request) {
 
   const updates: Record<string, unknown> = {};
   if (body.location_id !== undefined) updates.location_id = body.location_id;
-  if (body.location_name !== undefined) updates.location_name = body.location_name;
   if (body.status !== undefined) updates.status = body.status;
   if (body.items !== undefined) updates.items = body.items;
-  if (body.weight_kg !== undefined) updates.weight_kg = body.weight_kg;
-  if (body.notes !== undefined) updates.notes = body.notes;
+  if (body.weight_kg !== undefined) updates.total_weight_kg = body.weight_kg;
+  if (!Object.keys(updates).length) return NextResponse.json({ error: 'Nothing to change', ...notSaved(body.notes) }, { status: 400 });
 
   const { data, error } = await supabase
     .from('warehouse_lpn')
@@ -127,7 +135,7 @@ async function _PATCH(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ lpn: data });
+  return NextResponse.json({ lpn: shape(data), ...notSaved(body.notes) });
 }
 
 export const GET = withErrorCapture('warehouse/lpn', _GET)

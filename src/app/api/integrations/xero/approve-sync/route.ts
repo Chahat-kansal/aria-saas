@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -122,14 +123,14 @@ async function _POST(req: Request) {
     notes: notes ?? null,
   }).eq('id', id)
 
-  await supabaseAdmin.from('xero_sync_history').insert({
+  noted(await supabaseAdmin.from('xero_sync_history').insert({
     business_id: queue.business_id,
     sync_date: queue.sync_date,
     total_sales: queue.total_sales,
     total_gst: queue.total_gst,
     xero_invoice_id: xeroInvoiceId,
     sent_by: 'owner',
-  })
+  }), 'xero_sync_history insert')
 
   return NextResponse.json({ ok: true, xero_invoice_id: xeroInvoiceId })
 }

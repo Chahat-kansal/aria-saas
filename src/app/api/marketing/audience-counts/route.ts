@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -21,10 +22,10 @@ async function _GET() {
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
   // supabaseAdmin bypasses RLS — pos_customers has RLS with no policies, user client returns 0 rows
-  const { data: customers } = await supabaseAdmin
+  const { data: customers } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select('id,segment,marketing_consent,phone,email')
-    .eq('business_id', bid)
+    .eq('business_id', bid).order('id'))
 
   const counts: Record<string, number> = { all: 0 }
   for (const seg of SEGMENTS) counts[seg] = 0

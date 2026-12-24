@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { addDaysYmd, todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
@@ -25,27 +26,26 @@ export async function runTillFraudWatch(sb: SupabaseClient, businessId: string, 
   const end = toAESTEnd(d, tz)
   const computedAt = new Date().toISOString()
 
-  const { data: refundRows, error: rErr } = await sb.from('pos_sales')
+  const { data: refundRows, error: rErr } = await allRows(sb.from('pos_sales')
     .select('id, created_at, total_amount, original_sale_id, parent_sale_id')
     .eq('business_id', businessId).eq('status', 'refunded')
-    .gte('created_at', start).lte('created_at', end).limit(5000)
+    .gte('created_at', start).lte('created_at', end).order('id'))
   if (rErr) throw new Error('[till-watch] refunds read failed: ' + rErr.message)
 
   // A void's instant is last_edited_at — but only pos/sales/[id]/void sets it. Other void writers
   // (splits, sales/[id], sales-history) leave it null: both live paid voids for Sip on 19 Dec 2026
   // had last_edited_at null. Those fall back to created_at, so they are not silently skipped.
-  const { data: voidRows, error: vErr } = await sb.from('pos_sales')
+  const { data: voidRows, error: vErr } = await allRows(sb.from('pos_sales')
     .select('id, sale_number, last_edited_at, created_at')
     .eq('business_id', businessId).eq('status', 'voided')
-    .or(`and(last_edited_at.gte.${start},last_edited_at.lte.${end}),and(last_edited_at.is.null,created_at.gte.${start},created_at.lte.${end})`)
-    .limit(5000)
+    .or(`and(last_edited_at.gte.${start},last_edited_at.lte.${end}),and(last_edited_at.is.null,created_at.gte.${start},created_at.lte.${end})`).order('id'))
   if (vErr) throw new Error('[till-watch] voids read failed: ' + vErr.message)
 
   const paidBySale = new Map<string, number>()
   const voidIds = (voidRows ?? []).map(v => v.id as string)
   if (voidIds.length > 0) {
-    const { data: pays, error: pErr } = await sb.from('pos_sale_payments')
-      .select('sale_id, amount_cents').in('sale_id', voidIds).limit(10000)
+    const { data: pays, error: pErr } = await allRowsFor(voidIds, some => sb.from('pos_sale_payments')
+      .select('sale_id, amount_cents').in('sale_id', some).order('id'))
     if (pErr) throw new Error('[till-watch] payments read failed: ' + pErr.message)
     for (const p of pays ?? []) {
       const k = p.sale_id as string

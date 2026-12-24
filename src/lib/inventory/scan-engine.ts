@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { lookupBarcode } from '@/lib/external-apis'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
@@ -46,8 +47,8 @@ async function resolveProductId(sb: SupabaseClient, businessId: string, barcode:
 /** Per-outlet on-hand for a product (canonical items_on_hand) + outlet names. Exported so the staff scan route's
  *  enrichOne (search→pick) path can carry the SAME breakdown the barcode path already has (INV-1-FINISH). */
 export async function locateStock(sb: SupabaseClient, businessId: string, productId: string): Promise<ScanLocate[]> {
-  const { data: inv } = await sb.from('pos_outlet_inventory')
-    .select('outlet_id, items_on_hand').eq('business_id', businessId).eq('product_id', productId)
+  const { data: inv } = await allRows(sb.from('pos_outlet_inventory')
+    .select('outlet_id, items_on_hand').eq('business_id', businessId).eq('product_id', productId).order('id'))
   const oIds = [...new Set((inv ?? []).map(r => r.outlet_id as string).filter(Boolean))]
   const { data: outlets } = oIds.length
     ? await sb.from('pos_outlets').select('id, name').in('id', oIds)

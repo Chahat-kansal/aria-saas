@@ -7,6 +7,7 @@
 // module-scope client construction must never be reachable from a
 // 'use client' import graph (see industry-features.ts's comment); every
 // consumer here is a server route.
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ALL_FEATURES } from '@/lib/industry-features'
 
@@ -42,8 +43,8 @@ export async function applyFeatureChoices(businessId: string, choices: Record<st
     if (chosen === undefined) continue
 
     if (feature.settingsField === 'loyalty_enabled') {
-      await supabaseAdmin.from('pos_loyalty_config')
-        .upsert({ business_id: businessId, program_enabled: chosen }, { onConflict: 'business_id' })
+      noted(await supabaseAdmin.from('pos_loyalty_config')
+        .upsert({ business_id: businessId, program_enabled: chosen }, { onConflict: 'business_id' }), 'pos_loyalty_config upsert')
       continue
     }
 

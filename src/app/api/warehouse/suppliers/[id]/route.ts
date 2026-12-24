@@ -24,11 +24,14 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (!rec) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const body = await req.json();
-  delete body.id; delete body.business_id; delete body.created_at;
+  // Only columns pos_suppliers has. Naming one it does not have (updated_at was always sent) refused the whole edit.
+  const EDITABLE = ['name', 'contact_name', 'email', 'phone', 'address', 'notes', 'delivery_days', 'order_cutoff_days', 'region', 'short_code', 'order_email', 'custom_columns'];
+  const patch = Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([k]) => EDITABLE.includes(k)));
+  if (!Object.keys(patch).length) return NextResponse.json({ error: 'Nothing here can be saved' }, { status: 400 });
 
   const { data, error: e } = await supabase
     .from('pos_suppliers')
-    .update({ ...body, updated_at: new Date().toISOString() })
+    .update(patch)
     .eq('id', params.id)
     .select()
     .single();

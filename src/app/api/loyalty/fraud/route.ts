@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRowsFor } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -26,7 +28,7 @@ async function listFlags(bid: string) {
     .eq('business_id', bid).order('created_at', { ascending: false }).limit(200);
   const ids = Array.from(new Set((flags ?? []).map(f => f.customer_id).filter(Boolean))) as string[];
   const { data: customers } = ids.length > 0
-    ? await supabaseAdmin.from('pos_customers').select('id, name').in('id', ids)
+    ? await allRowsFor(ids, some => supabaseAdmin.from('pos_customers').select('id, name').in('id', some).order('id'))
     : { data: [] as { id: string; name: string }[] };
   const nameMap = new Map((customers ?? []).map((c: { id: string; name: string }) => [c.id, c.name]));
   return (flags ?? []).map((f: FlagRow) => ({
@@ -55,7 +57,7 @@ async function _POST(req: Request) {
 
   if (body.action === 'resolve' && body.id) {
     // Scope the update to this owner's business (no cross-business resolve).
-    await supabaseAdmin.from('loyalty_fraud_flags').update({ resolved: true }).eq('id', body.id).eq('business_id', bid);
+    must(await supabaseAdmin.from('loyalty_fraud_flags').update({ resolved: true }).eq('id', body.id).eq('business_id', bid), 'loyalty_fraud_flags update');
     return NextResponse.json({ ok: true });
   }
 

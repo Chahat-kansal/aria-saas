@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -126,7 +127,7 @@ async function runProvision(
             stock_quantity: 999, track_stock: false, is_active: true,
           }))
           for (let i = 0; i < products.length; i += 20) {
-            await supabaseAdmin.from('pos_products').insert(products.slice(i, i + 20))
+            noted(await supabaseAdmin.from('pos_products').insert(products.slice(i, i + 20)), 'pos_products insert')
           }
         }
       } else {
@@ -157,10 +158,10 @@ async function runProvision(
           ).select('id').single()
           if (!newCatErr && newCat) { categoryId = newCat.id as string; categoryMap[catName] = categoryId }
         }
-        await supabaseAdmin.from('pos_products').insert({
+        noted(await supabaseAdmin.from('pos_products').insert({
           business_id: bizId, name, category_id: categoryId ?? null,
           price: priceNum, stock_quantity: 999, track_stock: false, is_active: true,
-        })
+        }), 'pos_products insert')
       }
     }
     steps[0].status = 'done'

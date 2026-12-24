@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -19,7 +20,7 @@ async function _POST() {
 
   const [bizRes, segRes, recentRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,city').eq('id', bid).maybeSingle(),
-    supabaseAdmin.from('pos_customers').select('segment').eq('business_id', bid).eq('marketing_consent', true).not('segment', 'is', null),
+    allRows(supabaseAdmin.from('pos_customers').select('segment').eq('business_id', bid).eq('marketing_consent', true).not('segment', 'is', null).order('id')),
     supabaseAdmin.from('campaigns').select('type,status,sent_count,created_at').eq('business_id', bid).order('created_at', { ascending: false }).limit(5),
   ])
 

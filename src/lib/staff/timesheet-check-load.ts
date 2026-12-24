@@ -1,4 +1,5 @@
 /** TEAM-1 — the reads behind timesheet-check.ts, for a run of venue dates. Server only; the caller has checked the business. */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { localWallClock } from './award-pay'
@@ -22,7 +23,7 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
     .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
   if (opts.staffId) q = q.eq('staff_member_id', opts.staffId)
   const [sheetQ, staffQ, team] = await Promise.all([
-    q.order('clock_in').limit(1000),
+    allRows(q.order('clock_in').order('id')),
     supabaseAdmin.from('staff_members').select('id,employment_type,pay_rate_cents').eq('business_id', businessId),
     loadTeamDays(businessId, addDaysYmd(from, -1), addDaysYmd(to, 1), tz),
   ])

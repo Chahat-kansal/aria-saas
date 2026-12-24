@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -82,7 +83,7 @@ async function _DELETE(req: Request, { params }: { params: { id: string } }) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // Deactivate rather than delete
-  await supabase.from('pos_users').update({ is_active: false }).eq('id', params.id).eq('business_id', business_id);
+  must(await supabase.from('pos_users').update({ is_active: false }).eq('id', params.id).eq('business_id', business_id), 'pos_users update');
   return NextResponse.json({ ok: true });
 }
 

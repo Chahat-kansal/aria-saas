@@ -1,3 +1,4 @@
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { listApprovals } from '@/lib/aria/approvals'
 import { truncateAtWord } from '@/lib/aria/thread-title'
@@ -92,12 +93,11 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
     .gte('executed_at', new Date(Date.now() - 24 * 3600_000).toISOString())
     .order('executed_at', { ascending: false })
     .limit(6))
-  const stockQ = start(supabaseAdmin
+  const stockQ = start(allRows(supabaseAdmin
     .from('pos_outlet_inventory')
     .select('product_id, items_on_hand, items_reorder_level, pos_products(track_stock, track_inventory)')
     .eq('business_id', businessId)
-    .not('items_reorder_level', 'is', null)
-    .limit(200))
+    .not('items_reorder_level', 'is', null).order('id')))
   const tagsQ = start(supabaseAdmin
     .from('aria_business_memory')
     .select('topic')
@@ -235,10 +235,10 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
     if (low.length > 0) {
       // Names in a second query rather than a PostgREST embed — the embed alias is one more thing
       // that can be silently wrong, and a missing name here would print "undefined" at the owner.
-      const { data: prods } = await supabaseAdmin
+      const { data: prods } = await allRowsFor(low.map(r => r.product_id), some => supabaseAdmin
         .from('pos_products')
         .select('id, name')
-        .in('id', low.map(r => r.product_id))
+        .in('id', some).order('id'))
       const names = ((prods ?? []) as Array<{ name: string | null }>).map(p => p.name).filter(Boolean) as string[]
       if (names.length > 0) {
         noticed.push({

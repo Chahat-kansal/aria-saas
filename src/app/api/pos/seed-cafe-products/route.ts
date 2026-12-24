@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -105,10 +107,10 @@ async function _POST() {
     .eq('business_id', biz.id)
 
   const fetchAllProducts = async () => {
-    const { data } = await supabase
+    const { data } = await allRows(supabase
       .from('pos_products')
       .select('id')
-      .eq('business_id', biz.id)
+      .eq('business_id', biz.id).order('id'))
     return data ?? []
   }
 
@@ -129,13 +131,13 @@ async function _POST() {
     if (newOutlet) {
       const allProducts = await fetchAllProducts()
       if (allProducts.length) {
-        await supabase.from('pos_outlet_inventory').insert(
+        noted(await supabase.from('pos_outlet_inventory').insert(
           allProducts.map(p => ({
             business_id: biz.id,
             product_id: p.id,
             outlet_id: newOutlet.id,
           }))
-        )
+        ), 'pos_outlet_inventory insert')
       }
     }
   } else {
@@ -158,8 +160,8 @@ async function _POST() {
   // Kick off image refresh in background (non-blocking — best effort)
   const accessKey = process.env.UNSPLASH_ACCESS_KEY
   if (accessKey) {
-    const { data: allProds } = await supabase
-      .from('pos_products').select('id, name').eq('business_id', biz.id).eq('is_active', true)
+    const { data: allProds } = await allRows(supabase
+      .from('pos_products').select('id, name').eq('business_id', biz.id).eq('is_active', true).order('id'))
     if (allProds?.length) {
       void Promise.all(
         allProds.map(async p => {
@@ -172,9 +174,9 @@ async function _POST() {
             const d = await res.json()
             const url = d.results?.[0]?.urls?.small ?? d.results?.[0]?.urls?.regular
             if (url) {
-              await supabase.from('pos_products')
+              noted(await supabase.from('pos_products')
                 .update({ image_url: url, image_source: 'owner' })
-                .eq('id', p.id).eq('business_id', biz.id)
+                .eq('id', p.id).eq('business_id', biz.id), 'pos_products update')
             }
           } catch (e) { console.error('[non-fatal]', e) }
         })
@@ -195,15 +197,15 @@ async function _GET(_req: Request) {
   const businessId = active?.business_id
   if (!businessId) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const { data: products } = await supabase
-    .from('pos_products').select('id, name').eq('business_id', businessId)
+  const { data: products } = await allRows(supabase
+    .from('pos_products').select('id, name').eq('business_id', businessId).order('id'))
 
   let updated = 0
   for (const product of products ?? []) {
     const imageUrl = getCafeProductImage(product.name)
     if (imageUrl) {
-      await supabase.from('pos_products')
-        .update({ image_url: imageUrl, image_source: 'owner' }).eq('id', product.id)
+      noted(await supabase.from('pos_products')
+        .update({ image_url: imageUrl, image_source: 'owner' }).eq('id', product.id), 'pos_products update')
       updated++
     }
   }

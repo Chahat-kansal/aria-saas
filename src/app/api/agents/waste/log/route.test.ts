@@ -16,14 +16,14 @@ vi.mock('@/lib/supabase-admin', () => ({
   supabaseAdmin: {
     from: (table: string) => {
       if (table === 'businesses') {
-        const q = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => ({ data: { id: 'b1' }, error: null }) }
+        const q = { select: () => q, eq: () => q, limit: () => q, order: () => q, range: () => q, maybeSingle: async () => ({ data: { id: 'b1' }, error: null }) }
         return q
       }
       return {
         select: (cols: string) => {
           const bad = cols.split(',').map(c => c.trim()).filter(c => !c.includes('(') && !COLS.has(c))
           const err = bad.length ? { message: `column waste_log.${bad[0]} does not exist`, code: '42703' } : null
-          const q = { eq: () => q, gte: () => q, order: async () => ({ data: err ? null : [], error: err }) }
+          const q = { eq: () => q, gte: () => q, order: () => q, range: async () => ({ data: err ? null : [], error: err }) }
           return q
         },
         insert: (r: Record<string, unknown>) => {

@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -34,11 +35,11 @@ async function _POST(req: NextRequest) {
 
   const productIds = cart_items.map((i: any) => i.product_id ?? i.product?.id).filter(Boolean);
 
-  const productsRes = await supabase
+  const productsRes = await allRowsFor(productIds, some => supabase
     .from('pos_products')
     .select('id, name, price, cost_price, stock_quantity, low_stock_threshold, track_stock, track_inventory, category')
-    .in('id', productIds)
-    .eq('business_id', business_id);
+    .in('id', some)
+    .eq('business_id', business_id).order('id'));
 
   const products = productsRes.data ?? [];
 
@@ -151,14 +152,14 @@ async function _POST(req: NextRequest) {
       .map(i => i.product_id ?? i.product?.id).filter(Boolean) as string[]
     if (cartIds.length > 0) {
       const since = new Date(Date.now() - 60 * 86400_000).toISOString()
-      const { data: salesWithItem } = await supabase.from('pos_sale_items')
+      const { data: salesWithItem } = await allRowsFor(cartIds, some => supabase.from('pos_sale_items')
         .select('sale_id, pos_sales!inner(business_id, created_at, status)')
         .eq('pos_sales.business_id', business_id).eq('pos_sales.status', 'completed')
-        .gte('pos_sales.created_at', since).in('product_id', cartIds).limit(2000)
+        .gte('pos_sales.created_at', since).in('product_id', some).order('id'))
       const saleIds = Array.from(new Set(((salesWithItem ?? []) as Array<{ sale_id: string | null }>).map(r => r.sale_id).filter(Boolean) as string[]))
       if (saleIds.length >= 3) {
-        const { data: otherItems } = await supabase.from('pos_sale_items')
-          .select('product_id, product_name').in('sale_id', saleIds).limit(5000)
+        const { data: otherItems } = await allRowsFor(saleIds, some => supabase.from('pos_sale_items')
+          .select('product_id, product_name').in('sale_id', some).order('id'))
         const counts: Record<string, { name: string; count: number }> = {}
         for (const r of (otherItems ?? []) as Array<{ product_id: string | null; product_name: string | null }>) {
           if (!r.product_id || cartIds.includes(r.product_id)) continue

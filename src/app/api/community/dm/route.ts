@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember, getCommunityMember } from '@/lib/community/session'
@@ -116,12 +117,12 @@ export async function POST(req: Request) {
 
     if (existing) {
       const prev = Array.isArray(existing.messages) ? existing.messages as DmMessage[] : []
-      await supabaseAdmin.from('marketplace_chats').update({
+      must(await supabaseAdmin.from('marketplace_chats').update({
         messages: [...prev, newMsg],
         last_message_at: now,
         unread_for_owner: true,
         unread_for_member: false,
-      }).eq('id', existing.id)
+      }).eq('id', existing.id), 'marketplace_chats update')
       return NextResponse.json({ ok: true, thread_id: existing.id })
     }
 

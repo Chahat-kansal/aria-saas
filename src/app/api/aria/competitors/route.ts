@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional(), radius_m: z.string().optional() }).passthrough()
@@ -139,24 +140,29 @@ async function _GET(req: Request) {
 
     // Save to cache
     if (competitors.length > 0) {
-      await supabase.from('competitor_businesses')
+      const { error: clearErr } = await supabase.from('competitor_businesses')
         .delete().eq('business_id', business_id)
-      await supabase.from('competitor_businesses').insert(competitors)
+      const { error: listErr } = clearErr ? { error: null } : await supabase.from('competitor_businesses').insert(competitors)
+      if (clearErr ?? listErr) console.error('[competitors] list not saved:', (clearErr ?? listErr)!.message)
 
       // Also upsert into aria_competitor_watches so the cron picks them up for monitoring.
       // Decision: scan → competitor_businesses AND aria_competitor_watches; page reads both tables.
+      const { data: watchSetting, error: settingErr } = await supabase.from('agent_settings').select('config')
+        .eq('business_id', business_id).eq('agent_type', 'competitor_watch').maybeSingle()
+      if (settingErr) console.error('[competitors] watch setting not read:', settingErr.message)
       const watchRows = competitors.map(c => ({
         business_id,
         competitor_name: c.competitor_name,
         competitor_url: c.website ?? null,
         is_active: true,
       }))
-      // BROKEN-WRITES-1 — PARKED. This upsert has never saved a row (no unique index on these two columns).
-      // Making it work would put EVERY competitor the scan finds on the daily watch: one Places lookup and one
-      // web-search model call per competitor per day. That is a spending decision, so it stays off and says so.
-      const { error: watchErr } = await supabase.from('aria_competitor_watches')
-        .upsert(watchRows, { onConflict: 'business_id,competitor_name', ignoreDuplicates: true })
-      if (watchErr) console.warn('[competitors] not added to the daily watch (parked):', watchErr.message)
+      // OFF UNLESS THE OWNER TURNS IT ON (agent_settings 'competitor_watch', config.watch_scanned = true). It never
+      // saved a row before, and on it puts EVERY competitor the scan finds on the daily watch: one Places lookup and
+      // one web-search model call per competitor per day. That is a spending decision.
+      if ((watchSetting?.config as { watch_scanned?: boolean } | null)?.watch_scanned === true) {
+        const { error: watchErr } = await upsertByKey(supabase, 'aria_competitor_watches', watchRows, { key: ['business_id', 'competitor_name'], ignoreExisting: true })
+        if (watchErr) console.error('[competitors] not added to the daily watch:', watchErr.message)
+      }
     }
 
     return NextResponse.json({ competitors, from_cache: false })

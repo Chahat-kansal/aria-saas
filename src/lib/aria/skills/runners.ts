@@ -10,6 +10,7 @@
  *     (the existing replenishment engine, the same drafts the Reorder page approves; nothing is sent),
  *     the roster is shown, not saved, and review replies are drafts the owner posts.
  */
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { quarterForYmd, priorQuarter } from '@/lib/agents/bas-agent'
 import { toAESTStart, toAESTEnd, todayAEST, addDaysYmd } from '@/lib/date-au'
@@ -276,9 +277,9 @@ export async function runMenuCosting(ctx: SkillRunContext): Promise<SkillRunOutp
   const since = toAESTStart(addDaysYmd(todayAEST(ctx.tz), -28), ctx.tz)
   const [costs, prodQ, itemsQ] = await Promise.all([
     resolveCostBatch(supabaseAdmin, ctx.businessId, null),
-    supabaseAdmin.from('pos_products').select('id, name, price, category').eq('business_id', ctx.businessId).eq('is_active', true).limit(2000),
-    supabaseAdmin.from('pos_sale_items').select('product_id, quantity, line_total, pos_sales!inner(business_id, created_at, status)')
-      .eq('pos_sales.business_id', ctx.businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', since).limit(10000),
+    allRows(supabaseAdmin.from('pos_products').select('id, name, price, category').eq('business_id', ctx.businessId).eq('is_active', true).order('id')),
+    allRows(supabaseAdmin.from('pos_sale_items').select('product_id, quantity, line_total, pos_sales!inner(business_id, created_at, status)')
+      .eq('pos_sales.business_id', ctx.businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', since).order('id')),
   ])
   if (prodQ.error) throw new Error('pos_products read failed: ' + prodQ.error.message)
   if (itemsQ.error) throw new Error('pos_sale_items read failed: ' + itemsQ.error.message)
@@ -332,10 +333,10 @@ export async function runEndOfDay(ctx: SkillRunContext): Promise<SkillRunOutput>
   const { getRevenueSnapshot } = await import('@/lib/aria/revenue-snapshot')
   const today = todayAEST(ctx.tz)
   const snap = await getRevenueSnapshot(ctx.businessId, today, ctx.tz)
-  const { data: sales, error } = await supabaseAdmin.from('pos_sales')
+  const { data: sales, error } = await allRows(supabaseAdmin.from('pos_sales')
     .select('id, total_amount, status, payment_method')
     .eq('business_id', ctx.businessId).in('status', ['completed', 'refunded', 'voided'])
-    .gte('created_at', snap.window_start).lte('created_at', snap.window_end).limit(1000)
+    .gte('created_at', snap.window_start).lte('created_at', snap.window_end).order('id'))
   if (error) throw new Error('pos_sales read failed: ' + error.message)
   const rows = (sales ?? []) as Array<{ id: string; total_amount: number | null; status: string; payment_method: string | null }>
   const byMethod = new Map<string, number>()
@@ -348,7 +349,7 @@ export async function runEndOfDay(ctx: SkillRunContext): Promise<SkillRunOutput>
   const completedIds = rows.filter(s => s.status === 'completed').map(s => s.id).slice(0, 500)
   const top = new Map<string, number>()
   if (completedIds.length) {
-    const { data: items, error: iErr } = await supabaseAdmin.from('pos_sale_items').select('product_name, quantity, line_total').in('sale_id', completedIds)
+    const { data: items, error: iErr } = await allRowsFor(completedIds, some => supabaseAdmin.from('pos_sale_items').select('product_name, quantity, line_total').in('sale_id', some).order('id'))
     if (iErr) throw new Error('pos_sale_items read failed: ' + iErr.message)
     for (const it of (items ?? []) as Array<{ product_name: string | null; line_total: number | null }>) {
       const k = it.product_name ?? 'Unnamed'

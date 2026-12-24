@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -45,12 +46,11 @@ async function _GET(req: Request, _ctx: unknown, { supabase, businessId }: Busin
   const surchargePct = settings?.surcharge_enabled && isPercent ? rawRate : (settings?.surcharge_enabled ? null : 0)
 
   // ── card share, from payment rows, with its coverage ───────────────────────────────────────────
-  const { data: payRows, error: payErr } = await supabase
+  const { data: payRows, error: payErr } = await allRows(supabase
     .from('pos_sale_payments')
     .select('method, amount_cents, pos_sales!inner(business_id, status)')
     .eq('pos_sales.business_id', businessId)
-    .eq('pos_sales.status', 'completed')
-    .limit(20000)
+    .eq('pos_sales.status', 'completed').order('id'))
   if (payErr) console.error('[item-impact] pos_sale_payments read failed:', payErr.message)
 
   const rows = payRows ?? []
@@ -67,22 +67,20 @@ async function _GET(req: Request, _ctx: unknown, { supabase, businessId }: Busin
   const cardShareTier: CardCostTier = cardSharePct == null ? 'not_connected' : (coverage >= 0.8 ? 'verified' : 'estimated')
 
   // ── products ──────────────────────────────────────────────────────────────────────────────────
-  const { data: products, error: prodErr } = await supabase
+  const { data: products, error: prodErr } = await allRows(supabase
     .from('pos_products')
     .select('id, name, price')
     .eq('business_id', businessId)
-    .eq('is_active', true)
-    .limit(2000)
+    .eq('is_active', true).order('id'))
   if (prodErr) console.error('[item-impact] pos_products read failed:', prodErr.message)
 
   // ── units sold in the window, from completed sales only ───────────────────────────────────────
-  const { data: saleItems, error: itemsErr } = await supabase
+  const { data: saleItems, error: itemsErr } = await allRows(supabase
     .from('pos_sale_items')
     .select('product_id, quantity, returned_quantity, pos_sales!inner(business_id, status, created_at)')
     .eq('pos_sales.business_id', businessId)
     .eq('pos_sales.status', 'completed')
-    .gte('pos_sales.created_at', since)
-    .limit(50000)
+    .gte('pos_sales.created_at', since).order('id'))
   if (itemsErr) console.error('[item-impact] pos_sale_items read failed:', itemsErr.message)
 
   const unitsByProduct = new Map<string, number>()

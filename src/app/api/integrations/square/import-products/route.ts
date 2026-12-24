@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -74,9 +76,9 @@ async function _POST(req: Request) {
   }
 
   // Get existing products to detect duplicates
-  const { data: existing } = await supabase.from('pos_products')
+  const { data: existing } = await allRows(supabase.from('pos_products')
     .select('id, square_variation_id, sku, barcode')
-    .eq('business_id', business_id);
+    .eq('business_id', business_id).order('id'));
 
   const existingByVariation = new Map((existing ?? []).filter(e => e.square_variation_id).map(e => [e.square_variation_id, e.id]));
   const existingBySku       = new Map((existing ?? []).filter(e => e.sku).map(e => [e.sku, e.id]));
@@ -119,12 +121,12 @@ async function _POST(req: Request) {
         ?? (sku ? existingBySku.get(sku) : undefined);
 
       if (existingId) {
-        await supabase.from('pos_products').update({
+        noted(await supabase.from('pos_products').update({
           price: productPayload.price,
           stock_quantity: productPayload.stock_quantity,
           is_active: productPayload.is_active,
           external_updated_at: productPayload.external_updated_at,
-        }).eq('id', existingId);
+        }).eq('id', existingId), 'pos_products update');
         updated++;
       } else {
         const { error: insErr } = await supabase.from('pos_products').insert(productPayload);

@@ -18,7 +18,7 @@ function chain(table: string) {
   const entry = { table, filters: [] as Array<[string, unknown]> }
   reads.push(entry)
   const self: Record<string, unknown> = {}
-  for (const m of ['select', 'gte', 'lte']) self[m] = () => self
+  for (const m of ['select', 'gte', 'lte', 'order', 'range']) self[m] = () => self
   self.eq = (c: string, v: unknown) => { entry.filters.push([c, v]); return self }
   self.maybeSingle = async () => table === 'businesses'
     ? { data: { id: 'b1', name: 'Sip', gst_registered_from: null, timezone: 'Australia/Melbourne' }, error: null }

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
@@ -70,7 +71,7 @@ async function _POST(req: Request) {
 async function _DELETE(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  await supabase.from('social_content_library').delete().eq('id', id).eq('business_id', bid);
+  must(await supabase.from('social_content_library').delete().eq('id', id).eq('business_id', bid), 'social_content_library delete');
   return NextResponse.json({ ok: true });
 }
 

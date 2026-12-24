@@ -19,7 +19,7 @@ function fakeSb(rows: Array<Record<string, unknown>>) {
     from: () => ({
       select: () => ({
         eq: () => ({
-          eq: () => ({ limit: async () => ({ data: rows }) }),
+          eq: () => { const q = { order: () => q, range: async () => ({ data: rows }) }; return q },
         }),
       }),
     }),

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -57,7 +58,7 @@ async function _PATCH(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', promo.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('aria_promotions').update({ was_successful }).eq('id', id)
+  must(await supabaseAdmin.from('aria_promotions').update({ was_successful }).eq('id', id), 'aria_promotions update')
   return NextResponse.json({ ok: true })
 }
 

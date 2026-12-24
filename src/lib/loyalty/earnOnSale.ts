@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 interface EarnParams {
@@ -95,18 +96,18 @@ export async function earnOnSale({
 
     // 4. Balance update — only after a successful ledger write.
     if (stampsMode) {
-      await supabaseAdmin.rpc('increment_numeric', {
+      noted(await supabaseAdmin.rpc('increment_numeric', {
         p_table: 'pos_customers', p_id: customerId, p_column: 'stamps_count', p_amount: 1,
-      })
+      }), 'increment_numeric rpc')
     } else {
       // points_balance is the canonical balance the redeem path reads.
-      await supabaseAdmin.rpc('increment_numeric', {
+      noted(await supabaseAdmin.rpc('increment_numeric', {
         p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: earnedPoints,
-      })
+      }), 'increment_numeric rpc')
       // loyalty_points is the legacy column; keep in sync for dashboard consistency.
-      await supabaseAdmin.rpc('increment_loyalty_points', {
+      noted(await supabaseAdmin.rpc('increment_loyalty_points', {
         customer_id: customerId, points: earnedPoints,
-      })
+      }), 'increment_loyalty_points rpc')
     }
 
     // 4b. CX in-app notification — non-blocking; failure must not disrupt earn flow.
@@ -125,16 +126,16 @@ export async function earnOnSale({
   }
 
   // 5. Customer stats — always fire; not gated on earn amount.
-  await supabaseAdmin.rpc('increment_numeric', {
+  noted(await supabaseAdmin.rpc('increment_numeric', {
     p_table: 'pos_customers', p_id: customerId, p_column: 'total_spent', p_amount: safeAmount,
-  })
-  await supabaseAdmin.rpc('increment_numeric', {
+  }), 'increment_numeric rpc')
+  noted(await supabaseAdmin.rpc('increment_numeric', {
     p_table: 'pos_customers', p_id: customerId, p_column: 'visit_count', p_amount: 1,
-  })
-  await supabaseAdmin
+  }), 'increment_numeric rpc')
+  noted(await supabaseAdmin
     .from('pos_customers')
     .update({ last_visit: new Date().toISOString() })
-    .eq('id', customerId)
+    .eq('id', customerId), 'pos_customers update')
 
   return { earnedPoints, earnedStamps, idempotent: false }
 }

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -24,9 +25,9 @@ async function _GET(req: Request) {
     supabaseAdmin.from('bank_accounts')
       .select('id, basiq_account_id, account_name, institution_name, account_type, balance, available_balance, currency, last_synced_at')
       .eq('business_id', business_id).eq('is_active', true).order('balance', { ascending: false }),
-    supabaseAdmin.from('bank_transactions')
+    allRows(supabaseAdmin.from('bank_transactions')
       .select('amount, transaction_date, category, description')
-      .eq('business_id', business_id).order('transaction_date', { ascending: false }).limit(200),
+      .eq('business_id', business_id).order('transaction_date', { ascending: false }).order('id')),
   ]);
 
   const rows = (recentTxns ?? []) as TxnRow[];

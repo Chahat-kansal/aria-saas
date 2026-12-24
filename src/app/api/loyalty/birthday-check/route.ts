@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -25,14 +27,14 @@ async function _POST(req: Request) {
   const today = new Date()
   const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
 
-  const { data: customers } = await supabaseAdmin
+  const { data: customers } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select('id, name, phone, points_balance, loyalty_points')
     .eq('business_id', business_id)
     .eq('marketing_consent', true)
     .not('birthday', 'is', null)
     .not('phone', 'is', null)
-    .like('birthday', `%-${mmdd}`)
+    .like('birthday', `%-${mmdd}`).order('id'))
 
   let sent = 0
   const results: Array<{ name: string; ok: boolean; error?: string }> = []
@@ -41,12 +43,12 @@ async function _POST(req: Request) {
     const msg = `Happy Birthday, ${c.name?.split(' ')[0] ?? 'there'}! 🎂 ${config.birthday_reward_text} Show this message in store to redeem. Reply STOP to unsubscribe.`
     const result = await sendSMS(c.phone!, msg, { category: 'marketing', businessId: business_id, customerId: c.id })
     if (result.ok) {
-      await supabaseAdmin.from('pos_loyalty_transactions').insert({
+      noted(await supabaseAdmin.from('pos_loyalty_transactions').insert({
         business_id, customer_id: c.id, type: 'birthday',
         points_delta: 0, stamps_delta: 0,
         reward_redeemed: config.birthday_reward_text,
         created_at: new Date().toISOString(),
-      })
+      }), 'pos_loyalty_transactions insert')
       sent++
     }
     results.push({ name: c.name ?? '', ok: result.ok, error: result.error })

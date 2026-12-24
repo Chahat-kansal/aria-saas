@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
@@ -37,16 +38,16 @@ export async function GET(req: Request) {
   for (const biz of businesses ?? []) {
     try {
       // Get week's review stats
-      const { data: weekReviews } = await sb
+      const { data: weekReviews } = await allRows(sb
         .from('google_reviews')
         .select('rating, has_reply, created_at')
         .eq('business_id', biz.id)
-        .gte('created_at', weekAgo)
+        .gte('created_at', weekAgo).order('id'))
 
-      const { data: allReviews } = await sb
+      const { data: allReviews } = await allRows(sb
         .from('google_reviews')
         .select('rating, has_reply')
-        .eq('business_id', biz.id)
+        .eq('business_id', biz.id).order('id'))
 
       if (!weekReviews || weekReviews.length === 0) continue
 

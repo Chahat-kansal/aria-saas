@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -53,17 +55,17 @@ async function _GET(req: Request, { params }: Params) {
   let bq = supabaseAdmin.from('pos_product_batches')
     .select('id, product_id, outlet_id, batch_ref, quantity_remaining, expiry_date, expiry_tracked')
     .eq('business_id', bid).eq('expiry_tracked', true).gt('quantity_remaining', 0)
-    .order('expiry_date', { ascending: true }).order('created_at', { ascending: true }).limit(200)
+    .order('expiry_date', { ascending: true }).order('created_at', { ascending: true })
   if (outletId) bq = bq.eq('outlet_id', outletId)
-  const { data: batches } = await bq
+  const { data: batches } = await allRows(bq.order('id'))
 
   const pIds = [...new Set((batches ?? []).map(b => b.product_id as string).filter(Boolean))]
   const oIds = [...new Set((batches ?? []).map(b => b.outlet_id as string).filter(Boolean))]
   const bIds = (batches ?? []).map(b => b.id as string)
   const [{ data: prods }, { data: outlets }, { data: activeAlerts }] = await Promise.all([
-    pIds.length ? supabaseAdmin.from('pos_products').select('id, name, cost_price').in('id', pIds) : Promise.resolve({ data: [] as Array<{ id: string; name: string; cost_price: number | null }> }),
+    pIds.length ? allRowsFor(pIds, some => supabaseAdmin.from('pos_products').select('id, name, cost_price').in('id', some).order('id')) : Promise.resolve({ data: [] as Array<{ id: string; name: string; cost_price: number | null }> }),
     oIds.length ? supabaseAdmin.from('pos_outlets').select('id, name').in('id', oIds) : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
-    bIds.length ? supabaseAdmin.from('pos_expiry_alerts').select('id, batch_id').in('batch_id', bIds).eq('acknowledged', false).eq('alert_type', 'markdown') : Promise.resolve({ data: [] as Array<{ id: string; batch_id: string }> }),
+    bIds.length ? allRowsFor(bIds, some => supabaseAdmin.from('pos_expiry_alerts').select('id, batch_id').in('batch_id', some).eq('acknowledged', false).eq('alert_type', 'markdown').order('id')) : Promise.resolve({ data: [] as Array<{ id: string; batch_id: string }> }),
   ])
   const pName = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
   const pCost = new Map((prods ?? []).map(p => [p.id as string, p.cost_price != null && Number(p.cost_price) > 0 ? Number(p.cost_price) : null]))
@@ -136,9 +138,9 @@ async function _POST(req: Request, { params }: Params) {
   const fullQty = Number(batch.quantity_remaining) || 0
   const wasteQty = (body.qty != null && Number(body.qty) > 0 && Number(body.qty) <= fullQty) ? Number(body.qty) : fullQty
   const newRemaining = fullQty - wasteQty
-  const { data: claimed } = await supabaseAdmin.from('pos_product_batches')
+  const { data: claimed } = must(await supabaseAdmin.from('pos_product_batches')
     .update({ quantity_remaining: newRemaining }).eq('id', batch.id).eq('business_id', bid).gte('quantity_remaining', wasteQty)
-    .select('id').maybeSingle()
+    .select('id').maybeSingle(), 'pos_product_batches update')
   if (!claimed) return NextResponse.json({ ok: true, action: 'waste', idempotent: true, stock_changed: false })
 
   const res = await logWaste(supabaseAdmin, {

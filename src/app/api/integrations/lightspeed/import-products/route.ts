@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -57,9 +59,9 @@ async function _POST(req: Request) {
   }
 
   // Get existing products
-  const { data: existing } = await supabase.from('pos_products')
+  const { data: existing } = await allRows(supabase.from('pos_products')
     .select('id, lightspeed_product_id, sku')
-    .eq('business_id', business_id);
+    .eq('business_id', business_id).order('id'));
 
   const existingByLs  = new Map((existing ?? []).filter(e => e.lightspeed_product_id).map(e => [e.lightspeed_product_id, e.id]));
   const existingBySku = new Map((existing ?? []).filter(e => e.sku).map(e => [e.sku, e.id]));
@@ -98,12 +100,12 @@ async function _POST(req: Request) {
       ?? (sku ? existingBySku.get(sku) : undefined);
 
     if (existingId) {
-      await supabase.from('pos_products').update({
+      noted(await supabase.from('pos_products').update({
         price,
         cost_price: productPayload.cost_price,
         stock_quantity: stock,
         external_updated_at: productPayload.external_updated_at,
-      }).eq('id', existingId);
+      }).eq('id', existingId), 'pos_products update');
       updated++;
     } else {
       const { error: insErr } = await supabase.from('pos_products').insert(productPayload);
@@ -113,13 +115,13 @@ async function _POST(req: Request) {
   }
 
   // Save connection
-  await supabase.from('lightspeed_connections').upsert({
+  noted(await supabase.from('lightspeed_connections').upsert({
     business_id,
     account_id: lightspeed_account_id,
     access_token: lightspeed_token,
     last_synced_at: new Date().toISOString(),
     sync_status: 'synced',
-  }, { onConflict: 'business_id' });
+  }, { onConflict: 'business_id' }), 'lightspeed_connections upsert');
 
   return NextResponse.json({ ok: true, total: allItems.length, imported, updated, skipped });
 }

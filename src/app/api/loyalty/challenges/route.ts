@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -66,9 +67,9 @@ async function _POST(req: Request) {
 
   const { data: existing } = await supabaseAdmin.from('pos_loyalty_config').select('business_id').eq('business_id', bid).maybeSingle()
   if (existing) {
-    await supabaseAdmin.from('pos_loyalty_config').update({ challenges_enabled: enabled, challenge_reward_points: reward }).eq('business_id', bid)
+    must(await supabaseAdmin.from('pos_loyalty_config').update({ challenges_enabled: enabled, challenge_reward_points: reward }).eq('business_id', bid), 'pos_loyalty_config update')
   } else {
-    await supabaseAdmin.from('pos_loyalty_config').insert({ business_id: bid, challenges_enabled: enabled, challenge_reward_points: reward })
+    must(await supabaseAdmin.from('pos_loyalty_config').insert({ business_id: bid, challenges_enabled: enabled, challenge_reward_points: reward }), 'pos_loyalty_config insert')
   }
   return NextResponse.json({ ok: true, enabled, reward_points: reward })
 }

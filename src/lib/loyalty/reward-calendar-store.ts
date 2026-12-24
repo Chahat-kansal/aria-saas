@@ -1,4 +1,5 @@
 /** STEAL-1 P2 — the reads behind reward-calendar.ts, the proposal, and the approved run. */
+import { allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveCostBatch, COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
 import { createDecision } from '@/lib/decisions/createDecision'
@@ -117,8 +118,8 @@ export async function loadRewardCalendar(businessId: string, now = new Date()): 
   const sample = [...sales].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, MARGIN_SALES)
   const items = new Map<string, Array<{ qty: number; cost: number | null }>>()
   for (let i = 0; i < sample.length; i += 50) {
-    const { data, error: itemErr } = await supabaseAdmin.from('pos_sale_items').select('sale_id, product_id, quantity')
-      .eq('business_id', businessId).in('sale_id', sample.slice(i, i + 50).map(s => s.id)).limit(PAGE)
+    const { data, error: itemErr } = await allRowsFor(sample.slice(i, i + 50).map(s => s.id), some => supabaseAdmin.from('pos_sale_items').select('sale_id, product_id, quantity')
+      .eq('business_id', businessId).in('sale_id', some).order('id'))
     if (itemErr) throw new Error('sale items: ' + itemErr.message)
     if ((data ?? []).length >= PAGE) continue // cut off by the row cap: these sales count as not costed
     for (const r of (data ?? []) as Array<{ sale_id: string; product_id: string | null; quantity: number | string | null }>) {

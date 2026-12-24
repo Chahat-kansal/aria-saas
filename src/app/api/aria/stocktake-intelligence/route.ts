@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -56,14 +57,14 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const [{ data: products }, { data: salesItems }] = await Promise.all([
     // FAB-FIX-1 — stock_quantity removed (it was selected but unused; variance is sourced from
     // pos_stock_take_items.system_qty, not the demoted cache).
-    supabase.from('pos_products')
+    allRowsFor(productIds, some => supabase.from('pos_products')
       .select('id, name, category, cost_price, price')
-      .in('id', productIds)
-      .eq('business_id', bid),
-    supabase.from('pos_sale_items')
+      .in('id', some)
+      .eq('business_id', bid).order('id')),
+    allRowsFor(productIds, some => supabase.from('pos_sale_items')
       .select('product_id, quantity')
-      .in('product_id', productIds)
-      .gte('created_at', thirtyDaysAgo),
+      .in('product_id', some)
+      .gte('created_at', thirtyDaysAgo).order('id')),
   ])
 
   const productMap = Object.fromEntries((products ?? []).map(p => [p.id, p]))

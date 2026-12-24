@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -53,12 +54,12 @@ async function _GET(_req: NextRequest) {
       .eq('business_id', bid)
       .eq('is_active', true)
       .order('sort_order', { ascending: true }),
-    supabaseAdmin.from('pos_products')
+    allRows(supabaseAdmin.from('pos_products')
       .select('id, name, description, price, image_url, category_id, sort_order')
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
-      .order('sort_order', { ascending: true }),
+      .order('sort_order', { ascending: true }).order('id')),
   ])
 
   if (!bizRes.data) return NextResponse.json({ error: 'Business not found' }, { status: 404 })

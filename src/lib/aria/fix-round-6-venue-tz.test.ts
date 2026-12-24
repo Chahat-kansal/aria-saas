@@ -26,7 +26,7 @@ function chain(table: string) {
   const self: Record<string, unknown> = {}
   let id = ''
   self.select = () => self
-  for (const m of ['eq', 'neq', 'gte', 'lte', 'lt', 'gt', 'in', 'is', 'not', 'order', 'limit']) {
+  for (const m of ['eq', 'neq', 'gte', 'lte', 'lt', 'gt', 'in', 'is', 'not', 'order', 'limit', 'range']) {
     self[m] = (c: string, v: unknown) => { filters.push([m, c, v]); if (m === 'eq' && c === 'id') id = String(v); return self }
   }
   self.maybeSingle = async () => {
