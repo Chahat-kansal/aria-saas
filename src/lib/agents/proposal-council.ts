@@ -685,6 +685,10 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
     agent_performance: agentPerf,
   }
 
+  // What the agents expect, not takings.
+  let projectedImpact = 0
+  for (const p of proposals) projectedImpact += p.projected_impact_dollars ?? 0
+
   let planResult: {
     decisions: Array<{ proposal_id: string; decision: string; reasoning: string; modified_data?: Record<string, unknown> }>
     plan_narrative: string
@@ -698,7 +702,7 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
     // "all systems are in steady state", so 94 nights of total agent failure read as calm.
     // Six cases now, every count taken from the health block rather than assumed.
     plan_narrative: buildCouncilNarrative(agentHealth, proposals.length).text,
-    projected_revenue_impact: proposals.map(p => p.projected_impact_dollars ?? 0).reduce((s, n) => s + n, 0),
+    projected_revenue_impact: projectedImpact,
     projected_cost_saving: 0,
     priority_focus: priority,
     conflicts_resolved: [],

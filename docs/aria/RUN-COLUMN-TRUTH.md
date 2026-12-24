@@ -154,8 +154,9 @@ Two such helpers were found by hand and fixed; there may be others.
 
 ## Gates
 
-Run on the final tree, 25 Dec 2026:
-- `tsc` over the whole repo: 0 errors.
+25 Dec 2026:
+- `tsc` over the whole repo: 0 errors. After it, one sum in `proposal-council.ts` was reworded; that file was checked again on its own,
+  with the agent and Aria tests (2,787 pass).
 - `vitest`: 784 files, 7,686 tests, all pass. `eslint`: 0 errors on the changed files. Canon rail: pass.
 - **Not run:** `npm run build`, the pre-push hook, `check:live`, `eval:ask`, the smoke tests, any browser check.
 
