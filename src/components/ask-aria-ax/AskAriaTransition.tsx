@@ -298,8 +298,9 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
-  // GAPS-1 — a finished goal job links here: `?made=1` opens the room its result is in.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('made') === '1') { setRoom('made'); setWorking(true) } }, [])
+  // GAPS-1 — a finished goal job links here: `?made=1` opens the room its result is in; `?made=<id>` opens that result too.
+  const [madeId, setMadeId] = useState<string | null>(null)
+  useEffect(() => { const made = new URLSearchParams(window.location.search).get('made'); if (made) { if (/^[0-9a-f-]{36}$/i.test(made)) setMadeId(made); setRoom('made'); setWorking(true) } }, [])
   // MICRO-10 04 — the rooms pill and the Quick/Think switch glide to the one you pick.
   const roomPill = useTabPill<HTMLElement>(room)
   const depthPill = useTabPill<HTMLSpanElement>(depth)
@@ -1744,7 +1745,7 @@ export default function AskAriaTransition() {
               <AuditLogCard />
             </AwaitingRoom>
           )}
-          {room === 'made' && <MadeForYouRoom onPrompt={(p, ref) => void ask(p, undefined, ref)} />}
+          {room === 'made' && <MadeForYouRoom openId={madeId} onPrompt={(p, ref) => void ask(p, undefined, ref)} />}
 
           {room === 'ask' && (
             <div
@@ -2133,6 +2134,9 @@ export default function AskAriaTransition() {
                 <a className="mode ax-tools-link" href="/dashboard/approvals">✅ Approvals</a>
                 <a className="mode ax-tools-link" href="/owner">📱 Aria on your phone</a>
                 <a className="mode ax-tools-link" href="/dashboard/aria/memory">🧠 What Aria remembers</a>
+                {/* FEAT-186 — two pages that only the old Ask page, or nothing, linked to. */}
+                <a className="mode ax-tools-link" href="/dashboard/ask-aria/intelligence">👀 What Aria watches</a>
+                <a className="mode ax-tools-link" href="/dashboard/aria/make">🧰 Boards, live numbers, tools</a>
                 </div>
               )}
               <div className="brow">

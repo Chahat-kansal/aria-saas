@@ -385,7 +385,7 @@ export default function ProductDetailPage() {
           <div style={{ background: C.card, borderRadius: 14, padding: 24, textAlign: 'center', color: C.dim }}>
             <div style={{ fontSize: 32, marginBottom: 10 }}>🏪</div>
             <p>Per-outlet stock data requires outlet inventory to be configured.</p>
-            <Link href="/pos/settings/outlets" style={{ color: C.violet, fontSize: 13 }}>Configure outlets →</Link>
+            <Link href="/pos/outlets" style={{ color: C.violet, fontSize: 13 }}>Configure outlets →</Link>
           </div>
         )}
 

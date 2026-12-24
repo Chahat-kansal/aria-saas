@@ -36,6 +36,7 @@
  * Fixing it here would be a behaviour change in a sprint whose whole claim is that behaviour did not
  * change.
  */
+import { waitUntil } from '@vercel/functions'
 import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -842,18 +843,19 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
           console.error('[aria/ask] upsertConversation failed (council):', (e as Error).message)
         }
         // Fire-and-forget memory extraction + conversation summarisation for council responses
-        extractAndStoreMemories(bid, message, councilText, savedConvId).catch(() => {})
+        // FEAT-186 — held open with waitUntil, for the reason given in main.ts.
+        waitUntil(extractAndStoreMemories(bid, message, councilText, savedConvId).catch(e => { console.error('[aria/ask] council memory extraction failed:', (e as Error)?.message) }))
         if (savedConvId) {
           const _cid = savedConvId
-          Promise.resolve(supabaseAdmin.from('aria_conversations').select('messages').eq('id', _cid).eq('business_id', bid).maybeSingle())
+          waitUntil(Promise.resolve(supabaseAdmin.from('aria_conversations').select('messages').eq('id', _cid).eq('business_id', bid).maybeSingle())
             .then(({ data: conv }) => {
               const msgs = Array.isArray((conv as { messages?: Array<{ role: string; content: string }> } | null)?.messages)
                 ? (conv as { messages: Array<{ role: string; content: string }> }).messages
                 : []
               // SUMMARIZER-FIX-1 Part 4: augCtx carries the AVAILABLE_GROUND_TRUTH anchors +
               // verified business numbers — the summarizer's numeric-grounding corpus
-              summariseConversation(bid, msgs, _cid, augCtx).catch(() => {})
-            }).catch(() => {})
+              return summariseConversation(bid, msgs, _cid, augCtx)
+            }).catch(e => { console.error('[aria/ask] council summary failed:', (e as Error)?.message) }))
         }
         return makeTurnResult('council', {
           // S6 PHASE 1 — drop any block that would render its header with nothing under it. The

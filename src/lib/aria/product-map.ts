@@ -12,6 +12,7 @@ export const PRODUCT_MAP: ProductEntry[] = [
   // ── POS ──────────────────────────────────────────────────────────────────
   // GAPS-1 (K11, B4)
   { feature: 'Scam check', route: '/dashboard/scam-check', aliases: ['is this a scam', 'scam checker', 'suspicious message', 'fake invoice', 'phishing'], blurb: 'Paste a message, link or phone number and Aria says whether it looks like a scam and what to do' },
+  { feature: 'What Aria watches and sends', route: '/dashboard/ask-aria/intelligence', aliases: ['watchers', 'alerts', 'stop watching', 'scheduled questions', 'condition alerts'], blurb: 'Competitor watches, scheduled reports and stock or sales alerts, each with a switch to stop it' },
   { feature: 'You and shops like yours', route: '/dashboard/compare', aliases: ['compare with other cafes', 'benchmark', 'industry average', 'am i normal', 'similar shops'], blurb: 'Your cost of goods, wages and rent as a share of sales, beside the range the tax office publishes for shops of your kind and size' },
   { feature: 'Waiting on you', route: '/dashboard/approvals', aliases: ['approvals', 'approval queue', 'pending decisions', 'awaiting you', 'things to approve'], blurb: 'Everything Aria has asked the owner to decide, with Approve and Not now' },
   { feature: 'Aria on your phone', route: '/owner', aliases: ['owner app', 'phone app', 'jobs', 'standing jobs', 'standing rules', 'morning rundown'], blurb: 'The owner phone app: decisions to approve, background and standing jobs, rules and alerts, phone calendar and messages' },
