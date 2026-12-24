@@ -49,7 +49,8 @@ async function sendShiftEmail(to: string, staffName: string, bizName: string, we
 export interface PublishInput { db: ReturnType<typeof createServerSupabaseClient> | typeof supabaseAdmin; bid: string; weekStart: string; shifts: unknown; site: string | null; notifyAll: boolean; /** Aria is publishing by itself. Staff see that on the shift. */ auto?: boolean }
 export async function publishWeek(i: PublishInput): Promise<{ status: number; body: Record<string, unknown> }> {
   const { bid, weekStart, site } = i, supabase = i.db as typeof supabaseAdmin
-  const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
+  if (bizErr) console.error('[roster/publish] business name not read:', bizErr.message)   // the message then says "Your employer"
   const bizName = (biz as { name?: string } | null)?.name ?? 'Your employer'
   const venueTz = await resolveBusinessTimezone(bid)
   // ROSTER-ONE — staff are told only about shifts they can open: the stored shape, or a 400.
