@@ -50,6 +50,7 @@ export const TOOL_CATALOGUE: readonly ToolSpec[] = [
   T('get_product_sales_detail', 'Read one product\'s sales', 'read', 'can_view_reports'),
   T('query_business_data', 'Read business records', 'read', 'can_view_reports'),
   T('get_profit_leaks', 'Read profit leaks', 'read', 'can_view_reports'),
+  T('compare_with_similar', 'Compare you with shops like yours', 'read', 'can_view_reports'),
   T('query_inventory', 'Read stock levels', 'read', null),
   T('query_online_orders', 'Read online orders', 'read', null),
   T('query_bookings', 'Read bookings', 'read', null),
