@@ -55,7 +55,7 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
-      NODE_OPTIONS: "--max-old-space-size=6144"
+      NODE_OPTIONS: "--max-old-space-size=9000"
     steps:
       - uses: actions/checkout@v5
 
@@ -110,7 +110,7 @@ jobs:
       # CI-FIX-1 — job-level so the "Build (TEST env)" step's `npm run build` inherits it too
       # (GitHub merges job-level env into every step; a step's own env: only overrides the keys
       # it redeclares). Same 6GB heap the typecheck job already uses.
-      NODE_OPTIONS: "--max-old-space-size=6144"
+      NODE_OPTIONS: "--max-old-space-size=9000"
     steps:
       - uses: actions/checkout@v5
 

@@ -1,10 +1,10 @@
 'use client'
-import { shareRequest, forgetRunning } from '@/lib/api/share-request'
-import React, { useEffect, useState, useCallback } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useRead } from '@/lib/query/use-read'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { NeedsYou } from '@/components/staff/NeedsYou'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { apiFetch } from '@/lib/api/client'
 import { useRouter } from 'next/navigation'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { clockInOptions, type PickerOption } from '@/lib/staff/clock-in-picker'
@@ -32,12 +32,11 @@ function useVenueTz(): string | null {
 }
 const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`
 
-// SPEED-1 — the ON SHIFT strip and the clock widget both show today's sessions and poll on the same 30 s
-// beat, so they share one request. A clock-in/out calls forgetRunning first, so neither joins an older read.
-const TODAY_SHEETS = 'staff-today-sheets:'
-const todaySheets = (day: string, tz: string | null) => {
-  const url = `/api/pos/timesheets?${q(venueDayWindow(day, day, tz))}`
-  return shareRequest(TODAY_SHEETS + url, () => apiFetch<{ sessions?: TS[] }>(url))
+// SPEED-1 — the ON SHIFT strip and the clock widget both show today's sessions on the same 30 s beat. M23 — they read one
+// address through the one cache, so they send one request, and a clock-in or out makes both read again at once.
+function useTodaySheets(bid: string) {
+  const tz = useVenueTz(), day = venueToday(tz)
+  return useRead<{ sessions?: TS[] }>(bid ? `/api/pos/timesheets?${q(venueDayWindow(day, day, tz))}` : null, { what: 'today’s clock-ins', every: 30_000 })
 }
 
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
@@ -45,24 +44,13 @@ function Avatar({ name, size = 28 }: { name: string; size?: number }) {
 }
 
 function LiveWidget({ bid }: { bid: string }) {
-  const [active, setActive] = useState<TS[]>([])
-  const tz = useVenueTz()
-  useEffect(() => {
-    if (!bid) return
-    const load = () => { const t = venueToday(tz); todaySheets(t, tz).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
-    // STAFF-FIX-2 — the ON SHIFT strip polled every 2 minutes and never heard about a clock-in on the same
-    // page, so it said "No staff currently clocked in" beside someone who just clocked in. It now refreshes
-    // the moment the clock widget changes anything, and every 30 s.
-    const onChange = () => load()
-    window.addEventListener('aria:clock-changed', onChange)
-    load(); const iv = setInterval(load, 30000)
-    return () => { clearInterval(iv); window.removeEventListener('aria:clock-changed', onChange) }
-  }, [bid, tz])
+  // STAFF-FIX-2 — the strip once said "No staff currently clocked in" beside someone who just clocked in.
+  const sheets = useTodaySheets(bid), active = (sheets.data?.sessions ?? []).filter(s => !s.clock_out)
   return (
     <div style={{ background: 'rgba(29,158,117,0.05)', border: '1px solid rgba(29,158,117,0.15)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
       <span style={{ fontSize: 11, color: G, fontWeight: 700, letterSpacing: '0.06em' }}>ON SHIFT</span>
       {active.length === 0
-        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No staff currently clocked in</span>
+        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{sheets.error && !sheets.data ? 'Who is on could not be read just now' : 'No staff currently clocked in'}</span>
         : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
     </div>
   )
@@ -70,59 +58,37 @@ function LiveWidget({ bid }: { bid: string }) {
 
 function ClockWidget({ bid }: { bid: string }) {
   const [name, setName] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('aria-clock-name') ?? '' : ''))
-  const [active, setActive] = useState<{ id: string; clock_in: string } | null>(null)
   const [working, setWorking] = useState(false)
   const [msg, setMsg] = useState('')
-  const [todayMins, setTodayMins] = useState(0)
   // FIX-ROUND-4B — pick from the active staff list instead of typing a name. `null` = list could not
   // be loaded → the free-text box stays as the fallback (nothing a manager could do before is lost).
-  const [options, setOptions] = useState<PickerOption[] | null>(null)
-  const tz = useVenueTz()
-  useEffect(() => {
-    if (!bid) return
-    let cancelled = false
-    fetch('/api/staff/members?status=active')
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-      .then(d => { if (!cancelled) setOptions(clockInOptions(d.members ?? [])) })
-      .catch(() => { if (!cancelled) setOptions(null) })
-    return () => { cancelled = true }
-  }, [bid])
+  const team = useRead<{ members?: Parameters<typeof clockInOptions>[0] }>(bid ? '/api/staff/members?status=active' : null, { what: 'your team' })
+  const options: PickerOption[] | null = team.data ? clockInOptions(team.data.members ?? []) : null
 
-  const load = useCallback(async () => {
-    if (!bid || !name.trim()) return
-    const today = venueToday(tz)
-    const r = await todaySheets(today, tz).catch(() => ({ sessions: [] as TS[] }))
-    const mine = ((r.sessions ?? []) as TS[]).filter(s => (s.staff_name ?? '').toLowerCase() === name.trim().toLowerCase())
-    const open = mine.find(s => !s.clock_out)
-    setActive(open ? { id: open.id, clock_in: open.clock_in } : null)
-    const completed = mine.filter(s => s.clock_out)
-    let mins = completed.reduce((sum, s) => sum + (s.total_minutes ?? 0), 0)
-    if (open) mins += Math.floor((Date.now() - new Date(open.clock_in).getTime()) / 60000)
-    setTodayMins(mins)
-  }, [bid, name, tz])
-
-  useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [load])
+  const sheets = useTodaySheets(bid), who = name.trim().toLowerCase()
+  const mine = who ? (sheets.data?.sessions ?? []).filter(s => (s.staff_name ?? '').toLowerCase() === who) : []
+  const open = mine.find(s => !s.clock_out), active = open ? { id: open.id, clock_in: open.clock_in } : null
+  let todayMins = open ? Math.floor((Date.now() - new Date(open.clock_in).getTime()) / 60000) : 0
+  for (const s of mine) if (s.clock_out) todayMins += s.total_minutes ?? 0
 
   async function clockIn() {
     if (!name.trim()) { setMsg('Enter your name first'); return }
     if (typeof window !== 'undefined') localStorage.setItem('aria-clock-name', name.trim())
     setWorking(true); setMsg('')
-    const r = await fetch('/api/pos/timesheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_name: name.trim() }) })
+    const r = await saveFetch('/api/pos/timesheets', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_name: name.trim() }) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) setMsg(d.error ?? 'Could not clock in')
     else { setMsg('Clocked in'); setTimeout(() => setMsg(''), 1800) }
-    setWorking(false); forgetRunning(TODAY_SHEETS); load()
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
+    setWorking(false)
   }
   async function clockOut() {
     if (!active) return
     setWorking(true); setMsg('')
-    const r = await fetch('/api/pos/timesheets', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: active.id }) })
+    const r = await saveFetch('/api/pos/timesheets', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: active.id }) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) setMsg(d.error ?? 'Could not clock out')
     else { setMsg('Clocked out'); setTimeout(() => setMsg(''), 1800) }
-    setWorking(false); forgetRunning(TODAY_SHEETS); load()
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
+    setWorking(false)
   }
 
   return (
@@ -161,15 +127,8 @@ function ClockWidget({ bid }: { bid: string }) {
 /** The week's published or draft shifts for today, next to who has clocked in. */
 function RosteredToday() {
   const tz = useVenueTz()
-  const [d, setD] = useState<{ shifts: ShiftEntry[]; published: boolean } | 'failed' | null>(null)
-  useEffect(() => {
-    let gone = false
-    const today = venueToday(tz)
-    fetch(`/api/staff/roster?week_start=${venueMonday(tz)}`).then(r => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then(j => { if (!gone) setD({ published: j.roster?.published === true || j.roster?.status === 'published', shifts: usableShifts(j.shifts, tz).shifts.filter(s => s.start_time.slice(0, 10) === today).sort((a, b) => a.start_time.localeCompare(b.start_time)) }) })
-      .catch(() => { if (!gone) setD('failed') })
-    return () => { gone = true }
-  }, [tz])
+  const read = useRead<{ roster?: { published?: boolean; status?: string } | null; shifts?: ShiftEntry[] }>(`/api/staff/roster?view=published&week_start=${venueMonday(tz)}`, { what: 'today’s roster', quiet: true }), j = read.data, today = venueToday(tz)
+  const d = j ? { published: j.roster?.published === true || j.roster?.status === 'published', shifts: usableShifts(j.shifts, tz).shifts.filter(s => s.start_time.slice(0, 10) === today).sort((a, b) => a.start_time.localeCompare(b.start_time)) } : read.error ? 'failed' as const : null
   return (
     <section style={{ ...card, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>

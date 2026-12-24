@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { saveFetch } from '@/lib/api/save-fetch';
+import { useReader } from '@/lib/query/use-read';
 import {
   Activity,
   AlertTriangle,
@@ -159,22 +161,17 @@ function dateLabel(value: string | null) {
   });
 }
 
-async function postBrain(businessId: string, mode: string, context?: object, forceRefresh = false): Promise<BrainOutput> {
-  const res = await fetch('/api/aria/business-brain', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ business_id: businessId, mode, context, force_refresh: forceRefresh }),
-  });
-  if (!res.ok) throw new Error(`Business brain returned ${res.status}`);
-  return res.json();
-}
+/** The brain is asked by POST. `costly`: it can be a model's answer, so it is kept for five minutes and never asked again on its own. */
+// `partial`: with no AI connected it answers 200 with an `error` beside the figures it could still work out.
+const BRAIN = { partial: true, costly: true, quiet: true, timeoutMs: 90_000, what: 'your morning summary' } as const;
 
 async function saveAction(
   businessId: string,
   action: BrainRecommendation,
   status: ActionStatus
 ) {
-  const created = await fetch('/api/aria/actions', {
+  const created = await saveFetch('/api/aria/actions', {
+    alone: true, // the change that matters is the next one
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -199,7 +196,7 @@ async function saveAction(
   const id = json.action?.id;
   if (!id) return;
 
-  const updated = await fetch(`/api/aria/actions/${id}`, {
+  const updated = await saveFetch(`/api/aria/actions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status }),
@@ -219,21 +216,18 @@ export function MorningCommandCentre() {
   const [actionState, setActionState] = useState<Record<string, ActionStatus>>({});
   const [working, setWorking] = useState<string | null>(null);
 
+  const read = useReader();
+  const retried = useRef(false);
   const loadLive = useCallback(async (businessId: string) => {
     setLiveLoading(true);
     try {
-      const res = await fetch('/api/aria/live-intelligence', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: businessId }),
-      });
-      if (res.ok) setLive(await res.json());
+      setLive(await read<LiveResult>('/api/aria/live-intelligence', { body: { business_id: businessId }, costly: true, quiet: true, fresh: true, timeoutMs: 90_000 }));
     } catch {
       // silent — live panel is optional
     } finally {
       setLiveLoading(false);
     }
-  }, []);
+  }, [read]);
 
   const load = useCallback(async (forceRefresh = false) => {
     if (!business?.id) {
@@ -246,7 +240,8 @@ export function MorningCommandCentre() {
     // Live intelligence is loaded on demand (refresh button), not on initial mount,
     // to prevent concurrent ops_narrative calls (each is a full AI invocation).
     try {
-      const result = await postBrain(business.id, 'daily', undefined, forceRefresh);
+      const result = await read<BrainOutput>('/api/aria/business-brain', { body: { business_id: business.id, mode: 'daily', force_refresh: forceRefresh }, ...BRAIN, fresh: forceRefresh });
+      retried.current = false;
       setData({ ...EMPTY_OUTPUT, ...result, data_status: result.data_status ?? EMPTY_STATUS });
     } catch (error) {
       console.error('[MCC] business brain failed:', error, 'business_id:', business?.id);
@@ -255,12 +250,12 @@ export function MorningCommandCentre() {
         summary: 'Aria could not load business data right now. Retrying…',
         error: String(error),
       });
-      // Retry once after 3s
-      setTimeout(() => load(true), 3000);
+      // Retry once after 3s. M23 — once: it used to ask for a paid fresh answer every 3 s for as long as it kept failing.
+      if (!retried.current) { retried.current = true; setTimeout(() => load(true), 3000); }
     } finally {
       setLoading(false);
     }
-  }, [business?.id, loadLive]);
+  }, [business?.id, read]);
 
   useEffect(() => {
     load();
@@ -293,7 +288,7 @@ export function MorningCommandCentre() {
     setWhyLoading(true);
     setWhy(null);
     try {
-      const result = await postBrain(business.id, 'explain', action);
+      const result = await read<BrainOutput>('/api/aria/business-brain', { body: { business_id: business.id, mode: 'explain', context: action, force_refresh: false }, ...BRAIN });
       setWhy(result);
     } catch (error) {
       console.error('Morning Command Centre: explanation failed', error);

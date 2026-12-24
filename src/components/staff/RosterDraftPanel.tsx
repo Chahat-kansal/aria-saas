@@ -1,4 +1,5 @@
 'use client'
+import { useRead, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-4 — the one place a roster is drafted. The Staff page had an "Auto-schedule" and a "Roster generator" beside this page's
  * own "Draft with Aria": three buttons on the same scheduler, with different settings. What each could do is here.
@@ -22,13 +23,10 @@ const HOURS_LINK = '/dashboard/settings#trading-hours'
 
 /** ROSTER-ONE — before the button: exactly what Generate will use, read from the same loader and scheduler. */
 export function WhatWillBeUsed({ weekStart, refresh }: { weekStart: string; refresh: number }) {
-  const [d, setD] = useState<{ inputs: RosterInputs | null; reason?: string } | 'loading' | 'failed'>('loading')
-  useEffect(() => {
-    let gone = false
-    setD('loading')
-    fetch(`/api/aria/roster/inputs?week_start=${weekStart}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(x => { if (!gone) setD(x) }).catch(() => { if (!gone) setD('failed') })
-    return () => { gone = true }
-  }, [weekStart, refresh])
+  // M23 — read again when anything is saved: new hours, leave, a new person. The panel need not be reopened.
+  const read = useRead<{ inputs: RosterInputs | null; reason?: string }>(`/api/aria/roster/inputs?week_start=${weekStart}`, { what: 'your hours and team', quiet: true }), again = read.reload
+  useEffect(() => { if (refresh) void again() }, [refresh, again])
+  const d = read.data ?? (read.error ? 'failed' as const : 'loading' as const)
   const box: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '10px 12px', margin: '8px 0', fontSize: 12, lineHeight: 1.6, color: 'rgba(255,255,255,0.75)' }
   const change = <Link href={HOURS_LINK} style={{ color: G, display: 'inline-block', padding: '12px 0' }}>Change hours →</Link>
   if (d === 'loading') return <div style={box}>Checking your hours, team and leave…</div>
@@ -62,7 +60,7 @@ export function WhatWillBeUsed({ weekStart, refresh }: { weekStart: string; refr
 
 export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, onDraft, onUseOlder }: { weekStart: string; hasShifts: boolean; busy: boolean; extras: DraftExtras | null; onDraft: (o: { min_cover: number; open_holidays: string[] }) => void; onUseOlder: (shifts: ShiftEntry[]) => void }) {
   const [minCover, setMinCover] = useState(2), [open, setOpen] = useState<string[]>([]), [refresh, setRefresh] = useState(0)
-  const [older, setOlder] = useState<ShiftEntry[]>([])
+  const [older, setOlder] = useState<ShiftEntry[]>([]), read = useReader()
   // Back from Settings with new hours: check again.
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') setRefresh(n => n + 1) }
@@ -73,12 +71,12 @@ export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, o
   useEffect(() => {
     let gone = false
     setOpen([]); setOlder([])
-    fetch('/api/aria/roster').then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(d => {
-      const m = ((d.rosters ?? []) as Array<{ week_starting: string; status: string; shifts: unknown }>).find(x => x.week_starting === weekStart && x.status === 'draft')
+    read<{ rosters?: Array<{ week_starting: string; status: string; shifts: unknown }> }>('/api/aria/roster', { what: 'older drafts', quiet: true }).then(d => {
+      const m = (d.rosters ?? []).find(x => x.week_starting === weekStart && x.status === 'draft')
       if (!gone && m) setOlder(templateShifts(m.shifts as never).shifts)
     }).catch(() => { /* only the offer of an old draft is missing */ })
     return () => { gone = true }
-  }, [weekStart])
+  }, [weekStart, read])
   const forecast = extras?.forecast ?? [], known = forecast.filter(f => f.predicted_revenue != null)
   const ask = (extras?.holidays ?? []).filter(h => !h.rostered && !open.includes(h.date))
   return (

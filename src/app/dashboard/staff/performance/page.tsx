@@ -1,8 +1,9 @@
 'use client'
 /** TEAM-4 — sales and hours per person. It was a tab on the Staff page; every /dashboard/staff?tab=performance link lands here. */
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
+import { useRead } from '@/lib/query/use-read'
 import { btn } from '@/components/staff/hr-ui'
 import { formatAuDate } from '@/lib/date-au'
 import type { Performance } from '@/lib/staff/performance'
@@ -21,8 +22,7 @@ const PERIODS = [7, 30, 90] as const
 const usd = (c: number) => '$' + Math.round(c / 100).toLocaleString('en-AU')
 
 function PerformanceTab() {
-  const [period, setPeriod] = useState<number>(30), [d, setD] = useState<Performance | null | 'failed'>(null)
-  useEffect(() => { let on = true; setD(null); fetch(`/api/staff/performance?days=${period}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then((j: Performance) => { if (on) setD(j) }).catch(() => { if (on) setD('failed') }); return () => { on = false } }, [period])
+  const [period, setPeriod] = useState<number>(30), r = useRead<Performance>(`/api/staff/performance?days=${period}`, { what: 'sales and hours', quiet: true }), d = r.data ?? (r.error ? 'failed' as const : null)
   const best = d && d !== 'failed' ? Math.max(1, ...d.people.map(p => p.per_hour_cents ?? 0)) : 1, muted = 'var(--text-secondary, #A8B5A8)'
   return (
     <div>

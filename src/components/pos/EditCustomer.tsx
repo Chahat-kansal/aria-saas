@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useRef, useState } from 'react'
 import { customerChange, saveProblem, type EditableCustomer } from '@/lib/pos/edit-customer'
 
@@ -24,7 +25,8 @@ export default function EditCustomer({ customer, onClose, onSaved }: { customer:
     if (Object.keys(c.patch).length === 0) { onClose(); return }
     setBusy(true); setNote(null)
     try {
-      const r = await fetch('/api/pos/customers/' + encodeURIComponent(customer.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.patch) })
+      const r = await saveFetch('/api/pos/customers/' + encodeURIComponent(customer.id), { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.patch) })
+      if (r.status === 503) throw new Error('No connection. Nothing was changed.')
       if (!r.ok) throw new Error(saveProblem(String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? '')))
       onSaved(c.patch); onClose()
     } catch (e) { setNote(e instanceof TypeError ? 'No connection. Nothing was changed.' : (e as Error).message); setBusy(false) }

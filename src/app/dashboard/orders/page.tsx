@@ -1,4 +1,6 @@
 'use client';
+import { useRead, useReader } from '@/lib/query/use-read'
+import { useBusiness } from '@/components/providers/BusinessProvider'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
@@ -14,12 +16,17 @@ function fmtCents(c: number) { return `A$${(c / 100).toFixed(2)}`; }
 function daysColor(d: number) { return d < 3 ? C.red : d < 7 ? C.amber : C.text; }
 
 export default function OrdersPage() {
-  const [bid, setBid] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [activeDraft, setActiveDraft] = useState<Draft | null>(null);
-  const [editItems, setEditItems] = useState<OrderItem[]>([]);
+  // M23 — the drafts are the server's list, read again after every answer: an approved order moves by itself, one that was
+  // not approved stays. What the owner typed is kept beside it, per product, so a second read never loses it. The business
+  // comes from the provider; this page used to read every product only to learn it.
+  const bid = useBusiness()?.id ?? null;
+  const draftsR = useRead<{ drafts?: Draft[] }>(bid ? `/api/aria/weekly-order?business_id=${bid}` : null, { what: 'your orders' });
+  const drafts = draftsR.data?.drafts ?? [], loading = draftsR.loading;
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [typed, setTyped] = useState<Record<string, number>>({});
+  const activeDraft = drafts.find(d => d.id === activeId && d.status !== 'cancelled') ?? drafts.find(d => d.status === 'pending_approval') ?? null;
+  const editItems: OrderItem[] = (activeDraft?.items ?? []).map(i => (i.product_id in typed ? { ...i, manual_qty: typed[i.product_id], total_cost_cents: i.unit_cost_cents ? typed[i.product_id] * i.unit_cost_cents : null } : i));
   const [approving, setApproving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'orders' | 'settings'>('orders');
@@ -30,9 +37,11 @@ export default function OrdersPage() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
+  const read = useReader();
   const loadSettings = useCallback(async () => {
     setSettingsLoading(true);
-    const res = await fetch('/api/aria/reorder-settings').then(r => r.json()).catch(() => ({}));
+    const res = await read<{ settings?: Partial<typeof settings>; products?: SettingsProduct[] }>('/api/aria/reorder-settings', { what: 'your reorder settings' }).catch(() => null);
+    if (!res) { setSettingsLoading(false); return; } // said as a toast
     if (res.settings) setSettings(s => ({ ...s, ...res.settings }));
     const prods: SettingsProduct[] = res.products ?? [];
     setSettingsProducts(prods);
@@ -47,27 +56,10 @@ export default function OrdersPage() {
     });
     setProductOverrides(overrides);
     setSettingsLoading(false);
-  }, []);
-
-  useEffect(() => {
-    fetch('/api/pos/products').then(r => r.json()).then(d => {
-      if (d.business_id) { setBid(d.business_id); loadDrafts(d.business_id); }
-      else setLoading(false);
-    });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- settings is only named for its type
+  }, [read]);
 
   useEffect(() => { if (tab === 'settings') loadSettings(); }, [tab, loadSettings]);
-
-  async function loadDrafts(businessId: string) {
-    setLoading(true);
-    const res = await fetch(`/api/aria/weekly-order?business_id=${businessId}`);
-    const d = await res.json();
-    const all = d.drafts ?? [];
-    setDrafts(all);
-    const pending = all.find((dr: Draft) => dr.status === 'pending_approval');
-    if (pending) { setActiveDraft(pending); setEditItems(pending.items ?? []); }
-    setLoading(false);
-  }
 
   async function saveSettings() {
     setSettingsSaving(true);
@@ -94,10 +86,10 @@ export default function OrdersPage() {
     const res = await saveFetch('/api/aria/weekly-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) });
     const d = await res.json();
     if (d.draft) {
-      setActiveDraft(d.draft);
-      setEditItems(d.draft.items ?? []);
-      setDrafts(prev => [d.draft, ...prev.filter(dr => dr.id !== d.draft.id)]);
-    } else {
+      setTyped({});
+      setActiveId(d.draft.id);
+      await draftsR.reload();
+    } else if (res.ok) {
       alert(d.reasoning || 'No reorder needed this week — all products are well stocked.');
     }
     setGenerating(false);
@@ -108,19 +100,20 @@ export default function OrdersPage() {
     setApproving(true);
     const res = await saveFetch('/api/aria/weekly-order/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft_id: activeDraft.id, business_id: bid, items: editItems }) });
     const d = await res.json();
-    if (d.draft) { setActiveDraft(d.draft); setDrafts(prev => prev.map(dr => dr.id === d.draft.id ? d.draft : dr)); }
+    if (d.draft) { setActiveId(d.draft.id); setTyped({}); }
+    await draftsR.reload();
     setApproving(false);
   }
 
   async function discard() {
     if (!bid || !activeDraft) return;
     if (!(await saveFetch(`/api/aria/weekly-order/${activeDraft.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, status: 'cancelled' }) })).ok) return
-    setActiveDraft(null); setEditItems([]);
-    setDrafts(prev => prev.filter(dr => dr.id !== activeDraft.id));
+    setActiveId(null); setTyped({});
+    await draftsR.reload();
   }
 
   function setQty(productId: string, qty: number) {
-    setEditItems(prev => prev.map(i => i.product_id === productId ? { ...i, manual_qty: qty, total_cost_cents: i.unit_cost_cents ? qty * i.unit_cost_cents : null } : i));
+    setTyped(t => ({ ...t, [productId]: qty }));
   }
 
   const totalEdited = editItems.reduce((s, i) => s + ((i.manual_qty ?? i.suggested_qty) * (i.unit_cost_cents ?? 0)), 0);

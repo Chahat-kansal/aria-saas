@@ -1,4 +1,6 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { EarlyPayPanel } from '@/components/staff/EarlyPayPanel'
@@ -45,33 +47,34 @@ export default function PayrollPage() {
   const [savingStaff, setSavingStaff] = useState<string | null>(null)
   const [bankEdits, setBankEdits] = useState<Record<string, { bsb: string; account: string; account_name: string; tax_free: boolean }>>({})
 
+  const read = useReader()
   const load = useCallback(async () => {
-    setLoading(true)
-    const r = await fetch('/api/staff/payroll')
-    const d = await r.json()
-    setRuns(d.runs ?? [])
+    try { setRuns((await read<{ runs?: PayrollRun[] }>('/api/staff/payroll', { what: 'your pay runs' })).runs ?? []) } catch { /* said as a toast */ }
     setLoading(false)
-  }, [])
+  }, [read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   useEffect(() => {
     if (tab === 'settings') {
-      fetch('/api/staff/members?status=active').then(r => r.json()).then(d => {
+      read<{ members?: typeof staffList }>('/api/staff/members?status=active', { what: 'your team' }).then(d => {
         setStaffList(d.members ?? [])
         const edits: typeof bankEdits = {}
         for (const m of d.members ?? []) {
           edits[m.id] = { bsb: m.bank_bsb ?? '', account: m.bank_account_number ?? m.bank_account ?? '', account_name: m.bank_account_name ?? `${m.first_name} ${m.last_name}`, tax_free: m.tax_free_threshold !== false }
         }
         setBankEdits(edits)
-      })
+      }).catch(() => { /* said as a toast */ })
     }
-  }, [tab])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- staffList is only named for its type
+  }, [tab, read])
 
   const create = async () => {
     if (!periodStart || !periodEnd) return
     setCreating(true)
-    const r = await fetch('/api/staff/payroll', {
+    const r = await saveFetch('/api/staff/payroll', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ period_start: periodStart, period_end: periodEnd }),
     })
@@ -84,7 +87,8 @@ export default function PayrollPage() {
   const approve = async (runId: string) => {
     if (!confirm('Approve this payroll run? This will update YTD figures for all staff.')) return
     setApproving(runId)
-    const res = await fetch('/api/staff/payroll/approve', {
+    const res = await saveFetch('/api/staff/payroll/approve', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ run_id: runId }),
     })
@@ -100,7 +104,7 @@ export default function PayrollPage() {
 
   const downloadABA = (runId: string) => {
     window.open(`/api/staff/payroll/aba?run_id=${runId}`)
-    setTimeout(load, 2000)
+    setTimeout(() => void load(), 2000)
   }
 
   const saveStaffBanking = async (staffId: string) => {

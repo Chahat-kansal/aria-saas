@@ -1,4 +1,5 @@
 'use client'
+import { loadJson } from '@/lib/ui/load-json'
 import { useState, useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
@@ -30,11 +31,11 @@ export function CommunityGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true
-    fetch('/api/community/session')
-      .then(r => r.json())
-      .then(d => { if (active) setStatus(d?.member ? 'member' : 'choose') })
+    loadJson<{ member?: unknown }>('/api/community/session', { what: 'your profile' })
+      .then(d => { if (active) setStatus(d.member ? 'member' : 'choose') })
       // Fail-open: never trap a real member behind the gate on a transient check error.
-      .catch(() => { if (active) setStatus('member') })
+      // Fail-open is for a dropped line only. An answer that says no is still an answer, as before.
+      .catch(e => { if (active) setStatus([0, 408].includes((e as { status?: number }).status ?? 0) ? 'member' : 'choose') })
     return () => { active = false }
   }, [])
 

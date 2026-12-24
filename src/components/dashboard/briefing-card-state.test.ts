@@ -37,7 +37,7 @@ describe('shouldAutoGenerate', () => {
 describe('AriaBriefingCard uses it', () => {
   const s = readFileSync(join(__dirname, 'AriaBriefingCard.tsx'), 'utf8')
   it('the read is bounded and its failure kept', () => {
-    expect(s).toMatch(/loadJson<BriefingResponse>\(url, \{ timeoutMs:/)
+    expect(s).toMatch(/read<BriefingResponse>\(url, \{ timeoutMs:/)
     const loader = s.slice(s.indexOf('const loadBriefing = useCallback'), s.indexOf('}, [businessId])', s.indexOf('const loadBriefing = useCallback')))
     expect(loader).toContain('setLoadError(')
     expect(loader).not.toMatch(/catch \{ \/\* silent \*\/ \}/)

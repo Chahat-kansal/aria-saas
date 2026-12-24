@@ -1,7 +1,7 @@
 'use client'
 /** TEAM-5 — one list of who can get into what. The till and the stock app each had their own list of people that never mentioned the other. */
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRead } from '@/lib/query/use-read'
 import type { Access, LoginRow } from '@/lib/staff/logins'
 import { btn, C, card, para, row } from './hr-ui'
 
@@ -10,8 +10,7 @@ const words = (a: Access[], last: boolean) => (a.length ? a.map(x => [x.on ? 'Ye
 const APP = { on: 'Yes', invited: 'Invited, not in yet', off: 'No' } as const
 
 export default function Logins() {
-  const [d, setD] = useState<LoginRow[] | null | 'failed'>(null)
-  useEffect(() => { fetch('/api/staff/logins').then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then((j: { logins: LoginRow[] }) => setD(j.logins)).catch(() => setD('failed')) }, [])
+  const r = useRead<{ logins: LoginRow[] }>('/api/staff/logins', { what: 'logins', quiet: true }), d = r.data?.logins ?? (r.error ? 'failed' as const : null)
   if (d === 'failed') return <p style={para}>This could not be loaded. Reload the page.</p>
   if (!d) return <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />
   const staff = d.filter(x => x.staff_id), other = d.filter(x => !x.staff_id)

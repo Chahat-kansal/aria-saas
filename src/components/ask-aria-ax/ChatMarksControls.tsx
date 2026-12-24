@@ -1,4 +1,6 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 
 /**
@@ -9,6 +11,7 @@ import { useEffect, useState } from 'react'
 export default function ChatMarksControls({ conversationId, memoryOff, onMemoryOff, disabled }: {
   conversationId: string | null; memoryOff: boolean; onMemoryOff: (off: boolean) => void; disabled?: boolean
 }) {
+  const read = useReader()
   const [saved, setSaved] = useState<string[] | null>(null)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
@@ -19,18 +22,17 @@ export default function ChatMarksControls({ conversationId, memoryOff, onMemoryO
     setSaved(null); setEditing(false); setNote(null)
     if (!conversationId) return
     let gone = false
-    fetch('/api/aria/ask/thread?id=' + encodeURIComponent(conversationId))
-      .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? 'Tags could not be read.'); return j as { tags: string[]; memory_off: boolean } })
+    read<{ tags: string[]; memory_off: boolean }>('/api/aria/ask/thread?id=' + encodeURIComponent(conversationId), { what: 'this chat’s tags', quiet: true, fresh: true })
       .then(j => { if (!gone) { setSaved(j.tags); setDraft(j.tags.join(', ')); onMemoryOff(j.memory_off) } })
       .catch(e => { if (!gone) setNote((e as Error).message) })
     return () => { gone = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per chat; onMemoryOff is a state setter
-  }, [conversationId])
+  }, [conversationId, read])
 
   async function patch(body: { tags?: string[]; memory_off?: boolean }): Promise<{ tags: string[]; memory_off: boolean } | null> {
     setBusy(true); setNote(null)
     try {
-      const r = await fetch('/api/aria/ask/thread', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: conversationId, ...body }) })
+      const r = await saveFetch('/api/aria/ask/thread', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: conversationId, ...body }) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error ?? 'That was not saved. Please try again.')
       return j.thread

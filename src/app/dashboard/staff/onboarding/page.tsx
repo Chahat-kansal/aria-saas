@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — new starters. The owner picks a person, picks the documents, and gets a link to send from their own phone. Then
  * this page says what is still missing, holds the ticks only the owner can make, and keeps the Fair Work dates for everyone.
@@ -16,7 +17,9 @@ const API = '/api/staff/onboarding', d8 = (s: string | null) => (s ? formatAuDat
 
 export default function OnboardingPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('people'), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch(API); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(API, { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act = async (body: Record<string, unknown>) => { setBusy(true); const r = await send(API, 'POST', body); setBusy(false); if (r) await load(); return !!r }
   const put = async (body: Record<string, unknown>) => { setBusy(true); const r = await send(API, 'PUT', body); setBusy(false); if (r) await load(); return !!r }

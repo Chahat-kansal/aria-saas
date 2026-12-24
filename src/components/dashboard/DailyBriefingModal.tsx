@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { moreSprings } from '@/lib/motion';
+import { saveFetch } from '@/lib/api/save-fetch';
+import { useReader } from '@/lib/query/use-read';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { hourOfDayAEST, resolveTimezone } from '@/lib/date-au';
 import { useRouter } from 'next/navigation';
@@ -131,6 +133,7 @@ export function DailyBriefingModal() {
   // Without it (mount / navigation) the sheet auto-opens at most once per local day per business
   // and reuses that day's cached recs — MOBILE-CHECK-2 F1 (b): it used to re-fetch, and possibly
   // re-run the AI fallback, on every dashboard navigation.
+  const read = useReader();
   const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!business?.id) return;
     if (authFailed) return;  // session expired — don't hammer API
@@ -191,9 +194,23 @@ export function DailyBriefingModal() {
     setIsBriefingLoading(true);
     setBriefingError(false);
 
+    // Stops waiting when the owner closes it or time runs out. The answer still arrives and is kept for the card.
+    const closed = new Promise<never>((_, no) => ctrl.signal.addEventListener('abort', () => no(new Error('closed'))));
+    closed.catch(() => { /* handled where it is awaited */ });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ask = (url: string, body?: object): Promise<{ status: number; data: any }> => Promise.race([
+      read(url, { body, costly: true, quiet: true, fresh: force, timeoutMs: BRIEFING_CLIENT_TIMEOUT_MS }).then(data => ({ status: 200, data }), e => {
+        const status = (e as { status?: number }).status ?? 0;
+        if (!status) throw e;
+        return { status, data: null };
+      }),
+      closed,
+    ]);
+
     try {
       // Primary: council briefing — the 4-brain AI system
-      const councilRes = await fetch('/api/aria/briefing?businessId=' + business.id, { signal: ctrl.signal });
+      // M23 — the same address the dashboard's own card reads, so opening the dashboard is one briefing, not two.
+      const councilRes = await ask('/api/aria/briefing?businessId=' + business.id);
 
       if (councilRes.status === 401 || councilRes.status === 429) {
         setAuthFailed(true);
@@ -201,8 +218,8 @@ export function DailyBriefingModal() {
         return;
       }
 
-      if (councilRes.ok) {
-        const councilData = await councilRes.json();
+      if (councilRes.data) {
+        const councilData = councilRes.data;
         if (councilData?.briefing || councilData?.recommendations?.length) {
           // If council returned structured recommendations, use them directly
           if (Array.isArray(councilData.recommendations) && councilData.recommendations.length > 0) {
@@ -271,12 +288,7 @@ export function DailyBriefingModal() {
       }
 
       // Fallback: legacy daily-briefing route
-      const res = await fetch('/api/aria/daily-briefing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: business.id, force_refresh: true }),
-        signal: ctrl.signal,
-      });
+      const res = await ask('/api/aria/daily-briefing', { business_id: business.id, force_refresh: true });
 
       if (res.status === 401 || res.status === 429) {
         setAuthFailed(true);
@@ -284,13 +296,13 @@ export function DailyBriefingModal() {
         return;
       }
 
-      if (!res.ok) {
+      if (!res.data) {
         // Legacy route failed — show empty state instead of error
         finish([], false);
         return;
       }
 
-      const data = await res.json();
+      const data = res.data;
 
       if (data.dismissed_at) {
         const dd = new Date(data.dismissed_at);
@@ -334,7 +346,7 @@ export function DailyBriefingModal() {
     }
 
     setIsBriefingLoading(false);
-  }, [business?.id, today, authFailed]);
+  }, [business?.id, today, authFailed, read]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -373,7 +385,8 @@ export function DailyBriefingModal() {
     setHasUserDismissedBriefing(true);
     localStorage.setItem(`aria_briefing_dismissed_${today}`, '1');
     if (!business?.id) return;
-    await fetch('/api/aria/daily-briefing', {
+    await saveFetch('/api/aria/daily-briefing', {
+      alone: true,
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id }),
@@ -386,7 +399,8 @@ export function DailyBriefingModal() {
     // MOBILE-CHECK-2 F1 — the sheet no longer re-fetches on every navigation, so the reminder is
     // also kept locally: the first navigation after this time reopens today's cached brief.
     lsSet(briefingStorageKeys(business.id, today).remindAt, String(Date.now() + 2 * 60 * 60 * 1000));
-    await fetch('/api/aria/daily-briefing', {
+    await saveFetch('/api/aria/daily-briefing', {
+      alone: true,
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, remind_in_hours: 2 }),

@@ -1,5 +1,6 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useRead } from '@/lib/query/use-read'
+import { useState } from 'react'
 
 // INV-VELOCITY-1 — the "Pulse / What sells" surface (Linear/Stripe analytics). Velocity board (ranked
 // units/day with value bars, trend arrows, margin, ABC chip) · ABC summary + legend · dead-stock action
@@ -36,20 +37,9 @@ function Trend({ v }: { v: number | null }) {
 }
 
 export default function InventoryVelocityPanel() {
-  const [data, setData] = useState<Data | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const read = useRead<Data>('/api/pos/inventory/velocity', { what: 'how fast things sell', quiet: true }), data = read.data ?? null, loading = read.loading, error = !!read.error && !read.data, load = read.reload
   const [sort, setSort] = useState<'velocity' | 'margin' | 'tier'>('velocity')
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(false)
-    try {
-      const r = await fetch('/api/pos/inventory/velocity')
-      if (!r.ok) throw new Error('failed')
-      setData(await r.json())
-    } catch { setError(true) } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { load() }, [load])
 
   // ── LOADING ──
   if (loading) {

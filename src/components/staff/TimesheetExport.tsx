@@ -2,18 +2,19 @@
 /** TEAM-4 — the downloads that lived on the second timesheets list on the Staff page: this week, or any dates for payroll. */
 import { useState } from 'react'
 import { weekDatesFrom } from '@/lib/staff/schedule-week'
+import { downloadFile } from '@/lib/api/download'
 import { btn, field } from '@/components/staff/hr-ui'
 
 export default function TimesheetExport({ week }: { week: string }) {
   const [exportStart, setExportStart] = useState(''), [exportEnd, setExportEnd] = useState(''), [exporting, setExporting] = useState(false), [note, setNote] = useState('')
   const save = async (url: string, name: string) => {
     setNote(''); setExporting(true)
-    const r = await fetch(url).catch(() => null)
+    const file = await downloadFile(url)
     setExporting(false)
-    if (!r?.ok) { const d = await r?.json().catch(() => ({})) as { error?: string } | undefined; setNote(d?.error ?? 'That did not download. Try again.'); return }
+    if ('error' in file) { setNote(file.error); return }
     // With no PDF maker on the server the answer is a web page: save it as one, not as a PDF that will not open.
-    const page = name.endsWith('.pdf') && (r.headers.get('content-type') ?? '').includes('html')
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = page ? name.replace(/pdf$/, 'html') : name; a.click()
+    const page = name.endsWith('.pdf') && file.blob.type.includes('html')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file.blob); a.download = page ? name.replace(/pdf$/, 'html') : name; a.click()
     if (page) setNote('The PDF could not be made, so it was saved as a web page. Open it and print it.')
   }
   // TEAM-5 — both files come from the server, priced by the award engine. This one used to be hours x base rate, worked out here.

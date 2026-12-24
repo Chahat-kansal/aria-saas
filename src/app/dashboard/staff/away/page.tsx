@@ -1,4 +1,5 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
 /** TEAM-3 — someone is away for a few days: every shift they had, who is free, and one tap to put them on. Nobody is messaged from here. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -13,10 +14,12 @@ type Plan = CoverPlan | null | 'failed' | 'loading'
 export default function AwayPage() {
   const [team, setTeam] = useState<Array<{ id: string; name: string }>>([]), [who, setWho] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState('')
   const [plan, setPlan] = useState<Plan>(null), [busy, setBusy] = useState(''), [said, setSaid] = useState('')
+  const read = useReader()
   const load = useCallback(async (w: string, a: string, b: string) => {
     if (w && a && b) setPlan('loading')
-    try { const r = await fetch('/api/staff/cover/plan' + (w && a && b ? `?staff_id=${w}&from=${a}&to=${b}` : '')), j = await r.json() as { team?: typeof team; plan?: CoverPlan | null; error?: string }; if (!r.ok) throw new Error(j.error); setTeam(j.team ?? []); setPlan(j.plan ?? null); return true } catch { setPlan('failed'); return false }
-  }, [])
+    try { const j = await read<{ team?: typeof team; plan?: CoverPlan | null }>('/api/staff/cover/plan' + (w && a && b ? `?staff_id=${w}&from=${a}&to=${b}` : ''), { quiet: true }); setTeam(j.team ?? []); setPlan(j.plan ?? null); return true } catch { setPlan('failed'); return false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- team is only named for its type
+  }, [read])
   useEffect(() => { const q = new URLSearchParams(window.location.search), w = q.get('who') ?? '', a = q.get('from') ?? '', b = q.get('to') ?? ''; setWho(w); setFrom(a); setTo(b); void load(w, a, b) }, [load])
   const put = async (s: PlanShift, staff: string | null) => {
     setBusy(s.id); setSaid('')

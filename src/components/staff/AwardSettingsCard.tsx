@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — on a person's profile: the award level they are on and, for under-21s in hospitality, whether they serve alcohol.
  * It shows the lowest hourly rate Aria will accept for them today and every reason a junior or level rate is NOT being used,
@@ -14,7 +15,9 @@ const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius:
 
 export function AwardSettingsCard({ staffId }: { staffId: string }) {
   const [d, setD] = useState<Data | null | 'failed'>(null), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch(`/api/staff/hr?staff_member_id=${staffId}`); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [staffId])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(`/api/staff/hr?staff_member_id=${staffId}`, { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [staffId, read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   if (d === 'failed' || !d) return null
   const save = async (body: Record<string, unknown>) => { setBusy(true); const r = await saveFetch('/api/staff/hr', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_member_id: staffId, ...body }) }); setBusy(false); if (r.ok) void load() }

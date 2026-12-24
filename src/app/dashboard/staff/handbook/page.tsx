@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — the shop handbook: write it once, see who has read it, and ask someone for a paper. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -11,7 +12,9 @@ const line: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 
 
 export default function HandbookPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('pages'), [busy, setBusy] = useState(false), [edit, setEdit] = useState<string | null>(null)
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/handbook'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/handbook', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act = async (b: Record<string, unknown>) => { setBusy(true); const r = await send('/api/staff/handbook', 'POST', b); setBusy(false); if (r) { setEdit(null); await load() } return !!r }
   return (

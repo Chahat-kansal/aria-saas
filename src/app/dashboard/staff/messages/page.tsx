@@ -5,6 +5,8 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { btn, C, card, field, lab, para, row } from '@/components/staff/hr-ui'
 import StaffTranslateHelper from '@/components/staff/StaffTranslateHelper'
 import DictateInto from '@/components/voice/DictateInto'
@@ -19,11 +21,14 @@ const LEVEL: Record<string, string> = { normal: 'Normal', high: 'Important', urg
 export default function StaffMessagesPage() {
   const [msgs, setMsgs] = useState<Msg[] | null | 'failed'>(null), [pins, setPins] = useState<Pinned[] | 'failed'>([]), [reach, setReach] = useState<{ people: number; with_mobile: number } | null>(null), [staff, setStaff] = useState<Array<{ id: string; first_name: string; last_name: string }>>([])
   const [to, setTo] = useState<To>(''), [who, setWho] = useState(''), [subject, setSubject] = useState(''), [body, setBody] = useState(''), [level, setLevel] = useState('normal'), [until, setUntil] = useState(''), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [said, setSaid] = useState('')
+  const read = useReader()
   const load = useCallback(async () => {
-    try { const r = await fetch('/api/staff/messages'); if (!r.ok) throw new Error(); const j = await r.json() as { messages?: Msg[]; reach?: typeof reach }; setMsgs(j.messages ?? []); setReach(j.reach ?? null) } catch { setMsgs('failed') }
-    try { const r = await fetch('/api/staff/announcements'); if (!r.ok) throw new Error(); setPins((await r.json() as { announcements?: Pinned[] }).announcements ?? []) } catch { setPins('failed') }
-  }, [])
-  useEffect(() => { void load(); fetch('/api/staff/members?status=active').then(r => r.json()).then((j: { members?: typeof staff }) => setStaff(j.members ?? [])).catch(() => undefined); if (new URLSearchParams(window.location.search).get('to') === 'pin') setTo('pin') }, [load])
+    try { const j = await read<{ messages?: Msg[]; reach?: { people: number; with_mobile: number } }>('/api/staff/messages', { what: 'your messages', quiet: true }); setMsgs(j.messages ?? []); setReach(j.reach ?? null) } catch { setMsgs(m => (Array.isArray(m) ? m : 'failed')) }
+    try { setPins((await read<{ announcements?: Pinned[] }>('/api/staff/announcements', { what: 'your notices', quiet: true })).announcements ?? []) } catch { setPins('failed') }
+    try { setStaff((await read<{ members?: Array<{ id: string; first_name: string; last_name: string }> }>('/api/staff/members?status=active', { what: 'your team' })).members ?? []) } catch { /* said as a toast */ }
+  }, [read])
+  useEffect(() => { void load(); if (new URLSearchParams(window.location.search).get('to') === 'pin') setTo('pin') }, [load])
+  useOnDataChanged(() => void load())
   const name = staff.find(s => s.id === who), pick = (v: To) => { setTo(v); setSure(false); setErr(''); setSaid('') }
   const how: Record<Exclude<To, ''>, string> = {
     one: name ? `${name.first_name} gets it in the staff app. Nobody else sees it.` : 'Pick who it is for.',
@@ -36,11 +41,11 @@ export default function StaffMessagesPage() {
     if (!ready || busy) return
     if (to === 'sms' && !sure) { setSure(true); return }
     setBusy(true); setErr(''); setSaid('')
-    const r = await fetch(to === 'pin' ? '/api/staff/announcements' : '/api/staff/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(to === 'pin' ? { title: subject, body, priority: level, ...(until ? { expires_at: new Date(until + 'T23:59:00').toISOString() } : {}) }
-      : { subject, body, ...(to === 'one' ? { recipient_id: who } : { is_broadcast: true }), ...(to === 'sms' ? { by_sms: true, sms_count: reach!.with_mobile } : {}) }) }).catch(() => null)
-    const j = await r?.json().catch(() => ({})) as { error?: string; people?: number; texted?: number; text_failed?: number } | undefined
+    const r = await saveFetch(to === 'pin' ? '/api/staff/announcements' : '/api/staff/messages', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(to === 'pin' ? { title: subject, body, priority: level, ...(until ? { expires_at: new Date(until + 'T23:59:00').toISOString() } : {}) }
+      : { subject, body, ...(to === 'one' ? { recipient_id: who } : { is_broadcast: true }), ...(to === 'sms' ? { by_sms: true, sms_count: reach!.with_mobile } : {}) }) })
+    const j = await r.json().catch(() => ({})) as { error?: string; people?: number; texted?: number; text_failed?: number } | undefined
     setBusy(false); setSure(false)
-    if (!r?.ok) { setErr(j?.error ?? 'That did not send. Check your connection and try again.'); void load(); return }
+    if (!r.ok) { setErr(j?.error ?? 'That did not send. Check your connection and try again.'); void load(); return }
     setSaid(to === 'pin' ? 'It is at the top of the staff app now.' : to === 'one' ? `Sent to ${name?.first_name ?? 'them'} in the staff app.` : `Sent to ${people(j?.people ?? 0)} in the staff app.${to === 'sms' ? ` ${people(j?.texted ?? 0)} texted.${j?.text_failed ? ` ${j.text_failed} ${j.text_failed === 1 ? 'text' : 'texts'} did not go.` : ''}` : ''}`)
     setBody(''); setSubject(''); setWho(''); setTo(''); setUntil(''); setLevel('normal'); void load()
   }

@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
@@ -11,23 +12,15 @@ import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
  */
 export function FirstInsightBanner() {
   const { business } = useBusinessContext()
-  const [insight, setInsight] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(true) // start hidden
-  const [loading, setLoading] = useState(false)
+  const { data, loading } = useRead<{ insight?: string | null }>(!dismissed && business?.id ? `/api/aria/first-insight?businessId=${business.id}` : null, { costly: true, what: 'your first insight' })
+  const insight = data?.insight ?? null
 
   useEffect(() => {
     if (!business?.id) return
     const key = `aria_first_insight_seen_${business.id}`
     if (localStorage.getItem(key)) return // already seen
     setDismissed(false)
-    setLoading(true)
-    fetch(`/api/aria/first-insight?businessId=${business.id}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (d?.insight) setInsight(d.insight)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
   }, [business?.id])
 
   const dismiss = () => {

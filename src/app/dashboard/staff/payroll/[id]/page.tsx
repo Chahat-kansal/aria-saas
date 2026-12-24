@@ -1,7 +1,9 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate } from '@/lib/date-au'
 import { PayRunExtras } from '@/components/staff/PayRunExtras'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 
 interface PayrollRun {
@@ -42,20 +44,19 @@ export default function PayrollRunPage() {
 
   const showToast = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3000) }
 
-  useEffect(() => {
-    fetch(`/api/staff/payroll/${id}`)
-      .then(r => r.json())
-      .then((j: { run?: PayrollRun; lines?: LineItem[] }) => {
-        setRun(j.run ?? null)
-        setLines(j.lines ?? [])
-        setLoading(false)
-      })
-  }, [id])
+  const read = useReader()
+  const load = useCallback(() => {
+    read<{ run?: PayrollRun; lines?: LineItem[] }>(`/api/staff/payroll/${id}`, { what: 'this pay run' })
+      .then(j => { setRun(j.run ?? null); setLines(j.lines ?? []) }).catch(() => { /* said as a toast */ }).finally(() => setLoading(false))
+  }, [id, read])
+  useEffect(load, [load])
+  useOnDataChanged(load)
 
   const approve = async () => {
     if (!confirm('Approve this payroll run? This will lock all included timesheets.')) return
     setApproving(true)
-    const r = await fetch(`/api/staff/payroll/${id}`, {
+    const r = await saveFetch(`/api/staff/payroll/${id}`, {
+      inline: true,
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'approved' }),

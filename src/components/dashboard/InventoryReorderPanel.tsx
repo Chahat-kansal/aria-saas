@@ -1,6 +1,7 @@
 'use client'
+import { useFill, useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 
 // INV-PAR-1 — the reorder surface (Linear/Stripe density, matching the staff-app "Aria suggests" +
 // reorder look). SETTINGS (lead time / buffer / review cycle, owner-tunable + recompute) · BELOW-REORDER
@@ -27,25 +28,15 @@ function Chip({ tier }: { tier: Abc }) {
 }
 
 export default function InventoryReorderPanel() {
-  const [data, setData] = useState<Data | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const read = useRead<Data>('/api/pos/inventory/reorder', { what: 'what to reorder', quiet: true }), data = read.data ?? null, loading = read.loading, error = !!read.error && !read.data, load = read.reload
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState<Settings | null>(null)
+  useFill<Settings | null>(data?.settings ?? null, draft, setDraft)
   const [sort, setSort] = useState<'cover' | 'velocity' | 'tier'>('cover')
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [drafting, setDrafting] = useState(false)
   const [draftResult, setDraftResult] = useState<{ drafts: Array<{ order_number: string; supplier_name: string; lines: number; total: number; unpriced_lines: number }>; items_needing_supplier: number } | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(false)
-    try {
-      const r = await fetch('/api/pos/inventory/reorder')
-      if (!r.ok) throw new Error('failed')
-      const d = await r.json(); setData(d); setDraft(d.settings)
-    } catch { setError(true) } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { load() }, [load])
 
   // MS10 PHASE 4 — the dead button, wired. It sat here with no onClick since MS9 built the list:
   // a button that looks functional and does nothing, the exact pattern this codebase keeps
@@ -63,13 +54,13 @@ export default function InventoryReorderPanel() {
     if (!draft) return
     setBusy(true)
     const r = await saveFetch('/api/pos/inventory/reorder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'settings', ...draft }) }).then(r => r.json()).catch(() => null)
-    if (r?.rows) { setData(r); setDraft(r.settings) }
+    if (r?.rows) { setDraft(r.settings); await load() }
     setBusy(false)
   }
   async function recompute() {
     setBusy(true)
     const r = await saveFetch('/api/pos/inventory/reorder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'recompute' }) }).then(r => r.json()).catch(() => null)
-    if (r?.rows) setData(r)
+    if (r?.rows) await load()
     setBusy(false)
   }
   async function saveOverride(id: string, field: 'reorder_point' | 'target_stock' | 'reorder_qty') {

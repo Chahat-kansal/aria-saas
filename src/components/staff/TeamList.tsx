@@ -1,4 +1,6 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 /** TEAM-4 — everyone on the team: search, pay, skills, visa, staff app. Shown on People; it was a second list on the Staff page. */
 import React, { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -17,7 +19,7 @@ function PortalBadge({ member }: { member: MR }) {
   const [msg, setMsg] = useState('')
   const resend = async () => {
     if (!member.business_id) return; setResending(true)
-    const r = await fetch('/api/staff/invite/resend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_member_id: member.id, business_id: member.business_id }) })
+    const r = await saveFetch('/api/staff/invite/resend', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_member_id: member.id, business_id: member.business_id }) })
     const j = await r.json(); setMsg(r.ok ? `Resent to ${j.email}` : (j.error ?? 'Failed')); setResending(false)
   }
   if (member.portal_enabled || (member.user_id && member.invite_sent_at)) return <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'rgba(16,185,129,0.2)', color: '#10b981' }}>Active</span>
@@ -37,13 +39,14 @@ export default function TeamList() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('active')
 
+  const read = useReader()
   const load = useCallback((q: string, s: string) => {
-    setLoading(true)
     const p = new URLSearchParams({ status: s }); if (q) p.set('q', q)
-    fetch(`/api/staff/members?${p}`).then(r => r.json()).then(d => setMembers(d.members ?? [])).finally(() => setLoading(false))
-  }, [])
+    read<{ members?: MR[] }>(`/api/staff/members?${p}`, { what: 'your team' }).then(d => setMembers(d.members ?? [])).catch(() => { /* said as a toast */ }).finally(() => setLoading(false))
+  }, [read])
+  useOnDataChanged(() => load(search, statusFilter))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(search, statusFilter) }, [statusFilter])
+  useEffect(() => { setLoading(true); load(search, statusFilter) }, [statusFilter, load])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => load(search, statusFilter), 350); return () => clearTimeout(t) }, [search])
 

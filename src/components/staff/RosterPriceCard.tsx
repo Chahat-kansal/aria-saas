@@ -1,4 +1,5 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
 import { useEffect, useRef, useState } from 'react'
 import type { PriceCard } from '@/lib/staff/roster-price-card'
 import type { PricedDay } from '@/lib/staff/roster-price'
@@ -20,26 +21,21 @@ export default function RosterPriceCard<T extends DraftLike>({ weekStart, shifts
   const [card, setCard] = useState<PriceCard | null>(null)
   const [hidden, setHidden] = useState(false)
   const seq = useRef(0)
+  const read = useReader()
 
   useEffect(() => {
     if (shifts.length === 0) { setCard(null); return }
     const mine = ++seq.current
     const t = setTimeout(async () => {
       try {
-        const res = await fetch('/api/staff/roster/price', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ week_start: weekStart, shifts }),
-        })
-        if (res.status === 403) { setHidden(true); return }
-        if (!res.ok) return
-        const data = await res.json() as { card?: PriceCard; priced?: { days?: PricedDay[] } }
+        const data = await read<{ card?: PriceCard; priced?: { days?: PricedDay[] } }>('/api/staff/roster/price', { body: { week_start: weekStart, shifts }, quiet: true })
         if (mine !== seq.current || !data.card) return
         setCard(data.card)
         onPriced?.(data.card, shifts, data.priced?.days ?? [])
-      } catch { /* advisory card — a failed read leaves the roster page untouched */ }
+      } catch (e) { if ((e as { status?: number }).status === 403) setHidden(true) /* advisory card — a failed read leaves the roster page untouched */ }
     }, 700)
     return () => clearTimeout(t)
-  }, [weekStart, shifts, onPriced])
+  }, [weekStart, shifts, onPriced, read])
 
   if (hidden || !card) return null
   return <RosterPriceCardView card={card} />

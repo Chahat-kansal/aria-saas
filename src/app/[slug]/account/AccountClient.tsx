@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 
 import { useState, useEffect, useCallback } from 'react'
 import { CxTabBar } from '../CxTabBar'
@@ -128,7 +129,7 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
   /** Saved first, then shown: a switch that looks off while the texts keep coming is worse than none. */
   const saveConsent = async (key: 'sms_consent' | 'email_consent', on: boolean) => {
     setConsentBusy(true); setConsentErr('')
-    const res = await fetch('/api/public/cx/' + slug + '/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: on }) }).catch(() => null)
+    const res = await saveFetch('/api/public/cx/' + slug + '/me', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: on }) }).catch(() => null)
     if (res?.ok) (key === 'sms_consent' ? setSms : setEmailNotif)(on)
     else setConsentErr('This was not saved. Please try again.')
     setConsentBusy(false)

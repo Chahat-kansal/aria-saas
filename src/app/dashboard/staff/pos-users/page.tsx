@@ -1,4 +1,6 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { POS_PERMISSIONS, PERMISSION_LABELS, ROLE_DEFAULTS, type PosPermissionKey } from '@/lib/pos-permissions'
@@ -31,16 +33,15 @@ export default function PosUsersPage() {
   const [saving, setSaving] = useState<string | null>(null)
   const [saveMsg, setSaveMsg] = useState<Record<string, string>>({})
 
+  const read = useReader()
   const load = useCallback(async () => {
     if (!business?.id) return
-    setLoading(true)
-    const r = await fetch(`/api/pos/users?business_id=${business.id}`)
-    const j = await r.json()
-    setUsers(j.users ?? [])
+    try { setUsers((await read<{ users?: PosUser[] }>(`/api/pos/users?business_id=${business.id}`, { what: 'your till logins' })).users ?? []) } catch { /* said as a toast */ }
     setLoading(false)
-  }, [business?.id])
+  }, [business?.id, read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   function getDraft(u: PosUser) {
     return drafts[u.id] ?? {
@@ -77,7 +78,8 @@ export default function PosUsersPage() {
     const draft = getDraft(u)
     setSaving(u.id)
     setSaveMsg(prev => ({ ...prev, [u.id]: '' }))
-    const r = await fetch(`/api/pos/users/${u.id}`, {
+    const r = await saveFetch(`/api/pos/users/${u.id}`, {
+      inline: true,
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

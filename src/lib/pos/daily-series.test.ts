@@ -88,10 +88,12 @@ describe('GET /api/pos/reports', () => {
 
 describe('the dashboard surfaces read the venue-day series', () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
-  it('both 7-day charts: /api/pos/reports?days=7, no voided filter, no UTC day key', () => {
+  // M23 — the dashboard's own chart takes the last 7 of the 15 venue days its pulse already reads, so the two share one request.
+  it('both 7-day charts: the venue-day series, no voided filter, no UTC day key', () => {
     for (const f of ['src/components/dashboard/RevenueChart.tsx', 'src/components/dashboard/RetailDashboard.tsx']) {
       const src = read(f)
-      expect(src, f).toContain("/api/pos/reports?days=7")
+      if (f.endsWith('RevenueChart.tsx')) expect(src, f).toContain('/api/pos/reports?days=7')
+      else { expect(src, f).toContain("SALES_15 = '/api/pos/reports?days=15'"); expect(src, f).toContain('.slice(-7)') }
       expect(src, f).not.toMatch(/!== 'voided'/)
       expect(src, f).not.toMatch(/created_at\?\.split\('T'\)/)
     }

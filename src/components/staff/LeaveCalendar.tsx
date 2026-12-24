@@ -1,10 +1,11 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — the leave calendar. One month at a time, laid out on the real weekdays: who is away, who is asking, the dates the
  * owner blocked out and public holidays. Tap a day to read it in words. It loads its own data, so it no longer depends on
  * which filter the Requests tab happens to be showing.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate } from '@/lib/date-au'
 
@@ -23,9 +24,11 @@ export function LeaveCalendar({ today }: { today: string }) {
   const [ym, setYm] = useState(today.slice(0, 7)), [d, setD] = useState<Data | null | 'failed'>(null), [day, setDay] = useState<string | null>(null)
   const [b, setB] = useState({ from: '', to: '', reason: '' }), [busy, setBusy] = useState(false)
   const last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()
+  const read = useReader(), shown = useRef<string | null>(null)   // which one is on screen: another one's is never left there after a failure
   const load = useCallback(async () => {
-    try { const r = await fetch(`/api/staff/leave/calendar?from=${ym}-01&to=${ym}-${pad(last)}`); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') }
-  }, [ym, last])
+    try { setD(await read<Data>(`/api/staff/leave/calendar?from=${ym}-01&to=${ym}-${pad(last)}`, { quiet: 'first' })); shown.current = ym } catch { setD(p => (shown.current === ym && p && p !== 'failed' ? p : 'failed')) }
+  }, [ym, last, read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   if (d === 'failed') return <p style={{ color: C.text, fontSize: 14.5 }}>The leave calendar could not be loaded. Reload the page.</p>
   if (!d) return <div aria-busy="true" style={{ height: 240, borderRadius: 12, background: C.card }} />

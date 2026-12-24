@@ -1,4 +1,6 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useState } from 'react'
 import { readLimit, spentWords } from '@/lib/aria/daily-limit'
 
@@ -15,22 +17,25 @@ export function DailyLimitCard() {
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const read = useReader()
   const load = useCallback(async () => {
     setNote(null)
     try {
-      const [a, b] = await Promise.all([fetch('/api/aria/capabilities'), fetch('/api/aria/spend')])
-      const s = await a.json().catch(() => ({})), t = await b.json().catch(() => ({}))
-      if (!a.ok || s.readable === false) throw new Error('Your daily limit could not be read.')
+      const [s, t] = await Promise.all([
+        read<{ readable?: boolean; daily_cap_cents?: number | null; can_edit?: boolean }>('/api/aria/capabilities', { quiet: true, fresh: true }).catch(() => null),
+        read<{ today_exact_cents?: number }>('/api/aria/spend', { quiet: true, fresh: true }).catch(() => null),
+      ])
+      if (!s || s.readable === false) throw new Error('Your daily limit could not be read.')
       setCap(s.daily_cap_cents ?? null); setCanEdit(s.can_edit === true); setTyped(s.daily_cap_cents ? (s.daily_cap_cents / 100).toFixed(2) : '')
-      setSpent(b.ok && typeof t.today_exact_cents === 'number' ? t.today_exact_cents : null)
+      setSpent(typeof t?.today_exact_cents === 'number' ? t.today_exact_cents : null)
     } catch (e) { setNote({ text: (e as Error).message, bad: true }) }
-  }, [])
+  }, [read])
   useEffect(() => { void load() }, [load])
 
   async function save(cents: number | null) {
     setBusy(true); setNote(null)
     try {
-      const r = await fetch('/api/aria/capabilities', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ daily_cap_cents: cents }) })
+      const r = await saveFetch('/api/aria/capabilities', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ daily_cap_cents: cents }) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error ?? 'Your change was not saved. Try again.')
       setCap(j.daily_cap_cents); setTyped(j.daily_cap_cents ? (j.daily_cap_cents / 100).toFixed(2) : '')
