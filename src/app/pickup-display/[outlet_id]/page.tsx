@@ -54,7 +54,7 @@ export default function PickupDisplayPage() {
 
       {problem && <p role="alert" style={{ margin: 0, padding: '10px 32px', background: '#7c2d12', color: '#fff', fontSize: 18, fontWeight: 700 }}>{problem}</p>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', height: 'calc(100vh - 74px)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: 'calc(100vh - 74px)' }}>
         {/* Preparing column */}
         <div style={{ padding: 'clamp(12px, 2.5vw, 24px)', minWidth: 0, borderRight: '2px solid rgba(255,255,255,0.07)' }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: '#F59E0B', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -63,7 +63,7 @@ export default function PickupDisplayPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {preparing.length === 0
-              ? <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 18, textAlign: 'center', marginTop: 48 }}>Nothing being made right now</p>
+              ? <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 18, textAlign: 'center', marginTop: 48 }}>Nothing waiting right now</p>
               : preparing.map(o => (
                 <div key={o.id} style={{ background: 'rgba(245,158,11,0.08)', border: '2px solid rgba(245,158,11,0.3)', borderRadius: 16, padding: 'clamp(10px, 2vw, 18px) clamp(10px, 2vw, 24px)' }}>
                   <div style={{ fontSize: 'clamp(20px, 4vw, 36px)', overflowWrap: 'anywhere', fontWeight: 900, color: '#F59E0B', letterSpacing: '-0.02em' }}>{o.order_number}</div>

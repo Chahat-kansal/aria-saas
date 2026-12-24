@@ -9,7 +9,7 @@ const ORIGINAL_EXCLUDED = ['/pos', '/', '/login', '/signup', '/staff/login', '/s
 const PUBLIC_SEGMENTS = new Set([
   'inventory', 'kiosk', 'kiosk-tablet', 'pickup-display', 'display', 'book', 'menu', 'store', 'track',
   'receipt', 'invoice', 'quote', 'share', 'shared', 'loyalty', 'in-store', 'staff-portal', 'about',
-  'pricing', 'contact', 'privacy', 'terms', 'vs', 'docs', 'demo', 'download', 'install-chat',
+  'pricing', 'security', 'contact', 'privacy', 'terms', 'vs', 'docs', 'demo', 'download', 'install-chat',
   'community', 'staff', // EXTERNAL-1: the owner's button sat on the customer community and the staff portal
   'forgot-password', 'verify-email', 'goodbye', 'offline', 'print', 'data-deletion', 'tiktokverification',
 ])

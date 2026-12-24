@@ -64,11 +64,11 @@ export default function MemberProfilePage() {
         <div style={{ display: 'flex', gap: 10, marginTop: 14, width: '100%', maxWidth: 320 }}>
           <div style={{ flex: 1, background: C.surfaceAlt, borderRadius: RADIUS.md, padding: '12px 8px' }}>
             <p style={{ fontSize: 18, fontWeight: 800, margin: 0, color: C.ink, display: 'inline-flex', alignItems: 'center', gap: 5 }}><Store size={14} /> {m.follow_count}</p>
-            <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.inkSoft, margin: '3px 0 0' }}>following</p>
+            <p style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.inkSoft, margin: '3px 0 0' }}>following</p>
           </div>
           <div style={{ flex: 1, background: C.surfaceAlt, borderRadius: RADIUS.md, padding: '12px 8px' }}>
             <p style={{ fontSize: 18, fontWeight: 800, margin: 0, color: C.ink, display: 'inline-flex', alignItems: 'center', gap: 5 }}><Heart size={14} /> {m.like_count}</p>
-            <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.inkSoft, margin: '3px 0 0' }}>posts liked</p>
+            <p style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.inkSoft, margin: '3px 0 0' }}>posts liked</p>
           </div>
         </div>
       </section>

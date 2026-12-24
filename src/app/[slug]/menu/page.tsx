@@ -3,10 +3,17 @@ export const dynamic = 'force-dynamic'
 
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { shopWords } from '@/lib/public/shop-words'
+import { shownStatus } from '@/lib/products/availability'
+import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { CxMenuClient, type CxCategory, type CxProduct } from './CxMenuClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 
-export const metadata = { title: 'Menu' }
+export async function generateMetadata({ params }: { params: { slug: string } }) {
+  const { data, error } = await supabaseAdmin.from('businesses').select('industry, industry_subtype').eq('slug', decodeURIComponent(params.slug ?? '').toLowerCase()).maybeSingle()
+  if (error) console.error('[slug/menu] shop type read failed:', error.message)
+  return { title: shopWords(data?.industry as string | null, data?.industry_subtype as string | null).list }
+}
 
 export default async function CxMenuPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
@@ -33,7 +40,7 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
       .limit(100),
     supabaseAdmin
       .from('pos_products')
-      .select('id, name, description, price, image_url, category_id, featured, sort_order, status')
+      .select('id, name, description, price, image_url, category_id, featured, sort_order, status, track_stock, track_inventory, stock_quantity')
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -44,7 +51,8 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
   ])
 
   const categories: CxCategory[] = (catsRes.data ?? []) as CxCategory[]
-  const products: CxProduct[] = (prodsRes.data ?? []) as CxProduct[]
+  const { enabled: ordering } = await loadPublicOrdering(bid)
+  const products = (prodsRes.data ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as CxProduct[]
 
   return (
     <CxMenuClient

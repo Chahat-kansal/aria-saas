@@ -14,7 +14,7 @@ export default function ContactPage() {
     background: 'rgba(255,255,255,0.06)',
     border: '1px solid rgba(255,255,255,0.12)',
     borderRadius: 8, padding: '10px 14px',
-    color: '#fff', fontSize: 14, outline: 'none',
+    color: '#fff', fontSize: 16, minHeight: 48, outline: 'none',
     fontFamily: 'inherit',
   }
 
@@ -49,7 +49,7 @@ export default function ContactPage() {
           <h1 style={{ fontSize: 32, fontWeight: 700, color: '#fff', margin: '0 0 8px', fontFamily: "var(--font-fraunces, Fraunces),serif" }}>
             Get in touch
           </h1>
-          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', margin: 0 }}>
+          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', margin: 0 }}>
             Questions, feedback, or partnership enquiries —{' '}
             <a href="mailto:hello@ariaos.site" style={{ color: '#7FB897', textDecoration: 'none' }}>
               hello@ariaos.site
@@ -64,7 +64,7 @@ export default function ContactPage() {
           }}>
             <p style={{ fontSize: 28, margin: '0 0 8px' }}>✓</p>
             <p style={{ color: '#7FB897', fontWeight: 700, margin: '0 0 4px' }}>Message sent</p>
-            <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 13, margin: 0 }}>
+            <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: 0 }}>
               We'll get back to you at {email}
             </p>
           </div>
@@ -72,17 +72,17 @@ export default function ContactPage() {
           <form onSubmit={handleSubmit}
             style={{ background: '#111a14', border: '1px solid rgba(127,184,151,0.15)', borderRadius: 16, padding: 32, display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Name</label>
+              <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Name</label>
               <input value={name} onChange={e => setName(e.target.value)}
                 placeholder="Your name" required style={inputStyle} />
             </div>
             <div>
-              <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Email</label>
+              <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Email</label>
               <input type="email" value={email} onChange={e => setEmail(e.target.value)}
                 placeholder="you@example.com" required style={inputStyle} />
             </div>
             <div>
-              <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Message</label>
+              <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Message</label>
               <textarea value={message} onChange={e => setMessage(e.target.value)}
                 placeholder="How can we help?" required rows={5}
                 style={{ ...inputStyle, resize: 'vertical' }} />
@@ -100,7 +100,7 @@ export default function ContactPage() {
               style={{
                 padding: '12px 0', borderRadius: 8, border: 'none',
                 background: status === 'sending' ? 'rgba(127,184,151,0.4)' : '#7FB897',
-                color: '#fff', fontWeight: 700, fontSize: 15, cursor: status === 'sending' ? 'default' : 'pointer',
+                color: '#0E1611', fontWeight: 700, fontSize: 15, cursor: status === 'sending' ? 'default' : 'pointer',
                 fontFamily: 'inherit', transition: 'background 0.15s',
               }}>
               {status === 'sending' ? 'Sending…' : 'Send message'}
@@ -108,7 +108,7 @@ export default function ContactPage() {
           </form>
         )}
 
-        <p style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: 'rgba(255,255,255,0.2)' }}>
+        <p style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
           © {new Date().getFullYear()} Aria OS · ariaos.site
         </p>
       </div>

@@ -7,7 +7,7 @@ const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
@@ -80,7 +80,7 @@ export function OnboardingClient({ slug, bizName, logoUrl }: {
       const res  = await fetch('/api/cx/' + slug + '/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'verify', phone: phone.trim(), code }),
+        body: JSON.stringify({ action: 'verify', phone: phone.trim(), code, name: name.trim() }),
       })
       const data = await res.json() as { ok?: boolean; error?: string }
       if (data.ok) {

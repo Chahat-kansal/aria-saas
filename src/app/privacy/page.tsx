@@ -8,12 +8,12 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   const updated = '20 May 2026'
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto', padding: '60px 24px 120px', fontFamily: 'Inter, system-ui, sans-serif', color: '#1a1a2e', lineHeight: 1.7 }}>
+    <div style={{ boxSizing: 'border-box', minHeight: '100vh', background: '#ffffff', boxShadow: '0 0 0 100vmax #ffffff', clipPath: 'inset(0 -100vmax)', maxWidth: 760, margin: '0 auto', padding: '40px 24px 120px', fontFamily: 'Inter, system-ui, sans-serif', color: '#1a1a2e', lineHeight: 1.7 }}>
       <div style={{ marginBottom: 48 }}>
         <a href="/" style={{ fontSize: 14, color: '#2D5240', textDecoration: 'none', fontWeight: 600 }}>← Aria OS</a>
       </div>
-      <h1 style={{ fontSize: 36, fontWeight: 800, marginBottom: 8, letterSpacing: '-0.5px' }}>Privacy Policy</h1>
-      <p style={{ color: '#666', marginBottom: 48 }}>Last updated: {updated}</p>
+      <h1 style={{ fontSize: 32, fontWeight: 800, marginBottom: 8, letterSpacing: '-0.5px' }}>Privacy Policy</h1>
+      <p style={{ color: '#5a5a5a', marginBottom: 48 }}>Last updated: {updated}</p>
 
       <p style={{ marginBottom: 32 }}>Aria OS ("we", "us", "our") operates the Aria OS platform at ariaos.site. This policy explains how we collect, use, and protect your information.</p>
 

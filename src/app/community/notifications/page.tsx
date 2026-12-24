@@ -69,7 +69,7 @@ export default function NotificationsPage() {
       </Link>
 
       <header style={{ marginBottom: 16 }}>
-        <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Notifications</p>
+        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Notifications</p>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '4px 0 0', fontFamily: FONT_DISPLAY, letterSpacing: '-0.01em' }}>
           What&apos;s happening
         </h1>
@@ -124,7 +124,7 @@ export default function NotificationsPage() {
                     </p>
                   )}
                 </div>
-                <span style={{ fontSize: 10, color: C.textMuted, flexShrink: 0, marginTop: 2 }}>{fmtRel(n.created_at)}</span>
+                <span style={{ fontSize: 12, color: C.textMuted, flexShrink: 0, marginTop: 2 }}>{fmtRel(n.created_at)}</span>
               </Link>
             )
           })}

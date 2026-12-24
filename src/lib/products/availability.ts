@@ -18,6 +18,15 @@ export const isSoldOut = (p: { status?: string | null }): boolean => p.status ==
 export const isUnavailable = (p: StockFlags & { status?: string | null; stock_quantity?: number | null }): boolean =>
   isSoldOut(p) || (isStockTracked(p) && p.stock_quantity != null && Number(p.stock_quantity) <= 0)
 
+/**
+ * EXTERNAL-LINKS — the status a page for customers shows. While online orders are on, an item that is counted with
+ * nothing left reads "sold out" there too: the order route has always refused it, so the page offered an item, took
+ * the order to the last step, and then said no. With orders off the page is a list to read, and only the owner's own
+ * "sold out" counts (a venue that never typed stock in must not see its whole menu greyed).
+ */
+export const shownStatus = <P extends StockFlags & { status?: string | null; stock_quantity?: number | null }>(p: P, ordering: boolean): string | null =>
+  isSoldOut(p) || (ordering && isUnavailable(p)) ? SOLD_OUT : p.status ?? null
+
 /** When a caller sends one flag, both are stored, so they cannot drift apart again. */
 export function bothStockFlags(body: Record<string, unknown>): { track_stock: boolean; track_inventory: boolean } | null {
   const a = body.track_stock, b = body.track_inventory

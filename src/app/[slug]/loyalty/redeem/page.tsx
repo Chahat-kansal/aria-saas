@@ -11,7 +11,7 @@ const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
@@ -65,7 +65,7 @@ export default async function LoyaltyRedeemPage({ params, searchParams }: {
     <div style={{ minHeight: '100dvh', color: INK, background: BG }}>
       <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
       <div style={{ maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, padding: '32px 16px' }}>
-        <Link href={backHref} style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, textDecoration: 'none' }}>&larr; Back to rewards</Link>
+        <Link href={backHref} style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, textDecoration: 'none', display: 'inline-block', padding: '12px 0' }}>&larr; Back to rewards</Link>
 
         <div style={{
           marginTop: 24, padding: '32px 22px', textAlign: 'center',
@@ -76,6 +76,7 @@ export default async function LoyaltyRedeemPage({ params, searchParams }: {
             <>
               <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 24, margin: '0 0 8px' }}>Sign in first</p>
               <p style={{ fontFamily: FB, fontSize: 14, color: INK_MUTED, margin: 0 }}>Sign in to your {biz.name} loyalty account to redeem this reward.</p>
+              <Link href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/loyalty/redeem?rule=' + ruleId)} style={{ display: 'inline-block', marginTop: 18, background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '13px 28px', fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>Sign in</Link>
             </>
           ) : !eligible ? (
             <>
@@ -98,6 +99,8 @@ export default async function LoyaltyRedeemPage({ params, searchParams }: {
               <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: 0, lineHeight: 1.5 }}>
                 Show this screen to staff at the counter to redeem — they&apos;ll apply it to your order.
               </p>
+              {/* Staff scan a member, not a picture of a reward. */}
+              <Link href={'/' + slug + '/scan'} style={{ display: 'inline-block', marginTop: 18, background: INK, color: '#fff', borderRadius: 100, padding: '13px 28px', fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>Show my code</Link>
               <p style={{ fontFamily: FB, fontSize: 12, color: INK_MUTED, margin: '10px 0 0' }}>
                 Your balance: {pts} pts
               </p>

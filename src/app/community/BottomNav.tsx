@@ -84,7 +84,7 @@ export function BottomNav() {
                 )}
               </span>
               {t.href === '/community/notifications' && unread > 0 && (
-                <span style={{ position: 'absolute', top: 3, right: 6, minWidth: 15, height: 15, padding: '0 3px', borderRadius: 8, background: PALETTE.live, color: '#fff', fontSize: 9, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
+                <span style={{ position: 'absolute', top: 3, right: 6, minWidth: 15, height: 15, padding: '0 3px', borderRadius: 8, background: PALETTE.live, color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
                   {unread > 9 ? '9+' : unread}
                 </span>
               )}
@@ -133,7 +133,7 @@ export function BottomNav() {
                 )}
               </span>
               {t.href === '/community/notifications' && unread > 0 && (
-                <span style={{ position: 'absolute', top: 3, right: 6, minWidth: 15, height: 15, padding: '0 3px', borderRadius: 8, background: PALETTE.live, color: '#fff', fontSize: 9, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
+                <span style={{ position: 'absolute', top: 3, right: 6, minWidth: 15, height: 15, padding: '0 3px', borderRadius: 8, background: PALETTE.live, color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
                   {unread > 9 ? '9+' : unread}
                 </span>
               )}

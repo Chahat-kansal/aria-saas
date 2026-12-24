@@ -53,7 +53,7 @@ export default function MyChatsPage() {
       </Link>
 
       <header style={{ marginBottom: 16 }}>
-        <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Your chats</p>
+        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Your chats</p>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '4px 0 0', fontFamily: FONT_DISPLAY, letterSpacing: '-0.01em' }}>
           Messages
         </h1>
@@ -78,7 +78,7 @@ export default function MyChatsPage() {
           {/* Direct messages — business DMs (listing_id IS NULL) */}
           {dmChats.length > 0 && (
             <section>
-              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: '0 0 10px' }}>Direct messages</p>
+              <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: '0 0 10px' }}>Direct messages</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {dmChats.map(c => {
                   const last = c.messages?.[c.messages.length - 1]
@@ -111,7 +111,7 @@ export default function MyChatsPage() {
                         )}
                       </div>
                       <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                        <span style={{ fontSize: 10, color: C.textMuted }}>{fmtRel(c.last_message_at)}</span>
+                        <span style={{ fontSize: 12, color: C.textMuted }}>{fmtRel(c.last_message_at)}</span>
                         {c.unread_for_member && <div style={{ width: 8, height: 8, borderRadius: '50%', background: C.accent }} />}
                         <ChevronRight size={14} style={{ color: C.textMuted }} />
                       </div>
@@ -125,7 +125,7 @@ export default function MyChatsPage() {
           {/* Marketplace — listing chats (unchanged) */}
           {listingChats.length > 0 && (
             <section>
-              {dmChats.length > 0 && <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 10px' }}>Marketplace</p>}
+              {dmChats.length > 0 && <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 10px' }}>Marketplace</p>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {listingChats.map(c => {
                   const last = c.messages?.[c.messages.length - 1]
@@ -155,7 +155,7 @@ export default function MyChatsPage() {
                         )}
                       </div>
                       <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                        <span style={{ fontSize: 10, color: C.textMuted }}>{fmtRel(c.last_message_at)}</span>
+                        <span style={{ fontSize: 12, color: C.textMuted }}>{fmtRel(c.last_message_at)}</span>
                         {c.unread_for_member && <div style={{ width: 8, height: 8, borderRadius: '50%', background: C.accent }} />}
                         <ChevronRight size={14} style={{ color: C.textMuted }} />
                       </div>

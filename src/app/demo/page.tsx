@@ -31,17 +31,17 @@ export default function DemoPage() {
       >
       <div id="demo-video" style={{ background: '#030510' }}>
       <div style={{ maxWidth: 800, margin: '0 auto', padding: '64px 24px' }}>
-        <Link href="/" style={{ fontSize: 13, color: 'rgba(130,160,200,0.6)', textDecoration: 'none', display: 'inline-block', marginBottom: 48 }}>← Aria</Link>
+        <Link href="/" style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', textDecoration: 'none', display: 'inline-block', marginBottom: 48 }}>← Aria</Link>
 
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
           <h1 style={{ fontSize: 40, fontWeight: 900, margin: '0 0 12px', letterSpacing: '-0.03em' }}>See Aria in action</h1>
-          <p style={{ fontSize: 16, color: 'rgba(130,160,200,0.75)', margin: 0 }}>60 seconds. Free 14-day trial — no credit card required.</p>
+          <p style={{ fontSize: 16, color: 'rgba(170,195,225,0.9)', margin: 0 }}>60 seconds. Free 14-day trial — no credit card required.</p>
         </div>
 
         <div style={{ aspectRatio: '16/9', background: '#0A0E1E', borderRadius: 20, border: '1px solid #1A2240', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', marginBottom: 40, overflow: 'hidden', position: 'relative' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>▶</div>
           <p style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px', color: 'rgba(220,240,255,0.7)' }}>Demo video</p>
-          <p style={{ fontSize: 13, color: 'rgba(130,160,200,0.5)', margin: 0 }}>Launching at soft launch — recording in progress</p>
+          <p style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', margin: 0 }}>Launching at soft launch — recording in progress</p>
         </div>
 
         <div style={{ textAlign: 'center', marginBottom: 56 }}>
@@ -58,7 +58,7 @@ export default function DemoPage() {
             <div key={h.title} style={{ background: '#0A0E1E', borderRadius: 14, padding: '24px', border: '1px solid #1A2240' }}>
               <div style={{ fontSize: 28, marginBottom: 12 }}>{h.icon}</div>
               <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>{h.title}</div>
-              <p style={{ fontSize: 13, color: 'rgba(130,160,200,0.75)', margin: 0, lineHeight: 1.6 }}>{h.desc}</p>
+              <p style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', margin: 0, lineHeight: 1.6 }}>{h.desc}</p>
             </div>
           ))}
         </div>

@@ -45,7 +45,7 @@ export default function CommunitySearchPage() {
       </Link>
 
       <header style={{ marginBottom: 16 }}>
-        <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Search</p>
+        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Search</p>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '4px 0 0', fontFamily: FONT_DISPLAY, letterSpacing: '-0.01em' }}>
           Find local shops + products
         </h1>
@@ -105,7 +105,7 @@ export default function CommunitySearchPage() {
           {/* Shops */}
           {(tab === 'all' || tab === 'business') && businesses.length > 0 && (
             <section>
-              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 10px' }}>Shops ({businesses.length})</p>
+              <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 10px' }}>Shops ({businesses.length})</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {businesses.map(b => <BusinessRow key={b.id} biz={b} />)}
               </div>
@@ -115,7 +115,7 @@ export default function CommunitySearchPage() {
           {/* Products */}
           {(tab === 'all' || tab === 'listing') && listings.length > 0 && (
             <section>
-              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 10px' }}>Marketplace ({listings.length})</p>
+              <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 10px' }}>Marketplace ({listings.length})</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
                 {listings.map(l => <ListingTile key={l.id} listing={l} />)}
               </div>

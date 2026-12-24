@@ -7,8 +7,8 @@ export const BG = '#f3efe4'
 export const INK = '#0a0a0a'
 export const ACCENT = '#d9f54e'
 export const ACCENT_TEXT = '#2f3a06'
-export const INK_MUTED = '#6b7280'
-export const RED = '#ef4444'
+export const INK_MUTED = '#5a6070'
+export const RED = '#b91c1c'
 export const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 export const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 

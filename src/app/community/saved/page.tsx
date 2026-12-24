@@ -49,7 +49,7 @@ export default function SavedPage() {
   return (
     <main style={{ maxWidth: MAX_W, margin: '0 auto', padding: '20px 16px 24px' }}>
       <header style={{ marginBottom: 16 }}>
-        <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Saved</p>
+        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Saved</p>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '4px 0 0', fontFamily: FONT_DISPLAY, letterSpacing: '-0.01em' }}>
           Your offers wallet
         </h1>
