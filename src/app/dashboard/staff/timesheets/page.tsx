@@ -33,8 +33,6 @@ export default function TimesheetsPage() {
   const [weekStart, setWeekStart] = useState(() => getMondayOf(new Date(), venueTz))
   const [timesheets, setTimesheets] = useState<Timesheet[]>([])
   const [loading, setLoading] = useState(true)
-  const [approving, setApproving] = useState<string | null>(null)
-  const [approvingAll, setApprovingAll] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
   const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string }>>([])
   const [form, setForm] = useState({ staff_member_id: '', clock_in_date: '', clock_in_time: '09:00', clock_out_time: '17:00', break_minutes: 30, break_type: 'unpaid', notes: '' })
@@ -62,24 +60,6 @@ export default function TimesheetsPage() {
   useEffect(() => {
     fetch('/api/staff/members?status=active').then(r => r.json()).then(d => setStaffList(d.members ?? []))
   }, [])
-
-  const approve = async (id: string) => {
-    setApproving(id)
-    const saved = (await saveFetch(`/api/staff/timesheets/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) })).ok
-    setApproving(null)
-    if (!saved) return
-    load()
-  }
-
-  const approveAll = async () => {
-    const waiting = timesheets.filter(t => !t.approved && t.clock_out), odd = waiting.filter(t => t.issues).length
-    if (odd && !confirm(`Approve all ${waiting.length}? ${odd} of them ${odd > 1 ? 'have' : 'has'} something to look at, listed above.`)) return
-    setApprovingAll(true)
-    for (const t of timesheets.filter(t => !t.approved && t.clock_out)) {
-      await saveFetch(`/api/staff/timesheets/${t.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) })
-    }
-    setApprovingAll(false); load()
-  }
 
   const saveManual = async () => {
     if (!form.staff_member_id || !form.clock_in_date) return
@@ -142,15 +122,10 @@ export default function TimesheetsPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button onClick={() => setShowAddForm(v => !v)} style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>+ Add entry</button>
-          {pendingCount > 0 && (
-            <button onClick={approveAll} disabled={approvingAll} style={{ padding: '7px 16px', borderRadius: 8, background: C.green, color: C.darkGreen, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
-              {approvingAll ? 'Approving…' : `Approve all (${pendingCount})`}
-            </button>
-          )}
         </div>
       </div>
 
-      {business?.id && <TimesheetExport bid={business.id} week={weekStart} tz={venueTz} />}
+      {business?.id && <TimesheetExport week={weekStart} />}
 
       {/* Summary stats */}
       <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
@@ -162,12 +137,14 @@ export default function TimesheetsPage() {
           { label: 'Overtime shifts', value: String(overtimeCount), color: overtimeCount > 0 ? C.red : C.muted },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '12px 14px' }}>
-            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: "italic", color }}>{failed ? "—" : value}</div>
+            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: "italic", color }}>{failed || loading ? "—" : value}</div>
             <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{label}</div>
           </div>
         ))}
       </div>
 
+      {/* TEAM-5 — the one place to approve: the clean ones together, the rest one at a time with what is wrong beside them. */}
+      <div id="timesheet-check" style={{ scrollMarginTop: 80 }} />
       <TimesheetReview weekStart={weekStart} stamp={stamp} onChanged={() => void load()} />
 
       {/* Manual entry form */}
@@ -262,7 +239,7 @@ export default function TimesheetsPage() {
                           ) : !t.clock_out ? (
                             <span style={{ fontSize: 11, color: '#60a5fa' }}>● Clocked in</span>
                           ) : (
-                            <button onClick={() => approve(t.id)} disabled={approving === t.id} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 6, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer' }}>Approve</button>
+<a href="#timesheet-check" style={{ fontSize: 14, color: C.amber, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Waiting, see the check above</a>
                           )}
                         </td>
                         <td style={{ padding: '10px 14px' }}>
