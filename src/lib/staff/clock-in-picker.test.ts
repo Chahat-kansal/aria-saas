@@ -42,8 +42,4 @@ describe('Staff page', () => {
     expect(page.slice(sel, sel + 300)).toContain('aria-label="Who is clocking in"')
     expect(page).toContain("body: JSON.stringify({ staff_name: name.trim() })")
   })
-  it('shows Australian dates in the week headers', () => {
-    expect(page).toContain('{formatAuDate(weekDates[0])} – {formatAuDate(weekDates[6])}')
-    expect(page).toContain('Week of {formatAuDate(week)}')
-  })
 })

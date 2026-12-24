@@ -573,3 +573,17 @@ Wording: the early-finish text is unchanged. The shift offer now says "about $X 
 **Gates.** Type check of the agents, their routes, the three changed screens and the staff area: 0 errors. 1,416 tests green (agents, staff, inventory, orders, agent routes). Lint: no errors. Not run: the full suite, `next build`, a browser, a real model call. Nothing was written to live.
 
 **Cost.** Two agents that never got as far as the model now do: menu, one Haiku call a day, about $0.0008 a business; waste, about $0.0011, only where a product has a prep time or shelf life (none today).
+
+---
+
+## TEAM-4: one of everything (25 Dec, "some stuff is doubled and half of the stuff exist but doesn't work")
+
+| Was | Now |
+|---|---|
+| 19 buttons on the Staff page, two called Leave; Pay, Till logins and Performance hard or impossible to find | one menu on every team page: Today, Roster, Timesheets, Leave, People, Pay, More |
+| three ways to make a roster (Auto-schedule, Roster generator, Draft with Aria), all on one scheduler with different settings | one: Draft with Aria on the Roster page, with the hours check, fewest people on, public holidays, forecast chart and older drafts |
+| "+ add" on the Staff page saved to `staff_shifts`, which the roster and the staff app never read (0 rows, every business) | gone; shifts are added on the roster |
+| two leave lists, two timesheet lists, two team lists | the fuller page of each; it gained what only the other had (unpaid leave, CSV and PDF downloads, team search with visa and app status) |
+| "Connect Xero" and "Connect MYOB" opened those companies' sales pages | Pay runs, and our own Xero page |
+
+Old `?tab=` links open the right page. No LLM call: +$0.0000/business/day.

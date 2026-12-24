@@ -38,6 +38,8 @@ function isPercentToken(token: string): boolean { return /%\s*$/.test(token.trim
 /** Extract every numeric literal from a string — for building an allowed-set out of ground-truth prose. */
 export function numbersIn(corpus: string): number[] {
   const out: number[] = []
+  // MIND-4 — a date is not a figure. On 25 December "2026-12-25" let an invented $25.00 through as "read from the records".
+  corpus = corpus.replace(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/g, ' ')
   for (const m of corpus.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) {
     const v = parseFloat(m.replace(/,/g, ''))
     if (Number.isFinite(v)) out.push(v)
