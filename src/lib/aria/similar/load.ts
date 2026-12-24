@@ -27,11 +27,12 @@ async function pages<T>(what: string, read: (from: number, to: number) => Promis
 
 /** Rent the owner typed as a monthly amount on Cash flow, else rent they recorded with dates, as a monthly figure. Pure. */
 export function rentFrom(rows: Array<{ label: string | null; category: string | null; amount: number | string | null; expense_date: string | null; date: string | null }>, today: string): number | null {
+  const dollars = (xs: typeof rows) => { let t = 0; for (const x of xs) t += Number(x.amount); return t }
   const rent = rows.filter(r => /\b(rent|lease)\b/i.test(String(r.label ?? '') + ' ' + String(r.category ?? '')) && Number(r.amount) > 0)
   const monthly = rent.filter(r => !r.expense_date && !r.date)
-  if (monthly.length) return monthly.reduce((t, r) => t + Number(r.amount), 0)
+  if (monthly.length) return dollars(monthly)
   const since = addDaysYmd(today, -90), dated = rent.filter(r => { const d = String(r.expense_date ?? r.date).slice(0, 10); return d >= since && d <= today })
-  return dated.length ? dated.reduce((t, r) => t + Number(r.amount), 0) / 3 : null
+  return dated.length ? dollars(dated) / 3 : null
 }
 
 export async function readFigures(businessId: string): Promise<Figures> {
@@ -45,9 +46,10 @@ export async function readFigures(businessId: string): Promise<Figures> {
   const none: Figures = { sales: 0, days, yearly: null, goodsPct: null, goodsCoverage: 0, wages: null, wagesNote: null, rentMonthly: null }
   if (days < MIN_DAYS) return none
 
-  const [year, sales, items, costs, sheets, expenses] = await Promise.all([
+  const [year, recent, taxes, items, costs, sheets, expenses] = await Promise.all([
     getRevenueForRange(businessId, addDaysYmd(today, -days), last, tz),
-    pages<{ total_amount: number | null; tax_amount: number | null }>('sales', (a, z) => supabaseAdmin.from('pos_sales').select('total_amount, tax_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', from).lte('created_at', to).order('id').range(a, z)),
+    getRevenueForRange(businessId, start, last, tz),
+    pages<{ tax_amount: number | null }>('sales', (a, z) => supabaseAdmin.from('pos_sales').select('tax_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', from).lte('created_at', to).order('id').range(a, z)),
     pages<{ product_id: string | null; product_name: string | null; quantity: number | null; line_total: number | null }>('sale items', (a, z) => supabaseAdmin.from('pos_sale_items').select('product_id, product_name, quantity, line_total, pos_sales!inner(business_id, status, created_at)').eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', from).lte('pos_sales.created_at', to).order('id').range(a, z)),
     resolveCostBatch(supabaseAdmin, businessId, null),
     pages<PaidSheet>('timesheets', (a, z) => supabaseAdmin.from('pos_timesheets').select('staff_member_id, staff_id, clock_in, hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', from).lte('clock_in', to).order('id').range(a, z)),
@@ -55,7 +57,7 @@ export async function readFigures(businessId: string): Promise<Figures> {
   ])
   if (expenses.error) throw new Error('expenses read failed: ' + expenses.error.message)
 
-  const gross = sales.reduce((t, s) => t + Number(s.total_amount ?? 0), 0), tax = sales.reduce((t, s) => t + Number(s.tax_amount ?? 0), 0)
+  const gross = recent.revenue, tax = taxes.reduce((t, s) => t + Number(s.tax_amount ?? 0), 0)
   if (!(gross > 0)) return none
   const exGst = (gross - tax) / gross
   let known = 0, all = 0, cost = 0, worst = 1, suspect: string | null = null

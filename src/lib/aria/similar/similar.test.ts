@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, costs: new Map<st
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t) } }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 vi.mock('@/lib/inventory/resolve-cost', () => ({ resolveCostBatch: async () => h.costs }))
-vi.mock('@/lib/aria/revenue-snapshot', () => ({ getRevenueForRange: async () => ({ revenue: h.revenue }) }))
+vi.mock('@/lib/aria/revenue-snapshot', () => ({ getRevenueForRange: async (_b: string, from: string, to: string) => ({ revenue: (Date.parse(to) - Date.parse(from)) / 86_400_000 < 28 ? 1100 : h.revenue }) }))
 vi.mock('@/lib/staff/rates-on-file', () => ({ payForSheets: async () => h.pay }))
 import { bandFor, GROUP_FOR_TYPE, GROUPS } from './ato'
 import { compare, type Figures } from './compare'

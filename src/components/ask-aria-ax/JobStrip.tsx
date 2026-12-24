@@ -52,7 +52,7 @@ export function JobStrip({ businessId, refreshKey }: { businessId: string | null
           <div key={j.id} style={{ border: '1px solid rgba(127,184,151,.45)', borderRadius: 12, padding: '8px 10px', background: 'rgba(45,82,64,.06)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span aria-hidden style={{ width: 8, height: 8, borderRadius: 4, background: '#2D5240', animation: j.status === 'running' ? 'ax-job-pulse 1.4s ease-in-out infinite' : undefined }} />
-              <span style={{ flex: '1 1 160px', minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ flex: '1 1 calc(100% - 20px)', minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 <b>{j.title}</b>{step ? ' — ' + step.label : ''}{j.status === 'queued' ? ' (starting)' : j.status === 'needs_input' ? ' (needs you)' : ''}
               </span>
               {j.steps.length > 1 && <button aria-expanded={stepsOf === j.id} aria-label={'Steps of ' + j.title} onClick={() => setStepsOf(stepsOf === j.id ? null : j.id)} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', background: 'var(--ax-c-panel,#fff)', color: 'inherit' }}>Steps</button>}

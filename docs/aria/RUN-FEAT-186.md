@@ -47,3 +47,14 @@ Memory gate ignores the mark · settings ignore the turn · summaries ignore a p
 ## Decisions taken
 - Schema: used `agent_settings` documents instead of waiting for DDL, as nine other features do. The SQL files are kept and marked not needed.
 - Invoice PDFs (P8), keep-periods (P6): left alone. Both change what customers hold or delete data.
+
+## Group 4: found by running the suite on the 25th
+- A background job's figure check took the parts of dates as figures it had read, so on the 25th an invented $25.00 was kept. A date now proves only itself. The test that caught it passes on every other day of the month.
+- The compare page's sales total comes from the canonical revenue helper (the canon rail flagged the first version once it was committed).
+- Job strip: the name has its own line and the buttons sit together under it (Stop used to drop to a line of its own).
+
+## Gates (25 Dec, real exit codes)
+- Full `tsc --noEmit`: 0 on `8e650f7d`; the four files changed after it were checked again on their own: 0. `vitest run`: 7,836 of 7,837 on the first full run; the one red is Group 4, fixed and green with its neighbours. `eval:ask`: 0, 488/508 (floor 488).
+- ESLint on changed files: 0. Canon rail against `e88a7eab`: pass.
+- Browser at 384px with made-up data: tool settings, daily limit, compare, chat memory and tags, owner jobs, customer edit. All pass, none scrolls sideways. Script: `scripts/phone-pass/feat186-flow.mjs`.
+- Not run: `npm run build`, `check:live`, the smoke suite, the pre-push hook. No live model, no real message, no production write. The interview card was tested in code, not in a browser.
