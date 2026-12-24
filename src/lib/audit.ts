@@ -47,6 +47,7 @@ export type AuditAction =
   | 'team.document_signed'
   | 'team.hiring'
   | 'team.roster_rules_changed'
+  | 'team.auto_roster_changed'
   | 'team.swap_by_rule'
   | 'team.staff_imported'
   | 'team.paused'

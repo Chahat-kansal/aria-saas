@@ -12,6 +12,8 @@ import { localWallClock } from './award-pay'
 import { shiftForClockIn, type RosteredShift } from './rostered'
 import type { Checked } from './timesheet-check'
 import { venueMonday } from './schedule-week'
+import { loadAuto } from './auto-roster-store'
+import { loadSites } from './sites'
 import { requestWords, stageOf, type ShiftRequest } from './shift-requests'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { currentDocs, expiryState, loadStaffDocs, DOC_TYPES } from './staff-docs'
@@ -43,6 +45,8 @@ export interface Attention {
   labour_today: LabourToday
   /** Set once the yearly award change has passed since Aria last read the rates. */
   rates_note: string | null
+  /** TEAM-5 — weeks Aria built by itself that are still waiting for the owner. */
+  built: Array<{ week: string; outlet: string | null; site: string | null; shifts: number; gaps: number; held: string | null }>
 }
 
 export function labourWeek(from: string, to: string, sheets: Array<{ date: string; pay_cents: number | null; hours: number | null; topup_hours?: number }>, sales: number): LabourWeek {
@@ -89,14 +93,26 @@ export async function labourToday(businessId: string, today: string, tz: string,
   return { wages_cents: wages, unknown_pay: unknown, on_now: on.length, sales: sales.revenue, pct: !unknown && wages > 0 && sales.revenue > 0 ? +(wages / 100 / sales.revenue * 100).toFixed(1) : null }
 }
 
+async function builtWaiting(bid: string, today: string): Promise<Attention['built']> {
+  const builds = (await loadAuto(bid)).builds.filter(b => b.how === 'auto' && addDaysYmd(b.week, 6) >= today)
+  if (!builds.length) return []
+  const [{ data, error }, sites] = await Promise.all([supabaseAdmin.from('pos_rosters').select('outlet_id,week_start,published,status').eq('business_id', bid).in('week_start', builds.map(b => b.week)), loadSites(bid)])
+  if (error) throw new Error('pos_rosters read failed: ' + error.message)
+  return builds.flatMap(b => {
+    const r = ((data ?? []) as Array<{ outlet_id: string; week_start: string; published: boolean | null; status: string | null }>).find(x => x.week_start === b.week && x.outlet_id === b.outlet)
+    return r && !r.published && r.status !== 'published' ? [{ week: b.week, outlet: b.outlet, site: sites.length > 1 ? sites.find(s => s.id === b.outlet)?.name ?? null : null, shifts: b.shifts.length, gaps: b.gaps.length, held: b.held ?? null }] : []
+  })
+}
+
 export async function loadAttention(businessId: string, now = new Date()): Promise<Attention> {
   const pic = await loadPicture(businessId, undefined, undefined, now), { today, timezone: tz } = pic
   const monday = venueMonday(tz, now), lastMonday = addDaysYmd(monday, -7)
-  const [requests, checked, docs, staffQ, sales, dates] = await Promise.all([
+  const [requests, checked, docs, staffQ, sales, dates, built] = await Promise.all([
     loadRequests(businessId, today), loadCheckedDays(businessId, lastMonday, today, { now }), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,status').eq('business_id', businessId),
     getRevenueForRange(businessId, monday, today, tz),
     comingUp(businessId, today, 7).catch(e => { console.error('[attention] people dates failed:', e instanceof Error ? e.message : e); return null }),
+    builtWaiting(businessId, today).catch(e => { console.error('[attention] built rosters failed:', e instanceof Error ? e.message : e); return [] as Attention['built'] }),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const people = new Map(((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; status: string | null }>).map(p => [p.id, p]))
@@ -114,6 +130,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   const papers = currentDocs(docs).filter(d => people.get(d.staff_id)?.status === 'active').map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon')
   const waiting = checked.sheets.filter(s => !s.approved && !s.running)
   return {
+    built,
     today, timezone: tz,
     cant_work: coming.filter(s => s.declined_at && s.source === 'roster' && instant(s.start_time) > t).map(s => ({ shift_id: s.id, name: s.staff_name, reason: s.decline_reason ?? null, start: s.start_time, end: s.end_time, role: s.role })),
     requests: ready.slice(0, 20).map((r, i) => ({ id: r.id, words: requestWords(r, name), message: r.detail.message, cost_change_cents: costs[i].change, cost_known: costs[i].known })),

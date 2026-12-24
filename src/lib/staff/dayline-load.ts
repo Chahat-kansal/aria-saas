@@ -24,7 +24,7 @@ export interface DayLineData {
   needs: DayNeed[]
   check: LineCheck & { shortest_hours: number | null }
 }
-const WHY = { rule: 'your cover rules', sales: 'your recent sales', minimum: 'the usual minimum of 2, because you have set no cover rules' }
+const WHY = { rule: 'your cover rules', sales: 'your recent sales', minimum: 'the usual minimum of 2, because you have set no cover rules', work: 'the jobs you added' }
 
 async function needsFor(bid: string, week: string, site: string | null, now: Date): Promise<{ needs: DayNeed[]; shortest: number | null }> {
   const dates = Array.from({ length: 7 }, (_, i) => addDaysYmd(week, i))

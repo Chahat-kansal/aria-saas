@@ -70,6 +70,8 @@ export interface OwnShift {
   decline_reason: string | null
   moved_from: { start: string; end: string; at: string } | null
   tasks: ShiftTask[]
+  /** TEAM-5 — Aria drafted this shift; 'auto' = and published the week without a person. Absent = a person put it there. */
+  by_aria?: 'checked' | 'auto'
   /** false = added by hand outside the roster: shown, but it has no roster to answer on. */
   can_answer: boolean
 }
@@ -94,6 +96,6 @@ export function ownShifts(team: Pick<TeamDays, 'shifts'>, staffMemberId: string,
   return team.shifts.filter(s => s.published && s.staff_member_id === staffMemberId).map(s => ({
     week_start: s.week_start, start_time: s.start_time, end_time: s.end_time, hours: s.hours, role: s.role, area_name: s.area_name, ...(s.outlet_id && sites[s.outlet_id] ? { site_name: sites[s.outlet_id] } : {}),
     confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id, notes: s.notes, break_minutes: s.break_minutes, break_at: s.break_at ?? null, declined_at: s.declined_at ?? null,
-    decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.source === 'roster' ? jobsOn(s, sameDay(s.start_time), lists) : s.tasks ?? [], can_answer: s.source === 'roster',
+    decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.source === 'roster' ? jobsOn(s, sameDay(s.start_time), lists) : s.tasks ?? [], can_answer: s.source === 'roster', ...(s.ai_generated ? { by_aria: s.auto_published ? 'auto' as const : 'checked' as const } : {}),
   }))
 }

@@ -22,23 +22,23 @@ function weekLabel(weekStart: string): string {
   return `${fmt(start)} – ${fmt(end)}`
 }
 
-const BTN = "px-3 py-1.5 rounded-lg text-sm transition-colors"
+const BTN = "min-h-[44px] px-3 py-1.5 rounded-lg text-sm transition-colors"
 const BTN_SECONDARY = `${BTN} border`
 
 export default function RosterToolbar(props: Props) {
   return (
-    <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="flex items-center justify-between flex-wrap gap-2 md:gap-3">
       <div className="flex items-center gap-2">
         <button onClick={props.onPrevWeek}
-          className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
+          className="w-11 h-11 rounded-lg flex items-center justify-center transition-colors"
           style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}>
           ‹
         </button>
-        <span className="text-sm font-medium text-white min-w-[170px] text-center">
+        <span className="text-sm font-medium text-white min-w-[130px] text-center">
           {weekLabel(props.weekStart)}
         </span>
         <button onClick={props.onNextWeek}
-          className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
+          className="w-11 h-11 rounded-lg flex items-center justify-center transition-colors"
           style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}>
           ›
         </button>
@@ -46,14 +46,14 @@ export default function RosterToolbar(props: Props) {
 
       <div className="flex gap-2 flex-wrap items-center">
         <button onClick={props.onCopyLastWeek}
-          className={BTN_SECONDARY}
+          className={BTN_SECONDARY + ' hidden md:block'}
           style={{ background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}>
           Copy last week
         </button>
         <button onClick={props.onAIDraft} disabled={props.isGenerating}
-          className={BTN_SECONDARY + ' disabled:opacity-50'}
+          className={BTN_SECONDARY + ' disabled:opacity-50'} aria-label="Draft with Aria"
           style={{ background: 'rgba(127,184,151,0.12)', borderColor: 'rgba(127,184,151,0.4)', color: '#9AD0B2' }}>
-          {props.isGenerating ? 'Drafting…' : 'Draft with Aria'}
+          {props.isGenerating ? 'Drafting…' : <>Draft<span className="hidden md:inline"> with Aria</span></>}
         </button>
         <button onClick={props.onSave} disabled={!props.isDirty || props.isSaving}
           className={BTN + ' disabled:opacity-40'}
@@ -63,7 +63,7 @@ export default function RosterToolbar(props: Props) {
         <button onClick={props.onPublish} disabled={props.shiftCount === 0 || props.isPublishing}
           className={BTN + ' disabled:opacity-40 font-medium'}
           style={{ background: '#2D5240', color: '#9AD0B2' }}>
-          {props.isPublishing ? 'Publishing…' : `Publish (${props.shiftCount} shifts)`}
+          {props.isPublishing ? 'Publishing…' : <>Publish<span className="hidden md:inline"> ({props.shiftCount} shifts)</span></>}
         </button>
       </div>
     </div>

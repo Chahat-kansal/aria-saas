@@ -131,7 +131,8 @@ describe('people', () => {
     const leave = team(4).map(p => ({ staff_id: p.id, start_date: '2027-02-03', end_date: '2027-02-03', leave_type: 'annual', status: 'approved' }))
     const r = scheduleWeek(base({ leave }))
     expect(r.shifts.filter(s => s.start_time.startsWith('2027-02-03'))).toEqual([])
-    expect(r.gaps).toEqual([{ date: '2027-02-03', from: '09:00', to: '17:00', short_by: 2, nobody: true }])
+    expect(r.gaps).toMatchObject([{ date: '2027-02-03', from: '09:00', to: '17:00', short_by: 2, nobody: true }])
+    expect(r.gaps[0].why).toBe('2 people needed to keep at least 2 on, 2 short. Ana, Ben, Cas and Dee: on approved leave.')   // TEAM-5 — every gap says why
     expect(r.warnings).toContain('Wed 3 Feb: nobody can cover 09:00–17:00 within the work rules (Ana, Ben, Cas and Dee on approved leave).')
   })
   it('a short team is spread one per day before anyone doubles up', () => {

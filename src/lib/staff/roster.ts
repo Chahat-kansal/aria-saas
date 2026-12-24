@@ -42,6 +42,11 @@ export interface ShiftEntry {
   told?: string | null
   /** TEAM-3 — when the break is planned to start, 'HH:MM' venue time. Absent = no time planned (break-plan.ts). */
   break_at?: string | null
+  /** TEAM-5 — why Aria put it there, for the owner only, and the shift it was said about (auto-roster.ts whyOf). */
+  why?: string | null
+  why_for?: string | null
+  /** TEAM-5 — Aria published this week by itself, because the owner switched that on. */
+  auto_published?: boolean
 }
 
 export interface ShiftTask { id: string; title: string; done_at: string | null; /** The job list it came from (job-lists.ts). Absent = typed for this shift. */ list?: string }

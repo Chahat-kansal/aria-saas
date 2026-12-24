@@ -14,6 +14,7 @@ import DayLine from '@/components/staff/DayLine'
 import { awayWord, paidHours } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import RosterByArea from '@/components/staff/RosterByArea'
+import AriaBuilt from '@/components/staff/AriaBuilt'
 import RosterDraftPanel, { type DraftExtras } from '@/components/staff/RosterDraftPanel'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
@@ -71,6 +72,7 @@ export default function RosterPage() {
   const [showTemplates, setShowTemplates] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
+  const [more, setMore] = useState(false)
   const [loadNote, setLoadNote] = useState<string | null>(null), [loadFailed, setLoadFailed] = useState(false)
   const [byArea, setByArea] = useState(false)
   // TEAM-2 — the third view. A phone opens on it, because the grid needs a wide screen; after that it opens on whichever was used last.
@@ -410,15 +412,18 @@ export default function RosterPage() {
   return (
     <div className="flex flex-col h-full" style={{ background: '#0d0d14', color: '#e5e7eb' }}>
       {/* Header */}
-      <div className="px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)', background: '#13131a' }}>
-        <div className="flex items-baseline justify-between mb-4">
+      <div className="px-4 md:px-6 py-3 md:py-4 border-b flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)', background: '#13131a' }}>
+        <div className="flex items-baseline justify-between mb-2 md:mb-4">
           <div>
             <h1 className="font-semibold text-white text-lg">Roster Builder</h1>
             {!loading && !loadNote && <p role="status" data-seen={seen.published ? 'published' : 'draft'} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0', color: 'var(--text-secondary, #A8B5A8)' }}><b style={{ color: seen.published ? '#9AD0B2' : '#F2C078' }}>{seen.published ? 'Published' : 'Draft'}</b>{seen.published ? seen.waiting ? '. You have saved changes your staff can’t see yet. Publish to show them.' : '. Your staff can see this week.' : seen.saved ? '. Your staff can’t see this week yet.' : '. Nothing is saved for this week yet.'}{isDirty ? ' You have changes that are not saved.' : ''}</p>}
           </div>
         </div>
         {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
+        {/* TEAM-5 — on a phone this row pushed the shifts off the screen, so it opens from one button there. On a wide screen it is always out. */}
+        <button type="button" className="md:hidden" aria-expanded={more} onClick={() => setMore(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{more ? 'Fewer choices' : 'Views, rules and more'}</button>
+        <div className={more ? 'flex' : 'hidden md:flex'} style={{ flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
+          <button type="button" className="md:hidden" onClick={() => void handleCopyLastWeek()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>Copy last week</button>
           <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
           {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
           {seen.waiting && <button type="button" onClick={() => void dropChanges()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Drop my changes</button>}
@@ -445,6 +450,8 @@ export default function RosterPage() {
 
       {drafting && <div className="px-3 md:px-6 py-3 flex-shrink-0"><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} onDraft={o => void handleAIDraft(o)}
         onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; setShifts(next); setIsDirty(true); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div>}
+
+      {!loading && !loadFailed && shifts.length > 0 && <div className="px-3 md:px-6 pt-3 flex-shrink-0"><AriaBuilt week={weekStart} site={site} published={seen.published} /></div>}
 
       {view === 'line' && <div className="px-3 md:px-6 py-3 flex-shrink-0">
         {loading ? <div aria-busy="true" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <DayLine data={line} failed={lineFailed} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} dirty={isDirty}

@@ -38,12 +38,14 @@ const wide = async () => { const w = await p.evaluate(() => document.documentEle
 const small = async () => { const s = await p.evaluate(() => [...document.querySelectorAll('main button, main a[href], main [role=switch]')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => `${(e.innerText || e.getAttribute('aria-label') || '?').slice(0, 24)} ${Math.round(e.getBoundingClientRect().height)}px`)); if (s.length) throw new Error('controls under 44px: ' + s.join('; ')) }
 
 const W = (await rows('pos_rosters', '&published=eq.true'))[0].week_start, week = async () => (await rows('pos_rosters', '&week_start=eq.' + W))[0], state = () => p.locator('[data-seen]').first()
+// On a phone the views and the rarer buttons open from one button (TEAM-5B).
+const choices = async () => { const b = btn('Views, rules and more'); if (await b.count() && await b.isVisible()) await b.click() }
 const yes = () => p.once('dialog', d => d.accept().catch(() => {}))
 await open()
 await go('/dashboard/staff/roster?week=' + W)
 await step('roster: says staff can see this week', async () => { await see(/Your staff can see this week/); await wide() })
 await step('roster: change a shift and save, staff keep the week', async () => {
-  if (await btn('See the grid').count()) await tap('See the grid')   // a phone opens on the Day line
+  await choices(); if (await btn('See the grid').count()) await tap('See the grid')   // a phone opens on the Day line
   const was = JSON.stringify((await week()).shifts)
   await p.getByRole('button', { name: /^Delete|^Remove|^Take .* off/ }).first().click(); await see(/changes that are not saved/)
   await tap('Save draft'); await see(/changes your staff can.t see yet/)
@@ -54,9 +56,9 @@ await step('roster: a week that cannot be read says so, and is not shown as empt
   await p.route('**/api/staff/roster?*', x => x.abort()); await p.reload(); await see(/could not be loaded/); if (await p.getByText(/Nothing is saved for this week/).count()) throw new Error('shown as an empty week')
   await p.unroute('**/api/staff/roster?*'); await tap('Try again'); await see(/changes your staff can.t see yet/)
 })
-await step('roster: drop my changes', async () => { yes(); await tap('Drop my changes'); await see(/Your staff can see this week/) })
+await step('roster: drop my changes', async () => { await choices(); yes(); await tap('Drop my changes'); await see(/Your staff can see this week/) })
 await step('roster: wages by day, one figure', async () => { await p.locator('[aria-label="The week by day"]').scrollIntoViewIfNeeded(); await see(/Hours, wages at award rates/) })
-await step('roster: take it back from staff', async () => { yes(); await tap('Take it back from staff'); await see(/Your staff can.t see this week yet/); if ((await week()).published) throw new Error('still published') })
+await step('roster: take it back from staff', async () => { await choices(); yes(); await tap('Take it back from staff'); await see(/Your staff can.t see this week yet/); if ((await week()).published) throw new Error('still published') })
 const before = (await rows('staff_messages')).length
 await go('/dashboard/staff/messages')
 await step('messages: nothing can be sent until somebody is picked', async () => { await p.getByText('Who is it for?').waitFor(); if (await btn(/^Send/).count()) throw new Error('a send button is on screen'); await wide(); await small() })
