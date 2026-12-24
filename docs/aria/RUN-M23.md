@@ -94,8 +94,8 @@ What a person is typing is never read over: hours, business details, an unsaved 
 - Full unit suite, once at the end of phase 3: 7,840 of 7,841. The red one, `run-job.test.ts`, is red on the base commit too: its figure check
   reads the 25th in today's date as "$25.00". Already fixed on `feat-138` (`96478070`). After that run: the week's labour figures were
   rearranged for the canon rail and the approvals note was added; `src/lib/query` was run again, the full suite was not.
-- Type-check: every file this branch changed and all they import, 0 errors. **The whole-repo type-check has not finished on this
-  branch**: it was stopped after 25 minutes, starved of memory by other work on the box.
+- Type-check: every file this branch changed and all they import, 0 errors. The whole-repo check was starved of memory that night; it
+  passed on the merge with ship-4 (last section).
 - Canon rail: pass. eslint: 0 errors. `npm run build` not run (the brief says Vercel builds it). `eval:ask` not run: no Ask code changed.
 
 ### Found in the browser, not by the tests
@@ -129,3 +129,22 @@ What a person is typing is never read over: hours, business details, an unsaved 
 
 - New reads: `useRead`. New saves: `saveFetch` (`inline: true` when the page shows the refusal itself).
 - Merging: another branch that adds a raw `fetch` to a screen will turn the guard red. Move the call, do not raise the number.
+
+## Merge of ship-4 (25 Dec 2026)
+
+- `ship-4` (TEAM-4, feat-138, external-links, column-truth) merged in: `92f1df25`, then its later tip `31a989aa` in `15a2c19f`. Four files conflicted;
+  ship-4's pages were kept and read through the cache. On the team files only the reads and saves changed, for team-5's sake.
+- New raw calls moved, not added to the list: the Today page, `TeamList`, `RosterDraftPanel`, `TimesheetExport`, performance, compare, daily limit,
+  chat tags, edit customer, the customer account's consent switches, the in-store basket. List: 533 files, 1,719 calls.
+- `lib/api/download.ts` fetches a file (CSV, PDF). The payroll download had moved to a new file, and a new file may not call `fetch`.
+- The guard's rule no longer counts naming fetch's type, comparing it or replacing it; keeping it to call later still counts
+  (`CommunityGate` holds a guest's saves that way). It has a test.
+- `saveFetch` now does both: ship-4's "Saved, except for ..." and telling the screens to read again.
+- "What Aria will use" on the roster page follows new hours while it is open, and after coming back. Test on the real panel; its mutation is red.
+- Whole-repo type-check on `92f1df25`: **0 errors**, 5 minutes through the queue. `15a2c19f` adds only ship-4's own three code files on top.
+- Tests: 1,374 of 1,374 in the areas touched before the commit, 1,240 of 1,240 after the second merge. The full suite was not run on the merge.
+- Unused imports on the Today page came with ship-4; left alone because team-5 is editing that file.
+
+- Browser, 384px, 13 of 13. On the roster page "What Aria will use" said Mon to Sat 07:00-16:00; hours changed in Settings, back without a reload:
+  every day 10:15-16:45. An earlier run failed its first step: with the box starved, building one route took 48 s, longer than the 30 s a read
+  is given, and the panel said it could not be loaded. The script now builds the routes first. The app was not changed for it.

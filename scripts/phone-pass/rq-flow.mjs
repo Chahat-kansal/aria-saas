@@ -48,9 +48,13 @@ if (part === 'flows') {
   const step = async (name, f) => { try { await f(); console.log('ok  ', name) } catch (e) { bad++; console.log('FAIL', name, '::', String(e.message).split('\n')[0], '|| on the page:', await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => '')) } await p.screenshot({ path: `${out}/flow-${String(++n).padStart(2, '0')}.png` }).catch(() => {}) }
   const fits = async () => { const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) throw new Error(`page is ${w}px wider than the screen`) }
   const push = async path => { await p.waitForFunction(() => window.next?.router, null, { timeout: 180000, polling: 500 }); await p.evaluate(x => window.next.router.push(x), path) }
+  const DRAFT = /Draft with Aria|AI Draft|Aria draft/i, week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)   // next week, so no day is already over
   const H = { apikey: 'stub', authorization: 'Bearer stub' }, rows = async t => (await fetch(`${FAKE}/rest/v1/${t}?select=*`, { headers: H })).json()
-  await go('/dashboard/staff')
-  await step('staff page: what Aria will use, from the saved hours', async () => { await p.getByText('What Aria will use for this week').waitFor({ timeout: 240000 }); await fits() })
+  // TEAM-4 moved this from the Staff page to the roster page, behind its draft button.
+  const openPanel = async () => { await p.getByText('What Aria will use for this week').or(p.getByRole('button', { name: DRAFT })).first().waitFor({ timeout: 240000 }); if (!await p.getByText('What Aria will use for this week').count()) await p.getByRole('button', { name: DRAFT }).first().click() }
+  await go('/dashboard/staff/roster?week=' + week); await openPanel(); await quiet()   // the first visit only builds the routes: that can take longer than a read is given (30 s)
+  await go('/dashboard/staff/roster?week=' + week)
+  await step('roster page: what Aria will use, from the saved hours', async () => { await openPanel(); await p.getByText('What Aria will use for this week').waitFor({ timeout: 240000 }); await fits() })
   const open = () => p.locator('p', { hasText: /^Open:/ }).first().innerText()
   const before = await open().catch(() => '')
   await push('/dashboard/settings')
@@ -60,8 +64,8 @@ if (part === 'flows') {
     for (const d of ['Monday', ...days]) { const box = p.locator('[data-hours-row]', { hasText: d }).locator('input[type=checkbox]'); if (await box.isChecked()) await box.uncheck(); await p.getByLabel(`${d} opening time`).selectOption('10:15'); await p.getByLabel(`${d} closing time`).selectOption('16:45') }
     await p.getByRole('button', { name: 'Save trading hours' }).click(); await p.getByText('Trading hours saved').waitFor(); await fits()
   })
-  await push('/dashboard/staff')
-  await step('back on the staff page, no reload: the new hours', async () => { await p.getByText(/10:15.16:45/).first().waitFor({ timeout: 60000 }); const now = await open(); if (now === before) throw new Error('unchanged: ' + now); console.log('     was:', before, '\n     now:', now) })
+  await push('/dashboard/staff/roster?week=' + week)
+  await step('back on the roster page, no reload: the new hours', async () => { await openPanel(); await p.getByText(/10:15.16:45/).first().waitFor({ timeout: 60000 }); const now = await open(); if (now === before) throw new Error('unchanged: ' + now); console.log('     was:', before, '\n     now:', now) })
   await push('/dashboard/approvals')
   await step('approvals: approve one, the list and the database agree', async () => {
     await p.getByText(/\d+ waiting/).waitFor({ timeout: 240000 }); await fits()
@@ -71,7 +75,7 @@ if (part === 'flows') {
     const now = await decided(); if (now <= had) throw new Error('nothing was approved in the database: ' + had + ' then ' + now + ' | ' + (await p.innerText('main')).slice(0, 500))
     console.log('     approved in the database:', had, 'then', now, '| the page:', (/\d+ waiting/.exec(await p.innerText('main')) ?? [''])[0], '| asked:', asked.join(' ; '), '| said:', (await p.locator('main [role=status]').allInnerTexts()).join(' / '))
   })
-  for (const r of ['/dashboard', '/dashboard/orders', '/dashboard/inventory', '/dashboard/staff/roster', '/dashboard/autopilot']) await step('fits 384px and shows no error: ' + r, async () => { asked = []; await push(r); await quiet(); await fits(); if (await p.getByText(/Application error|Something went wrong/).count()) throw new Error('error on the page') })
+  for (const r of ['/dashboard', '/dashboard/staff', '/dashboard/staff/people', '/dashboard/staff/performance', '/dashboard/staff/timesheets', '/dashboard/orders', '/dashboard/inventory', '/dashboard/staff/roster', '/dashboard/autopilot']) await step('fits 384px and shows no error: ' + r, async () => { asked = []; await push(r); await quiet(); await fits(); if (await p.getByText(/Application error|Something went wrong/).count()) throw new Error('error on the page') })
   console.log(bad ? `${bad} FAILED` : 'all steps passed')
 }
 await b.close()
