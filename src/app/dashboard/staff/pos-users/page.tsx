@@ -106,6 +106,7 @@ export default function PosUsersPage() {
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
           Manage granular permissions and manager PIN overrides for each POS staff member.
         </p>
+        <p className="text-sm mt-1"><a href="/pos/settings/users" style={{ color: '#7FB897', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Add or remove a till login</a></p>
       </header>
 
       {loading ? (

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { MAIN, MORE } from './TeamNav'
+import { MAIN, MORE } from './team-menu'
 const root = 'src/app/dashboard/staff', links = [...MAIN.map(m => m[0]), ...MORE.flatMap(g => g[1].map(i => i[0]))]
 describe('TEAM-4 one team menu', () => {
   it('every link opens a real page, once, and no two share a name', () => {
@@ -8,9 +8,17 @@ describe('TEAM-4 one team menu', () => {
     const names = [...MAIN.map(m => m[1]), ...MORE.flatMap(g => g[1].map(i => i[1]))]
     expect(new Set(links).size).toBe(links.length); expect(new Set(names).size).toBe(names.length)
   })
+  // TEAM-5 — Announcements opens Messages, and the two login pages are reached from the one list of logins on People.
+  const ELSEWHERE = ['/announcements', '/pos-users', '/inventory-team']
   it('no team page is left out of the menu', () => {
     const pages = readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && !['[id]', 'new'].includes(d.name) && existsSync(`${root}/${d.name}/page.tsx`)).map(d => '/' + d.name)
-    expect(pages.filter(p => !links.includes(p))).toEqual([])
+    expect(pages.filter(p => !links.includes(p) && !ELSEWHERE.includes(p))).toEqual([])
+  })
+  it('a page that is not in the menu is one tap from a page that is', () => {
+    const l = readFileSync('src/components/staff/Logins.tsx', 'utf8')
+    for (const p of ['/pos-users', '/inventory-team']) expect(l).toContain(`href="/dashboard/staff${p}"`)
+    expect(readFileSync(`${root}/people/page.tsx`, 'utf8')).toContain('<Logins />')
+    expect(readFileSync(`${root}/announcements/page.tsx`, 'utf8')).toContain("redirect('/dashboard/staff/messages?to=pin')")
   })
   it('the Staff page has one roster, leave and timesheet: the pages, not copies', () => {
     const s = readFileSync(`${root}/page.tsx`, 'utf8')

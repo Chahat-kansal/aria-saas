@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { formatAuDate } from '@/lib/date-au'
 import TeamList from '@/components/staff/TeamList'
+import Logins from '@/components/staff/Logins'
 import type { DueDate, Leaving, OrgNode, PeopleSettings, PersonFile } from '@/lib/staff/people'
 import { btn, C, card, field, lab, para, row, send, Tabs } from '@/components/staff/hr-ui'
 
@@ -16,16 +17,17 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'n
 export default function PeoplePage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('team'), [busy, setBusy] = useState(false)
   const load = useCallback(async () => { try { const r = await fetch('/api/staff/people'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(); if (new URLSearchParams(window.location.search).get('tab') === 'logins') setTab('logins') }, [load])
   const act: Act = async body => { setBusy(true); const r = await send('/api/staff/people', 'POST', body); setBusy(false); if (r) await load(); return !!r }
   return (
     <div style={{ padding: '20px 16px', maxWidth: tab === 'team' ? 1100 : 760, color: C.text, fontFamily: 'Inter, sans-serif' }}>
-      <Link href="/dashboard/staff" style={{ color: C.muted, fontSize: 14, display: 'inline-block', padding: '10px 0' }}>← Staff</Link>
+      <Link href="/dashboard/staff" style={{ color: C.muted, fontSize: 14, display: 'inline-block', padding: '12px 0', minHeight: 44 }}>← Staff</Link>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '4px 0 10px' }}>People</h1>
-      <Tabs on={tab} pick={setTab} tabs={[['team', 'Everyone'], ['people', 'Private files'], ['due', 'Coming up'], ['org', 'Who reports to whom'], ['set', 'Settings']]} />
+      <Tabs on={tab} pick={setTab} tabs={[['team', 'Everyone'], ['logins', 'Logins'], ['people', 'Private files'], ['due', 'Coming up'], ['org', 'Who reports to whom'], ['set', 'Settings']]} />
       {tab === 'team' && <TeamList />}
-      {tab !== 'team' && d === 'failed' && <p style={para}>This could not be loaded. Reload the page.</p>}
-      {tab !== 'team' && !d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
+      {tab === 'logins' && <Logins />}
+      {tab !== 'team' && tab !== 'logins' && d === 'failed' && <p style={para}>This could not be loaded. Reload the page.</p>}
+      {tab !== 'team' && tab !== 'logins' && !d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
       {d && d !== 'failed' && <>
         {tab === 'people' && <>{d.people.map(p => <PersonCard key={p.id} p={p} d={d} busy={busy} act={act} />)}{!d.people.length && <p style={para}>Add a staff member first.</p>}
           {d.left.length > 0 && <details><summary style={{ ...line, fontWeight: 600 }}>People who left ({d.left.length})</summary>{d.left.map(x => <p key={x.id} style={para}><b style={{ color: C.text }}>{x.name}</b>: last day {formatAuDate(x.leaving.last_day)}. {x.leaving.how}. Ended by {x.leaving.ended_by}.</p>)}</details>}</>}
