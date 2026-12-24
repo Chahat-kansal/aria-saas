@@ -51,6 +51,7 @@ interface ProfileResponse {
   b2b_following: Array<{ id: string; name: string | null; logo_url: string | null }>
   your_status: YourStatus | null
   banner_dismissed: boolean
+  rewards_open?: boolean | null
 }
 
 function safeHostname(url: string | null): string | null {
@@ -190,7 +191,7 @@ export default function CafePage() {
 
       {note && <p role="status" style={{ fontSize: 13, fontWeight: 600, color: PALETTE.ink, background: PALETTE.surfaceAlt, borderRadius: RADIUS.md, padding: '10px 14px', margin: '0 0 12px' }}>{note}</p>}
 
-      <LoopExplainerBanner slug={slug} businessName={biz.name} linked={!!profile.your_status} initialDismissed={profile.banner_dismissed} />
+      {(profile.your_status || profile.rewards_open !== false) && <LoopExplainerBanner slug={slug} businessName={biz.name} linked={!!profile.your_status} initialDismissed={profile.banner_dismissed} />}
 
       {showVerifyNudge && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: PALETTE.surface, border: BORDER, borderRadius: RADIUS.lg, padding: '12px 14px', marginBottom: 12 }}>
@@ -278,7 +279,7 @@ export default function CafePage() {
       </div>
 
       {/* CX-CLARITY-1 — the comprehension anchor, on every business-scoped screen. */}
-      <MemberStatusCard yourStatus={profile.your_status} slug={slug} businessName={biz.name} />
+      {(profile.your_status || profile.rewards_open !== false) && <MemberStatusCard yourStatus={profile.your_status} slug={slug} businessName={biz.name} />}
 
       {/* CX-CLARITY-1 — makes the leaderboard findable instead of an unfindable sub-route. */}
       <LeaderboardEntryCard slug={slug} />

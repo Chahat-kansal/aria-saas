@@ -1,7 +1,7 @@
 // The main job of each page, done with real presses, and the saved row read back.  node scripts/external/flows.mjs [name …]
 import { mkdirSync } from 'node:fs'
 import bcrypt from 'bcryptjs'
-import { open, close, seed, customer, rest, id, sha, clear, refused, BASE, BIZ, OUTLET } from './lib.mjs'
+import { open, close, seed, customer, rest, id, sha, clear, refused, BASE, BIZ, OUTLET, facts } from './lib.mjs'
 const OUT = '/tmp/ext/flows'; mkdirSync(OUT, { recursive: true })
 let fails = 0
 const hash = pin => bcrypt.hash(pin, 6)
@@ -166,7 +166,7 @@ const F = {
     const { p, go, errs, bad } = await open(); await go('/inventory/sip-test', 3000); await shot(p, 'stk-pick'); await p.getByText('Zoe Stock').click({ timeout: 90_000 }); await p.waitForTimeout(500); await shot(p, 'stk-pin')
     const pin = async s => { for (const d of s) await p.getByRole('button', { name: d, exact: true }).first().click(); await p.waitForTimeout(2500) }
     await pin('1111'); ok(await p.getByText(/Incorrect PIN/).count() === 1, 'a wrong PIN is refused'); await pin('4821'); await p.waitForTimeout(3000); await shot(p, 'stk-home'); ok(!/Incorrect/.test(await p.evaluate(() => document.body.innerText)), 'the right one opens the app')
-    const { facts } = await import('./lib.mjs'); const seen = {}
+    const seen = {}
     const look = async t => { await p.waitForTimeout(3000); await shot(p, 'stk-' + t.replace(/ /g, '')); const f = await p.evaluate(facts), { text, controls, title, h, ...m } = f; seen[t] = text; console.log('       ' + t, JSON.stringify(Object.fromEntries(Object.entries(m).filter(([, v]) => v && v.length !== 0))).slice(0, 500)) }
     const to = async t => { await go('/inventory/sip-test', 2500); await p.getByRole('button', { name: new RegExp('^(More|All tools|Show all|See all)', 'i') }).first().click({ timeout: 1500 }).catch(() => {}); await p.getByText(t, { exact: true }).last().click(); await look(t) }
     if (process.env.DO !== 'look') {
@@ -194,6 +194,16 @@ const F = {
     await shot(p, 'com-choice'); ok(await p.getByText('Welcome to Aria Community').count() === 1, 'the choice comes when they say something'); await p.getByRole('button', { name: 'Not now, keep looking' }).click(); await p.waitForTimeout(500); ok(/Tasmanian/.test(await words()), 'and can be put off'); ok(await box.inputValue().catch(() => '') !== null, 'page still there')
     await box.fill('Do you still have it?'); await box.press('Enter'); await p.waitForTimeout(1000); if (await p.getByRole('dialog').count() === 0) await p.getByRole('button', { name: /post|send|comment|ask/i }).last().click().catch(() => {}); await p.waitForTimeout(800); await p.getByRole('button', { name: 'Continue anonymously' }).click(); await p.getByRole('button', { name: 'Start browsing' }).click(); await p.waitForTimeout(3500); await shot(p, 'com-after')
     ok(/anonymous[\s\S]*Do you still have it\?/.test(await words()), 'the comment goes through after joining'); ok(!errs.length, 'no page errors', errs)
+  },
+  async chat() { // the bubble on the shop's own website: a stand-in site, the real script, the real answer route
+    await seed(); await clear('widget_configs'); await rest('widget_configs', 'POST', { id: id('wc', 0), business_id: BIZ, api_key: 'demo-key', chat_token: 'demo-chat', enabled: true, bot_name: 'Sip helper', primary_color: '#f5d76e', greeting: 'Hi! How can I help?', allowed_domain: 'sipsavour.com.au' })
+    const { p, errs } = await open(); let off = false
+    await p.route('**/*', async r => { const u = new URL(r.request().url()); if (u.pathname.startsWith('/api/')) { if (off) return r.abort(); const q = r.request(), a = await fetch(BASE + u.pathname + u.search, { method: q.method(), headers: { 'content-type': 'application/json', origin: 'https://sipsavour.com.au' }, body: q.postData() ?? undefined }); const h = Object.fromEntries([...a.headers].filter(([k]) => /^(content-type|access-control-)/.test(k))); if (/chat$/.test(u.pathname)) console.log('       answer route', q.method(), a.status, h['access-control-allow-origin']); return r.fulfill({ status: a.status, headers: h, body: await a.text() }) } return r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><h1>Sip</h1><script src="https://www.ariaos.site/api/public/widget/embed/demo-key"></script>' }) })
+    await p.goto('https://sipsavour.com.au/', { timeout: 240_000 }); await p.getByRole('button', { name: 'Chat with us' }).click(); await p.waitForTimeout(900); const box = p.getByLabel('Chat message')
+    const f = await p.evaluate(facts); ok(!f.zoom && !f.small.length && !f.low.length && !f.tiny.length, 'readable and touchable on a phone', { zoom: f.zoom, small: f.small, low: f.low, tiny: f.tiny })
+    await box.fill('Is the banana bread gluten free?'); await box.press('Enter'); await p.waitForTimeout(500); await p.locator('.aria-msg.aria-msg-bot').nth(1).waitFor({ timeout: 240_000 }); await p.waitForTimeout(500); await shot(p, 'chat'); const a = await p.locator('.aria-msg.aria-msg-bot').last().innerText(); ok(!/yes|is gluten.free/i.test(a) && a && !/did not send|went wrong/.test(a), 'a dietary question is answered without guessing', a); console.log('       ' + a)
+    off = true; await box.fill('Are you open on Sunday?'); await box.press('Enter'); await p.getByText('That did not send').waitFor(); ok(await box.inputValue() === 'Are you open on Sunday?', 'a message that did not send is given back'); await shot(p, 'chat-failed')
+    await box.press('Escape'); await p.waitForTimeout(500); ok(await p.locator('#aria-widget-panel').isHidden(), 'Escape closes it'); ok(!errs.length, 'no page errors', errs)
   },
 }
 const names = process.argv.slice(2); for (const n of names.length ? names : Object.keys(F)) { console.log('# ' + n); try { await F[n]() } catch (e) { fails++; console.log('  FAIL stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } const r = (await refused()).map(x => x.error + ' ' + x.message); if (r.length) console.log('  database refused: ' + [...new Set(r)].slice(0, 6).join(' | ')) }

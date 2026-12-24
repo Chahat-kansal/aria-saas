@@ -37,7 +37,7 @@ function SetPinInner() {
   const inp: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontSize: 22, letterSpacing: 8, textAlign: 'center', outline: 'none', boxSizing: 'border-box', fontFamily: FONT }
 
   if (!token) return (
-    <div style={card}><p style={{ color: INK_SOFT, textAlign: 'center', margin: 0 }}>This link is missing its invite token. Please use the link from your message.</p></div>
+    <div style={card}><p style={{ color: INK_SOFT, textAlign: 'center', margin: 0 }}>This link is not complete. Please open it again from your message, or ask the shop to send a new one.</p></div>
   )
 
   if (done) return (

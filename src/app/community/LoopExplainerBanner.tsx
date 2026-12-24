@@ -38,13 +38,13 @@ export function LoopExplainerBanner({ slug, businessName, linked, initialDismiss
         </p>
         {!linked && (
           <Link href={`/loyalty/${slug}`} prefetch={false} style={{
-            display: 'inline-block', marginTop: 8, padding: '6px 14px', textDecoration: 'none',
+            display: 'inline-block', marginTop: 8, padding: '12px 16px', textDecoration: 'none',
             background: PALETTE.accent, color: PALETTE.ink, border: BORDER, borderRadius: RADIUS.pill,
-            fontSize: 11, fontWeight: 700,
+            fontSize: 13, fontWeight: 700,
           }}>Join {businessName}&rsquo;s rewards</Link>
         )}
       </div>
-      <button onClick={dismiss} aria-label="Dismiss" style={{ background: 'transparent', border: 'none', color: PALETTE.inkSoft, cursor: 'pointer', fontSize: 16, padding: 2, lineHeight: 1, flexShrink: 0 }}>×</button>
+      <button onClick={dismiss} aria-label="Dismiss" style={{ background: 'transparent', border: 'none', color: PALETTE.inkSoft, cursor: 'pointer', fontSize: 20, width: 40, height: 40, margin: '-8px -8px 0 0', padding: 0, lineHeight: 1, flexShrink: 0 }}>×</button>
     </div>
   )
 }

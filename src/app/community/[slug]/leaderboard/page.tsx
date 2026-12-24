@@ -72,6 +72,7 @@ export default function LeaderboardPage() {
   const [loading, setLoading] = useState(true)
   const [yourStatus, setYourStatus] = useState<YourStatus | null>(null)
   const [businessName, setBusinessName] = useState('')
+  const [rewardsOpen, setRewardsOpen] = useState(false)
 
   const load = useCallback(async (p: '7d' | '30d' | 'all') => {
     if (!slug) return
@@ -90,7 +91,7 @@ export default function LeaderboardPage() {
   useEffect(() => {
     if (!slug) return
     fetch(`/api/community/businesses/${slug}/profile`).then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setYourStatus(d.your_status ?? null); setBusinessName(d.business?.name ?? '') } })
+      .then(d => { if (d) { setYourStatus(d.your_status ?? null); setRewardsOpen(d.rewards_open !== false); setBusinessName(d.business?.name ?? '') } })
       .catch(() => {})
   }, [slug])
 
@@ -104,7 +105,7 @@ export default function LeaderboardPage() {
         <h1 style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em', margin: 0, color: PALETTE.ink }}>leaderboard</h1>
       </div>
 
-      <MemberStatusCard yourStatus={yourStatus} slug={slug} businessName={businessName} />
+      {(yourStatus || rewardsOpen) && <MemberStatusCard yourStatus={yourStatus} slug={slug} businessName={businessName} />}
 
       <div style={{ display: 'flex', gap: 6, marginTop: 16, marginBottom: 16 }}>
         {TABS.map(t => (

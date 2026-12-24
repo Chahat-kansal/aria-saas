@@ -101,3 +101,18 @@ it('the privacy policy and the terms are dark words on a page of their own light
   // The site behind them is nearly black, and neither named a background: both could not be read at all.
   for (const f of ['privacy', 'terms']) expect(code(`src/app/${f}/page.tsx`), f).toMatch(/<div style=\{\{[^}]*background: '#ffffff'[^}]*color: '#1a1a2e'/)
 })
+
+describe('the chat on the shop\'s own website', () => {
+  const embed = code('src/app/api/public/widget/embed/[api_key]/route.ts'), old = code('public/widget.js')
+  it('words on the shop colour are white, or dark when the colour is pale', async () => {
+    const { inkOn } = await import('@/lib/widget/ink')
+    expect(['#1D9E75', '#2D5240', '#000', '#f5d76e', '#fff', '#d9f54eff'].map(inkOn)).toEqual(['#ffffff', '#ffffff', '#ffffff', '#111111', '#111111', '#111111'])
+  })
+  it('the message box does not make an iPhone zoom in', () => { expect(embed).toMatch(/#aria-w-input\{[^}]*font-size:16px/); expect(old).toMatch(/\.input\{[^}]*font-size:16px/) })
+  it('a message that got no answer goes back in the box', () => expect(embed.match(/failed\(text, '/g)?.length).toBe(2))
+})
+
+describe('links that lead nowhere say so', () => {
+  it('an address with no shop shows no tabs and no way back to a menu that is not there', () => { const s = code('src/app/[slug]/not-found.tsx'); expect(s).toMatch(/\{known && slug && \(\s*<CxTabBar/); expect(s).toMatch(/\{known && <a/) })
+  it('the community page offers rewards only where the shop has them', () => { expect(code('src/app/community/[slug]/page.tsx').match(/profile\.rewards_open !== false\) &&/g)?.length).toBe(2); expect(code('src/app/community/[slug]/leaderboard/page.tsx')).toMatch(/\(yourStatus \|\| rewardsOpen\) &&/) })
+})

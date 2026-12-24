@@ -17,7 +17,7 @@ export default function SharePage({ params }: { params: { token: string } }) {
 
   if (error) return (
     <div className="min-h-screen bg-[#0E1611] flex items-center justify-center text-white/75">
-      <div className="text-center"><p className="mb-4">Conversation not found or sharing disabled.</p>
+      <div className="text-center"><p className="mb-4">{error === 'Failed to load' ? 'This did not load. Check your internet and open the link again.' : 'This chat is not shared any more, or the link is not right.'}</p>
       <Link href="/" className="text-[#7FB897] hover:underline">Go to Aria →</Link></div>
     </div>
   );

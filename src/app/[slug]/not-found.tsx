@@ -1,6 +1,7 @@
 'use client'
 import { useParams } from 'next/navigation'
 import { CxTabBar } from './CxTabBar'
+import { useVenue } from '@/components/public/venue'
 
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
@@ -13,6 +14,7 @@ const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 export default function CxNotFound() {
   const params = useParams<{ slug?: string }>()
   const slug = typeof params?.slug === 'string' ? params.slug : ''
+  const known = !!useVenue().name // no shop at this address: tabs and a menu button would only lead back here
   const menuHref = slug ? ('/' + slug + '/menu') : '/'
 
   return (
@@ -46,10 +48,10 @@ export default function CxNotFound() {
         fontFamily: FB, fontSize: 15, color: INK_MUTED,
         margin: '0 0 36px', lineHeight: 1.5, maxWidth: 260,
       }}>
-        This item or page doesn't exist or may have been removed.
+        {known ? "This item or page doesn't exist or may have been removed." : 'There is no shop at this address. Check the link, or scan the code in the shop again.'}
       </p>
 
-      <a
+      {known && <a
         href={menuHref}
         style={{
           display: 'inline-block',
@@ -61,9 +63,9 @@ export default function CxNotFound() {
         }}
       >
         ← Back to menu
-      </a>
+      </a>}
 
-      {slug && (
+      {known && slug && (
         <CxTabBar slug={slug} active="menu" />
       )}
     </div>

@@ -10,7 +10,8 @@ import { CxMenuClient, type CxCategory, type CxProduct } from './CxMenuClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
-  const { data } = await supabaseAdmin.from('businesses').select('industry, industry_subtype').eq('slug', decodeURIComponent(params.slug ?? '').toLowerCase()).maybeSingle()
+  const { data, error } = await supabaseAdmin.from('businesses').select('industry, industry_subtype').eq('slug', decodeURIComponent(params.slug ?? '').toLowerCase()).maybeSingle()
+  if (error) console.error('[slug/menu] shop type read failed:', error.message)
   return { title: shopWords(data?.industry as string | null, data?.industry_subtype as string | null).list }
 }
 

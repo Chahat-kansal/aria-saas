@@ -1183,13 +1183,13 @@ export default function InventoryStaffApp() {
             {(boot?.staff ?? []).map((s, i) => (
               <button key={s.id}
                 onClick={() => { if (!s.has_pin) return; setSelStaff(s); setPin(''); setPinErr(''); setStage('pin') }}
-                style={{ background: s.has_pin ? '#fff' : P.soft, border: '1.5px solid ' + (s.has_pin ? T.line : P.muted), borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9, cursor: s.has_pin ? 'pointer' : 'not-allowed', fontFamily: BODY, boxShadow: s.has_pin ? '0 1px 3px rgba(20,30,50,.03)' : 'none', opacity: s.has_pin ? 1 : 0.6 }}>
-                <div style={{ width: 52, height: 52, borderRadius: '50%', background: avColor(s, i), color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18 }}>{initials(s.name)}</div>
+                style={{ background: s.has_pin ? '#fff' : P.soft, border: '1.5px solid ' + (s.has_pin ? T.line : P.muted), borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9, cursor: s.has_pin ? 'pointer' : 'not-allowed', fontFamily: BODY, boxShadow: s.has_pin ? '0 1px 3px rgba(20,30,50,.03)' : 'none' }}>
+                <div style={{ opacity: s.has_pin ? 1 : 0.6, width: 52, height: 52, borderRadius: '50%', background: avColor(s, i), color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18 }}>{initials(s.name)}</div>
                 <div style={{ textAlign: 'center' }}>
                   <b style={{ fontSize: 13.5, fontWeight: 600, display: 'block' }}>{s.name}</b>
                   {s.has_pin
                     ? <span style={{ fontSize: 11, color: T.muted, textTransform: 'capitalize' }}>{s.role}</span>
-                    : <span style={{ fontSize: 10.5, color: T.red, fontWeight: 600 }}>No PIN — ask manager</span>}
+                    : <span style={{ fontSize: 12, color: '#b3261e', fontWeight: 600 }}>No PIN yet. Ask your manager.</span>}
                 </div>
               </button>
             ))}
