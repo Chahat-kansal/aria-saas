@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { OwnerBackLink } from '@/components/public/OwnerBackLink'
 
 export default function NotFound() {
   return (
@@ -19,18 +19,12 @@ export default function NotFound() {
         404
       </div>
       <h1 className="text-xl font-semibold text-white">Page not found</h1>
-      <p className="text-sm max-w-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
+      <p className="text-sm max-w-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>
         This page doesn&apos;t exist or you don&apos;t have access to it.
         {/* EXTERNAL-1 — customers land here too, from an old or cut-off link; a dashboard is no use to them. */}
         <br />If a business sent you this link, please ask them for a new one.
       </p>
-      <Link
-        href="/dashboard"
-        className="px-4 py-2 rounded-lg text-sm font-semibold mt-2 inline-block"
-        style={{ background: '#7FB897', color: '#0E1411' }}
-      >
-        Back to dashboard
-      </Link>
+      <OwnerBackLink />
     </div>
   )
 }

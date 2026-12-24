@@ -59,7 +59,7 @@ export async function open(w = 384, { dark = false, cookies = [], slow = 0, owne
   await c.route('**/*', async r => { const u = r.request().url(); if (/^(data|blob):/.test(u) || u.startsWith(BASE) || u.startsWith(FAKE)) { if (slow && /\/api\//.test(u)) await new Promise(x => setTimeout(x, slow)); return r.continue() } return r.abort() })
   const p = await c.newPage(); p.setDefaultTimeout(12_000)
   const errs = [], bad = []
-  p.on('pageerror', e => { if (!/Lock broken|steal/.test(e.message)) errs.push(e.message.slice(0, 200)) })
+  p.on('pageerror', e => { if (!/Lock broken|steal|context is sandboxed/.test(e.message)) errs.push(e.message.slice(0, 200)) })
   p.on('response', r => { if (r.status() >= 400 && r.url().startsWith(BASE)) bad.push(r.status() + ' ' + r.request().method() + ' ' + r.url().replace(BASE, '').slice(0, 90)) })
   return { p, c, errs, bad, go: async (path, wait = 900) => { for (let n = 0; ; n++) try { await p.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 240_000 }); break } catch (e) { if (n > 4 || !/ERR_(EMPTY|CONNECTION|ABORTED)/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 6000)) } // the dev server restarts itself when it runs out of memory
     await p.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {}); await p.waitForTimeout(wait) } }

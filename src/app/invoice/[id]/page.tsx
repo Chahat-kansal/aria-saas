@@ -1,4 +1,5 @@
 'use client'
+import { SaveCopy } from '@/components/public/SaveCopy'
 
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
@@ -137,8 +138,8 @@ export default function PublicInvoicePage() {
   const waiting = !isPaid && (markedPaid || invoice.status === 'pending_payment_confirm')
   const isVoid = invoice.status === 'voided'
 
-  const statusColor = isPaid ? '#27ae60' : invoice.status === 'overdue' ? '#c0392b' : '#e67e22'
-  const statusLabel = isPaid ? 'PAID' : waiting ? 'WAITING FOR CONFIRMATION' : invoice.status === 'overdue' ? 'OVERDUE' : invoice.status.toUpperCase()
+  const statusColor = isPaid ? '#1d7a45' : invoice.status === 'overdue' ? '#b3261e' : '#a04f0b'
+  const statusLabel = isPaid ? 'PAID' : waiting ? 'WAITING FOR CONFIRMATION' : invoice.status === 'overdue' ? 'OVERDUE' : invoice.status === 'sent' ? 'TO PAY' : invoice.status.toUpperCase() // "SENT" is the shop's word, not the customer's
 
   return (
     <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#f5faf7', padding: '32px 16px', fontFamily: 'Arial, sans-serif' }}>
@@ -156,7 +157,7 @@ export default function PublicInvoicePage() {
             {business.address && <p style={{ margin: '2px 0', fontSize: '13px', color: '#555' }}>{business.address}</p>}
             {business.phone && <p style={{ margin: '2px 0', fontSize: '13px', color: '#555' }}>{business.phone}</p>}
           </div>
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: 'right', marginLeft: 'auto' }}>
             <p style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#2D5240' }}>{invoice.invoice_number}</p>
             <span style={{ display: 'inline-block', background: statusColor, color: '#fff', borderRadius: '4px', padding: '3px 10px', fontSize: '11px', fontWeight: 700, letterSpacing: '0.5px' }}>{statusLabel}</span>
             {issueDate && <p style={{ margin: '8px 0 2px', fontSize: '13px', color: '#555' }}>Issued: {issueDate}</p>}
@@ -166,7 +167,7 @@ export default function PublicInvoicePage() {
 
         {/* Bill to */}
         <div style={{ background: '#f5faf7', borderRadius: '6px', padding: '16px', marginBottom: '24px' }}>
-          <p style={{ margin: '0 0 4px', fontSize: '12px', color: '#888', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Bill to</p>
+          <p style={{ margin: '0 0 4px', fontSize: '12px', color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Bill to</p>
           <p style={{ margin: '0 0 2px', fontSize: '15px', fontWeight: 600 }}>{invoice.bill_to_name}</p>
           {invoice.bill_to_email && <p style={{ margin: '2px 0', fontSize: '13px', color: '#555' }}>{invoice.bill_to_email}</p>}
           {invoice.bill_to_address && <p style={{ margin: '2px 0', fontSize: '13px', color: '#555' }}>{invoice.bill_to_address}</p>}
@@ -228,7 +229,7 @@ export default function PublicInvoicePage() {
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px' }}>
             {paidError && <p role="alert" style={{ fontSize: '13px', color: '#c0392b', margin: '0 0 12px' }}>{paidError}</p>}
             <p style={{ fontSize: '14px', fontWeight: 600, marginBottom: '12px', color: '#1a1a1a' }}>Mark as paid</p>
-            <p style={{ fontSize: '12px', color: '#888', marginBottom: '16px' }}>The business owner will confirm receipt separately.</p>
+            <p style={{ fontSize: '12px', color: '#56645c', marginBottom: '16px' }}>The business owner will confirm receipt separately.</p>
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
                 onClick={() => markPaid('cash')}
@@ -250,8 +251,8 @@ export default function PublicInvoicePage() {
 
         {(isPaid || waiting) && (
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', textAlign: 'center' }}>
-            <p style={{ color: '#27ae60', fontSize: '15px', fontWeight: 600 }}>{isPaid ? 'Payment received — thank you!' : 'Thank you. The business has been told.'}</p>
-            <p style={{ color: '#888', fontSize: '12px', marginTop: '4px' }}>{isPaid ? 'This invoice is paid in full.' : 'It will show as paid once ' + business.name + ' confirms the money has arrived.'}</p>
+            <p style={{ color: '#1d7a45', fontSize: '15px', fontWeight: 600 }}>{isPaid ? 'Payment received — thank you!' : 'Thank you. The business has been told.'}</p>
+            <p style={{ color: '#56645c', fontSize: '12px', marginTop: '4px' }}>{isPaid ? 'This invoice is paid in full.' : 'It will show as paid once ' + business.name + ' confirms the money has arrived.'}</p>
           </div>
         )}
 
@@ -260,7 +261,7 @@ export default function PublicInvoicePage() {
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', marginTop: '8px' }}>
             {(invoice.signed_at || sigDone) ? (
               <div style={{ background: '#f0faf4', borderRadius: '8px', padding: '16px', textAlign: 'center' }}>
-                <p style={{ color: '#27ae60', fontSize: '14px', fontWeight: 600, margin: '0 0 4px' }}>Invoice signed</p>
+                <p style={{ color: '#1d7a45', fontSize: '14px', fontWeight: 600, margin: '0 0 4px' }}>Invoice signed</p>
                 <p style={{ color: '#555', fontSize: '12px', margin: 0 }}>
                   Signed by <strong>{invoice.signed_by_name ?? sigName}</strong>
                   {invoice.signed_at ? ' on ' + new Date(invoice.signed_at).toLocaleString('en-AU') : ''}
@@ -269,7 +270,7 @@ export default function PublicInvoicePage() {
             ) : (
               <>
                 <p style={{ fontSize: '14px', fontWeight: 600, marginBottom: '4px', color: '#1a1a1a' }}>Sign this invoice</p>
-                <p style={{ fontSize: '12px', color: '#888', marginBottom: '16px' }}>
+                <p style={{ fontSize: '12px', color: '#56645c', marginBottom: '16px' }}>
                   By signing, you acknowledge receipt and agree to the terms. This constitutes a valid electronic signature under Australian law.
                 </p>
                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '16px', cursor: 'pointer' }}>
@@ -312,8 +313,9 @@ export default function PublicInvoicePage() {
           </div>
         )}
 
-        <p style={{ marginTop: '32px', fontSize: '11px', color: '#bbb', textAlign: 'center' }}>
-          Tax invoice for GST purposes. ABN: {business.abn ?? 'N/A'} &mdash; Powered by Aria OS
+        <SaveCopy />
+        <p style={{ marginTop: '32px', fontSize: '11px', color: '#56645c', textAlign: 'center' }}>
+          {business.abn ? <>Tax invoice for GST purposes. ABN: {business.abn} &mdash; </> : null}Powered by Aria OS
         </p>
       </div>
     </div>
