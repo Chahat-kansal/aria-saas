@@ -1,8 +1,9 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
@@ -83,35 +84,35 @@ export default function StaffProfilePage() {
   const [visaInsight, setVisaInsight] = useState('')
   const [loadingInsight, setLoadingInsight] = useState(false)
 
+  const read = useReader(), editingNow = useRef(false); editingNow.current = editing
+  const [loadFailed, setLoadFailed] = useState('')
   const load = useCallback(async () => {
-    setLoading(true)
-    const [memberRes, ratesRes] = await Promise.all([
-      fetch(`/api/staff/members/${params.id}`),
-      fetch(`/api/staff/members/${params.id}/pay-rates`),
-    ])
-    if (!memberRes.ok) {
-      setNotFound(true)
-      setLoading(false)
-      return
+    try {
+      const [mr, rr] = await Promise.all([
+        read<{ member?: MemberDetail }>(`/api/staff/members/${params.id}`, { what: 'this person', quiet: 'first' }),
+        read<{ rates?: StaffPayRate[] }>(`/api/staff/members/${params.id}/pay-rates`, { what: 'pay rates' }).catch(() => null),
+      ])
+      if (!mr.member) { setNotFound(true); setLoading(false); return }
+      setMember(mr.member)
+      // Read again after a save elsewhere: a form someone is filling in is left alone.
+      if (!editingNow.current) setEdit(mr.member)
+      if (rr) setRates(rr.rates ?? [])
+    } catch (e) {
+      // A dropped connection used to say this person does not exist.
+      const status = (e as { status?: number }).status
+      if (status === 404 || status === 403) setNotFound(true); else setLoadFailed(l => l || (e as Error).message)
     }
-    const [mr, rr] = await Promise.all([memberRes.json(), ratesRes.json()])
-    if (!mr.member) {
-      setNotFound(true)
-      setLoading(false)
-      return
-    }
-    setMember(mr.member)
-    setEdit(mr.member)
-    setRates(rr.rates ?? [])
     setLoading(false)
-  }, [params.id])
+  }, [params.id, read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   const resendInvite = async () => {
     if (!member) return
     setInviting(true); setInviteMsg('')
-    const r = await fetch('/api/staff/invite/resend', {
+    const r = await saveFetch('/api/staff/invite/resend', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staff_member_id: params.id, business_id: member.business_id }),
     })
@@ -123,7 +124,7 @@ export default function StaffProfilePage() {
   const sendLoginLink = async () => {
     if (!member) return
     setSendingLoginLink(true); setLoginLinkMsg('')
-    const r = await fetch(`/api/staff/${params.id}/send-login-link`, { method: 'POST' })
+    const r = await saveFetch(`/api/staff/${params.id}/send-login-link`, { inline: true, method: 'POST' })
     const j = await r.json() as { email?: string; error?: string }
     setLoginLinkMsg(r.ok ? `Login link sent to ${j.email}` : (j.error ?? 'Failed to send'))
     setSendingLoginLink(false)
@@ -132,7 +133,8 @@ export default function StaffProfilePage() {
   const sendInvite = async () => {
     if (!member) return
     setInviting(true); setInviteMsg('')
-    const r = await fetch('/api/staff/invite', {
+    const r = await saveFetch('/api/staff/invite', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staff_member_id: params.id }),
     })
@@ -162,12 +164,8 @@ export default function StaffProfilePage() {
   const fetchVisaInsight = async () => {
     if (!member) return
     setLoadingInsight(true)
-    // Get business_id from the member's business
-    const r = await fetch('/api/staff/members?status=all').then(res => res.json()) as { members?: { id: string }[] }
-    // We need business_id — get it from the window/URL via another call
-    const bizR = await fetch('/api/integrations/status').then(res => res.json())
-    // Actually just use the staff-visa-insight endpoint with what we have
-    const snap = await fetch('/api/aria/staff-visa-insight', {
+    const snap = await saveFetch('/api/aria/staff-visa-insight', {
+      inline: true, alone: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staff_id: params.id, business_id: (member as unknown as Record<string,unknown>).business_id }),
     }).then(res => res.json()) as { insight?: string }
@@ -199,7 +197,9 @@ export default function StaffProfilePage() {
       <Link href="/dashboard/staff" className="text-sm hover:underline" style={{ color: '#7FB897' }}>← Back to team</Link>
     </div>
   )
-  if (!member) return null
+  if (!member) return loadFailed ? (
+    <div role="alert" className="p-6" style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>{loadFailed} <button type="button" onClick={() => { setLoadFailed(''); setLoading(true); void load() }} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid rgba(127,184,151,0.4)', background: 'transparent', color: 'inherit', fontSize: 15, cursor: 'pointer' }}>Try again</button></div>
+  ) : null
 
   const displayName = member.preferred_name ?? `${member.first_name} ${member.last_name}`
   const hasPortal = !!(member.portal_enabled && member.user_id)

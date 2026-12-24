@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — manager permissions. The owner picks a person and switches on only what they should be able to do. Everything is
  * off to begin with, one tap takes it back, and the list underneath shows every time a permission was used, by whom and when.
@@ -21,7 +22,9 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'nume
 
 export default function PermissionsPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [open, setOpen] = useState<string | null>(null), [busy, setBusy] = useState('')
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/permissions'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/permissions', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const flip = async (p: Person, id: string, on: boolean) => {
     setBusy(p.id + id)

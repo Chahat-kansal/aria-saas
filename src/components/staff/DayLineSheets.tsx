@@ -1,4 +1,6 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
+import { runRead } from '@/lib/query/client'
 /**
  * TEAM-2 — the sheets behind Day line: one shift (earlier, later, longer, shorter, give to), one person (what to fix, hours they want, call), and
  * one short stretch (who is free, what they cost). Every change here is an edit to the draft on screen; nothing is saved or sent from a sheet
@@ -16,7 +18,7 @@ import { costWords, L, usd } from './dayline-bits'
 
 const URL = '/api/staff/roster/dayline', small: React.CSSProperties = { display: 'block', fontSize: 14, color: L.muted, lineHeight: 1.45 }
 const cap = (t: string | null) => (t ? t[0].toUpperCase() + t.slice(1) : '')
-const post = async <T,>(body: unknown): Promise<T | null> => { try { const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return r.ok ? await r.json() as T : null } catch { return null } }
+const post = async <T,>(body: unknown): Promise<T | null> => { try { return await runRead<T>(URL, { body }) } catch { return null } }
 export const priceOf = (was: ShiftEntry, now: ShiftEntry) => post<{ was: number | null; now: number | null; hidden?: boolean }>({ action: 'cost', was, now })
 
 type Who = { start: string; end: string; break_minutes: number; lengthened: boolean; people: LineCandidate[] }
@@ -85,8 +87,9 @@ export function ShiftSheet({ shift, data, shifts, breaches, week, site, start, o
 const minutes = (t: string) => Number(t.slice(11, 13)) * 60 + Number(t.slice(14, 16))
 
 export function PersonSheet({ p, hours, count, data, shifts, breaches, onClose, onShift, onAdd, onFix, onWants }: { p: LinePerson; hours: number; count: number; data: DayLineData; shifts: ShiftEntry[]; breaches: RuleBreach[]; onClose: () => void; onShift: (s: ShiftEntry, give?: boolean) => void; onAdd: () => void; onFix: (s: ShiftEntry, said: string) => void; onWants: () => void }) {
+  const read = useReader()
   const [phone, setPhone] = useState<string | null | undefined>(undefined), [edit, setEdit] = useState(false), [f, setF] = useState({ min: String(p.wants?.min ?? ''), max: String(p.wants?.max ?? ''), shifts: String(p.wants?.shifts ?? '') }), [busy, setBusy] = useState(false)
-  useEffect(() => { if (!data.owner) return; let on = true; fetch(`${URL}?call=${encodeURIComponent(p.id)}`).then(r => (r.ok ? r.json() : null)).then((j: { phone: string | null } | null) => { if (on) setPhone(j?.phone ?? null) }).catch(() => { if (on) setPhone(null) }); return () => { on = false } }, [p.id, data.owner])
+  useEffect(() => { if (!data.owner) return; let on = true; read<{ phone: string | null }>(`${URL}?call=${encodeURIComponent(p.id)}`, { quiet: true }).then(j => { if (on) setPhone(j?.phone ?? null) }).catch(() => { if (on) setPhone(null) }); return () => { on = false } }, [p.id, data.owner, read])
   const mine = shifts.filter(s => s.staff_member_id === p.id).sort((a, b) => a.start_time.localeCompare(b.start_time)), wrong = breaches.filter(b => b.staff_member_id === p.id)
   const save = async () => { setBusy(true); const r = await send(URL, 'POST', { action: 'wants', staff_id: p.id, ...f }); setBusy(false); if (r) { setEdit(false); onWants() } }
   const fix = (s: ShiftEntry, x: Fix) => (x.to === 'give' ? onShift(s, true) : onFix(x.to === 'break' ? { ...s, break_minutes: x.minutes, hours: paidHours({ ...s, break_minutes: x.minutes }) } : retime(s, x.start, x.end), `Done: ${x.label.toLowerCase()}.`))

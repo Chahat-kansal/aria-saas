@@ -9,19 +9,23 @@ const ThemeCtx = createContext<Ctx>({ theme: 'dark', setTheme: () => {} })
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('dark')
 
+  // M23 — opening a page only READS the choice. It used to write 'dark' first and the choice a moment later, so a page
+  // left in between (or drawn twice, as in development) had forgotten it: "it reverts". Only choosing writes.
   useEffect(() => {
-    const saved = (localStorage.getItem('aria-theme') as Theme | null) ?? 'dark'
-    setThemeState(saved)
-    document.documentElement.setAttribute('data-theme', saved)
+    let saved: string | null = null
+    try { saved = localStorage.getItem('aria-theme') } catch { /* storage blocked: dark */ }
+    const t: Theme = saved === 'light' ? 'light' : 'dark'
+    setThemeState(t)
+    document.documentElement.setAttribute('data-theme', t)
   }, [])
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    localStorage.setItem('aria-theme', theme)
-  }, [theme])
+  const setTheme = (t: Theme) => {
+    setThemeState(t)
+    document.documentElement.setAttribute('data-theme', t)
+    try { localStorage.setItem('aria-theme', t) } catch { /* kept for this visit only */ }
+  }
 
   return (
-    <ThemeCtx.Provider value={{ theme, setTheme: setThemeState }}>
+    <ThemeCtx.Provider value={{ theme, setTheme }}>
       {children}
     </ThemeCtx.Provider>
   )

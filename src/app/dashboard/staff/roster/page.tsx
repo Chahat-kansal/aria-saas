@@ -1,5 +1,6 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import { publishedWords } from '@/lib/staff/published-words'
@@ -32,6 +33,8 @@ function getMondayOfWeek(d: Date, tz?: string | null): string {
 function addWeeks(weekStart: string, n: number): string {
   return shiftWeek(weekStart, n)
 }
+
+interface RosterAnswer { shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
 
 const EMPTY_SUMMARY: RosterSummary = { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] }
 
@@ -70,9 +73,13 @@ export default function RosterPage() {
   const pickView = (v: 'grid' | 'line') => { setView(v); try { localStorage.setItem('aria.roster.view', v) } catch { /* not kept */ } }
   useEffect(() => { let v: string | null = null; try { v = localStorage.getItem('aria.roster.view') } catch { /* none kept */ } if (v === 'line' || (v === null && window.innerWidth < 820)) setView('line') }, [])
   const [line, setLine] = useState<DayLineData | null>(null), [lineFailed, setLineFailed] = useState(false)
+  // M23 — read through the one cache: after a save on any screen this page reads again, and hours changed in Settings are
+  // here when the owner comes back. Edits not yet saved are never read over (`dirty`, looked at when the answer lands).
+  const read = useReader()
+  const dirty = useRef(false); dirty.current = isDirty
   const loadLine = useCallback(async () => {
-    try { const r = await fetch(`/api/staff/roster/dayline?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`); if (!r.ok) throw new Error(); setLine(await r.json() as DayLineData); setLineFailed(false) } catch { setLineFailed(true) }
-  }, [weekStart, site])
+    try { setLine(await read<DayLineData>(`/api/staff/roster/dayline?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { what: 'the day line', quiet: true })); setLineFailed(false) } catch { setLineFailed(true) }
+  }, [weekStart, site, read])
   useEffect(() => { setLine(null); setLineFailed(false); if (linked) void loadLine() }, [loadLine, linked])
   const isOwner = line?.owner === true
   // The full member list is the owner's. A manager who may edit the roster gets names and jobs from Day line, so the shift form and grid are not empty.
@@ -89,10 +96,11 @@ export default function RosterPage() {
     const base = priceBaseline.current
     if (!base || base.week !== weekStart) return
     priceBaseline.current = { week: weekStart, shifts: after, shown_at: new Date().toISOString() }
-    fetch('/api/staff/roster/price/ledger', {
+    void saveFetch('/api/staff/roster/price/ledger', {
+      inline: true, alone: true, // audit record only — never blocks the save
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ week_start: weekStart, shown_at: base.shown_at, trigger, before_shifts: base.shifts, after_shifts: after }),
-    }).catch(() => { /* audit record only — never blocks the save */ })
+    })
   }
 
   const weekDays = weekDatesFrom(weekStart)
@@ -100,37 +108,42 @@ export default function RosterPage() {
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), Math.max(3000, msg.length * 70)) }
 
   // Load roster + staff when week changes
-  const loadWeek = useCallback(async () => {
-    setLoading(true)
-    setIsDirty(false)
-    setAiReasoning(null)
-    setLoadNote(null)
-    setConflicts([])
+  const loadWeek = useCallback(async (again = false) => {
+    // `again`: reading behind what is on screen, so nothing blinks and what Aria said about the draft stays.
+    if (!again) {
+      setLoading(true)
+      setIsDirty(false)
+      setAiReasoning(null)
+      setLoadNote(null)
+      setConflicts([])
+    }
     try {
-      const [rosterRes, staffRes, areasRes] = await Promise.all([
-        fetch(`/api/staff/roster?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`),
-        fetch('/api/staff/members?status=active&limit=100'),
-        fetch('/api/staff/areas'),
+      type Members = { members?: StaffMember[] }; type Areas = { areas?: AreaOption[] }
+      let rosterRead = true
+      const [rosterData, staffData, areasData] = await Promise.all([
+        read<RosterAnswer>(`/api/staff/roster?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { what: 'this week’s roster', quiet: true }).catch((): RosterAnswer => { rosterRead = false; return {} }),
+        // The owner's list; a manager is refused it and gets names from Day line below, so that is not an error to show.
+        read<Members>('/api/staff/members?status=active&limit=100', { what: 'your team', quiet: true }).catch((): Members => ({})),
+        read<Areas>('/api/staff/areas', { what: 'your areas', quiet: true }).catch((): Areas => ({})),
       ])
-      const rosterData = await rosterRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; error?: string; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
+      if (again && (dirty.current || !rosterRead)) return   // someone started editing, or the line dropped: keep what is here
       setSites(rosterData.sites ?? [])
       if (!site && (rosterData.sites ?? []).length > 1 && rosterData.outlet_id) { setSite(rosterData.outlet_id); return }   // loads again, for that site by name
       // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
-      setLoadNote(rosterRes.ok ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
-      const staffData = await staffRes.json() as { members?: StaffMember[] }
-      const areasData = await areasRes.json() as { areas?: AreaOption[] }
-      setShifts(usableShifts(rosterData.shifts, venueTz).shifts)
+      setLoadNote(rosterRead ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
+      const next = usableShifts(rosterData.shifts, venueTz).shifts
+      setShifts(prev => (again && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))   // the same week is not priced and checked again
       setSummary(rosterData.summary ?? EMPTY_SUMMARY)
-      setStaff((staffData.members ?? []).map((m: StaffMember) => ({ ...m, color: m.color ?? '#6366f1' })))
-      setAreas(areasData.areas ?? [])
+      if (staffData.members || !again) setStaff((staffData.members ?? []).map((m: StaffMember) => ({ ...m, color: m.color ?? '#6366f1' })))
+      if (areasData.areas || !again) setAreas(areasData.areas ?? [])
     } catch { /* keep empty state */ }
     setLoading(false)
     // Load availability, leave, and templates in parallel (non-blocking)
     const weekEndStr = weekDatesFrom(weekStart)[6]
     Promise.all([
-      fetch('/api/staff/availability').then(r => r.json()).then(d => setAvailability(d.availability ?? [])),
-      fetch('/api/staff/roster/templates').then(r => r.json()).then(d => setTemplates(d.templates ?? [])),
-      fetch('/api/staff/leave?status=approved').then(r => r.json()).then(d => {
+      read<{ availability?: Array<AvailabilityRow & { staff_name: string | null }> }>('/api/staff/availability', { what: 'who can work when', quiet: true }).then(d => setAvailability(d.availability ?? [])),
+      read<{ templates?: Array<{ id: string; name: string; shifts: ShiftEntry[] }> }>('/api/staff/roster/templates', { what: 'your templates', quiet: true }).then(d => setTemplates(d.templates ?? [])),
+      read<{ leave?: unknown[] }>('/api/staff/leave?status=approved', { what: 'approved leave', quiet: true }).then(d => {
         // ROSTER-ONE — the leave route answers staff_id; this page and the grid read staff_member_id, so no
         // approved leave ever showed here.
         const filtered = ((d.leave ?? []) as Array<LeaveRecord & { staff_id?: string }>).map(l => ({ ...l, staff_member_id: l.staff_member_id ?? l.staff_id ?? '' })).filter(
@@ -138,10 +151,14 @@ export default function RosterPage() {
         )
         setLeave(filtered)
       }),
-    ]).catch(() => {})
-  }, [weekStart, venueTz, site])
+    ]).catch((e: { status?: number }) => {
+      // A manager is refused some of these, which is not a fault. Anything else means a clash could be missed: say so.
+      if (e?.status !== 401 && e?.status !== 403) setLoadNote(n => n ?? 'Leave, availability or templates could not be read just now, so a clash may not be marked.')
+    })
+  }, [weekStart, venueTz, site, read])
 
-  useEffect(() => { if (linked) loadWeek() }, [loadWeek, linked])
+  useEffect(() => { if (linked) void loadWeek() }, [loadWeek, linked])
+  useOnDataChanged(() => { if (!linked) return; void loadLine(); if (!dirty.current) void loadWeek(true) })
 
   // Update summary when shifts change
   useEffect(() => {
@@ -217,7 +234,8 @@ export default function RosterPage() {
   const handleSave = async () => {
     setIsSaving(true)
     try {
-      const res = await fetch('/api/staff/roster', {
+      const res = await saveFetch('/api/staff/roster', {
+        inline: true,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site }),
@@ -239,7 +257,6 @@ export default function RosterPage() {
       body: JSON.stringify({ name: templateName, shifts, week_start: weekStart, total_hours: summary.total_hours, total_cost_cents: summary.total_cost_cents }),
     })).ok) return
     setTemplateName('')
-    fetch('/api/staff/roster/templates').then(r => r.json()).then(d => setTemplates(d.templates ?? []))
     showToast(`Template "${templateName}" saved`)
   }
 
@@ -263,7 +280,8 @@ export default function RosterPage() {
     if (!confirm(`${warn}Publish this roster${warn ? ' anyway' : ''}? Anyone whose shift is new or changed is told by email and SMS.`)) return
     setIsPublishing(true)
     try {
-      const res = await fetch('/api/staff/roster/publish', {
+      const res = await saveFetch('/api/staff/roster/publish', {
+        inline: true,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, shifts, outlet_id: site }),
@@ -284,7 +302,8 @@ export default function RosterPage() {
     setIsGenerating(true)
     setAiReasoning(null)
     try {
-      const res = await fetch('/api/staff/roster/ai-draft', {
+      const res = await saveFetch('/api/staff/roster/ai-draft', {
+        inline: true, alone: true, // the save below is the one that changes the week
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, outlet_id: site }),
@@ -300,7 +319,8 @@ export default function RosterPage() {
         showToast(`Aria drafted ${data.shifts.length} shifts — review and edit before publishing`)
         // Auto-save so shifts appear in the grid immediately and persist
         try {
-          const saveRes = await fetch('/api/staff/roster', {
+          const saveRes = await saveFetch('/api/staff/roster', {
+            inline: true,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site }),
@@ -318,7 +338,7 @@ export default function RosterPage() {
 
   // TEAM-3 — a time for each break that has none. It lands on screen unsaved, like any other edit.
   const handlePlanBreaks = async () => {
-    const res = await saveFetch('/api/staff/roster/breaks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts, outlet_id: site }) })
+    const res = await saveFetch('/api/staff/roster/breaks', { alone: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts, outlet_id: site }) })
     if (!res.ok) return
     const next = usableShifts((await res.json() as { shifts?: unknown }).shifts, venueTz).shifts, planned = next.filter(s => s.break_at && !shifts.find(x => x.id === s.id)?.break_at).length
     if (!planned) { showToast(shifts.some(s => s.break_minutes > 0) ? 'Every break already has a time.' : 'No shift this week has a break on it.'); return }
@@ -328,9 +348,7 @@ export default function RosterPage() {
   const handleCopyLastWeek = async () => {
     const prevWeek = addWeeks(weekStart, -1)
     try {
-      const res = await fetch(`/api/staff/roster?week_start=${prevWeek}${site ? `&outlet_id=${site}` : ''}`)
-      const data = await res.json() as { shifts?: ShiftEntry[]; error?: string }
-      if (!res.ok) { showToast(data.error ?? 'Copy failed'); return }
+      const data = await read<RosterAnswer>(`/api/staff/roster?week_start=${prevWeek}${site ? `&outlet_id=${site}` : ''}`, { what: 'last week’s roster', quiet: true })
       const prevShifts = usableShifts(data.shifts, venueTz).shifts
       if (!prevShifts.length) { showToast('No roster found for last week'); return }
       // Shift dates forward by 7 days
@@ -346,7 +364,7 @@ export default function RosterPage() {
       setShifts(copied)
       setIsDirty(true)
       showToast(`Copied ${copied.length} shifts from last week`)
-    } catch { showToast('Copy failed') }
+    } catch (e) { showToast((e as Error).message || 'Copy failed') }
   }
 
   return (

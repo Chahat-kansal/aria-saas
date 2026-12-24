@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — roster rules: how many people by hour, what the auto-built week puts first, the owner's own stops, and areas. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -19,7 +20,9 @@ const HELP: Record<SchedulePriority, string> = {
 
 export default function RulesPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('cover'), [busy, setBusy] = useState(false), [site, setSite] = useState('')
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/rules'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/rules', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act = async (b: Record<string, unknown>) => { setBusy(true); const r = await send('/api/staff/rules', 'POST', b); setBusy(false); if (r) await load(); return !!r }
   const set = (b: Partial<TeamRules>) => void act({ action: 'settings', ...b })

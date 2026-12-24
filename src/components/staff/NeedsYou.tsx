@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-1 — what the team needs from the owner, worst first, each with its one tap. If nothing does, it is one line.
  * Every action here is the owner's own; nothing is sent to anyone. "Text" opens the phone's own messages with a draft.
@@ -28,9 +29,11 @@ const Small = ({ children }: { children: ReactNode }) => <span style={{ display:
 
 export function NeedsYou({ venue }: { venue: string }) {
   const [d, setD] = useState<Attention | null>(null), [failed, setFailed] = useState(false), [gap, setGap] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [all, setAll] = useState(false)
+  const read = useReader()
   const load = useCallback(async () => {
-    try { const r = await fetch('/api/staff/attention'); if (!r.ok) throw new Error(); setD(await r.json() as Attention); setFailed(false) } catch { setFailed(true) }
-  }, [])
+    try { setD(await read<Attention>('/api/staff/attention', { quiet: 'first' })); setFailed(false) } catch { setFailed(true) }
+  }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const [bids, setBids] = useState<string | null>(null), closeBids = useCallback(() => setBids(null), [])
   const closeGap = useCallback(() => setGap(null), []), closeAdd = useCallback(() => setAdding(false), [])
@@ -99,7 +102,8 @@ export function OwnerSheet({ title, onClose, children }: { title: string; onClos
 
 export function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [d, setD] = useState<{ gap: Gap; people: Candidate[] } | null | 'failed'>(null), [busy, setBusy] = useState(''), [done, setDone] = useState<{ p: Candidate | null; published: boolean } | null>(null)
-  useEffect(() => { fetch(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(setD).catch(() => setD('failed')) }, [id])
+  const read = useReader()
+  useEffect(() => { read<{ gap: Gap; people: Candidate[] }>(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`, { quiet: true }).then(setD).catch(() => setD('failed')) }, [id, read])
   if (d === null) return <OwnerSheet title="Who is free" onClose={onClose}><p style={{ color: C.muted }}>Checking the roster, leave and availability…</p></OwnerSheet>
   if (d === 'failed') return <OwnerSheet title="Who is free" onClose={onClose}><p>That could not be checked. Close this and try again.</p></OwnerSheet>
   const g = d.gap, free = d.people.filter(p => !p.busy), rest = d.people.filter(p => p.busy)
@@ -139,7 +143,8 @@ export function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venu
 /** TEAM-2 — everyone who asked for one open shift, side by side: what each costs, and anything worth a look. */
 function BidSheet({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: (said: string) => void }) {
   const [d, setD] = useState<BidList | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState('')
-  useEffect(() => { fetch(`/api/staff/bids?id=${id}`).then(async r => { const j = await r.json() as BidList & { error?: string }; if (r.ok) setD(j); else setErr(j.error ?? 'Could not load who asked.') }).catch(() => setErr('No connection.')) }, [id])
+  const read = useReader()
+  useEffect(() => { read<BidList>(`/api/staff/bids?id=${id}`, { what: 'who asked', quiet: true }).then(setD).catch(e => setErr((e as Error).message)) }, [id, read])
   const pick = async (b: BidList['bids'][number]) => { setBusy(b.request_id); const r = await saveFetch(`/api/staff/swap/${b.request_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'approved' }) }); setBusy(''); if (r.ok) onDone(`${b.name} has it. Everyone else who asked is told it has gone.`) }
   return (
     <OwnerSheet title={d ? span(d.shift.start, d.shift.end) : 'Who asked'} onClose={onClose}>
@@ -154,10 +159,11 @@ function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: ()
   const [f, setF] = useState({ date: '', start: '09:00', end: '15:00', break_minutes: '30', role: '', people: '1' }), [need, setNeed] = useState({ skill_id: '', cert: '', auto: false, max: '' }), [skills, setSkills] = useState<Array<{ id: string; name: string }>>([]), [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(v => ({ ...v, [k]: e.target.value }))
   const L = ({ t, children }: { t: string; children: ReactNode }) => <label style={{ display: 'block', fontSize: 14, color: C.muted }}><span style={{ display: 'block', margin: '0 0 5px' }}>{t}</span>{children}</label>
-  useEffect(() => { fetch('/api/staff/bids').then(r => (r.ok ? r.json() : null)).then((j: { skills?: Array<{ id: string; name: string }> } | null) => setSkills(j?.skills ?? [])).catch(() => undefined) }, [])
+  const read = useReader()
+  useEffect(() => { read<{ skills?: Array<{ id: string; name: string }> }>('/api/staff/bids', { what: 'the skills list' }).then(j => setSkills(j?.skills ?? [])).catch(() => undefined) }, [read])
   // TEAM-3 — with more than one site, say which one the shift is at.
   const [sites, setSites] = useState<Array<{ id: string; name: string }>>([]), [site, setSite] = useState('')
-  useEffect(() => { fetch('/api/staff/sites').then(r => (r.ok ? r.json() : null)).then((j: { sites?: Array<{ id: string; name: string }> } | null) => { const s = j?.sites ?? []; if (s.length > 1) { setSites(s); setSite(s[0].id) } }).catch(() => undefined) }, [])
+  useEffect(() => { read<{ sites?: Array<{ id: string; name: string }> }>('/api/staff/sites', { what: 'your sites' }).then(j => { const s = j?.sites ?? []; if (s.length > 1) { setSites(s); setSite(s[0].id) } }).catch(() => undefined) }, [read])
   const save = async () => {
     setBusy(true)
     const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, outlet_id: site || null, rule: { skill_id: need.skill_id || null, skill: skills.find(s => s.id === need.skill_id)?.name ?? null, cert: need.cert || null, auto: need.auto, max_cost_cents: need.auto && Number(need.max) > 0 ? Math.round(Number(need.max) * 100) : null } }) })

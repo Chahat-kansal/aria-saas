@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useState, useEffect, useCallback } from 'react'
+import { useRead } from '@/lib/query/use-read'
+import { useState } from 'react'
 
 type PendingAction = {
   id: string
@@ -47,39 +48,25 @@ function describeAction(action: PendingAction): string {
 }
 
 export function PendingActionsCard({ businessId }: { businessId: string }) {
-  const [actions, setActions] = useState<PendingAction[]>([])
-  const [loading, setLoading] = useState(true)
+  const read = useRead<{ actions?: PendingAction[] }>(businessId ? '/api/aria/pending-actions?businessId=' + businessId : null, { what: 'what is waiting on you' })
+  const actions = read.data?.actions ?? []
   const [processing, setProcessing] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch('/api/aria/pending-actions?businessId=' + businessId)
-      if (res.ok) {
-        const d = await res.json() as { actions: PendingAction[] }
-        setActions(d.actions ?? [])
-      }
-    } catch (e) { console.error('[non-fatal]', e) } finally {
-      setLoading(false)
-    }
-  }, [businessId])
-
-  useEffect(() => { if (businessId) load() }, [businessId, load])
-
+  // M23 — "approve did nothing and stayed pending". The list comes from the server again after the answer is saved, here
+  // and on every other list of the same things. If the answer was not kept the row comes back, instead of only looking gone.
   const decide = async (actionId: string, decision: 'approve' | 'dismiss') => {
     setProcessing(actionId)
-    try {
-      if (!(await saveFetch('/api/aria/approve-action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action_id: actionId, decision }),
-      })).ok) return
-      setActions(prev => prev.filter(a => a.id !== actionId))
-    } catch (e) { console.error('[non-fatal]', e) } finally {
-      setProcessing(null)
-    }
+    await saveFetch('/api/aria/approve-action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action_id: actionId, decision }),
+    })
+    // Also after a refusal: it may have been approved and then not carried out.
+    await read.reload()
+    setProcessing(null)
   }
 
-  if (loading || actions.length === 0) return null
+  if (actions.length === 0) return null
 
   return (
     <div style={{ borderRadius: 12, background: '#13131a', border: '1px solid rgba(255,255,255,0.07)', marginBottom: 16, overflow: 'hidden' }}>

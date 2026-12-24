@@ -1,5 +1,5 @@
 'use client';
-import { shareRequest } from '@/lib/api/share-request'
+import { useRead } from '@/lib/query/use-read'
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveIndustryConfig } from '@/lib/industry-config';
@@ -212,13 +212,21 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const [signingOut, setSigningOut] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
-  const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
-  const [health, setHealth] = useState<{ score: number; grade: string } | null>(null);
+  // Live badge counts + health score. SPEED-1 — this component is mounted twice (desktop + phone drawer), and the dashboard
+  // asks for the same counts: M23, one cache answers them all, and they move after a save (an approval, a clock-in, a switch
+  // turned off in Settings) instead of at the next page load. `quiet`: a menu does not need its own error message.
+  const bid = business?.id ?? null;
+  const badgesR = useRead<Record<string, number>>(bid && `/api/aria/badge-counts?business_id=${bid}`, { quiet: true });
+  const healthR = useRead<{ score?: number; grade?: string; insufficient_data?: boolean }>(bid && `/api/aria/business-health-quick?business_id=${bid}`, { quiet: true });
+  const inboxR = useRead<{ unread_count?: number }>(bid && '/api/dashboard/inbox?filter=unread', { quiet: true });
+  const badgeCounts: Record<string, number> = { ...(badgesR.data ?? {}), ...(typeof inboxR.data?.unread_count === 'number' ? { inbox: inboxR.data.unread_count } : {}) };
+  const health = healthR.data?.grade ? { score: healthR.data.score as number, grade: healthR.data.grade } : null;
   // FIX-HONESTY-1 — the quick-health route now says when there is nothing to grade; the sidebar
   // says "needs data" rather than showing a grade it cannot back (it showed "A" on an empty business).
-  const [healthNeedsData, setHealthNeedsData] = useState(false);
+  const healthNeedsData = Boolean(healthR.data?.insufficient_data);
   const [collapsed, setCollapsed] = useState(false);
-  const [disabledFeatures, setDisabledFeatures] = useState<Set<string>>(new Set());
+  const disabledR = useRead<{ disabled?: string[] }>(bid && '/api/features/disabled', { quiet: true });
+  const disabledFeatures = new Set(Array.isArray(disabledR.data?.disabled) ? disabledR.data.disabled : []);
   const switcherRef = useRef<HTMLDivElement>(null);
   const config = resolveIndustryConfig(business.industry, business.business_model);
 
@@ -232,34 +240,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
-
-  // Load live badge counts + health score
-  useEffect(() => {
-    if (!business?.id) return;
-    const bid = business.id;
-    Promise.all([
-      // SPEED-1 — this component is mounted twice (desktop + phone drawer); the two copies share one request.
-      shareRequest(`badge-counts:${bid}`, () => fetch(`/api/aria/badge-counts?business_id=${bid}`).then(r => r.json())).catch(() => ({})),
-      shareRequest(`health-quick:${bid}`, () => fetch(`/api/aria/business-health-quick?business_id=${bid}`).then(r => r.json())).catch(() => null),
-      shareRequest(`inbox-unread:${bid}`, () => fetch(`/api/dashboard/inbox?filter=unread`).then(r => r.json())).catch(() => null),
-    ]).then(([badges, h, inbox]) => {
-      const merged = { ...(badges ?? {}) };
-      if (inbox && typeof inbox.unread_count === 'number') merged.inbox = inbox.unread_count;
-      setBadgeCounts(merged);
-      if (h?.grade) setHealth({ score: h.score as number, grade: h.grade as string });
-      setHealthNeedsData(Boolean(h?.insufficient_data));
-    });
-  }, [business?.id]);
-
-  // ONBOARD-FIX-1 (feature-set confirmation) — which nav_* items this owner
-  // turned off during onboarding (or later in Settings). Separate fetch from
-  // the plan-tier hasFlag() map since it's a real per-business preference.
-  useEffect(() => {
-    if (!business?.id) return;
-    shareRequest(`features-disabled:${business.id}`, () => fetch('/api/features/disabled').then(r => r.json())).then(d => {
-      if (Array.isArray(d.disabled)) setDisabledFeatures(new Set(d.disabled as string[]));
-    }).catch(() => {});
-  }, [business?.id]);
 
   useEffect(() => {
     try { setCollapsed(localStorage.getItem('aria_sidebar_collapsed') === 'true'); } catch { /* ignore */ }

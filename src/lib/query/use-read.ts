@@ -13,6 +13,8 @@ export interface Read<T> {
   loading: boolean
   /** Signed out, or asked too often: do not ask another address instead. */
   refused: boolean
+  /** The server was not reached, or took too long. */
+  lost: boolean
   /** When the answer on screen was read. Changes on every read, even when the answer is the same. */
   at: number
   /** Ask the server again now, whatever is kept. */
@@ -28,7 +30,7 @@ export function useRead<T>(url: string | null, o: ReadOptions & { every?: number
   })
   const { refetch } = q
   const reload = useCallback(async () => { await refetch({ cancelRefetch: true }) }, [refetch])
-  return { data: q.data, error: q.error ? (q.error as Error).message : null, loading: q.data === undefined && !q.error, refused: [401, 429].includes((q.error as { status?: number } | null)?.status ?? 0), at: q.dataUpdatedAt, reload }
+  return { data: q.data, error: q.error ? (q.error as Error).message : null, loading: q.data === undefined && !q.error, refused: [401, 429].includes((q.error as { status?: number } | null)?.status ?? 0), lost: [0, 408].includes((q.error as { status?: number } | null)?.status ?? -1), at: q.dataUpdatedAt, reload }
 }
 
 /** For a page whose own load() builds its screen from several answers. Same cache, same keys. `fresh` goes to the server whatever is kept. */

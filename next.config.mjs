@@ -12,6 +12,8 @@ const BUILD_ID = `build-${Date.now()}`
 process.env.NEXT_PUBLIC_BUILD_ID = BUILD_ID
 
 const nextConfig = {
+  // M23 — only for counting requests on the test bench (scripts/phone-pass/rq-flow.mjs): never set in Vercel.
+  ...(process.env.RQ_NO_STRICT === '1' ? { reactStrictMode: false } : {}),
   // Prevent Node.js-only @huggingface/transformers modules from being bundled
   // in browser chunks (including the kokoro-js Web Worker bundle).
   webpack: (config, { isServer }) => {

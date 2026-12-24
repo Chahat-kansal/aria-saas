@@ -1,4 +1,6 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import DictateInto from '@/components/voice/DictateInto'
 import StaffTranslateHelper from '@/components/staff/StaffTranslateHelper'
@@ -39,28 +41,26 @@ export default function StaffMessagesPage() {
   const [form, setForm] = useState({ recipient_id: '', subject: '', body: '', is_broadcast: false })
   const [error, setError] = useState('')
 
+  const read = useReader()
   const load = useCallback(async () => {
-    setLoading(true)
-    const r = await fetch('/api/staff/messages')
-    const j = await r.json() as { messages?: StaffMessage[] }
-    setMessages(j.messages ?? [])
+    try { setMessages((await read<{ messages?: StaffMessage[] }>('/api/staff/messages', { what: 'your messages' })).messages ?? []) } catch { /* said as a toast */ }
     setLoading(false)
-  }, [])
+  }, [read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   useEffect(() => {
-    fetch('/api/staff/members?status=active').then(r => r.json()).then((j: { members?: StaffMember[] }) => {
-      setStaffList(j.members ?? [])
-    }).catch(() => { /* non-fatal */ })
-  }, [])
+    read<{ members?: StaffMember[] }>('/api/staff/members?status=active', { what: 'your team' }).then(j => setStaffList(j.members ?? [])).catch(() => { /* said as a toast */ })
+  }, [read])
 
   const send = async () => {
     if (!form.body.trim()) { setError('Message body is required.'); return }
     setSending(true); setError('')
     const payload: Record<string, unknown> = { body: form.body, subject: form.subject, is_broadcast: form.is_broadcast }
     if (!form.is_broadcast && form.recipient_id) payload.recipient_id = form.recipient_id
-    const r = await fetch('/api/staff/messages', {
+    const r = await saveFetch('/api/staff/messages', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     })
     const j = await r.json() as { error?: string }

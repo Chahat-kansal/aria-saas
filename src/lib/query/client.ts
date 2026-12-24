@@ -20,6 +20,8 @@ export interface ReadOptions {
   /** The screen shows this failure itself, so no toast. 'first': only while it has nothing to show; once it has, a failed second read is still a toast. */
   quiet?: boolean | 'first'
   timeoutMs?: number
+  /** The address can answer 200 with an `error` beside data still worth showing; the screen reads both. Without it that is a failure. */
+  partial?: boolean
 }
 
 /** Two askers inside this time get one answer. After it, the kept answer is shown at once and read again behind it. */
@@ -29,7 +31,7 @@ export const readKey = (businessId: string, url: string, body?: unknown) => ['ar
 
 export function runRead<T>(url: string, o: ReadOptions = {}): Promise<T> {
   return loadJson<T>(url, {
-    what: o.what, timeoutMs: o.timeoutMs,
+    what: o.what, timeoutMs: o.timeoutMs, partial: o.partial,
     init: o.body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o.body) },
   })
 }

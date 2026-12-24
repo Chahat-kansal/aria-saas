@@ -2,7 +2,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
-import { loadJson } from '@/lib/ui/load-json'
+import { useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { briefingCardState, shouldAutoGenerate } from '@/components/dashboard/briefing-card-state'
 import { briefingSourceLabel } from '@/lib/aria/briefing-source'
 
@@ -254,28 +255,30 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
   // kept and shown with Try again. See briefing-card-state.ts for the final states.
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  // M23 — the dashboard and the daily brief ask for the same briefing as this card: one answer, kept for five minutes.
+  const read = useReader()
   const loadBriefing = useCallback(async (force = false) => {
     if (!businessId) return
     try {
       const url = '/api/aria/briefing?businessId=' + businessId + (force ? '&force=true' : '')
-      const d = await loadJson<BriefingResponse>(url, { timeoutMs: force ? 90000 : 30000, what: 'your briefing' })
+      const d = await read<BriefingResponse>(url, { timeoutMs: force ? 90000 : 30000, what: 'your briefing', costly: true, quiet: true, fresh: force })
       setLoadError(null)
       if (d) { setData(d); setBlocks(d.ask_blocks ?? []) }
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Your briefing could not be read.')
     }
-  }, [businessId])
+  }, [businessId, read])
 
   useEffect(() => {
     setLoading(true)
     Promise.all([
       loadBriefing(),
-      loadJson<DataQuality>('/api/aria/data-quality?businessId=' + businessId, { timeoutMs: 20000, what: 'data quality' })
+      read<DataQuality>('/api/aria/data-quality?businessId=' + businessId, { timeoutMs: 20000, what: 'data quality', quiet: true })
         .then(d => { if (d) setDataQuality(d) })
         // data quality only decides "not enough data yet"; unreadable = unknown, which leaves the normal path
         .catch(() => {}),
     ]).finally(() => setLoading(false))
-  }, [loadBriefing, businessId])
+  }, [loadBriefing, businessId, read])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -407,7 +410,8 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
           <div style={{ marginBottom: 20 }}>
             {blocks.map((block, i) => (
               <BlockRenderer key={i} block={block} onChoice={(prompt) => {
-                fetch('/api/aria/action-feedback', {
+                saveFetch('/api/aria/action-feedback', {
+                  inline: true, alone: true,
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ business_id: businessId, event: 'clicked', prompt }),

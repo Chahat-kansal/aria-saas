@@ -8,6 +8,8 @@ export interface LoadJsonOptions {
   what?: string
   init?: RequestInit
   fetchImpl?: typeof fetch
+  /** M23 — this address can answer 200 with an `error` beside data still worth showing. The screen reads both. */
+  partial?: boolean
 }
 
 /** `status`: 0 when the server was not reached, 408 for our own timeout, else the server's answer. M23 — what the cache decides on. */
@@ -16,7 +18,7 @@ export class LoadError extends Error {
 }
 
 export async function loadJson<T = unknown>(url: string, opts: LoadJsonOptions = {}): Promise<T> {
-  const { timeoutMs = 30000, what = 'this', init, fetchImpl = fetch } = opts
+  const { timeoutMs = 30000, what = 'this', init, fetchImpl = fetch, partial = false } = opts
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
@@ -32,7 +34,7 @@ export async function loadJson<T = unknown>(url: string, opts: LoadJsonOptions =
       const msg = body && typeof body.error === 'string' ? body.error : `Request failed (${r.status})`
       throw new LoadError(msg, r.status)
     }
-    if (body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string') {
+    if (!partial && body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string') {
       throw new LoadError(String((body as { error: string }).error), r.status)
     }
     if (body === null) throw new LoadError(`The server sent an unreadable reply for ${what}.`, r.status)

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -25,7 +26,8 @@ export default function NewStaffMemberPage() {
       return
     }
     setSaving(true); setError('')
-    const r = await fetch('/api/staff/members', {
+    const r = await saveFetch('/api/staff/members', {
+      inline: true,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

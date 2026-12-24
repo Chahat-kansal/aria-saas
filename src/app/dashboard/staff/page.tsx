@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { shareRequest, forgetRunning } from '@/lib/api/share-request'
+import { useOnDataChanged, useRead, useReader } from '@/lib/query/use-read'
+import { dataChanged } from '@/lib/query/changed'
 import React, { useEffect, useState, useCallback } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Link from 'next/link'
@@ -9,7 +10,6 @@ import type { StaffMember } from '@/types/staff'
 import { NeedsYou } from '@/components/staff/NeedsYou'
 import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { apiFetch } from '@/lib/api/client'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { tabFromQuery } from '@/lib/ui/query-tab'
@@ -56,12 +56,11 @@ function useVenueTz(): string | null {
 }
 const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`
 
-// SPEED-1 — the ON SHIFT strip and the clock widget both show today's sessions and poll on the same 30 s
-// beat, so they share one request. A clock-in/out calls forgetRunning first, so neither joins an older read.
-const TODAY_SHEETS = 'staff-today-sheets:'
-const todaySheets = (day: string, tz: string | null) => {
-  const url = `/api/pos/timesheets?${q(venueDayWindow(day, day, tz))}`
-  return shareRequest(TODAY_SHEETS + url, () => apiFetch<{ sessions?: TS[] }>(url))
+// SPEED-1 — the ON SHIFT strip and the clock widget both show today's sessions on the same 30 s beat. M23 — they read one
+// address through the one cache, so they send one request, and a clock-in or out makes both read again at once.
+function useTodaySheets(bid: string) {
+  const tz = useVenueTz(), day = venueToday(tz)
+  return useRead<{ sessions?: TS[] }>(bid ? `/api/pos/timesheets?${q(venueDayWindow(day, day, tz))}` : null, { what: 'today’s clock-ins', every: 30_000 })
 }
 
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
@@ -69,24 +68,13 @@ function Avatar({ name, size = 28 }: { name: string; size?: number }) {
 }
 
 function LiveWidget({ bid }: { bid: string }) {
-  const [active, setActive] = useState<TS[]>([])
-  const tz = useVenueTz()
-  useEffect(() => {
-    if (!bid) return
-    const load = () => { const t = venueToday(tz); todaySheets(t, tz).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
-    // STAFF-FIX-2 — the ON SHIFT strip polled every 2 minutes and never heard about a clock-in on the same
-    // page, so it said "No staff currently clocked in" beside someone who just clocked in. It now refreshes
-    // the moment the clock widget changes anything, and every 30 s.
-    const onChange = () => load()
-    window.addEventListener('aria:clock-changed', onChange)
-    load(); const iv = setInterval(load, 30000)
-    return () => { clearInterval(iv); window.removeEventListener('aria:clock-changed', onChange) }
-  }, [bid, tz])
+  // STAFF-FIX-2 — the strip once said "No staff currently clocked in" beside someone who just clocked in.
+  const sheets = useTodaySheets(bid), active = (sheets.data?.sessions ?? []).filter(s => !s.clock_out)
   return (
     <div style={{ background: 'rgba(29,158,117,0.05)', border: '1px solid rgba(29,158,117,0.15)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
       <span style={{ fontSize: 11, color: G, fontWeight: 700, letterSpacing: '0.06em' }}>ON SHIFT</span>
       {active.length === 0
-        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No staff currently clocked in</span>
+        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{sheets.error && !sheets.data ? 'Who is on could not be read just now' : 'No staff currently clocked in'}</span>
         : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
     </div>
   )
@@ -94,59 +82,37 @@ function LiveWidget({ bid }: { bid: string }) {
 
 function ClockWidget({ bid }: { bid: string }) {
   const [name, setName] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('aria-clock-name') ?? '' : ''))
-  const [active, setActive] = useState<{ id: string; clock_in: string } | null>(null)
   const [working, setWorking] = useState(false)
   const [msg, setMsg] = useState('')
-  const [todayMins, setTodayMins] = useState(0)
   // FIX-ROUND-4B — pick from the active staff list instead of typing a name. `null` = list could not
   // be loaded → the free-text box stays as the fallback (nothing a manager could do before is lost).
-  const [options, setOptions] = useState<PickerOption[] | null>(null)
-  const tz = useVenueTz()
-  useEffect(() => {
-    if (!bid) return
-    let cancelled = false
-    fetch('/api/staff/members?status=active')
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-      .then(d => { if (!cancelled) setOptions(clockInOptions(d.members ?? [])) })
-      .catch(() => { if (!cancelled) setOptions(null) })
-    return () => { cancelled = true }
-  }, [bid])
+  const team = useRead<{ members?: Parameters<typeof clockInOptions>[0] }>(bid ? '/api/staff/members?status=active' : null, { what: 'your team' })
+  const options: PickerOption[] | null = team.data ? clockInOptions(team.data.members ?? []) : null
 
-  const load = useCallback(async () => {
-    if (!bid || !name.trim()) return
-    const today = venueToday(tz)
-    const r = await todaySheets(today, tz).catch(() => ({ sessions: [] as TS[] }))
-    const mine = ((r.sessions ?? []) as TS[]).filter(s => (s.staff_name ?? '').toLowerCase() === name.trim().toLowerCase())
-    const open = mine.find(s => !s.clock_out)
-    setActive(open ? { id: open.id, clock_in: open.clock_in } : null)
-    const completed = mine.filter(s => s.clock_out)
-    let mins = completed.reduce((sum, s) => sum + (s.total_minutes ?? 0), 0)
-    if (open) mins += Math.floor((Date.now() - new Date(open.clock_in).getTime()) / 60000)
-    setTodayMins(mins)
-  }, [bid, name, tz])
-
-  useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [load])
+  const sheets = useTodaySheets(bid), who = name.trim().toLowerCase()
+  const mine = who ? (sheets.data?.sessions ?? []).filter(s => (s.staff_name ?? '').toLowerCase() === who) : []
+  const open = mine.find(s => !s.clock_out), active = open ? { id: open.id, clock_in: open.clock_in } : null
+  let todayMins = open ? Math.floor((Date.now() - new Date(open.clock_in).getTime()) / 60000) : 0
+  for (const s of mine) if (s.clock_out) todayMins += s.total_minutes ?? 0
 
   async function clockIn() {
     if (!name.trim()) { setMsg('Enter your name first'); return }
     if (typeof window !== 'undefined') localStorage.setItem('aria-clock-name', name.trim())
     setWorking(true); setMsg('')
-    const r = await fetch('/api/pos/timesheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_name: name.trim() }) })
+    const r = await saveFetch('/api/pos/timesheets', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_name: name.trim() }) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) setMsg(d.error ?? 'Could not clock in')
     else { setMsg('Clocked in'); setTimeout(() => setMsg(''), 1800) }
-    setWorking(false); forgetRunning(TODAY_SHEETS); load()
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
+    setWorking(false)
   }
   async function clockOut() {
     if (!active) return
     setWorking(true); setMsg('')
-    const r = await fetch('/api/pos/timesheets', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: active.id }) })
+    const r = await saveFetch('/api/pos/timesheets', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: active.id }) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) setMsg(d.error ?? 'Could not clock out')
     else { setMsg('Clocked out'); setTimeout(() => setMsg(''), 1800) }
-    setWorking(false); forgetRunning(TODAY_SHEETS); load()
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
+    setWorking(false)
   }
 
   return (
@@ -186,23 +152,20 @@ function LabourMetrics({ bid }: { bid: string }) {
   // FIX-ROUND-7 P3 (phone audit 5, U5) — "Labour cost (wk) $0 · Revenue (wk) $0" with no shifts and no
   // sales, while Shift reports showed "—" for the same thing. A figure with nothing behind it (no closed
   // shift / no sale this week, or the read failed) renders "—", never $0.
-  const [d, setD] = useState({ labour: 0, revenue: 0, hours: 0, shifts: 0, unpriced: 0, sales: 0, loaded: false })
-  const tz = useVenueTz()
-  useEffect(() => {
-    if (!bid) return
-    const mon = venueMonday(tz); const w = venueDayWindow(mon, weekDatesFrom(mon)[6], tz)
-    Promise.all([
-      fetch(`/api/pos/timesheets?${q(w)}`).then(r => r.json()),
-      fetch(`/api/pos/sales?business_id=${bid}&since=${encodeURIComponent(w.from)}&limit=1000`).then(r => r.json()),
-    ]).then(([ts, sl]) => {
+  const tz = useVenueTz(), mon = venueMonday(tz), w = venueDayWindow(mon, weekDatesFrom(mon)[6], tz)
+  const ts = useRead<{ sessions?: TS[] }>(bid ? `/api/pos/timesheets?${q(w)}` : null, { what: 'this week’s hours' }).data
+  const sl = useRead<{ sales?: Array<Record<string, unknown>> }>(bid ? `/api/pos/sales?business_id=${bid}&since=${encodeURIComponent(w.from)}&limit=1000` : null, { what: 'this week’s sales' }).data
+  const d = (() => {
+    if (ts && sl) {
       const done: TS[] = (ts.sessions ?? []).filter((s: TS) => s.clock_out)
       const labour = done.reduce((s, t) => s + ((t.total_minutes ?? 0) / 60) * ((t.pay_rate_cents ?? 0) / 100), 0)
       const unpriced = done.filter(t => !((t.pay_rate_cents ?? 0) > 0)).length // was priced at a guessed $25/h
       const hours = done.reduce((s, t) => s + (t.total_minutes ?? 0) / 60, 0)
       const revenue = (sl.sales ?? []).reduce((s: number, x: Record<string, unknown>) => s + Number(x.total_amount ?? 0), 0)
-      setD({ labour, revenue, hours, shifts: done.length, unpriced, sales: (sl.sales ?? []).length, loaded: true })
-    }).catch(() => {})
-  }, [bid, tz])
+      return { labour, revenue, hours, shifts: done.length, unpriced, sales: (sl.sales ?? []).length, loaded: true }
+    }
+    return { labour: 0, revenue: 0, hours: 0, shifts: 0, unpriced: 0, sales: 0, loaded: false }
+  })()
   const ratio = d.revenue > 0 && d.unpriced === 0 ? (d.labour / d.revenue) * 100 : 0
   const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
   const metrics: [string, string, string][] = [['Labour cost (wk)', d.loaded && d.shifts > d.unpriced ? `$${d.labour.toFixed(0)}` : '—', G], ['Revenue (wk)', d.loaded && d.sales > 0 ? `$${d.revenue.toFixed(0)}` : '—', G], ['Hours worked', d.loaded && d.shifts > 0 ? `${d.hours.toFixed(1)}h` : '—', G], ['Labour ratio', d.revenue > 0 && d.unpriced === 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 && d.unpriced === 0 ? rc : 'rgba(255,255,255,0.55)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
@@ -294,19 +257,19 @@ function ScheduleTab({ bid }: { bid: string }) {
 
   const weekDates = weekDatesFrom(ws)
 
+  const read = useReader()
   const load = useCallback(() => {
-    fetch(`/api/pos/staff-shifts?from=${weekDates[0]}&to=${weekDates[6]}`).then(r => r.json()).then(d => setShifts(d.shifts ?? [])).catch(() => {})
+    read<{ shifts?: Shift[] }>(`/api/pos/staff-shifts?from=${weekDates[0]}&to=${weekDates[6]}`, { what: 'this week’s shifts' }).then(d => setShifts(d.shifts ?? [])).catch(() => { /* said as a toast */ })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekDates[0], weekDates[6]])
+  }, [weekDates[0], weekDates[6], read])
   // ROSTER-ONE — the week's real roster: the one the roster page edits and staff see once it is published.
   const loadWeek = useCallback(async () => {
     try {
-      const r = await fetch(`/api/staff/roster?week_start=${ws}`)
-      const d = await r.json()
-      if (!r.ok) throw new Error()
+      const d = await read<{ roster?: { status?: string; published?: boolean; aria_reasoning?: string | null } | null; shifts?: ShiftEntry[]; skipped_note?: string | null }>(`/api/staff/roster?week_start=${ws}`, { what: 'this week’s roster', quiet: true })
       setWeek(d.roster ? { status: d.roster.status ?? 'draft', published: d.roster.published === true || d.roster.status === 'published', reasoning: d.roster.aria_reasoning ?? null, shifts: usableShifts(d.shifts, tz).shifts, note: d.skipped_note ?? null } : null)
     } catch { setWeek(null); setErr('This week\'s roster could not be loaded. Reload the page.') }
-  }, [ws, tz])
+  }, [ws, tz, read])
+  useOnDataChanged(() => { load(); void loadWeek() })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (!bid) return; setSuggested(null); setOpenHolidays([]); setForecast([]); setMsg(''); setErr(''); setWeek(null); load(); loadWeek() }, [bid, ws])
 
@@ -315,7 +278,7 @@ function ScheduleTab({ bid }: { bid: string }) {
   async function autoSchedule(holidays = openHolidays) {
     setAiLoading(true); setMsg(''); setErr('')
     try {
-      const r = await fetch('/api/aria/staff-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, week_start: ws, min_cover: minCover, open_holidays: holidays }) })
+      const r = await saveFetch('/api/aria/staff-schedule', { inline: true, alone: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, week_start: ws, min_cover: minCover, open_holidays: holidays }) })
       const d = await r.json().catch(() => ({}))
       if (!r.ok || d.error) { setErr(d.error ?? 'Could not work out a schedule. Please try again.'); return }
       setForecast(d.forecast ?? [])
@@ -328,7 +291,7 @@ function ScheduleTab({ bid }: { bid: string }) {
   async function confirmSchedule(replace = false): Promise<void> {
     if (!suggested) return
     setErr('')
-    const r = await fetch('/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: ws, shifts: suggested.shifts, status: 'draft', replace }) }).catch(() => null)
+    const r = await saveFetch('/api/staff/roster', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: ws, shifts: suggested.shifts, status: 'draft', replace }) }).catch(() => null)
     const d = await r?.json().catch(() => ({})) ?? {}
     if (r?.status === 409 && !replace) { if (confirm(replaceQuestion(d))) return confirmSchedule(true); return }
     if (!r?.ok) { setErr(d.error ?? 'The schedule was not saved. Please try again.'); return }
@@ -337,7 +300,7 @@ function ScheduleTab({ bid }: { bid: string }) {
 
   async function saveShift() {
     if (!addForm?.date || !addForm.start_time || !addForm.end_time || !addForm.staff_name) return
-    const r = await fetch('/api/pos/staff-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_name: addForm.staff_name, shift_date: addForm.date, start_time: addForm.start_time, end_time: addForm.end_time, role: addForm.role || 'staff' }) }).catch(() => null)
+    const r = await saveFetch('/api/pos/staff-shifts', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_name: addForm.staff_name, shift_date: addForm.date, start_time: addForm.start_time, end_time: addForm.end_time, role: addForm.role || 'staff' }) }).catch(() => null)
     if (!r?.ok) { const d = await r?.json().catch(() => ({})); setErr(d?.error ?? 'The shift was not saved. Please try again.'); return }
     setErr(''); setAddForm(null); load()
   }
@@ -438,13 +401,9 @@ const HOURS_LINK = '/dashboard/settings#trading-hours'
 
 /** ROSTER-ONE — before the button: exactly what Generate will use, read from the same loader and scheduler. */
 function WhatWillBeUsed({ weekStart, refresh }: { weekStart: string; refresh: number }) {
-  const [d, setD] = useState<{ inputs: RosterInputs | null; reason?: string } | 'loading' | 'failed'>('loading')
-  useEffect(() => {
-    let gone = false
-    setD('loading')
-    fetch(`/api/aria/roster/inputs?week_start=${weekStart}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(x => { if (!gone) setD(x) }).catch(() => { if (!gone) setD('failed') })
-    return () => { gone = true }
-  }, [weekStart, refresh])
+  const read = useRead<{ inputs: RosterInputs | null; reason?: string }>(`/api/aria/roster/inputs?week_start=${weekStart}`, { what: 'your hours and team', quiet: true }), again = read.reload
+  useEffect(() => { if (refresh) void again() }, [refresh, again])
+  const d = read.data ?? (read.error ? 'failed' as const : 'loading' as const)
   const box: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '10px 12px', margin: '8px 0', fontSize: 12, lineHeight: 1.6, color: 'rgba(255,255,255,0.75)' }
   const change = <Link href={HOURS_LINK} style={{ color: G, display: 'inline-block', padding: '12px 0' }}>Change hours →</Link>
   if (d === 'loading') return <div style={box}>Checking your hours, team and leave…</div>
@@ -498,14 +457,16 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
 
   const weekDates = weekDatesFrom(weekStart)
 
+  const read = useReader()
   const loadOlder = useCallback(async () => {
     try {
-      const r = await fetch('/api/aria/roster').then(r => r.json())
-      const match = ((r.rosters ?? []) as Roster[]).find(x => x.week_starting === weekStart && x.status === 'draft')
+      const r = await read<{ rosters?: Roster[] }>('/api/aria/roster', { what: 'older drafts', quiet: true })
+      const match = (r.rosters ?? []).find(x => x.week_starting === weekStart && x.status === 'draft')
       const found = match ? templateShifts(match.shifts).shifts : []
       setOlder(match && found.length ? { id: match.id, reasoning: match.aria_reasoning ?? null, shifts: found } : null)
     } catch { setOlder(null) }
-  }, [weekStart])
+  }, [weekStart, read])
+  useOnDataChanged(() => void loadOlder())
   useEffect(() => { setMsg(''); setErr(''); setWarnings([]); setHolidays([]); setOpenHolidays([]); if (bid) loadOlder() }, [bid, weekStart, loadOlder])
 
   const current = week && week.shifts.length > 0 ? week : null
@@ -517,7 +478,8 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
   async function generate(replace = false, open = openHolidays): Promise<void> {
     setGenerating(true); setErr(''); setMsg('')
     try {
-      const r = await fetch('/api/aria/roster', {
+      const r = await saveFetch('/api/aria/roster', {
+        inline: true,
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_starting: weekStart, min_cover: minCover, open_holidays: open, replace, forecast: forecast.map(f => ({ date: f.date, predicted_revenue: f.predicted_revenue })) }),
       })
@@ -539,7 +501,7 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
     if (!confirm(`Publish this roster and send shifts by SMS and email to anyone whose shift is new or changed?`)) return
     setPublishing(true); setErr(''); setMsg('')
     try {
-      const r = await fetch('/api/staff/roster/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts }) })
+      const r = await saveFetch('/api/staff/roster/publish', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts }) })
       const d = await r.json().catch(() => ({}))
       if (!r.ok || d.error) setErr(d.error ?? 'The roster was not published. Please try again.')
       else { setMsg(publishedWords(d)); await onChanged() }
@@ -551,8 +513,8 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
     if (!confirm('Discard this draft roster?')) return
     setErr('')
     const r = isOlder && older
-      ? await fetch(`/api/aria/roster?id=${older.id}`, { method: 'DELETE' }).catch(() => null)
-      : await fetch('/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts: [], status: 'draft' }) }).catch(() => null)
+      ? await saveFetch(`/api/aria/roster?id=${older.id}`, { inline: true, method: 'DELETE' }).catch(() => null)
+      : await saveFetch('/api/staff/roster', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts: [], status: 'draft' }) }).catch(() => null)
     if (!r?.ok) { setErr('The draft was not discarded. Please try again.'); return }
     setWarnings([]); setHolidays([]); setOlder(null); setMsg('Discarded.'); await onChanged()
   }
@@ -680,10 +642,12 @@ function TimesheetTab({ bid }: { bid: string }) {
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadedWeek, setLoadedWeek] = useState('')
 
+  const read = useReader()
   const load = useCallback(() => {
-    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`).then(d => { setSessions(d.sessions ?? []); setLoadFailed(false) }).catch(() => setLoadFailed(true)).finally(() => setLoadedWeek(week))
-  }, [week, tz])
+    read<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`, { what: 'timesheets', quiet: 'first' }).then(d => { setSessions(d.sessions ?? []); setLoadFailed(false) }).catch(() => setLoadFailed(true)).finally(() => setLoadedWeek(week))
+  }, [week, tz, read])
   useEffect(() => { if (bid) load() }, [bid, week, load])
+  useOnDataChanged(load)
 
   // APPROVE-FIX-1 (23 Dec, founder: "approve does nothing, pending forever") — the approvals were saved; the list
   // never read them back. The row now turns Approved as soon as the server says so, and a refusal is shown.
@@ -694,7 +658,8 @@ function TimesheetTab({ bid }: { bid: string }) {
     const failed: string[] = [], ok = new Set<string>()
     await Promise.all(ids.map(async id => {
       try {
-        const r = await fetch('/api/pos/timesheets', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: id, approve: true }) })
+        // `alone`: one read again after all of them, below, not one after each.
+        const r = await saveFetch('/api/pos/timesheets', { inline: true, alone: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: id, approve: true }) })
         if (r.ok) ok.add(id)
         else failed.push(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'It could not be approved.')
       } catch { failed.push('Your connection dropped, so nothing was approved. Try again.') }
@@ -702,6 +667,7 @@ function TimesheetTab({ bid }: { bid: string }) {
     setSessions(prev => prev.map(s => ok.has(s.id) ? { ...s, approved: true, status: 'approved' } : s))
     setSelected(prev => new Set([...prev].filter(id => !ok.has(id))))
     setApproving(new Set())
+    if (ok.size) await dataChanged()
     if (failed.length) setApproveNote(`${failed.length} not approved: ${failed[0]}`)
   }
   const approve = (id: string) => approveMany([id])
@@ -792,14 +758,15 @@ function PerformanceTab({ bid }: { bid: string }) {
   const [loading, setLoading] = useState(false)
   const tz = useVenueTz()
 
+  const read = useReader()
   useEffect(() => {
     if (!bid) return
     setLoading(true)
-    const since = new Date(Date.now() - period * 86400000).toISOString()
+    const since = new Date(Math.floor(Date.now() / 3600_000) * 3600_000 - period * 86400000).toISOString()   // to the hour, so the address stays the same
     const todayV = venueToday(tz) // FIX-ROUND-5 P2 — the last 7 venue days, venue midnight to venue midnight
     Promise.all([
-      fetch(`/api/pos/sales?business_id=${bid}&limit=2000&since=${since}`).then(r => r.json()),
-      fetch(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`).then(r => r.json()),
+      read<{ sales?: Array<Record<string, unknown>> }>(`/api/pos/sales?business_id=${bid}&limit=2000&since=${since}`, { what: 'sales by person' }),
+      read<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`, { what: 'hours by person' }),
     ]).then(([sl, ts]) => {
       const sm: Record<string, { revenue: number; count: number }> = {}
       ;(sl.sales ?? []).filter((s: Record<string, unknown>) => s.status === 'completed' && s.served_by).forEach((s: Record<string, unknown>) => {
@@ -812,7 +779,7 @@ function PerformanceTab({ bid }: { bid: string }) {
       data.sort((a, b) => (b.hours > 0 ? b.revenue / b.hours : 0) - (a.hours > 0 ? a.revenue / a.hours : 0))
       setRows(data); setLoading(false)
     }).catch(() => setLoading(false))
-  }, [bid, period, tz])
+  }, [bid, period, tz, read])
 
   const MEDALS = ['🥇', '🥈', '🥉']
   return (
@@ -847,13 +814,11 @@ function PerformanceTab({ bid }: { bid: string }) {
 }
 
 function LeaveTab({ bid }: { bid: string }) {
-  const [leave, setLeave] = useState<LR[]>([])
   const [form, setForm] = useState({ staff_name: '', leave_type: 'annual', start_date: '', end_date: '', notes: '' })
   const [adding, setAdding] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const load = useCallback(() => { fetch('/api/pos/staff-leave').then(r => r.json()).then(d => setLeave(d.leave ?? [])).catch(() => {}) }, [])
-  useEffect(() => { if (bid) load() }, [bid, load])
+  const { data, reload } = useRead<{ leave?: LR[] }>(bid ? '/api/pos/staff-leave' : null, { what: 'leave requests' }), leave = data?.leave ?? [], load = () => void reload()
 
   const update = (id: string, status: string) => saveFetch(`/api/pos/staff-leave?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }).then(load)
   const save = async () => {
@@ -914,7 +879,7 @@ function PortalBadge({ member }: { member: MR }) {
   const [msg, setMsg] = useState('')
   const resend = async () => {
     if (!member.business_id) return; setResending(true)
-    const r = await fetch('/api/staff/invite/resend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_member_id: member.id, business_id: member.business_id }) })
+    const r = await saveFetch('/api/staff/invite/resend', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_member_id: member.id, business_id: member.business_id }) })
     const j = await r.json(); setMsg(r.ok ? `Resent to ${j.email}` : (j.error ?? 'Failed')); setResending(false)
   }
   if (member.portal_enabled || (member.user_id && member.invite_sent_at)) return <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'rgba(16,185,129,0.2)', color: '#10b981' }}>Active</span>
@@ -934,13 +899,14 @@ function TeamTab({ bid }: { bid: string }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('active')
 
+  const read = useReader()
   const load = useCallback((q: string, s: string) => {
-    setLoading(true)
     const p = new URLSearchParams({ status: s }); if (q) p.set('q', q)
-    fetch(`/api/staff/members?${p}`).then(r => r.json()).then(d => setMembers(d.members ?? [])).finally(() => setLoading(false))
-  }, [])
+    read<{ members?: MR[] }>(`/api/staff/members?${p}`, { what: 'your team' }).then(d => setMembers(d.members ?? [])).catch(() => { /* said as a toast */ }).finally(() => setLoading(false))
+  }, [read])
+  useOnDataChanged(() => load(search, statusFilter))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(search, statusFilter) }, [statusFilter])
+  useEffect(() => { setLoading(true); load(search, statusFilter) }, [statusFilter, load])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => load(search, statusFilter), 350); return () => clearTimeout(t) }, [search])
 

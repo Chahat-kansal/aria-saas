@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'rgba(255,255,255,0.07)', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' }
@@ -21,14 +22,10 @@ interface AutopilotAction {
 
 export default function AutopilotPage() {
   const { business } = useBusinessContext()
-  const [actions, setActions] = useState<AutopilotAction[]>([])
-  const [history, setHistory] = useState<AutopilotAction[]>([])
   const [tab, setTab] = useState<'pending' | 'history'>('pending')
-  const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastRun, setLastRun] = useState<string | null>(null)
-  const [stats, setStats] = useState({ approved: 0, rejected: 0, executed: 0, pending: 0 })
   // Outcome tracking state
   const [editingOutcome, setEditingOutcome] = useState<string | null>(null)
   const [outcomeNote, setOutcomeNote] = useState('')
@@ -36,53 +33,39 @@ export default function AutopilotPage() {
   const [savingOutcome, setSavingOutcome] = useState(false)
   const [feedbackSaving, setFeedbackSaving] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    const bid = business?.id ? '?business_id=' + business.id : ''
-    try {
-      const [pendingRes, histRes] = await Promise.all([
-        fetch('/api/aria/autopilot?status=pending' + (business?.id ? '&business_id=' + business.id : '')).then(r => r.json()),
-        fetch('/api/aria/autopilot?status=approved' + (business?.id ? '&business_id=' + business.id : '')).then(r => r.json()),
-      ])
-      const pendingActions: AutopilotAction[] = pendingRes.actions ?? []
-      const histActions: AutopilotAction[] = histRes.actions ?? []
-      setActions(pendingActions)
-      setHistory(histActions)
-      setStats({ pending: pendingActions.length, approved: histActions.filter(a => a.approved_at).length, rejected: 0, executed: histActions.filter(a => a.executed_at).length })
-    } catch { setError('Could not load actions') }
-    setLoading(false)
-  }, [business?.id])
-
-  useEffect(() => { load() }, [load])
+  // M23 — both lists are the server's and are read again after every answer, so an approved action moves by itself.
+  const url = (status: string) => (business?.id ? `/api/aria/autopilot?status=${status}&business_id=${business.id}` : null)
+  const waiting = useRead<{ actions?: AutopilotAction[] }>(url('pending'), { what: 'Autopilot’s actions', quiet: true })
+  const done = useRead<{ actions?: AutopilotAction[] }>(url('approved'), { what: 'Autopilot’s history', quiet: true })
+  const actions = waiting.data?.actions ?? [], history = done.data?.actions ?? [], loading = waiting.loading || done.loading
+  const stats = { pending: actions.length, approved: history.filter(a => a.approved_at).length, rejected: 0, executed: history.filter(a => a.executed_at).length }
+  const problem = error ?? waiting.error ?? done.error
 
   async function runAnalysis() {
     setRunning(true); setError(null)
     try {
-      const res = await fetch('/api/aria/autopilot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business?.id }) })
+      const res = await saveFetch('/api/aria/autopilot', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business?.id }) })
       const d = await res.json()
       if (!res.ok || d.error) { setError(d.error || 'Analysis failed'); setRunning(false); return }
       setLastRun(new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }))
-      await load()
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed') }
     setRunning(false)
   }
 
   async function updateAction(id: string, status: string) {
-    const res = await saveFetch('/api/aria/autopilot?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
-    const d = await res.json()
-    if (d.action) { setActions(prev => prev.filter(a => a.id !== id)); if (status === 'approved') { await load() } }
+    await saveFetch('/api/aria/autopilot?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    await Promise.all([waiting.reload(), done.reload()])
   }
 
   async function approveAllRoutine() {
     const routines = actions.filter(a => a.priority === 'routine')
     await Promise.all(routines.map(a => updateAction(a.id, 'approved')))
-    await load()
   }
 
   async function saveOutcome(id: string) {
     setSavingOutcome(true)
     try {
-      const res = await fetch('/api/aria/autopilot?id=' + id, {
+      const res = await saveFetch('/api/aria/autopilot?id=' + id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -93,9 +76,7 @@ export default function AutopilotPage() {
       // LIVE-REPAIR-2 (RULE 7) — the list below used to be updated whatever the server said, so a
       // save that failed looked saved until the next reload. The form now stays open on a failure.
       if (!res.ok) throw new Error('Outcome was not saved (' + res.status + ')')
-      setHistory(prev => prev.map(a => a.id === id
-        ? { ...a, outcome_note: outcomeNote || null, outcome_revenue_cents: outcomeRevenue ? Math.round(parseFloat(outcomeRevenue) * 100) : null }
-        : a))
+      await done.reload()
       setEditingOutcome(null)
     } catch (e) { console.warn('[non-fatal]', e) }
     setSavingOutcome(false)
@@ -104,12 +85,11 @@ export default function AutopilotPage() {
   async function submitFeedback(id: string, feedback: 'positive' | 'negative') {
     setFeedbackSaving(id + feedback)
     try {
-      await fetch('/api/aria/action-feedback', {
+      await saveFetch('/api/aria/action-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, feedback }),
       })
-      setHistory(prev => prev.map(a => a.id === id ? { ...a, outcome: feedback } : a))
     } catch (e) { console.warn('[non-fatal]', e) }
     setFeedbackSaving(null)
   }
@@ -160,7 +140,7 @@ export default function AutopilotPage() {
       </div>
 
       <div style={{ padding: '20px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {error && <div style={{ padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, fontSize: 13, color: C.red }}>⚠️ {error}</div>}
+        {problem && <div style={{ padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, fontSize: 13, color: C.red }}>⚠️ {problem}</div>}
         {loading && <div style={{ textAlign: 'center', padding: '40px 0', color: C.dim }}>Loading…</div>}
 
         {tab === 'pending' && !loading && (

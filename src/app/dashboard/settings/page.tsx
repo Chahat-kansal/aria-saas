@@ -1,4 +1,6 @@
 'use client'
+import { useFill, useRead } from '@/lib/query/use-read'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
@@ -28,7 +30,6 @@ export default function DashboardSettingsPage() {
   const [tab,     setTab]     = useState(0)
   // MICRO-10 04 — the active tab's underline glides to the tab you pick.
   const tabPill = useTabPill<HTMLDivElement>(tab, 'underline')
-  const [biz,     setBiz]     = useState<Business | null>(null)
   const [name,    setName]    = useState('')
   const [abn,     setAbn]     = useState('')
   const [city,    setCity]    = useState('')
@@ -47,27 +48,29 @@ export default function DashboardSettingsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleting,      setDeleting]      = useState(false)
   const [deleteError,   setDeleteError]   = useState('')
-  const [outlets,       setOutlets]       = useState<Outlet[]>([])
-  const [outletsLoading, setOutletsLoading] = useState(false)
   const [showAddOutlet, setShowAddOutlet] = useState(false)
   const [outletForm,    setOutletForm]    = useState({ name: '', address: '', phone: '', is_active: true })
   const [editingOutlet, setEditingOutlet] = useState<string | null>(null)
   const [savingOutlet,  setSavingOutlet]  = useState(false)
-  const [features,        setFeatures]        = useState<FeatureRow[]>([])
-  const [featuresLoading, setFeaturesLoading] = useState(false)
   const [togglingKey,     setTogglingKey]     = useState<string | null>(null)
 
-  function loadOutlets() {
-    setOutletsLoading(true)
-    fetch('/api/pos/outlets').then(r => r.json()).then(d => { setOutlets(d.outlets ?? []); setOutletsLoading(false); }).catch(() => setOutletsLoading(false))
-  }
+  // M23 — every list here is the server's, read again after a save. "Lists reverting": a refused switch used to stay flipped
+  // on screen (saveFetch never throws, so the old undo in .catch never ran) and went back the next time the page opened.
+  const { refreshBusiness } = useBusinessContext()
+  const bizR = useRead<{ business?: Business & Record<string, unknown> } & Partial<Business>>('/api/settings/business', { what: 'your settings' })
+  const biz = (bizR.data?.business ?? (bizR.data?.id ? bizR.data : null)) as (Business & { owner_phone?: string | null; alert_sms_enabled?: boolean | null }) | null
+  const outletsR = useRead<{ outlets?: Outlet[] }>('/api/pos/outlets', { what: 'your locations' }), outlets = outletsR.data?.outlets ?? [], outletsLoading = outletsR.loading
+  const featuresR = useRead<{ features?: FeatureRow[] }>(tab === 4 ? '/api/settings/features' : null, { what: 'your features' }), featuresLoading = featuresR.loading
+  /** What was just tapped, shown at once; taken away when the server has answered, so its own list is what stays. */
+  const [flipping, setFlipping] = useState<Record<string, boolean>>({})
+  const features = (featuresR.data?.features ?? []).map(f => (f.key in flipping ? { ...f, enabled: flipping[f.key] } : f))
 
   async function saveNewOutlet() {
     if (!outletForm.name.trim()) return
     setSavingOutlet(true)
     const res = await saveFetch('/api/pos/outlets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: outletForm.name.trim(), address: outletForm.address || null, phone: outletForm.phone || null, is_active: true }) })
     const d = await res.json()
-    if (d.outlet) { setOutlets(os => [...os, d.outlet]); setShowAddOutlet(false); setOutletForm({ name: '', address: '', phone: '', is_active: true }) }
+    if (d.outlet) { await outletsR.reload(); setShowAddOutlet(false); setOutletForm({ name: '', address: '', phone: '', is_active: true }) }
     setSavingOutlet(false)
   }
 
@@ -76,50 +79,30 @@ export default function DashboardSettingsPage() {
     const saved = (await saveFetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name.trim(), address: form.address || null, phone: form.phone || null, is_active: form.is_active }) })).ok
     setSavingOutlet(false)
     if (!saved) return
-    setOutlets(os => os.map(o => o.id === id ? { ...o, name: form.name.trim(), address: form.address || null, phone: form.phone || null, is_active: form.is_active } : o))
+    await outletsR.reload()
     setEditingOutlet(null)
   }
 
   async function toggleOutletActive(id: string, next: boolean) {
-    setOutlets(os => os.map(o => o.id === id ? { ...o, is_active: next } : o))
-    await saveFetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: next }) }).catch(() => {})
-  }
-
-  function loadFeatures() {
-    setFeaturesLoading(true)
-    fetch('/api/settings/features').then(r => r.json()).then(d => { setFeatures(d.features ?? []); setFeaturesLoading(false) }).catch(() => setFeaturesLoading(false))
+    setFlipping(f => ({ ...f, [id]: next }))
+    await saveFetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: next }) })
+    await outletsR.reload()
+    setFlipping(({ [id]: _done, ...rest }) => rest)
   }
 
   async function toggleFeature(key: string, next: boolean) {
     setTogglingKey(key)
-    setFeatures(fs => fs.map(f => f.key === key ? { ...f, enabled: next } : f))
+    setFlipping(f => ({ ...f, [key]: next }))
     await saveFetch('/api/settings/features', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ choices: { [key]: next } }),
-    }).catch(() => {
-      // revert on network failure — the toggle didn't actually take
-      setFeatures(fs => fs.map(f => f.key === key ? { ...f, enabled: !next } : f))
     })
+    await featuresR.reload()
+    setFlipping(({ [key]: _done, ...rest }) => rest)
     setTogglingKey(null)
   }
 
   useEffect(() => {
-    fetch('/api/settings/business').then(r => r.json()).then(d => {
-      const b = d.business ?? d
-      if (b?.id) {
-        setBiz(b)
-        setName(b.name ?? '')
-        setAbn(b.abn ?? '')
-        setCity(b.city ?? '')
-        setAddress(b.address ?? '')
-        setPhone(b.phone ?? '')
-        setGooglePlaceId(b.google_place_id ?? '')
-        // LIVE-REPAIR-3 C5 — load the saved SMS settings so a save never overwrites them with blanks.
-        setOwnerPhone(b.owner_phone ?? '')
-        setNotifSMS(!!b.alert_sms_enabled)
-      }
-    }).catch(() => {})
-    loadOutlets()
     // FIX-ROUND-5 P1 — every "Set your trading hours" link lands here with ?guide=set_hours:
     // open the Business Profile tab and bring the hours editor into view.
     if (new URLSearchParams(window.location.search).get('guide') === 'set_hours') {
@@ -128,18 +111,23 @@ export default function DashboardSettingsPage() {
     }
   }, [])
 
-  useEffect(() => {
-    if (tab === 4 && features.length === 0 && !featuresLoading) loadFeatures()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab])
+  // LIVE-REPAIR-3 C5 — the saved SMS settings are loaded too, so a save never overwrites them with blanks.
+  const form = { name, abn, city, address, phone, googlePlaceId, ownerPhone, notifSMS }
+  useFill<typeof form>(biz && { name: biz.name ?? '', abn: biz.abn ?? '', city: biz.city ?? '', address: biz.address ?? '', phone: biz.phone ?? '', googlePlaceId: biz.google_place_id ?? '', ownerPhone: biz.owner_phone ?? '', notifSMS: !!biz.alert_sms_enabled },
+    form, f => { setName(f.name); setAbn(f.abn); setCity(f.city); setAddress(f.address); setPhone(f.phone); setGooglePlaceId(f.googlePlaceId); setOwnerPhone(f.ownerPhone); setNotifSMS(f.notifSMS) })
 
   async function save() {
     setSaving(true)
-    await saveFetch('/api/settings/business', {
+    // Before the details have loaded the boxes are empty, and saving them would blank the business.
+    if (!biz) { setSaving(false); return }
+    const kept = (await saveFetch('/api/settings/business', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, abn, city, address, phone, google_place_id: googlePlaceId || null, owner_phone: ownerPhone || null, alert_sms_enabled: notifSMS }),
-    }).catch(() => {})
-    setSaving(false); setSaved(true)
+    })).ok
+    if (kept) await refreshBusiness() // the name and address in the menu and on every other screen
+    setSaving(false)
+    if (!kept) return // it said "✓ Saved" whatever the server answered
+    setSaved(true)
     setTimeout(() => setSaved(false), 2500)
   }
 
@@ -183,7 +171,8 @@ export default function DashboardSettingsPage() {
   async function syncReviews() {
     setSyncing(true)
     setSyncResult('')
-    const res = await fetch('/api/aria/sync-reviews', {
+    const res = await saveFetch('/api/aria/sync-reviews', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: biz?.id, place_id: googlePlaceId }),
     }).then(r => r.json()).catch(() => ({ error: 'Network error' }))
@@ -360,8 +349,8 @@ export default function DashboardSettingsPage() {
                         {o.phone && <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{o.phone}</p>}
                       </div>
                       <button onClick={() => toggleOutletActive(o.id, !o.is_active)} title="Toggle active"
-                        style={{ fontSize: 10, padding: '3px 8px', borderRadius: 99, border: 'none', background: o.is_active ? 'rgba(0,176,64,0.12)' : 'rgba(120,120,120,0.12)', color: o.is_active ? '#00B140' : 'var(--text-tertiary)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                        {o.is_active ? '● Active' : '○ Inactive'}
+                        style={{ fontSize: 10, padding: '3px 8px', borderRadius: 99, border: 'none', background: (flipping[o.id] ?? o.is_active) ? 'rgba(0,176,64,0.12)' : 'rgba(120,120,120,0.12)', color: (flipping[o.id] ?? o.is_active) ? '#00B140' : 'var(--text-tertiary)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        {(flipping[o.id] ?? o.is_active) ? '● Active' : '○ Inactive'}
                       </button>
                       <button onClick={() => { setEditingOutlet(o.id); setOutletForm({ name: o.name, address: o.address ?? '', phone: o.phone ?? '', is_active: o.is_active }); }}
                         style={{ fontSize: 12, background: 'none', border: 'none', color: 'var(--violet)', cursor: 'pointer', fontFamily: 'inherit', padding: '4px 8px' }}>

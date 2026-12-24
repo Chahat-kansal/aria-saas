@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — hiring. Write a job, put the code in the window, read who applied. People are listed in the order they applied and
  * nothing here scores, ranks or turns anyone down: each step is a button the owner presses, and the reason stays on record.
@@ -18,7 +19,9 @@ type Act = (b: Record<string, unknown>) => Promise<boolean>
 
 export default function HiringPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('people'), [busy, setBusy] = useState(false), [edit, setEdit] = useState<Job | 'new' | null>(null)
-  const load = useCallback(async () => { try { const r = await fetch(API); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(API, { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act: Act = async body => { setBusy(true); const r = await send(API, 'POST', body); setBusy(false); if (r) await load(); return !!r }
   const put: Act = async body => { setBusy(true); const r = await send(API, 'PUT', body); setBusy(false); if (r) await load(); return !!r }

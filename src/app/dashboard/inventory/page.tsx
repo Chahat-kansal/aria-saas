@@ -1,6 +1,7 @@
 'use client'
+import { useRead, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import InventoryValuePanel from '@/components/dashboard/InventoryValuePanel'
 import InventoryVelocityPanel from '@/components/dashboard/InventoryVelocityPanel'
@@ -16,9 +17,6 @@ interface Insight { metrics: { sku_count: number; total_value: number; dead_valu
 const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
 export default function InventoryPage() {
-  const [products, setProducts] = useState<Product[]>([])
-  const [movements, setMovements] = useState<Movement[]>([])
-  const [loading, setLoading] = useState(true)
   // INV-NAV-FIX — default to the Valuation panel (the INV-COST-1 stock-value surface) when arriving from
   // the sidebar; other tabs remain one click away.
   const [tab, setTab] = useState<'overview' | 'pulse' | 'reorder' | 'movements' | 'adjust' | 'valuation' | 'reports'>('valuation')
@@ -33,63 +31,43 @@ export default function InventoryPage() {
   // FAB-FIX-1/2 — the value tile AND the per-product stock figures come from the CANONICAL
   // computeStockValue (items_on_hand × resolved cost) via /api/pos/inventory/cost, not the partially-overlaid
   // stock_quantity (which inflated the total to A$234,523 and depended on the overlay staying in place).
-  const [stockAtCost, setStockAtCost] = useState<number | null>(null)
-  const [onHandMap, setOnHandMap] = useState<Record<string, number>>({})
-  const [resolvedCostMap, setResolvedCostMap] = useState<Record<string, number | null>>({})
   const [adjustForm, setAdjustForm] = useState({ product_id: '', qty: 0, reason: 'counted' })
   const [adjustMsg, setAdjustMsg] = useState('')
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await fetch('/api/pos/products').then(r => r.json())
-      setProducts((r.products ?? []).filter((p: Product) => p.track_stock))
-    } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { load() }, [load])
-
-  // Canonical inventory value + per-product on-hand for the KPI tile and overview table — same source as the
-  // Valuation panel below (computeStockValue). No longer depends on the products-API stock_quantity overlay.
-  useEffect(() => {
-    fetch('/api/pos/inventory/cost').then(r => r.json()).then(d => {
-      setStockAtCost(d?.stock_value?.at_cost ?? null)
-      const m: Record<string, number> = {}
-      const cm: Record<string, number | null> = {}
-      for (const p of (d?.stock_value?.products ?? []) as Array<{ id: string; units: number; unit_cost: number | null }>) {
-        m[p.id] = Number(p.units) || 0
-        cm[p.id] = p.unit_cost
-      }
-      setOnHandMap(m)
-      setResolvedCostMap(cm)
-    }).catch(() => {})
-  }, [])
-
-  useEffect(() => {
-    if (tab !== 'movements') return
-    fetch('/api/pos/inventory?type=movements').then(r => r.json()).then(d => setMovements(d.movements ?? [])).catch(() => {})
-  }, [tab])
+  const productsR = useRead<{ products?: Product[] }>('/api/pos/products', { what: 'your products' }), loading = productsR.loading
+  const products = (productsR.data?.products ?? []).filter(p => p.track_stock)
+  // Canonical inventory value + per-product on-hand for the KPI tile and overview table — same source as the Valuation panel
+  // below (computeStockValue), and since M23 the same answer: one request for both. An adjustment moves all of it at once;
+  // the tile and the on-hand column used to keep the numbers from when the page was opened.
+  const costR = useRead<{ stock_value?: { at_cost?: number | null; products?: Array<{ id: string; units: number; unit_cost: number | null }> } }>('/api/pos/inventory/cost', { what: 'your stock value' })
+  const stockAtCost = costR.data?.stock_value?.at_cost ?? null
+  const onHandMap: Record<string, number> = {}, resolvedCostMap: Record<string, number | null> = {}
+  for (const p of costR.data?.stock_value?.products ?? []) { onHandMap[p.id] = Number(p.units) || 0; resolvedCostMap[p.id] = p.unit_cost }
+  const movements = useRead<{ movements?: Movement[] }>(tab === 'movements' ? '/api/pos/inventory?type=movements' : null, { what: 'stock movements' }).data?.movements ?? []
 
   async function runInsight() {
     setInsightLoading(true)
-    const r = await saveFetch('/api/aria/inventory-insight', { method: 'POST' }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch('/api/aria/inventory-insight', { alone: true, method: 'POST' }).then(r => r.json()).catch(() => null)
     setInsight(r); setInsightLoading(false)
   }
 
+  const read = useReader()
   async function submitAdjust() {
     if (!adjustForm.product_id || !adjustForm.qty) return
     setAdjustMsg('')
     // LIVE-REPAIR-5 B4 — /api/pos/inventory has no POST (405); the adjustment handler is PATCH and
     // needs an outlet. Use the business's default outlet (else the first active one).
-    const o = await fetch('/api/pos/outlets').then(r => r.json()).catch(() => null) as { outlets?: Array<{ id: string; is_default?: boolean | null; is_active?: boolean | null }> } | null
+    const o = await read<{ outlets?: Array<{ id: string; is_default?: boolean | null; is_active?: boolean | null }> }>('/api/pos/outlets', { what: 'your outlets' }).catch(() => null)
     const outlets = o?.outlets ?? []
     const outlet = outlets.find(x => x.is_default) ?? outlets.find(x => x.is_active !== false) ?? outlets[0]
     if (!outlet) { setAdjustMsg('Error: no outlet found — add an outlet first'); return }
-    const res = await fetch('/api/pos/inventory', {
+    const res = await saveFetch('/api/pos/inventory', {
+      inline: true,
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ product_id: adjustForm.product_id, outlet_id: outlet.id, adjustment: Number(adjustForm.qty), reason: adjustForm.reason }),
     }).then(r => r.json()).catch(() => ({ error: 'Network error' }))
     if (res.error) setAdjustMsg('Error: ' + res.error)
-    else { setAdjustMsg('✓ Adjusted'); load(); setAdjustForm({ product_id: '', qty: 0, reason: 'counted' }) }
+    else { setAdjustMsg('✓ Adjusted'); setAdjustForm({ product_id: '', qty: 0, reason: 'counted' }) }
   }
 
   const filtered = products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase()) || (p.sku ?? '').toLowerCase().includes(search.toLowerCase()))
@@ -112,7 +90,7 @@ export default function InventoryPage() {
         {[
           { label: 'SKUs tracked', value: products.length, color: C.text },
           // FIX-HONESTY-1 — no products → no stock to value: —, not A$0.
-          { label: 'Inventory value', value: stockAtCost == null ? '…' : products.length === 0 ? '—' : 'A$' + stockAtCost.toLocaleString('en-AU', { maximumFractionDigits: 0 }), color: products.length === 0 ? C.dim : C.green },
+          { label: 'Inventory value', value: stockAtCost == null ? (costR.error ? '—' : '…') : products.length === 0 ? '—' : 'A$' + stockAtCost.toLocaleString('en-AU', { maximumFractionDigits: 0 }), color: products.length === 0 ? C.dim : C.green },
           { label: 'Low stock', value: lowStock, color: lowStock > 0 ? C.amber : C.dim },
           { label: 'Dead stock', value: insight ? insight.metrics.dead_count : '—', color: insight && insight.metrics.dead_count > 0 ? C.red : C.dim },
         ].map(m => (

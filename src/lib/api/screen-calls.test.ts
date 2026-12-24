@@ -30,12 +30,14 @@ const KNOWN = [
 
 export function callsIn(text: string): Array<{ method: string; url: string }> {
   const out: Array<{ method: string; url: string }> = []
-  for (const m of text.matchAll(/\b(?:fetch|saveFetch|apiFetch|loadJson)(?:<[^>(]*>)?\(\s*((?:'[^'\n]*'|`[^`\n]*`)(?:\s*\+\s*(?:'[^'\n]*'|`[^`]*`|[\w.?!()[\]]+))*)/g)) {
+  for (const m of text.matchAll(/\b(?:fetch|saveFetch|apiFetch|loadJson|useRead|runRead|read)(?:<[^\n]*?>)?\(\s*(?:\w+ && |[^'`()\n]{0,60}\? )?((?:'[^'\n]*'|`[^`\n]*`)(?:\s*\+\s*(?:'[^'\n]*'|`[^`]*`|[\w.?!()[\]]+))*)/g)) {
     let url = ''
     for (const p of m[1].matchAll(/'([^'\n]*)'|`([^`\n]*)`|\+\s*([\w.?!()[\]]+)/g)) url += p[1] ?? (p[2] !== undefined ? p[2].replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, 'X') : 'X')
     if (!url.startsWith('/api/')) continue
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 170).split(/fetch\(/i)[0]
-    out.push({ method: /^\s*,?[\s\S]{0,140}?method: *['"](\w+)/.exec(after)?.[1] ?? 'GET', url: url.split('?')[0].replace(/\/$/, '').replace(/X+/g, 'X') })
+    // M23 — a read through the one cache (useRead, read) is a GET unless it carries a body, which makes it a POST.
+    const viaCache = /^(useRead|runRead|read)\b/.test(m[0])
+    out.push({ method: viaCache ? (/^[^)\n]{0,40}\{ ?body[:,]/.test(after) ? 'POST' : 'GET') : /^\s*,?[\s\S]{0,140}?method: *['"](\w+)/.exec(after)?.[1] ?? 'GET', url: url.split('?')[0].replace(/\/$/, '').replace(/X+/g, 'X') })
   }
   return out
 }
@@ -55,5 +57,7 @@ describe('every address a screen calls', () => {
   it('the reader sees a path built from parts and its method', () => {
     expect(callsIn("await saveFetch('/api/a/' + id + '/b', { method: 'PATCH', body })")).toEqual([{ method: 'PATCH', url: '/api/a/X/b' }])
     expect(callsIn('fetch(`/api/a/${x}?q=${y}`)')).toEqual([{ method: 'GET', url: '/api/a/X' }])
+    expect(callsIn("useRead<{ a?: Array<{ b: string }> }>(id ? '/api/a' : null, { what: 'x' })")).toEqual([{ method: 'GET', url: '/api/a' }])
+    expect(callsIn("await read<D>('/api/a/c', { body: { x }, quiet: true })")).toEqual([{ method: 'POST', url: '/api/a/c' }])
   })
 })

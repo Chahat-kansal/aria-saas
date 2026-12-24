@@ -1,6 +1,7 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — sites: what each one is costing this week against its budget and its own sales, and who works where. */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
 import { addDaysYmd, formatAuDate } from '@/lib/date-au'
 import type { Site, SitePerson, SiteWeek } from '@/lib/staff/sites'
@@ -11,7 +12,9 @@ const money = (c: number) => '$' + (c / 100).toFixed(2)
 
 export default function SitesPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [week, setWeek] = useState(''), [tab, setTab] = useState('week'), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/sites' + (week ? '?week=' + week : '')); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [week])
+  const read = useReader(), shown = useRef<string | null>(null)   // which one is on screen: another one's is never left there after a failure
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/sites' + (week ? '?week=' + week : ''), { quiet: 'first' })); shown.current = week } catch { setD(p => (shown.current === week && p && p !== 'failed' ? p : 'failed')) } }, [week, read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act = async (b: Record<string, unknown>) => { setBusy(true); const r = await send('/api/staff/sites', 'POST', b); setBusy(false); if (r) await load() }
   return (
