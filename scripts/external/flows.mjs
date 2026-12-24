@@ -1,8 +1,10 @@
 // The main job of each page, done with real presses, and the saved row read back.  node scripts/external/flows.mjs [name …]
 import { mkdirSync } from 'node:fs'
+import bcrypt from 'bcryptjs'
 import { open, close, seed, customer, rest, id, sha, clear, refused, BASE, BIZ, OUTLET } from './lib.mjs'
 const OUT = '/tmp/ext/flows'; mkdirSync(OUT, { recursive: true })
 let fails = 0
+const hash = pin => bcrypt.hash(pin, 6)
 const ok = (c, what, got) => { if (!c) fails++; console.log((c ? '  ok   ' : '  FAIL ') + what + (c || got === undefined ? '' : '  got ' + JSON.stringify(got)?.slice(0, 300))) }
 const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.jpg`, type: 'jpeg', quality: 80, timeout: 60_000 })
 const orders = () => rest('pos_online_orders?select=*')
@@ -158,6 +160,29 @@ const F = {
     await go('/in-store/' + BIZ + '/cart?add=' + id('pos_products', 6), 2500); await shot(p, 'in-cart'); let [c] = await rest('pos_self_checkout_carts?select=*'); ok((await rest('pos_self_checkout_carts?select=id')).length === 1 && c.items.length === 3 && c.items[0].qty === 2, 'one basket, kept across pages', c.items)
     await p.getByLabel(/Mobile number for your points/).fill('0400 000 123'); await p.getByRole('button', { name: /Finish shopping/ }).click(); await p.getByText('Show this to the cashier').waitFor(); await p.waitForTimeout(800); await shot(p, 'in-code'); [c] = await rest('pos_self_checkout_carts?select=*'); ok(c.status === 'finished' && c.loyalty_customer_id === id('sc', 0), 'finished, and the points go to the member', [c.status, c.loyalty_customer_id])
     await rest('pos_self_checkout_carts?id=eq.' + c.id, 'PATCH', { status: 'redeemed' }); await p.getByText(/Paid . thank you/).waitFor({ timeout: 9000 }).then(() => ok(true, 'the phone says paid when the till has taken it'), () => ok(false, 'the phone says paid when the till has taken it')); ok(!errs.length, 'no page errors', errs)
+  },
+  async stock(role = 'manager') {
+    await seed('cafe'); await rest('pos_staff', 'POST', { id: id('st', 0), business_id: BIZ, name: 'Zoe Stock', role, is_active: true, pin_hash: await hash('4821') })
+    const { p, go, errs, bad } = await open(); await go('/inventory/sip-test', 3000); await shot(p, 'stk-pick'); await p.getByText('Zoe Stock').click({ timeout: 90_000 }); await p.waitForTimeout(500); await shot(p, 'stk-pin')
+    const pin = async s => { for (const d of s) await p.getByRole('button', { name: d, exact: true }).first().click(); await p.waitForTimeout(2500) }
+    await pin('1111'); ok(await p.getByText(/Incorrect PIN/).count() === 1, 'a wrong PIN is refused'); await pin('4821'); await p.waitForTimeout(3000); await shot(p, 'stk-home'); ok(!/Incorrect/.test(await p.evaluate(() => document.body.innerText)), 'the right one opens the app')
+    const { facts } = await import('./lib.mjs'); const seen = {}
+    const look = async t => { await p.waitForTimeout(3000); await shot(p, 'stk-' + t.replace(/ /g, '')); const f = await p.evaluate(facts), { text, controls, title, h, ...m } = f; seen[t] = text; console.log('       ' + t, JSON.stringify(Object.fromEntries(Object.entries(m).filter(([, v]) => v && v.length !== 0))).slice(0, 500)) }
+    const to = async t => { await go('/inventory/sip-test', 2500); await p.getByRole('button', { name: new RegExp('^(More|All tools|Show all|See all)', 'i') }).first().click({ timeout: 1500 }).catch(() => {}); await p.getByText(t, { exact: true }).last().click(); await look(t) }
+    if (process.env.DO !== 'look') {
+      const stock = async i => (await rest('pos_products?select=stock_quantity&id=eq.' + id('pos_products', i)))[0].stock_quantity, find = async w => { await p.getByRole('textbox').last().fill(w); await p.getByRole('button', { name: 'Search', exact: true }).click(); await p.waitForTimeout(2500); await p.getByText(w).last().click(); await p.waitForTimeout(2500) }
+      const tile = async t => { await go('/inventory/sip-test', 2500); await p.getByRole('button', { name: t, exact: true }).last().click({ timeout: 90_000 }); await p.waitForTimeout(3500) }
+      if (process.env.DO !== 'count') { await tile('Waste'); await find('Banana Bread'); await p.getByLabel('How many').fill('4'); await shot(p, 'stw-waste'); await p.getByRole('button', { name: /^(expired|spoil|damaged|breakage)/i }).first().click(); await p.locator('button', { hasText: /log waste|waste/i }).last().click().catch(() => {}); await p.waitForTimeout(3000)
+      const w = await rest('pos_waste_log?select=*&product_id=eq.' + id('pos_products', 7)).catch(() => []); ok(await p.getByText(/Logged · stock updated/).count() === 1, 'waste is logged', (await p.evaluate(() => document.body.innerText)).slice(-300)); console.log('       waste rows', w.length, 'stock', await stock(7), 'log', JSON.stringify((await rest('/__log')).filter(x => x.write || x.rpc).slice(-4)).slice(0, 700))
+      await tile('Adjust'); await find('Lemon Tart'); await p.getByLabel('New number').fill('240'); await p.getByRole('button', { name: /found|recount|error|correction/i }).first().click(); await shot(p, 'stw-adjust'); await p.locator('button', { hasText: /→|correct|save|adjust/i }).last().click(); await p.waitForTimeout(3000); ok(await p.getByText(/Stock corrected/).count() === 1, 'a count of 240 typed in one go is saved', (await p.evaluate(() => document.body.innerText)).slice(-300)); console.log('       log', JSON.stringify((await rest('/__log')).filter(x => x.write || x.rpc).slice(-4)).slice(0, 700))
+      }
+      await tile('Stock count').catch(async e => { await shot(p, 'stw-fail'); throw e }); await p.getByText('Spot count').click(); await p.waitForTimeout(2500); await p.getByPlaceholder(/Find a product/).fill('Chai Latte'); await p.getByRole('button', { name: 'Find' }).click(); await p.waitForTimeout(2500); ok(!/expect \d/.test(await p.evaluate(() => document.body.innerText)), 'the expected number is not given away'); await p.getByText('Chai Latte').last().click(); await p.waitForTimeout(2000); await p.getByLabel('Count').fill('17'); await shot(p, 'stw-count'); ok(!/Aria expects/.test(await p.evaluate(() => document.body.innerText)), 'nor while counting'); await p.getByRole('button', { name: 'Record count' }).click(); await p.waitForTimeout(3000); await shot(p, 'stw-count2'); await p.getByRole('button', { name: /Submit count/ }).click(); await p.waitForTimeout(3000); await shot(p, 'stw-count3'); console.log('       log', JSON.stringify((await rest('/__log')).filter(x => x.write).slice(-3)).slice(0, 900))
+      ok(await stock(2) === 20, 'a count does not change stock by itself')
+      await tile('Receive'); await p.getByText(/Receive →/).first().click(); await p.waitForTimeout(2500); await shot(p, 'stw-receive'); console.log('       receive', (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' / ').slice(100, 900)); await p.locator('button', { hasText: /confirm|receive|book in/i }).last().click(); await p.waitForTimeout(3500); await shot(p, 'stw-receive2'); console.log('       log', JSON.stringify((await rest('/__log')).filter(x => x.write || x.rpc).slice(-5)).slice(0, 900)); ok(!errs.length, 'no page errors', errs); ok(!bad.filter(x => !/401/.test(x)).length, 'nothing refused', [...new Set(bad)]); return
+    }
+    if (process.env.HOME_ONLY) { console.log((await p.evaluate(facts)).controls.join(' | ')); return }
+    for (const t of (process.env.TILES ?? 'Stock count,Waste,Adjust,Transfer,Reorder,Expiring,Scan,Reports,Tasks,Recall,Production').split(',')) await to(t).catch(e => ok(false, t + ' opens', String(e.message).split('\n')[0]))
+    ok(!errs.length, 'no page errors', errs); ok(!bad.filter(x => !/401/.test(x)).length, 'nothing refused', [...new Set(bad)])
   },
 }
 const names = process.argv.slice(2); for (const n of names.length ? names : Object.keys(F)) { console.log('# ' + n); try { await F[n]() } catch (e) { fails++; console.log('  FAIL stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } const r = (await refused()).map(x => x.error + ' ' + x.message); if (r.length) console.log('  database refused: ' + [...new Set(r)].slice(0, 6).join(' | ')) }

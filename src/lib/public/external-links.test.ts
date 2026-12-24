@@ -80,3 +80,11 @@ describe('scan as you shop and the in-store chat', () => {
     expect((chips.match(/"[^"]*"/g) ?? []).filter(s => /[[\]{}]/.test(s))).toEqual([]); expect(chips).not.toMatch(/gluten|allerg/i)
   })
 })
+
+describe('the staff stock app', () => {
+  const app = code('src/app/inventory/[slug]/page.tsx')
+  it('no tool on the home screen does nothing', () => expect(app).toMatch(/visible_tiles\.filter\(t => t\.route !== 'home' \|\| t\.id === 'stock_value'\)/))
+  it('a count is blind until it is recorded', () => { expect(app).not.toMatch(/Aria expects <b/); expect(app).not.toMatch(/expect \{m\.on_hand\}/) })
+  it('every quantity can be typed', () => expect(app.match(/<QtyNumber /g)?.length).toBe(6))
+  it('the sign-in says why it refused, not always "Incorrect PIN"', () => expect(app).toMatch(/setPinErr\(typeof d\.error === 'string' \? d\.error/))
+})
