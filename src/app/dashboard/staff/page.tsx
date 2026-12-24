@@ -1027,7 +1027,11 @@ export default function StaffPage() {
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Staff</h1>
           <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>Rosters, timesheets, leave and performance</p>
         </div>
-        <Link href="/dashboard/staff/new" style={{ padding: '8px 16px', borderRadius: 8, background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
+        {/* The roster was only linked under a week that already had shifts, so an empty week had no way in. */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Link href="/dashboard/staff/roster" style={{ padding: '8px 16px', borderRadius: 8, background: '#7FB897', color: '#10201a', fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>Open roster</Link>
+          <Link href="/dashboard/staff/new" style={{ padding: '8px 16px', borderRadius: 8, background: '#2D5240', color: '#9AD0B2', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
+        </div>
       </div>
       {bid && <NeedsYou venue={business?.name ?? ''} />}
       {bid && <LiveWidget bid={bid} />}
