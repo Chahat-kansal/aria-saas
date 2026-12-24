@@ -8,7 +8,9 @@
   105, because the old one could not see queries built in steps, objects filled in later, or a wrong value type.
   Of the 25 left, 14 wait for something you decide or apply, and 11 are not faults (checked by hand).
 - **Saves nobody checked: 1,047 found, 436 fixed, 611 left.** 8 of them were never even sent. Money, stock and customer
-  saves went first. The other 611, and 3,729 reads, now leave a line in the server log when the database refuses them.
+  saves went first. The other 611, and 3,729 reads, will leave a line in the server log once one line is wired (see Merging).
+- **Lists cut at 1,000 rows: 768 reads found, 716 fixed, 52 left with a reason each.** The database hands back at most 1,000
+  rows and says nothing. Totals, reports, exports, agents and overnight jobs were adding up a part and calling it the total.
 - **A test now guards all of `src/`.** A new wrong name, a save that is never sent, or a new unchecked save fails the push.
 - **Three things to know:**
   1. **Several buttons work for the first time**: Calculate customer scores, Classify products for GST, Run AEO Analysis,
@@ -83,10 +85,39 @@ There is no screen for these four yet.
 print, CSV migrate source, and the `admin` role in two manager PIN checks (left alone: it lets nobody in).
 
 **Not done**
-- 611 saves still ignore their answer. They are logged, and the per-file count in `unread-writes.json` can only go down.
-- 3,729 reads ignore their error. Logged only. A screen can still show "none" when the read failed.
+- 611 saves still ignore their answer. Once wired they are logged, and the per-file count in `unread-writes.json` can only go down.
+- 3,729 reads ignore their error. Logged only, once wired. A screen can still show "none" when the read failed.
 - Reading a field that was never selected (`row.total_price`) is not covered by the scan.
 - Completed online orders are still never archived. The customer page finds "your usual" among them, so archiving would empty it.
+
+## Lists cut at 1,000 rows (25 Dec 2026)
+
+**What was wrong.** 768 reads of tables that grow (sales, sale lines, customers, products, stock movements, shifts and so on)
+could stop at 1,000 rows, or at a smaller limit written in the code. Lists of ids too long for one address failed outright.
+
+**What changes after deploy**
+- Totals, best sellers, customer counts, reports and exports cover every row. **For a shop with over 1,000 rows in a period, the
+  figures go up.** They were short before.
+- A list is now all or nothing. If one page cannot be read, it never passes for the whole.
+- **Money that leaves the app stops instead of showing $0**: Xero sync, BAS and its export, reconciliation, finance overview,
+  payroll export, scheduled reports, weekly report, daily summary, POS dashboard, business export. The page or job gives an error.
+- The live figures in `live-monitor.ts` read columns that do not exist, so revenue was always $0. Fixed. No screen calls it today.
+- The business summary for chat was told "500 sales" when there were more. It now gets the real count from the database, only
+  completed sales, and the lines of the newest sales in place of a random 200.
+- Big shops wait a little longer on some reports: 1,000 rows per request.
+
+**The shop's own day.** In the files touched, "today", "this month", the hour of a sale and the weekday now follow the shop's
+time zone. Before, some used London time or Sydney time. This covers stock waste and adjustments, cash movements, hourly heatmap, live staffing,
+flash revenue, winback, page insights, the marketer's plan, weekly report, dashboard, portfolio and wholesale month to date.
+
+**52 left, in 25 files** (`scripts/db-shape/cut-short.json`, each with its reason)
+- 18 in `src/lib/aria-tools.ts`: fixed on branch ship-3.
+- The rest are one cart or one bill, a sample for a prompt, a queue the next run continues, or a spending limit.
+- Three are SMS limits (100, 200 and 500 people). Raising them sends more messages, so that is your decision.
+
+**Not fixed: the shop's own time in** booking reminders (changes when customers are contacted), warehouse delivery weekday,
+inventory due dates and the expiring list. The scan cannot see a read made through a helper that is given the table name.
+Two such helpers were found by hand and fixed; there may be others.
 
 ## How it is guarded
 
@@ -94,8 +125,10 @@ print, CSV migrate source, and the `admin` role in two manager PIN checks (left 
   views, 62 functions. The rebuild matched the old file except 4 small items, all real changes.
 - `scripts/db-shape/scan.ts`: TypeScript parser, no pattern guessing. `--errors` lists unread answers.
 - `src/lib/db/db-shape-rail.test.ts`: covers all of `src/`. `fixed-files.json` is gone because it is no longer needed.
+- `scan.ts --unpaged` and the same test: a new read of a growing table that can be cut short fails the push.
+- `src/lib/pos/read-all.ts`: `allRows`, `allRowsFor` (100 ids at a time), `orStop` (money).
 - `src/lib/db/saved.ts`: `must()` stops, `noted()` logs and names it, `not_saved` goes back to the screen (`saveFetch` shows it).
-- `src/lib/db/log-refused.ts`: logs every refusal once per ten minutes, without the values that were sent. **Not wired yet**: it needs one line in `src/lib/supabase-fresh.ts`, which another branch owns (see the end).
+- `src/lib/db/log-refused.ts`: logs every refusal once per ten minutes, without the values that were sent. **Not wired yet**: it needs one line in `src/lib/supabase-fresh.ts`, which another branch owns (see Merging).
 
 ## Tests changed, and why
 
@@ -107,4 +140,20 @@ print, CSV migrate source, and the `admin` role in two manager PIN checks (left 
 
 - Mutation checks: 18 of 18 went red. Two of my first attempts did not change what the test looks at; I corrected those and re-ran.
 - LLM cost: +$0.0007 per business per day mid, $0.0057 high (`column_truth_repaired_calls`).
-- Gates are listed at the end, after the final run.
+- The 1,000-row work: 3 of 3 went red. The first try at `orStop` stayed green, because nothing tested it. I added the test, and then it went red.
+
+## Merging
+
+- `src/lib/supabase-fresh.ts`, in `freshFetch` after the fetch: `if (!res.ok) await logRefused(input, init, res)`
+  (from `@/lib/db/log-refused`).
+- After ship-3: take the `src/lib/aria-tools.ts` entry out of `cut-short.json`. The test asks for it. `read-all.ts` has additions here.
+
+## Gates
+
+Run on the final tree, 25 Dec 2026:
+- `tsc` over the whole repo: 0 errors.
+- `vitest`: 784 files, 7,686 tests, all pass. `eslint`: 0 errors on the changed files. Canon rail: pass.
+- **Not run:** `npm run build`, the pre-push hook, `check:live`, `eval:ask`, the smoke tests, any browser check.
+
+**Found on the way.** `run-job.test.ts` goes red on the 25th of any month, on `main` too. The check that drops made-up figures
+in background jobs took today's date as a source, so on the 25th a made-up "$25.00" passed. Fixed in its own commit.
