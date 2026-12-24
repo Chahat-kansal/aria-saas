@@ -1,13 +1,27 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { loadJson } from '@/lib/ui/load-json'
+import { useState, useEffect, useRef } from 'react'
+import { usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { opensForAnyone } from './open-pages'
 import { PALETTE, BORDER, RADIUS, MAX_W, FONT_DISPLAY } from './theme'
 
 // CX-ENTRY-1 — first-touch choice gate. A returning member (session cookie OR linked account) passes
 // straight through to the feed; a brand-new visitor chooses anonymous vs account before entering.
 // Both paths give FULL access — only data persistence differs (anonymous = device-only; account = synced).
+//
+// EXTERNAL-LINKS — a shop's own page, a post, a reel or a live show opens for anyone. They are what a poster, a QR code or
+// a shared link leads to, and a person who wanted to see one shop met a sign-up screen for something they had never heard
+// of. The choice comes when it means something: the first time they like, comment or message.
+/** These create the guest's profile themselves, or keep nothing about a person. */
+const FREE = /\/api\/community\/(session|account-link|follows|businesses\/[^/]+\/dismiss-banner)/
+
 export function CommunityGate({ children }: { children: React.ReactNode }) {
+  const path = usePathname() || ''
   const [status, setStatus] = useState<'checking' | 'member' | 'choose'>('checking')
+  const [asking, setAsking] = useState(false)
+  const waiting = useRef<Array<(go: boolean) => void>>([])
+  const answer = (go: boolean) => { waiting.current.splice(0).forEach(f => f(go)); setAsking(false) }
   const [card, setCard] = useState<'none' | 'anon' | 'account'>('none')
   const [nickname, setNickname] = useState('')
   const [email, setEmail] = useState('')
@@ -17,13 +31,31 @@ export function CommunityGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true
-    fetch('/api/community/session')
-      .then(r => r.json())
-      .then(d => { if (active) setStatus(d?.member ? 'member' : 'choose') })
+    loadJson<{ member?: unknown }>('/api/community/session', { what: 'your profile' })
+      .then(d => { if (active) setStatus(d.member ? 'member' : 'choose') })
       // Fail-open: never trap a real member behind the gate on a transient check error.
-      .catch(() => { if (active) setStatus('member') })
+      // Fail-open is for a dropped line only. An answer that says no is still an answer, as before.
+      .catch(e => { if (active) setStatus([0, 408].includes((e as { status?: number }).status ?? 0) ? 'member' : 'choose') })
     return () => { active = false }
   }, [])
+
+  // While someone is looking round as a guest, an action that needs a profile waits here, the choice is shown, and the same
+  // action then goes through. One place, so no button on any of these pages has to know about it.
+  const guest = status === 'choose' && opensForAnyone(path)
+  useEffect(() => {
+    if (!guest) return
+    const real = window.fetch
+    const held: typeof window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+      if (method === 'GET' || !url.includes('/api/community/') || FREE.test(url)) return real(input, init)
+      const go = await new Promise<boolean>(res => { waiting.current.push(res); setAsking(true) })
+      return go ? real(input, init) : new Response(JSON.stringify({ error: 'Choose how to join first.' }), { status: 401, headers: { 'Content-Type': 'application/json' } })
+    }
+    window.fetch = held
+    return () => { if (window.fetch === held) window.fetch = real }
+  }, [guest])
+  useEffect(() => { if (status === 'member') answer(true) }, [status])
 
   async function startAnonymous() {
     if (busy) return
@@ -78,12 +110,15 @@ export function CommunityGate({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (status === 'member') return <>{children}</>
+  // The page keeps one place in the tree before, during and after the choice, so what was typed is not lost.
+  const page = <div style={{ display: 'contents' }}>{children}</div>
+  if (status === 'member' || (guest && !asking)) return <>{page}{null}</>
 
   // ── Choice screen ────────────────────────────────────────────────────────
-  const input: React.CSSProperties = { width: '100%', padding: '12px 14px', background: PALETTE.surfaceAlt, border: BORDER, borderRadius: RADIUS.md, color: PALETTE.ink, fontSize: 15, outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit', marginBottom: 10 }
-  return (
-    <div style={{ minHeight: '100dvh', background: PALETTE.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 18px' }}>
+  const input: React.CSSProperties = { width: '100%', padding: '12px 14px', background: PALETTE.surfaceAlt, border: BORDER, borderRadius: RADIUS.md, color: PALETTE.ink, fontSize: 16, outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit', marginBottom: 10 }
+  return (<>
+    {guest && page}
+    <div role={guest ? 'dialog' : undefined} aria-modal={guest || undefined} style={{ ...(guest ? { position: 'fixed' as const, inset: 0, zIndex: 400, overflowY: 'auto' as const } : {}), minHeight: '100dvh', background: PALETTE.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 18px' }}>
       <main style={{ width: '100%', maxWidth: MAX_W }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
           <span style={{ width: 38, height: 38, borderRadius: 12, background: PALETTE.accent, border: BORDER, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 800, color: PALETTE.ink, letterSpacing: '-0.04em' }}>a.</span>
@@ -114,7 +149,7 @@ export function CommunityGate({ children }: { children: React.ReactNode }) {
 
         {/* CARD 2 — account (recommended) */}
         <section style={{ background: PALETTE.surface, border: `1.5px solid ${PALETTE.ink}`, borderRadius: RADIUS.xl, padding: 18, position: 'relative' }}>
-          <span style={{ position: 'absolute', top: 14, right: 14, background: PALETTE.accent, color: PALETTE.ink, border: BORDER, fontSize: 9, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 8px', borderRadius: RADIUS.pill }}>recommended</span>
+          <span style={{ position: 'absolute', top: 14, right: 14, background: PALETTE.accent, color: PALETTE.ink, border: BORDER, fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 8px', borderRadius: RADIUS.pill }}>recommended</span>
           <p style={{ fontSize: 16, fontWeight: 700, margin: 0, color: PALETTE.ink }}>Create an account</p>
           <p style={{ fontSize: 13, color: PALETTE.inkSoft, margin: '6px 0 0', lineHeight: 1.5 }}>Email + password. Everything anonymous keeps, plus your follows &amp; saves sync across devices and come back every time you log in.</p>
           {card === 'account' ? (
@@ -138,12 +173,14 @@ export function CommunityGate({ children }: { children: React.ReactNode }) {
           )}
         </section>
 
-        {error && <p style={{ fontSize: 13, color: PALETTE.live, margin: '14px 0 0', textAlign: 'center', fontWeight: 600 }}>{error}</p>}
+        {guest && <button onClick={() => answer(false)} style={{ display: 'block', width: '100%', marginTop: 14, minHeight: 46, background: 'transparent', border: 'none', color: PALETTE.ink, fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Not now, keep looking</button>}
+
+        {error && <p role="alert" style={{ fontSize: 13, color: PALETTE.live, margin: '14px 0 0', textAlign: 'center', fontWeight: 600 }}>{error}</p>}
 
         <p style={{ fontSize: 11, color: PALETTE.inkSoft, margin: '20px 0 0', textAlign: 'center', lineHeight: 1.6 }}>
           Either way, businesses never see your real identity. Anonymous data lives on this device; create an account to keep it forever.
         </p>
       </main>
     </div>
-  )
+  </>)
 }

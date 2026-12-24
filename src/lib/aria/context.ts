@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { geocodeAddress } from './signals/geocode'
 import { fetchWeather } from './signals/weather'
@@ -34,7 +35,7 @@ export async function buildBusinessContext(
   const obsCutoff = new Date(Date.now() - 14 * 86400_000).toISOString()
 
   const [salesQ, obsQ] = await Promise.all([
-    supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', cutoff),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', cutoff).order('id')),
     supabase.from('aria_actions').select('category, source, payload, created_at, status, title, reason').eq('business_id', businessId).or(OWNER_VISIBLE_ACTIONS_OR /* MOBILE-CHECK-2 F2 */).gte('created_at', obsCutoff).order('created_at', { ascending: false }).limit(30),
   ])
 
@@ -69,8 +70,8 @@ export async function buildBusinessContext(
       const cost = resolved.cost
       const margin = cost != null ? +(price - cost).toFixed(2) : null
       const marginPct = cost != null && margin != null && price > 0 ? +((margin / price) * 100).toFixed(1) : null
-      const { data: items } = await supabase.from('pos_sale_items')
-        .select('quantity').eq('business_id', businessId).eq('product_id', p.id).gte('created_at', cutoff).limit(500)
+      const { data: items } = await allRows(supabase.from('pos_sale_items')
+        .select('quantity').eq('business_id', businessId).eq('product_id', p.id).gte('created_at', cutoff).order('id'))
       const totalUnits = (items ?? []).reduce((s, i) => s + (Number(i.quantity) || 0), 0)
       const weeks = VELOCITY_WINDOW_DAYS / 7
       const unitsPerWeek = +(totalUnits / weeks).toFixed(2)

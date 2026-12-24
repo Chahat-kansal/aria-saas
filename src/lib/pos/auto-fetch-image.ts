@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { createClient } from '@/lib/supabase-fresh'
 import { getRelevantImage } from '@/lib/images/pixabay'
 import { removeBackgroundAIEngine } from './remove-background'
@@ -228,14 +229,14 @@ export function autoFetchProductImage(opts: {
 
       const { image_url, image_thumb_url } = await normalizeAndUpload(supabase, finalBuffer, storagePath, contentType)
 
-      await supabase
+      noted(await supabase
         .from('pos_products')
         .update({
           image_url,
           image_thumb_url,
           image_source: bgRemoved ? 'photoroom' : 'auto',
         })
-        .eq('id', productId)
+        .eq('id', productId), 'pos_products update')
 
       await supabase.from('pos_image_transactions').insert({
         business_id: businessId,

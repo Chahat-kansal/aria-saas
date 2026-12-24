@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
@@ -34,14 +35,14 @@ export async function GET(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ batches: [] })
 
-  const { data } = await supabase
+  const { data } = await allRows(supabase
     .from('pos_product_batches')
     .select('id, expiry_date, quantity_remaining, expiry_tracked')
     .eq('product_id', product_id)
     .eq('business_id', business_id)
     .eq('expiry_tracked', true)
     .gt('quantity_remaining', 0)
-    .order('expiry_date', { ascending: true })
+    .order('expiry_date', { ascending: true }).order('id'))
 
   return NextResponse.json({ batches: data ?? [] })
 }

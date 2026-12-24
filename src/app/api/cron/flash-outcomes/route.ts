@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -43,13 +44,13 @@ export async function GET(req: Request) {
       const windowStart = intervention.executed_at;
       const windowEnd = new Date(new Date(intervention.executed_at).getTime() + 7200000).toISOString();
 
-      const { data: afterSales } = await supabaseAdmin
+      const { data: afterSales } = await allRows(supabaseAdmin
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', intervention.business_id)
         .eq('status', 'completed')
         .gte('created_at', windowStart)
-        .lte('created_at', windowEnd);
+        .lte('created_at', windowEnd).order('id'));
 
       const { count: txCount } = await supabaseAdmin
         .from('pos_sales')

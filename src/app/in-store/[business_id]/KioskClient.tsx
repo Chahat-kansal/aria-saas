@@ -1,4 +1,5 @@
 'use client'
+import { businessType } from '@/lib/industry/business-type'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { AdRotator } from '@/components/ads/AdRotator'
@@ -30,17 +31,17 @@ const IDLE_PROMPTS = [
 const CHIPS_BY_INDUSTRY: Record<string, string[]> = {
   cafe:        ["What's good today?", "Got oat milk?", "Best with a flat white?"],
   coffee:      ["What's good today?", "Got oat milk?", "Best with a flat white?"],
-  restaurant:  ["What's good today?", "Gluten-free options?", "Best for a date?"],
+  restaurant:  ["What's good today?", "What's popular?", "Best for a date?"],
   liquor:      ["Wine for steak?", "Gift under $50?", "What's new in?"],
   bottleshop:  ["Wine for steak?", "Gift under $50?", "What's new in?"],
-  bakery:      ["What's fresh today?", "Gluten-free options?", "Best with coffee?"],
-  pharmacy:    ["Got [hayfever] relief?", "Best for kids?", "What's on special?"],
-  retail:      ["What's new today?", "Gift ideas?", "Got [popular item]?"],
+  bakery:      ["What's fresh today?", "What's popular?", "Best with coffee?"],
+  pharmacy:    ["Something for hay fever?", "Where is the sunscreen?", "What's on special?"],
+  retail:      ["What's new today?", "Gift ideas?", "What's popular?"],
 }
 
 function chipsForIndustry(industry: string | null): string[] {
   const key = (industry ?? '').toLowerCase().trim()
-  return CHIPS_BY_INDUSTRY[key] ?? CHIPS_BY_INDUSTRY.retail
+  return CHIPS_BY_INDUSTRY[key] ?? CHIPS_BY_INDUSTRY[businessType(industry)] ?? CHIPS_BY_INDUSTRY.retail
 }
 
 // Web Speech API types (browser-only)
@@ -135,6 +136,18 @@ export default function KioskClient() {
       })
       .catch(() => { /* non-fatal */ })
   }, [business_id])
+
+  // The counter tablet is shared: three minutes with nobody touching it clears the last person's questions and email.
+  // A phone is its owner's, and keeps them.
+  const busyNow = messages.length > 0 || showSignup
+  useEffect(() => {
+    if (!busyNow || window.innerWidth < 700) return
+    const clear = () => { setMessages([]); setConversationId(null); setInput(''); setError(''); setShowSignup(false); setSignupEmail(''); setSignupName(''); setHelpSent(false) }
+    let t = setTimeout(clear, 180_000)
+    const again = () => { clearTimeout(t); t = setTimeout(clear, 180_000) }
+    window.addEventListener('pointerdown', again); window.addEventListener('keydown', again)
+    return () => { clearTimeout(t); window.removeEventListener('pointerdown', again); window.removeEventListener('keydown', again) }
+  }, [busyNow, messages])
 
   // Rotate idle prompts every 6s
   useEffect(() => {
@@ -274,7 +287,10 @@ export default function KioskClient() {
         }
         return next
       })
-      setError((e as Error).message)
+      // "stream_failed" and "HTTP 500" were printed to customers. The detail goes to the log.
+      console.error('[instore chat]', (e as Error).message)
+      const said = (e as Error).message
+      setError(/^[A-Z].*\s.*[.!?]$/.test(said) ? said : 'Aria cannot answer just now. Please try again, or ask the staff.')
     }
     setSending(false)
   }, [business_id, conversationId, messages, sending, voiceEnabled])
@@ -357,7 +373,7 @@ export default function KioskClient() {
 
   const C = {
     bg: '#0E1812', card: 'rgba(255,255,255,0.04)', cardHi: 'rgba(127,184,151,0.08)',
-    text: '#F0F4F0', muted: 'rgba(255,255,255,0.55)', dim: 'rgba(255,255,255,0.3)',
+    text: '#F0F4F0', muted: 'rgba(255,255,255,0.72)', dim: 'rgba(255,255,255,0.65)',
     green: '#7FB897', darkGreen: '#2D5240', border: 'rgba(127,184,151,0.18)',
   }
 
@@ -366,7 +382,7 @@ export default function KioskClient() {
       <Confetti show={showConfetti} />
 
       {/* Header */}
-      <header style={{ padding: '28px 32px 16px', borderBottom: '1px solid ' + C.border, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+      <header style={{ padding: 'clamp(16px, 4vw, 28px) clamp(16px, 4vw, 32px) 16px', borderBottom: '1px solid ' + C.border, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div style={{ width: 52, height: 52, borderRadius: 14, background: C.darkGreen, color: C.green, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, animation: messages.length === 0 ? 'kiosk-wave 2.4s ease-in-out infinite' : undefined }}>👋</div>
@@ -378,26 +394,28 @@ export default function KioskClient() {
         </div>
         {voiceEnabled && (
           <button onClick={() => { window.speechSynthesis?.cancel(); setVoiceEnabled(v => !v) }}
-            style={{ background: 'transparent', border: '1px solid ' + C.border, color: C.green, fontSize: 12, padding: '7px 14px', borderRadius: 8, cursor: 'pointer' }}>
+            style={{ background: 'transparent', border: '1px solid ' + C.border, color: C.green, fontSize: 13, minHeight: 44, padding: '7px 14px', borderRadius: 8, cursor: 'pointer' }}>
             🔊 Voice on
           </button>
         )}
         {!voiceEnabled && (
           <button onClick={() => setVoiceEnabled(true)}
-            style={{ background: 'transparent', border: '1px solid ' + C.dim, color: C.dim, fontSize: 12, padding: '7px 14px', borderRadius: 8, cursor: 'pointer' }}>
+            style={{ background: 'transparent', border: '1px solid ' + C.dim, color: C.dim, fontSize: 13, minHeight: 44, padding: '7px 14px', borderRadius: 8, cursor: 'pointer' }}>
             🔇 Voice off
           </button>
         )}
       </header>
 
       {/* Chat area */}
-      <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '24px 32px', maxWidth: 880, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+      <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '24px clamp(16px, 4vw, 32px)', maxWidth: 880, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
         {messages.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: C.muted }}>
+          <div style={{ textAlign: 'center', padding: 'clamp(20px, 7vw, 60px) 0', color: C.muted }}>
             <p style={{ fontSize: 22, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: C.green, marginBottom: 12 }}>
               {IDLE_PROMPTS[idleIdx]}
             </p>
             <p style={{ fontSize: 14, color: C.dim }}>Tap the mic to speak, or type below.</p>
+
+            {scanAndGo && <a href={`/in-store/${business_id}/cart`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48, marginTop: 18, padding: '0 22px', borderRadius: 12, background: C.green, color: '#0E1812', fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>Scan as you shop</a>}
 
             {/* Suggested starter chips — industry aware, disappear after first send */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 22, maxWidth: 520, marginLeft: 'auto', marginRight: 'auto' }}>
@@ -412,11 +430,11 @@ export default function KioskClient() {
                     background: 'rgba(127,184,151,0.08)',
                     border: '1px solid rgba(127,184,151,0.28)',
                     color: C.green,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: 600,
                     cursor: 'pointer',
                     fontFamily: 'inherit',
-                    minHeight: 40,
+                    minHeight: 44,
                     opacity: sending ? 0.5 : 1,
                   }}>
                   {chip}
@@ -465,7 +483,7 @@ export default function KioskClient() {
                       {c.counted !== false && c.stock <= 3 && c.stock > 0 && <p style={{ fontSize: 11, color: '#F59E0B', margin: '4px 0 0' }}>Only {c.stock} left</p>}
                       {scanAndGo && (c.can_order ?? c.stock > 0) && (
                         <a href={`/in-store/${business_id}/cart?add=${encodeURIComponent(c.id)}`}
-                          style={{ display: 'block', textAlign: 'center', marginTop: 8, padding: '8px 10px', borderRadius: 9, background: C.green, color: '#0E1812', fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>
+                          style={{ display: 'block', textAlign: 'center', marginTop: 8, padding: '12px 10px', borderRadius: 9, background: C.green, color: '#0E1812', fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>
                           + Add to basket
                         </a>
                       )}
@@ -516,7 +534,7 @@ export default function KioskClient() {
       </div>
 
       {/* Input bar */}
-      <div style={{ padding: '16px 32px 24px', borderTop: '1px solid ' + C.border, background: C.bg, maxWidth: 880, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+      <div style={{ padding: '14px clamp(14px, 4vw, 32px) calc(14px + env(safe-area-inset-bottom))', borderTop: '1px solid ' + C.border, background: C.bg, maxWidth: 880, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <button onClick={startListening} disabled={sending}
             aria-label={listening ? 'Stop listening' : 'Start voice input'}
@@ -532,17 +550,18 @@ export default function KioskClient() {
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
-            placeholder="Type or tap the mic to ask…"
+            placeholder="Ask a question…"
+            aria-label="Your question"
             disabled={sending}
             style={{
-              flex: 1, padding: '16px 20px', borderRadius: 14,
+              flex: 1, minWidth: 0, padding: '16px 14px', borderRadius: 14,
               background: C.card, border: '1px solid ' + C.border,
               color: C.text, fontSize: 17, outline: 'none', fontFamily: 'inherit',
             }}
           />
           <button onClick={() => sendMessage(input)} disabled={sending || !input.trim()}
             style={{
-              padding: '14px 24px', borderRadius: 14, border: 'none', cursor: 'pointer',
+              padding: '14px 18px', minHeight: 54, borderRadius: 14, border: 'none', cursor: 'pointer',
               background: C.green, color: '#0E1812', fontSize: 15, fontWeight: 700,
               opacity: !input.trim() || sending ? 0.5 : 1, fontFamily: 'inherit',
             }}>
@@ -552,7 +571,7 @@ export default function KioskClient() {
         <div style={{ textAlign: 'center', marginTop: 10 }}>
           <button onClick={requestHelp} disabled={helpRequesting || helpSent}
             style={{
-              background: 'transparent', border: 'none', color: C.dim, fontSize: 12,
+              background: 'transparent', border: 'none', color: C.muted, fontSize: 14, minHeight: 44,
               cursor: helpSent ? 'default' : 'pointer', fontFamily: 'inherit', padding: '6px 10px',
               textDecoration: helpSent ? 'none' : 'underline',
             }}>
@@ -569,9 +588,9 @@ export default function KioskClient() {
             <h3 style={{ fontSize: 22, fontWeight: 700, margin: '6px 0 8px', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>Free perks on us</h3>
             <p style={{ fontSize: 14, color: C.muted, margin: '0 0 16px', lineHeight: 1.55 }}>Pop your email in and I'll set you up. Takes 5 seconds.</p>
             <input value={signupName} onChange={e => setSignupName(e.target.value)} placeholder="Your name (optional)"
-              style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: C.card, border: '1px solid ' + C.border, color: C.text, fontSize: 15, marginBottom: 8, boxSizing: 'border-box', fontFamily: 'inherit' }} />
+              style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: C.card, border: '1px solid ' + C.border, color: C.text, fontSize: 16, marginBottom: 8, boxSizing: 'border-box', fontFamily: 'inherit' }} />
             <input value={signupEmail} onChange={e => setSignupEmail(e.target.value)} type="email" placeholder="you@email.com"
-              style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: C.card, border: '1px solid ' + C.border, color: C.text, fontSize: 15, marginBottom: 14, boxSizing: 'border-box', fontFamily: 'inherit' }} />
+              style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: C.card, border: '1px solid ' + C.border, color: C.text, fontSize: 16, marginBottom: 14, boxSizing: 'border-box', fontFamily: 'inherit' }} />
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => setShowSignup(false)}
                 style={{ flex: 1, padding: '12px', borderRadius: 10, border: '1px solid ' + C.border, background: 'transparent', color: C.muted, cursor: 'pointer', fontSize: 14, fontFamily: 'inherit' }}>

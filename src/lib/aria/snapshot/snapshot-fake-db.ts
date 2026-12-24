@@ -29,6 +29,7 @@ export function makeFakeDb(tables: Record<string, Row[]> = {}, opts: { fail?: st
       let wantCount = false
       let order: { col: string; asc: boolean } | null = null
       let lim: number | null = null
+      let skip = 0
       const rows = () => {
         let out = (db.tables[table] ?? []).filter(r => filters.every(f => f(r)))
         if (order) {
@@ -40,7 +41,7 @@ export function makeFakeDb(tables: Record<string, Row[]> = {}, opts: { fail?: st
       const result = () => {
         if (db.fail.has(table)) return { data: null, count: null, error: { message: `fake: ${table} unavailable` } }
         const all = rows()
-        const capped = all.slice(0, Math.min(lim ?? Infinity, db.rowCap))
+        const capped = all.slice(skip, skip + Math.min(lim ?? Infinity, db.rowCap))
         return { data: head ? null : capped, count: wantCount ? all.length : null, error: null }
       }
       const q: Record<string, unknown> = {
@@ -55,7 +56,8 @@ export function makeFakeDb(tables: Record<string, Row[]> = {}, opts: { fail?: st
         in: (c: string, vs: unknown[]) => { filters.push(r => vs.includes(r[c])); return q },
         is: (c: string, v: unknown) => { filters.push(r => (v === null ? r[c] == null : r[c] === v)); return q },
         not: (c: string, op: string, v: unknown) => { if (op === 'is' && v === null) filters.push(r => r[c] != null); return q },
-        order: (col: string, o?: { ascending?: boolean }) => { order = { col, asc: o?.ascending !== false }; return q },
+        order: (col: string, o?: { ascending?: boolean }) => { order ??= { col, asc: o?.ascending !== false }; return q }, // a second .order() only breaks ties
+        range: (from: number, to: number) => { skip = from; lim = to - from + 1; return q },
         limit: (n: number) => { lim = n; return q },
         maybeSingle: async () => { const r = result(); return { data: r.data ? (r.data as Row[])[0] ?? null : null, error: r.error } },
         single: async () => { const r = result(); return { data: r.data ? (r.data as Row[])[0] ?? null : null, error: r.error } },

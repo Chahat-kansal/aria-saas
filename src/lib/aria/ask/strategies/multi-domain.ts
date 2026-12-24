@@ -26,12 +26,12 @@ export const multiDomainStrategy: StrategyFn = async ({ input, understanding, gr
   const { features } = understanding
   if (features.isMultiDomain) {
     try {
-      const { data: bizInfo, error: bizErr } = await supabaseAdmin.from('businesses').select('industry, subscription_tier').eq('id', bid).maybeSingle()
+      const { data: bizInfo, error: bizErr } = await supabaseAdmin.from('businesses').select('industry, plan').eq('id', bid).maybeSingle()
       // WALL 6 — a lost read silently downgrades the run to 'retail' + 'starter', which changes
       // which agents run and how many. Non-fatal, no longer silent.
       if (bizErr) console.error('[aria/ask] multi-domain business lookup failed:', bizErr.message)
       const tasks = buildBriefingTasks(bid, (bizInfo as { industry?: string } | null)?.industry ?? 'retail')
-      const parallelResult = await runParallelAriaAgents(bid, tasks, (bizInfo as { subscription_tier?: string } | null)?.subscription_tier ?? 'starter')
+      const parallelResult = await runParallelAriaAgents(bid, tasks, (bizInfo as { plan?: string } | null)?.plan ?? 'starter')
       // FIX-SWEEP-A P3 — day counts checked against the venue clock before save.
       const responseText = (await checkLaneDayCounts('multi_domain', bid, 'Here\'s your full business overview:\n\n' + parallelResult.merged)).text
       let savedConvId = conversationId

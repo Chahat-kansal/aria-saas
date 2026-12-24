@@ -21,7 +21,7 @@ const bad = (m = 'boom'): R => ({ data: null, error: { message: m } })
 function chain(table: string) {
   const res = () => h.tables[table] ?? ok([])
   const self: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'neq', 'in', 'is', 'gte', 'lte', 'order', 'limit', 'not', 'or', 'update', 'insert', 'delete', 'upsert']) self[m] = () => self
+  for (const m of ['select', 'eq', 'neq', 'in', 'is', 'gte', 'lte', 'order', 'limit', 'not', 'or', 'update', 'insert', 'delete', 'upsert', 'range']) self[m] = () => self
   self.maybeSingle = async () => res()
   self.single = async () => res()
   self.then = (f: (v: unknown) => unknown, r?: (e: unknown) => unknown) => Promise.resolve(res()).then(f, r)

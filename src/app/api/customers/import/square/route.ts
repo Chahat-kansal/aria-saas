@@ -34,15 +34,16 @@ async function _POST(req: Request) {
   let imported = 0, skipped = 0
 
   try {
-    const { data: squareCusts } = await supabaseAdmin
+    const { data: squareCusts, error: readErr } = await supabaseAdmin
       .from('square_customers')
       .select('square_customer_id, name, email, phone, last_visit_at, visit_count, total_spent_cents, tags')
       .eq('business_id', business_id)
 
+    if (readErr) throw new Error(readErr.message)
     if (!squareCusts?.length) {
       await supabaseAdmin.from('pos_integration_sync_events').insert({
         business_id, integration_key: 'square', event_type: 'customer_import',
-        status: 'completed', records_count: 0, started_at: startedAt, completed_at: new Date().toISOString(),
+        status: 'success', records_count: 0, started_at: startedAt, completed_at: new Date().toISOString(),
       })
       return NextResponse.json({ imported: 0, skipped: 0, message: 'No Square customers to import' })
     }
@@ -63,17 +64,17 @@ async function _POST(req: Request) {
       if (existing) {
         const mergedSpend = Math.max(Number(existing.total_spent ?? existing.total_spend ?? 0), squareSpend)
         const mergedVisits = Math.max(Number(existing.visit_count ?? 0), squareVisits)
-        await supabaseAdmin.from('pos_customers').update({
+        const { error: updErr } = await supabaseAdmin.from('pos_customers').update({
           square_customer_id: sc.square_customer_id,
           total_spent: mergedSpend,
           total_spend: mergedSpend,
           visit_count: mergedVisits,
           ...(sc.last_visit_at ? { last_visit: sc.last_visit_at, last_visit_at: sc.last_visit_at } : {}),
           updated_at: new Date().toISOString(),
-        }).eq('id', existing.id)
-        imported++
+        }).eq('id', existing.id).eq('business_id', business_id)
+        if (updErr) { console.error('[customers/import/square] not updated:', updErr.message); skipped++ } else imported++
       } else {
-        await supabaseAdmin.from('pos_customers').insert({
+        const { error: insErr } = await supabaseAdmin.from('pos_customers').insert({
           business_id,
           name: sc.name ?? 'Unknown',
           email: sc.email ?? null,
@@ -90,13 +91,13 @@ async function _POST(req: Request) {
           source: 'square',
           created_at: new Date().toISOString(),
         })
-        imported++
+        if (insErr) { console.error('[customers/import/square] not added:', insErr.message); skipped++ } else imported++
       }
     }
 
     await supabaseAdmin.from('pos_integration_sync_events').insert({
       business_id, integration_key: 'square', event_type: 'customer_import',
-      status: 'completed', records_count: imported,
+      status: 'success', records_count: imported,
       started_at: startedAt, completed_at: new Date().toISOString(),
     })
 

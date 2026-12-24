@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+import { allRows } from '@/lib/pos/read-all'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
@@ -18,9 +19,9 @@ async function _POST(_req: Request) {
     .eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
   const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-  const { data: txns } = await supabase.from('gift_card_transactions')
+  const { data: txns } = await allRows(supabase.from('gift_card_transactions')
     .select('type, amount, balance_after, created_at, gift_card_id')
-    .eq('business_id', biz.id).gte('created_at', yesterday).order('created_at', { ascending: false })
+    .eq('business_id', biz.id).gte('created_at', yesterday).order('created_at', { ascending: false }).order('id'))
   if (!txns?.length) return NextResponse.json({ ok: true, insight: 'No gift card activity in the last 24 hours.' })
   const summary = txns.map(t => `${t.type} $${(Number(t.amount)||0).toFixed(2)} → balance $${(Number(t.balance_after)||0).toFixed(2)} at ${String(t.created_at).slice(0,16)}`).join('\n')
   const resp = await anthropic.messages.create({

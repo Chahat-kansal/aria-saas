@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // INV-DECREMENT-FIX phase 1 — the single place every sale-completion path logs a stock movement, so
@@ -69,7 +70,7 @@ export async function recordSaleMovements(supabase: SupabaseClient, params: Reco
     const needFetch = Array.from(new Set(valid.filter(l => l.newStock == null).map(l => l.itemId)))
     const stockMap: Record<string, number> = {}
     if (needFetch.length) {
-      const { data } = await supabase.from('pos_products').select('id, stock_quantity').in('id', needFetch)
+      const { data } = await allRowsFor(needFetch, some => supabase.from('pos_products').select('id, stock_quantity').in('id', some).order('id'))
       for (const p of data ?? []) stockMap[p.id as string] = Number(p.stock_quantity ?? 0)
     }
 

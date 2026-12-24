@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase-admin', () => {
   const from = (t: string) => {
     const rows = tables[t] ?? []
     const chain: Record<string, unknown> = {}
-    for (const m of ['select', 'order', 'limit', 'in', 'gt', 'eq']) chain[m] = () => chain
+    for (const m of ['select', 'order', 'limit', 'in', 'gt', 'eq', 'range']) chain[m] = () => chain
     chain.maybeSingle = () => Promise.resolve({ data: rows[0] ?? null, error: null })
     chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(res)
     return chain

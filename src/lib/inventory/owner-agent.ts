@@ -1,6 +1,9 @@
 // INV-AGENT-1 — Owner Conversational Agent for inventory.
 // SURFACE + ROUTE-TO-GATED-ACTION only. No stock writes, no PO sends.
 // Reads from existing groundTruth functions + targeted DB queries — never recomputes from scratch.
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { startOfDayAEST } from '@/lib/date-au'
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { replenishmentGroundTruth } from '@/lib/inventory/replenishment-agent'
@@ -175,7 +178,7 @@ async function handleFlagSummary(sb: SupabaseClient, bid: string): Promise<InvHa
   if (topFlags.length > 0) {
     // product_id has no foreign key here, so the names cannot be embedded.
     const flagged = topFlags.map(f => f.product_id as string | null).filter((p): p is string => Boolean(p))
-    const { data: prods, error: prodsErr } = flagged.length ? await sb.from('pos_products').select('id, name').in('id', flagged) : { data: [], error: null }
+    const { data: prods, error: prodsErr } = flagged.length ? await allRowsFor(flagged, some => sb.from('pos_products').select('id, name').in('id', some).order('id')) : { data: [], error: null }
     if (prodsErr) console.error('[inventory-agent] flagged product names read failed:', prodsErr.message)
     const nameOf = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
     lines.push('\n**Recent open flags:**')
@@ -248,14 +251,13 @@ async function handleReorderSummary(sb: SupabaseClient, bid: string): Promise<In
 async function handleWasteQuery(sb: SupabaseClient, bid: string): Promise<InvHandleResult> {
   const since28 = new Date(Date.now() - 28 * 86400000).toISOString()
 
-  const { data: wasteRows } = await sb.from('pos_waste_log')
+  const { data: wasteRows } = await allRows(sb.from('pos_waste_log')
     .select('product_id, reason, cost_cents, recorded_at')
     .eq('business_id', bid)
     .not('cost_cents', 'is', null)
     .gt('cost_cents', 0)
     .gte('recorded_at', since28)
-    .order('recorded_at', { ascending: false })
-    .limit(300)
+    .order('recorded_at', { ascending: false }).order('id'))
 
   if (!wasteRows || wasteRows.length === 0) {
     return { handled: true, text: 'No waste with cost recorded in the last 28 days.', cost_cents: 0 }
@@ -278,7 +280,7 @@ async function handleWasteQuery(sb: SupabaseClient, bid: string): Promise<InvHan
   // Fetch product names
   const productIds = [...byProduct.keys()]
   const { data: prods } = productIds.length > 0
-    ? await sb.from('pos_products').select('id, name').in('id', productIds)
+    ? await allRowsFor(productIds, some => sb.from('pos_products').select('id, name').in('id', some).order('id'))
     : { data: [] }
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
 
@@ -302,8 +304,7 @@ async function handleWasteQuery(sb: SupabaseClient, bid: string): Promise<InvHan
 }
 
 async function handleDeadStock(sb: SupabaseClient, bid: string): Promise<InvHandleResult> {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = startOfDayAEST(undefined, await resolveBusinessTimezone(bid))
 
   const { data: rows, error: rowsErr } = await sb.from('inventory_tasks')
     .select('title, detail, product_id, task_type')
@@ -463,8 +464,7 @@ async function handleExpiry(sb: SupabaseClient, bid: string): Promise<InvHandleR
 }
 
 async function handleTaskSummary(sb: SupabaseClient, bid: string): Promise<InvHandleResult> {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = startOfDayAEST(undefined, await resolveBusinessTimezone(bid))
 
   const { data: tasks } = await sb.from('inventory_tasks')
     .select('task_type, title, status, priority')

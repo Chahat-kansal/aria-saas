@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -33,11 +34,11 @@ export async function GET(req: NextRequest) {
   // 1. Revenue vs last week
   try {
     const [thisWeek, lastWeek] = await Promise.all([
-      supabase.from('pos_sales').select('total_amount')
-        .eq('business_id', businessId).eq('status', 'completed').gte('created_at', weekAgo),
-      supabase.from('pos_sales').select('total_amount')
+      allRows(supabase.from('pos_sales').select('total_amount')
+        .eq('business_id', businessId).eq('status', 'completed').gte('created_at', weekAgo).order('id')),
+      allRows(supabase.from('pos_sales').select('total_amount')
         .eq('business_id', businessId).eq('status', 'completed')
-        .gte('created_at', twoWeeksAgo).lt('created_at', weekAgo),
+        .gte('created_at', twoWeeksAgo).lt('created_at', weekAgo).order('id')),
     ])
     const tw = (thisWeek.data ?? []).reduce((s, r) => s + (r.total_amount ?? 0), 0)
     const lw = (lastWeek.data ?? []).reduce((s, r) => s + (r.total_amount ?? 0), 0)
@@ -70,9 +71,9 @@ export async function GET(req: NextRequest) {
 
   // 4. Waste the prep agent prevented (waste_log)
   try {
-    const { data: preds, error: predsErr } = await supabase.from('waste_log')
+    const { data: preds, error: predsErr } = await allRows(supabase.from('waste_log')
       .select('total_waste_value')
-      .eq('business_id', businessId).eq('prevented_by_agent', true).gte('created_at', weekAgo)
+      .eq('business_id', businessId).eq('prevented_by_agent', true).gte('created_at', weekAgo).order('id'))
     if (predsErr) console.error('[aria/wins] waste read failed:', predsErr.message)
     const saved = (preds ?? []).reduce((s, r) => s + (Number(r.total_waste_value) || 0), 0)
     if (saved > 0)
@@ -90,9 +91,9 @@ export async function GET(req: NextRequest) {
 
   // 6. Flash revenue actions
   try {
-    const { data: flash } = await supabase.from('aria_autopilot_actions')
+    const { data: flash } = await allRows(supabase.from('aria_autopilot_actions')
       .select('action_data')
-      .eq('business_id', businessId).eq('action_type', 'flash_revenue').gte('created_at', weekAgo)
+      .eq('business_id', businessId).eq('action_type', 'flash_revenue').gte('created_at', weekAgo).order('id'))
     const flashRev = (flash ?? []).reduce((s, r) => s + ((r.action_data as Record<string,number>)?.revenue_generated ?? 0), 0)
     if (flashRev > 0)
       wins.push({ icon: '⚡', label: 'Flash revenue', value: `A$${flashRev.toFixed(0)}`, color: '#fbbf24' })

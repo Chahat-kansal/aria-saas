@@ -3,6 +3,7 @@ import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { TimesheetReview } from '@/components/staff/TimesheetReview'
+import TimesheetExport from '@/components/staff/TimesheetExport'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueMonday } from '@/lib/staff/schedule-week'
 import { addDaysYmd } from '@/lib/date-au'
@@ -151,6 +152,8 @@ export default function TimesheetsPage() {
           )}
         </div>
       </div>
+
+      {business?.id && <TimesheetExport bid={business.id} week={weekStart} tz={venueTz} />}
 
       {/* Summary stats */}
       <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>

@@ -2,12 +2,13 @@
 
 import { useState, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
+import { useVenue } from '@/components/public/venue'
 
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
@@ -68,6 +69,7 @@ export function HistoryClient({ slug, initialCustomerId, initialPhone }: {
   initialCustomerId: string | null
   initialPhone: string | null
 }) {
+  const { words } = useVenue()
   const [tab, setTab] = useState<'orders' | 'favourites'>('orders')
   const [orders, setOrders] = useState<Order[]>([])
   const [favs, setFavs] = useState<Fav[]>([])
@@ -139,7 +141,7 @@ export function HistoryClient({ slug, initialCustomerId, initialPhone }: {
       <div style={{ minHeight: '100dvh', background: BG, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: FB, color: INK, padding: '0 24px', textAlign: 'center' }}>
         <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 26, color: INK, margin: '0 0 8px' }}>Your history</p>
         <p style={{ fontFamily: FB, fontSize: 14, color: INK_MUTED, margin: '0 0 24px' }}>Sign in to see your orders and saved items.</p>
-        <a href={'/' + slug + '/onboarding'} style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '12px 28px', fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>
+        <a href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/history')} style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '12px 28px', fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>
           Sign in
         </a>
         <CxTabBar slug={slug} active="history" />
@@ -188,7 +190,7 @@ export function HistoryClient({ slug, initialCustomerId, initialPhone }: {
                 href={'/' + slug + '/menu'}
                 style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, padding: '12px 24px', borderRadius: 12, fontFamily: FB, fontWeight: 700, fontSize: 14, textDecoration: 'none' }}
               >
-                Browse menu
+                {words.browse}
               </a>
             </div>
           ) : (
@@ -288,7 +290,7 @@ export function HistoryClient({ slug, initialCustomerId, initialPhone }: {
                 href={'/' + slug + '/menu'}
                 style={{ display: 'inline-block', background: ACCENT, color: ACCENT_TEXT, padding: '12px 24px', borderRadius: 12, fontFamily: FB, fontWeight: 700, fontSize: 14, textDecoration: 'none' }}
               >
-                Browse menu
+                {words.browse}
               </a>
             </div>
           ) : (

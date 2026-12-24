@@ -173,6 +173,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
   {
     section: 'Growth',
     items: [
+      // FEAT-186 (#38) — your shares of sales beside the tax office's published range for shops like yours.
+      { href: '/dashboard/compare',         label: 'You and shops like yours', icon: TrendingUpIcon, section: 'Growth' },
       { href: '/dashboard/bundles',         label: 'Bundle builder',  icon: LayersIcon,     section: 'Growth', badge: 'AI', fresh: true },
       { href: '/dashboard/dynamic-pricing', label: 'Dynamic pricing', icon: TrendingUpIcon, section: 'Growth', badge: 'AI', fresh: true },
       { href: '/dashboard/ad-network',      label: 'Ad network',      icon: DollarIcon,     section: 'Growth', fresh: true },

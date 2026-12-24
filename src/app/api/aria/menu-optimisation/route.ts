@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -40,11 +41,11 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
   const since = new Date(Date.now() - 28 * 86400000).toISOString();
   // MS13 phase 2 — this query had NO business filter at all: RLS was its only tenant barrier.
   // Belt and braces: the joined-sale tenant filter is now explicit.
-  const { data: sales } = await supabase
+  const { data: sales } = await allRows(supabase
     .from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at)')
     .eq('pos_sales.business_id', business_id)
-    .gte('pos_sales.created_at', since);
+    .gte('pos_sales.created_at', since).order('id'));
 
   const velocity: Record<string, number> = {};
   for (const row of (sales ?? []) as { product_id: string; quantity: number }[]) {

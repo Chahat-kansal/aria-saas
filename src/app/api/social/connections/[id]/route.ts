@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -24,7 +25,7 @@ async function _DELETE(_req: Request, { params }: Params) {
     .select('id').eq('id', conn.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  await supabase.from('social_connections').delete().eq('id', id)
+  must(await supabase.from('social_connections').delete().eq('id', id), 'social_connections delete')
   return NextResponse.json({ ok: true })
 }
 

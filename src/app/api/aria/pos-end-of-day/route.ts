@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
@@ -9,7 +11,7 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
-import { todayAEST, toAESTStart } from '@/lib/date-au'
+import { todayAEST, toAESTStart, hourOfDayAEST } from '@/lib/date-au'
 import { guardOutput, numbersIn } from '@/lib/aria/ground-guard'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
@@ -72,13 +74,15 @@ async function _POST(req: Request) {
   // session both exist), so "today's revenue" could silently sum an entire multi-week period,
   // then get compared against sevenDayAvg (a genuine single-calendar-day average) below — comparing
   // two different temporal units. Added the real AEST calendar-day boundary alongside session_id.
-  const todayStartIso = toAESTStart(todayAEST());
-  const { data: sales } = await supabase
+  const shopTz = await resolveBusinessTimezone(business_id);
+  const todayStartIso = toAESTStart(todayAEST(shopTz), shopTz);
+  const { data: sales, error: salesErr } = await allRows(supabase
     .from('pos_sales')
     .select('id, total_amount, created_at')
     .eq('session_id', session_id)
     .eq('status', 'completed')
-    .gte('created_at', todayStartIso);
+    .gte('created_at', todayStartIso).order('id'));
+  if (salesErr) return NextResponse.json({ error: 'Today\'s sales could not be read. Please try again.' }, { status: 500 });
 
   const todaySales = sales ?? [];
   const todayRevenue = todaySales.reduce((sum, s) => sum + (s.total_amount as number ?? 0), 0);
@@ -88,7 +92,7 @@ async function _POST(req: Request) {
   // Compute busiest hour
   const hourCounts: Record<number, number> = {};
   for (const s of todaySales) {
-    const hour = new Date(s.created_at as string).getHours();
+    const hour = hourOfDayAEST(s.created_at as string, shopTz);
     hourCounts[hour] = (hourCounts[hour] ?? 0) + 1;
   }
   const busiestHour = Object.keys(hourCounts).length > 0
@@ -99,10 +103,10 @@ async function _POST(req: Request) {
   let topProduct: string | null = null;
   if (todaySales.length > 0) {
     const saleIds = todaySales.map((s) => s.id as string);
-    const { data: items } = await supabase
+    const { data: items } = await allRowsFor(saleIds, some => supabase
       .from('pos_sale_items')
       .select('product_name, quantity, line_total')
-      .in('sale_id', saleIds);
+      .in('sale_id', some).order('id'));
 
     if (items && items.length > 0) {
       const productMap: Record<string, { qty: number; revenue: number }> = {};
@@ -120,13 +124,13 @@ async function _POST(req: Request) {
   // Fetch 7-day average (exclude today)
   // INTEL-COMPUTE-3 — was a hardcoded UTC day boundary; toAESTStart gives the real local trading day.
   const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
-  const { data: historicSales } = await supabase
+  const { data: historicSales } = await allRows(supabase
     .from('pos_sales')
     .select('total_amount, created_at')
     .eq('business_id', business_id)
     .eq('status', 'completed')
     .gte('created_at', eightDaysAgo)
-    .lt('created_at', todayStartIso);
+    .lt('created_at', todayStartIso).order('id'));
 
   let sevenDayAvg = 0;
   if (historicSales && historicSales.length > 0) {

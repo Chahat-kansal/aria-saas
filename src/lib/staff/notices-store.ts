@@ -6,6 +6,7 @@
  * has no recipient and is never a broadcast, so no staff login can read it. Server only, service client: callers pass a
  * business they have already proved.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { loadPapers, waitingSignOffs } from './team-papers-store'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
@@ -51,7 +52,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,status,approved_at,created_at,notes').eq('business_id', businessId).or(`approved_at.gte.${since(3)},created_at.gte.${since(3)}`).limit(200),
     supabaseAdmin.from('staff_announcements').select('id,title,body,priority,expires_at,created_at').eq('business_id', businessId).gte('created_at', since(7)).limit(50),
     supabaseAdmin.from('staff_messages').select('id,sender_id,recipient_id,is_broadcast,subject,body,created_at,thread_id,held_reason').eq('business_id', businessId).gte('created_at', since(1)).order('created_at', { ascending: false }).limit(300),
-    supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances').eq('business_id', businessId).gte('clock_in', since(14)).limit(1000),
+    allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances').eq('business_id', businessId).gte('clock_in', since(14)).order('id')),
     supabaseAdmin.from('businesses').select('user_id').eq('id', businessId).maybeSingle(), readTeamSettings(businessId), loadStandings(businessId), recipeFacts(businessId),
   ])
   for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)

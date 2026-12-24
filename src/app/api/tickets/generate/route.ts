@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -42,7 +43,7 @@ async function _POST(req: Request) {
 
   const [{ data: tpl }, { data: products }] = await Promise.all([
     supabaseAdmin.from('pos_shelf_ticket_templates').select('*').eq('id', templateId).eq('business_id', bid).single(),
-    supabaseAdmin.from('pos_products').select('id,name,sku,barcode,price').in('id', productIds).eq('business_id', bid),
+    allRowsFor(productIds, some => supabaseAdmin.from('pos_products').select('id,name,sku,barcode,price').in('id', some).eq('business_id', bid).order('id')),
   ])
   if (!tpl) return NextResponse.json({ error: 'Template not found' }, { status: 404 })
 

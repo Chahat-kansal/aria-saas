@@ -49,6 +49,21 @@ describe('hours changed in Settings are what the roster works from', () => {
     await w.to('roster'); expect(k.text()).toContain('Roster opens 09:00')
     await w.to('settings'); expect((k.dom.window.document.querySelector('[aria-label="Monday opening time"]') as HTMLSelectElement).value).toBe('09:00')
   })
+  it('the roster page itself: "What Aria will use" follows, left open or come back to', async () => {
+    const real = server(); let now = '07:00'
+    const k = await start(`export { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'\nexport { default as Panel } from '@/components/staff/RosterDraftPanel'`, c => {
+      if (c.url.startsWith('/api/aria/roster/inputs')) return { body: { inputs: { days: [{ date: '2026-12-28', weekday: 'Monday', status: 'open', open: now, close: '15:00', holiday: null }], staff: [], leave: [], sales_weekdays: [] } } }
+      if (c.url === '/api/aria/roster') return { body: { rosters: [] } }
+      if (c.method === 'PUT') now = (c.body as { days: Array<{ open: string }> }).days[0].open
+      return real(c)
+    })
+    const panel = () => k.React.createElement(k.X.Panel, { key: 'p', weekStart: '2026-12-28', hasShifts: false, busy: false, extras: null, onDraft() {}, onUseOlder() {} }), editor = () => k.React.createElement(k.X.TradingHoursEditor, { key: 'e' })
+    const w = walk(k, { both: () => k.React.createElement('div', null, panel(), editor()), settings: editor, roster: panel })
+    const monday = async (t: string) => { await k.set(k.dom.window.document.querySelector('[aria-label="Monday opening time"]'), t); await k.press('Save trading hours') }
+    await k.open(w.el); expect(k.text()).toContain('Mon 07:00–15:00')
+    await monday('09:00'); expect(k.text()).toContain('Mon 09:00–15:00')
+    await w.to('settings'); await monday('10:00'); await w.to('roster'); expect(k.text()).toContain('Mon 10:00–15:00')
+  })
   it('hours half-changed are not read over by a newer answer', async () => {
     const k = await start(`export { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'`, server())
     await k.open(k.React.createElement(k.X.TradingHoursEditor))

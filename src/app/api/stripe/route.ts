@@ -1,6 +1,7 @@
 export const maxDuration = 30
 export const runtime = 'nodejs'
 
+import { NotSavedError, must, noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -63,11 +64,11 @@ async function _POST(request: NextRequest) {
 
     if (existing?.processed) return NextResponse.json({ received: true })
 
-    await supabase.from('stripe_events').insert({
+    noted(await supabase.from('stripe_events').insert({
       id: event.id,
       type: event.type,
       payload: event.data.object as unknown as Record<string, unknown>,
-    })
+    }), 'stripe_events insert')
 
     try {
       if (event.type === 'customer.subscription.created' || event.type === 'customer.subscription.updated') {
@@ -84,7 +85,7 @@ async function _POST(request: NextRequest) {
           .maybeSingle()
 
         if (bSub) {
-          await supabase.from('business_subscriptions').update({
+          must(await supabase.from('business_subscriptions').update({
             stripe_subscription_id: sub.id,
             ...(tier !== null ? { tier } : {}),
             status: sub.status,
@@ -94,23 +95,24 @@ async function _POST(request: NextRequest) {
             cancel_at_period_end: sub.cancel_at_period_end,
             cancelled_at: sub.canceled_at ? new Date(sub.canceled_at * 1000).toISOString() : null,
             updated_at: new Date().toISOString(),
-          }).eq('business_id', bSub.business_id)
+          }).eq('business_id', bSub.business_id), 'business_subscriptions update')
         }
       }
 
       if (event.type === 'customer.subscription.deleted') {
         const sub = event.data.object as Stripe.Subscription
         const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-        await supabase.from('business_subscriptions').update({
+        must(await supabase.from('business_subscriptions').update({
           status: 'canceled',
           cancelled_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-        }).eq('stripe_customer_id', customerId)
+        }).eq('stripe_customer_id', customerId), 'business_subscriptions update')
       }
 
-      await supabase.from('stripe_events').update({ processed: true }).eq('id', event.id)
+      must(await supabase.from('stripe_events').update({ processed: true }).eq('id', event.id), 'stripe_events update')
     } catch (err) {
       console.error('[stripe/webhook] processing error:', err)
+      if (err instanceof NotSavedError) return NextResponse.json({ error: 'not_saved' }, { status: 500 }) // so Stripe tries again
     }
 
     return NextResponse.json({ received: true })
@@ -151,10 +153,10 @@ async function _POST(request: NextRequest) {
         metadata: { business_id: bid, user_id: user.id },
       })
       customerId = customer.id
-      await supabase.from('business_subscriptions').upsert(
+      must(await supabase.from('business_subscriptions').upsert(
         { business_id: bid, stripe_customer_id: customerId, updated_at: new Date().toISOString() },
         { onConflict: 'business_id' }
-      )
+      ), 'business_subscriptions upsert')
     }
 
     const base = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ariaos.site'

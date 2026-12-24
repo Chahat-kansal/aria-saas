@@ -28,7 +28,7 @@ function q(table: string) {
   o.gte = (c: string, v: string) => { filters.push(r => String(r[c]) >= v); return o }
   o.lte = (c: string, v: string) => { filters.push(r => String(r[c]) <= v); return o }
   o.is = () => o
-  o.order = (c: string, opt?: { ascending?: boolean }) => { if (opt?.ascending === false) orderDesc = c; return o }
+  o.order = (c: string, opt?: { ascending?: boolean }) => { if (opt?.ascending === false) orderDesc = c; o.range = () => o; return o }
   o.limit = (n: number) => { limitN = n; return o }
   o.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null })
   o.upsert = (payload: Row) => { upserts.push({ table, payload }); return Promise.resolve({ data: null, error: null }) }

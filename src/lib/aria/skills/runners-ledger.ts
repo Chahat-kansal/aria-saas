@@ -18,6 +18,7 @@
  *
  * Code, not prompts: $0 per run. Reads only, writes nothing.
  */
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, addDaysYmd } from '@/lib/date-au'
 import { aud } from '@/lib/aria/ask/context-facts'
@@ -206,22 +207,22 @@ export async function runRegulars(ctx: SkillRunContext): Promise<SkillRunOutput>
   const target = /\btomorrow\b/i.test(ctx.message) ? addDaysYmd(today, 1) : today
   const weekday = weekdayOf(target)
   const sinceIso = new Date(Date.parse(addDaysYmd(today, -7 * WEEKS) + 'T00:00:00Z') - 14 * 3_600_000).toISOString()
-  const { data: sales, error } = await supabaseAdmin.from('pos_sales').select('id, customer_id, created_at')
+  const { data: sales, error } = await allRows(supabaseAdmin.from('pos_sales').select('id, customer_id, created_at')
     .eq('business_id', ctx.businessId).eq('status', 'completed').not('customer_id', 'is', null)
-    .gte('created_at', sinceIso).order('created_at', { ascending: false }).limit(5000)
+    .gte('created_at', sinceIso).order('created_at', { ascending: false }).order('id'))
   if (error) throw new Error('pos_sales read failed: ' + error.message)
   const rows = (sales ?? []) as RegularSale[]
   const items: RegularItem[] = []
   const ids = rows.map(s => s.id)
   for (let i = 0; i < ids.length; i += 400) {
-    const { data, error: iErr } = await supabaseAdmin.from('pos_sale_items').select('sale_id, product_name, quantity').in('sale_id', ids.slice(i, i + 400))
+    const { data, error: iErr } = await allRowsFor(ids.slice(i, i + 400), some => supabaseAdmin.from('pos_sale_items').select('sale_id, product_name, quantity').in('sale_id', some).order('id'))
     if (iErr) throw new Error('pos_sale_items read failed: ' + iErr.message)
     items.push(...((data ?? []) as RegularItem[]))
   }
   const custIds = [...new Set(rows.map(s => s.customer_id))]
   const names = new Map<string, string | null>()
   for (let i = 0; i < custIds.length; i += 400) {
-    const { data, error: cErr } = await supabaseAdmin.from('pos_customers').select('id, name').eq('business_id', ctx.businessId).in('id', custIds.slice(i, i + 400))
+    const { data, error: cErr } = await allRowsFor(custIds.slice(i, i + 400), some => supabaseAdmin.from('pos_customers').select('id, name').eq('business_id', ctx.businessId).in('id', some).order('id'))
     if (cErr) throw new Error('pos_customers read failed: ' + cErr.message)
     for (const c of (data ?? []) as Array<{ id: string; name: string | null }>) names.set(c.id, c.name)
   }

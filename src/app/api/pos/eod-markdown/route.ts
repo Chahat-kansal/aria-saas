@@ -1,5 +1,6 @@
 export const maxDuration = 30
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -64,7 +65,7 @@ async function _DELETE(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   const { id } = await req.json()
-  await supabaseAdmin.from('pos_eod_markdown_rules').delete().eq('id', id).eq('business_id', bid ?? '')
+  must(await supabaseAdmin.from('pos_eod_markdown_rules').delete().eq('id', id).eq('business_id', bid ?? ''), 'pos_eod_markdown_rules delete')
   return NextResponse.json({ ok: true })
 }
 

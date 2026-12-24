@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { toAESTWallClock } from '@/lib/date-au'
@@ -52,8 +53,8 @@ async function cashflowSignals(businessId: string): Promise<Signal[]> {
   // rows. status='completed' matches getRevenueSnapshot()'s canonical rule.
   try {
     const [r24, hist] = await Promise.all([
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 24*3600*1000)),
-      supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 15*24*3600*1000)).lt('created_at', iso(now - 24*3600*1000)),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 24*3600*1000)).order('id')),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 15*24*3600*1000)).lt('created_at', iso(now - 24*3600*1000)).order('id')),
     ])
     const rev24 = sumAmount(r24.data)
     const txn24 = (r24.data ?? []).length
@@ -71,8 +72,8 @@ async function cashflowSignals(businessId: string): Promise<Signal[]> {
   // revenue_velocity_7d
   try {
     const [w1, w2] = await Promise.all([
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)),
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)).order('id')),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)).order('id')),
     ])
     const r7 = sumAmount(w1.data), r14 = sumAmount(w2.data)
     const pct = r14 > 0 ? ((r7 - r14) / r14) * 100 : 0
@@ -82,8 +83,8 @@ async function cashflowSignals(businessId: string): Promise<Signal[]> {
   // payment_method_drift
   try {
     const [wk, bl] = await Promise.all([
-      supabaseAdmin.from('pos_sales').select('payment_method').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)),
-      supabaseAdmin.from('pos_sales').select('payment_method').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)),
+      allRows(supabaseAdmin.from('pos_sales').select('payment_method').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)).order('id')),
+      allRows(supabaseAdmin.from('pos_sales').select('payment_method').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)).order('id')),
     ])
     const countMethod = (rows: Array<{ payment_method?: string | null }> | null) => {
       const c: Record<string, number> = {}
@@ -113,7 +114,7 @@ async function inventorySignals(businessId: string): Promise<Signal[]> {
     const { data: prods, error: prodsErr } = await supabaseAdmin.from('pos_products').select('id,name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).gt('stock_quantity', 0).limit(50)
     if (prodsErr) throw new Error('products read failed: ' + prodsErr.message)
     if (prods?.length) {
-      const { data: items } = await supabaseAdmin.from('pos_sale_items').select('product_id,quantity,created_at').eq('business_id', businessId).gte('created_at', iso(now - 14*24*3600*1000)).in('product_id', prods.map(p => p.id))
+      const { data: items } = await allRowsFor(prods.map(p => p.id), some => supabaseAdmin.from('pos_sale_items').select('product_id,quantity,created_at').eq('business_id', businessId).gte('created_at', iso(now - 14*24*3600*1000)).in('product_id', some).order('id'))
       const dailySales: Record<string, number> = {}
       for (const i of items ?? []) { dailySales[i.product_id] = (dailySales[i.product_id] ?? 0) + Number(i.quantity ?? 1) }
       const atRisk = prods.map(p => {
@@ -129,9 +130,9 @@ async function inventorySignals(businessId: string): Promise<Signal[]> {
 
   // dead_stock
   try {
-    const { data: allProds } = await supabaseAdmin.from('pos_products').select('id,name,stock_quantity').eq('business_id', businessId).eq('is_active', true).gt('stock_quantity', 0)
+    const { data: allProds } = await allRows(supabaseAdmin.from('pos_products').select('id,name,stock_quantity').eq('business_id', businessId).eq('is_active', true).gt('stock_quantity', 0).order('id'))
     if (allProds?.length) {
-      const { data: recentItems } = await supabaseAdmin.from('pos_sale_items').select('product_id').eq('business_id', businessId).gte('created_at', iso(now - 30*24*3600*1000))
+      const { data: recentItems } = await allRows(supabaseAdmin.from('pos_sale_items').select('product_id').eq('business_id', businessId).gte('created_at', iso(now - 30*24*3600*1000)).order('id'))
       const active = new Set((recentItems ?? []).map(i => i.product_id))
       const dead = allProds.filter(p => !active.has(p.id)).slice(0, 20)
       if (dead.length) signals.push({ signal_type: 'dead_stock', payload: { dead_products: dead.map(p => ({ name: p.name, stock_quantity: p.stock_quantity })), count: dead.length }, severity: dead.length > 5 ? 'alert' : 'watch', expires_in_min: 360 })
@@ -147,7 +148,7 @@ async function inventorySignals(businessId: string): Promise<Signal[]> {
   // matching every other margin site.
   try {
     const [{ data: prods }, costMap] = await Promise.all([
-      supabaseAdmin.from('pos_products').select('id,name,price').eq('business_id', businessId).eq('is_active', true).not('price', 'is', null),
+      allRows(supabaseAdmin.from('pos_products').select('id,name,price').eq('business_id', businessId).eq('is_active', true).not('price', 'is', null).order('id')),
       resolveCostBatch(supabaseAdmin, businessId, null),
     ])
     const lowMargin = (prods ?? [])
@@ -186,8 +187,8 @@ async function customerSignals(businessId: string): Promise<Signal[]> {
   // INTEL-COMPUTE-4 — was neq('voided'), admitting draft/refunded rows.
   try {
     const [wk, bl] = await Promise.all([
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)),
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)).order('id')),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)).order('id')),
     ])
     const wkAvg = (wk.data ?? []).length > 0 ? sumAmount(wk.data) / (wk.data ?? []).length : 0
     const blAvg = (bl.data ?? []).length > 0 ? sumAmount(bl.data) / (bl.data ?? []).length : 0
@@ -198,7 +199,7 @@ async function customerSignals(businessId: string): Promise<Signal[]> {
   // new_vs_returning (approx: sales with vs without customer_id)
   // INTEL-COMPUTE-4 — was neq('voided'), admitting draft/refunded rows.
   try {
-    const { data: sales } = await supabaseAdmin.from('pos_sales').select('customer_id').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000))
+    const { data: sales } = await allRows(supabaseAdmin.from('pos_sales').select('customer_id').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)).order('id'))
     const total = (sales ?? []).length
     const withCustomer = (sales ?? []).filter(s => s.customer_id).length
     if (total > 0) signals.push({ signal_type: 'new_vs_returning', payload: { total_sales: total, linked_to_customer: withCustomer, loyalty_capture_rate: Math.round((withCustomer / total) * 100) }, severity: withCustomer / total < 0.2 ? 'watch' : 'info', expires_in_min: 120 })
@@ -219,8 +220,8 @@ async function salesSignals(businessId: string): Promise<Signal[]> {
   // (server-local/UTC day-of-week), misattributing AEST-morning sales to the wrong day.
   try {
     const [thisWeek, prior4] = await Promise.all([
-      supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)),
-      supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 35*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 7*24*3600*1000)).order('id')),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status','completed').gte('created_at', iso(now - 35*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)).order('id')),
     ])
     const byDay = (rows: Array<{ total_amount?: number | null; created_at: string }> | null) => {
       const d: Record<number, number> = {}
@@ -247,8 +248,8 @@ async function salesSignals(businessId: string): Promise<Signal[]> {
   // reports a specific, invented 100% growth figure instead of "no baseline to compare against").
   try {
     const [wk, bl] = await Promise.all([
-      supabaseAdmin.from('pos_sale_items').select('product_name,quantity,pos_sales!inner(status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').gte('created_at', iso(now - 7*24*3600*1000)).limit(500),
-      supabaseAdmin.from('pos_sale_items').select('product_name,quantity,pos_sales!inner(status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)).limit(500),
+      allRows(supabaseAdmin.from('pos_sale_items').select('product_name,quantity,pos_sales!inner(status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').gte('created_at', iso(now - 7*24*3600*1000)).order('id')),
+      allRows(supabaseAdmin.from('pos_sale_items').select('product_name,quantity,pos_sales!inner(status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').gte('created_at', iso(now - 14*24*3600*1000)).lt('created_at', iso(now - 7*24*3600*1000)).order('id')),
     ])
     const agg = (rows: Array<{ product_name?: string | null; quantity?: number | null }> | null) => {
       const m: Record<string, number> = {}

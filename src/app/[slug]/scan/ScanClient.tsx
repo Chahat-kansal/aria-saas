@@ -300,7 +300,7 @@ export function ScanClient({ slug, bizId, bizName, logoUrl, me }: {
               No loyalty account found.
             </p>
             <a
-              href={'/' + slug + '/onboarding'}
+              href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/scan')}
               style={{ background: ACCENT, color: ACCENT_TEXT, padding: '12px 24px', borderRadius: 12, fontFamily: FB, fontWeight: 700, fontSize: 15, textDecoration: 'none' }}
             >
               Sign in

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -72,17 +73,17 @@ async function _POST(req: Request) {
   const { data: existingPromo } = await supabaseAdmin.from('pos_promotions')
     .select('id').eq('business_id', r.bid).eq('name', PROMO_NAME).maybeSingle()
   if (existingPromo) {
-    await supabaseAdmin.from('pos_promotions').update(promoFields).eq('id', existingPromo.id)
+    must(await supabaseAdmin.from('pos_promotions').update(promoFields).eq('id', existingPromo.id), 'pos_promotions update')
   } else {
-    await supabaseAdmin.from('pos_promotions').insert(promoFields)
+    must(await supabaseAdmin.from('pos_promotions').insert(promoFields), 'pos_promotions insert')
   }
 
   // 3) On enable, put existing loyalty members of THIS business into the Members group (only if they
   //    have no group yet — never clobber an owner-assigned group).
   if (enabled && groupId) {
-    await supabaseAdmin.from('pos_customers')
+    must(await supabaseAdmin.from('pos_customers')
       .update({ customer_group_id: groupId })
-      .eq('business_id', r.bid).not('loyalty_identity_id', 'is', null).is('customer_group_id', null)
+      .eq('business_id', r.bid).not('loyalty_identity_id', 'is', null).is('customer_group_id', null), 'pos_customers update')
   }
 
   return NextResponse.json({ ok: true, enabled, percent })

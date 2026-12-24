@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -67,7 +68,7 @@ async function _DELETE(_req: Request, ctx: Ctx) {
   if (!iou) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (iou.status === 'settled') return NextResponse.json({ error: 'Cannot cancel a settled IOU' }, { status: 400 })
 
-  await supabase.from('split_ious').update({ status: 'cancelled' }).eq('id', id)
+  must(await supabase.from('split_ious').update({ status: 'cancelled' }).eq('id', id), 'split_ious update')
   return NextResponse.json({ ok: true })
 }
 

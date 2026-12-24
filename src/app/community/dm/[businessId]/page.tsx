@@ -161,7 +161,7 @@ export default function DmPage() {
                 color: C.ink,
               }}>
                 <p style={{ fontSize: 14, margin: 0, lineHeight: 1.45, wordBreak: 'break-word' }}>{m.text}</p>
-                <p style={{ fontSize: 10, color: C.inkSoft, margin: '4px 0 0', textAlign: isMe ? 'right' : 'left' }}>
+                <p style={{ fontSize: 12, color: C.inkSoft, margin: '4px 0 0', textAlign: isMe ? 'right' : 'left' }}>
                   {new Date(m.ts).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
@@ -173,7 +173,7 @@ export default function DmPage() {
 
       {/* Privacy notice banner */}
       <div style={{ padding: '6px 14px', background: C.surfaceAlt, borderTop: `1px solid ${C.surfaceAlt}` }}>
-        <p style={{ fontSize: 10, color: C.inkSoft, margin: 0, textAlign: 'center' }}>
+        <p style={{ fontSize: 12, color: C.inkSoft, margin: 0, textAlign: 'center' }}>
           Messages are filtered — no phone numbers, emails or addresses allowed.
         </p>
       </div>

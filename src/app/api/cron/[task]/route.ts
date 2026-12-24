@@ -5,10 +5,12 @@ export const maxDuration = 300;
 // Businesses are assumed to be in Australia.
 // Phase 2: add timezone per business from businesses table.
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { nowAEST, toAESTStart, toAESTEnd } from '@/lib/date-au';
+import { toAESTStart, toAESTEnd, addDaysYmd, todayAEST } from '@/lib/date-au';
 import { runAgent } from '@/lib/agents/orchestrator';
 import { generateInsight } from '@/lib/aria-insights';
 import type { AgentType } from '@/lib/agents/types';
@@ -58,18 +60,19 @@ async function _GET(req: Request, { params }: Params) {
 
     for (const business of businesses) {
       try {
-        // TZ-1: yesterday's AEST calendar date, bounded with +10:00 instants
-        const yday = new Date(nowAEST().getTime() - 86400000).toISOString().slice(0, 10);
-        const from = toAESTStart(yday);
-        const to = toAESTEnd(yday);
+        // yesterday on the shop's own calendar
+        const tz = await resolveBusinessTimezone(business.id);
+        const yday = addDaysYmd(todayAEST(tz), -1);
+        const from = toAESTStart(yday, tz);
+        const to = toAESTEnd(yday, tz);
 
-        const { data: sales } = await supabase
+        const { data: sales } = await orStop(allRows(supabase
           .from('pos_sales')
           .select('total_amount, served_by, outlet_id')
           .eq('business_id', business.id)
           .eq('status', 'completed')
           .gte('created_at', from)
-          .lte('created_at', to);
+          .lte('created_at', to).order('id')));
 
         const revenue = (sales ?? []).reduce((s, r) => s + (r.total_amount ?? 0), 0);
 

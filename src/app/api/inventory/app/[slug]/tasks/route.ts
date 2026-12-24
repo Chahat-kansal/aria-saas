@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -50,8 +51,8 @@ async function _GET(req: Request, { params }: Params) {
   const onHandMap = new Map<string, number>()
   if (productIds.length) {
     const [{ data: prods }, { data: invs }] = await Promise.all([
-      supabaseAdmin.from('pos_products').select('id, name, sku').in('id', productIds),
-      outletId ? supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).eq('outlet_id', outletId).in('product_id', productIds) : Promise.resolve({ data: [] }),
+      allRowsFor(productIds, some => supabaseAdmin.from('pos_products').select('id, name, sku').in('id', some).order('id')),
+      outletId ? allRowsFor(productIds, some => supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).eq('outlet_id', outletId).in('product_id', some).order('id')) : Promise.resolve({ data: [] }),
     ])
     for (const p of prods ?? []) nameMap.set(p.id as string, { name: (p.name as string) ?? 'Item', sku: (p.sku as string | null) ?? null })
     for (const r of (invs ?? []) as Array<{ product_id: string; items_on_hand: number }>) onHandMap.set(r.product_id, Number(r.items_on_hand) || 0)

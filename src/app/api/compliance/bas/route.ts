@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -96,12 +97,12 @@ async function _GET(req: Request) {
   // period-scoped $0.00 for the current quarter (no supplier invoices this quarter). Scoped to the
   // current quarter's real period below, matching bas-agent.ts's own window.
   const GST_RATE = 0.10
-  const { data: expenses } = await supabaseAdmin
+  const { data: expenses } = await orStop(allRows(supabaseAdmin
     .from('business_expenses')
     .select('amount')
     .eq('business_id', business_id)
     .gte('expense_date', q.period_start.toISOString().slice(0, 10))
-    .lte('expense_date', q.period_end.toISOString().slice(0, 10))
+    .lte('expense_date', q.period_end.toISOString().slice(0, 10)).order('id')))
 
   const totalExpenses = (expenses ?? []).reduce((s, e) => s + (Number(e.amount) || 0), 0)
   const gstOnExpenses = +(totalExpenses * GST_RATE / (1 + GST_RATE)).toFixed(2)

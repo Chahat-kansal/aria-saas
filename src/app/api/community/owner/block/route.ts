@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
@@ -57,11 +58,11 @@ async function _POST(req: Request) {
   }
   if (!token) return NextResponse.json({ error: 'session_token or chat_id required' }, { status: 400 })
 
-  await supabaseAdmin.from('community_blocked_visitors').upsert({
+  must(await supabaseAdmin.from('community_blocked_visitors').upsert({
     business_id: bid,
     session_token: token,
     reason: (body.reason ?? '').toString().slice(0, 280) || null,
-  }, { onConflict: 'business_id,session_token' })
+  }, { onConflict: 'business_id,session_token' }), 'community_blocked_visitors upsert')
   return NextResponse.json({ ok: true })
 }
 
@@ -77,7 +78,7 @@ async function _DELETE(req: Request) {
   const searchParams = qp.params
   const token = searchParams.get('session_token')
   if (!token) return NextResponse.json({ error: 'session_token required' }, { status: 400 })
-  await supabaseAdmin.from('community_blocked_visitors').delete().eq('business_id', bid).eq('session_token', token)
+  must(await supabaseAdmin.from('community_blocked_visitors').delete().eq('business_id', bid).eq('session_token', token), 'community_blocked_visitors delete')
   return NextResponse.json({ ok: true })
 }
 

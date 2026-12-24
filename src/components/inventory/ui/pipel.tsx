@@ -233,7 +233,7 @@ export function PipelTile({ icon, label, statValue, statSuffix, badge, badgeTone
   const iconStroke = loss ? P.red : P.ink
   const statB = loss ? P.red : P.ink
   return (
-    <div onClick={onClick} style={{
+    <div onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} aria-label={onClick ? label : undefined} onKeyDown={e => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick() } }} style={{
       position: 'relative', background: feat ? P.lime : P.card, border: `1.5px solid ${P.ink}`, borderRadius: 22,
       padding: 15, boxShadow: HARD_SHADOW, display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
       minHeight: 128, overflow: 'hidden', cursor: onClick ? 'pointer' : 'default',
@@ -275,12 +275,13 @@ export function PipelBottomNav({ active, onHome, onTasks, onScan, onReports, onR
   active: string; onHome: () => void; onTasks: () => void; onScan: () => void; onReports: () => void; onReview: () => void
 }) {
   const iconBtn = (key: string, name: string, onClick: () => void) => (
-    <button onClick={onClick} aria-label={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', padding: 8, opacity: active === key ? 1 : 0.78 }}>
-      <PIcon name={name} size={23} stroke={P.ink} />
+    // A word under each picture: a new starter cannot guess that the bell means "counts to check".
+    <button onClick={onClick} aria-label={key} aria-current={active === key ? 'page' : undefined} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, minWidth: 54, minHeight: 48, background: active === key ? P.lime : 'none', border: 'none', borderRadius: 14, cursor: 'pointer', padding: '4px 6px', fontFamily: JAKARTA, fontSize: 11, fontWeight: 700, color: P.ink }}>
+      <PIcon name={name} size={21} stroke={P.ink} />{key}
     </button>
   )
   return (
-    <div style={{ position: 'sticky', bottom: 0, left: 0, right: 0, height: 'auto', background: 'rgba(250,250,250,.96)', backdropFilter: 'blur(12px)', borderTop: `1.5px solid ${P.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: '12px 16px max(14px, env(safe-area-inset-bottom))', zIndex: 30 }}>
+    <div style={{ position: 'sticky', bottom: 0, left: 0, right: 0, height: 'auto', background: 'rgba(250,250,250,.96)', backdropFilter: 'blur(12px)', borderTop: `1.5px solid ${P.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: '8px 10px max(10px, env(safe-area-inset-bottom))', zIndex: 30 }}>
       {active === 'home'
         ? <button onClick={onHome} style={{ display: 'flex', alignItems: 'center', gap: 8, background: P.lime, border: `1.5px solid ${P.ink}`, padding: '11px 18px', borderRadius: 18, fontWeight: 800, fontSize: 14, cursor: 'pointer', fontFamily: JAKARTA, color: P.ink }}><PIcon name="home" size={20} />home</button>
         : iconBtn('home', 'home', onHome)}

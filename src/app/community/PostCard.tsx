@@ -47,7 +47,7 @@ export function AiInsightCard({ post }: { post: PostCardData }) {
     <article style={{ background: PALETTE.surface, borderRadius: RADIUS.xl, border: BORDER, marginBottom: 14, padding: '14px 16px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
       <div style={{ width: 30, height: 30, borderRadius: 10, background: PALETTE.ink, color: PALETTE.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 15, flexShrink: 0 }}>✦</div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '2px 0 4px' }}>✦ Aria · local right now</p>
+        <p style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '2px 0 4px' }}>✦ Aria · local right now</p>
         <p style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4, color: PALETTE.ink, margin: 0 }}>{post.card_text ?? ''}</p>
         {post.business_id && (
           <Link href={`/community/businesses/${post.business_id}`} style={{ fontSize: 11, fontWeight: 700, color: PALETTE.ink, textDecoration: 'underline', display: 'inline-block', marginTop: 8 }}>
@@ -245,7 +245,7 @@ export function PostCard({ post, onAfterAction, onHideBusiness, showHide = true,
               {(post.business?.name ?? '').toLowerCase()}
               {post.business?.community_verified && <BadgeCheck size={13} style={{ color: PALETTE.ink, flexShrink: 0 }} />}
             </p>
-            <p style={{ fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {fmtRel(post.published_at)}{meta && ' · ' + meta}{post.ai_generated && ' · ✦ ARIA'}
             </p>
           </div>
@@ -275,7 +275,7 @@ export function PostCard({ post, onAfterAction, onHideBusiness, showHide = true,
       {/* CX-POLISH-4 — location tag (only when set) */}
       {post.location_tag && (
         <div style={{ padding: '0 14px 8px' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: PALETTE.surface, color: PALETTE.inkSoft, border: BORDER, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', padding: '3px 9px', borderRadius: RADIUS.pill }}>📍 {post.location_tag}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: PALETTE.surface, color: PALETTE.inkSoft, border: BORDER, fontSize: 12, fontWeight: 700, letterSpacing: '0.02em', padding: '3px 9px', borderRadius: RADIUS.pill }}>📍 {post.location_tag}</span>
         </div>
       )}
 
@@ -283,7 +283,7 @@ export function PostCard({ post, onAfterAction, onHideBusiness, showHide = true,
       {signalChips(post).length > 0 && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 14px 10px' }}>
           {signalChips(post).map((c, i) => (
-            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', background: c.color, color: '#fff', fontSize: 10, fontWeight: 800, letterSpacing: '0.03em', padding: '3px 9px', borderRadius: RADIUS.pill }}>{c.label}</span>
+            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', background: c.color, color: '#fff', fontSize: 12, fontWeight: 800, letterSpacing: '0.03em', padding: '3px 9px', borderRadius: RADIUS.pill }}>{c.label}</span>
           ))}
         </div>
       )}
@@ -352,7 +352,7 @@ export function PostCard({ post, onAfterAction, onHideBusiness, showHide = true,
             <span style={{
               position: 'absolute', top: 10, right: 10,
               background: PALETTE.ink, color: PALETTE.accent,
-              fontSize: 10, fontWeight: 700, letterSpacing: '0.04em',
+              fontSize: 12, fontWeight: 700, letterSpacing: '0.04em',
               padding: '4px 10px', borderRadius: RADIUS.pill,
             }}>{badge}</span>
           )}
@@ -445,7 +445,7 @@ export function PostCard({ post, onAfterAction, onHideBusiness, showHide = true,
           </div>
           {commentError && <p style={{ fontSize: 11, color: PALETTE.live, margin: '8px 0 0' }}>{commentError}</p>}
           {commentSuccess && <p style={{ fontSize: 11, color: PALETTE.ink, margin: '8px 0 0', fontWeight: 600 }}>✓ comment posted</p>}
-          <p style={{ fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '8px 0 0', lineHeight: 1.5 }}>
+          <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '8px 0 0', lineHeight: 1.5 }}>
             Phone, email + card details are blocked. Sort the rest in person.
           </p>
         </div>

@@ -86,14 +86,19 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const xeroData = await xeroRes.json()
   const xeroInvId = xeroData?.Invoices?.[0]?.InvoiceID as string | undefined
 
+  let saved = !xeroInvId
   if (xeroInvId) {
-    await supabaseAdmin.from('invoices').update({
+    // PARKED: invoices.xero_invoice_id does not exist yet (ddl-pack/23). Until it does, sending twice makes two in Xero,
+    // so the reply says the link was not kept.
+    const { error: linkErr } = await supabaseAdmin.from('invoices').update({
       xero_invoice_id: xeroInvId,
       updated_at: new Date().toISOString(),
     }).eq('id', params.id)
+    if (linkErr) console.error('[invoices/xero] sent, link not saved:', linkErr.message)
+    saved = !linkErr
   }
 
-  return NextResponse.json({ ok: true, xero_invoice_id: xeroInvId })
+  return NextResponse.json({ ok: true, xero_invoice_id: xeroInvId, ...(saved ? {} : { warning: 'Sent to Xero, but Aria could not record it. Do not send it again.' }) })
 }
 
 export const POST = withErrorCapture('invoices/[id]/xero', _POST)

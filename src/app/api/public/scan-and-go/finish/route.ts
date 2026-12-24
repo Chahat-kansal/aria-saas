@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -33,10 +34,10 @@ async function _POST(req: Request) {
 
   const now = new Date()
   const expires = new Date(now.getTime() + 15 * 60 * 1000)
-  await supabaseAdmin.from('pos_self_checkout_carts').update({
+  must(await supabaseAdmin.from('pos_self_checkout_carts').update({
     status: 'finished', finished_at: now.toISOString(), expires_at: expires.toISOString(),
     loyalty_customer_id: loyaltyId,
-  }).eq('id', cart.id)
+  }).eq('id', cart.id), 'pos_self_checkout_carts update')
 
   return NextResponse.json({ ok: true, token: body.token, expires_at: expires.toISOString() })
 }

@@ -5,6 +5,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { formatVenueInstant } from '@/lib/aria/venue-clock'
 import { getEffectivePlan, type PlanInputs } from '@/lib/plans/resolve-plan'
+import { exactCostCents } from '@/lib/aria/cost'
+import { readCapabilitySettings } from '@/lib/aria/capabilities'
+import { startOfDayAEST } from '@/lib/date-au'
 
 // Plan-based daily limits (in USD cents).
 //
@@ -29,6 +32,44 @@ export interface SpendCheck {
   reason?: string
   current_spend_cents?: number
   daily_limit_cents?: number
+  /** FEAT-186 — stopped by the limit the owner set, not by the plan. */
+  owner_limit?: boolean
+}
+
+/**
+ * FEAT-186 (P5) — what AI has cost since the venue's own midnight, in US cents, priced from tokens. The day's
+ * running total in aria_daily_spend adds whole cents, and a question on Haiku 5.5 costs about half of one, so it
+ * would sit near zero all day. A call whose model has no known price counts at whatever was recorded for it.
+ */
+export async function spentSinceMidnight(businessId: string): Promise<number> {
+  const since = startOfDayAEST(undefined, await resolveBusinessTimezone(businessId)).toISOString()
+  let cents = 0
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data, error } = await supabaseAdmin.from('aria_ai_calls')
+      .select('model_id, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd_cents')
+      .eq('business_id', businessId).gte('created_at', since).order('created_at', { ascending: true }).range(from, from + 999)
+    if (error) throw new Error('aria_ai_calls read failed: ' + error.message)
+    for (const c of data ?? []) {
+      cents += Math.max(Number(c.cost_usd_cents) || 0, exactCostCents(String(c.model_id ?? ''), Number(c.input_tokens) || 0, Number(c.output_tokens) || 0, Number(c.cache_read_tokens) || 0, Number(c.cache_write_tokens) || 0))
+    }
+    if ((data ?? []).length < 1000) break
+  }
+  return cents
+}
+
+/** The owner's own limit. No limit set → no extra reads. A failed count is logged and does not stop the owner. */
+async function ownerLimit(businessId: string): Promise<SpendCheck | null> {
+  try {
+    const { daily_cap_cents: cap } = await readCapabilitySettings(businessId)
+    if (cap === null) return null
+    const spent = await spentSinceMidnight(businessId)
+    if (spent < cap) return null
+    return { allowed: false, owner_limit: true, current_spend_cents: Math.round(spent), daily_limit_cents: cap,
+      reason: `You set a limit of US$${(cap / 100).toFixed(2)} a day for Aria’s AI, and today has reached it. It starts again at midnight. You can change it in Settings › AI usage.` }
+  } catch (e) {
+    console.error('[cost-guard] owner limit could not be checked:', (e as Error).message)
+    return null
+  }
 }
 
 /** The plan whose limits apply right now. A failed read is logged and gets the lowest limits, never the highest. */
@@ -50,7 +91,7 @@ export async function checkSpendAllowed(
   // SPEED-1 — the plan and today's spend are independent reads, so they go together: this gate is
   // one round trip instead of two, before every Ask turn. The verdict below is unchanged.
   const today = new Date().toISOString().slice(0, 10)
-  const [tier, { data: spend }] = await Promise.all([
+  const [tier, { data: spend }, own] = await Promise.all([
     planFor(businessId),
     supabaseAdmin
       .from('aria_daily_spend')
@@ -58,7 +99,9 @@ export async function checkSpendAllowed(
       .eq('business_id', businessId)
       .eq('day', today)
       .maybeSingle(),
+    ownerLimit(businessId),
   ])
+  if (own) return own
   const limits = DAILY_LIMITS[tier] ?? DAILY_LIMITS.starter
 
   const currentTotal = spend?.total_cost_cents ?? 0

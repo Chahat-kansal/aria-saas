@@ -56,7 +56,7 @@ describe('the import routes no longer write tombstoned columns', () => {
 
   it('products/import: same conversion, same refusal', () => {
     expect(PIMPORT).toContain('importPackFields')
-    expect(PIMPORT).toMatch(/__pack_refusal/)
+    expect(PIMPORT).toMatch(/packRefusal = packResult\.reason/)
     expect(PIMPORT).not.toMatch(/product\.items_per_case =/)
   })
 })

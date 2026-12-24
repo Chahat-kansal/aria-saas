@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -51,11 +52,11 @@ async function _GET(req: Request) {
   // status='pending' (the brief's 'waiting') regardless of the requested status filter, since the
   // chips show how much is currently awaiting the owner, not how much matches the current view.
   const counts: Record<string, number> = { all: 0, money: 0, people: 0, growth: 0, supply: 0, compliance: 0 }
-  const { data: countRows } = await supabase
+  const { data: countRows } = await allRows(supabase
     .from('aria_autopilot_actions')
     .select('domain')
     .eq('business_id', business_id)
-    .eq('status', 'pending')
+    .eq('status', 'pending').order('id'))
   for (const r of (countRows ?? []) as Array<{ domain: string | null }>) {
     counts.all++
     if (r.domain && DOMAINS.includes(r.domain as (typeof DOMAINS)[number])) counts[r.domain]++

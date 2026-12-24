@@ -12,7 +12,7 @@ import { availabilityWords, isClosed, KIND_WORDS, payWords, STAGE_WORDS, timeWor
 import { btn, C, card, field, lab, para, row, send, ShareLink, Switch, Tabs } from '@/components/staff/hr-ui'
 
 type App = Omit<Application, 'file'> & { file: { kind: string } | null; link: string; fit: { fits: number; of: number }; applied_before: boolean }
-interface Data { today: string; business: { name: string }; link: string; settings: HiringSettings; floors: Array<{ award: string; cents: number }>; gaps: Gap[]; gap_days: number; jobs: Job[]; applications: App[] }
+interface Data { today: string; business: { id: string; name: string }; link: string; settings: HiringSettings; floors: Array<{ award: string; cents: number }>; gaps: Gap[]; gap_days: number; jobs: Job[]; applications: App[] }
 const API = '/api/staff/hiring', money = (c: number) => '$' + (c / 100).toFixed(2), toCents = (s: string) => { const n = Math.round(Number(s) * 100); return n > 0 ? n : null }
 const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 type Act = (b: Record<string, unknown>) => Promise<boolean>
@@ -106,6 +106,7 @@ function AppCard({ a, d, busy, act, reload }: { a: App; d: Data; busy: boolean; 
         </div>}
         {a.trial && <p style={para}>Trial shift: {timeWords(a.trial.start)} to {a.trial.end.slice(11, 16)} at {money(a.trial.rate_cents)} an hour.{a.trial.seen && <><br />What you saw: {a.trial.seen}</>}</p>}
         {a.offer && <p style={para}>Offer: {a.offer.position}, {KIND_WORDS[a.offer.kind].toLowerCase()}, from {formatAuDate(a.offer.start_date)} at {money(a.offer.rate_cents)} an hour.</p>}
+        {((a.stage === 'interview' && a.interview?.chosen) || (a.stage === 'trial' && a.trial?.answer === 'yes')) && <div style={row}><a style={btn()} href={`/api/owner/calendar?business_id=${d.business.id}&app=${encodeURIComponent(a.id)}`}>Add to my calendar</a></div>}
         {a.reason && <p style={para}>Your reason: {a.reason}{a.told ? '' : ' (their page does not tell them yet)'}</p>}
         {share && <ShareLink link={a.link} words={fillTemplate(d.settings.messages[share], { first_name: first, business: d.business.name, link: a.link }).text} mobile={a.phone} email={a.email} subject={`Your application at ${d.business.name}`} />}
         {(a.stage === 'trial' || (a.stage === 'offer' && a.offer?.answer === 'yes')) && !a.staff_member_id && <AddToTeam a={a} job={job} busy={busy} reload={reload} />}

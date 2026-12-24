@@ -8,12 +8,13 @@ import { INK, SUBTEXT, BORDER, FONT_MONO } from '@/app/owner/theme'
 // Nothing here sends or saves anything by itself.
 
 interface Late { staff_member_id: string; name: string; shift_start_local: string; minutes_late: number; sms_href: string | null; message: string }
+interface Meeting { application_id: string; kind: 'interview' | 'trial'; name: string; job: string; place: string; when: string }
 interface Delivery { purchase_order_id: string; order_number: string | null; supplier: string; expected_date: string; total: number | null }
 
 const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: '0 14px', borderRadius: 999, background: INK, color: '#fff', textDecoration: 'none', fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap' }
 
 export function PhoneActions({ businessId }: { businessId: string }) {
-  const [data, setData] = useState<{ late_staff: Late[]; deliveries: Delivery[] } | null>(null)
+  const [data, setData] = useState<{ late_staff: Late[]; deliveries: Delivery[]; meetings?: Meeting[] } | null>(null)
   const [error, setError] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
 
@@ -24,7 +25,7 @@ export function PhoneActions({ businessId }: { businessId: string }) {
   }, [businessId])
 
   if (error) return <div style={{ marginTop: 24, fontSize: 13, color: SUBTEXT }} role="status">Late staff and deliveries couldn’t be checked just now.</div>
-  if (!data || (data.late_staff.length === 0 && data.deliveries.length === 0)) return null
+  if (!data || (data.late_staff.length === 0 && data.deliveries.length === 0 && (data.meetings ?? []).length === 0)) return null
 
   return (
     <div style={{ marginTop: 24 }}>
@@ -44,6 +45,15 @@ export function PhoneActions({ businessId }: { businessId: string }) {
                 {copied === l.staff_member_id ? 'Copied' : 'Copy text'}
               </button>
             </div>
+          </div>
+        ))}
+        {(data.meetings ?? []).map(m => (
+          <div key={m.application_id} style={{ border: '1px solid ' + BORDER, borderRadius: 12, padding: 14, background: '#fff', display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, color: INK, fontSize: 14, overflowWrap: 'anywhere' }}>{m.kind === 'trial' ? 'Paid trial' : 'Interview'} with {m.name}</div>
+              <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 2 }}>{m.when} · {m.job}{m.place ? ' · ' + m.place : ''}</div>
+            </div>
+            <a href={'/api/owner/calendar?business_id=' + businessId + '&app=' + encodeURIComponent(m.application_id)} style={btn}>Add to calendar</a>
           </div>
         ))}
         {data.deliveries.map(d => (

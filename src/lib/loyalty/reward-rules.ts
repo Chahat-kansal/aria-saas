@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { awardPointsViaLedger } from '@/lib/loyalty/award-ledger'
 
@@ -31,7 +32,7 @@ async function qualifies(rule: Rule, ctx: { customerId: string; businessId: stri
     // Match by the product's real category (preferred) or a product-name contains fallback.
     const productIds = items.map(i => i.product_id).filter(Boolean) as string[]
     if (productIds.length) {
-      const { data: prods } = await supabaseAdmin.from('pos_products').select('id, category').in('id', productIds)
+      const { data: prods } = await allRowsFor(productIds, some => supabaseAdmin.from('pos_products').select('id, category').in('id', some).order('id'))
       if ((prods ?? []).some(p => String(p.category ?? '').toLowerCase() === category.toLowerCase())) return true
     }
     return items.some(i => String(i.product_name ?? '').toLowerCase().includes(category.toLowerCase()))

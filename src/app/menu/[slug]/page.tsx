@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -7,6 +8,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 // from serving stale menu_configs after a builder save.
 export const dynamic = 'force-dynamic'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { shownStatus } from '@/lib/products/availability'
+import { shopWords } from '@/lib/public/shop-words'
 import MenuClient from './MenuClient'
 import { currentGreeting } from '@/lib/greeting'
 import { resolveActiveMenu } from '@/lib/ordering/menu-config'
@@ -35,11 +38,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const bid = await resolveBusinessId(supabaseAdmin, slug)
     if (!bid) return { title: 'Menu' }
-    const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).maybeSingle()
+    const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('name, logo_url, industry, industry_subtype').eq('id', bid).maybeSingle()
     if (readErr) console.error('[menu title] read failed:', readErr.message)
     const name = (biz?.name as string | null) ?? 'Menu'
+    const { food } = shopWords(biz?.industry as string | null, biz?.industry_subtype as string | null)
     return customerPageMetadata({
-      title: name + ' menu', description: 'See the menu and order from ' + name + '.',
+      title: name + (food ? ' menu' : ' shop'), description: (food ? 'See the menu and order from ' : 'See what we sell and order from ') + name + '.',
       path: '/menu/' + slug, image: biz?.logo_url as string | null, siteName: name,
     })
   } catch { return { title: 'Menu' } }
@@ -52,7 +56,7 @@ export default async function MenuPage({ params }: Props) {
   if (!bid) notFound()
 
   const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes, dayNotice] = await Promise.all([
-    supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, timezone').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, industry, industry_subtype, timezone').eq('id', bid).maybeSingle(),
     loadPublicOrdering(bid),
     supabaseAdmin
       .from('menu_configs')
@@ -64,15 +68,16 @@ export default async function MenuPage({ params }: Props) {
       .from('pos_categories')
       .select('id, name, color, ordering_archetype')
       .eq('business_id', bid)
+      .order('sort_order') // the order the owner gave them; it was A to Z whatever they chose
       .order('name'),
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_products')
-      .select('id, name, description, price, image_url, sort_order, category_id, ordering_mode, ordering_archetype, is_gluten_free, is_vegan, is_vegetarian, status')
+      .select('id, name, description, price, image_url, sort_order, category_id, ordering_mode, ordering_archetype, is_gluten_free, is_vegan, is_vegetarian, status, track_stock, track_inventory, stock_quantity')
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('name'),
+      .order('name').order('id')),
     supabaseAdmin
       .from('business_hours')
       .select('day_of_week, open_time, close_time, is_closed')
@@ -108,7 +113,7 @@ export default async function MenuPage({ params }: Props) {
     ? [...rawCats].sort((a, b) => {
         const pos: Record<string, number> = {}
         so.forEach((id, i) => { pos[id] = i })
-        return (pos[a.id] ?? 9999) - (pos[b.id] ?? 9999) || a.name.localeCompare(b.name)
+        return (pos[a.id] ?? 9999) - (pos[b.id] ?? 9999) || rawCats.indexOf(a) - rawCats.indexOf(b)
       })
     : rawCats
 
@@ -187,9 +192,8 @@ export default async function MenuPage({ params }: Props) {
 
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'FoodEstablishment',
+    ...(shopWords(biz.industry as string | null, biz.industry_subtype as string | null).food ? { '@type': 'FoodEstablishment', hasMenu: menuUrl } : { '@type': 'Store', url: menuUrl }),
     name: biz.name,
-    hasMenu: menuUrl,
   }
 
   return (
@@ -208,7 +212,8 @@ export default async function MenuPage({ params }: Props) {
         brandKit={(menuConfig?.brand_kit as Record<string, unknown> | null) ?? null}
         backgroundId={(menuConfig?.background_id as string | null) ?? 'none'}
         initialCategories={orderedCats}
-        initialProducts={(productsRes.data ?? []) as ProdRow[]}
+        initialProducts={(productsRes.data ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, orderingEnabled) })) as ProdRow[]}
+        words={shopWords(biz.industry as string | null, biz.industry_subtype as string | null)}
         locationSubtitle={locationSubtitle}
         greeting={currentGreeting(biz.timezone as string | null | undefined)}
         opening={opening}

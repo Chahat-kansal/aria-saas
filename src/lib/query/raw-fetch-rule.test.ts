@@ -9,8 +9,8 @@ import { isClientFile, rawFetches } from './raw-fetch-rule'
 import list from './raw-fetch-grandfather.json'
 
 // Lower both with each batch (npx tsx scripts/raw-fetch-list.ts prints them). Never raise them.
-const FILES = 534
-const CALLS = 1732
+const FILES = 533
+const CALLS = 1719
 
 const ROOT = path.resolve(__dirname, '../../..')
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
@@ -28,6 +28,9 @@ describe('what counts', () => {
   })
   it('does not see the helpers, a comment, a string or a type', () => {
     expect(n("saveFetch('/a'); apiFetch('/b'); c.fetchQuery(); kit.fetch('/x'); // fetch('/c')\nconst s = \"fetch('/d')\"; let g: typeof fetch; const o = { fetch: 1 }")).toBe(0)
+  })
+  it('replacing it, comparing it and naming its type are not calls; keeping it to call later is one', () => {
+    expect(n('const real = window.fetch; const held: typeof window.fetch = async (a, b) => real(a, b); window.fetch = held; if (window.fetch === held) window.fetch = real')).toBe(1)
   })
   it('knows a browser file', () => {
     expect(isClientFile('src/app/dashboard/x/page.tsx', "// note\n'use client'\n")).toBe(true)

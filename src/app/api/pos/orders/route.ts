@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic';
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -45,11 +47,11 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ orders: [] });
 
-  const { data, error: ordErr } = await supabase
+  const { data, error: ordErr } = await allRows(supabase
     .from('pos_purchase_orders')
     .select('*, pos_suppliers(name)')
     .eq('business_id', bid)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id'));
 
   if (ordErr?.code === '42P01') return NextResponse.json({ orders: [] });
   return NextResponse.json({ orders: data || [] });
@@ -64,7 +66,7 @@ async function _POST(req: Request) {
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
   // Try the generate_po_number RPC first, fall back to count-based
-  const { data: numData } = await supabase.rpc('generate_po_number', { p_business_id: bid });
+  const { data: numData } = noted(await supabase.rpc('generate_po_number', { p_business_id: bid }), 'generate_po_number rpc');
   let orderNumber = numData as string | null;
   if (!orderNumber) {
     const { count } = await supabase.from('pos_purchase_orders').select('id', { count: 'exact', head: true }).eq('business_id', bid);

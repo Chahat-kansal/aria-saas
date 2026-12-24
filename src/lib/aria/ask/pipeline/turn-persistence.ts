@@ -15,6 +15,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isPrivateTurn } from '@/lib/aria/privacy/turn-scope'
+import type { Work } from '@/lib/aria/how-worked'
 import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/settings'
 import { ariaChatWithProvider } from '@/lib/ai-router'
 import {
@@ -353,6 +354,15 @@ export interface TurnExtras {
   followups?: string[]
   /** BRAIN-3 P2 — the turn's figure→ledger map, stored inside the message's `provenance`. */
   evidence?: unknown
+  /** FEAT-186 (B3) — what was read and how long it took, so a reopened chat still has "How I worked it out". */
+  work?: Work
+}
+
+/** What the answer did, or null for one that looked nothing up and asked no advisers. Pure. */
+export function workOf(result: { toolCalls?: TurnResult['toolCalls']; usedCouncil?: boolean }, startedIso: string, now = Date.now()): Work | null {
+  const tools = (result.toolCalls ?? []).slice(0, 40).map(t => ({ name: String(t.name).slice(0, 60), ms: Math.max(0, Math.round(Number((t as { ms?: unknown }).ms) || 0)) }))
+  if (tools.length === 0 && !result.usedCouncil) return null
+  return { secs: Math.max(0, Math.round((now - Date.parse(startedIso)) / 100) / 10), tools, council: result.usedCouncil === true, figures: 0 }
 }
 
 /** What is worth storing from a turn, or null when there is nothing. Pure. */
@@ -409,11 +419,13 @@ export type AttachOutcome = 'attached' | 'nothing_to_store' | 'too_large' | 'no_
  */
 export async function attachTurnExtras(
   businessId: string,
-  result: Pick<TurnResult, 'blocks' | 'followups' | 'conversationId'> & { provenance?: TurnResult['provenance'] },
+  result: Pick<TurnResult, 'blocks' | 'followups' | 'conversationId'> & { provenance?: TurnResult['provenance']; toolCalls?: TurnResult['toolCalls']; usedCouncil?: boolean },
   turnStartedIso: string,
 ): Promise<AttachOutcome> {
   const conversationId = result.conversationId
-  const extras = extrasOf(result)
+  const work = workOf(result, turnStartedIso)
+  const kept = extrasOf(result)
+  const extras: TurnExtras | null = kept || work ? { ...(kept ?? {}), ...(work ? { work } : {}) } : null
   if (!extras) {
     if (Array.isArray(result.blocks) && result.blocks.length > 0) {
       console.warn('[attachTurnExtras] blocks too large to store:', JSON.stringify(result.blocks).length, 'bytes')

@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { z } from 'zod'
 import { validateBody, validateQuery } from '@/lib/api/validate'
 import { NextResponse } from 'next/server'
@@ -61,7 +63,7 @@ async function _GET(req: Request) {
 
   if (status && status !== 'all') query = query.eq('status', status)
 
-  const { data, error } = await query
+  const { data, error } = await allRows(query.order('id'))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   // Compute overdue on read
@@ -125,7 +127,7 @@ async function _POST(req: Request) {
   if (invErr) return NextResponse.json({ error: invErr.message }, { status: 500 })
 
   const lineRows = computedLines.map(l => ({ ...l, invoice_id: (inv as { id: string }).id, business_id }))
-  await supabaseAdmin.from('invoice_line_items').insert(lineRows)
+  noted(await supabaseAdmin.from('invoice_line_items').insert(lineRows), 'invoice_line_items insert')
 
   return NextResponse.json({ invoice: inv }, { status: 201 })
 }

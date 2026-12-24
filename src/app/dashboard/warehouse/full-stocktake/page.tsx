@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 
@@ -66,7 +67,7 @@ export default function FullStocktakePage() {
     if (!business?.id || selected.size === 0) return;
     setSubmitting(true);
     try {
-      await fetch('/api/warehouse/full-stocktake', {
+      await saveFetch('/api/warehouse/full-stocktake', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -94,7 +95,7 @@ export default function FullStocktakePage() {
           ? parseInt(counts[p.id])
           : p.stock_quantity,
       }));
-      await fetch('/api/warehouse/full-stocktake', {
+      await saveFetch('/api/warehouse/full-stocktake', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -115,7 +116,7 @@ export default function FullStocktakePage() {
     if (!business?.id) return;
     setSubmitting(true);
     try {
-      await fetch('/api/warehouse/full-stocktake', {
+      await saveFetch('/api/warehouse/full-stocktake', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action: 'unfreeze' }),

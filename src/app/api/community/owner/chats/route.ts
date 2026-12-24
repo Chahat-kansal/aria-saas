@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
@@ -79,12 +80,12 @@ async function _POST(req: Request) {
   const now = new Date().toISOString()
   const prev = Array.isArray(chat.messages) ? chat.messages as ChatMessage[] : []
   const next = [...prev, { from: 'owner' as const, text, ts: now }]
-  await supabaseAdmin.from('marketplace_chats').update({
+  must(await supabaseAdmin.from('marketplace_chats').update({
     messages: next,
     last_message_at: now,
     unread_for_member: true,
     unread_for_owner: false,
-  }).eq('id', body.chat_id)
+  }).eq('id', body.chat_id), 'marketplace_chats update')
   return NextResponse.json({ ok: true })
 }
 

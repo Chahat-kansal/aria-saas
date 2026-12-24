@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isPrivateTurn, turnGoal } from '@/lib/aria/privacy/turn-scope'
+import { isPrivateTurn, turnGoal, turnMemoryOff } from '@/lib/aria/privacy/turn-scope'
 import { readPrivacySettings, type PrivacySettings } from '@/lib/aria/privacy/settings'
+import { loadChatMarks } from '@/lib/aria/privacy/chat-marks'
 
 /**
  * PARITY-FEAT-1 P2/P4 — THE ONE GATE EVERY MEMORY WRITER PASSES.
@@ -12,6 +13,7 @@ import { readPrivacySettings, type PrivacySettings } from '@/lib/aria/privacy/se
  *   private turn (turn-scope)             → no write
  *   privacy settings could not be read    → no write (fail closed)
  *   memory paused (memory_enabled=false)  → no write
+ *   memory is off for this chat (A15)     → no write (the turn's own flag, or the mark the owner saved)
  *   the source thread is incognito        → no write (crons have no turn scope; they check the row)
  *   sensitive content, owner not opted in → no write
  *   sensitive content, owner opted in     → write with sensitivity='sensitive'
@@ -41,7 +43,7 @@ export function classifySensitivity(text: string | null | undefined): 'normal' |
   return SENSITIVE_PATTERNS.some(p => p.test(t)) ? 'sensitive' : 'normal'
 }
 
-export type GateReason = 'private_turn' | 'settings_unreadable' | 'memory_paused' | 'incognito_thread' | 'thread_unreadable' | 'sensitive_not_opted_in'
+export type GateReason = 'private_turn' | 'memory_off_chat' | 'settings_unreadable' | 'memory_paused' | 'incognito_thread' | 'thread_unreadable' | 'sensitive_not_opted_in'
 
 export interface ThreadGate { allowed: boolean; reason?: GateReason; settings?: PrivacySettings; /** GAPS-1 (G5) — the goal the chat sits in: what is learned there stays there. */ goalId?: string | null }
 
@@ -51,11 +53,13 @@ export interface ThreadGate { allowed: boolean; reason?: GateReason; settings?: 
  */
 export async function memoryWriteGate(businessId: string, conversationId?: string | null): Promise<ThreadGate> {
   if (isPrivateTurn()) return { allowed: false, reason: 'private_turn' }
+  if (turnMemoryOff()) return { allowed: false, reason: 'memory_off_chat' }
   const settings = await readPrivacySettings(businessId)
   if (!settings.readable) return { allowed: false, reason: 'settings_unreadable' }
   if (!settings.memoryEnabled) return { allowed: false, reason: 'memory_paused', settings }
   let goalId = turnGoal()?.id ?? null
   if (conversationId) {
+    const marksP = loadChatMarks(businessId).catch((e: Error) => { console.error('[memory-gate] chat marks not read; nothing remembered:', e.message); return null })
     const { data, error } = await supabaseAdmin
       .from('aria_conversations')
       .select('is_incognito, goal_id')
@@ -67,6 +71,9 @@ export async function memoryWriteGate(businessId: string, conversationId?: strin
       return { allowed: false, reason: 'thread_unreadable', settings }
     }
     if ((data as { is_incognito?: boolean } | null)?.is_incognito) return { allowed: false, reason: 'incognito_thread', settings }
+    const marks = await marksP
+    if (!marks) return { allowed: false, reason: 'thread_unreadable', settings }
+    if (marks.off.includes(conversationId)) return { allowed: false, reason: 'memory_off_chat', settings }
     goalId = (data as { goal_id?: string | null } | null)?.goal_id ?? goalId
   }
   return { allowed: true, settings, goalId }

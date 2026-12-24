@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import Anthropic from '@anthropic-ai/sdk';
@@ -15,6 +16,7 @@ import { runAriaCouncil, insertCouncilRun } from '@/lib/aria/answer-council'
 import type { CouncilOutput } from '@/lib/aria/answer-council'
 import { runOrchestrator } from '@/lib/aria/agents/orchestrator'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
+import { recentBriefPage } from '@/lib/aria/brief-reuse'
 import { pickCanonicalBriefing } from '@/lib/aria/briefing-guard'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
@@ -133,9 +135,8 @@ async function _GET(req: Request) {
   const searchParams = qp.params
   const businessId = searchParams.get('businessId');
   if (!businessId) return NextResponse.json({ error: 'businessId required' }, { status: 400 });
-  const forceRefresh = searchParams.get('fresh') === 'true'
-    || searchParams.get('force_refresh') === 'true'
-    || searchParams.get('force') === 'true'
+  const pressedRefresh = searchParams.get('force_refresh') === 'true' || searchParams.get('force') === 'true'
+  const forceRefresh = searchParams.get('fresh') === 'true' || pressedRefresh
 
   const { data: business } = await supabase
     .from('businesses')
@@ -201,6 +202,15 @@ async function _GET(req: Request) {
     }
   }
 
+  // MIND-4 (25 Dec 2026) — before the day's brief is written (about 4 am), every dashboard load ran the whole council:
+  // eight times in 15 minutes on 25 Dec, about US 7 cents each, while a question to Aria costs under half a cent.
+  // `fresh=true` is sent after each invoice or win-back and nobody reads its answer. A brief under six hours old is
+  // shown again; the owner's own Refresh always makes a new one.
+  if (!pressedRefresh) {
+    const page = await recentBriefPage(businessId)
+    if (page) return NextResponse.json({ ...page, from_cache: true })
+  }
+
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -220,9 +230,9 @@ async function _GET(req: Request) {
     { data: recentAudits },
     { data: latestScan },
   ] = await Promise.all([
-    supabase.from('activity_log').select('description', { count: 'exact' }).eq('business_id', businessId).gte('created_at', sevenDaysAgo),
+    allRows(supabase.from('activity_log').select('description', { count: 'exact' }).eq('business_id', businessId).gte('created_at', sevenDaysAgo).order('id')),
     supabase.from('profit_leaks').select('description,monthly_loss').eq('business_id', businessId).eq('status', 'detected'),
-    supabase.from('pos_customers').select('id', { count: 'exact' }).eq('business_id', businessId).lt('last_visit', thirtyDaysAgo),
+    allRows(supabase.from('pos_customers').select('id', { count: 'exact' }).eq('business_id', businessId).lt('last_visit', thirtyDaysAgo).order('id')),
     supabase.from('reviews').select('rating,content').eq('business_id', businessId).order('created_at', { ascending: false }).limit(3),
     supabase.from('pos_cash_sessions').select('variance_cents,closed_at,closed_by').eq('business_id', businessId).eq('status', 'closed').gte('closed_at', sevenDaysAgo).order('closed_at', { ascending: false }).limit(14),
     supabase.from('pos_customers').select('name,current_balance_cents,last_visit').eq('business_id', businessId).gt('current_balance_cents', 0).lt('last_visit', ninetyDaysAgo).limit(20),
@@ -304,7 +314,6 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
   }
 
   if (council && council.final_briefing) {
-    await insertCouncilRun(businessId, 'briefing', council, false)
     // Fire-and-forget orchestrator — does not delay the briefing response
     if (!usedFallback) {
       runOrchestrator(council, businessId, 'briefing').catch(e =>
@@ -313,7 +322,7 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
     }
     // BRAIN-QUALITY-3 — server-side backstop: no near-duplicates, badge agrees with wording, no internal tokens.
     const recommendations = shapeBriefingRecs(buildBriefingRecs(council))
-    return NextResponse.json({
+    const page = {
       briefing: council.final_briefing,
       recommendations,
       ask_blocks: council.ask_blocks ?? [],
@@ -322,7 +331,10 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
       confidence_map: council.confidence_map,
       layout: council.layout ?? null,
       council_mode: true,
-    })
+      generated_at: new Date().toISOString(),
+    }
+    await insertCouncilRun(businessId, 'briefing', council, false, { page })
+    return NextResponse.json(page)
   }
 
   // FALLBACK: original single-model briefing path — unchanged

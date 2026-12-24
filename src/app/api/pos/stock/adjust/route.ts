@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -50,8 +51,9 @@ async function _POST(req: Request) {
   if (new_qty !== undefined) {
     let currentOnHand = 0;
     if (outletId) {
-      const { data: inv } = await supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand')
-        .eq('business_id', bid).eq('product_id', product_id).eq('outlet_id', outletId).maybeSingle();
+      // must: a failed read is not "0 on hand". Setting stock to 20 would then have ADDED 20.
+      const { data: inv } = must(await supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand')
+        .eq('business_id', bid).eq('product_id', product_id).eq('outlet_id', outletId).maybeSingle(), 'the current stock (not read)');
       currentOnHand = Number(inv?.items_on_hand ?? 0);
     }
     delta = parseFloat(new_qty as string) - currentOnHand;
@@ -61,13 +63,14 @@ async function _POST(req: Request) {
   let newOnHand: number | null = null;
   if (outletId && delta !== 0) {
     newOnHand = await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId, productId: product_id, delta });
+    if (newOnHand === null) return NextResponse.json({ error: 'The stock was not changed. Please try again.' }, { status: 500 });
   }
 
   // Keep pos_products.stock_quantity as a best-effort write-through cache (unchanged display behaviour).
   try {
     const { data: prod } = await supabase.from('pos_products').select('stock_quantity').eq('id', product_id).maybeSingle();
     const cacheVal = new_qty !== undefined ? parseFloat(new_qty as string) : Math.max(0, (Number(prod?.stock_quantity) || 0) + delta);
-    await supabase.from('pos_products').update({ stock_quantity: cacheVal }).eq('id', product_id);
+    noted(await supabase.from('pos_products').update({ stock_quantity: cacheVal }).eq('id', product_id), 'pos_products update');
   } catch { /* cache best-effort */ }
 
   // Attributed audit row — now error-checked (was a swallowed try/catch).

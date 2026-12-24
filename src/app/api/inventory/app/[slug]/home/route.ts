@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { venueDayStart } from '@/lib/inventory/venue-day'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -36,14 +38,13 @@ async function _GET(req: Request, { params }: Params) {
   const sv = await computeStockValue(supabaseAdmin, bid, outletId)
 
   // Sold today (AEST) — real completed units.
-  const todayAest = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-  const startIso = new Date(`${todayAest}T00:00:00+10:00`).toISOString()
+  const startIso = await venueDayStart(bid)
   let soldToday = 0
   try {
-    const { data: sales } = await supabaseAdmin.from('pos_sales').select('id').eq('business_id', bid).eq('status', 'completed').gte('created_at', startIso).limit(5000)
+    const { data: sales } = await allRows(supabaseAdmin.from('pos_sales').select('id').eq('business_id', bid).eq('status', 'completed').gte('created_at', startIso).order('id'))
     const saleIds = (sales ?? []).map(s => s.id as string)
     if (saleIds.length) {
-      const { data: items } = await supabaseAdmin.from('pos_sale_items').select('quantity, returned_quantity').in('sale_id', saleIds).limit(20000)
+      const { data: items } = await allRowsFor(saleIds, some => supabaseAdmin.from('pos_sale_items').select('quantity, returned_quantity').in('sale_id', some).order('id'))
       soldToday = (items ?? []).reduce((s, i) => s + ((Number(i.quantity) || 0) - (Number(i.returned_quantity) || 0)), 0)
     }
   } catch { /* non-fatal */ }

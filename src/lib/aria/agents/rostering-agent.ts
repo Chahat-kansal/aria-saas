@@ -1,5 +1,5 @@
 import type { ShiftEntry } from '@/lib/staff/roster'
-import { draftRosterWeek, RosterDraftError, type DraftOptions } from '@/lib/staff/scheduler-load'
+import { draftRosterWeek, RosterDraftError, type DraftOptions, type DraftWeek } from '@/lib/staff/scheduler-load'
 
 /**
  * "Draft with Aria" on the roster grid.
@@ -14,13 +14,13 @@ export async function generateRosterDraft(
   weekStart: string,
   outletId: string | null,
   options: Omit<DraftOptions, 'outletId'> = {},
-): Promise<{ shifts: ShiftEntry[]; reasoning: string; cost_cents: number; conflicts: string[] }> {
+): Promise<{ shifts: ShiftEntry[]; reasoning: string; cost_cents: number; conflicts: string[]; holidays: DraftWeek['holidays']; forecast: Array<{ date: string; day: string; predicted_revenue: number | null; recommended_staff: number }> }> {
   try {
     const d = await draftRosterWeek(businessId, weekStart, { ...options, outletId })
-    return { shifts: d.shifts, reasoning: d.reasoning, cost_cents: d.total_cost_cents, conflicts: d.warnings }
+    return { shifts: d.shifts, reasoning: d.reasoning, cost_cents: d.total_cost_cents, conflicts: d.warnings, holidays: d.holidays, forecast: d.days.map(x => ({ date: x.date, day: x.weekday, predicted_revenue: x.predicted_revenue, recommended_staff: x.recommended_staff })) }
   } catch (e) {
     // What the owner can fix (no staff, a week that is over) comes back as words; anything else is a real failure.
-    if (e instanceof RosterDraftError) return { shifts: [], reasoning: e.message, cost_cents: 0, conflicts: [] }
+    if (e instanceof RosterDraftError) return { shifts: [], reasoning: e.message, cost_cents: 0, conflicts: [], holidays: [], forecast: [] }
     throw e
   }
 }

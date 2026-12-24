@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { noted } from '@/lib/db/saved'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -114,12 +115,12 @@ async function _POST(req: Request) {
     history.push({ position, checked_at: now })
     if (history.length > 30) history.splice(0, history.length - 30)
 
-    const { data: updated } = await supabaseAdmin
+    const { data: updated } = noted(await supabaseAdmin
       .from('seo_keyword_rankings')
       .update({ current_position: position, position_history: history, last_checked_at: now })
       .eq('id', existing.id)
       .select('*')
-      .single()
+      .single(), 'seo_keyword_rankings update')
 
     waitUntil(logAICallSafe({
       business_id, agent_key: 'seo_keyword_tracking', provider: 'other', model_id: 'system', role: 'other',

@@ -1,6 +1,8 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { encryptCustomerPII, decryptCustomerPII } from '@/lib/aria/customer-pii'
 import { normalisePhone } from '@/lib/clicksend'
+import { isUnnamed } from './unnamed'
 
 // LOY-PHONE — an identity may be keyed by email and/or phone; a membership matches/creates by whichever
 // identifier is present (email preferred, else phone).
@@ -16,8 +18,8 @@ async function assignMembersGroup(customerId: string, businessId: string): Promi
   const { data: grp } = await supabaseAdmin.from('pos_customer_groups')
     .select('id').eq('business_id', businessId).eq('name', 'Members').maybeSingle()
   if (!grp?.id) return
-  await supabaseAdmin.from('pos_customers')
-    .update({ customer_group_id: grp.id }).eq('id', customerId).is('customer_group_id', null)
+  noted(await supabaseAdmin.from('pos_customers')
+    .update({ customer_group_id: grp.id }).eq('id', customerId).is('customer_group_id', null), 'pos_customers update')
 }
 
 export async function membershipName(customerId: string, businessId: string): Promise<string | null> {
@@ -50,11 +52,11 @@ export async function linkOrCreateMembership(
 
   if (existing) {
     const patch: Record<string, unknown> = { loyalty_identity_id: identityId }
-    if (providedName && providedName.trim() && !existing.name) {
+    if (providedName && providedName.trim() && isUnnamed(existing.name)) {
       const nm = providedName.trim().slice(0, 80)
       Object.assign(patch, { name: nm, ...encryptCustomerPII({ name: nm }, businessId) })
     }
-    await supabaseAdmin.from('pos_customers').update(patch).eq('id', existing.id)
+    noted(await supabaseAdmin.from('pos_customers').update(patch).eq('id', existing.id), 'pos_customers update')
     await assignMembersGroup(existing.id, businessId)
     return { customer_id: existing.id, name: await membershipName(existing.id, businessId) }
   }
@@ -73,14 +75,14 @@ export async function linkOrCreateMembership(
   if (email) pii.email = email
   if (phone) pii.phone = phone
 
-  const { data: created } = await supabaseAdmin.from('pos_customers').insert({
+  const { data: created } = noted(await supabaseAdmin.from('pos_customers').insert({
     business_id: businessId, name: displayName, loyalty_identity_id: identityId,
     email: email || null, phone: phone || null,
     ...encryptCustomerPII(pii, businessId),
     marketing_consent: true, email_consent: !!email, sms_consent: !!phone, consent_captured_at: new Date().toISOString(),
     consent_source: 'online', source: 'loyalty_network',
     points_balance: 0, stamps_count: 0, loyalty_points: 0,
-  }).select('id').single()
+  }).select('id').single(), 'pos_customers insert')
   await assignMembersGroup(created!.id as string, businessId)
   return { customer_id: created!.id as string, name: displayName }
 }

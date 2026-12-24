@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -61,7 +62,7 @@ async function _POST(req: Request) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const bid = await getBid(supabase, user.id)
     if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
-    await supabaseAdmin.from('pos_loyalty_config').upsert({ business_id: bid, whatsapp_enabled: !!body.enabled, updated_at: new Date().toISOString() }, { onConflict: 'business_id' })
+    must(await supabaseAdmin.from('pos_loyalty_config').upsert({ business_id: bid, whatsapp_enabled: !!body.enabled, updated_at: new Date().toISOString() }, { onConflict: 'business_id' }), 'pos_loyalty_config upsert')
     return NextResponse.json({ ok: true, enabled: !!body.enabled })
   }
 
@@ -72,7 +73,7 @@ async function _POST(req: Request) {
   if (!m) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
 
   if (body.action === 'opt_in') {
-    await supabaseAdmin.from('pos_customers').update({ whatsapp_consent: true, whatsapp_opt_in_at: new Date().toISOString() }).eq('id', m.customer_id)
+    must(await supabaseAdmin.from('pos_customers').update({ whatsapp_consent: true, whatsapp_opt_in_at: new Date().toISOString() }).eq('id', m.customer_id), 'pos_customers update')
     // Send a welcome (flag-gated; only goes when a provider is configured + member has a phone).
     if (m.phone) {
       const { data: biz } = await supabaseAdmin.from('businesses').select('name').eq('id', realId).maybeSingle()
@@ -81,7 +82,7 @@ async function _POST(req: Request) {
     return NextResponse.json({ ok: true, opted_in: true })
   }
   if (body.action === 'opt_out') {
-    await supabaseAdmin.from('pos_customers').update({ whatsapp_consent: false }).eq('id', m.customer_id)
+    must(await supabaseAdmin.from('pos_customers').update({ whatsapp_consent: false }).eq('id', m.customer_id), 'pos_customers update')
     return NextResponse.json({ ok: true, opted_in: false })
   }
   return NextResponse.json({ error: 'unknown action' }, { status: 400 })

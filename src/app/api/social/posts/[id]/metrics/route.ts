@@ -27,30 +27,25 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const body = parsed.data
   const { impressions, likes, comments, shares, saves } = body
 
-  const { data: post } = await supabaseAdmin.from('social_posts').select('id, business_id').eq('id', params.id).maybeSingle()
+  const { data: post, error: postErr } = await supabaseAdmin.from('social_posts').select('id, business_id, engagement_data').eq('id', params.id).maybeSingle()
+  if (postErr) return NextResponse.json({ error: postErr.message }, { status: 500 })
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data: biz } = await supabaseAdmin.from('businesses').select('id').eq('id', post.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const updates: Record<string, number | null> = {}
+  // The columns are likes / comments / shares; there is none for saves, which is kept in engagement_data.
+  const updates: Record<string, unknown> = {}
   if (impressions !== undefined) updates.impressions = impressions
-  if (likes !== undefined) updates.likes_count = likes
-  if (comments !== undefined) updates.comments_count = comments
-  if (shares !== undefined) updates.shares_count = shares
-  if (saves !== undefined) updates.saves_count = saves
+  if (likes !== undefined) updates.likes = likes
+  if (comments !== undefined) updates.comments = comments
+  if (shares !== undefined) updates.shares = shares
+  if (saves !== undefined) updates.engagement_data = { ...((post.engagement_data as Record<string, unknown> | null) ?? {}), saves }
+  if (!Object.keys(updates).length) return NextResponse.json({ error: 'No numbers given' }, { status: 400 })
 
   try {
     const { data, error } = await supabaseAdmin.from('social_posts').update(updates).eq('id', params.id).select('id').single()
-    if (error) {
-      const safeUpdates: Record<string, number | null> = {}
-      if (likes !== undefined) safeUpdates.likes_count = likes
-      if (comments !== undefined) safeUpdates.comments_count = comments
-      // LIVE-REPAIR-3 D2 — the retry and the catch both used to answer ok:true on failure.
-      const { data: d2, error: err2 } = await supabaseAdmin.from('social_posts').update(safeUpdates).eq('id', params.id).select('id').maybeSingle()
-      if (err2) return NextResponse.json({ error: err2.message }, { status: 500 })
-      return NextResponse.json({ ok: true, post: d2 })
-    }
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true, post: data })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })

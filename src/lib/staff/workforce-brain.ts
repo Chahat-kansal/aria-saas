@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropic } from '@/lib/aria/providers/anthropic'
@@ -31,12 +32,12 @@ export async function runWorkforceInsights(businessId: string): Promise<void> {
   const since = new Date(Date.now() - 7 * 86400_000).toISOString()
 
   const [salesQ, timesheetsQ, staffingRulesQ] = await Promise.all([
-    supabase.from('pos_sales')
+    allRows(supabase.from('pos_sales')
       .select('total_amount').eq('business_id', businessId)
-      .eq('status', 'completed').gte('created_at', since),
-    supabase.from('pos_timesheets')
+      .eq('status', 'completed').gte('created_at', since).order('id')),
+    allRows(supabase.from('pos_timesheets')
       .select('staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents')
-      .eq('business_id', businessId).gte('clock_in', since).not('clock_out', 'is', null),
+      .eq('business_id', businessId).gte('clock_in', since).not('clock_out', 'is', null).order('id')),
     supabase.from('pos_staffing_rules')
       .select('min_staff, day_of_week, hour_of_day').eq('business_id', businessId),
   ])

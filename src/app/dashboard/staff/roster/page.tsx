@@ -13,6 +13,7 @@ import DayLine from '@/components/staff/DayLine'
 import { awayWord, paidHours } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import RosterByArea from '@/components/staff/RosterByArea'
+import RosterDraftPanel, { type DraftExtras } from '@/components/staff/RosterDraftPanel'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
 import ShiftModal from '@/components/staff/ShiftModal'
@@ -56,6 +57,7 @@ export default function RosterPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [drafting, setDrafting] = useState(false), [extras, setExtras] = useState<DraftExtras | null>(null)
   const [aiReasoning, setAiReasoning] = useState<string | null>(null)
   const [modal, setModal] = useState<{ day: string; shift?: Partial<ShiftEntry> } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -116,6 +118,7 @@ export default function RosterPage() {
       setAiReasoning(null)
       setLoadNote(null)
       setConflicts([])
+      setExtras(null)
     }
     try {
       type Members = { members?: StaffMember[] }; type Areas = { areas?: AreaOption[] }
@@ -296,7 +299,7 @@ export default function RosterPage() {
     setIsPublishing(false)
   }
 
-  const handleAIDraft = async () => {
+  const handleAIDraft = async (o: { min_cover: number; open_holidays: string[] }) => {
     // ROSTER-ONE — the draft is saved straight away, so ask before it takes the place of what is here.
     if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft? Staff stop seeing this week until you publish again.`)) return
     setIsGenerating(true)
@@ -306,9 +309,10 @@ export default function RosterPage() {
         inline: true, alone: true, // the save below is the one that changes the week
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week_start: weekStart, outlet_id: site }),
+        body: JSON.stringify({ week_start: weekStart, outlet_id: site, ...o }),
       })
-      const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[]; error?: string }
+      const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[]; error?: string } & Partial<DraftExtras>
+      if (res.ok) setExtras({ holidays: data.holidays ?? [], forecast: data.forecast ?? [] })
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
         setShifts(data.shifts)
@@ -343,6 +347,12 @@ export default function RosterPage() {
     const next = usableShifts((await res.json() as { shifts?: unknown }).shifts, venueTz).shifts, planned = next.filter(s => s.break_at && !shifts.find(x => x.id === s.id)?.break_at).length
     if (!planned) { showToast(shifts.some(s => s.break_minutes > 0) ? 'Every break already has a time.' : 'No shift this week has a break on it.'); return }
     setShifts(next); setIsDirty(true); showToast(`${planned} ${planned === 1 ? 'break has' : 'breaks have'} a time now. Save the draft to keep ${planned === 1 ? 'it' : 'them'}.`)
+  }
+
+  // Was "Discard" on the Staff page. Nothing changes for staff until the week is saved.
+  const handleClear = () => {
+    if (!confirm(`Take all ${shifts.length} shifts off this week? Nothing changes for your team until you save.`)) return
+    setShifts([]); setConflicts([]); setIsDirty(true); showToast('The week is empty now. Save the draft to keep it that way.')
   }
 
   const handleCopyLastWeek = async () => {
@@ -381,6 +391,7 @@ export default function RosterPage() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
           <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
           {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
+          {shifts.length > 0 && <button type="button" onClick={handleClear} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Clear the week</button>}
           {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea && view === 'grid'} onClick={() => { pickView('grid'); setByArea(v => view === 'line' ? true : !v) }} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea && view === 'grid' ? 'See it by person' : 'See it by area'}</button>}
           <button type="button" aria-pressed={view === 'line'} onClick={() => pickView(view === 'line' ? 'grid' : 'line')} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{view === 'line' ? 'See the grid' : 'Day line'}</button>
         </div>
@@ -389,7 +400,7 @@ export default function RosterPage() {
           onPrevWeek={() => setWeekStart(prev => addWeeks(prev, -1))}
           onNextWeek={() => setWeekStart(prev => addWeeks(prev, 1))}
           onCopyLastWeek={handleCopyLastWeek}
-          onAIDraft={handleAIDraft}
+          onAIDraft={() => setDrafting(v => !v)}
           onSave={handleSave}
           onPublish={handlePublish}
           isDirty={isDirty}
@@ -399,6 +410,9 @@ export default function RosterPage() {
           shiftCount={shifts.length}
         />
       </div>
+
+      {drafting && <div className="px-3 md:px-6 py-3 flex-shrink-0"><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} onDraft={o => void handleAIDraft(o)}
+        onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; setShifts(next); setIsDirty(true); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div>}
 
       {view === 'line' && <div className="px-3 md:px-6 py-3 flex-shrink-0">
         {loading ? <div aria-busy="true" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <DayLine data={line} failed={lineFailed} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} dirty={isDirty}

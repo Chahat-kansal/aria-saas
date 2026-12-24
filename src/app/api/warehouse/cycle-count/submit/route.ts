@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { noted } from '@/lib/db/saved'
 import { countedUpdate, toCountItem } from '@/lib/warehouse/cycle-count-row'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -44,14 +45,14 @@ async function _POST(req: Request) {
 
     // Log movement if variance
     if (variance !== 0) {
-      await supabase.from('stock_movements').insert({
+      noted(await supabase.from('stock_movements').insert({
         business_id,
         item_id: row.item_id,
         movement_type: 'cycle_count',
         quantity_added: variance,
         new_stock: c.counted_qty,
         notes: `Cycle count adjustment: ${variance > 0 ? '+' : ''}${variance}`,
-      }).then(() => null, () => null);
+      }), 'stock_movements insert');
     }
 
     results.push({ id: c.id, item_id: row.item_id, variance });

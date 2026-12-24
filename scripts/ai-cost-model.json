@@ -97,6 +97,16 @@
       "basis": "No new call was written; two existing ones could not reach their input before. Review sentiment: ~200 in / 132 out at Haiku 4.5 $1/$5 = $0.00086 per NEW Google review, mid 0.5 a day, high 5 (the Places API returns 5); each review is analysed once now, where a refused save used to repeat it nightly. Supplier brief: ~1k in / 1.2k out at Sonnet 4.6 $3/$15 = $0.021 per urgent supplier per 30 days; mid 1 supplier, high 4 (supplier_invoices has 0 rows today, so $0 now). NOT netted, all downwards: the dashboard live-intelligence card (ops_narrative, ~$0.003 a call), customer insight, inbox summary and product insight now cache, so repeat loads make no call; weekly AEO checks are now kept instead of paid for and dropped. The daily AI limit for growth, pro and live-trial businesses is $5 instead of $2 (cost-guard.ts): a ceiling, not spend, and the same $5 every business already sat under."
     },
     {
+      "key": "column_truth_repaired_calls",
+      "label": "COLUMN-TRUTH — Run AEO Analysis button now works (haiku/sonnet, owner presses it); weekly run stays off; multi-area Ask answers use the plan's own cap",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0007,
+      "usdPerBusinessPerDayHigh": 0.0057,
+      "basis": "No new call was written. 'Run AEO Analysis' stopped at a missing column before its first call; it now makes up to 4 calls of ~300 in / 600 out at most: at Sonnet 4.6 $3/$15 that is ~$0.0099 each, $0.04 a press. Mid 1 press every 60 days, high 1 a week. Its weekly job and the scan-to-daily-watch step are behind owner settings and cost $0 until switched on. Multi-area answers read a missing column and always ran as 'retail' on the starter cap (50c a run); the cap is now growth 100c / pro 200c, a ceiling and not spend, still under the $5 daily limit. Supplier briefs are already counted in broken_writes_1 (supplier_invoices has 0 rows, so $0 now)."
+    },
+    {
       "key": "fix_round_4a_page_insight_facts",
       "label": "FIX-ROUND-4A P1 — /api/aria/page-insight system prompt now carries the account-age + lifecycle fact lines (sonnet)",
       "source": "estimate",

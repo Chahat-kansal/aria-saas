@@ -52,7 +52,7 @@ export default async function SharedPage({ params }: { params: { token: string }
         <div style={{ textAlign: 'center', color: '#F5F3EC', padding: '40px 24px' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>🔒</div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>Link expired or invalid</h1>
-          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.5)', maxWidth: 340, margin: '0 auto', lineHeight: 1.6 }}>
+          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.7)', maxWidth: 340, margin: '0 auto', lineHeight: 1.6 }}>
             This link has expired or is invalid. Ask the business owner for a new link.
           </p>
         </div>
@@ -65,9 +65,9 @@ export default async function SharedPage({ params }: { params: { token: string }
 
   const card = (label: string, value: string, sub: string) => (
     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 18px' }}>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>{label}</div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>{label}</div>
       <div style={{ fontSize: 24, fontWeight: 800, color: '#7FB897', lineHeight: 1 }}>{value}</div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>{sub}</div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 4 }}>{sub}</div>
     </div>
   )
 
@@ -78,16 +78,16 @@ export default async function SharedPage({ params }: { params: { token: string }
       <div style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid rgba(255,255,255,0.07)', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ fontFamily: 'Georgia,serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>Aria OS</span>
-          <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12 }}>·</span>
+          <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>·</span>
           <span style={{ fontSize: 14, fontWeight: 600 }}>{bizName}</span>
         </div>
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{today} · Read-only view</div>
+        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{today} · Read-only view</div>
       </div>
 
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '32px 20px' }}>
         <div style={{ marginBottom: 28 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>{data.label}</h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>
             Shared business intelligence for {bizName}{data.biz?.city ? `, ${data.biz.city}` : ''}
           </p>
         </div>
@@ -109,7 +109,7 @@ export default async function SharedPage({ params }: { params: { token: string }
           </div>
         )}
 
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 20, fontSize: 12, color: 'rgba(255,255,255,0.3)', textAlign: 'center' }}>
+        <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 20, fontSize: 12, color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
           This is a read-only view shared by {bizName}. Data refreshes daily. · Powered by Aria OS
         </div>
       </div>

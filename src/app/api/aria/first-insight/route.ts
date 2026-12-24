@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import Anthropic from '@anthropic-ai/sdk'
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   const [products, sales, customers] = await Promise.all([
     supabase.from('pos_products').select('name,price,category').eq('business_id', businessId).eq('is_active', true).limit(20),
     supabase.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status', 'completed').order('created_at', { ascending: false }).limit(30),
-    supabase.from('pos_customers').select('id').eq('business_id', businessId),
+    allRows(supabase.from('pos_customers').select('id').eq('business_id', businessId).order('id')),
   ])
 
   const productCount = products.data?.length ?? 0

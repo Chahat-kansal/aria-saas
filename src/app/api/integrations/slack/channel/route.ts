@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -60,10 +61,10 @@ async function _PUT(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('businesses').update({
+  must(await supabaseAdmin.from('businesses').update({
     slack_channel_id: channel_id,
     slack_channel_name: channel_name,
-  }).eq('id', business_id)
+  }).eq('id', business_id), 'businesses update')
 
   return NextResponse.json({ ok: true })
 }

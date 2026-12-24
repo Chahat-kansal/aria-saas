@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { withCronRetry } from '@/lib/api/retry'
@@ -25,12 +26,12 @@ async function _GET(req: Request) {
     const dd = String(today.getDate()).padStart(2, '0')
 
     // Birthday automation — customers with birthday today who have marketing consent
-    const { data: birthdayCustomers } = await supabaseAdmin
+    const { data: birthdayCustomers } = await allRows(supabaseAdmin
       .from('pos_customers')
       .select('id,name,phone,email,business_id,birthday')
       .eq('marketing_consent', true)
       .not('phone', 'is', null)
-      .filter('birthday', 'like', `%-${mm}-${dd}`)
+      .filter('birthday', 'like', `%-${mm}-${dd}`).order('id'))
 
     const yearStart = `${today.getFullYear()}-01-01`
 
@@ -85,14 +86,14 @@ async function _GET(req: Request) {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
 
-    const { data: recentSales } = await supabaseAdmin
+    const { data: recentSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('customer_id,business_id,total_amount')
       .gte('created_at', twoHoursAgo)
       // revenue-rail: parked — review-request SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
       .neq('status', 'voided')
       .not('customer_id', 'is', null)
-      .gte('total_amount', 20)
+      .gte('total_amount', 20).order('id'))
 
     const processed = new Set<string>()
     for (const sale of recentSales ?? []) {

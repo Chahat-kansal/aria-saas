@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -20,23 +21,21 @@ async function _GET(req: Request) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
 
   const [tsRes, staffRes, salesRes] = await Promise.all([
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_timesheets')
       .select('staff_member_id, staff_name, hours_worked, total_pay_cents, pay_rate_cents')
       .eq('business_id', bid)
-      .gte('clock_in', since)
-      .limit(2000),
+      .gte('clock_in', since).order('id')),
     supabaseAdmin
       .from('staff_members')
       .select('id, first_name, last_name')
       .eq('business_id', bid),
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', bid)
       .gte('created_at', since)
-      .in('status', REPORTABLE_STATUSES)
-      .limit(5000),
+      .in('status', REPORTABLE_STATUSES).order('id')),
   ]);
 
   const timesheets = (tsRes.data ?? []) as Array<{

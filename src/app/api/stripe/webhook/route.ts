@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { NotSavedError, must } from '@/lib/db/saved'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
@@ -113,7 +114,7 @@ export async function POST(req: Request) {
       const customerId = session.customer as string
 
       if (businessId) {
-        await supabaseAdmin.from('business_subscriptions').upsert({
+        must(await supabaseAdmin.from('business_subscriptions').upsert({
           business_id: businessId,
           stripe_customer_id: customerId,
           stripe_subscription_id: stripeSubId,
@@ -121,7 +122,7 @@ export async function POST(req: Request) {
           status: 'active',
           trial_ends_at: null,
           updated_at: new Date().toISOString(),
-        }, { onConflict: 'business_id' })
+        }, { onConflict: 'business_id' }), 'business_subscriptions upsert')
 
         // Also update businesses.plan for quick access
         if (userId) {
@@ -150,7 +151,7 @@ export async function POST(req: Request) {
         .maybeSingle()
 
       if (bSub?.business_id) {
-        await supabaseAdmin.from('business_subscriptions').update({
+        must(await supabaseAdmin.from('business_subscriptions').update({
           stripe_subscription_id: sub.id,
           ...(tier !== null ? { tier } : {}),
           status: sub.status,
@@ -160,7 +161,7 @@ export async function POST(req: Request) {
           cancel_at_period_end: sub.cancel_at_period_end,
           cancelled_at: sub.canceled_at ? new Date(sub.canceled_at * 1000).toISOString() : null,
           updated_at: new Date().toISOString(),
-        }).eq('business_id', bSub.business_id)
+        }).eq('business_id', bSub.business_id), 'business_subscriptions update')
 
         if (tier !== null) {
           await supabaseAdmin.from('businesses')
@@ -200,12 +201,12 @@ export async function POST(req: Request) {
       const sub = event.data.object as Stripe.Subscription
       const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id
 
-      await supabaseAdmin.from('business_subscriptions').update({
+      must(await supabaseAdmin.from('business_subscriptions').update({
         status: 'canceled',
         cancel_at_period_end: false,
         cancelled_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }).eq('stripe_customer_id', customerId)
+      }).eq('stripe_customer_id', customerId), 'business_subscriptions update')
     }
 
     // ── invoice.payment_succeeded ──────────────────────────────────────────
@@ -213,10 +214,10 @@ export async function POST(req: Request) {
       const invoice = event.data.object as Stripe.Invoice
       const customerId = typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer as any)?.id
       if (customerId) {
-        await supabaseAdmin.from('business_subscriptions').update({
+        must(await supabaseAdmin.from('business_subscriptions').update({
           status: 'active',
           updated_at: new Date().toISOString(),
-        }).eq('stripe_customer_id', customerId)
+        }).eq('stripe_customer_id', customerId), 'business_subscriptions update')
 
         // Mark current month's Reel invoices as paid
         const { data: bSub } = await supabaseAdmin
@@ -250,10 +251,10 @@ export async function POST(req: Request) {
       const invoice = event.data.object as Stripe.Invoice
       const customerId = typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer as any)?.id
       if (customerId) {
-        await supabaseAdmin.from('business_subscriptions').update({
+        must(await supabaseAdmin.from('business_subscriptions').update({
           status: 'past_due',
           updated_at: new Date().toISOString(),
-        }).eq('stripe_customer_id', customerId)
+        }).eq('stripe_customer_id', customerId), 'business_subscriptions update')
 
         // Write a dashboard notification
         const { data: bSub } = await supabaseAdmin
@@ -278,10 +279,12 @@ export async function POST(req: Request) {
       }
     }
 
-    await supabaseAdmin.from('stripe_events').update({ processed: true }).eq('id', event.id)
+    must(await supabaseAdmin.from('stripe_events').update({ processed: true }).eq('id', event.id), 'stripe_events update')
   } catch (err) {
     console.error('[stripe/webhook] processing error:', err)
-    // Don't mark processed — Stripe will retry
+    // Don't mark processed. COLUMN-TRUTH: Stripe retries only when the answer is not a 2xx, so a subscription change that
+    // did not save now says so. It used to answer 200, and a paid plan could stay unpaid here for good.
+    if (err instanceof NotSavedError) return NextResponse.json({ error: 'not_saved' }, { status: 500 })
   }
 
   return NextResponse.json({ received: true })

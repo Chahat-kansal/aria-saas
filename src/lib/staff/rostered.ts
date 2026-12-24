@@ -4,6 +4,7 @@
  * Attendance and the clock-out variance check compared timesheets with `staff_shifts`, which has no rows: the published
  * roster lives in pos_rosters. So nobody was ever late. Server only; callers pass a business they have already checked.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { toAESTEnd, toAESTStart } from '@/lib/date-au'
 import type { ShiftEntry } from './roster'
@@ -27,8 +28,8 @@ export interface TeamDays {
 export async function loadTeamDays(businessId: string, from: string, to: string, timezone: string): Promise<TeamDays> {
   const [rosterQ, addedQ] = await Promise.all([
     supabaseAdmin.from('pos_rosters').select('week_start,outlet_id,shifts,published,status').eq('business_id', businessId).gte('week_start', mondayOf(from)).lte('week_start', to),
-    supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff,outlet_id')
-      .eq('business_id', businessId).gte('start_time', toAESTStart(from, timezone)).lte('start_time', toAESTEnd(to, timezone)),
+    allRows(supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff,outlet_id')
+      .eq('business_id', businessId).gte('start_time', toAESTStart(from, timezone)).lte('start_time', toAESTEnd(to, timezone)).order('id')),
   ])
   if (rosterQ.error) throw new Error('pos_rosters read failed: ' + rosterQ.error.message)
   if (addedQ.error) throw new Error('staff_shifts read failed: ' + addedQ.error.message)

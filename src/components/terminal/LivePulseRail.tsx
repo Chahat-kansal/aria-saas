@@ -1,4 +1,5 @@
 'use client'
+import { allRows } from '@/lib/pos/read-all'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { todayAEST, addDaysYmd, toAESTStart, toAESTHourStart, hourOfDayAEST } from '@/lib/date-au'
@@ -30,13 +31,13 @@ export function LivePulseRail({ businessId }: { businessId: string | null }) {
 
       // Guard: at hour 0 (midnight) the yesterday window collapses to zero range — skip it
       const yQueryProm = currentHour > 0
-        ? supabase!.from('pos_sales').select('total_amount').eq('business_id', businessId!).gte('created_at', toAESTStart(yesterday)).lt('created_at', toAESTHourStart(yesterday, currentHour)).eq('status', 'completed')
+        ? allRows(supabase!.from('pos_sales').select('total_amount').eq('business_id', businessId!).gte('created_at', toAESTStart(yesterday)).lt('created_at', toAESTHourStart(yesterday, currentHour)).eq('status', 'completed').order('id'))
         : Promise.resolve({ data: [] as { total_amount: number }[] })
 
       const [todayRes, yRes, recentRes] = await Promise.allSettled([
-        supabase!.from('pos_sales').select('total_amount').eq('business_id', businessId!).gte('created_at', toAESTStart(today)).eq('status', 'completed'),
+        allRows(supabase!.from('pos_sales').select('total_amount').eq('business_id', businessId!).gte('created_at', toAESTStart(today)).eq('status', 'completed').order('id')),
         yQueryProm,
-        supabase!.from('pos_sales').select('total_amount').eq('business_id', businessId!).gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString()).eq('status', 'completed'),
+        allRows(supabase!.from('pos_sales').select('total_amount').eq('business_id', businessId!).gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString()).eq('status', 'completed').order('id')),
       ])
 
       const todaySales = todayRes.status === 'fulfilled' ? (todayRes.value.data ?? []) : []

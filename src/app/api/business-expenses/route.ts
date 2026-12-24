@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -29,10 +30,10 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ expenses: [] });
 
-  const { data } = await supabase.from('business_expenses')
+  const { data } = await allRows(supabase.from('business_expenses')
     .select('id, label, amount, sort_order')
     .eq('business_id', bid)
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true }).order('id'));
 
   return NextResponse.json({ expenses: data ?? [] });
 }
@@ -51,8 +52,8 @@ async function _PUT(req: Request, _context: unknown, { businessId: bid }: Busine
   // Replace-all semantics, made failure-safe: note the current rows, insert the new list, and only
   // then delete the old rows by id. A failed insert leaves the old list in place (it used to delete
   // first, unchecked, so a failed insert left zero rows).
-  const { data: existing, error: existingErr } = await supabaseAdmin.from('business_expenses')
-    .select('id').eq('business_id', bid);
+  const { data: existing, error: existingErr } = await allRows(supabaseAdmin.from('business_expenses')
+    .select('id').eq('business_id', bid).order('id'));
   if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 });
   const oldIds = (existing ?? []).map(r => r.id as string);
 

@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -31,13 +32,12 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   const endsAt = searchParams.get('ends_at')
   if (!startsAt || !endsAt) return NextResponse.json({ error: 'starts_at + ends_at required' }, { status: 400 })
 
-  const { data: sales } = await supabase.from('pos_sales')
+  const { data: sales } = await orStop(allRows(supabase.from('pos_sales')
     .select('id, total_amount, subtotal, tax_amount, tax_breakdown, created_at, status')
     .eq('business_id', bid)
     .eq('status', 'completed')
     .gte('created_at', startsAt)
-    .lte('created_at', endsAt)
-    .limit(10000)
+    .lte('created_at', endsAt).order('id')))
 
   // PARITY-10 P1 — the totals loop moved to src/lib/bas/sales-totals.ts (one implementation, shared
   // with the BAS-prep skill). Same fields, same rounding, same no-breakdown disclosure (INTEL-COMPUTE-3).

@@ -288,7 +288,7 @@ export default function AgentsPage() {
   const [expandedClvId, setExpandedClvId] = useState<string | null>(null)
 
   // Labour Optimisation widget state
-  const [labourRealtime, setLabourRealtime] = useState<{ labour_pct: number; active_staff_count: number; cost_so_far: number; revenue_today: number; threshold_pct: number; target_pct: number; over_threshold: boolean } | null>(null)
+  const [labourRealtime, setLabourRealtime] = useState<{ labour_pct: number; active_staff_count: number; cost_so_far: number; revenue_today: number; threshold_pct: number; target_pct: number; over_threshold: boolean; labour_known?: boolean; unpaid_rate_names?: string[] } | null>(null)
   const [labourActions, setLabourActions] = useState<Array<{ id: string; action_type: string; target_date: string; target_hour_start: number | null; target_hour_end: number | null; staff_response: string | null; labour_cost_saving: number | null; message_sent: string | null; reasoning?: string | null; executed_at: string; staff_members?: { first_name: string; last_name: string } | null }>>([])
   const [labourLoading, setLabourLoading] = useState(false)
   const [labourPotentialSaving, setLabourPotentialSaving] = useState<number | null>(null)
@@ -321,7 +321,7 @@ export default function AgentsPage() {
   // Reconciliation state
   const [reconDays, setReconDays] = useState<Array<{ id: string; recon_date: string; pos_sales_total: number; bank_deposits_total: number | null; variance_amount: number; status: string; bank_data_source: string; explanation: string | null }>>([])
   const [reconAnomalies, setReconAnomalies] = useState<Array<{ id: string; expense_category: string | null; expense_description: string | null; amount: number; deviation_pct: number | null; possible_causes: string[] | null; status: string }>>([])
-  const [reconPL, setReconPL] = useState<Array<{ id: string; period_month: number; period_year: number; net_revenue: number; gross_margin_pct: number; ebitda: number; summary_narrative: string | null; revenue_vs_last_month_pct: number }>>([])
+  const [reconPL, setReconPL] = useState<Array<{ id: string; period_month: number; period_year: number; net_revenue: number; gross_margin_pct: number; ebitda: number | null; summary_narrative: string | null; revenue_vs_last_month_pct: number }>>([])
   const [reconTotalVariance7d, setReconTotalVariance7d] = useState(0)
   const [reconUnresolved, setReconUnresolved] = useState(0)
   const [reconLoading, setReconLoading] = useState(false)
@@ -339,7 +339,7 @@ export default function AgentsPage() {
   const [repExpandedId, setRepExpandedId] = useState<string | null>(null)
 
   // Inventory financing / cash flow state
-  const [finWeeks, setFinWeeks] = useState<Array<{ week_number: number; forecast_week: string; predicted_pos_revenue: number; predicted_supplier_payments: number; predicted_payroll: number; predicted_rent_utilities: number; predicted_other_fixed: number; opening_cash_position: number; closing_cash_position: number; reorder_events: Array<{ product_name: string; supplier_name: string; estimated_cost: number }>; reorder_total_cost: number; risk_level: string; risk_reason: string }>>([])
+  const [finWeeks, setFinWeeks] = useState<Array<{ week_number: number; forecast_week: string; predicted_pos_revenue: number; predicted_supplier_payments: number; predicted_payroll: number | null; predicted_rent_utilities: number; predicted_other_fixed: number; opening_cash_position: number | null; closing_cash_position: number | null; reorder_events: Array<{ product_name: string; supplier_name: string; estimated_cost: number }>; reorder_total_cost: number; risk_level: string; risk_reason: string }>>([])
   const [finOpportunities, setFinOpportunities] = useState<Array<{ id: string; opportunity_type: string; description: string; potential_benefit: number | null; effort_level: string | null; urgency: string | null; trigger_week: string | null; status: string }>>([])
   const [finCurrentCash, setFinCurrentCash] = useState<number | null>(null)
   const [finBankConnected, setFinBankConnected] = useState(false)
@@ -866,7 +866,7 @@ export default function AgentsPage() {
                   const ua = URGENCY_ORDER[a.urgency] ?? 2
                   const ub = URGENCY_ORDER[b.urgency] ?? 2
                   if (ua !== ub) return ua - ub
-                  return b.projected_impact_dollars - a.projected_impact_dollars
+                  return (b.projected_impact_dollars ?? 0) - (a.projected_impact_dollars ?? 0)
                 }).map(p => {
                   const isExecuted = !!executedCards[p.id] || !!p.executed_at
                   const isRejected = p.council_decision === 'rejected'
@@ -883,7 +883,7 @@ export default function AgentsPage() {
                           <AgentBadge agentType={p.agent_type} />
                           <UrgencyBadge urgency={p.urgency} />
                         </div>
-                        {p.projected_impact_dollars > 0 && (
+                        {p.projected_impact_dollars != null && p.projected_impact_dollars > 0 && (
                           <ImpactChip dollars={p.projected_impact_dollars} />
                         )}
                       </div>
@@ -1486,7 +1486,7 @@ export default function AgentsPage() {
                   <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: labourRealtime.over_threshold ? 'rgba(239,68,68,0.1)' : 'rgba(127,184,151,0.1)', border: '1px solid ' + (labourRealtime.over_threshold ? 'rgba(239,68,68,0.3)' : 'rgba(127,184,151,0.3)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897', fontWeight: 700, marginBottom: 4 }}>LIVE LABOUR %{labourRealtime.over_threshold ? ' ⚠' : ''}</div>
-                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897' }}>{labourRealtime.labour_pct}%</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897' }}>{labourRealtime.labour_known === false ? 'Unknown' : labourRealtime.labour_pct + '%'}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Target {labourRealtime.target_pct}% · Alert {labourRealtime.threshold_pct}%</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
@@ -1496,7 +1496,8 @@ export default function AgentsPage() {
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>LABOUR COST TODAY</div>
-                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>${labourRealtime.cost_so_far.toFixed(0)}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>{labourRealtime.labour_known === false && !(labourRealtime.cost_so_far > 0) ? 'Unknown' : (labourRealtime.labour_known === false ? 'At least $' : '$') + labourRealtime.cost_so_far.toFixed(0)}</div>
+                      {!!labourRealtime.unpaid_rate_names?.length && <div style={{ fontSize: 11, color: '#F59E0B', marginTop: 2 }}>No pay rate for {labourRealtime.unpaid_rate_names.join(', ')}</div>}
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Revenue: ${labourRealtime.revenue_today.toFixed(0)}</div>
                     </div>
                     <div style={{ background: labourPotentialSaving && labourPotentialSaving > 0 ? 'rgba(127,184,151,0.08)' : 'rgba(255,255,255,0.04)', border: '1px solid ' + (labourPotentialSaving && labourPotentialSaving > 0 ? 'rgba(127,184,151,0.2)' : 'rgba(255,255,255,0.08)'), borderRadius: 12, padding: '14px 16px' }}>
@@ -2201,10 +2202,10 @@ export default function AgentsPage() {
                 <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>14-Week Cash Position</h4>
                 <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: 80 }}>
                   {finWeeks.map(w => {
-                    const maxCash = Math.max(...finWeeks.map(x => x.closing_cash_position), 1)
-                    const minCash = Math.min(...finWeeks.map(x => x.closing_cash_position), 0)
+                    const maxCash = Math.max(...finWeeks.map(x => x.closing_cash_position ?? 0), 1)
+                    const minCash = Math.min(...finWeeks.map(x => x.closing_cash_position ?? 0), 0)
                     const range = Math.max(1, maxCash - minCash)
-                    const heightPct = Math.max(4, Math.round(((w.closing_cash_position - minCash) / range) * 100))
+                    const heightPct = Math.max(4, Math.round((((w.closing_cash_position ?? 0) - minCash) / range) * 100))
                     const barColor = w.risk_level === 'critical' ? '#EF4444' : w.risk_level === 'high' ? '#F97316' : w.risk_level === 'medium' ? '#F59E0B' : '#7FB897'
                     const isExpanded = finExpandedWeek === w.week_number
                     return (
@@ -2242,10 +2243,10 @@ export default function AgentsPage() {
                       {[
                         { label: 'Revenue (predicted)', value: '$' + Math.round(w.predicted_pos_revenue).toLocaleString(), color: '#7FB897' },
                         { label: 'Supplier payments', value: '$' + Math.round(w.predicted_supplier_payments).toLocaleString(), color: '#EF4444' },
-                        { label: 'Payroll', value: '$' + Math.round(w.predicted_payroll).toLocaleString(), color: '#F97316' },
+                        { label: 'Payroll', value: w.predicted_payroll == null ? 'Not known' : '$' + Math.round(w.predicted_payroll).toLocaleString(), color: '#F97316' },
                         { label: 'Rent + Utilities', value: '$' + Math.round(w.predicted_rent_utilities).toLocaleString(), color: '#F97316' },
-                        { label: 'Opening cash', value: '$' + Math.round(w.opening_cash_position).toLocaleString(), color: '#fff' },
-                        { label: 'Closing cash', value: '$' + Math.round(w.closing_cash_position).toLocaleString(), color: w.closing_cash_position < 0 ? '#EF4444' : '#7FB897' },
+                        { label: 'Opening cash', value: w.opening_cash_position == null ? 'Not known' : '$' + Math.round(w.opening_cash_position).toLocaleString(), color: '#fff' },
+                        { label: 'Closing cash', value: w.closing_cash_position == null ? 'Not known' : '$' + Math.round(w.closing_cash_position).toLocaleString(), color: (w.closing_cash_position ?? 0) < 0 ? '#EF4444' : '#7FB897' },
                       ].map(item => (
                         <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 8px', background: 'rgba(255,255,255,0.03)', borderRadius: 6 }}>
                           <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>{item.label}</span>
@@ -2275,7 +2276,7 @@ export default function AgentsPage() {
                   {finWeeks.filter(w => w.risk_level === 'critical' || w.risk_level === 'high').map(w => (
                     <div key={w.week_number} style={{ background: w.risk_level === 'critical' ? 'rgba(239,68,68,0.08)' : 'rgba(249,115,22,0.08)', border: '1px solid ' + (w.risk_level === 'critical' ? 'rgba(239,68,68,0.3)' : 'rgba(249,115,22,0.3)'), borderRadius: 8, padding: '10px 14px', marginBottom: 8 }}>
                       <p style={{ color: w.risk_level === 'critical' ? '#EF4444' : '#F97316', fontSize: 12, fontWeight: 600, margin: '0 0 4px' }}>
-                        Week {w.week_number} ({w.forecast_week}) — ${Math.round(w.closing_cash_position).toLocaleString()} closing
+                        Week {w.week_number} ({w.forecast_week}) — {w.closing_cash_position == null ? 'not known' : '$' + Math.round(w.closing_cash_position).toLocaleString()} closing
                       </p>
                       {w.risk_reason && <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, margin: 0, lineHeight: 1.5 }}>{w.risk_reason}</p>}
                     </div>
@@ -2401,7 +2402,7 @@ export default function AgentsPage() {
                               </span>
                             </div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              {p.projected_impact_dollars > 0 && <ImpactChip dollars={p.projected_impact_dollars} />}
+                              {p.projected_impact_dollars != null && p.projected_impact_dollars > 0 && <ImpactChip dollars={p.projected_impact_dollars} />}
                               {p.council_decision && (
                                 <span style={{ fontSize: 11, color: p.council_decision === 'approved' ? '#7FB897' : p.council_decision === 'rejected' ? '#EF4444' : 'rgba(255,255,255,0.55)', fontWeight: 600 }}>
                                   {p.council_decision}

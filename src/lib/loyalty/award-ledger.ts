@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // CX-GAME-2 — extracted from the identical private copies in reward-rules.ts and tiers.ts (both
@@ -8,9 +9,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 
 export async function awardPointsViaLedger(customerId: string, businessId: string, points: number): Promise<void> {
   if (points <= 0) return
-  await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points })
-  await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points })
-  await supabaseAdmin.from('pos_loyalty_transactions').insert({
+  noted(await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points }), 'increment_loyalty_points rpc')
+  noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points }), 'increment_numeric rpc')
+  noted(await supabaseAdmin.from('pos_loyalty_transactions').insert({
     business_id: businessId, customer_id: customerId, sale_id: null, type: 'earn', points_delta: points, created_at: new Date().toISOString(),
-  })
+  }), 'pos_loyalty_transactions insert')
 }

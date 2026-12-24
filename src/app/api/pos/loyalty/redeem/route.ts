@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { takeReward } from '@/lib/loyalty/take-reward'
@@ -48,15 +49,15 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const newStamps = Math.max(0, (customer.stamps_count ?? 0) + stampsDelta)
 
   // Update customer balances
-  await supabase.from('pos_customers').update({
+  must(await supabase.from('pos_customers').update({
     points_balance: newPoints,
     stamps_count: newStamps,
     loyalty_points: newPoints, // keep legacy column in sync
     updated_at: new Date().toISOString(),
-  }).eq('id', customer_id).eq('business_id', bid)
+  }).eq('id', customer_id).eq('business_id', bid), 'pos_customers update')
 
   // Write transaction record
-  await supabase.from('pos_loyalty_transactions').insert({
+  noted(await supabase.from('pos_loyalty_transactions').insert({
     business_id: bid,
     customer_id,
     sale_id: sale_id ?? null,
@@ -65,7 +66,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     stamps_delta: stampsDelta,
     reward_redeemed: reward_redeemed ?? null,
     created_at: new Date().toISOString(),
-  })
+  }), 'pos_loyalty_transactions insert')
 
   return NextResponse.json({
     ok: true,

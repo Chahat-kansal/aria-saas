@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { turnMemoryOff } from './turn-scope'
 
 /**
  * PARITY-FEAT-1 P2 (parity A15) — the per-business privacy switches.
@@ -52,7 +53,9 @@ export async function readPrivacySettings(businessId: string): Promise<PrivacySe
       console.error('[privacy] settings read failed:', error.message)
       return { readable: false, ...PRIVACY_DEFAULTS }
     }
-    return { readable: true, ...settingsFromRow(data as Record<string, unknown> | null) }
+    const s = settingsFromRow(data as Record<string, unknown> | null)
+    // FEAT-186 (A15) — inside a turn of a chat with memory off, every reader and writer that asks here gets "off".
+    return { readable: true, ...s, memoryEnabled: s.memoryEnabled && !turnMemoryOff() }
   } catch (e) {
     console.error('[privacy] settings read failed:', (e as Error).message)
     return { readable: false, ...PRIVACY_DEFAULTS }

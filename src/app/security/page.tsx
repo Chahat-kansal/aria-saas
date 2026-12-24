@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const S: React.CSSProperties = { background: '#0A0E1E', border: '1px solid #1A2240', borderRadius: 16, padding: '28px 32px', marginBottom: 16 };
 const H: React.CSSProperties = { fontSize: 17, fontWeight: 700, color: 'rgba(220,240,255,0.93)', marginBottom: 16 };
-const P: React.CSSProperties = { fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.75, marginBottom: 10 };
+const P: React.CSSProperties = { fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.75, marginBottom: 10 };
 
 export default function SecurityPage() {
   return (
@@ -29,9 +29,9 @@ export default function SecurityPage() {
       >
       <div id="detail" style={{ background: '#030510' }}>
       <div style={{ maxWidth: 768, margin: '0 auto', padding: '48px 24px 80px' }}>
-        <Link href="/" style={{ display: 'inline-block', fontSize: 13, color: 'rgba(130,160,200,0.6)', textDecoration: 'none', marginBottom: 40 }}>← Back to Aria</Link>
+        <Link href="/" style={{ display: 'inline-block', fontSize: 13, color: 'rgba(170,195,225,0.9)', textDecoration: 'none', marginBottom: 40 }}>← Back to Aria</Link>
         <h1 style={{ fontSize: 32, fontWeight: 800, color: '#F0EBFF', marginBottom: 8 }}>Security</h1>
-        <p style={{ fontSize: 13, color: 'rgba(130,160,200,0.5)', marginBottom: 48 }}>How we protect your business data.</p>
+        <p style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', marginBottom: 48 }}>How we protect your business data.</p>
 
         <div style={S}>
           <h2 style={H}>Encryption at Rest</h2>
@@ -67,8 +67,8 @@ export default function SecurityPage() {
           <p style={P}>Found a vulnerability? Email <a href="mailto:cnkansal1105@gmail.com" style={{ color: '#8B5CF6' }}>cnkansal1105@gmail.com</a> with subject &quot;Security Report&quot;. We respond within 48 hours. We do not take legal action against good-faith researchers.</p>
         </div>
 
-        <p style={{ fontSize: 12, color: 'rgba(130,160,200,0.35)', textAlign: 'center', marginTop: 40 }}>
-          Security questions? <a href="mailto:cnkansal1105@gmail.com" style={{ color: 'rgba(130,160,200,0.5)', textDecoration: 'none' }}>cnkansal1105@gmail.com</a>
+        <p style={{ fontSize: 12, color: 'rgba(170,195,225,0.9)', textAlign: 'center', marginTop: 40 }}>
+          Security questions? <a href="mailto:cnkansal1105@gmail.com" style={{ color: 'rgba(170,195,225,0.9)', textDecoration: 'none' }}>cnkansal1105@gmail.com</a>
         </p>
       </div>
       </div>

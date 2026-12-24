@@ -23,6 +23,7 @@ function fakeSb(tables: Record<string, Row[]>, errors: Record<string, unknown> =
       q.is = (c: string, v: unknown) => { filters.push(r => (r[c] ?? null) === v); return q }
       q.gte = (c: string, v: string) => { filters.push(r => String(r[c]) >= v); return q }
       q.order = () => q
+  q.range = () => q
       q.limit = () => q
       q.maybeSingle = async () => { const r = result(); return { data: r.data ? (r.data[0] ?? null) : null, error: r.error } }
       q.then = (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res)

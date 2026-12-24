@@ -17,3 +17,14 @@ Founder: "ask aria doesn't look intelligent enough still" and "go free and make 
 
 ## CLOCK-MIN-1 (24 Dec, founder's phone: $307 wages for 0.1 h)
 - The award's shortest shift was added to every clock record. Now once for each time a person comes in; records under an hour apart are one visit; under ten minutes in all is paid as clocked, with a question to the owner. Same rule in the pay run.
+
+## MIND-3 (24 Dec, from the first real answer, 9:06 am: 4 look-ups, 14 s, US 7 cents on Sonnet 5.5; the same tokens on Haiku 5.5 are about US 0.4 cents)
+- **Counts were cut at 1,000 sales.** Ask said May was $6,650 from 320 sales; it was $19,144 from 966. Every sales look-up now reads all pages and fails loudly if one is missing.
+- **Aria remembered her own guesses as facts** ("the sync is broken", over a dozen copies since June). A memory now needs the owner's own words, checked in code. Her suggestions are stored as suggestions, not as the owner's decisions.
+- Hourly sales used the server's clock, not the shop's. Tool names no longer appear in answers. A read cut at 1,000 rows is logged.
+- **Waiting for the founder:** switching off the false memories already saved for Sip.
+
+## MIND-4 (25 Dec, from the first Haiku 5.5 answers: US 0.14 to 0.45 cents, 3 to 7 s)
+- Aria could total sales but not open one, and said a sale of three items had none. New look-up `get_sales_list`.
+- The dashboard ran the four-adviser council on every load before the day's brief exists, and after each invoice: 8 runs in 15 minutes, about US 7 cents each. A brief under six hours old is now shown again; the owner's Refresh still makes a new one. Saves up to about $0.50/business/day.
+- A date no longer counts as a figure in the check on invented numbers.

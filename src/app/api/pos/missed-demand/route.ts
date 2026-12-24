@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -124,7 +125,7 @@ async function _POST(req: Request) {
   const { data: existing } = await matchQuery.maybeSingle();
 
   if (existing) {
-    const { data: updated } = await supabase
+    const { data: updated } = must(await supabase
       .from('missed_demand')
       .update({
         times_requested: (existing.times_requested ?? 1) + 1,
@@ -134,7 +135,7 @@ async function _POST(req: Request) {
       })
       .eq('id', existing.id)
       .select()
-      .maybeSingle();
+      .maybeSingle(), 'missed_demand update');
     return NextResponse.json({ item: updated, deduplicated: true });
   }
 

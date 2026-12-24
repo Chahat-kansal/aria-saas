@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { notSaved, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -69,15 +70,17 @@ async function _POST(req: Request) {
   const stockTable = biz.data_source === 'square' ? 'square_items' : 'pos_products';
   const stockCol = biz.data_source === 'square' ? 'current_stock' : 'stock_quantity';
 
+  const problems: string[] = [];
   for (const item of items) {
     const qty = item.quantity_received ?? 0;
     if (qty <= 0) continue;
+    const label = String(item.item_name ?? 'one item');
 
     // Auto-generate lot number if not provided
     const lotNum = item.lot_number?.trim() || `${today}-${(supplier_name ?? 'XX').substring(0, 2).toUpperCase()}-${String(Math.floor(Math.random() * 999)).padStart(3, '0')}`;
 
     // Create lot record
-    await supabase.from('warehouse_lots').insert({
+    noted(await supabase.from('warehouse_lots').insert({
       business_id, item_id: item.item_id, item_name: item.item_name,
       lot_number: lotNum, supplier_id: supplier_id ?? null, supplier_name: supplier_name ?? null,
       quantity_received: qty, quantity_remaining: qty,
@@ -85,27 +88,31 @@ async function _POST(req: Request) {
       expiry_date: item.expiry_date ?? null,
       notes: item.notes ?? null,
       status: 'active',
-    }).then(() => null, () => null); // non-blocking
+    }), `the lot and expiry date for ${label}`, problems);
 
     // Update stock
-    const { data: prod } = await supabase.from(stockTable).select(stockCol).eq('id', item.item_id).eq('business_id', business_id).single();
-    if (prod) {
-      const current = (prod as any)[stockCol] ?? 0;
-      await supabase.from(stockTable).update({ [stockCol]: current + qty }).eq('id', item.item_id).eq('business_id', business_id);
+    const { data: prod, error: prodErr } = await supabase.from(stockTable).select(stockCol).eq('id', item.item_id).eq('business_id', business_id).maybeSingle();
+    if (prodErr || !prod) {
+      console.error('[warehouse/grn] stock not read:', prodErr?.message ?? 'no such product');
+      problems.push(`stock for ${label}`);
+      continue; // no movement line for stock that did not move
     }
+    const current = Number((prod as any)[stockCol] ?? 0);
+    const moved = noted(await supabase.from(stockTable).update({ [stockCol]: current + qty }).eq('id', item.item_id).eq('business_id', business_id), `stock for ${label}`, problems);
+    if (moved.error) continue;
 
     // Stock movement
-    await supabase.from('stock_movements').insert({
+    noted(await supabase.from('stock_movements').insert({
       business_id, item_id: item.item_id, movement_type: 'grn_receipt',
-      quantity_added: qty, new_stock: ((prod as any)?.[stockCol] ?? 0) + qty,
+      quantity_added: qty, new_stock: current + qty,
       notes: `GRN ${grnNumber}`,
-    }).then(() => null, () => null);
+    }), 'stock_movements insert');
 
     // Assign location
     if (item.location_id) {
-      await supabase.from('warehouse_item_locations').upsert({
+      noted(await supabase.from('warehouse_item_locations').upsert({
         business_id, item_id: item.item_id, location_id: item.location_id, is_primary: true,
-      }, { onConflict: 'business_id,item_id,location_id' }).then(() => null, () => null);
+      }, { onConflict: 'business_id,item_id,location_id' }), `the shelf for ${label}`, problems);
     }
   }
 
@@ -116,21 +123,21 @@ async function _POST(req: Request) {
       status: 'received', received_at: new Date().toISOString(),
       ...(hasDiscrepancy ? { receive_notes: `Quantities differ from the order — see ${grnNumber}` } : {}),
     }).eq('id', purchase_order_id).eq('business_id', business_id);
-    if (poErr) console.error('[warehouse/grn] purchase order not updated:', poErr.message);
+    if (poErr) { console.error('[warehouse/grn] purchase order not updated:', poErr.message); problems.push('the purchase order status'); }
   }
 
   // Supplier performance record
   if (supplier_id || supplier_name) {
-    await supabase.from('warehouse_supplier_performance').insert({
+    noted(await supabase.from('warehouse_supplier_performance').insert({
       business_id, supplier_id: supplier_id ?? null, supplier_name: supplier_name ?? null,
       grn_id: grn.id,
       quantity_received: items.reduce((s: number, i: any) => s + (i.quantity_received ?? 0), 0),
       invoice_total_cents: invoice_total_cents ?? null,
       actual_delivery_date: new Date().toISOString().split('T')[0],
-    }).then(() => null, () => null);
+    }), 'warehouse_supplier_performance insert');
   }
 
-  return NextResponse.json({ ok: true, grn_id: grn.id, grn_number: grnNumber, has_discrepancy: hasDiscrepancy });
+  return NextResponse.json({ ok: true, grn_id: grn.id, grn_number: grnNumber, has_discrepancy: hasDiscrepancy, ...notSaved(problems) });
 }
 
 export const GET = withErrorCapture('warehouse/grn', _GET)

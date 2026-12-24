@@ -1,3 +1,5 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows } from '@/lib/pos/read-all'
 import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { parseLLMJson } from '@/lib/ai-json'
@@ -5,7 +7,7 @@ import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 import { computeCostCentsOrNull } from '@/lib/aria/cost'
 import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
-import { businessToday, addDaysYmd, toAESTStart, toAESTEnd, businessNow } from '@/lib/date-au'
+import { businessToday, addDaysYmd, toAESTStart, toAESTEnd, businessNow, toAESTWallClock, hourOfDayAEST } from '@/lib/date-au'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
@@ -225,11 +227,11 @@ export async function fetchRankedData(
   // ── products ───────────────────────────────────────────────────────────────
   if (subject === 'products') {
     if (metric === 'margin_pct') {
-      const { data } = await supabaseAdmin
+      const { data } = await allRows(supabaseAdmin
         .from('pos_sale_items')
         .select('product_name, quantity, unit_price, cost_price')
         .eq('business_id', businessId)
-        .gte('created_at', sinceXd)
+        .gte('created_at', sinceXd).order('id'))
       if (!data || data.length === 0) {
         return { rows: [], valueLabel: 'Margin %', subject, metric, emptyReason: 'No sales data for the last ' + timeframe_days + ' days.' }
       }
@@ -257,11 +259,11 @@ export async function fetchRankedData(
       return { rows, valueLabel: 'Margin %', subject, metric }
     }
 
-    const { data } = await supabaseAdmin
+    const { data } = await allRows(supabaseAdmin
       .from('pos_sale_items')
       .select('product_name, quantity, unit_price')
       .eq('business_id', businessId)
-      .gte('created_at', sinceXd)
+      .gte('created_at', sinceXd).order('id'))
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: metric === 'units' ? 'Units sold' : 'Revenue', subject, metric, emptyReason: 'No sales recorded in the last ' + timeframe_days + ' days.' }
     }
@@ -286,13 +288,13 @@ export async function fetchRankedData(
 
   // ── staff ──────────────────────────────────────────────────────────────────
   if (subject === 'staff') {
-    const { data, error: salesErr } = await supabaseAdmin
+    const { data, error: salesErr } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('served_by, total_amount')
       .eq('business_id', businessId)
       .eq('status', 'completed')
       .not('served_by', 'is', null)
-      .gte('created_at', sinceXd)
+      .gte('created_at', sinceXd).order('id'))
     if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Sales revenue', subject, metric, emptyReason: 'No staff attribution recorded on sales yet.' }
@@ -316,12 +318,13 @@ export async function fetchRankedData(
 
   // ── days ───────────────────────────────────────────────────────────────────
   if (subject === 'days') {
-    const { data, error: salesErr } = await supabaseAdmin
+    const tz = await resolveBusinessTimezone(businessId)
+    const { data, error: salesErr } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
       .eq('status', 'completed')
-      .gte('created_at', sinceXd)
+      .gte('created_at', sinceXd).order('id'))
     if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Avg revenue/day', subject, metric, emptyReason: 'No sales data for the last ' + timeframe_days + ' days.' }
@@ -330,9 +333,8 @@ export async function fetchRankedData(
     // Normalize by distinct date count so 6 Fridays vs 5 Sundays doesn't skew the ranking
     const buckets: Record<number, { rev: number; count: number; dates: Set<string> }> = {}
     for (const s of data) {
-      const d = new Date(s.created_at)
-      const dow = d.getDay()
-      const dateStr = String(s.created_at).slice(0, 10)
+      const dow = toAESTWallClock(s.created_at, tz).getUTCDay()
+      const dateStr = businessToday(tz, new Date(s.created_at))
       if (!buckets[dow]) buckets[dow] = { rev: 0, count: 0, dates: new Set() }
       buckets[dow].rev += Number(s.total_amount ?? 0)
       buckets[dow].count += 1
@@ -354,12 +356,13 @@ export async function fetchRankedData(
 
   // ── hours ──────────────────────────────────────────────────────────────────
   if (subject === 'hours') {
-    const { data, error: salesErr } = await supabaseAdmin
+    const tz = await resolveBusinessTimezone(businessId)
+    const { data, error: salesErr } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
       .eq('status', 'completed')
-      .gte('created_at', sinceXd)
+      .gte('created_at', sinceXd).order('id'))
     if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Avg revenue/day', subject, metric, emptyReason: 'No sales data for the last ' + timeframe_days + ' days.' }
@@ -367,9 +370,8 @@ export async function fetchRankedData(
     // Normalize each hour by the number of distinct dates that had sales at that hour
     const buckets: Record<number, { rev: number; count: number; dates: Set<string> }> = {}
     for (const s of data) {
-      const d = new Date(s.created_at)
-      const hour = d.getHours()
-      const dateStr = String(s.created_at).slice(0, 10)
+      const hour = hourOfDayAEST(s.created_at, tz)
+      const dateStr = businessToday(tz, new Date(s.created_at))
       if (!buckets[hour]) buckets[hour] = { rev: 0, count: 0, dates: new Set() }
       buckets[hour].rev += Number(s.total_amount ?? 0)
       buckets[hour].count += 1
@@ -393,11 +395,11 @@ export async function fetchRankedData(
 
   // ── categories ─────────────────────────────────────────────────────────────
   if (subject === 'categories') {
-    const { data } = await supabaseAdmin
+    const { data } = await allRows(supabaseAdmin
       .from('pos_sale_items')
       .select('product_name, line_total, pos_products(pos_categories(name))')
       .eq('business_id', businessId)
-      .gte('created_at', sinceXd)
+      .gte('created_at', sinceXd).order('id'))
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Revenue', subject, metric, emptyReason: 'No category data found.' }
     }
@@ -416,13 +418,13 @@ export async function fetchRankedData(
 
   // ── payment_methods ────────────────────────────────────────────────────────
   {
-    const { data, error: salesErr } = await supabaseAdmin
+    const { data, error: salesErr } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('payment_method, total_amount')
       .eq('business_id', businessId)
       .eq('status', 'completed')
       .not('payment_method', 'is', null)
-      .gte('created_at', sinceXd)
+      .gte('created_at', sinceXd).order('id'))
     if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Revenue', subject: 'payment_methods', metric, emptyReason: 'No payment method data recorded.' }
@@ -470,9 +472,9 @@ export async function fetchDashboardData(businessId: string) {
     getRevenueForRange(businessId, d30, today),
     getRevenueForRange(businessId, addDaysYmd(today, -13), addDaysYmd(today, -7)),
     getRevenueForRange(businessId, addDaysYmd(today, -59), addDaysYmd(today, -30)),
-    supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', toAESTStart(d7)).lte('created_at', toAESTEnd(today)),
-    supabaseAdmin.from('pos_sale_items').select('product_name, quantity, unit_price').eq('business_id', businessId).gte('created_at', toAESTStart(d7)),
-    supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand, pos_products!inner(id)').eq('business_id', businessId).not('pos_products.track_stock', 'is', false).not('pos_products.track_inventory', 'is', false).lt('items_on_hand', 5).gt('items_on_hand', -1),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', toAESTStart(d7)).lte('created_at', toAESTEnd(today)).order('id')),
+    allRows(supabaseAdmin.from('pos_sale_items').select('product_name, quantity, unit_price').eq('business_id', businessId).gte('created_at', toAESTStart(d7)).order('id')),
+    allRows(supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand, pos_products!inner(id)').eq('business_id', businessId).not('pos_products.track_stock', 'is', false).not('pos_products.track_inventory', 'is', false).lt('items_on_hand', 5).gt('items_on_hand', -1).order('id')),
   ])
   if (txn7.error) throw new Error('Deliverable data: pos_sales read failed: ' + txn7.error.message)
   if (saleItems.error) throw new Error('Deliverable data: pos_sale_items read failed: ' + saleItems.error.message)
@@ -519,12 +521,12 @@ export async function fetchDashboardData(businessId: string) {
 // ─── Single-answer data fetcher ───────────────────────────────────────────────
 async function fetchSingleAnswer(businessId: string, intent: DeliverableIntent): Promise<{ answer: string; label: string; sub: string }> {
   const since = new Date(Date.now() - intent.timeframe_days * 86400000).toISOString()
-  const { data: sales, error: salesErr } = await supabaseAdmin
+  const { data: sales, error: salesErr } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('total_amount')
     .eq('business_id', businessId)
     .eq('status', 'completed')
-    .gte('created_at', since)
+    .gte('created_at', since).order('id'))
   if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
   const arr = sales ?? []
   const totalRev = arr.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)

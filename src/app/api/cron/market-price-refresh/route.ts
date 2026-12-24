@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -72,12 +73,11 @@ async function _GET(req: Request) {
 
       if (!scan) continue
 
-      const { data: products } = await supabaseAdmin
+      const { data: products } = await allRows(supabaseAdmin
         .from('pos_products')
         .select('id, name, price, category, barcode')
         .eq('business_id', businessId)
-        .eq('is_active', true)
-        .limit(CRON_MAX_PRODUCTS)
+        .eq('is_active', true).order('id'))
 
       if (!products?.length) {
         await supabaseAdmin.from('market_price_scans').update({ status: 'complete', products_scanned: 0, prices_found: 0, finished_at: new Date().toISOString() }).eq('id', scan.id)

@@ -15,7 +15,7 @@ function fakeSb(tables: Tables, calls: string[] = []): SupabaseClient {
     from(table: string) {
       const q: Record<string, unknown> = {}
       const chain = () => q
-      for (const m of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'limit']) q[m] = (...a: unknown[]) => { calls.push(table + '.' + m + ':' + JSON.stringify(a)); return chain() }
+      for (const m of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'limit', 'order', 'range']) q[m] = (...a: unknown[]) => { calls.push(table + '.' + m + ':' + JSON.stringify(a)); return chain() }
       q.then = (res: (v: { data: unknown[]; error: null }) => unknown) => res({ data: tables[table] ?? [], error: null })
       return q
     },
@@ -57,7 +57,7 @@ describe('runTillFraudWatch', () => {
   })
 
   it('a read error throws — never read as a clean day', async () => {
-    const sb = { from: () => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'limit']) q[m] = () => q; q.then = (res: (v: unknown) => unknown) => res({ data: null, error: { message: 'boom' } }); return q } } as unknown as SupabaseClient
+    const sb = { from: () => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'limit', 'order', 'range']) q[m] = () => q; q.then = (res: (v: unknown) => unknown) => res({ data: null, error: { message: 'boom' } }); return q } } as unknown as SupabaseClient
     await expect(runTillFraudWatch(sb, 'biz', 'Australia/Melbourne', DAY)).rejects.toThrow('boom')
   })
 })

@@ -130,7 +130,7 @@ async function _POST(req: Request): Promise<Response> {
         .limit(3),
       supabase
         .from('warehouse_lots')
-        .select('id, product_id, product_name, quantity, expiry_date')
+        .select('id, product_id:item_id, product_name:item_name, quantity:quantity_remaining, expiry_date')
         .eq('business_id', business_id)
         .lte('expiry_date', sixtyDaysFromNow)
         .gte('expiry_date', now.toISOString().split('T')[0]),

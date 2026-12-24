@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, addDaysYmd } from '@/lib/date-au'
 import { getRevenueSnapshot } from './revenue-snapshot'
@@ -26,7 +27,7 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
         const [todaySnap, yestSnap, week7Res] = await Promise.all([
           getRevenueSnapshot(businessId, todayYmd),
           getRevenueSnapshot(businessId, yesterdayYmd),
-          supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', week7),
+          allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', week7).order('id')),
         ])
         const todayRev = todaySnap.revenue
         const yestRev = yestSnap.revenue
@@ -47,10 +48,10 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
       priority: 'high',
       fn: async () => {
         const since = new Date(Date.now() - 7 * 86400000).toISOString()
-        const { data } = await supabaseAdmin.from('pos_sale_items')
+        const { data } = await allRows(supabaseAdmin.from('pos_sale_items')
           .select('product_name, quantity, unit_price')
           .eq('business_id', businessId)
-          .gte('created_at', since)
+          .gte('created_at', since).order('id'))
         if (!data?.length) return 'No product sales data in the last 7 days.'
         const totals: Record<string, number> = {}
         for (const item of data) {
@@ -66,13 +67,13 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
       label: 'Low stock',
       priority: 'high',
       fn: async () => {
-        const { data } = await supabaseAdmin.from('pos_products')
+        const { data } = await allRows(supabaseAdmin.from('pos_products')
           .select('name, stock_quantity, reorder_point')
           .eq('business_id', businessId)
           .eq('is_active', true)
           .not('track_stock', 'is', false).not('track_inventory', 'is', false)
           .not('stock_quantity', 'is', null)
-          .not('reorder_point', 'is', null)
+          .not('reorder_point', 'is', null).order('id'))
         if (!data?.length) return 'Stock data unavailable.'
         const low = data.filter(p => Number(p.stock_quantity) <= Number(p.reorder_point))
         if (!low.length) return 'All products are adequately stocked.'
@@ -86,15 +87,15 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
       fn: async () => {
         const weekStart = new Date(Date.now() - 7 * 86400000).toISOString()
         const [staffRes, salesRes] = await Promise.all([
-          supabaseAdmin.from('pos_timesheets')
+          allRows(supabaseAdmin.from('pos_timesheets')
             .select('hours_worked, staff_members(hourly_rate)')
             .eq('business_id', businessId)
-            .gte('clock_in', weekStart),
-          supabaseAdmin.from('pos_sales')
+            .gte('clock_in', weekStart).order('id')),
+          allRows(supabaseAdmin.from('pos_sales')
             .select('total_amount')
             .eq('business_id', businessId)
             .eq('status', 'completed')
-            .gte('created_at', weekStart),
+            .gte('created_at', weekStart).order('id')),
         ])
         // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter; RULE 7: a failed read is an error, never
         // "$0 revenue / labour not tracked".
@@ -121,10 +122,10 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
       priority: 'low',
       fn: async () => {
         const since = new Date(Date.now() - 30 * 86400000).toISOString()
-        const { data } = await supabaseAdmin.from('pos_customers')
+        const { data } = await allRows(supabaseAdmin.from('pos_customers')
           .select('id, last_visit_at, loyalty_points')
           .eq('business_id', businessId)
-          .gte('created_at', since)
+          .gte('created_at', since).order('id'))
         // GROUNDING: sparse/empty data = "limited data", never "retention collapsed"
         if (!data?.length) return 'Customer data: not available for the last 30 days (table unpopulated or no recent customers tracked).'
         if (data.length < 5) return 'Customer data: limited (' + data.length + ' records in last 30 days — insufficient for retention analysis).'

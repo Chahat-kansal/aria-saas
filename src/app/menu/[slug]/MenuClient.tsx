@@ -11,6 +11,9 @@ import { ProductCustomiser, type BuildConfig } from '@/components/order/ProductC
 import { StripePaymentModal } from '@/components/order/StripePaymentModal'
 import type { PublicOrdering } from '@/lib/ordering/public-ordering'
 import type { OpeningStatus } from '@/lib/public/opening-status'
+import type { ShopWords } from '@/lib/public/shop-words'
+import { ItemLetter } from '@/components/public/ItemPicture'
+import { useBackCloses } from '@/components/public/useBackCloses'
 
 // ── Pipel ordering design system tokens ──────────────────────────────────────
 
@@ -131,16 +134,18 @@ interface Props {
   /** EXTERNAL-1 — what this venue really offers: delivery, fee, minimum, PayID, points. */
   ordering: PublicOrdering
   menuKey?: string | null
+  /** EXTERNAL-LINKS — café words are wrong in a bottle shop. */
+  words: ShopWords
   productModifiers?: Record<string, ModifierGroup[]>
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function MenuClient({
-  businessId, slug: _slug, businessName, logoUrl: _logoUrl, orderingEnabled, menuUrl,
+  businessId, slug: _slug, businessName, logoUrl, orderingEnabled, menuUrl,
   sectionOrder: _sectionOrder, itemOverrides, templateId, brandKit, backgroundId,
   initialCategories, initialProducts,
-  locationSubtitle, opening, dayNotice, ordering: venue, menuKey, productModifiers, greeting,
+  locationSubtitle, opening, dayNotice, ordering: venue, menuKey, productModifiers, greeting, words,
 }: Props) {
   // Keep theme for ArchetypeRenderer compatibility — override colors to Pipel
   const baseTheme = deriveTheme(templateId ?? 'editorial', brandKit ?? null, backgroundId ?? null)
@@ -152,7 +157,7 @@ export default function MenuClient({
   }
 
   const bk = brandKit ?? {}
-  const logoEmoji = (bk.logoEmoji as string | undefined) ?? '☕'
+  const logoEmoji = (bk.logoEmoji as string | undefined) ?? null
   const showDesc  = (bk.showDesc  as boolean | undefined) ?? true
 
   // Load Pipel fonts (Outfit + Cormorant) + template font
@@ -200,6 +205,8 @@ export default function MenuClient({
   const [checkoutForm,  setCheckoutForm]  = useState({ name: '', phone: '', email: '', fulfillment_type: venue.pickup ? 'pickup' : 'delivery', address: '', special_instructions: '', payment_method: 'pay_on_pickup' })
   const [checkoutError, setCheckoutError] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
+  /** A card order placed but not paid: paying again opens the same payment, never a second order. */
+  const [unpaid, setUnpaid] = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number; basket: string } | null>(null)
   const [stripeModal,   setStripeModal]   = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number } | null>(null)
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [modalMods, setModalMods] = useState<Record<string, string[]>>({})
@@ -212,11 +219,23 @@ export default function MenuClient({
   // sign in and the customer came back to nothing. Linking the gate without this would have been a
   // worse dead end than the one it replaces: it would look like it worked.
   const CART_KEY = 'aria_menu_cart:' + _slug
+  const FORM_KEY = 'aria_menu_checkout:' + _slug
   const cartHydrated = useRef(false)
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(CART_KEY)
-      if (saved) setCart(JSON.parse(saved))
+      // A basket from earlier meets today's list: an item that has gone is dropped, a price that moved is the new one.
+      if (saved) setCart((JSON.parse(saved) as CartItem[]).flatMap(i => {
+        const now = products.find(p => p.id === i.product?.id)
+        return now && i.qty > 0 ? [{ ...i, product: now, unit_price: i.unit_price + (Number(now.price) || 0) - (Number(i.product.price) || 0) }] : []
+      }))
+      // Back from the phone check: what was typed is still there, and the checkout opens where it was left.
+      const form = sessionStorage.getItem(FORM_KEY)
+      if (form) {
+        sessionStorage.removeItem(FORM_KEY)
+        setCheckoutForm(f => ({ ...f, ...(JSON.parse(form) as Partial<typeof f>) }))
+        if (saved) setShowCheckout(true)
+      }
     } catch { /* private mode — the cart simply does not survive, as before */ }
     cartHydrated.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,6 +256,14 @@ export default function MenuClient({
   }, [showQr, qrDataUrl, menuUrl])
 
   useEffect(() => { setModalMods({}); setProductNote('') }, [productModal])
+
+  // The phone's back button closes whatever is open, front one first, instead of leaving with the order.
+  useBackCloses(!!productModal || showCart || showCheckout || showQr, () => {
+    if (showQr) setShowQr(false)
+    else if (showCheckout) setShowCheckout(false)
+    else if (showCart) setShowCart(false)
+    else setProductModal(null)
+  })
 
   const catIds    = new Set(cats.map(c => c.id))
   const sipHero = (archetype: string | null) =>
@@ -346,6 +373,8 @@ export default function MenuClient({
     if (checkoutForm.fulfillment_type === 'delivery' && checkoutForm.address.trim().length < 5) {
       setCheckoutError('Please enter your delivery address'); return
     }
+    const basket = JSON.stringify([cart, checkoutForm.fulfillment_type, checkoutForm.address, checkoutForm.payment_method])
+    if (unpaid && unpaid.basket === basket) { setStripeModal(unpaid); return }
     setOrdering(true); setCheckoutError('')
     const res = await fetch('/api/public/place-order/' + businessId, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -407,7 +436,8 @@ export default function MenuClient({
 
     // Card payment — show Stripe modal to collect card details
     if (res.stripe_client_secret) {
-      setStripeModal({ clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) })
+      const due = { clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) }
+      setUnpaid({ ...due, basket }); setStripeModal(due)
       setOrdering(false)
       return
     }
@@ -423,7 +453,7 @@ export default function MenuClient({
     if (orderNumber) {
       try { sessionStorage.setItem('aria_last_order:' + _slug, orderNumber) } catch { /* private mode */ }
     }
-    setStripeModal(null)
+    setStripeModal(null); setUnpaid(null)
     setOrderDone({ order_number: orderNumber, estimated_ready_minutes: venue.readyMinutes, total: stripeModal?.total ?? orderTotal, payment_method: 'pay_online' })
     setCart([]); setShowCart(false); setShowCheckout(false)
   }
@@ -510,20 +540,21 @@ export default function MenuClient({
         onClick={() => { setOrderDone(null); setCheckoutForm({ name: '', phone: '', email: '', fulfillment_type: venue.pickup ? 'pickup' : 'delivery', address: '', special_instructions: '', payment_method: 'pay_on_pickup' }) }}
         style={{ width: '100%', maxWidth: 320, padding: '15px 0', borderRadius: 9999, border: 'none', background: LIME, color: INK, fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: SANS }}
       >
-        Back to menu
+        {words.food ? 'Back to menu' : 'Back to the shop'}
       </button>
     </div>
   )
 
   // ── Main layout ──
   return (
-    <div style={{ minHeight: '100dvh', color: INK, background: CANVAS, fontFamily: SANS, paddingBottom: 80 }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: CANVAS, fontFamily: SANS, paddingBottom: cartCount > 0 ? 150 : 80 }}>
 
       {/* HEADER */}
       <div style={{ padding: '32px 20px 16px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
           <div>
-            <div style={{ fontSize: 14, color: MUTED, fontWeight: 500 }}>{'Good ' + greeting + ' 👋'}</div>
+            <div style={{ fontSize: 17, fontWeight: 800, color: INK, lineHeight: 1.25 }}>{businessName}</div>
+            <div style={{ fontSize: 14, color: MUTED, fontWeight: 500, marginTop: 2 }}>{'Good ' + greeting + ' 👋'}</div>
             {locationSubtitle && (
               <div style={{ fontSize: 13, color: MUTED, marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ fontSize: 12 }}>📍</span>
@@ -531,7 +562,7 @@ export default function MenuClient({
               </div>
             )}
             {opening?.state === 'open' && opening.closesAt && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#dcfce7', color: '#16a34a', borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 700, marginTop: 6 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#dcfce7', color: '#166534', borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 700, marginTop: 6 }}>
                 <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#16a34a', display: 'inline-block', flexShrink: 0 }} />
                 {'OPEN · TILL ' + fmtTime(opening.closesAt)}
               </div>
@@ -540,15 +571,15 @@ export default function MenuClient({
               <div style={{ display: 'inline-flex', background: '#fef3c7', color: '#92400e', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 700, marginTop: 6 }}>{opening.label}</div>
             )}
             {!orderingEnabled && (
-              <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>Menu only. Online ordering is off, please order with staff.</div>
+              <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>{words.food ? 'Menu only. Online ordering is off, please order with staff.' : 'Online ordering is off. Please buy in the shop.'}</div>
             )}
           </div>
-          <div style={{ width: 48, height: 48, borderRadius: '50%', border: '1.5px solid ' + BORDER, background: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0, boxShadow: CARD_SHADOW }}>
-            {logoEmoji}
+          <div style={{ width: 48, height: 48, borderRadius: '50%', border: '1.5px solid ' + BORDER, background: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0, boxShadow: CARD_SHADOW, overflow: 'hidden' }}>
+            {logoUrl ? <img src={logoUrl} alt={businessName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : logoEmoji ?? <ItemLetter name={businessName} size={26} />}
           </div>
         </div>
         <h1 style={{ fontSize: 52, fontWeight: 700, fontStyle: 'italic', fontFamily: SERIF, color: INK, margin: '4px 0 0', lineHeight: 1.05 }}>
-          {orderingEnabled ? 'Order' : 'Menu'}
+          {orderingEnabled ? 'Order' : words.list}
         </h1>
       </div>
 
@@ -561,11 +592,12 @@ export default function MenuClient({
           <input
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder={"Search '" + (cats[0]?.name?.toLowerCase() ?? 'flat white') + "'..."}
+            placeholder={words.find}
+            aria-label={words.find}
             style={{
               width: '100%', padding: '13px 16px 13px 44px',
               borderRadius: 9999, border: '1.5px solid ' + BORDER,
-              background: WHITE, fontSize: 14, color: INK,
+              background: WHITE, fontSize: 16, color: INK,
               outline: 'none', boxSizing: 'border-box', fontFamily: SANS,
               boxShadow: CARD_SHADOW,
             }}
@@ -578,19 +610,21 @@ export default function MenuClient({
         <div style={{ position: 'sticky', top: 0, zIndex: 100, background: CANVAS, paddingBottom: 2, borderBottom: '1px solid ' + BORDER }}>
           {/* Dietary filter chips */}
           <div style={{ display: 'flex', gap: 6, padding: '8px 20px 0', overflowX: 'auto', scrollbarWidth: 'none' }}>
-            {(['GF', 'V', 'VG'] as const).map(tag => {
+            {/* Only what the owner has marked: a filter with nothing behind it read as "we have nothing gluten free". */}
+            {(['GF', 'V', 'VG'] as const).filter(tag => products.some(p => tag === 'GF' ? p.is_gluten_free : tag === 'V' ? p.is_vegetarian : p.is_vegan)).map(tag => {
               const active = dietaryFilter.has(tag)
               const label = tag === 'GF' ? 'Gluten Free' : tag === 'V' ? 'Vegetarian' : 'Vegan'
               return (
                 <button
                   key={tag}
                   onClick={() => toggleDietary(tag)}
+                  aria-pressed={active}
                   style={{
-                    flexShrink: 0, padding: '5px 14px', borderRadius: 9999,
+                    flexShrink: 0, minHeight: 40, padding: '5px 16px', borderRadius: 9999,
                     border: '1.5px solid ' + (active ? INK : BORDER),
                     background: active ? INK : WHITE,
                     color: active ? WHITE : MUTED,
-                    fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                    fontSize: 13, fontWeight: 700, cursor: 'pointer',
                     fontFamily: SANS, whiteSpace: 'nowrap',
                   }}
                 >
@@ -605,8 +639,8 @@ export default function MenuClient({
                 key={c.id}
                 onClick={() => scrollToSection(c.id)}
                 style={{
-                  flexShrink: 0, padding: '8px 20px', borderRadius: 9999,
-                  border: activeCat === c.id ? 'none' : '1.5px solid ' + INK,
+                  flexShrink: 0, minHeight: 44, padding: '8px 20px', borderRadius: 9999,
+                  border: activeCat === c.id ? '1.5px solid ' + LIME : '1.5px solid ' + BORDER,
                   background: activeCat === c.id ? LIME : WHITE,
                   color: INK, fontSize: 13, fontWeight: activeCat === c.id ? 800 : 500,
                   cursor: 'pointer', fontFamily: SANS, whiteSpace: 'nowrap',
@@ -619,8 +653,8 @@ export default function MenuClient({
               <button
                 onClick={() => scrollToSection('__other__')}
                 style={{
-                  flexShrink: 0, padding: '8px 20px', borderRadius: 9999,
-                  border: activeCat === '__other__' ? 'none' : '1.5px solid ' + INK,
+                  flexShrink: 0, minHeight: 44, padding: '8px 20px', borderRadius: 9999,
+                  border: activeCat === '__other__' ? '1.5px solid ' + LIME : '1.5px solid ' + BORDER,
                   background: activeCat === '__other__' ? LIME : WHITE,
                   color: INK, fontSize: 13, fontWeight: activeCat === '__other__' ? 800 : 500,
                   cursor: 'pointer', fontFamily: SANS,
@@ -632,10 +666,10 @@ export default function MenuClient({
             <div style={{ flex: 1, minWidth: 8 }} />
             <button
               onClick={() => setShowQr(true)}
-              title="Share menu"
-              style={{ flexShrink: 0, width: 36, height: 36, borderRadius: '50%', border: '1.5px solid ' + BORDER, background: WHITE, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: MUTED }}
+              aria-label={words.food ? 'Share this menu' : 'Share this shop'}
+              style={{ flexShrink: 0, width: 44, height: 44, borderRadius: '50%', border: '1.5px solid ' + BORDER, background: WHITE, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: MUTED }}
             >
-              ⬡
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg>
             </button>
           </div>
         </div>
@@ -645,25 +679,25 @@ export default function MenuClient({
       <div style={{ padding: '20px 20px 0' }}>
         {products.length === 0 && !hasUncat ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: MUTED }}>
-            <div style={{ fontSize: 48, marginBottom: 14 }}>☕</div>
-            <p style={{ fontSize: 16, fontWeight: 700, color: INK, margin: '0 0 6px' }}>Menu coming soon</p>
-            <p style={{ fontSize: 13, margin: 0 }}>Check back shortly — this menu is being set up.</p>
+            <p style={{ fontSize: 26, fontWeight: 700, fontFamily: SERIF, fontStyle: 'italic', color: INK, margin: '0 0 6px' }}>{words.food ? 'Menu coming soon' : 'Opening soon'}</p>
+            <p style={{ fontSize: 14, margin: 0 }}>{words.empty}</p>
           </div>
-        ) : allVisible.length === 0 && searchLow ? (
+        ) : allVisible.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '48px 20px', color: MUTED }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}>🔍</div>
-            <p style={{ fontSize: 15, fontWeight: 700, color: INK, margin: '0 0 4px' }}>No results for "{searchQuery}"</p>
-            <p style={{ fontSize: 13, margin: 0 }}>Try a different term</p>
+            <p style={{ fontSize: 15, fontWeight: 700, color: INK, margin: '0 0 4px' }}>{searchLow ? 'Nothing matches "' + searchQuery + '"' : 'Nothing here matches that filter'}</p>
+            <p style={{ fontSize: 14, margin: '0 0 14px' }}>Try another word, or see everything.</p>
+            <button onClick={() => { setSearchQuery(''); setDietaryFilter(new Set()) }} style={{ minHeight: 44, padding: '0 22px', borderRadius: 9999, border: '1.5px solid ' + BORDER, background: WHITE, color: INK, fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: SANS }}>Show everything</button>
           </div>
         ) : (
           <>
             {/* At least as prominent as the most prominent price (20px, 900). See lib/pos/day-surcharge.ts. */}
             {dayNotice && <p style={{ margin: '4px 20px 16px', fontSize: 20, fontWeight: 900, lineHeight: 1.3, color: INK, fontFamily: SANS }}>{dayNotice}</p>}
-            {/* Chef's pick hero card */}
+            {/* Featured hero card */}
             {heroProduct && !searchLow && (
               <div
-                onClick={() => { if (orderingEnabled) addToCart(heroProduct) }}
-                style={{ background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, padding: '16px 16px 16px 16px', marginBottom: 20, cursor: orderingEnabled ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: 16 }}
+                onClick={() => setProductModal(heroProduct)}
+                style={{ background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, padding: '16px 16px 16px 16px', marginBottom: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 16 }}
               >
                 {/* Image with lime glow */}
                 <div style={{ width: 110, height: 110, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
@@ -674,13 +708,14 @@ export default function MenuClient({
                       style={{ width: 110, height: 110, objectFit: 'contain', filter: 'drop-shadow(0 0 18px rgba(217,245,78,0.5))' }}
                     />
                   ) : (
-                    <div style={{ fontSize: 64, lineHeight: 1 }}>☕</div>
+                    <ItemLetter name={heroProduct.name} size={56} radius={18} />
                   )}
                 </div>
                 {/* Info */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 10, fontWeight: 800, color: INK, background: LIME, borderRadius: 9999, display: 'inline-block', padding: '3px 10px', marginBottom: 8, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                    Chef's pick
+                    {/* The page chose this item, not a chef. The owner's own badge is shown when there is one. */}
+                    {itemOverrides?.[heroProduct.id]?.badge || 'Featured'}
                   </div>
                   <div style={{ fontSize: 18, fontWeight: 800, color: INK, fontFamily: SANS, lineHeight: 1.2, marginBottom: 4 }}>
                     {(() => { const [a, b] = splitNameAccent(heroProduct.name); return (<>{a}<span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>{b}</span></>) })()}
@@ -696,7 +731,7 @@ export default function MenuClient({
                     {orderingEnabled && (
                       <button
                         onClick={e => { e.stopPropagation(); addToCart(heroProduct) }}
-                        style={{ width: 34, height: 34, borderRadius: '50%', background: LIME, border: 'none', fontSize: 20, fontWeight: 900, cursor: 'pointer', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ width: 44, height: 44, borderRadius: '50%', background: LIME, border: 'none', fontSize: 22, fontWeight: 900, cursor: 'pointer', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                         aria-label={'Add ' + heroProduct.name}
                       >+</button>
                     )}
@@ -715,7 +750,7 @@ export default function MenuClient({
                   <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: MUTED, marginBottom: 12, fontFamily: SANS }}>
                     {cat.name}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
                     {catProds.map(p => (
                       <ProductCard key={p.id} p={p} orderingEnabled={orderingEnabled} badge={itemOverrides?.[p.id]?.badge ?? null} showDesc={showDesc} onAdd={addToCart} onOpen={setProductModal} />
                     ))}
@@ -733,7 +768,7 @@ export default function MenuClient({
                   {cats.length > 0 && (
                     <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: MUTED, marginBottom: 12 }}>Other</div>
                   )}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
                     {prods.map(p => (
                       <ProductCard key={p.id} p={p} orderingEnabled={orderingEnabled} badge={itemOverrides?.[p.id]?.badge ?? null} showDesc={showDesc} onAdd={addToCart} onOpen={setProductModal} />
                     ))}
@@ -747,15 +782,26 @@ export default function MenuClient({
 
       {/* FOOTER */}
       <div style={{ textAlign: 'center', fontSize: 11, color: MUTED, padding: '8px 0 4px', letterSpacing: '0.04em' }}>Powered by Aria</div>
-      <div style={{ textAlign: 'center', fontSize: 10, color: MUTED, padding: '0 24px 24px', lineHeight: 1.4, fontFamily: SANS, opacity: 0.7 }}>
-        Dietary info set by the venue — check with staff for severe allergies.
+      <div style={{ textAlign: 'center', fontSize: 12, color: MUTED, padding: '0 24px 24px', lineHeight: 1.4, fontFamily: SANS }}>
+        {products.some(p => p.is_gluten_free || p.is_vegan || p.is_vegetarian) ? 'Dietary info set by the venue — check with staff for severe allergies.' : words.food ? 'Please ask staff about allergies before you order.' : null}
       </div>
+
+      {/* EXTERNAL-LINKS — the way to the basket. It sat behind a tab called Orders, with only a small number to say so. */}
+      {cartCount > 0 && !showCart && !showCheckout && !productModal && (
+        <button
+          onClick={() => setShowCart(true)}
+          style={{ position: 'fixed', left: 16, right: 16, bottom: 'calc(80px + env(safe-area-inset-bottom))', maxWidth: 508, margin: '0 auto', minHeight: 54, zIndex: 140, borderRadius: 9999, border: 'none', background: INK, color: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 22px', fontSize: 15, fontWeight: 800, fontFamily: SANS, cursor: 'pointer', boxShadow: '0 10px 30px rgba(0,0,0,.25)' }}
+        >
+          <span>{'View order · ' + cartCount + (cartCount === 1 ? ' item' : ' items')}</span>
+          <span style={{ color: LIME }}>{fmtPrice(cartTotal)}</span>
+        </button>
+      )}
 
       {/* BOTTOM NAV */}
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: WHITE, borderTop: '1px solid ' + BORDER, paddingTop: 8, paddingBottom: 'max(8px, env(safe-area-inset-bottom))', display: 'flex', zIndex: 150, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)' }}>
         {([
           { label: 'Home',   Icon: HomeIcon, action: () => { window.location.href = '/' + _slug }, active: false },
-          { label: 'Menu',   Icon: MenuIcon, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), active: true },
+          { label: words.list,   Icon: MenuIcon, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), active: true },
           { label: 'Orders', Icon: BagIcon,  action: openOrders, active: false, badge: cartCount > 0 ? cartCount : 0 },
           { label: 'Loyalty', Icon: StarIcon, action: () => { window.location.href = '/' + _slug + '/rewards' }, active: false },
         ] as const).map(item => (
@@ -772,7 +818,7 @@ export default function MenuClient({
                 </span>
               )}
             </div>
-            <span style={{ fontSize: 10, fontWeight: 600, fontFamily: SANS, letterSpacing: '0.01em' }}>{item.label}</span>
+            <span style={{ fontSize: 11, fontWeight: 600, fontFamily: SANS, letterSpacing: '0.01em' }}>{item.label}</span>
           </button>
         ))}
       </div>
@@ -811,14 +857,14 @@ export default function MenuClient({
         <div onClick={() => setProductModal(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 200, display: 'flex', alignItems: 'flex-end' }}>
           <div
             onClick={e => e.stopPropagation()}
-            style={{ background: CANVAS, borderRadius: '28px 28px 0 0', width: '100%', maxHeight: '92dvh', overflowY: 'auto', maxWidth: 540, margin: '0 auto', paddingBottom: 108 }}
+            style={{ background: CANVAS, borderRadius: '28px 28px 0 0', width: '100%', maxHeight: '92dvh', overflowY: 'auto', maxWidth: 540, margin: '0 auto', paddingBottom: 0 }}
           >
             {/* Product image card */}
             <div style={{ margin: '16px 16px 0', background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
               {productModal.image_url ? (
                 <img src={productModal.image_url} alt="" style={{ maxHeight: 200, maxWidth: '90%', objectFit: 'contain' }} />
               ) : (
-                <div style={{ fontSize: 80, lineHeight: 1 }}>☕</div>
+                <ItemLetter name={productModal.name} size={96} />
               )}
             </div>
 
@@ -858,18 +904,18 @@ export default function MenuClient({
               )}
 
               {/* Note input */}
-              <div style={{ marginBottom: 16 }}>
+              <div style={{ marginBottom: 16, display: orderingEnabled && !isSoldOut(productModal) ? 'block' : 'none' }}>
                 <label style={{ fontSize: 11, fontWeight: 700, color: MUTED, display: 'block', marginBottom: 6, textTransform: 'uppercase' as const, letterSpacing: '0.07em', fontFamily: SANS }}>
                   Add a note <span style={{ fontWeight: 400, textTransform: 'none' as const }}>(optional)</span>
                 </label>
                 <textarea
                   value={productNote}
                   onChange={e => setProductNote(e.target.value.slice(0, 200))}
-                  placeholder="E.g. extra hot, no sugar, oat milk..."
+                  placeholder={words.noteHint}
                   maxLength={200}
                   style={{
                     width: '100%', padding: '10px 14px', borderRadius: 14, boxSizing: 'border-box' as const,
-                    border: '1.5px solid ' + BORDER, fontSize: 14, color: INK, background: WHITE,
+                    border: '1.5px solid ' + BORDER, fontSize: 16, color: INK, background: WHITE,
                     fontFamily: SANS, outline: 'none', resize: 'none' as const, minHeight: 56, lineHeight: 1.5,
                   }}
                 />
@@ -882,7 +928,8 @@ export default function MenuClient({
             </div>
 
             {/* Sticky CTA */}
-            {orderingEnabled && (
+            {orderingEnabled && isSoldOut(productModal) && <p style={{ textAlign: 'center', fontSize: 15, fontWeight: 800, color: INK, margin: '0 20px 20px' }}>Sold out</p>}
+            {orderingEnabled && !isSoldOut(productModal) && (
               <div style={{
                 position: 'sticky', bottom: 0,
                 background: 'rgba(250,250,250,0.94)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)',
@@ -931,7 +978,7 @@ export default function MenuClient({
                   <div style={{ width: 72, height: 72, borderRadius: 14, background: CANVAS, flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid ' + BORDER }}>
                     {item.product.image_url
                       ? <img src={item.product.image_url} style={{ width: '100%', height: '100%', objectFit: 'contain' }} alt="" />
-                      : <span style={{ fontSize: 28 }}>☕</span>
+                      : <ItemLetter name={item.product.name} size={30} />
                     }
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -957,9 +1004,9 @@ export default function MenuClient({
                     <div style={{ fontSize: 15, fontWeight: 800, color: INK, marginTop: 4, fontFamily: SANS }}>{fmtPrice(item.unit_price * item.qty)}</div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', background: CANVAS, borderRadius: 9999, border: '1.5px solid ' + BORDER, overflow: 'hidden', flexShrink: 0 }}>
-                    <button onClick={() => changeQty(idx, -1)} style={{ width: 34, height: 34, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>−</button>
+                    <button onClick={() => changeQty(idx, -1)} style={{ width: 44, height: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>−</button>
                     <span style={{ fontSize: 14, fontWeight: 800, color: INK, minWidth: 22, textAlign: 'center' }}>{item.qty}</span>
-                    <button onClick={() => changeQty(idx, 1)} style={{ width: 34, height: 34, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>+</button>
+                    <button onClick={() => changeQty(idx, 1)} style={{ width: 44, height: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>+</button>
                   </div>
                 </div>
               ))}
@@ -1056,7 +1103,7 @@ export default function MenuClient({
                       value={checkoutForm[key]}
                       onChange={e => setCheckoutForm(f => ({ ...f, [key]: e.target.value }))}
                       placeholder={placeholder}
-                      style={{ width: '100%', padding: '12px 14px', borderRadius: 14, border: '1.5px solid ' + BORDER, fontSize: 14, outline: 'none', boxSizing: 'border-box', fontFamily: SANS, color: INK, background: WHITE }}
+                      style={{ width: '100%', padding: '12px 14px', borderRadius: 14, border: '1.5px solid ' + BORDER, fontSize: 16, outline: 'none', boxSizing: 'border-box', fontFamily: SANS, color: INK, background: WHITE }}
                     />
                   </div>
                 ))}
@@ -1069,8 +1116,8 @@ export default function MenuClient({
               <textarea
                 value={checkoutForm.special_instructions}
                 onChange={e => setCheckoutForm(f => ({ ...f, special_instructions: e.target.value }))}
-                placeholder="Allergies, preferences…"
-                style={{ width: '100%', padding: '12px 14px', borderRadius: 14, border: '1.5px solid ' + BORDER, fontSize: 14, outline: 'none', resize: 'vertical', minHeight: 64, boxSizing: 'border-box', fontFamily: SANS, color: INK, background: WHITE }}
+                placeholder={words.orderNoteHint}
+                style={{ width: '100%', padding: '12px 14px', borderRadius: 14, border: '1.5px solid ' + BORDER, fontSize: 16, outline: 'none', resize: 'vertical', minHeight: 64, boxSizing: 'border-box', fontFamily: SANS, color: INK, background: WHITE }}
               />
             </div>
 
@@ -1100,7 +1147,8 @@ export default function MenuClient({
             {cartTotal < venue.minOrder && <p style={{ color: '#b45309', fontSize: 13, margin: '0 0 12px' }}>{'The minimum order is ' + fmtPrice(venue.minOrder) + '. Add ' + fmtPrice(venue.minOrder - cartTotal) + ' more.'}</p>}
             {opening?.state === 'closed' && <p style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px' }}>{opening.label + '. The venue will see your order when it opens.'}</p>}
 
-            {checkoutError && <p style={{ color: '#ef4444', fontSize: 13, marginBottom: 12 }}>{checkoutError}</p>}
+            {unpaid && !stripeModal && <p role="status" style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px', lineHeight: 1.45 }}>{'Order ' + unpaid.orderNumber + ' is not paid yet. Press the button below to pay for it.'}</p>}
+            {checkoutError && <p role="alert" style={{ color: '#ef4444', fontSize: 13, marginBottom: 12 }}>{checkoutError}</p>}
 
             {/* ARIA-LOYALTY-AUDIT-1 §3 — the way out of the dead end. Sends the customer into the
                 EXISTING 6-digit OTP flow (OnboardingClient + /api/cx/[slug]/auth) and asks it to
@@ -1115,7 +1163,8 @@ export default function MenuClient({
                   We&apos;ll text you a 6-digit code to confirm your number. Your order is saved — you&apos;ll come straight back here.
                 </p>
                 <a
-                  href={'/' + _slug + '/onboarding?next=' + encodeURIComponent('/menu/' + _slug)}
+                  href={'/' + _slug + '/onboarding?next=' + encodeURIComponent('/menu/' + _slug + (typeof window !== 'undefined' && menuKey && window.location.pathname.endsWith('/' + menuKey) ? '/' + menuKey : ''))}
+                  onClick={() => { try { sessionStorage.setItem(FORM_KEY, JSON.stringify(checkoutForm)) } catch { /* private mode */ } }}
                   style={{
                     display: 'block', width: '100%', padding: '13px 0', borderRadius: 9999,
                     background: LIME, color: INK, fontSize: 15, fontWeight: 800,
@@ -1132,7 +1181,7 @@ export default function MenuClient({
               disabled={ordering || cartTotal < venue.minOrder}
               style={{ width: '100%', padding: '16px 0', borderRadius: 9999, border: 'none', background: ordering ? BORDER : LIME, color: INK, fontSize: 16, fontWeight: 800, cursor: ordering ? 'not-allowed' : 'pointer', fontFamily: SANS }}
             >
-              {ordering ? 'Placing order…' : 'Place order · ' + fmtPrice(orderTotal)}
+              {ordering ? 'Placing order…' : (unpaid && unpaid.basket === JSON.stringify([cart, checkoutForm.fulfillment_type, checkoutForm.address, checkoutForm.payment_method]) ? 'Pay ' + fmtPrice(unpaid.total) + ' now' : 'Place order · ' + fmtPrice(orderTotal))}
             </button>
           </div>
         </div>
@@ -1154,7 +1203,7 @@ export default function MenuClient({
       {showQr && (
         <div onClick={() => setShowQr(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <div onClick={e => e.stopPropagation()} style={{ background: WHITE, borderRadius: 24, padding: '28px 24px', maxWidth: 320, width: '100%', textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.15)' }}>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: INK, margin: '0 0 4px', fontFamily: SANS }}>Share this menu</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 800, color: INK, margin: '0 0 4px', fontFamily: SANS }}>{words.food ? 'Share this menu' : 'Share this shop'}</h2>
             <p style={{ fontSize: 12, color: MUTED, margin: '0 0 20px' }}>Scan the QR code or copy the link</p>
             {qrDataUrl ? (
               <img src={qrDataUrl} alt="QR code" style={{ width: 200, height: 200, display: 'block', margin: '0 auto 20px', borderRadius: 12, border: '1px solid ' + BORDER }} />
@@ -1216,15 +1265,15 @@ function ProductCard({
   return (
     <div
       aria-disabled={soldOut || undefined}
-      onClick={() => { if (orderingEnabled && !soldOut) onOpen(p) }}
-      style={{ opacity: soldOut ? 0.55 : 1, background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, cursor: orderingEnabled ? 'pointer' : 'default', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+      onClick={() => onOpen(p)}
+      style={{ opacity: soldOut ? 0.55 : 1, background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, cursor: 'pointer', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
     >
       {/* Image area */}
       <div style={{ height: 110, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: '12px 8px 0', background: CANVAS }}>
         {p.image_url ? (
           <img src={p.image_url} alt={p.name} loading="lazy" style={{ maxHeight: 100, maxWidth: '100%', objectFit: 'contain', display: 'block' }} />
         ) : (
-          <div style={{ fontSize: 48, lineHeight: 1 }}>☕</div>
+          <span style={{ width: '100%', height: '100%', borderRadius: 16, overflow: 'hidden' }}><ItemLetter name={p.name} size={44} /></span>
         )}
       </div>
       {/* Card bottom */}
@@ -1236,7 +1285,8 @@ function ProductCard({
             </span>
           )}
           <div style={{ fontSize: 13, fontWeight: 700, color: INK, fontFamily: SANS, lineHeight: 1.3, marginBottom: 2 }}>
-            {a}<span style={{ fontFamily: SERIF, fontStyle: 'italic' }}>{b}</span>
+            {/* a real button, for a keyboard or a screen reader; the whole card opens with a finger */}
+            <button onClick={e => { e.stopPropagation(); onOpen(p) }} style={{ all: 'unset', cursor: 'pointer' }}>{a}<span style={{ fontFamily: SERIF, fontStyle: 'italic' }}>{b}</span></button>
           </div>
           <DietaryBadges product={p} small />
           {showDesc && p.description && (
@@ -1251,7 +1301,7 @@ function ProductCard({
           {orderingEnabled && !soldOut && (
             <button
               onClick={e => { e.stopPropagation(); onAdd(p) }}
-              style={{ width: 28, height: 28, borderRadius: '50%', background: LIME, border: 'none', fontSize: 18, fontWeight: 900, cursor: 'pointer', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}
+              style={{ width: 44, height: 44, margin: '-6px -4px -6px 0', borderRadius: '50%', background: LIME, border: 'none', fontSize: 18, fontWeight: 900, cursor: 'pointer', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}
               aria-label={'Add ' + p.name}
             >+</button>
           )}

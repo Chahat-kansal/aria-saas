@@ -31,7 +31,7 @@ export async function GET(_req: Request, { params }: Params) {
     const id = await resolveBusinessId(supabaseAdmin, idOrSlug)
     if (!id) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-    const [bizRes, followCountRes, postCountRes, recentPostsRes, b2bFollowingRes, b2bFollowersRes, highlightsRes] = await Promise.all([
+    const [bizRes, followCountRes, postCountRes, recentPostsRes, b2bFollowingRes, b2bFollowersRes, highlightsRes, loyaltyRes] = await Promise.all([
       supabaseAdmin.from('businesses')
         .select('id, slug, name, industry, city, suburb, logo_url, website, community_verified, community_bio, community_cover_url, google_rating, google_average_rating, google_review_link, google_business_url, phone, address, email')
         .eq('id', id).eq('is_active', true).maybeSingle(),
@@ -55,7 +55,9 @@ export async function GET(_req: Request, { params }: Params) {
       supabaseAdmin.from('community_story_highlights')
         .select('id, title, cover_url, post_ids, display_order')
         .eq('business_id', id).order('display_order', { ascending: true }).order('created_at', { ascending: true }),
+      supabaseAdmin.from('pos_loyalty_config').select('public_enrol_enabled, program_enabled').eq('business_id', id).maybeSingle(),
     ])
+    if (loyaltyRes.error) console.error('[community/businesses profile] rewards read failed:', loyaltyRes.error.message)
 
     if (!bizRes.data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
@@ -107,6 +109,8 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({
       your_status: yourStatus,
       banner_dismissed: bannerDismissed,
+      // EXTERNAL-LINKS — "join our rewards" led to "coming soon" at a shop with none. null = could not be read.
+      rewards_open: loyaltyRes.error ? null : !!loyaltyRes.data?.public_enrol_enabled && loyaltyRes.data.program_enabled !== false,
       business: bizRes.data,
       stats: {
         followers: followCountRes.count ?? 0,

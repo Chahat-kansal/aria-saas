@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -65,9 +66,9 @@ async function _POST(req: Request) {
 
   // Store GPS if provided
   if (body.latitude != null && body.longitude != null) {
-    await supabase.from('pos_timesheets')
+    must(await supabase.from('pos_timesheets')
       .update({ notes: 'GPS: ' + body.latitude.toFixed(6) + ',' + body.longitude.toFixed(6) + ' (±' + Math.round(body.accuracy ?? 0) + 'm)' })
-      .eq('id', result.timesheet_id)
+      .eq('id', result.timesheet_id), 'pos_timesheets update')
   }
 
   return NextResponse.json({

@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
+import { useVenue } from '@/components/public/venue'
+import { ItemLetter } from '@/components/public/ItemPicture'
 
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
@@ -34,6 +36,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
   closedLabel?: string | null
   note?: string | null
 }) {
+  const { words } = useVenue()
   const [items, setItems] = useState<CartItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [placing, setPlacing] = useState(false)
@@ -152,7 +155,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
               boxShadow: '0 0 24px rgba(217,245,78,0.4)',
             }}
           >
-            Browse menu
+            {words.browse}
           </a>
         </div>
         <CxTabBar slug={slug} active="cart" />
@@ -195,11 +198,11 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
             >
               {/* Thumbnail */}
               <div style={{
-                width: 56, height: 56, borderRadius: 10, flexShrink: 0,
+                width: 56, height: 56, borderRadius: 10, flexShrink: 0, overflow: 'hidden',
                 background: item.image_url
                   ? ('url(' + item.image_url + ') center/cover no-repeat #e8e4dc')
                   : '#e8e4dc',
-              }} />
+              }}>{!item.image_url && <ItemLetter name={item.product_name} size={28} />}</div>
 
               {/* Name + mods + stepper */}
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -208,8 +211,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
                 </p>
                 {modsLabel && (
                   <p style={{
-                    fontFamily: FB, fontSize: 11, color: INK_MUTED, margin: '0 0 6px', lineHeight: 1.3,
-                    overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
+                    fontFamily: FB, fontSize: 13, color: '#4b5563', margin: '0 0 6px', lineHeight: 1.35,
                   }}>
                     {modsLabel}
                   </p>
@@ -218,6 +220,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
                 <div style={{ display: 'inline-flex', alignItems: 'center', background: 'rgba(0,0,0,0.06)', borderRadius: 8, padding: '0 2px' }}>
                   <button
                     onClick={() => adjustQty(idx, -1)}
+                    aria-label={(item.quantity === 1 ? 'Remove ' : 'One less ') + item.product_name}
                     style={{ width: 44, height: 44, border: 'none', background: 'none', fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, cursor: 'pointer' }}
                   >
                     {'−'}
@@ -227,6 +230,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
                   </span>
                   <button
                     onClick={() => adjustQty(idx, 1)}
+                    aria-label={'One more ' + item.product_name}
                     style={{ width: 44, height: 44, border: 'none', background: 'none', fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, cursor: 'pointer' }}
                   >
                     {'+'}
@@ -272,7 +276,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
           style={{
             width: '100%', height: 52, borderRadius: 14,
             background: placing || !orderingEnabled || subtotal < minOrder ? 'rgba(0,0,0,0.12)' : ACCENT,
-            color: placing ? INK_MUTED : ACCENT_TEXT,
+            color: placing || !orderingEnabled || subtotal < minOrder ? '#4b5563' : ACCENT_TEXT,
             border: 'none',
             fontFamily: FB, fontSize: 16, fontWeight: 700,
             cursor: placing ? 'default' : 'pointer',
@@ -287,8 +291,8 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
         <a
           href={'/' + slug + '/menu'}
           style={{
-            display: 'block', textAlign: 'center', marginTop: 14,
-            fontFamily: FB, fontSize: 13, color: INK_MUTED, textDecoration: 'none',
+            display: 'block', textAlign: 'center', marginTop: 6, padding: '13px 0',
+            fontFamily: FB, fontSize: 14, color: '#4b5563', textDecoration: 'none',
           }}
         >
           ← Continue browsing

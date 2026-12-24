@@ -1,9 +1,9 @@
 'use client'
 import { useState } from 'react'
+import { useVenue } from '@/components/public/venue'
 
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
-const ACCENT_TEXT = '#2f3a06'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
 // ── Main nav icons ────────────────────────────────────────────────────────────
@@ -148,6 +148,9 @@ const MORE_ITEMS = [
 // ── More overlay panel ────────────────────────────────────────────────────────
 
 function MoreOverlay({ slug, onClose }: { slug: string; onClose: () => void }) {
+  const { words, bookings } = useVenue()
+  // "Book a table" showed in every shop, with bookings off too, and led to a page that said no.
+  const items = MORE_ITEMS.filter(i => i.key !== 'booking' || bookings)
   return (
     <>
       {/* Tap-outside scrim */}
@@ -168,7 +171,7 @@ function MoreOverlay({ slug, onClose }: { slug: string; onClose: () => void }) {
         padding: '18px 16px',
       }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          {MORE_ITEMS.map(({ key, label, Icon }) => (
+          {items.map(({ key, label, Icon }) => (
             <a
               key={key}
               href={'/' + slug + '/' + key}
@@ -182,8 +185,8 @@ function MoreOverlay({ slug, onClose }: { slug: string; onClose: () => void }) {
               }}
             >
               <Icon color={INK} />
-              <span style={{ fontFamily: FB, fontSize: 11, fontWeight: 500, color: INK, textAlign: 'center', lineHeight: 1.3 }}>
-                {label}
+              <span style={{ fontFamily: FB, fontSize: 12, fontWeight: 500, color: INK, textAlign: 'center', lineHeight: 1.3 }}>
+                {key === 'booking' ? words.book : label}
               </span>
             </a>
           ))}
@@ -202,17 +205,22 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
   dark?: boolean
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const { words } = useVenue()
   const moreActive = MORE_TAB_KEYS.includes(active)
 
   const tabs = [
     { key: 'home' as const,    label: 'Home',    href: '/' + slug },
-    { key: 'menu' as const,    label: 'Menu',    href: '/' + slug + '/menu' },
+    { key: 'menu' as const,    label: words.list, href: '/' + slug + '/menu' },
     { key: 'rewards' as const, label: 'Rewards', href: '/' + slug + '/rewards' },
     { key: 'wallet' as const,  label: 'Wallet',  href: '/' + slug + '/wallet' },
   ]
 
   const bgColor = dark ? 'rgba(20,19,15,0.92)' : 'rgba(243,239,228,0.9)'
-  const inactiveColor = dark ? 'rgba(255,255,255,0.38)' : '#8a8a84'
+  const inactiveColor = dark ? 'rgba(255,255,255,0.62)' : '#5f5f58'
+  // Lime on cream measured 1.1 to 1: the tab you are on was the one you could not read. Ink on a lime disc instead.
+  const activeText = dark ? ACCENT : INK
+  const activeIcon = dark ? ACCENT : INK
+  const activeDisc = dark ? 'rgba(217,245,78,0.14)' : ACCENT
 
   return (
     <>
@@ -233,11 +241,12 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
       }}>
         {tabs.map(t => {
           const on = active === t.key
-          const iconColor = on ? ACCENT : inactiveColor
+          const iconColor = on ? activeIcon : inactiveColor
           return (
             <a
               key={t.key}
               href={t.href}
+              aria-current={on ? 'page' : undefined}
               style={{
                 flex: 1, display: 'flex', flexDirection: 'column',
                 alignItems: 'center', justifyContent: 'center',
@@ -245,8 +254,8 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
               }}
             >
               <div style={{
-                width: 44, height: 44, borderRadius: '50%',
-                background: on ? 'rgba(217,245,78,0.14)' : 'transparent',
+                width: 44, height: 32, borderRadius: 16,
+                background: on ? activeDisc : 'transparent',
                 boxShadow: on ? '0 0 14px rgba(217,245,78,0.45)' : 'none',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
@@ -255,7 +264,7 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
                 {t.key === 'rewards' && <IconGift color={iconColor} />}
                 {t.key === 'wallet'  && <IconCard color={iconColor} />}
               </div>
-              <span style={{ fontFamily: FB, fontSize: 10, fontWeight: on ? 700 : 400, color: on ? ACCENT : inactiveColor, letterSpacing: '0.01em' }}>
+              <span style={{ fontFamily: FB, fontSize: 11, fontWeight: on ? 700 : 500, color: on ? activeText : inactiveColor, letterSpacing: '0.01em' }}>
                 {t.label}
               </span>
 
@@ -264,8 +273,8 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
                   position: 'absolute', top: 4, right: '50%',
                   transform: 'translateX(16px)',
                   minWidth: 16, height: 16, borderRadius: 8,
-                  background: ACCENT, color: ACCENT_TEXT,
-                  fontFamily: FB, fontSize: 9, fontWeight: 700,
+                  background: INK, color: ACCENT,
+                  fontFamily: FB, fontSize: 10, fontWeight: 700,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   padding: '0 4px',
                 }}>
@@ -279,6 +288,7 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
         {/* More button — 5th tab */}
         <button
           onClick={() => setMoreOpen(o => !o)}
+          aria-expanded={moreOpen}
           style={{
             flex: 1, display: 'flex', flexDirection: 'column',
             alignItems: 'center', justifyContent: 'center',
@@ -287,14 +297,14 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
           }}
         >
           <div style={{
-            width: 44, height: 44, borderRadius: '50%',
-            background: (moreActive || moreOpen) ? 'rgba(217,245,78,0.14)' : 'transparent',
+            width: 44, height: 32, borderRadius: 16,
+            background: (moreActive || moreOpen) ? activeDisc : 'transparent',
             boxShadow: (moreActive || moreOpen) ? '0 0 14px rgba(217,245,78,0.45)' : 'none',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <IconMore color={(moreActive || moreOpen) ? ACCENT : inactiveColor} />
+            <IconMore color={(moreActive || moreOpen) ? activeIcon : inactiveColor} />
           </div>
-          <span style={{ fontFamily: FB, fontSize: 10, fontWeight: (moreActive || moreOpen) ? 700 : 400, color: (moreActive || moreOpen) ? ACCENT : inactiveColor, letterSpacing: '0.01em' }}>
+          <span style={{ fontFamily: FB, fontSize: 11, fontWeight: (moreActive || moreOpen) ? 700 : 500, color: (moreActive || moreOpen) ? activeText : inactiveColor, letterSpacing: '0.01em' }}>
             More
           </span>
         </button>

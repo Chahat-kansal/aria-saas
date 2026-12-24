@@ -32,7 +32,7 @@ export function fakeDb() {
       const q: Record<string, unknown> = {}
       const rows = () => (state.tables[table] ?? []).filter(r => filters.every(([c, v]) => String(r[c]) === String(v)))
       const err = () => state.errors[`${table}:${op}`] ?? null
-      for (const m of ['neq', 'order', 'limit', 'in', 'gte', 'lte', 'gt', 'not', 'or', 'is']) q[m] = () => q
+      for (const m of ['neq', 'order', 'limit', 'in', 'gte', 'lte', 'gt', 'not', 'or', 'is', 'range']) q[m] = () => q
       q.select = () => q
       q.eq = (c: string, v: unknown) => { filters.push([c, v]); return q }
       q.delete = () => { op = 'delete'; state.writes.push({ table, op, payload: undefined, filters }); return q }

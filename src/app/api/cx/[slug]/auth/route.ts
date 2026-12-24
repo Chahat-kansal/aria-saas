@@ -189,8 +189,9 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       identityId = newIdentity.id as string
     }
 
-    // Link or create pos_customers membership
-    const { customer_id, name } = await linkOrCreateMembership(identityId, bid, { phone })
+    // Link or create pos_customers membership. The join page asked for a first name and never sent it, so every
+    // new member was "Member": on their card, on the shop's customer list and on the order the kitchen made.
+    const { customer_id, name } = await linkOrCreateMembership(identityId, bid, { phone }, typeof body.name === 'string' ? body.name : undefined)
 
     // Mint session token
     const rawToken = mintSessionToken()

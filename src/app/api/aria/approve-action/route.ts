@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -82,9 +83,9 @@ async function _POST(req: Request) {
       }).eq('id', action_id)
     }
   } catch (e) {
-    await supabaseAdmin.from('aria_agent_actions').update({
+    noted(await supabaseAdmin.from('aria_agent_actions').update({
       error_detail: (e as Error).message,
-    }).eq('id', action_id)
+    }).eq('id', action_id), 'aria_agent_actions update')
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 })
   }
 

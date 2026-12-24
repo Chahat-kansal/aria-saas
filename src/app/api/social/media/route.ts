@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { userCanUseBusiness } from '@/lib/auth/get-bid'
@@ -127,7 +128,7 @@ async function _DELETE(req: Request) {
   if (!media) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', media.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  await supabaseAdmin.from('business_media').delete().eq('id', id)
+  must(await supabaseAdmin.from('business_media').delete().eq('id', id), 'business_media delete')
   return NextResponse.json({ ok: true })
 }
 

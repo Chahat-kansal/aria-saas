@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { BaseAgent } from './base-agent';
 import { UNASSIGNED_SUPPLIER, supplierIdForDb } from './reorder-draft'
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
@@ -62,9 +63,9 @@ export class ReorderAgent extends BaseAgent {
 
     try {
       // Fetch active products with stock tracking
-      const { data: products, error: prodErr } = await this.supabase.from('pos_products')
+      const { data: products, error: prodErr } = await allRows(this.supabase.from('pos_products')
         .select('id,name,sku,case_quantity,stock_quantity,cost_price,supplier_id')
-        .eq('business_id', business_id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(500);
+        .eq('business_id', business_id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'));
 
       if (prodErr) throw new Error('product read failed: ' + prodErr.message);
       if (!products?.length) return { decisions: [], errors: [], duration_ms: Date.now() - started };
@@ -75,12 +76,11 @@ export class ReorderAgent extends BaseAgent {
       const Z = zFromServiceLevel(serviceLevel);
 
       const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
-      const { data: recentSales, error: salesErr } = await this.supabase.from('pos_sales')
+      const { data: recentSales, error: salesErr } = await allRows(this.supabase.from('pos_sales')
         .select('id,created_at')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', cutoff)
-        .limit(2000);
+        .gte('created_at', cutoff).order('id'));
       if (salesErr) throw new Error('sales read failed: ' + salesErr.message);
       const recentSaleIds = (recentSales ?? []).map(s => s.id);
       const saleDateMap = new Map<string, string>(
@@ -92,11 +92,10 @@ export class ReorderAgent extends BaseAgent {
       const dailyUnitsByProduct = new Map<string, Map<string, number>>();
 
       if (recentSaleIds.length > 0) {
-        const { data: saleItems, error: itemErr } = await this.supabase.from('pos_sale_items')
+        const { data: saleItems, error: itemErr } = await allRowsFor(recentSaleIds, some => this.supabase.from('pos_sale_items')
           .select('product_id,quantity,sale_id')
-          .in('sale_id', recentSaleIds)
-          .in('product_id', products.map(p => p.id))
-          .limit(10000);
+          .in('sale_id', some)
+          .in('product_id', products.map(p => p.id)).order('id'));
         if (itemErr) throw new Error('sale items read failed: ' + itemErr.message);
         for (const si of (saleItems ?? [])) {
           sold30d.set(si.product_id, (sold30d.get(si.product_id) ?? 0) + (si.quantity ?? 0));
@@ -111,17 +110,16 @@ export class ReorderAgent extends BaseAgent {
 
       // Fetch 90-day sales for trend calculation
       const cutoff90 = new Date(Date.now() - 90 * 86400000).toISOString();
-      const { data: sales90, error: s90Err } = await this.supabase.from('pos_sales')
+      const { data: sales90, error: s90Err } = await allRows(this.supabase.from('pos_sales')
         .select('id').eq('business_id', business_id).eq('status', 'completed')
-        .gte('created_at', cutoff90).limit(5000);
+        .gte('created_at', cutoff90).order('id'));
       if (s90Err) throw new Error('90-day sales read failed: ' + s90Err.message);
       const sold90d = new Map<string, number>();
       if ((sales90 ?? []).length > 0) {
-        const { data: items90, error: i90Err } = await this.supabase.from('pos_sale_items')
+        const { data: items90, error: i90Err } = await allRowsFor((sales90 ?? []).map(s => s.id), some => this.supabase.from('pos_sale_items')
           .select('product_id,quantity')
-          .in('sale_id', (sales90 ?? []).map(s => s.id))
-          .in('product_id', products.map(p => p.id))
-          .limit(20000);
+          .in('sale_id', some)
+          .in('product_id', products.map(p => p.id)).order('id'));
         if (i90Err) throw new Error('90-day sale items read failed: ' + i90Err.message);
         for (const si of (items90 ?? [])) {
           sold90d.set(si.product_id, (sold90d.get(si.product_id) ?? 0) + (si.quantity ?? 0));

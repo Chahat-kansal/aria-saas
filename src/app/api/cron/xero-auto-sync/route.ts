@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -109,14 +110,14 @@ export async function GET(req: Request) {
         // Prepare: fetch today's sales
         const dayStart = today + 'T00:00:00.000Z'
         const dayEnd   = today + 'T23:59:59.999Z'
-        const { data: sales } = await supabaseAdmin
+        const { data: sales } = await orStop(allRows(supabaseAdmin
           .from('pos_sales')
           .select('id, total_amount, tax_amount, tax_total, payment_method')
           .eq('business_id', biz.id)
           // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — daily receipts journal (refund rows net, as before).
           .in('status', REPORTABLE_STATUSES)
           .gte('created_at', dayStart)
-          .lte('created_at', dayEnd)
+          .lte('created_at', dayEnd).order('id')))
 
         if (!sales?.length) { skipped++; continue }
 

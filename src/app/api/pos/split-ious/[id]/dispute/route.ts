@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -36,7 +37,7 @@ async function _POST(req: Request, ctx: Ctx) {
   const { reason } = parsed.data
   if (!reason?.trim()) return NextResponse.json({ error: 'reason required' }, { status: 400 })
 
-  await supabase.from('split_ious').update({ status: 'disputed', disputed_at: new Date().toISOString(), dispute_reason: reason, disputed_by: user.id }).eq('id', id)
+  must(await supabase.from('split_ious').update({ status: 'disputed', disputed_at: new Date().toISOString(), dispute_reason: reason, disputed_by: user.id }).eq('id', id), 'split_ious update')
   return NextResponse.json({ ok: true })
 }
 

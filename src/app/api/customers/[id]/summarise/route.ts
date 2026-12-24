@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -73,10 +74,10 @@ Business: ${biz.name}, ${biz.industry ?? 'retail'}, ${biz.city ?? 'AU'}`
   }
 
   if (summary) {
-    await supabaseAdmin.from('customers').update({
+    noted(await supabaseAdmin.from('customers').update({
       ai_summary: summary,
       ai_summary_at: new Date().toISOString(),
-    }).eq('id', params.id)
+    }).eq('id', params.id), 'customers update')
   }
 
   waitUntil((async () => {

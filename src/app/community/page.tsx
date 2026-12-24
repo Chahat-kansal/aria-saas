@@ -34,7 +34,7 @@ export default async function CommunityEntryPage() {
       const cafe = cafes[0]
       return (
         <main style={{ maxWidth: MAX_W, margin: '0 auto', padding: '20px 16px 24px' }}>
-          <h1 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 4px', color: PALETTE.ink }}>your café</h1>
+          <h1 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 4px', color: PALETTE.ink }}>your shop</h1>
           <div style={{ marginBottom: 24 }}>
             <Link href={`/community/${cafe.businesses!.slug}`} prefetch={false} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -52,7 +52,7 @@ export default async function CommunityEntryPage() {
     if (cafes.length > 1) {
       return (
         <main style={{ maxWidth: MAX_W, margin: '0 auto', padding: '20px 16px 24px' }}>
-          <h1 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 4px', color: PALETTE.ink }}>your cafés</h1>
+          <h1 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 4px', color: PALETTE.ink }}>your shops</h1>
           <p style={{ fontSize: 11, color: PALETTE.inkSoft, margin: '0 0 16px' }}>You&rsquo;re a member at {cafes.length} places on Aria.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 24 }}>
             {cafes.map(c => (

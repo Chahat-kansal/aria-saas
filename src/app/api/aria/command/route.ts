@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
@@ -201,12 +202,12 @@ async function _POST(req: Request): Promise<Response> {
         .split('T')[0];
 
       const [salesRes, topProductsRes, customerCountRes] = await Promise.all([
-        supabase
+        allRows(supabase
           .from('pos_sales')
           .select('total_amount, created_at')
           .eq('business_id', business_id)
           .eq('status', 'completed')
-          .gte('created_at', `${today}T00:00:00`),
+          .gte('created_at', `${today}T00:00:00`).order('id')),
         supabase
           .from('pos_sale_items')
           .select('product_name, quantity')

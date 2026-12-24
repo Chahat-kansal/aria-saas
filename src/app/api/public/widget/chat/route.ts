@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
 
+import { allRows } from '@/lib/pos/read-all'
 import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -166,11 +167,11 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
     let topSellersContext = ''
     try {
       const since = new Date(Date.now() - 30 * 86400_000).toISOString()
-      const { data: items } = await supabaseAdmin.from('pos_sale_items')
+      const { data: items } = await allRows(supabaseAdmin.from('pos_sale_items')
         .select('product_name, quantity, pos_sales!inner(business_id, created_at, status)')
         .eq('pos_sales.business_id', businessId)
         .eq('pos_sales.status', 'completed')
-        .gte('pos_sales.created_at', since).limit(2000)
+        .gte('pos_sales.created_at', since).order('id'))
       const counts: Record<string, number> = {}
       for (const r of (items ?? []) as Array<{ product_name: string | null; quantity: number | null }>) {
         if (!r.product_name) continue
@@ -324,12 +325,12 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
     }
     if (apptData?.booking_confirmed && !slotProblem) {
       const maxPerSlot = Number(config.max_bookings_per_slot ?? 1)
-      const { data: existing } = await supabaseAdmin
+      const { data: existing } = await allRows(supabaseAdmin
         .from('bookings').select('id')
         .eq('business_id', businessId)
         .eq('booking_date', apptData.booking_date)
         .eq('booking_time', apptData.booking_time)
-        .neq('status', 'cancelled')
+        .neq('status', 'cancelled').order('id'))
       const slotFull = (existing?.length ?? 0) >= maxPerSlot
 
       if (slotFull) {

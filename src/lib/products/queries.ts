@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { Outlet, PriceSet, ProductPrice, OutletInventory, ProductBarcode, ProductLoyalty, ProductImage, ProductWithFullDetail } from './types'
 
 type SupabaseClient = ReturnType<typeof import('@/lib/supabase-server').createServerSupabaseClient>
@@ -43,11 +44,11 @@ export async function getProductWithFullDetail(
       .eq('business_id', businessId)
       .order('outlet_id', { ascending: true, nullsFirst: true })
       .order('quantity'),
-    supabase
+    allRows(supabase
       .from('pos_outlet_inventory')
       .select('*')
       .eq('product_id', productId)
-      .eq('business_id', businessId),
+      .eq('business_id', businessId).order('id')),
     supabase
       .from('pos_product_barcodes')
       .select('*')

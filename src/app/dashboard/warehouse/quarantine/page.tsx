@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 
@@ -43,7 +44,7 @@ export default function QuarantinePage() {
   async function updateStatus(id: string, status: string, qty?: number) {
     if (!business?.id) return;
     setSaving(true);
-    await fetch('/api/warehouse/quarantine', {
+    await saveFetch('/api/warehouse/quarantine', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, business_id: business.id, status, resolution, quantity_released: qty }),
     });

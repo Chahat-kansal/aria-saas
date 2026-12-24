@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -71,11 +72,11 @@ async function _GET(req: Request) {
   ));
   const totalById = new Map<string, number | null>();
   if (openIds.length > 0) {
-    const { data: sales, error: salesErr } = await supabase
+    const { data: sales, error: salesErr } = await allRowsFor(openIds, some => supabase
       .from('pos_sales')
       .select('id, total_amount, status')
       .eq('business_id', bid)
-      .in('id', openIds);
+      .in('id', some).order('id'));
     // RULE 7 — the error is checked, not discarded. An unreadable tab reports unknown (null), which
     // is what the card renders as "—". It never reports $0.00, which would be a claim.
     if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });

@@ -1,6 +1,9 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { startOfDayAEST } from '@/lib/date-au'
+import { allRowsFor, orStop } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -28,29 +31,27 @@ async function _GET() {
 
   if (!businesses?.length) return NextResponse.json({ portfolio: [] });
 
-  // Start of today in the server's clock — good enough for a snapshot strip
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
-  const startIso = startOfDay.toISOString();
-
+  // Each shop's own midnight. The server's is 10 or 11 am, so mornings were missing.
   const ids = businesses.map(b => b.id);
+  const startOf = new Map(await Promise.all(ids.map(async id => [id, startOfDayAEST(undefined, await resolveBusinessTimezone(id)).toISOString()] as const)));
+  const startIso = [...startOf.values()].sort()[0];
 
   // One query each, scoped to the user's business IDs only
   const [{ data: sales }, { data: products }] = await Promise.all([
-    supabase
+    orStop(allRowsFor(ids, some => supabase
       .from('pos_sales')
       .select('business_id,total_amount,status,created_at')
-      .in('business_id', ids)
+      .in('business_id', some)
       .eq('status', 'completed')
-      .gte('created_at', startIso),
-    supabase
+      .gte('created_at', startIso).order('id'))),
+    orStop(allRowsFor(ids, some => supabase
       .from('pos_products')
       .select('business_id,stock_quantity,low_stock_threshold,track_stock,track_inventory,is_active')
-      .in('business_id', ids),
+      .in('business_id', some).order('id'))),
   ]);
 
   const portfolio = businesses.map(b => {
-    const bizSales = (sales ?? []).filter(s => s.business_id === b.id);
+    const bizSales = (sales ?? []).filter(s => s.business_id === b.id && new Date(s.created_at) >= new Date(startOf.get(b.id)!));
     const revenue = bizSales.reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0);
     const saleCount = bizSales.length;
     const lowStock = (products ?? []).filter(p =>

@@ -1,7 +1,10 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { runAriaModel, parseModelJson } from '@/lib/aria/model-router';
-import { todayAEST, toAESTStart, toAESTEnd, nowAEST } from '@/lib/date-au';
+import { todayAEST, toAESTStart, toAESTEnd, addDaysYmd } from '@/lib/date-au';
 
 type Row = Record<string, any>;
 
@@ -49,24 +52,19 @@ function daysAgo(days: number) {
   return new Date(Date.now() - days * 86400000).toISOString();
 }
 
-function todayStart() {
-  // TZ-1: AEST midnight, not server/UTC midnight
-  return toAESTStart(todayAEST());
+function todayStart(tz: string) {
+  // TZ-1: the shop's midnight, not server/UTC midnight
+  return toAESTStart(todayAEST(tz), tz);
 }
 
-function yesterdayWindow() {
-  // TZ-1: yesterday's AEST calendar date, bounded with +10:00 instants
-  const yday = new Date(nowAEST().getTime() - 86400000).toISOString().slice(0, 10);
-  return { start: toAESTStart(yday), end: toAESTEnd(yday) };
+function yesterdayWindow(tz: string) {
+  const yday = addDaysYmd(todayAEST(tz), -1);
+  return { start: toAESTStart(yday, tz), end: toAESTEnd(yday, tz) };
 }
 
-function lastWeekSameWindow() {
-  const start = new Date();
-  start.setDate(start.getDate() - 7);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setHours(23, 59, 59, 999);
-  return { start: start.toISOString(), end: end.toISOString() };
+function lastWeekSameWindow(tz: string) {
+  const day = addDaysYmd(todayAEST(tz), -7);
+  return { start: toAESTStart(day, tz), end: toAESTEnd(day, tz) };
 }
 
 async function safeQuery<T = Row>(
@@ -75,9 +73,10 @@ async function safeQuery<T = Row>(
   build: (q: any) => any
 ): Promise<T[]> {
   try {
-    const { data, error } = await build(supabase.from(table).select('*'));
+    // Every row, not the first 1,000: these are added up.
+    const { data, error } = await allRows<T>(build(supabase.from(table).select('*')).order('id'));
     if (error) return [];
-    return (Array.isArray(data) ? data : []) as T[];
+    return data ?? [];
   } catch {
     return [];
   }
@@ -94,62 +93,56 @@ function centsToDollars(cents: number) {
 
 export async function runLiveMonitor(businessId: string): Promise<LiveMonitorResult> {
   const supabase = createServerSupabaseClient();
-  const today = todayStart();
-  const yesterday = yesterdayWindow();
-  const lastWeek = lastWeekSameWindow();
+  const tz = await resolveBusinessTimezone(businessId);
+  const today = todayStart(tz);
+  const yesterday = yesterdayWindow(tz);
+  const lastWeek = lastWeekSameWindow(tz);
   const since7 = daysAgo(7);
 
   const [
     todaySales,
-    yesterdaySales,
-    lastWeekSales,
     todaySaleItems,
     products,
     stockMovements,
     staffShifts,
   ] = await Promise.all([
     safeQuery(supabase, 'pos_sales', q =>
-      q.eq('business_id', businessId).gte('created_at', today).order('created_at', { ascending: false }).limit(500)
-    ),
-    safeQuery(supabase, 'pos_sales', q =>
-      q.eq('business_id', businessId).gte('created_at', yesterday.start).lte('created_at', yesterday.end).limit(500)
-    ),
-    safeQuery(supabase, 'pos_sales', q =>
-      q.eq('business_id', businessId).gte('created_at', lastWeek.start).lte('created_at', lastWeek.end).limit(500)
+      q.eq('business_id', businessId).eq('status', 'completed').gte('created_at', today).order('created_at', { ascending: false })
     ),
     (async (): Promise<Row[]> => {
       try {
-        const { data } = await supabase
+        const { data } = await allRows(supabase
           .from('pos_sales')
           .select('pos_sale_items(product_name, quantity, unit_price, line_total)')
-          .eq('business_id', businessId)
-          .gte('created_at', today)
-          .limit(500);
+          .eq('business_id', businessId).eq('status', 'completed')
+          .gte('created_at', today).order('id'));
         return (data ?? []).flatMap((s: Row) => Array.isArray(s.pos_sale_items) ? s.pos_sale_items as Row[] : []);
       } catch { return []; }
     })(),
     safeQuery(supabase, 'pos_products', q =>
-      q.eq('business_id', businessId).order('name').limit(1000)
+      q.eq('business_id', businessId).order('name')
     ),
     safeQuery(supabase, 'stock_movements', q =>
-      q.eq('business_id', businessId).gte('created_at', since7).order('created_at', { ascending: false }).limit(500)
+      q.eq('business_id', businessId).gte('created_at', since7).order('created_at', { ascending: false })
     ),
     safeQuery(supabase, 'staff_shifts', q =>
-      q.eq('business_id', businessId).gte('start_time', today).limit(50)
+      q.eq('business_id', businessId).gte('start_time', today)
     ),
   ]);
 
-  // --- Revenue aggregation ---
-  const todayRevenue = todaySales.reduce((s, r) => s + (Number(r.total_cents ?? r.total ?? 0)), 0);
-  const yesterdayRevenue = yesterdaySales.reduce((s, r) => s + (Number(r.total_cents ?? r.total ?? 0)), 0);
-  const lastWeekRevenue = lastWeekSales.reduce((s, r) => s + (Number(r.total_cents ?? r.total ?? 0)), 0);
+  // --- Revenue, from the one revenue helper (it stops when a page cannot be read) ---
+  const [todayRevenue, yesterdayRevenue, lastWeekRevenue] = (await Promise.all([
+    getRevenueForWindow(businessId, today, new Date().toISOString()),
+    getRevenueForWindow(businessId, yesterday.start, yesterday.end),
+    getRevenueForWindow(businessId, lastWeek.start, lastWeek.end),
+  ])).map(w => Math.round(w.revenue * 100));
 
   // --- Top products today ---
   const productRevMap: Record<string, { name: string; qty: number; revenue_cents: number }> = {};
   for (const item of todaySaleItems) {
     const name = item.product_name ?? item.name ?? item.product_id ?? 'Unknown';
     const qty = Number(item.quantity ?? 1);
-    const rev = Number(item.total_cents ?? item.subtotal_cents ?? item.price_cents ?? 0);
+    const rev = Math.round((Number(item.line_total) || 0) * 100);
     if (!productRevMap[name]) productRevMap[name] = { name, qty: 0, revenue_cents: 0 };
     productRevMap[name].qty += qty;
     productRevMap[name].revenue_cents += rev;

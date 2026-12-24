@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -146,10 +147,10 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
     { access: 'public', contentType: 'application/pdf' },
   )
 
-  await supabaseAdmin.from('invoices').update({
+  noted(await supabaseAdmin.from('invoices').update({
     pdf_url: blob.url,
     updated_at: new Date().toISOString(),
-  }).eq('id', params.id)
+  }).eq('id', params.id), 'invoices update')
 
   return NextResponse.json({ pdf_url: blob.url })
 }

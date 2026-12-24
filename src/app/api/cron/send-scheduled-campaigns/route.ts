@@ -1,3 +1,5 @@
+import { allRowsFor } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { sendSMS } from '@/lib/clicksend'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -38,7 +40,7 @@ export async function GET(req: Request) {
 
   const [{ data: campaignsRaw }, { data: customers }] = await Promise.all([
     supabaseAdmin.from('campaigns').select('*').in('id', campaignIds),
-    supabaseAdmin.from('pos_customers').select('id, name, phone, email').in('id', customerIds),
+    allRowsFor(customerIds, some => supabaseAdmin.from('pos_customers').select('id, name, phone, email').in('id', some).order('id')),
   ])
 
   const campMap = Object.fromEntries(
@@ -58,15 +60,15 @@ export async function GET(req: Request) {
     for (const campId of seqCampIds) {
       const camp = campMap[campId]
       if (!camp?.created_at || !camp.business_id) continue
-      const { data: sales } = await supabaseAdmin
+      const { data: sales } = await allRowsFor(seqCustIds, some => supabaseAdmin
         .from('pos_sales')
         .select('customer_id')
         .eq('business_id', camp.business_id)
-        .in('customer_id', seqCustIds)
+        .in('customer_id', some)
         .gt('created_at', camp.created_at)
         // revenue-rail: parked — sequence stop-on-return decides who gets the next send (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
         .neq('status', 'voided')
-        .limit(500)
+        .order('id'))
       for (const sale of sales ?? []) {
         returnedKeys.add(`${campId}:${sale.customer_id}`)
       }
@@ -124,18 +126,18 @@ export async function GET(req: Request) {
   }
 
   const now = new Date().toISOString()
-  if (sentIds.length > 0) await supabaseAdmin.from('campaign_sends').update({ status: 'sent', sent_at: now }).in('id', sentIds)
-  if (failedIds.length > 0) await supabaseAdmin.from('campaign_sends').update({ status: 'failed' }).in('id', failedIds)
+  if (sentIds.length > 0) noted(await supabaseAdmin.from('campaign_sends').update({ status: 'sent', sent_at: now }).in('id', sentIds), 'campaign_sends update')
+  if (failedIds.length > 0) noted(await supabaseAdmin.from('campaign_sends').update({ status: 'failed' }).in('id', failedIds), 'campaign_sends update')
   if (skippedIds.length > 0) {
     // sequence_skip_reason is a new column — cast update payload
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await supabaseAdmin.from('campaign_sends').update({ status: 'skipped', sequence_skip_reason: 'customer_returned' } as any).in('id', skippedIds)
+    noted(await supabaseAdmin.from('campaign_sends').update({ status: 'skipped', sequence_skip_reason: 'customer_returned' } as any).in('id', skippedIds), 'campaign_sends update')
   }
 
   // Update sent_count on campaigns
   for (const cid of campaignIds) {
     const n = sentIds.filter(sid => due.find(d => d.id === sid && d.campaign_id === cid)).length
-    if (n > 0) await supabaseAdmin.from('campaigns').update({ sent_count: n, status: 'sent' }).eq('id', cid)
+    if (n > 0) noted(await supabaseAdmin.from('campaigns').update({ sent_count: n, status: 'sent' }).eq('id', cid), 'campaigns update')
   }
 
   // Aria Intelligence: log returned customers from sequence campaigns as positive events
@@ -211,6 +213,6 @@ async function updateRevenue() {
 
     const cost = rows.length * 0.05
     const roi = cost > 0 ? Math.round(((revenue - cost) / cost) * 100) : 0
-    await supabaseAdmin.from('campaigns').update({ attributed_revenue: revenue, returned_customers: returned.size, roi_percent: roi }).eq('id', campaignId)
+    noted(await supabaseAdmin.from('campaigns').update({ attributed_revenue: revenue, returned_customers: returned.size, roi_percent: roi }).eq('id', campaignId), 'campaigns update')
   }
 }

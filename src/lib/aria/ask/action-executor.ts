@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { draftFromPlan, SEND_NEEDS_TAP } from './message-draft'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { createHash } from 'crypto'
@@ -417,12 +418,12 @@ export async function runAction(
           const actualDelta = newQty - prev
           // attributed audit row (text adjusted_by — pos_stock_adjustments.adjusted_by is text)
           if (actualDelta !== 0) {
-            await supabase.from('pos_stock_adjustments').insert({
+            noted(await supabase.from('pos_stock_adjustments').insert({
               business_id: businessId, product_id: pid, outlet_id: adjOutletId,
               adjustment_qty: actualDelta, reason: 'ask_aria_adjust', adjusted_by: 'Ask Aria',
-            })
+            }), 'pos_stock_adjustments insert')
           }
-          await supabase.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', pid).eq('business_id', businessId)
+          noted(await supabase.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', pid).eq('business_id', businessId), 'pos_products update')
           stockMoves.push({ product_id: pid, name: p.name, from: prev, to: newQty, delta: actualDelta })
           affectedCount++
         }

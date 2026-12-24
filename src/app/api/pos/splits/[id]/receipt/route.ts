@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -49,7 +50,7 @@ async function _POST(req: Request, ctx: Ctx) {
   }
 
   // Mark receipt as sent
-  await supabase.from('pos_sale_splits').update({ receipt_sent_at: new Date().toISOString(), receipt_method: delivery_method, receipt_email: email ?? null, receipt_phone: phone ?? null }).eq('id', id)
+  noted(await supabase.from('pos_sale_splits').update({ receipt_sent_at: new Date().toISOString(), receipt_method: delivery_method, receipt_email: email ?? null, receipt_phone: phone ?? null }).eq('id', id), 'pos_sale_splits update')
   return NextResponse.json({ ok: true, html })
 }
 

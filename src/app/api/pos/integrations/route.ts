@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { encryptFieldSafe } from '@/lib/encryption'
@@ -137,30 +138,30 @@ async function _POST(req: NextRequest) {
   // ── Revoke ──────────────────────────────────────────────────────────────
   if (action === 'revoke') {
     const { integration_key } = body as { integration_key: string }
-    await supabase.from('pos_oauth_integrations').update({
+    must(await supabase.from('pos_oauth_integrations').update({
       status: 'revoked', access_token_encrypted: null,
       refresh_token_encrypted: null, token_expires_at: null,
       updated_at: new Date().toISOString(),
-    }).eq('business_id', bid).eq('integration_key', integration_key)
+    }).eq('business_id', bid).eq('integration_key', integration_key), 'pos_oauth_integrations update')
     return NextResponse.json({ success: true })
   }
 
   // ── Log interest (partnership_pending integrations) ─────────────────────
   if (action === 'log_interest') {
     const { integration_key } = body as { integration_key: string }
-    await supabase.from('pos_oauth_integrations').upsert({
+    must(await supabase.from('pos_oauth_integrations').upsert({
       business_id: bid, integration_key, status: 'pending',
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'business_id,integration_key' })
+    }, { onConflict: 'business_id,integration_key' }), 'pos_oauth_integrations upsert')
     return NextResponse.json({ success: true })
   }
 
   // ── Update settings ─────────────────────────────────────────────────────
   if (action === 'settings') {
     const { integration_key, config } = body as { integration_key: string; config: unknown }
-    await supabase.from('pos_oauth_integrations').update({
+    must(await supabase.from('pos_oauth_integrations').update({
       config, updated_at: new Date().toISOString(),
-    }).eq('business_id', bid).eq('integration_key', integration_key)
+    }).eq('business_id', bid).eq('integration_key', integration_key), 'pos_oauth_integrations update')
     return NextResponse.json({ success: true })
   }
 

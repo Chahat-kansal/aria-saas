@@ -2,6 +2,9 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { toAESTWallClock } from '@/lib/date-au'
+import { allRows } from '@/lib/pos/read-all'
 import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -44,9 +47,10 @@ async function bestTimes(business_id: string): Promise<Record<number, number>> {
   // Score engagement: like=2, comment=4, save=3, share=3, view=1
   const weight: Record<string, number> = { like: 2, comment: 4, save: 3, share: 3, view: 1 }
   const dowHourScore: Record<string, number> = {}
+  const shopTz = await resolveBusinessTimezone(business_id)
   for (const e of (engs ?? []) as Eng[]) {
-    const d = new Date(e.created_at)
-    const key = d.getDay() + '-' + d.getHours()
+    const d = toAESTWallClock(e.created_at, shopTz)
+    const key = d.getUTCDay() + '-' + d.getUTCHours()
     dowHourScore[key] = (dowHourScore[key] ?? 0) + (weight[e.engagement_type] ?? 1)
   }
   if (Object.keys(dowHourScore).length === 0) return defaultByDow
@@ -88,10 +92,10 @@ async function _POST() {
     supabaseAdmin.from('businesses').select('name, industry, city, suburb, community_bio').eq('id', bid).maybeSingle(),
     supabaseAdmin.from('pos_products').select('name, price, stock_quantity, track_stock, track_inventory, status')
       .eq('business_id', bid).eq('is_active', true).order('updated_at', { ascending: false }).limit(40),
-    supabaseAdmin.from('pos_sale_items')
+    allRows(supabaseAdmin.from('pos_sale_items')
       .select('product_name, quantity, pos_sales!inner(business_id, created_at, status)')
       .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
-      .gte('pos_sales.created_at', new Date(Date.now() - 30 * 86400_000).toISOString()).limit(2000),
+      .gte('pos_sales.created_at', new Date(Date.now() - 30 * 86400_000).toISOString()).order('id')),
   ])
   const biz = bizRes.data as { name?: string | null; industry?: string | null; city?: string | null; suburb?: string | null; community_bio?: string | null } | null
   type Prod = { name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null }

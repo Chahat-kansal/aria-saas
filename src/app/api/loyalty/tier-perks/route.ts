@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -86,7 +87,7 @@ async function _DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   // Scope the delete to the owner's business (no cross-business deletes).
-  await supabaseAdmin.from('loyalty_tier_perks').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('loyalty_tier_perks').delete().eq('id', id).eq('business_id', bid), 'loyalty_tier_perks delete')
   return NextResponse.json({ ok: true })
 }
 

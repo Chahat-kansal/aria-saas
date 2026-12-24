@@ -6,7 +6,7 @@ vi.mock('@/lib/supabase-admin', () => {
     let rows = [...(db[t] ?? [])] as Record<string, unknown>[]
     const q: Record<string, unknown> = {}
     const chain = () => q
-    q.select = chain; q.gte = chain; q.lt = chain; q.is = chain; q.order = chain; q.limit = chain
+    q.select = chain; q.gte = chain; q.lt = chain; q.is = chain; q.order = chain; q.range = () => q; q.limit = chain
     q.eq = (k: string, v: unknown) => { rows = rows.filter(r => !(k in r) || r[k] === v); return q }
     q.neq = (k: string, v: unknown) => { rows = rows.filter(r => r[k] !== v); return q }
     const out = () => fail === t ? { data: null, error: { message: 'down' } } : { data: rows, error: null }

@@ -53,7 +53,7 @@ export default function BomPage() {
   async function handleSave() {
     if (!business?.id || !form.finished_item_name.trim()) return;
     setSaving(true);
-    await fetch('/api/warehouse/bom', {
+    const res = await fetch('/api/warehouse/bom', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -68,6 +68,7 @@ export default function BomPage() {
       }),
     });
     setSaving(false);
+    if (!res.ok) { alert((await res.json().catch(() => null))?.error ?? 'This was not saved. Please try again.'); return; }
     setShowAdd(false);
     setForm({ finished_item_name: '', notes: '' });
     setComponents([{ ...DEFAULT_COMPONENT }]);

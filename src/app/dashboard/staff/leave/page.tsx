@@ -18,7 +18,7 @@ interface LeaveRequest {
   staff_members?: { first_name: string; last_name: string }
 }
 
-const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sick leave', personal: 'Personal leave', parental: 'Parental leave', other: 'Other' }
+const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sick leave', personal: 'Personal leave', parental: 'Parental leave', unpaid: 'Unpaid leave', other: 'Other' }
 
 function statusColor(s: string) {
   if (s === 'approved') return { bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }

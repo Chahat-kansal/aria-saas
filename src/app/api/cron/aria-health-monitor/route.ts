@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -324,11 +325,10 @@ async function runWiringHealthPass(since7d: string, since24h: string): Promise<{
   }
 
   // 9. aria_ai_calls failure rate by agent (24h) — per-agent check rows
-  const { data: aiCallRows } = await supabaseAdmin
+  const { data: aiCallRows } = await allRows(supabaseAdmin
     .from('aria_ai_calls')
     .select('agent_key, success')
-    .gte('created_at', since24h)
-    .limit(10_000)
+    .gte('created_at', since24h).order('id'))
 
   if (aiCallRows && aiCallRows.length > 0) {
     const agentMap = new Map<string, { total: number; fail: number }>()
@@ -538,12 +538,11 @@ async function checkBudgetCeilings(todayStart: string): Promise<number> {
   for (const biz of businesses as Array<{ id: string; name: string; ai_daily_budget_cents: number; ai_budget_alert_sent_date: string | null }>) {
     if (biz.ai_budget_alert_sent_date === todayDate) continue // already alerted today — dedup
 
-    const { data: rows } = await supabaseAdmin
+    const { data: rows } = await allRows(supabaseAdmin
       .from('aria_ai_calls')
       .select('cost_usd_cents')
       .eq('business_id', biz.id)
-      .gte('created_at', todayStart)
-      .limit(50_000)
+      .gte('created_at', todayStart).order('id'))
 
     const spentCents = (rows ?? []).reduce((s, r) => s + Number((r as { cost_usd_cents: number | null }).cost_usd_cents ?? 0), 0)
     const pct = biz.ai_daily_budget_cents > 0 ? (spentCents / biz.ai_daily_budget_cents) * 100 : 0
@@ -644,23 +643,21 @@ export async function GET(req: Request) {
 
   // ── SH-3: AI call anomaly detection ──────────────────────────────────────
 
-  const { data: recentRows, error: recentErr } = await supabaseAdmin
+  const { data: recentRows, error: recentErr } = await allRows(supabaseAdmin
     .from('aria_ai_calls')
     .select('agent_key,model_id,success,latency_ms')
-    .gte('created_at', since24h)
-    .limit(10_000)
+    .gte('created_at', since24h).order('id'))
 
   if (recentErr) {
     console.error('[aria-health-monitor] recent fetch failed:', recentErr.message)
     return NextResponse.json({ error: recentErr.message }, { status: 500 })
   }
 
-  const { data: baselineRows, error: baselineErr } = await supabaseAdmin
+  const { data: baselineRows, error: baselineErr } = await allRows(supabaseAdmin
     .from('aria_ai_calls')
     .select('agent_key,model_id,success,latency_ms')
     .gte('created_at', since8d)
-    .lt('created_at', since24h)
-    .limit(50_000)
+    .lt('created_at', since24h).order('id'))
 
   if (baselineErr) {
     console.warn('[aria-health-monitor] baseline fetch failed (spike detection skipped):', baselineErr.message)
@@ -771,11 +768,10 @@ export async function GET(req: Request) {
   // reading aria_ai_calls filtered on cost > 0 and a failed call costs $0.
   let aiHealthAlerts = 0
   try {
-    const { data: hcalls } = await supabaseAdmin
+    const { data: hcalls } = await allRows(supabaseAdmin
       .from('aria_ai_calls')
       .select('provider, agent_key, success, error_message')
-      .gte('created_at', since24h)
-      .limit(20000)
+      .gte('created_at', since24h).order('id'))
 
     const buckets = new Map<string, { total: number; failures: number; agents: Set<string>; errors: Map<string, number> }>()
     for (const r of (hcalls ?? []) as Array<{ provider: string | null; agent_key: string | null; success: boolean | null; error_message: string | null }>) {

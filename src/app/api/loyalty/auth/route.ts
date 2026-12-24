@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
@@ -63,7 +64,7 @@ async function ensureIdentityBy(idf: Idf): Promise<IdentityRow> {
   const existing = await findIdentityBy(idf)
   if (existing) return existing
   const insert = idf.kind === 'phone' ? { phone: idf.value } : { email: idf.value }
-  const { data } = await supabaseAdmin.from('loyalty_identity').insert(insert).select(ID_COLS).single()
+  const { data } = must(await supabaseAdmin.from('loyalty_identity').insert(insert).select(ID_COLS).single(), 'loyalty_identity insert')
   return data as IdentityRow
 }
 
@@ -123,12 +124,12 @@ export async function POST(req: Request) {
     const email = normaliseEmail(membershipRow.email)
     if (!email) return NextResponse.json({ error: 'This invite is missing an email.' }, { status: 400 })
     const identity = await ensureIdentityByEmail(email)
-    await supabaseAdmin.from('loyalty_identity').update({
+    must(await supabaseAdmin.from('loyalty_identity').update({
       pin_hash: await hashPin(pin), pin_set_at: new Date().toISOString(),
       email_verified: true, failed_pin_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
-    }).eq('id', identity.id)
-    await supabaseAdmin.from('pos_customers')
-      .update({ loyalty_identity_id: identity.id, loyalty_invite_token: null }).eq('id', membershipRow.id)
+    }).eq('id', identity.id), 'loyalty_identity update')
+    must(await supabaseAdmin.from('pos_customers')
+      .update({ loyalty_identity_id: identity.id, loyalty_invite_token: null }).eq('id', membershipRow.id), 'pos_customers update')
     await setLoyaltySession(identity.id)
     return NextResponse.json({ ok: true, name: await membershipName(membershipRow.id as string, membershipRow.business_id as string), business_id: membershipRow.business_id })
   }
@@ -150,10 +151,10 @@ export async function POST(req: Request) {
     if (turnstileDenied) return turnstileDenied
     const identity = await ensureIdentityBy(idf)
     const code = genOtp()
-    await supabaseAdmin.from('loyalty_identity').update({
+    must(await supabaseAdmin.from('loyalty_identity').update({
       otp_hash: hashOtp(code), otp_expires_at: new Date(Date.now() + OTP_TTL_MS).toISOString(),
       otp_attempts: 0, updated_at: new Date().toISOString(),
-    }).eq('id', identity.id)
+    }).eq('id', identity.id), 'loyalty_identity update')
     // Await the send so a provider failure surfaces; it's a SYSTEM error for ANY identifier (no enumeration).
     const sent = idf.kind === 'phone'
       ? await sendSMS(idf.value, `Your Aria Rewards code is ${code}. Expires in 10 minutes.`)
@@ -172,24 +173,24 @@ export async function POST(req: Request) {
     const tooMany = (identity?.otp_attempts ?? 0) >= MAX_OTP_ATTEMPTS
     const match = !!identity?.otp_hash && identity.otp_hash === hashOtp(code)
     if (!identity || expired || tooMany || !match) {
-      if (identity) await supabaseAdmin.from('loyalty_identity').update({ otp_attempts: (identity.otp_attempts ?? 0) + 1 }).eq('id', identity.id)
+      if (identity) must(await supabaseAdmin.from('loyalty_identity').update({ otp_attempts: (identity.otp_attempts ?? 0) + 1 }).eq('id', identity.id), 'loyalty_identity update')
       return NextResponse.json({ error: 'That code is incorrect or has expired.' }, { status: 400 })
     }
 
     if (idf.kind === 'phone') {
       // Phone is OTP-only: consume the code and sign them in immediately (no PIN).
-      await supabaseAdmin.from('loyalty_identity').update({
+      must(await supabaseAdmin.from('loyalty_identity').update({
         otp_hash: null, otp_expires_at: null, otp_attempts: 0, updated_at: new Date().toISOString(),
-      }).eq('id', identity.id)
+      }).eq('id', identity.id), 'loyalty_identity update')
       await setLoyaltySession(identity.id)
       return NextResponse.json({ ok: true, signed_in: true })
     }
 
     // Email: open the set-PIN window (next step sets a PIN, or the user already has one).
-    await supabaseAdmin.from('loyalty_identity').update({
+    must(await supabaseAdmin.from('loyalty_identity').update({
       email_verified: true, otp_hash: null, otp_expires_at: null,
       verified_until: new Date(Date.now() + VERIFIED_TTL_MS).toISOString(), updated_at: new Date().toISOString(),
-    }).eq('id', identity.id)
+    }).eq('id', identity.id), 'loyalty_identity update')
     return NextResponse.json({ ok: true, signed_in: false, has_pin: !!identity.pin_hash })
   }
 
@@ -203,10 +204,10 @@ export async function POST(req: Request) {
     const identity = await findIdentityBy(idf)
     const verified = !!identity?.verified_until && new Date(identity.verified_until).getTime() > Date.now()
     if (!identity || !verified) return NextResponse.json({ error: 'Please verify your email again.' }, { status: 400 })
-    await supabaseAdmin.from('loyalty_identity').update({
+    must(await supabaseAdmin.from('loyalty_identity').update({
       pin_hash: await hashPin(pin), pin_set_at: new Date().toISOString(),
       verified_until: null, failed_pin_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
-    }).eq('id', identity.id)
+    }).eq('id', identity.id), 'loyalty_identity update')
     await setLoyaltySession(identity.id)
 
     let name: string | null = null
@@ -232,16 +233,16 @@ export async function POST(req: Request) {
     if (!ok) {
       if (identity?.pin_hash && !locked) {
         const fails = (identity.failed_pin_attempts ?? 0) + 1
-        await supabaseAdmin.from('loyalty_identity').update({
+        must(await supabaseAdmin.from('loyalty_identity').update({
           failed_pin_attempts: fails,
           locked_until: fails >= MAX_PIN_FAILS ? new Date(Date.now() + LOCK_MS).toISOString() : null,
-        }).eq('id', identity.id)
+        }).eq('id', identity.id), 'loyalty_identity update')
       }
       return NextResponse.json({ error: GENERIC_AUTH_FAIL }, { status: 401 })
     }
-    await supabaseAdmin.from('loyalty_identity').update({
+    must(await supabaseAdmin.from('loyalty_identity').update({
       failed_pin_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
-    }).eq('id', identity!.id)
+    }).eq('id', identity!.id), 'loyalty_identity update')
     await setLoyaltySession(identity!.id)
     return NextResponse.json({ ok: true })
   }

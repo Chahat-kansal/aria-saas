@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server'
 import { getBid } from '@/lib/auth/get-bid'
@@ -52,13 +53,13 @@ async function _GET(req: Request) {
   const to = toParam ? new Date(toParam) : new Date();
   const from = fromParam ? new Date(fromParam) : new Date(to.getTime() - 14 * 24 * 60 * 60 * 1000);
 
-  const { data, error } = await supabase
+  const { data, error } = await allRows(supabase
     .from('pos_timesheets')
     .select('id, business_id, staff_id, staff_name, clock_in, clock_out, break_minutes, pay_rate_cents, notes, created_at, approved, approved_at, status')
     .eq('business_id', bid)
     .gte('clock_in', from.toISOString())
     .lte('clock_in', to.toISOString())
-    .order('clock_in', { ascending: false });
+    .order('clock_in', { ascending: false }).order('id'));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -130,12 +131,22 @@ async function _POST(req: Request) {
     ? await resolveHourlyRateCents(bid, resolvedStaffMemberId, new Date(), venueHm(new Date().toISOString(), tz), tz)
     : 0
 
+  // pos_timesheets.staff_name is NOT NULL: clocking in by staff_id alone was refused.
+  let clockInName = staff_name?.trim() || ''
+  if (!clockInName) {
+    const { data: who, error: whoErr } = await supabase.from('staff_members')
+      .select('first_name, last_name').eq('id', staff_id).eq('business_id', bid).maybeSingle()
+    if (whoErr) return NextResponse.json({ error: whoErr.message }, { status: 500 })
+    clockInName = [who?.first_name, who?.last_name].filter(Boolean).join(' ').trim()
+    if (!clockInName) return NextResponse.json({ error: 'staff_name required' }, { status: 400 })
+  }
+
   const { data, error } = await supabase
     .from('pos_timesheets')
     .insert({
       staff_id,
       staff_member_id: resolvedStaffMemberId,
-      staff_name: staff_name ?? null,
+      staff_name: clockInName,
       business_id: bid,
       clock_in: new Date().toISOString(),
       pay_rate_cents: payRateCents,

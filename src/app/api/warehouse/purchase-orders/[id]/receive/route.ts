@@ -30,19 +30,26 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 
   const { data: po } = await supabaseAdmin
     .from('warehouse_purchase_orders')
-    .select('id, status, items, supplier_id, po_number, business_id')
+    .select('id, status, line_items, supplier_id, po_number, business_id')
     .eq('id', params.id)
     .eq('business_id', business_id)
     .single()
   if (!po) return NextResponse.json({ error: 'PO not found' }, { status: 404 })
   if (po.status === 'received') return NextResponse.json({ error: 'PO already received' }, { status: 400 })
 
-  const poItems: Array<{ product_id: string; product_name: string; qty: number; unit_cost?: number }> = po.items ?? []
+  // The column is line_items, written as { item_id, item_name, suggested_qty, estimated_cost_aud (for the line) }.
+  const poItems: Array<{ product_id: string; product_name: string; qty: number; unit_cost?: number }> =
+    ((po.line_items ?? []) as Array<{ item_id?: string; item_name?: string; suggested_qty?: number; estimated_cost_aud?: number }>).map(l => {
+      const qty = Number(l.suggested_qty ?? 0)
+      return { product_id: String(l.item_id ?? ''), product_name: String(l.item_name ?? ''), qty, unit_cost: qty > 0 && Number(l.estimated_cost_aud) > 0 ? Number(l.estimated_cost_aud) / qty : undefined }
+    })
   const orderedMap = new Map(poItems.map(i => [i.product_id, i]))
 
   const discrepancies: Array<{ product_name: string; ordered: number; received: number; diff: number }> = []
   const priceRows: Array<{ business_id: string; supplier_id: string | null; product_id: string; product_name: string; cost_price: number; source: string }> = []
 
+  const not_saved: string[] = []
+  let stockUpdated = 0
   for (const line of received_lines) {
     if (!line.product_id || line.received_qty < 0) continue
 
@@ -55,10 +62,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     if (!prod) continue
 
     const newQty = Number(prod.stock_quantity ?? 0) + line.received_qty
-    await supabaseAdmin.from('pos_products')
+    const { error: stockErr } = await supabaseAdmin.from('pos_products')
       .update({ stock_quantity: newQty, updated_at: new Date().toISOString() })
       .eq('id', line.product_id)
       .eq('business_id', business_id)
+    if (stockErr) { console.error('[po/receive] stock not saved:', stockErr.message); not_saved.push(String(prod.name)); continue }
+    stockUpdated++
 
     const ordered = orderedMap.get(line.product_id)
     if (ordered && ordered.qty !== line.received_qty) {
@@ -80,14 +89,15 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   }
 
   // Update PO status
-  await supabaseAdmin.from('warehouse_purchase_orders').update({
+  const { error: poErr } = await supabaseAdmin.from('warehouse_purchase_orders').update({
     status: 'received',
     delivery_confirmed_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-  }).eq('id', params.id)
+  }).eq('id', params.id).eq('business_id', business_id)
+  if (poErr) not_saved.push('the order status')
 
   // Claude summary
-  let summary = `Stock updated for ${received_lines.length} products.`
+  let summary = `Stock updated for ${stockUpdated} products.`
   let inputTokens = 0; let outputTokens = 0; let claudeSuccess = false
   if (discrepancies.length) {
     try {
@@ -113,7 +123,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     input_tokens: inputTokens, output_tokens: outputTokens, success: claudeSuccess,
   })).catch(() => {})
 
-  return NextResponse.json({ ok: true, summary, discrepancies, stock_updated: received_lines.length })
+  return NextResponse.json({ ok: true, summary, discrepancies, stock_updated: stockUpdated, ...(not_saved.length ? { not_saved } : {}) })
 }
 
 export const PATCH = withErrorCapture('warehouse/purchase-orders/[id]/receive', _PATCH)

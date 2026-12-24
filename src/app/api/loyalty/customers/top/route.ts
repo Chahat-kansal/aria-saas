@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -29,13 +30,13 @@ async function _GET(req: Request) {
   // Get last redemption per customer
   const customerIds = (data ?? []).map((c: { id: string }) => c.id)
   const { data: redemptions } = customerIds.length > 0
-    ? await supabaseAdmin
+    ? await allRowsFor(customerIds, some => supabaseAdmin
         .from('pos_loyalty_transactions')
         .select('customer_id, created_at')
         .eq('business_id', business_id)
         .eq('type', 'redeem')
-        .in('customer_id', customerIds)
-        .order('created_at', { ascending: false })
+        .in('customer_id', some)
+        .order('created_at', { ascending: false }).order('id'))
     : { data: [] }
 
   const lastRedemption: Record<string, string> = {}

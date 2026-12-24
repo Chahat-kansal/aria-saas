@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { overallAeoScore } from '@/lib/agents/customer-acquisition-agent'
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -23,7 +24,8 @@ async function _GET() {
   ])
 
   return NextResponse.json({
-    profile: profileRes.data ?? null,
+    // The table keeps the three parts; the overall score is worked out from them with the agent's own weights.
+    profile: profileRes.data ? { ...profileRes.data, overall_aeo_score: overallAeoScore(profileRes.data) } : null,
     // The screen hides a piece once it has a published_at; the table only keeps published yes/no.
     content: (contentRes.data ?? []).map(c => ({ ...c, published_at: c.published ? c.created_at : null })),
     aeo_snapshots: aeoRes.data ?? [],

@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { generateInsight } from '@/lib/aria-insights';
@@ -43,8 +44,8 @@ async function _GET(req: Request) {
   // (can't push a real-stock filter into this query since it now comes from a separate table), so
   // products are fetched unfiltered and the on-hand>0 check happens in JS below.
   const [{ data: allProducts }, { data: outletInv }, costMap] = await Promise.all([
-    supabase.from('pos_products').select('id,name,sku,price').eq('business_id', bid).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(2000),
-    supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid),
+    allRows(supabase.from('pos_products').select('id,name,sku,price').eq('business_id', bid).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id')),
+    allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).order('id')),
     resolveCostBatch(supabase, bid, null),
   ]);
   const stockByProduct = new Map<string, number>();
@@ -61,11 +62,10 @@ async function _GET(req: Request) {
   // Get last sale date per product in the cutoff window.
   // pos_sale_items has no business_id column — product_ids are already
   // scoped to the business via the products query above.
-  const { data: recentSales } = await supabase.from('pos_sale_items')
+  const { data: recentSales } = await allRowsFor(products.map(p => p.id), some => supabase.from('pos_sale_items')
     .select('product_id,created_at')
     .gte('created_at', cutoff)
-    .in('product_id', products.map(p => p.id))
-    .limit(5000);
+    .in('product_id', some).order('id'));
 
   const soldRecently = new Set((recentSales ?? []).map(s => s.product_id));
 
