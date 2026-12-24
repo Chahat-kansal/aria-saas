@@ -9,8 +9,10 @@ import { FloorCanvas, type FloorElement } from './FloorCanvas'
 import { ExtraOffer, type Extra } from './ExtraOffer'
 import { BG, INK, INK_MUTED, ACCENT, ACCENT_TEXT, RED, FD, FB, glassCard, pillPrimary, pillOutline, h1Style, shimmerCss, localDateStr, fmtDateInTz } from './tokens'
 import { businessToday } from '@/lib/date-au'
+import { shopWords } from '@/lib/public/shop-words'
+import { useBackCloses } from '@/components/public/useBackCloses'
 
-interface Business { id: string; name: string; booking_link_slug: string | null; booking_table_mode?: 'auto' | 'area' | 'table'; timezone?: string | null }
+interface Business { id: string; name: string; booking_link_slug: string | null; booking_table_mode?: 'auto' | 'area' | 'table'; timezone?: string | null; industry?: string | null; industry_subtype?: string | null }
 interface Service { id: string; name: string; duration_minutes: number; price: number | null; color: string; description: string | null; max_party_size?: number }
 interface AreaRow { area: string; free: number; total: number }
 
@@ -69,11 +71,12 @@ function SlotGrid({ slots, loading, selected, onSelect, closed, problem }: {
         return (
           <button
             key={s.time}
+            aria-label={fmtTime(s.time) + (s.available ? '' : ', taken')}
             disabled={!s.available}
             onClick={() => s.available && onSelect(s.time)}
             style={{
               height: 44, borderRadius: 100, border: 'none', cursor: s.available ? 'pointer' : 'not-allowed',
-              fontFamily: FB, fontSize: 13, fontWeight: 700,
+              fontFamily: FB, fontSize: 14, fontWeight: 700,
               background: active ? ACCENT : s.available ? 'rgba(255,255,255,0.72)' : 'rgba(10,10,10,0.04)',
               color: active ? ACCENT_TEXT : s.available ? INK : 'rgba(10,10,10,0.28)',
               boxShadow: active ? '0 0 14px rgba(217,245,78,0.45)' : s.available ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
@@ -131,7 +134,8 @@ function SummaryPill({ date, time, partySize }: { date: string; time: string; pa
 }
 
 export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTabBar?: boolean }) {
-  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'unavailable'>('loading')
+  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'unavailable' | 'failed'>('loading')
+  const [tries, setTries] = useState(0)
   const [biz, setBiz] = useState<Business | null>(null)
   const [services, setServices] = useState<Service[]>([])
   const [step, setStep] = useState<Step>('service')
@@ -165,8 +169,9 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
 
   useEffect(() => {
     if (!slug) { setLoadState('unavailable'); return }
+    setLoadState('loading')
     fetch('/api/bookings/public?slug=' + encodeURIComponent(slug))
-      .then(r => r.json())
+      .then(r => { if (r.status >= 500) throw new Error('server'); return r.json() })
       .then(d => {
         if (d.business) {
           setBiz(d.business)
@@ -177,8 +182,17 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           setLoadState('unavailable')
         }
       })
-      .catch(() => setLoadState('unavailable'))
-  }, [slug])
+      .catch(() => setLoadState('failed'))
+  }, [slug, tries])
+
+  // The phone's back button goes one step back in the booking. It left the page and lost every answer.
+  const first: Step = services.length > 0 ? 'service' : 'date'
+  useBackCloses(step !== first && step !== 'done', () => {
+    setError('')
+    setStep(s => s === 'details' ? (elements.length || areas.length ? 'table' : 'time') : s === 'table' ? 'time' : s === 'time' ? 'date' : first)
+  }, false)
+  const most = Math.max(1, Math.min(50, selService?.max_party_size || 20))
+  useEffect(() => { setPartySize(p => Math.min(p, most)) }, [most])
 
   interface AvailabilityResponse {
     slots?: string[]
@@ -259,7 +273,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
     setSubmitting(false)
   }
 
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid rgba(10,10,10,0.12)', background: '#fff', color: INK, fontSize: 15, outline: 'none', boxSizing: 'border-box', fontFamily: FB }
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid rgba(10,10,10,0.12)', background: '#fff', color: INK, fontSize: 16, minHeight: 48, outline: 'none', boxSizing: 'border-box', fontFamily: FB }
   const steps: Step[] = services.length > 0 ? ['service', 'date', 'time', 'details'] : ['date', 'time', 'details']
 
   const wrap = (children: React.ReactNode) => (
@@ -272,6 +286,13 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
   )
 
   if (loadState === 'loading') return wrap(<p style={{ textAlign: 'center', color: INK_MUTED }}>Loading…</p>)
+
+  if (loadState === 'failed') return wrap(
+    <div style={{ ...glassCard, padding: '32px 24px', textAlign: 'center' }}>
+      <p style={{ fontSize: 15, color: INK, lineHeight: 1.6, margin: '0 0 16px' }}>Bookings could not be loaded just now.</p>
+      <button onClick={() => setTries(n => n + 1)} style={{ ...pillPrimary, width: '100%', height: 48 }}>Try again</button>
+    </div>
+  )
 
   if (loadState === 'unavailable') return wrap(
     <div style={{ ...glassCard, padding: '32px 24px', textAlign: 'center' }}>
@@ -287,11 +308,12 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
   // business's own timezone (not whichever timezone the browser or server happens to be in).
   const tz = biz.timezone || 'Australia/Sydney'
   const fmtD = (s: string) => fmtDateInTz(s, tz)
+  const words = shopWords(biz.industry, biz.industry_subtype)
 
   return wrap(
     <div>
       <h1 style={{ ...h1Style, marginBottom: 6 }}>{biz.name}</h1>
-      <p style={{ textAlign: 'center', fontFamily: FB, fontSize: 13, color: INK_MUTED, marginBottom: 20 }}>Book a table online</p>
+      <p style={{ textAlign: 'center', fontFamily: FB, fontSize: 13, color: INK_MUTED, marginBottom: 20 }}>{words.book} online</p>
 
       {step !== 'done' && <ProgressDots steps={steps} active={step === 'table' ? 'time' : step} />}
 
@@ -309,7 +331,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
                 </div>
               </button>
             ))}
-            <button onClick={() => { setSelService(null); setStep('date') }} style={{ ...pillOutline, padding: '10px 0', marginTop: 4 }}>No preference — skip</button>
+            <button onClick={() => { setSelService(null); setStep('date') }} style={{ ...pillOutline, padding: '13px 0', marginTop: 4 }}>No preference — skip</button>
           </div>
         </div>
       )}
@@ -321,9 +343,9 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           {/* Bare calendar — no card, per the mockup: numbers float directly on the page
               background, only the selected date gets a filled lime circle. */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <button onClick={() => setMonthOf(p => new Date(p.getFullYear(), p.getMonth() - 1, 1))} style={{ background: 'none', border: 'none', fontSize: 18, color: INK, cursor: 'pointer', padding: 8 }}>‹</button>
+            <button aria-label="Month before" disabled={localDateStr(monthOf).slice(0, 7) <= businessToday(tz).slice(0, 7)} onClick={() => setMonthOf(p => new Date(p.getFullYear(), p.getMonth() - 1, 1))} style={{ background: 'none', border: 'none', fontSize: 24, color: INK, cursor: 'pointer', width: 44, height: 44, opacity: localDateStr(monthOf).slice(0, 7) <= businessToday(tz).slice(0, 7) ? 0.25 : 1 }}>‹</button>
             <span style={{ fontFamily: FB, fontSize: 15, fontWeight: 700, color: INK }}>{monthOf.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}</span>
-            <button onClick={() => setMonthOf(p => new Date(p.getFullYear(), p.getMonth() + 1, 1))} style={{ background: 'none', border: 'none', fontSize: 18, color: INK, cursor: 'pointer', padding: 8 }}>›</button>
+            <button aria-label="Month after" onClick={() => setMonthOf(p => new Date(p.getFullYear(), p.getMonth() + 1, 1))} style={{ background: 'none', border: 'none', fontSize: 24, color: INK, cursor: 'pointer', width: 44, height: 44 }}>›</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4, marginBottom: 24 }}>
             {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d, i) => <div key={i} style={{ textAlign: 'center', fontSize: 11, color: INK_MUTED, fontFamily: FB, paddingBottom: 6 }}>{d}</div>)}
@@ -340,11 +362,11 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
                 const isPast = ds < today
                 const isSel = ds === selDate
                 return (
-                  <button key={ds} disabled={isPast} onClick={() => setSelDate(ds)}
+                  <button key={ds} disabled={isPast} aria-label={fmtD(ds)} aria-pressed={isSel} onClick={() => setSelDate(ds)}
                     style={{
                       aspectRatio: '1', borderRadius: '50%', border: 'none', cursor: isPast ? 'not-allowed' : 'pointer',
                       background: isSel ? ACCENT : 'transparent', color: isPast ? 'rgba(10,10,10,0.2)' : isSel ? ACCENT_TEXT : INK,
-                      fontFamily: FB, fontSize: 14, fontWeight: isSel ? 700 : 400,
+                      fontFamily: FB, fontSize: 15, minHeight: 40, fontWeight: isSel ? 700 : 500,
                     }}>
                     {day.getDate()}
                   </button>
@@ -358,12 +380,13 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
             background: ACCENT, borderRadius: 100, height: 52, marginBottom: 24,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px',
           }}>
-            <button onClick={() => setPartySize(p => Math.max(1, p - 1))} style={{ width: 40, height: 40, borderRadius: '50%', border: 'none', background: 'rgba(10,10,10,0.08)', fontSize: 20, cursor: 'pointer', color: ACCENT_TEXT, fontFamily: FB }}>−</button>
+            <button aria-label="One person less" onClick={() => setPartySize(p => Math.max(1, p - 1))} style={{ width: 44, height: 44, borderRadius: '50%', border: 'none', background: 'rgba(10,10,10,0.08)', fontSize: 20, cursor: 'pointer', color: ACCENT_TEXT, fontFamily: FB }}>−</button>
             <span style={{ fontFamily: FB, fontSize: 15, fontWeight: 700, color: ACCENT_TEXT }}>{partySize} {partySize === 1 ? 'person' : 'people'}</span>
-            <button onClick={() => setPartySize(p => Math.min(20, p + 1))} style={{ width: 40, height: 40, borderRadius: '50%', border: 'none', background: 'rgba(10,10,10,0.08)', fontSize: 20, cursor: 'pointer', color: ACCENT_TEXT, fontFamily: FB }}>+</button>
+            <button aria-label="One person more" onClick={() => setPartySize(p => Math.min(most, p + 1))} style={{ width: 44, height: 44, borderRadius: '50%', border: 'none', background: 'rgba(10,10,10,0.08)', fontSize: 20, cursor: 'pointer', color: ACCENT_TEXT, fontFamily: FB }}>+</button>
           </div>
 
-          <button onClick={() => selDate && setStep('time')} disabled={!selDate} style={{ ...pillPrimary, width: '100%', height: 50, opacity: selDate ? 1 : 0.5 }}>Apply</button>
+          {partySize === most && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, textAlign: 'center', margin: '-12px 0 18px' }}>For more than {most} people, please call {biz.name}.</p>}
+          <button onClick={() => selDate && setStep('time')} disabled={!selDate} style={{ ...pillPrimary, width: '100%', height: 50, opacity: selDate ? 1 : 0.5 }}>{selDate ? 'See times' : 'Choose a date'}</button>
         </div>
       )}
 
@@ -382,7 +405,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
         <div>
           <SummaryPill date={fmtD(selDate)} time={fmtTime(selTime)} partySize={partySize} />
           <p style={{ fontFamily: FB, fontSize: 14, fontWeight: 700, marginBottom: 16 }}>
-            {tableMode === 'area' ? 'Choose a seating area' : 'Table Selection'}
+            {tableMode === 'area' ? 'Choose a seating area' : 'Choose a table'}
           </p>
           {/* Mockup's "Selected place" row — area / table name / capacity, no price (deposits
               aren't built). Shown once a selection is made. */}
@@ -435,7 +458,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
       {step === 'details' && (
         <div>
           <p style={{ fontFamily: FB, fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Your details</p>
-          <div style={{ ...glassCard, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: INK_MUTED, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ ...glassCard, padding: '10px 14px', marginBottom: 16, fontSize: 14, color: INK, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {selService && <span>📋 {selService.name}</span>}
             <span>📅 {fmtD(selDate)}</span>
             <span>🕐 {fmtTime(selTime)}</span>
@@ -445,14 +468,15 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
             { key: 'name', label: 'Full name *', type: 'text', placeholder: 'Jane Smith' },
             { key: 'email', label: 'Email (confirmation sent here)', type: 'email', placeholder: 'jane@email.com' },
             { key: 'phone', label: 'Mobile (for reminders)', type: 'tel', placeholder: '0412 345 678' },
-            { key: 'notes', label: 'Special requests (optional)', type: 'text', placeholder: 'e.g. dietary requirements' },
+            { key: 'notes', label: 'Special requests (optional)', type: 'text', placeholder: words.food ? 'e.g. a high chair, a quiet corner' : 'Anything we should know' },
           ].map(({ key, label, type, placeholder }) => (
             <div key={key} style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 12, color: INK_MUTED, display: 'block', marginBottom: 4, fontFamily: FB }}>{label}</label>
-              <input value={(form as Record<string, string>)[key]} type={type} placeholder={placeholder}
+              <label htmlFor={'booking-' + key} style={{ fontSize: 13, color: INK_MUTED, display: 'block', marginBottom: 4, fontFamily: FB }}>{label}</label>
+              <input id={'booking-' + key} autoComplete={key === 'phone' ? 'tel' : key === 'notes' ? 'off' : key} value={(form as Record<string, string>)[key]} type={type} placeholder={placeholder}
                 onChange={e => setForm(p => ({ ...p, [key]: e.target.value }))} style={inputStyle} />
             </div>
           ))}
+          {!form.email.trim() && !form.phone.trim() && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '0 0 14px', lineHeight: 1.45 }}>Add an email or a mobile so {biz.name} can reach you if anything changes.</p>}
           {extra && <ExtraOffer extra={extra} checked={wantsExtra} onChange={setWantsExtra} />}
           {error && (
             <div style={{ ...glassCard, padding: '10px 14px', marginBottom: 12, border: '1px solid rgba(239,68,68,0.3)' }}>
@@ -464,7 +488,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={() => setStep(elements.length || areas.length ? 'table' : 'time')} style={{ ...pillOutline, flex: 1, height: 48 }}>← Back</button>
-            <button onClick={submit} disabled={submitting || !form.name} style={{ ...pillPrimary, flex: 2, height: 48, opacity: submitting || !form.name ? 0.55 : 1 }}>
+            <button onClick={submit} disabled={submitting || !form.name.trim()} style={{ ...pillPrimary, flex: 2, height: 48, opacity: submitting || !form.name.trim() ? 0.55 : 1 }}>
               {submitting ? 'Confirming…' : 'Confirm booking'}
             </button>
           </div>
@@ -480,18 +504,18 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           </p>
           <div style={{ ...glassCard, padding: 20, textAlign: 'left', marginBottom: 20 }}>
             <p style={{ fontFamily: FD, fontStyle: 'italic', fontWeight: 600, color: INK, marginBottom: 10, fontSize: 17 }}>{biz.name}</p>
-            {selService && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📋 {selService.name}</p>}
-            <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📅 {fmtD(selDate)}</p>
-            <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>🕐 {fmtTime(selTime)}</p>
-            <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>👥 {partySize}</p>
-            <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>👤 {form.name}</p>
-            {extraAdded && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>Added: {extraAdded.name}, A${extraAdded.price.toFixed(2)}. Pay at the venue.</p>}
-            {extraAdded === null && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>The extra could not be added. Please ask when you arrive.</p>}
+            {selService && <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>📋 {selService.name}</p>}
+            <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>📅 {fmtD(selDate)}</p>
+            <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>🕐 {fmtTime(selTime)}</p>
+            <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>👥 {partySize}</p>
+            <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>👤 {form.name}</p>
+            {extraAdded && <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>Added: {extraAdded.name}, A${extraAdded.price.toFixed(2)}. Pay at the venue.</p>}
+            {extraAdded === null && <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '6px 0' }}>The extra could not be added. Please ask when you arrive.</p>}
           </div>
           {(booking.booking_token as string | null) && (
             <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED }}>
               Need to change?{' '}
-              <a href={'/book/' + slug + '/manage?token=' + booking.booking_token} style={{ color: INK, fontWeight: 700 }}>Manage your booking</a>
+              <a href={'/book/' + slug + '/manage?token=' + booking.booking_token} style={{ color: INK, fontWeight: 700, display: 'inline-block', padding: '12px 4px' }}>Manage your booking</a>
             </p>
           )}
         </div>

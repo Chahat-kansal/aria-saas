@@ -9,24 +9,27 @@ import { useEffect, useRef } from 'react'
 let leaving: ReturnType<typeof setTimeout> | null = null
 const onSheet = () => !!(window.history.state as { sheet?: boolean } | null)?.sheet
 
-export function useBackCloses(open: boolean, close: () => void) {
+export function useBackCloses(open: boolean, close: () => void, lockScroll = true) {
   const closeRef = useRef(close)
   closeRef.current = close
   useEffect(() => {
     if (!open) return
     if (leaving) { clearTimeout(leaving); leaving = null }
     if (!onSheet()) window.history.pushState({ ...(window.history.state ?? {}), sheet: true }, '')
-    const onPop = () => { if (!onSheet()) closeRef.current() }
+    let again: ReturnType<typeof setTimeout> | null = null
+    // Still open after that (a step of several, or a sheet over a sheet): keep a step for the next press of back.
+    const onPop = () => { if (onSheet()) return; closeRef.current(); again = setTimeout(() => { if (!onSheet()) window.history.pushState({ ...(window.history.state ?? {}), sheet: true }, '') }, 60) }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
     window.addEventListener('popstate', onPop)
     window.addEventListener('keydown', onKey)
     const { overflow } = document.body.style
-    document.body.style.overflow = 'hidden' // the page behind must not scroll under the sheet
+    if (lockScroll) document.body.style.overflow = 'hidden' // the page behind must not scroll under the sheet
     return () => {
+      if (again) clearTimeout(again)
       window.removeEventListener('popstate', onPop)
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = overflow
       leaving = setTimeout(() => { leaving = null; if (onSheet()) window.history.back() }, 0)
     }
-  }, [open])
+  }, [open, lockScroll])
 }

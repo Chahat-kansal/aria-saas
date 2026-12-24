@@ -89,6 +89,29 @@ const F = {
     ok(/ONL-101/.test(t) && /ONL-102/.test(t), 'being made and ready are both listed', t.slice(0, 200)); ok(!/Gupta|Papadopoulos/.test(t), 'first names only')
     await rest('pos_online_orders?id=eq.' + id('po', 1), 'PATCH', { status: 'ready' }); await p.waitForTimeout(6000); ok(/READY[\s\S]*ONL-101/i.test(await p.evaluate(() => document.body.innerText)), 'moves across by itself'); ok(!errs.length, 'no page errors', errs)
   },
+  async book(kind = 'cafe') {
+    await seed(kind, { business: { bookings_enabled: true, booking_link_slug: null, booking_table_mode: 'auto' } }); await clear('booking_services', 'bookings', 'booking_slots', 'booking_availability', 'pos_tables'); await rest('booking_availability', 'POST', [0, 1, 2, 3, 4, 5, 6].map(d => ({ business_id: BIZ, day_of_week: d, start_time: '09:00:00', end_time: '17:00:00', buffer_minutes: 0, is_available: d !== 1 })))
+    await rest('booking_services', 'POST', { id: id('bs', 0), business_id: BIZ, name: kind === 'cafe' ? 'High tea' : 'Wine tasting', duration_minutes: 60, price: 0, color: '#2D5240', is_active: true, max_party_size: 4 })
+    const { p, go, errs } = await open(); await go('/book/sip-test'); await shot(p, 'book-service-' + kind)
+    if (kind !== 'cafe') ok(!/table|dietary/i.test(await p.evaluate(() => document.body.innerText)), 'no tables in a bottle shop')
+    await p.getByText(kind === 'cafe' ? 'High tea' : 'Wine tasting').click(); await p.getByRole('button', { name: 'Month after' }).click(); await p.waitForTimeout(200)
+    for (let i = 0; i < 5; i++) await p.getByRole('button', { name: 'One person more' }).click(); ok(await p.getByText(/For more than 4 people/).count() === 1, 'stops at the most this booking takes')
+    await p.locator('button[aria-label*=" 14 "]').first().click().catch(async () => p.getByRole('button', { name: /\b14\b/ }).first().click()); await shot(p, 'book-date-' + kind)
+    await p.getByRole('button', { name: 'See times' }).click(); await p.waitForTimeout(2500); await shot(p, 'book-time-' + kind)
+    await p.goBack(); await p.waitForTimeout(400); ok(/\/book\/sip-test$/.test(p.url()) && await p.getByRole('button', { name: 'See times' }).count() === 1, 'back goes one step back'); await p.getByRole('button', { name: 'See times' }).click(); await p.waitForTimeout(1500)
+    await p.locator('button:not([disabled])[aria-label$="m"]').nth(6).click(); await p.waitForTimeout(500)
+    await p.goBack(); await p.waitForTimeout(400); ok(await p.getByText('Choose a time').count() === 1, 'back again goes to the times'); await p.locator('button:not([disabled])[aria-label$="m"]').nth(6).click(); await p.waitForTimeout(500)
+    await p.getByLabel('Full name *').fill('Aashi Gupta'); await p.getByLabel(/Mobile/).fill('0400000123'); await shot(p, 'book-details-' + kind); await p.getByRole('button', { name: 'Confirm booking' }).click(); await p.getByText('Booking confirmed!').waitFor({ timeout: 60_000 }); await shot(p, 'book-done-' + kind)
+    let [b] = await rest('bookings?select=*'); ok(b && b.customer_name === 'Aashi Gupta' && b.party_size === 4 && b.customer_phone === '0400000123' && b.booking_date.endsWith('-14'), 'booking saved', b)
+    await p.getByRole('link', { name: 'Manage your booking' }).click(); await p.getByText('Your booking').waitFor({ timeout: 60_000 }); await p.waitForTimeout(1500); await shot(p, 'book-manage')
+    await p.getByRole('button', { name: 'Reschedule booking' }).click(); for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Week after' }).click(); await p.locator('button[aria-pressed="false"]:not([disabled])').nth(2).click(); await p.waitForTimeout(3000)
+    const t = p.locator('button[aria-pressed]').filter({ hasText: /am|pm/ }); await t.nth(3).click(); await shot(p, 'book-move'); const was = b.booking_date + b.booking_time; await p.getByRole('button', { name: 'Confirm reschedule' }).click(); await p.getByText('Booking rescheduled!').waitFor({ timeout: 30_000 })
+    ;[b] = await rest('bookings?select=*'); ok(b.booking_date + b.booking_time !== was, 'the new time is saved', [was, b.booking_date, b.booking_time])
+    await go('/book/cancel/' + b.booking_token); await shot(p, 'book-cancel'); await p.getByRole('button', { name: /Yes, cancel/ }).click(); await p.getByText('Booking cancelled').waitFor(); [b] = await rest('bookings?select=*'); ok(b.status === 'cancelled', 'cancelled in the record'); ok(!errs.length, 'no page errors', errs)
+    await go('/book/cancel/' + b.booking_token); ok(await p.getByText('already cancelled').count() === 1, 'opening it again says so')
+    await rest('businesses?id=eq.' + BIZ, 'PATCH', { bookings_enabled: false }); await go('/book/sip-test'); ok(await p.getByText(/aren.t available/).count() === 1, 'bookings off says so')
+  },
+  bookliquor: () => F.book('liquor'),
 }
 const names = process.argv.slice(2); for (const n of names.length ? names : Object.keys(F)) { console.log('# ' + n); try { await F[n]() } catch (e) { fails++; console.log('  FAIL stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } const r = (await refused()).map(x => x.error + ' ' + x.message); if (r.length) console.log('  database refused: ' + [...new Set(r)].slice(0, 6).join(' | ')) }
 await close(); console.log(fails ? fails + ' FAILED' : 'ALL OK'); process.exit(fails ? 1 : 0)

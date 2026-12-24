@@ -109,7 +109,7 @@ export async function GET(req: Request) {
     // [slug]/ CX app's own param matches businesses.slug instead. One shared component mounts in
     // both places, so this lookup tries both fields rather than assuming they're the same string
     // (they happen to match for Sip, but nothing guarantees that for every business).
-    const bizSelect = 'id,name,industry,booking_link_slug,bookings_enabled,booking_table_mode,timezone'
+    const bizSelect = 'id,name,industry,industry_subtype,booking_link_slug,bookings_enabled,booking_table_mode,timezone'
     let { data: biz } = await supabaseAdmin
       .from('businesses')
       .select(bizSelect)

@@ -48,3 +48,11 @@ describe('the name typed at sign-in', () => {
 it('choose-one options swap with one tap', () => {
   for (const f of ['Generic', 'Food']) expect(code(`src/components/ordering/archetypes/${f}Archetype.tsx`).match(/const isDisabled = [^\n]*/g)!.every(l => l.includes('maxSelections !== 1'))).toBe(true)
 })
+
+describe('booking pages', () => {
+  it('a lost connection is not called "not found" or "not available"', () => {
+    for (const f of ['src/components/booking/BookingFlow.tsx', 'src/app/book/[slug]/manage/page.tsx', 'src/app/book/cancel/[token]/page.tsx']) expect(code(f), f).toMatch(/failed/i)
+  })
+  it('the phone back button steps back through a booking', () => expect(code('src/components/booking/BookingFlow.tsx')).toMatch(/useBackCloses\(/))
+  it('only a cancelled booking is shown in red', () => expect(code('src/app/book/[slug]/manage/page.tsx')).not.toMatch(/status === 'confirmed' \? ACCENT/))
+})
