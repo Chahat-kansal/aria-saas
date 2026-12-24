@@ -2,7 +2,6 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-import { superGuaranteePct } from '@/lib/staff/pay-tax'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -22,17 +21,6 @@ const GenerateDocumentBody = z.object({
 }).passthrough()
 
 const DOC_PROMPTS: Record<string, string> = {
-  payslip: `Create a PAYSLIP. Professional, clean design. Must include:
-- Business header with logo area, name, ABN
-- Employee details: name, position, employment type
-- Pay period clearly shown
-- Earnings table: hours, rate, gross pay
-- Deductions: PAYG tax (red), superannuation (blue)
-- Net pay prominently in a highlighted box
-- YTD figures section
-- Footer with ATO compliance note
-Style: white background, #2D5240 dark green accent, Inter font, clean like Xero payslips`,
-
   sales_report: `Create a DAILY SALES REPORT. Modern data-rich design. Must include:
 - Date prominently at top
 - Hero metrics: total revenue, transactions, average sale
@@ -72,52 +60,6 @@ Style: clean data table, print-optimised`,
 Style: clean, professional, suitable for sending to customers`,
 }
 
-function dollar(cents: number) { return (cents / 100).toFixed(2) }
-function fmtDate(d: string) {
-  try { return new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }) }
-  catch { return d }
-}
-
-function hydratePayslip(template: string, run: Record<string, unknown>, lines: Record<string, unknown>[], biz: { name: string; abn: string | null }): string {
-  const styleMatch = template.match(/<style[^>]*>([\s\S]*?)<\/style>/i)
-  const linkTags = template.match(/<link[^>]+>/gi) ?? []
-  let pages = ''
-
-  for (const line of lines) {
-    let pg = template
-    const vars: Record<string, string> = {
-      business_name: biz.name,
-      business_abn: biz.abn ?? 'Not registered',
-      employee_name: String(line.staff_name ?? ''),
-      position: String(line.position ?? 'Staff'),
-      employment_type: String(line.employment_type ?? ''),
-      pay_frequency: String(line.pay_frequency ?? 'weekly'),
-      hours_worked: Number(line.hours_worked ?? 0).toFixed(2),
-      hourly_rate: dollar(Number(line.hourly_rate_cents ?? 0)),
-      gross_pay: dollar(Number(line.gross_pay_cents ?? 0)),
-      tax_withheld: dollar(Number(line.tax_withheld_cents ?? 0)),
-      super_rate: String(line.superannuation_rate ?? superGuaranteePct()),
-      super_amount: dollar(Number(line.super_cents ?? 0)),
-      net_pay: dollar(Number(line.net_pay_cents ?? line.net_estimate_cents ?? 0)),
-      ytd_gross: dollar(Number(line.ytd_gross_cents ?? 0)),
-      ytd_tax: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.tax_withheld_cents ?? 0) / Math.max(Number(line.gross_pay_cents ?? 1), 1))),
-      ytd_super: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.superannuation_rate ?? superGuaranteePct()) / 100)),
-      period_start: fmtDate(String(run.period_start ?? '')),
-      period_end: fmtDate(String(run.period_end ?? '')),
-    }
-    for (const [k, v] of Object.entries(vars)) {
-      pg = pg.replace(new RegExp('{{' + k + '}}', 'g'), v)
-    }
-    const bodyMatch = pg.match(/<body[^>]*>([\s\S]*)<\/body>/i)
-    pages += '<div style="page-break-after:always">' + (bodyMatch?.[1] ?? pg) + '</div>'
-  }
-
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
-    linkTags.join('') +
-    '<style>' + (styleMatch?.[1] ?? '') + '</style>' +
-    '</head><body>' + pages + '</body></html>'
-}
-
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -127,6 +69,8 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   const { type, data, business_id, regenerate, style_preferences } = body
+  // TEAM-5 — a pay slip is a legal record. It is never written by a model, nor filled from figures the browser sends: /print/payslip/<run> reads the pay run.
+  if (/pay.?slip/i.test(String(type ?? ''))) return NextResponse.json({ error: 'Pay slips are made from the pay run itself. Open them from Staff, Pay.' }, { status: 400 })
   if (!type || !business_id) return NextResponse.json({ error: 'type and business_id required' }, { status: 400 })
 
   // LIVE-REPAIR-4 A4 — business_id comes from the body, so the caller must own the business or be
@@ -140,20 +84,6 @@ async function _POST(req: Request) {
     if (denied) return denied
   }
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
-
-  // Fast payslip hydration using seeded global template — no Claude needed
-  if (type === 'payslip' && !regenerate && data.run) {
-    const { data: tmpl } = await supabaseAdmin
-      .from('document_templates').select('html_template')
-      .eq('is_global', true).eq('type', 'payslip').maybeSingle()
-
-    if (tmpl?.html_template) {
-      const run = data.run as Record<string, unknown>
-      const lines = (data.lines ?? []) as Record<string, unknown>[]
-      const html = hydratePayslip(tmpl.html_template, run, lines, biz)
-      return NextResponse.json({ html, source: 'global_template' })
-    }
-  }
 
   // Check for existing business-specific cached template
   if (!regenerate) {
