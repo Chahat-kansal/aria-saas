@@ -240,6 +240,11 @@ export default function PayrollPage() {
                             ↓ Download ABA file {run.aba_generated_at ? '(generated)' : ''}
                           </button>
                           {!hasBanking && <p style={{ fontSize: 11, color: C.muted, alignSelf: 'center' }}>Add bank details in &quot;Staff bank details&quot; tab to enable ABA</p>}
+                          {/* TEAM-5 — the only page with the pay slip check and the accountant files had no link to it. */}
+                          <a href={`/dashboard/staff/payroll/${run.id}`}
+                            style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 16px', borderRadius: 8, background: 'transparent', color: C.text, border: `1px solid ${C.green}66`, fontSize: 14, textDecoration: 'none', fontWeight: 600 }}>
+                            Pay slip check, super, STP and accountant files
+                          </a>
                           <a href={`/print/payslip/${run.id}`} target="_blank"
                             style={{ padding: '7px 16px', borderRadius: 8, background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.green}44`, fontSize: 12, textDecoration: 'none', fontWeight: 600 }}>
                             🖨 View &amp; print payslips
