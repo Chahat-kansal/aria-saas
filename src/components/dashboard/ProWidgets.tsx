@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useRead } from '@/lib/query/use-read'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useCountUp } from '@/lib/anim/use-count-up'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -17,28 +18,20 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
   const [flash, setFlash] = useState(false)
   const prevRef = useRef(0)
 
-  const poll = useCallback(async () => {
-    try {
-      // FIX-SWEEP-A P12 — `days=1` is the venue's today, worked out by the server on every poll (it
-      // was the browser's UTC date, fixed at mount, so the ticker also never rolled over at midnight).
-      const d = await fetch('/api/pos/reports?days=1').then(r => r.json())
-      const rev: number = d.summary?.total_revenue ?? 0
-      const cnt: number = d.summary?.transaction_count ?? 0
-      if (prevRef.current > 0 && rev > prevRef.current) {
-        setFlash(true)
-        setTimeout(() => setFlash(false), 1500)
-      }
-      prevRef.current = rev
-      setRevenue(rev)
-      setCount(cnt)
-    } catch (e) { console.error('[silent-catch]', e) }
-  }, [])
-
+  // FIX-SWEEP-A P12 — `days=1` is the venue's today, worked out by the server on every poll (it was the browser's UTC date,
+  // fixed at mount, so the ticker also never rolled over at midnight).
+  const today = useRead<{ summary?: { total_revenue?: number; transaction_count?: number } | null }>('/api/pos/reports?days=1', { what: 'today’s sales', every: 60_000 })
   useEffect(() => {
-    poll()
-    const id = setInterval(poll, 60_000)
-    return () => clearInterval(id)
-  }, [poll])
+    if (!today.data) return
+    const rev = today.data.summary?.total_revenue ?? 0
+    if (prevRef.current > 0 && rev > prevRef.current) {
+      setFlash(true)
+      setTimeout(() => setFlash(false), 1500)
+    }
+    prevRef.current = rev
+    setRevenue(rev)
+    setCount(today.data.summary?.transaction_count ?? 0)
+  }, [today.data, today.at])
 
   // Supabase Realtime: update instantly on new sale
   useEffect(() => {
@@ -74,10 +67,11 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: G, display: 'inline-block', animation: 'pulse 2s infinite' }} />
       </div>
       <div style={{ fontSize: 28, fontWeight: 700, color: flash ? G : '#fff', transition: 'color 0.4s', lineHeight: 1 }}>
-        A${Math.round(revenueDisplay).toLocaleString('en-AU')}
+        {/* M23 — unread is unknown, not A$0. */}
+        {today.error && !today.data ? '—' : 'A$' + Math.round(revenueDisplay).toLocaleString('en-AU')}
       </div>
       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 6 }}>
-        {count} transaction{count !== 1 ? 's' : ''}{count > 0 ? ` · avg A$${Math.round(avg).toLocaleString('en-AU')}` : ''}
+        {today.error && !today.data ? 'Couldn’t read today’s sales just now' : `${count} transaction${count !== 1 ? 's' : ''}`}{count > 0 ? ` · avg A$${Math.round(avg).toLocaleString('en-AU')}` : ''}
       </div>
     </div>
   )
@@ -85,18 +79,8 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
 
 // ─── 2. Three-Way Revenue Comparison ─────────────────────────────────────────
 export function ThreeWayRevenue({ businessId }: { businessId: string }) {
-  const [data, setData] = useState<{ today: number; yesterday: number; lastWeek: number } | null>(null)
-
-  useEffect(() => {
-    fetch('/api/pos/revenue-comparison')
-      .then(r => r.json())
-      .then((d: { today?: number; yesterday?: number; lastWeek?: number }) => setData({
-        today: d.today ?? 0,
-        yesterday: d.yesterday ?? 0,
-        lastWeek: d.lastWeek ?? 0,
-      }))
-      .catch(() => {})
-  }, [businessId])
+  const read = useRead<{ today?: number; yesterday?: number; lastWeek?: number }>(businessId ? '/api/pos/revenue-comparison' : null, { what: 'the revenue comparison' })
+  const data = read.data && { today: read.data.today ?? 0, yesterday: read.data.yesterday ?? 0, lastWeek: read.data.lastWeek ?? 0 }
 
   if (!data) return null
 
@@ -133,20 +117,10 @@ export function ThreeWayRevenue({ businessId }: { businessId: string }) {
 
 // ─── 3. Hourly Revenue Heatmap ────────────────────────────────────────────────
 export function HourlyHeatmap({ businessId }: { businessId: string }) {
-  const [hourly, setHourly] = useState<Array<{ hour: number; avg: number }>>([])
-  const [loaded, setLoaded] = useState(false)
+  const read = useRead<{ hourly?: Array<{ hour: number; avg: number }> }>(businessId ? '/api/pos/hourly-heatmap' : null, { what: 'your busy hours' })
+  const hourly = read.data?.hourly ?? []
 
-  useEffect(() => {
-    fetch('/api/pos/hourly-heatmap')
-      .then(r => r.json())
-      .then((d: { hourly?: Array<{ hour: number; avg: number }> }) => {
-        if (d.hourly) setHourly(d.hourly)
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true))
-  }, [businessId])
-
-  if (!loaded) return null
+  if (read.loading) return null
   const max = Math.max(...hourly.map(h => h.avg), 1)
 
   return (
@@ -174,25 +148,11 @@ export function HourlyHeatmap({ businessId }: { businessId: string }) {
 interface Shift { staff_name: string; clock_in: string; clock_out: string | null }
 
 export function StaffOnShift({ businessId }: { businessId: string }) {
-  const [staff, setStaff] = useState<Shift[]>([])
-  const [loading, setLoading] = useState(true)
-
-  const reload = useCallback(() => {
-    // A clock-in from the last 20 hours: 'from today' was the UTC day, so a 7 am start was missing until about 11 am,
-    // and an overnight shift dropped off at midnight.
-    const from = new Date(Date.now() - 20 * 3600_000).toISOString()
-    fetch(`/api/pos/timesheets?from=${encodeURIComponent(from)}`)
-      .then(r => r.json())
-      .then((d: { sessions?: Shift[] }) => setStaff((d.sessions ?? []).filter((s: Shift) => !s.clock_out)))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
-
-  useEffect(() => {
-    reload()
-    const id = setInterval(reload, 5 * 60_000)
-    return () => clearInterval(id)
-  }, [reload])
+  // A clock-in from the last 20 hours: 'from today' was the UTC day, so a 7 am start was missing until about 11 am, and an
+  // overnight shift dropped off at midnight. To the hour, so the address (and so the kept answer) stays the same between looks.
+  const from = new Date(Math.floor((Date.now() - 20 * 3600_000) / 3600_000) * 3600_000).toISOString()
+  const sheets = useRead<{ sessions?: Shift[] }>(businessId ? `/api/pos/timesheets?from=${encodeURIComponent(from)}` : null, { what: 'who is on shift', every: 5 * 60_000 })
+  const staff = (sheets.data?.sessions ?? []).filter(s => !s.clock_out), loading = sheets.loading, reload = sheets.reload
 
   // Supabase Realtime for clock-in/out events
   useEffect(() => {
@@ -205,7 +165,7 @@ export function StaffOnShift({ businessId }: { businessId: string }) {
         schema: 'public',
         table: 'pos_timesheets',
         filter: `business_id=eq.${businessId}`,
-      }, () => { reload() })
+      }, () => { void reload() })
       .subscribe()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return () => { (supabase as any).removeChannel(channel) }
@@ -226,12 +186,12 @@ export function StaffOnShift({ businessId }: { businessId: string }) {
       `}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <p style={{ ...LABEL, marginBottom: 0 }}>Staff on shift</p>
-        <span style={{ fontSize: 11, color: staff.length > 0 ? G : 'rgba(255,255,255,0.5)' }}>{staff.length} clocked in</span>
+        <span style={{ fontSize: 11, color: staff.length > 0 ? G : 'rgba(255,255,255,0.5)' }}>{sheets.error && !sheets.data ? 'not known' : `${staff.length} clocked in`}</span>
       </div>
       {loading ? (
         <div style={{ height: 32, background: 'rgba(255,255,255,0.06)', borderRadius: 8 }} />
       ) : staff.length === 0 ? (
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No staff clocked in</p>
+        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{sheets.error ? 'Couldn’t read who is on just now' : 'No staff clocked in'}</p>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
           {staff.map((s, i) => (
@@ -256,29 +216,20 @@ export function StaffOnShift({ businessId }: { businessId: string }) {
 interface AriaAct { id: string; title: string; category: string; recommendation: string; priority: string; status: string }
 
 export function AIActionStrip({ businessId }: { businessId: string }) {
-  const [actions, setActions] = useState<AriaAct[]>([])
   const [dismissing, setDismissing] = useState<Set<string>>(new Set())
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    fetch(`/api/aria/actions?business_id=${businessId}`)
-      .then(r => r.json())
-      .then((d: { actions?: AriaAct[] }) => {
-        setActions((d.actions ?? []).filter(a => a.status === 'pending').slice(0, 3))
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [businessId])
+  const read = useRead<{ actions?: AriaAct[] }>(`/api/aria/actions?business_id=${businessId}`, { what: 'Aria’s actions' })
+  const actions = (read.data?.actions ?? []).filter(a => a.status === 'pending').slice(0, 3), loading = read.loading
 
   const dismiss = async (id: string) => {
     setDismissing(prev => new Set([...prev, id]))
     try {
-      if (!(await saveFetch(`/api/aria/actions/${id}`, {
+      // M23 — the list is read again after the save, so what is shown is what was kept.
+      await saveFetch(`/api/aria/actions/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'ignored' }),
-      })).ok) return
-      setActions(prev => prev.filter(a => a.id !== id))
+      })
+      await read.reload()
     } finally {
       setDismissing(prev => { const s = new Set(prev); s.delete(id); return s })
     }
@@ -286,7 +237,7 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
 
   if (!loading && actions.length === 0) return (
     <div style={{ ...CARD, border: '1px solid rgba(29,158,117,0.15)' }}>
-      <p style={{ fontSize: 12, color: G }}>Aria has no urgent actions for you today</p>
+      <p style={{ fontSize: 12, color: G }}>{read.error ? 'Aria’s actions couldn’t be read just now' : 'Aria has no urgent actions for you today'}</p>
     </div>
   )
 
@@ -333,21 +284,13 @@ function weatherInfo(code: number): [string, string] {
  * Melbourne default, and states only the forecast itself.
  */
 export function WeatherWidget({ lat, lng, place, timezone }: { lat?: number | null; lng?: number | null; place?: string | null; timezone?: string | null } = {}) {
-  const [w, setW] = useState<{ code: number; rain: number } | null>(null)
   const hasCoords = typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
   const label = weatherPlaceLabel({ hasCoords, place })
-
-  useEffect(() => {
-    const qs = new URLSearchParams({ mode: 'forecast' })
-    if (hasCoords) { qs.set('lat', String(lat)); qs.set('lng', String(lng)) }
-    if (timezone) qs.set('tz', timezone)
-    fetch('/api/weather?' + qs.toString())
-      .then(r => r.json())
-      .then((d: { daily?: { weathercode: number[]; precipitation_probability_max: number[] } | null }) => {
-        if (d.daily) setW({ code: d.daily.weathercode[1], rain: d.daily.precipitation_probability_max[1] })
-      })
-      .catch(() => {})
-  }, [hasCoords, lat, lng, timezone])
+  const qs = new URLSearchParams({ mode: 'forecast' })
+  if (hasCoords) { qs.set('lat', String(lat)); qs.set('lng', String(lng)) }
+  if (timezone) qs.set('tz', timezone)
+  const { data } = useRead<{ daily?: { weathercode: number[]; precipitation_probability_max: number[] } | null }>('/api/weather?' + qs.toString(), { what: 'the weather', quiet: true })
+  const w = data?.daily ? { code: data.daily.weathercode[1], rain: data.daily.precipitation_probability_max[1] } : null
 
   if (!w) return null
   const [emoji, conditions] = weatherInfo(w.code)

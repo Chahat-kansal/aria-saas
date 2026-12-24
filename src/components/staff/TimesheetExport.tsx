@@ -1,4 +1,6 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
+import { downloadFile } from '@/lib/api/download'
 /** TEAM-4 — the downloads that lived on the second timesheets list on the Staff page: this week, or any dates for payroll. */
 import { useState } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
@@ -11,10 +13,11 @@ const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from
 
 export default function TimesheetExport({ bid, week, tz }: { bid: string; week: string; tz: string | null }) {
   const [exportStart, setExportStart] = useState(''), [exportEnd, setExportEnd] = useState(''), [exporting, setExporting] = useState(false), [note, setNote] = useState('')
+  const read = useReader()
   const wall = (iso: string) => localWallClock(iso, tz ?? 'Australia/Melbourne')
   const csvExport = async () => {
     let sessions: TS[]
-    try { const r = await fetch(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`); if (!r.ok) throw new Error(); sessions = ((await r.json()) as { sessions?: TS[] }).sessions ?? [] } catch { setNote('The timesheets could not be read, so nothing was downloaded.'); return }
+    try { sessions = (await read<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`, { what: 'the timesheets', quiet: true, fresh: true })).sessions ?? [] } catch { setNote('The timesheets could not be read, so nothing was downloaded.'); return }
     setNote('')
     const rows = [['Staff', 'Clock In', 'Clock Out', 'Hours', 'Rate ($/hr)', 'Cost', 'Status'],
       ...sessions.map(s => { const h = (s.total_minutes ?? 0) / 60; const r = (s.pay_rate_cents ?? 0) / 100; return [s.staff_name, wall(s.clock_in).replace('T', ' '), s.clock_out ? wall(s.clock_out).replace('T', ' ') : '', h.toFixed(2), r.toFixed(2), (h * r).toFixed(2), s.approved ? 'Approved' : 'Pending'] })]
@@ -26,10 +29,9 @@ export default function TimesheetExport({ bid, week, tz }: { bid: string; week: 
     setNote('')
     setExporting(true)
     const url = '/api/pos/timesheets/export?start_date=' + exportStart + '&end_date=' + exportEnd + '&format=' + format
-    const r = await fetch(url)
-    if (!r.ok) { const d = await r.json().catch(() => ({})); setNote((d as Record<string,string>).error ?? 'That did not download. Try again.'); setExporting(false); return }
-    const blob = await r.blob()
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'payroll-' + exportStart + '-to-' + exportEnd + '.' + format; a.click()
+    const file = await downloadFile(url)
+    if ('error' in file) { setNote(file.error); setExporting(false); return }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file.blob); a.download = 'payroll-' + exportStart + '-to-' + exportEnd + '.' + format; a.click()
     setExporting(false)
   }
 

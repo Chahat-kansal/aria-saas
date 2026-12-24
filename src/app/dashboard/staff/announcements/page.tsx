@@ -1,4 +1,6 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import DictateInto from '@/components/voice/DictateInto'
 
@@ -35,15 +37,14 @@ export default function AnnouncementsPage() {
   const [form, setForm] = useState({ title: '', body: '', priority: 'normal', expires_at: '' })
   const [error, setError] = useState('')
 
+  const read = useReader()
   const load = useCallback(async () => {
-    setLoading(true)
-    const r = await fetch('/api/staff/announcements')
-    const j = await r.json() as { announcements?: Announcement[] }
-    setItems(j.announcements ?? [])
+    try { setItems((await read<{ announcements?: Announcement[] }>('/api/staff/announcements', { what: 'your announcements' })).announcements ?? []) } catch { /* said as a toast */ }
     setLoading(false)
-  }, [])
+  }, [read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   const post = async () => {
     if (!form.title.trim()) { setError('Title is required.'); return }
@@ -51,7 +52,8 @@ export default function AnnouncementsPage() {
     setSaving(true); setError('')
     const payload: Record<string, unknown> = { title: form.title, body: form.body, priority: form.priority }
     if (form.expires_at) payload.expires_at = new Date(form.expires_at).toISOString()
-    const r = await fetch('/api/staff/announcements', {
+    const r = await saveFetch('/api/staff/announcements', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     })
     const j = await r.json() as { error?: string }

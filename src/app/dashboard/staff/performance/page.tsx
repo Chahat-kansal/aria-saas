@@ -1,4 +1,5 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
 /** TEAM-4 — sales and hours per person. It was a tab on the Staff page; every /dashboard/staff?tab=performance link lands here. */
 import React, { useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -30,16 +31,16 @@ function PerformanceTab({ bid }: { bid: string }) {
   const [rows, setRows] = useState<PerfRow[]>([])
   const [period, setPeriod] = useState(30)
   const [loading, setLoading] = useState(false)
-  const tz = useVenueTz()
+  const tz = useVenueTz(), read = useReader()
 
   useEffect(() => {
     if (!bid) return
     setLoading(true)
-    const since = new Date(Date.now() - period * 86400000).toISOString()
+    const since = new Date(Math.floor(Date.now() / 3600_000) * 3600_000 - period * 86400000).toISOString()   // to the hour, so the address stays the same
     const todayV = venueToday(tz) // FIX-ROUND-5 P2 — the last 7 venue days, venue midnight to venue midnight
     Promise.all([
-      fetch(`/api/pos/sales?business_id=${bid}&limit=2000&since=${since}`).then(r => r.json()),
-      fetch(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`).then(r => r.json()),
+      read<{ sales?: Array<Record<string, unknown>> }>(`/api/pos/sales?business_id=${bid}&limit=2000&since=${since}`, { what: 'sales by person' }),
+      read<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`, { what: 'hours by person' }),
     ]).then(([sl, ts]) => {
       const sm: Record<string, { revenue: number; count: number }> = {}
       ;(sl.sales ?? []).filter((s: Record<string, unknown>) => s.status === 'completed' && s.served_by).forEach((s: Record<string, unknown>) => {
@@ -52,7 +53,7 @@ function PerformanceTab({ bid }: { bid: string }) {
       data.sort((a, b) => (b.hours > 0 ? b.revenue / b.hours : 0) - (a.hours > 0 ? a.revenue / a.hours : 0))
       setRows(data); setLoading(false)
     }).catch(() => setLoading(false))
-  }, [bid, period, tz])
+  }, [bid, period, tz, read])
 
   const MEDALS = ['🥇', '🥈', '🥉']
   return (

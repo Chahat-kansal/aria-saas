@@ -1,4 +1,5 @@
 'use client'
+import { loadJson } from '@/lib/ui/load-json'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import QRCode from 'qrcode'
@@ -67,7 +68,7 @@ export default function ScanAndGoCart() {
     let saved: string | null = null
     try { saved = sessionStorage.getItem(KEY) } catch { /* private mode */ }
     if (!saved) { setReady(true); return }
-    fetch(`/api/public/scan-and-go/cart?business_id=${encodeURIComponent(business_id)}&token=${encodeURIComponent(saved)}`).then(r => (r.ok ? r.json() : null))
+    loadJson<{ status?: string; items?: typeof items }>(`/api/public/scan-and-go/cart?business_id=${encodeURIComponent(business_id)}&token=${encodeURIComponent(saved)}`, { what: 'your basket' }).catch(() => null)
       .then(d => { if (d?.status === 'shopping') { setToken(saved); setItems(d.items ?? []) } else setToken(null) })
       .catch(() => { /* a new basket is started */ }).finally(() => setReady(true))
   }, [KEY, business_id, setToken])

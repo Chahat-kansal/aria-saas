@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { TimesheetReview } from '@/components/staff/TimesheetReview'
@@ -45,23 +46,25 @@ export default function TimesheetsPage() {
   useEffect(() => { const w = new URLSearchParams(window.location.search).get('week'); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(w) }, [])
 
   const want = useRef(weekStart); want.current = weekStart
+  const read = useReader()
   const load = useCallback(async () => {
-    setLoading(true)
     try {
-      const r = await fetch(`/api/staff/timesheets?week_start=${weekStart}`)
-      if (!r.ok) throw new Error()
-      const j = await r.json()
+      const j = await read<{ timesheets?: typeof timesheets }>(`/api/staff/timesheets?week_start=${weekStart}`, { what: 'timesheets', quiet: true })
       if (want.current !== weekStart) return // a slow answer for a week already left
       setTimesheets(j.timesheets ?? []); setFailed(false)
     } catch { if (want.current !== weekStart) return; setTimesheets([]); setFailed(true) }
     setLoading(false); setStamp(s => s + 1)
-  }, [weekStart])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- timesheets is only named for its type
+  }, [weekStart, read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { setLoading(true); setTimesheets([]) }, [weekStart])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   useEffect(() => {
-    fetch('/api/staff/members?status=active').then(r => r.json()).then(d => setStaffList(d.members ?? []))
-  }, [])
+    read<{ members?: typeof staffList }>('/api/staff/members?status=active', { what: 'your team' }).then(d => setStaffList(d.members ?? [])).catch(() => { /* said as a toast */ })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- staffList is only named for its type
+  }, [read])
 
   const approve = async (id: string) => {
     setApproving(id)

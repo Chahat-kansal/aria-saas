@@ -1,5 +1,6 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
+import { useState } from 'react'
 import Link from 'next/link'
 import type { Comparison, Line } from '@/lib/aria/similar/compare'
 
@@ -27,20 +28,9 @@ function Scale({ l }: { l: Line }) {
 }
 
 export default function ComparePage() {
-  const [data, setData] = useState<{ comparison: Comparison; groups: Array<{ key: string; label: string }> } | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [group, setGroup] = useState('')
 
-  const load = useCallback(async (g: string) => {
-    setError(null)
-    try {
-      const r = await fetch('/api/aria/similar' + (g ? '?group=' + encodeURIComponent(g) : ''))
-      const j = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(j.error ?? 'Your figures could not be read just now.')
-      setData(j)
-    } catch (e) { setError((e as Error).message) }
-  }, [])
-  useEffect(() => { void load(group) }, [load, group])
+  const { data, error, reload } = useRead<{ comparison: Comparison; groups: Array<{ key: string; label: string }> }>('/api/aria/similar' + (group ? '?group=' + encodeURIComponent(group) : ''), { what: 'your figures', quiet: true })
 
   const c = data?.comparison
   return (
@@ -48,7 +38,7 @@ export default function ComparePage() {
       <h1 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 6px', color: 'var(--text-primary)' }}>You and shops like yours</h1>
       <p style={{ ...muted, marginBottom: 14 }}>Where each dollar of sales goes, beside what the tax office sees from shops of your kind and size.</p>
 
-      {error && <div role="alert" style={card}><p style={muted}>{error}</p><button type="button" onClick={() => void load(group)} style={{ minHeight: 44, marginTop: 10, padding: '0 16px', borderRadius: 10, border: '1px solid var(--divider)', background: '#2D5240', color: '#fff', fontWeight: 700, fontSize: 14 }}>Try again</button></div>}
+      {error && <div role="alert" style={card}><p style={muted}>{error}</p><button type="button" onClick={() => void reload()} style={{ minHeight: 44, marginTop: 10, padding: '0 16px', borderRadius: 10, border: '1px solid var(--divider)', background: '#2D5240', color: '#fff', fontWeight: 700, fontSize: 14 }}>Try again</button></div>}
       {!data && !error && <p style={muted} role="status">Reading your sales, costs and timesheets…</p>}
 
       {data && c && !error && (

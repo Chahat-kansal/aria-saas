@@ -1,5 +1,8 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import {
   AU_TIMEZONES, DAY_NAMES, rowsToEditorDays, timeOptions, validateHoursPayload,
   type EditorDay, type HoursRow,
@@ -30,25 +33,23 @@ export function TradingHoursEditor() {
   const vc = useVerticalCopy()
   const [days, setDays] = useState<EditorDay[] | null>(null)
   const [timezone, setTimezone] = useState<string>('')
-  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [saved, setSaved] = useState(false)
 
-  function load() {
-    setLoadError('')
-    fetch('/api/settings/trading-hours')
-      .then(async r => {
-        const d = await r.json().catch(() => ({}))
-        if (!r.ok) throw new Error(d.error ?? 'Could not load trading hours.')
-        setDays(rowsToEditorDays((d.hours ?? []) as HoursRow[]))
-        setTimezone(d.timezone ?? '')
-      })
-      .catch((e: Error) => setLoadError(e.message || 'Could not load trading hours.'))
-  }
-  useEffect(load, [])
+  // M23 — read again after any save and on coming back, but never over hours being edited: `touched` holds until Save.
+  const { refreshBusiness } = useBusinessContext()
+  const touched = useRef(false)
+  const read = useRead<{ hours?: HoursRow[]; timezone?: string | null }>('/api/settings/trading-hours', { what: 'your trading hours', quiet: true })
+  const loadError = days ? '' : read.error ?? ''
+  useEffect(() => {
+    if (!read.data || touched.current) return
+    setDays(rowsToEditorDays(read.data.hours ?? []))
+    setTimezone(read.data.timezone ?? '')
+  }, [read.data])
 
   function patch(dow: number, change: Partial<EditorDay>) {
+    touched.current = true
     setSaved(false); setSaveError('')
     setDays(ds => ds?.map(d => d.day_of_week === dow ? { ...d, ...change } : d) ?? ds)
   }
@@ -59,13 +60,17 @@ export function TradingHoursEditor() {
     if (!local.ok) { setSaveError(local.error); return }
     setSaving(true); setSaveError(''); setSaved(false)
     try {
-      const r = await fetch('/api/settings/trading-hours', {
+      // Every screen that works from the hours (the roster, bookings, the menu) reads them again: saveFetch tells them.
+      const r = await saveFetch('/api/settings/trading-hours', {
+        inline: true,
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ days, timezone: timezone || undefined }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) { setSaveError(d.error ?? 'Could not save trading hours.'); return }
+      touched.current = false
       setDays(rowsToEditorDays((d.hours ?? []) as HoursRow[]))
+      if (d.timezone_changed) await refreshBusiness() // weeks and times everywhere follow the venue's zone
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } catch {
@@ -89,7 +94,7 @@ export function TradingHoursEditor() {
       {loadError && (
         <p style={{ fontSize: 12, color: '#ef4444', marginBottom: 10 }}>
           {loadError}{' '}
-          <button onClick={load} style={{ background: 'none', border: 'none', color: 'var(--violet)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>Try again</button>
+          <button onClick={() => void read.reload()} style={{ background: 'none', border: 'none', color: 'var(--violet)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>Try again</button>
         </p>
       )}
       {!days && !loadError && <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading…</p>}
@@ -123,7 +128,7 @@ export function TradingHoursEditor() {
           ))}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
             <span style={{ width: 92, fontSize: 13, fontWeight: 600 }}>Time zone</span>
-            <select aria-label="Venue time zone" style={{ ...sel, minWidth: 200 }} value={timezone} onChange={e => { setTimezone(e.target.value); setSaved(false) }}>
+            <select aria-label="Venue time zone" style={{ ...sel, minWidth: 200 }} value={timezone} onChange={e => { touched.current = true; setTimezone(e.target.value); setSaved(false) }}>
               {!timezone && <option value="">Not set (Melbourne is assumed)</option>}
               {zones.map(z => <option key={z.value} value={z.value}>{z.label}</option>)}
             </select>

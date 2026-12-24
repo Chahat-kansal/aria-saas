@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-1 — leave balances the owner has set, less approved leave since. Nobody is given a made-up starting figure.
  * TEAM-3 — and leave now builds up by itself from that figure on, with the working shown week by week, and what unused annual
@@ -26,7 +27,9 @@ export function LeaveBalances({ businessId }: { businessId: string }) {
   const [d, setD] = useState<Data | null | 'failed'>(null)
   const [f, setF] = useState({ staff_member_id: '', leave_type: 'annual', days: '', as_at: '', day_hours: '', week_hours: '' })
   const [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [open, setOpen] = useState<string | null>(null), [showCost, setShowCost] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch(`/api/staff/leave/balances?business_id=${businessId}`); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [businessId])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(`/api/staff/leave/balances?business_id=${businessId}`, { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [businessId, read])
+  useOnDataChanged(() => void load())
   useEffect(() => { if (businessId) void load() }, [businessId, load])
   if (d === 'failed') return <p style={{ color: C.text, fontSize: 14.5 }}>Leave balances could not be loaded. Reload the page.</p>
   if (!d) return <div aria-busy="true" style={{ height: 120, borderRadius: 12, background: C.card }} />

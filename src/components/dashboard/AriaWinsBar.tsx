@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
 interface Win {
@@ -16,19 +16,8 @@ interface Win {
  */
 export function AriaWinsBar() {
   const { business } = useBusinessContext()
-  const [wins, setWins] = useState<Win[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!business?.id) return
-    fetch(`/api/aria/wins?businessId=${business.id}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (d?.wins?.length) setWins(d.wins)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
-  }, [business?.id])
+  const { data, loading } = useRead<{ wins?: Win[] }>(business?.id ? `/api/aria/wins?businessId=${business.id}` : null, { costly: true, what: 'this week’s wins' })
+  const wins = data?.wins ?? []
 
   if (loading) return null
   if (!wins.length) return null

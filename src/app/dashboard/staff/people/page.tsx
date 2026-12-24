@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useRead, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — people: what is coming up, a private file on each person, who reports to whom, and leaving done properly. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -15,7 +16,9 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'n
 
 export default function PeoplePage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('team'), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/people'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/people', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act: Act = async body => { setBusy(true); const r = await send('/api/staff/people', 'POST', body); setBusy(false); if (r) await load(); return !!r }
   return (
@@ -80,8 +83,7 @@ function Forms({ kind, p, d, busy, go }: { kind: string; p: P; d: Data; busy: bo
 
 /** Read when a card is opened. A count of what the clock and the published roster say, with no score. */
 function Record({ id }: { id: string }) {
-  const [r, setR] = useState<{ words: string } | null>(null)
-  useEffect(() => { let on = true; fetch('/api/staff/people/record?id=' + id).then(async x => { if (on && x.ok) setR(await x.json() as { words: string }) }).catch(() => {}); return () => { on = false } }, [id])
+  const r = useRead<{ words: string }>('/api/staff/people/record?id=' + id, { what: 'the last 8 weeks', quiet: true }).data
   return r ? <p style={para}><b style={{ color: C.text }}>Last 8 weeks:</b> {r.words}</p> : null
 }
 

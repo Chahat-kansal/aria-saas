@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { API_ERROR_EVENT } from '@/lib/api/client'
 
-interface Item { id: number; message: string }
+interface Item { id: number; message: string; signIn?: boolean }
 
 // Listens for global 'api-error' events emitted by apiFetch and surfaces them as
 // dismissible toasts, so a failed dashboard request never silently shows an empty
@@ -11,15 +11,15 @@ export default function ApiErrorToaster() {
   const [items, setItems] = useState<Item[]>([])
 
   useEffect(() => {
-    function addToast(message: string) {
+    function addToast(message: string, signIn = false) {
       const id = Date.now() + Math.random()
-      setItems(prev => [...prev.slice(-3), { id, message }])
+      setItems(prev => [...prev.slice(-3), { id, message, signIn }])
       setTimeout(() => setItems(prev => prev.filter(i => i.id !== id)), 6000)
     }
 
     function onApiError(e: Event) {
-      const detail = (e as CustomEvent).detail as { message?: string } | undefined
-      addToast(detail?.message ?? 'Something went wrong — please try again.')
+      const detail = (e as CustomEvent).detail as { message?: string; signIn?: boolean } | undefined
+      addToast(detail?.message ?? 'Something went wrong — please try again.', detail?.signIn)
     }
 
     function onUnhandledRejection(e: PromiseRejectionEvent) {
@@ -57,7 +57,10 @@ export default function ApiErrorToaster() {
           fontFamily: 'Inter, system-ui, sans-serif',
         }}>
           <span style={{ fontSize: 15, color: '#EF4444' }}>✕</span>
-          <span style={{ fontSize: 13, color: 'var(--text-primary, #F5F3EC)', flex: 1, lineHeight: 1.4 }}>{i.message}</span>
+          <span style={{ fontSize: 13, color: 'var(--text-primary, #F5F3EC)', flex: 1, lineHeight: 1.4 }}>{i.message}
+            {/* M23 — a save refused because the login ran out. A link, not a jump, so what was typed can still be copied. */}
+            {i.signIn && <a href={'/login?redirectTo=' + encodeURIComponent(window.location.pathname)} style={{ display: 'block', padding: '12px 0', color: '#9AD0B2', fontWeight: 600 }}>Sign in</a>}
+          </span>
           <button onClick={() => setItems(prev => prev.filter(x => x.id !== i.id))}
             style={{ background: 'none', border: 'none', color: 'var(--text-secondary, #9ca3af)', cursor: 'pointer', fontSize: 16, padding: 0 }}
             aria-label="Dismiss">✕</button>

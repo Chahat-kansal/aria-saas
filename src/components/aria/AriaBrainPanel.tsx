@@ -1,5 +1,7 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useRead } from '@/lib/query/use-read'
 import { useRouter, usePathname } from 'next/navigation'
 import { routeForInsight } from '@/lib/aria/insight-route'
 import { stepPrompt } from '@/lib/aria/step-prompt'
@@ -28,41 +30,28 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
   const router = useRouter()
   const pathname = usePathname()
   const [open, setOpen]       = useState(false)
-  const [insights, setInsights] = useState<Insight[]>([])
-  const [loading, setLoading] = useState(false)
   const [acting, setActing]   = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await fetch('/api/aria/pending-insights')
-      const d   = await res.json()
-      setInsights(d.insights ?? [])
-    } catch { /* best-effort */ }
-    setLoading(false)
-  }, [])
 
   // SPEED-1 — this panel renders nothing on Ask Aria (see the early return below), so it does not
   // fetch there either; leaving Ask loads it.
   const onAsk = !!pathname?.startsWith('/dashboard/ask-aria')
-  useEffect(() => {
-    // Load on mount AND when opened to keep badge count accurate
-    if (!onAsk) load()
-  }, [load, onAsk])
+  const read = useRead<{ insights?: Insight[] }>(onAsk ? null : '/api/aria/pending-insights', { what: 'Aria’s ideas', quiet: true }), loading = read.loading
 
   // APPROVE-FIX-1 (23 Dec, founder: "approve does nothing") — the answer is read, never assumed, and an approved
   // idea stays on screen with what happens next instead of silently vanishing.
-  const [approved, setApproved] = useState<Record<string, true>>({})
+  // M23 — the list itself is the server's, read again after each answer, so it agrees with Approvals and the dashboard.
+  const [approvedRows, setApprovedRows] = useState<Record<string, Insight>>({})
+  const insights: Insight[] = [...Object.values(approvedRows), ...(read.data?.insights ?? []).filter(x => !approvedRows[x.id])]
   const [problem, setProblem] = useState<string | null>(null)
   async function answer(id: string, kind: 'approve' | 'dismiss') {
     setActing(id); setProblem(null)
-    try {
-      const r = await fetch(`/api/aria/insights/${id}/${kind}`, { method: 'POST' })
-      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'Your answer was not saved. Try again.')
-      if (kind === 'approve') setApproved(a => ({ ...a, [id]: true }))
-      setInsights(i => kind === 'approve' ? i.map(x => (x.id === id ? { ...x, status: 'approved' } : x)) : i.filter(x => x.id !== id))
-    } catch (e) {
-      setProblem(e instanceof TypeError ? 'Your connection dropped, so nothing was saved. Try again.' : (e as Error).message)
+    const r = await saveFetch(`/api/aria/insights/${id}/${kind}`, { method: 'POST', inline: true })
+    if (!r.ok) setProblem(r.status === 503 ? 'Your connection dropped, so nothing was saved. Try again.' : ((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'Your answer was not saved. Try again.')
+    else {
+      const row = insights.find(x => x.id === id)
+      if (kind === 'approve' && row) setApprovedRows(a => ({ ...a, [id]: { ...row, status: 'approved' } }))
+      if (kind === 'dismiss') setApprovedRows(({ [id]: _gone, ...rest }) => rest)
+      await read.reload()
     }
     setActing(null)
   }
@@ -172,7 +161,7 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
                     Impact: {insight.estimated_impact}
                   </p>
                 )}
-                {approved[insight.id] ? (
+                {approvedRows[insight.id] ? (
                   <div role="status">
                     <p style={{ fontSize: 12, color: '#7FB897', fontWeight: 700, margin: '0 0 8px' }}>Approved ✓ <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>Nothing has changed in your business yet.</span></p>
                     <button onClick={() => startInAsk(insight)} style={{ width: '100%', minHeight: 40, padding: '8px 10px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>

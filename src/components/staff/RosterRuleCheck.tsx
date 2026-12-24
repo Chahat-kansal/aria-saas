@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — under the cost card on the roster: what is wrong with this week before it is published, one sentence each, and
  * where wages sit against the owner's target. It rechecks as the roster is edited. It never blocks publishing.
@@ -14,21 +15,22 @@ export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked
   const [d, setD] = useState<Data | null>(null), [failed, setFailed] = useState(false), [target, setTarget] = useState(''), [more, setMore] = useState(false), [tick, setTick] = useState(0)
   const cb = useRef(onChecked); cb.current = onChecked
   const body = JSON.stringify({ week_start: weekStart, shifts, outlet_id: outletId ?? null })
+  // M23 — rules, hours, leave and pay rates all feed this, so it is checked again whenever something is saved.
+  const read = useReader()
+  useOnDataChanged(() => setTick(x => x + 1))
   useEffect(() => {
     let live = true
     const t = setTimeout(async () => {
       try {
-        const r = await fetch('/api/staff/roster/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
-        if (!r.ok) throw new Error()
-        const j = await r.json() as Data
+        const j = await read<Data>('/api/staff/roster/check', { body: JSON.parse(body), quiet: true })
         if (live) { setD(j); setFailed(false); cb.current?.(j.breaches.filter(b => b.kind !== 'not_checked')) }
       } catch { if (live) setFailed(true) }
     }, 700)
     return () => { live = false; clearTimeout(t) }
-  }, [body, tick])
+  }, [body, tick, read])
   const saveTarget = async () => {
     const r = await saveFetch('/api/staff/roster/check', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labour_target_pct: target.trim() === '' ? null : target }) })
-    if (r.ok) { setTarget(''); setTick(x => x + 1) }
+    if (r.ok) setTarget('')
   }
   if (failed) return <p style={{ fontSize: 14, color: C.muted }}>The award check could not run. Publishing still works; check breaks and rest yourself.</p>
   if (!d) return <div aria-busy="true" style={{ height: 56, borderRadius: 12, background: C.card }} />
