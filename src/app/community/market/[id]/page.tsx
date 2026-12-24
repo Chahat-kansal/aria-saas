@@ -199,7 +199,7 @@ export default function ListingDetailPage() {
         {/* Description */}
         {listing.description && (
           <div style={{ marginTop: 18 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 8px' }}>About this item</p>
+            <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 8px' }}>About this item</p>
             <p style={{ fontSize: 14, color: C.textDim, margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{listing.description}</p>
           </div>
         )}

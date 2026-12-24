@@ -301,7 +301,7 @@ export default function CommunityHomePage() {
   }
 
   // ─── JOINED — Account Centre ────────────────────────────────────
-  const secLabel: React.CSSProperties = { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: C.textMuted, margin: '0 0 8px' }
+  const secLabel: React.CSSProperties = { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: C.textMuted, margin: '0 0 8px' }
   const maskedEmail = authUser?.email ? authUser.email[0] + '***@' + (authUser.email.split('@')[1] ?? '') : ''
   const dispName = member.nickname ?? 'Anonymous'
   return (
@@ -412,7 +412,7 @@ export default function CommunityHomePage() {
               const inner = (
                 <>
                   <p style={{ fontSize: 20, fontWeight: 800, margin: 0, color: C.text }}>{t.value}</p>
-                  <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textMuted, margin: '2px 0 0' }}>{t.label}</p>
+                  <p style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textMuted, margin: '2px 0 0' }}>{t.label}</p>
                 </>
               )
               const tileStyle: React.CSSProperties = { background: C.surface, border: '1px solid ' + C.border, borderRadius: RADIUS.md, padding: '12px 10px', textAlign: 'center', textDecoration: 'none', color: C.text }

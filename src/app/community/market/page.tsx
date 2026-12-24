@@ -119,7 +119,7 @@ export default function MarketplacePage() {
               background: active ? PALETTE.ink : PALETTE.surfaceAlt,
               color: active ? PALETTE.accent : PALETTE.ink,
               border: 'none', borderRadius: RADIUS.pill,
-              fontSize: 10, fontWeight: 700, padding: '8px 14px', cursor: 'pointer',
+              fontSize: 12, fontWeight: 700, padding: '8px 14px', cursor: 'pointer',
               fontFamily: 'inherit', textTransform: 'lowercase', minHeight: 34,
             }}>{c}</button>
           )
@@ -142,7 +142,7 @@ export default function MarketplacePage() {
           </div>
           {cursor && (
             <div ref={sentinelRef} style={{ textAlign: 'center', padding: 20 }}>
-              <span style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft }}>{loadingMore ? 'loading…' : 'scroll for more'}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft }}>{loadingMore ? 'loading…' : 'scroll for more'}</span>
             </div>
           )}
         </>
@@ -171,12 +171,12 @@ function ListingCard({ listing }: { listing: Listing }) {
         )}
       </div>
       <div style={{ padding: '9px 10px 11px' }}>
-        <p style={{ fontSize: 10, fontWeight: 600, margin: 0, lineHeight: 1.35, color: PALETTE.ink, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{listing.title}</p>
+        <p style={{ fontSize: 12, fontWeight: 600, margin: 0, lineHeight: 1.35, color: PALETTE.ink, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{listing.title}</p>
         {listing.price !== null && (
           <p style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-0.03em', color: PALETTE.ink, margin: '4px 0 0' }}>${Number(listing.price).toFixed(Number(listing.price) % 1 === 0 ? 0 : 2)}</p>
         )}
         {metaBits.length > 0 && (
-          <p style={{ fontSize: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '6px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '6px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {metaBits.join(' · ')}
           </p>
         )}

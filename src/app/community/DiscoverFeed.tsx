@@ -287,7 +287,7 @@ const roundBtn: React.CSSProperties = {
   textDecoration: 'none',
 }
 const metaCaps: React.CSSProperties = {
-  fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft,
+  fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft,
 }
 
 function FeedSkeleton() {

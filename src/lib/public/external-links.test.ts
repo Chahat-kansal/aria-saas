@@ -88,3 +88,11 @@ describe('the staff stock app', () => {
   it('every quantity can be typed', () => expect(app.match(/<QtyNumber /g)?.length).toBe(6))
   it('the sign-in says why it refused, not always "Incorrect PIN"', () => expect(app).toMatch(/setPinErr\(typeof d\.error === 'string' \? d\.error/))
 })
+
+describe('community links', () => {
+  it('a shop, a post, a reel and a live show open for anyone; personal pages still ask first', async () => {
+    const { opensForAnyone } = await import('@/app/community/open-pages')
+    for (const p of ['/community/corner-cellars', '/community/corner-cellars/leaderboard', '/community/posts/abc', '/community/reels', '/community/live/abc']) expect(opensForAnyone(p), p).toBe(true)
+    for (const p of ['/community', '/community/me', '/community/saved', '/community/create', '/community/dm/abc', '/community/live/broadcast', '/community/market/chats', '/community/notifications']) expect(opensForAnyone(p), p).toBe(false)
+  })
+})

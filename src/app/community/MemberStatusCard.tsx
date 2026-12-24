@@ -68,21 +68,21 @@ export function MemberStatusCard({ yourStatus, slug, businessName }: { yourStatu
       <div style={{ height: 5, background: PALETTE.surfaceAlt, borderRadius: 3, marginTop: 8, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${Math.round(yourStatus.progress * 100)}%`, background: PALETTE.accent }} />
       </div>
-      <p style={{ fontSize: 10, color: PALETTE.inkSoft, margin: '6px 0 0' }}>
+      <p style={{ fontSize: 12, color: PALETTE.inkSoft, margin: '6px 0 0' }}>
         {yourStatus.nextAt != null
           ? `${yourStatus.nextAt - yourStatus.lifetimePoints} pts to the next level`
           : 'Top level reached'}
       </p>
       {/* Real award only — never a fabricated "you unlocked X" before the ledger has actually paid it out. */}
       {yourStatus.unlockedPerkPoints != null && (
-        <p style={{ fontSize: 10, fontWeight: 700, color: PALETTE.ink, margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 4 }}>
+        <p style={{ fontSize: 12, fontWeight: 700, color: PALETTE.ink, margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 4 }}>
           🎁 Level {yourStatus.level} unlocked — +{yourStatus.unlockedPerkPoints} bonus points
         </p>
       )}
       {/* Teaser is config-only (never implies it's earned) and only shown when a real perk_reward_rule_id
           exists for the next level — GROUNDING-TEETH: never invent a reward that isn't configured. */}
       {yourStatus.upcomingLevelName && yourStatus.upcomingPerkPoints != null && (
-        <p style={{ fontSize: 10, color: PALETTE.inkSoft, margin: '4px 0 0' }}>
+        <p style={{ fontSize: 12, color: PALETTE.inkSoft, margin: '4px 0 0' }}>
           Next: {yourStatus.upcomingLevelName} unlocks +{yourStatus.upcomingPerkPoints} bonus points
         </p>
       )}
