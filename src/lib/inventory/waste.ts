@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
@@ -80,11 +81,11 @@ export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promis
   const costCents = unitCost != null ? Math.round(unitCost * quantity * 100) : null
 
   // 1) The waste record — recorded_by (text name) kept for legacy rows; staff_id is the stable UUID.
-  const { data: wrow } = await supabase.from('pos_waste_log').insert({
+  const { data: wrow } = noted(await supabase.from('pos_waste_log').insert({
     business_id: p.businessId, product_id: p.productId, product_name: p.productName ?? 'Item',
     quantity, unit: p.unit ?? 'unit', reason, recorded_by: p.staffName, recorded_at: new Date().toISOString(),
     cost_cents: costCents, staff_id: p.staffId,
-  }).select('id').maybeSingle()
+  }).select('id').maybeSingle(), 'pos_waste_log insert')
   const wasteId = (wrow?.id as string) ?? null
 
   // 2) THE SINGLE stock mutation — waste is a real loss, so items_on_hand drops (atomic, never negative).
@@ -92,10 +93,10 @@ export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promis
 
   // 3) Audit-only mirror in the attributed adjustment rail (INSERT only — does NOT move stock again).
   if (outletId) {
-    await supabase.from('pos_stock_adjustments').insert({
+    noted(await supabase.from('pos_stock_adjustments').insert({
       business_id: p.businessId, product_id: p.productId, outlet_id: outletId,
       adjustment_qty: -quantity, reason: 'waste', adjusted_by: p.staffName, staff_id: p.staffId,
-    })
+    }), 'pos_stock_adjustments insert')
   }
 
   // 4) Spike detection → owner review (does not touch stock; one open spike per product/day).

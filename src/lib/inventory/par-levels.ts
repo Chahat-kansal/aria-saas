@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
@@ -257,10 +258,10 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
 
   // Persist par to pos_products (additive — never touches low_stock_threshold). Idempotent (updates in place).
   for (const u of updates) {
-    await supabase.from('pos_products').update({
+    noted(await supabase.from('pos_products').update({
       reorder_point: u.reorder_point, target_stock: u.target_stock, reorder_qty: u.reorder_qty,
       reorder_notes: u.review ? 'INV-PAR: low/zero velocity — review, maybe delist' : 'INV-PAR: auto from velocity',
-    }).eq('id', u.id).eq('business_id', businessId)
+    }).eq('id', u.id).eq('business_id', businessId), 'pos_products update')
   }
 
   rows.sort((a, b) => (a.days_of_cover ?? 1e9) - (b.days_of_cover ?? 1e9))
@@ -273,7 +274,7 @@ export async function setProductPar(supabase: SupabaseClient, businessId: string
   if (patch.reorder_point != null) upd.reorder_point = Math.max(0, Math.round(patch.reorder_point))
   if (patch.target_stock != null) upd.target_stock = Math.max(0, Math.round(patch.target_stock))
   if (patch.reorder_qty != null) upd.reorder_qty = Math.max(0, Math.round(patch.reorder_qty))
-  await supabase.from('pos_products').update(upd).eq('id', productId).eq('business_id', businessId)
+  noted(await supabase.from('pos_products').update(upd).eq('id', productId).eq('business_id', businessId), 'pos_products update')
 }
 
 /** Lightweight groundTruth: how many products are below their reorder point right now. */

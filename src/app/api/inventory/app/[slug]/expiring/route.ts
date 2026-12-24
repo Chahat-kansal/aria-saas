@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -136,9 +137,9 @@ async function _POST(req: Request, { params }: Params) {
   const fullQty = Number(batch.quantity_remaining) || 0
   const wasteQty = (body.qty != null && Number(body.qty) > 0 && Number(body.qty) <= fullQty) ? Number(body.qty) : fullQty
   const newRemaining = fullQty - wasteQty
-  const { data: claimed } = await supabaseAdmin.from('pos_product_batches')
+  const { data: claimed } = must(await supabaseAdmin.from('pos_product_batches')
     .update({ quantity_remaining: newRemaining }).eq('id', batch.id).eq('business_id', bid).gte('quantity_remaining', wasteQty)
-    .select('id').maybeSingle()
+    .select('id').maybeSingle(), 'pos_product_batches update')
   if (!claimed) return NextResponse.json({ ok: true, action: 'waste', idempotent: true, stock_changed: false })
 
   const res = await logWaste(supabaseAdmin, {

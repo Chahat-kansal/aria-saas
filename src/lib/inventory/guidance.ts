@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
@@ -373,9 +374,9 @@ export async function generateAvTTasks(
 /** Mark a non-count task done — attributed, atomic (a re-complete is a no-op). count/cycle tasks complete via the
  *  INV-4 count flow; this handles velocity/weather/expiring/receive acknowledgements. */
 export async function completeTask(sb: SupabaseClient, businessId: string, taskId: string, staffId: string): Promise<{ ok: boolean; idempotent: boolean; task_type: string | null }> {
-  const { data } = await sb.from('inventory_tasks')
+  const { data } = noted(await sb.from('inventory_tasks')
     .update({ status: 'done', completed_by: staffId, completed_at: new Date().toISOString() })
-    .eq('business_id', businessId).eq('id', taskId).eq('status', 'open').select('id, task_type').maybeSingle()
+    .eq('business_id', businessId).eq('id', taskId).eq('status', 'open').select('id, task_type').maybeSingle(), 'inventory_tasks update')
   return { ok: true, idempotent: !data?.id, task_type: (data?.task_type as string | null) ?? null }
 }
 

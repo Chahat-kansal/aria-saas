@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { productIdsByName } from '@/lib/inventory/product-by-name'
 
 type SupabaseClient = ReturnType<typeof createServerSupabaseClient>;
 
@@ -65,9 +66,21 @@ async function _POST(req: Request) {
   const biz = await verifyOwnership(supabase, user.id, business_id);
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+  // Both item ids are NOT NULL, and finishing an assembly moves stock by them. The page sends names, so each
+  // name is matched to a product; one that matches none is named instead of failing the save.
+  const wanted = [{ id: finished_item_id, name: finished_item_name }, ...(components ?? []).map(c => ({ id: c.component_item_id, name: c.component_item_name }))];
+  const ids = new Map<string, string>();
+  if (wanted.some(w => !w.id)) {
+    const byName = await productIdsByName(supabase, business_id, wanted.filter(w => !w.id).map(w => w.name));
+    if ('error' in byName) return NextResponse.json({ error: byName.error }, { status: 500 });
+    if (byName.missing.length) return NextResponse.json({ error: 'No product found called ' + byName.missing.join(', ') + '. Add it to your products first, or use its exact name.' }, { status: 400 });
+    byName.ids.forEach((v, k) => ids.set(k, v));
+  }
+  const idFor = (id: string | undefined, name: string) => id ?? ids.get(name.trim().toLowerCase())!;
+
   const { data: bomData, error: bomErr } = await supabase
     .from('warehouse_bom')
-    .insert({ business_id, finished_item_id: finished_item_id ?? null, finished_item_name, notes: notes ?? null, version: 1, is_active: true })
+    .insert({ business_id, finished_item_id: idFor(finished_item_id, finished_item_name), finished_item_name, notes: notes ?? null, version: 1, is_active: true })
     .select()
     .single();
 
@@ -79,7 +92,7 @@ async function _POST(req: Request) {
     const rows = components.map(c => ({
       business_id,
       bom_id: bomData.id as string,
-      component_item_id: c.component_item_id ?? null,
+      component_item_id: idFor(c.component_item_id, c.component_item_name),
       component_item_name: c.component_item_name,
       quantity_required: c.quantity_required,
       unit: c.unit,
@@ -87,6 +100,8 @@ async function _POST(req: Request) {
     }));
     const { error: compErr } = await supabase.from('warehouse_bom_components').insert(rows);
     if (compErr) {
+      const { error: undoErr } = await supabase.from('warehouse_bom').delete().eq('id', bomData.id).eq('business_id', business_id);
+      if (undoErr) console.error('[warehouse/bom] empty bill left behind:', undoErr.message);
       return NextResponse.json({ error: compErr.message }, { status: 500 });
     }
   }

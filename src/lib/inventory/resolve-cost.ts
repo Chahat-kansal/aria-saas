@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Grounding } from '@/lib/aria/compute/provenance'
 
@@ -287,7 +288,7 @@ export async function captureReceiptCost(supabase: SupabaseClient, params: { bus
   const { data: row } = await supabase.from('pos_outlet_inventory').select('id')
     .eq('business_id', params.businessId).eq('product_id', params.productId).eq('outlet_id', params.outletId).maybeSingle()
   if (!row?.id) return
-  await supabase.from('pos_outlet_inventory').update({ item_cost: cost, last_item_cost: cost, updated_at: new Date().toISOString() }).eq('id', row.id)
+  noted(await supabase.from('pos_outlet_inventory').update({ item_cost: cost, last_item_cost: cost, updated_at: new Date().toISOString() }).eq('id', row.id), 'pos_outlet_inventory update')
 }
 
 /** Owner-facing "costs needed" — products whose cost resolves to unknown at this outlet. */

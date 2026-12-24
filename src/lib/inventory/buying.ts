@@ -1,3 +1,4 @@
+import { must, noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
@@ -150,7 +151,7 @@ export async function createDraftPO(sb: SupabaseClient, businessId: string, supp
     receive_status: 'pending',
   }))
   const { error: le } = await sb.from('pos_purchase_order_items').insert(items)
-  if (le) { await sb.from('pos_purchase_orders').delete().eq('id', po.id); return null } // don't leave a header with no lines
+  if (le) { noted(await sb.from('pos_purchase_orders').delete().eq('id', po.id), 'pos_purchase_orders delete'); return null } // don't leave a header with no lines
   return {
     id: po.id as string, order_number: po.order_number as string, status: po.status as string,
     total: Number(po.total) || subtotal,
@@ -162,10 +163,10 @@ export async function createDraftPO(sb: SupabaseClient, businessId: string, supp
 /** PART 2 — OWNER approves → atomic draft→sent + send to the supplier (Resend email; CSV note if no email). The
  *  ONLY transition that "spends". Caller must have already verified the actor is privileged (staffCanAdjust). */
 export async function approveAndSendPO(sb: SupabaseClient, businessId: string, poId: string, staffName: string): Promise<{ ok: boolean; idempotent?: boolean; channel?: 'email' | 'none'; order_number?: string; supplier_email?: string | null }> {
-  const { data: claimed } = await sb.from('pos_purchase_orders')
+  const { data: claimed } = must(await sb.from('pos_purchase_orders')
     .update({ status: 'sent', notes: `Approved & sent by ${staffName}` })
     .eq('business_id', businessId).eq('id', poId).eq('status', 'draft')
-    .select('id, order_number, supplier_id, total').maybeSingle()
+    .select('id, order_number, supplier_id, total').maybeSingle(), 'pos_purchase_orders update')
   if (!claimed?.id) return { ok: true, idempotent: true }
 
   const { data: sup } = await sb.from('pos_suppliers').select('name, email, order_email').eq('id', claimed.supplier_id as string).maybeSingle()

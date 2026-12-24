@@ -1,3 +1,4 @@
+import { must, noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
@@ -62,10 +63,10 @@ export async function listHolds(sb: SupabaseClient, businessId: string, outletId
  *  attributed pos_waste_log (cents-safe) / pos_stock_adjustments. Atomic claim so it resolves once. */
 export async function resolveHold(sb: SupabaseClient, businessId: string, holdId: string, resolution: 'released' | 'disposed' | 'returned_to_supplier', outletIdIn: string | null, staffName: string): Promise<{ ok: boolean; idempotent?: boolean; stock_changed?: boolean; new_on_hand?: number | null }> {
   const newStatus = resolution
-  const { data: claimed } = await sb.from('warehouse_quarantine')
+  const { data: claimed } = must(await sb.from('warehouse_quarantine')
     .update({ status: newStatus, resolution, released_at: new Date().toISOString() })
     .eq('business_id', businessId).eq('id', holdId).eq('status', 'quarantined')
-    .select('id, item_id, item_name, quantity').maybeSingle()
+    .select('id, item_id, item_name, quantity').maybeSingle(), 'warehouse_quarantine update')
   if (!claimed?.id) return { ok: true, idempotent: true, stock_changed: false }
 
   if (resolution === 'released') return { ok: true, stock_changed: false } // back to sellable, stock untouched
@@ -77,9 +78,9 @@ export async function resolveHold(sb: SupabaseClient, businessId: string, holdId
   const cost = await productCost(sb, businessId, pid, outletId)
   // canonical stock removal + attributed ledger
   const newOnHand = outletId ? await adjustOutletStock(sb, { businessId, outletId, productId: pid, delta: -qty }) : null
-  if (outletId) await sb.from('pos_stock_adjustments').insert({ business_id: businessId, product_id: pid, outlet_id: outletId, adjustment_qty: -qty, reason: resolution === 'disposed' ? 'recall_disposal' : 'recall_return', adjusted_by: staffName })
+  if (outletId) noted(await sb.from('pos_stock_adjustments').insert({ business_id: businessId, product_id: pid, outlet_id: outletId, adjustment_qty: -qty, reason: resolution === 'disposed' ? 'recall_disposal' : 'recall_return', adjusted_by: staffName }), 'pos_stock_adjustments insert')
   if (resolution === 'disposed') {
-    await sb.from('pos_waste_log').insert({ business_id: businessId, product_id: pid, product_name: (claimed.item_name as string) ?? 'Item', quantity: qty, unit: 'each', reason: 'recall_disposal', recorded_by: staffName, cost_cents: cost != null ? Math.round(cost * qty * 100) : null })
+    noted(await sb.from('pos_waste_log').insert({ business_id: businessId, product_id: pid, product_name: (claimed.item_name as string) ?? 'Item', quantity: qty, unit: 'each', reason: 'recall_disposal', recorded_by: staffName, cost_cents: cost != null ? Math.round(cost * qty * 100) : null }), 'pos_waste_log insert')
   }
   return { ok: true, stock_changed: true, new_on_hand: newOnHand }
 }

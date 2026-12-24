@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { notSaved, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -131,6 +132,7 @@ async function _PATCH(req: Request) {
   const biz = await verifyOwnership(supabase, user.id, business_id);
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+  const problems: string[] = [];
   if (status === 'restocked') {
     const { data: rma } = await supabase
       .from('warehouse_returns')
@@ -152,7 +154,7 @@ async function _PATCH(req: Request) {
             .single();
           if (prod) {
             const newQty = (prod.stock_quantity as number) + item.quantity;
-            await supabase.from('pos_products').update({ stock_quantity: newQty }).eq('id', prod.id);
+            noted(await supabase.from('pos_products').update({ stock_quantity: newQty }).eq('id', prod.id), `stock for ${item.item_name ?? 'one item'}`, problems);
           }
         } catch {
           // non-fatal
@@ -174,7 +176,7 @@ async function _PATCH(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ rma: data });
+  return NextResponse.json({ rma: data, ...notSaved(problems) });
 }
 
 export const GET = withErrorCapture('warehouse/returns', _GET)

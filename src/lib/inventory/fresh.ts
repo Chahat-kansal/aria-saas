@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
@@ -30,7 +31,7 @@ async function fefoConsume(sb: SupabaseClient, businessId: string, outletId: str
     if (remaining <= 0) break
     const take = Math.min(remaining, Number(b.quantity_remaining) || 0)
     if (take <= 0) continue
-    await sb.from('pos_product_batches').update({ quantity_remaining: (Number(b.quantity_remaining) || 0) - take, updated_at: new Date().toISOString() }).eq('id', b.id)
+    noted(await sb.from('pos_product_batches').update({ quantity_remaining: (Number(b.quantity_remaining) || 0) - take, updated_at: new Date().toISOString() }).eq('id', b.id), 'pos_product_batches update')
     remaining -= take
   }
   return first
@@ -62,7 +63,7 @@ async function depleteRecipe(sb: SupabaseClient, businessId: string, outletId: s
     if (amount <= 0) continue
     const fefo = await fefoConsume(sb, businessId, outletId, pid, amount)
     const newOnHand = outletId ? await adjustOutletStock(sb, { businessId, outletId, productId: pid, delta: -amount }) : null
-    if (outletId) await sb.from('pos_stock_adjustments').insert({ business_id: businessId, product_id: pid, outlet_id: outletId, adjustment_qty: -amount, reason: `recipe_depletion:${source}`, adjusted_by: staffName })
+    if (outletId) noted(await sb.from('pos_stock_adjustments').insert({ business_id: businessId, product_id: pid, outlet_id: outletId, adjustment_qty: -amount, reason: `recipe_depletion:${source}`, adjusted_by: staffName }), 'pos_stock_adjustments insert')
     const unitCost = await ingredientUnitCost(sb, businessId, { cost_cents: ing.cost_cents as number | null, cost_per_unit: ing.cost_per_unit as number | null, product_id: pid }, outletId)
     const value = unitCost != null ? round2(unitCost * amount) : null
     if (value != null) totalValue = round2(totalValue + value)

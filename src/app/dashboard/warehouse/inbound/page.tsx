@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import Link from 'next/link';
@@ -78,7 +79,7 @@ export default function InboundPage() {
   async function handleConfirm() {
     if (!business?.id) return;
     setSubmitting(true);
-    const res = await fetch('/api/warehouse/grn', {
+    const res = await saveFetch('/api/warehouse/grn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

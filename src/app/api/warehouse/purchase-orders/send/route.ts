@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -60,11 +61,11 @@ async function _POST(req: Request) {
     '</div>'
 
   // Mark as sent even if email not configured (allow PO to progress in workflow)
-  await supabaseAdmin
+  must(await supabaseAdmin
     .from('warehouse_purchase_orders')
     .update({ status: 'sent', sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', po_id)
-    .eq('business_id', business_id)
+    .eq('business_id', business_id), 'warehouse_purchase_orders update')
 
   const resendKey = process.env.RESEND_API_KEY
   if (resendKey && toEmail) {

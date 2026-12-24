@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getOrSeedReorderSettings } from '@/lib/inventory/par-levels'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -309,17 +310,17 @@ export async function generateReplenishmentDrafts(
 
     const existingId = openById.get(g.supplierId)
     if (existingId) {
-      await sb.from('purchase_order_drafts').update({
+      noted(await sb.from('purchase_order_drafts').update({
         items: itemsJson,
         total_cost_cents: allUnpriced ? null : totalCostCents,
         aria_reasoning: reasoning,
         supplier_name: g.supplierName,
         supplier_email: g.supplierEmail,
-      }).eq('id', existingId).eq('business_id', businessId)
+      }).eq('id', existingId).eq('business_id', businessId), 'purchase_order_drafts update')
       draftsUpdated++
     } else {
       // HARD MONEY GATE: status='draft' only — agent can NEVER set approved, pending_approval→sent, or sent
-      await sb.from('purchase_order_drafts').insert({
+      noted(await sb.from('purchase_order_drafts').insert({
         business_id: businessId,
         draft_type: 'ai_generated',
         status: 'draft',
@@ -330,7 +331,7 @@ export async function generateReplenishmentDrafts(
         total_cost_cents: allUnpriced ? null : totalCostCents,
         aria_reasoning: reasoning,
         week_starting: weekStarting,
-      })
+      }), 'purchase_order_drafts insert')
       draftsCreated++
     }
 

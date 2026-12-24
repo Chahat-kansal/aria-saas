@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -120,13 +121,13 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
     return NextResponse.json({ error: 'The transfer was created but its products were not saved: ' + linesErr.message, transfer }, { status: 500 });
   }
 
-  await supabase.from('pos_transfer_events').insert({
+  noted(await supabase.from('pos_transfer_events').insert({
     transfer_id: transfer.id, business_id: bid,
     event_type: submit_for_approval ? 'requested' : 'created',
     from_status: null, to_status: initialStatus,
     actor_user_id: userId,
     metadata: { items_count: items.length },
-  });
+  }), 'pos_transfer_events insert');
 
   return NextResponse.json({ transfer });
 }

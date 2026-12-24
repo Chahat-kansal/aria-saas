@@ -727,7 +727,7 @@ export default function InventoryStaffApp() {
     try {
       const r = await fetch(`/api/inventory/app/${slug}/transfer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transfer_id: id, action }) })
       const d = await r.json().catch(() => ({}))
-      if (r.ok && d.ok) { setTransferMsg(d.stock_changed ? `✓ ${action === 'send' ? 'Sent — stock left the origin outlet.' : 'Received — stock landed at the destination.'}` : d.idempotent ? 'Already done.' : '✓ Approved.'); setTransferData(null); loadTransfer(); loadHome(outletId) }
+      if (r.ok && d.ok) { setTransferMsg(d.not_saved?.length ? `Done, except for ${d.not_saved.join(', ')}. Please count these.` : d.stock_changed ? `✓ ${action === 'send' ? 'Sent — stock left the origin outlet.' : 'Received — stock landed at the destination.'}` : d.idempotent ? 'Already done.' : '✓ Approved.'); setTransferData(null); loadTransfer(); loadHome(outletId) }
       else setTransferMsg(d.error ? `Couldn't ${action}: ${d.error}` : `Could not ${action}.`)
     } catch { setTransferMsg('Something went wrong.') }
     setTransferBusy(null)

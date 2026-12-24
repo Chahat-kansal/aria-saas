@@ -1,3 +1,4 @@
+import { must, noted } from '@/lib/db/saved'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -57,10 +58,10 @@ export async function openStocktake(sb: SupabaseClient, businessId: string, outl
     .eq('business_id', businessId).eq('outlet_id', outletId).eq('count_type', type).eq('status', 'in_progress')
     .order('started_at', { ascending: false }).limit(1).maybeSingle()
   if (existing?.id) return existing as StocktakeSession
-  const { data: created } = await sb.from('pos_stock_takes').insert({
+  const { data: created } = noted(await sb.from('pos_stock_takes').insert({
     business_id: businessId, outlet_id: outletId, count_type: type, status: 'in_progress',
     started_by: staffId, started_at: nowIso(), items_counted: 0, items_with_variance: 0, total_variance_cents: 0,
-  }).select('id, outlet_id, count_type, status, started_by, started_at, completed_at, items_counted, items_with_variance, total_variance_cents').maybeSingle()
+  }).select('id, outlet_id, count_type, status, started_by, started_at, completed_at, items_counted, items_with_variance, total_variance_cents').maybeSingle(), 'pos_stock_takes insert')
   return (created as StocktakeSession) ?? null
 }
 
@@ -224,10 +225,10 @@ export async function submitStocktake(
   actor: CountActor = 'staff',
 ): Promise<SubmitResult | null> {
   // Atomic claim: in_progress → committed (only one submit wins).
-  const { data: claimed } = await sb.from('pos_stock_takes')
+  const { data: claimed } = must(await sb.from('pos_stock_takes')
     .update({ status: 'committed', completed_at: nowIso() })
     .eq('business_id', businessId).eq('id', sessionId).eq('status', 'in_progress')
-    .select('id, outlet_id, count_type, started_at').maybeSingle()
+    .select('id, outlet_id, count_type, started_at').maybeSingle(), 'pos_stock_takes update')
   if (!claimed?.id) return null
   const outletId = claimed.outlet_id as string | null
   const sessionStartedAt = (claimed.started_at as string | null) ?? null
@@ -335,10 +336,10 @@ export async function submitStocktake(
   const headerTotal = varianceLines.length > 0 && knownValueLines === 0 ? null : totalCents
   if (unknownValueLines) noteParts.push(`${unknownValueLines} of ${varianceLines.length} variances have no known cost — value unknown`)
 
-  await sb.from('pos_stock_takes').update({
+  noted(await sb.from('pos_stock_takes').update({
     items_counted: counted.length, items_with_variance: varianceLines.length, total_variance_cents: headerTotal,
     notes: noteParts.join(' · '),
-  }).eq('id', sessionId)
+  }).eq('id', sessionId), 'pos_stock_takes update')
 
   return {
     session_id: sessionId, lines_counted: counted.length, variances: varianceLines.length,

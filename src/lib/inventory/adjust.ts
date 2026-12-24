@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor, resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -87,7 +88,7 @@ export async function applyAdjustment(supabase: SupabaseClient, p: AdjustParams)
     const newOnHand = outletId ? await adjustOutletStock(supabase, { businessId: p.businessId, outletId, productId: p.productId, delta }) : null
     if (newOnHand === null && outletId) {
       // Delta failed (RPC error or outlet missing) — release the claim so next retry can attempt the full operation.
-      await supabase.from('pos_stock_adjustments').delete().eq('id', idk)
+      noted(await supabase.from('pos_stock_adjustments').delete().eq('id', idk), 'pos_stock_adjustments delete')
       return { ok: false, error: 'no_change' }
     }
     return { ok: true, adjustment_id: idk, delta, on_hand_before: before, new_on_hand: newOnHand, reason, idempotent: false, staff_name: p.staffName }
@@ -101,13 +102,18 @@ export async function applyAdjustment(supabase: SupabaseClient, p: AdjustParams)
   if (dup?.id) return { ok: true, adjustment_id: dup.id as string, delta, on_hand_before: before, new_on_hand: before, reason, idempotent: true, staff_name: p.staffName }
 
   // Attributed audit row (the SAME rail count-accept + waste use). This row does NOT move stock.
-  const { data: row } = await supabase.from('pos_stock_adjustments').insert({
+  const { data: row } = noted(await supabase.from('pos_stock_adjustments').insert({
     business_id: p.businessId, product_id: p.productId, outlet_id: outletId,
     adjustment_qty: delta, reason, adjusted_by: p.staffName, staff_id: p.staffId,
-  }).select('id').maybeSingle()
+  }).select('id').maybeSingle(), 'pos_stock_adjustments insert')
 
   // THE SINGLE stock mutation (atomic, never negative).
   const newOnHand = outletId ? await adjustOutletStock(supabase, { businessId: p.businessId, outletId, productId: p.productId, delta }) : null
+  if (outletId && newOnHand === null) {
+    // The stock did not move, so the row that says it did goes too (the offline path above does the same).
+    if (row?.id) noted(await supabase.from('pos_stock_adjustments').delete().eq('id', row.id), 'adjustment row taken back')
+    return { ok: false, error: 'no_change' }
+  }
 
   return { ok: true, adjustment_id: (row?.id as string) ?? null, delta, on_hand_before: before, new_on_hand: newOnHand, reason, idempotent: false, staff_name: p.staffName }
 }
