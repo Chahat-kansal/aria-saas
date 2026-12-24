@@ -1,183 +1,75 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
-import DictateInto from '@/components/voice/DictateInto'
+/**
+ * TEAM-5 — writing to staff, in one place. There were four: this page (which texted everybody when nobody was picked), Announcements, Team chat
+ * and notices. Say who it is for, see how it goes and to how many, then send. Conversations live in Team chat, one tap away.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { btn, C, card, field, lab, para, row } from '@/components/staff/hr-ui'
 import StaffTranslateHelper from '@/components/staff/StaffTranslateHelper'
+import DictateInto from '@/components/voice/DictateInto'
 
-interface StaffMessage {
-  id: string
-  subject: string
-  body: string
-  is_broadcast: boolean
-  read_at: string | null
-  created_at: string
-  sender: { first_name: string; last_name: string; color: string } | null
-  recipient: { first_name: string; last_name: string } | null
-}
-
-interface StaffMember {
-  id: string
-  first_name: string
-  last_name: string
-}
-
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime()
-  const m = Math.floor(diff / 60_000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m}m ago`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h}h ago`
-  return `${Math.floor(h / 24)}d ago`
-}
+interface Msg { id: string; subject: string | null; body: string; is_broadcast: boolean; created_at: string; sender: { first_name: string; last_name: string } | null; recipient: { first_name: string; last_name: string } | null }
+interface Pinned { id: string; title: string; body: string; priority: string; expires_at: string | null; created_at: string }
+type To = '' | 'one' | 'all' | 'sms' | 'pin'
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+const LEVEL: Record<string, string> = { normal: 'Normal', high: 'Important', urgent: 'Urgent: buzzes at any hour', low: 'Normal' }
 
 export default function StaffMessagesPage() {
-  const [messages, setMessages] = useState<StaffMessage[]>([])
-  const [loading, setLoading] = useState(true)
-  const [showCompose, setShowCompose] = useState(false)
-  const [staffList, setStaffList] = useState<StaffMember[]>([])
-  const [sending, setSending] = useState(false)
-  const [form, setForm] = useState({ recipient_id: '', subject: '', body: '', is_broadcast: false })
-  const [error, setError] = useState('')
-
+  const [msgs, setMsgs] = useState<Msg[] | null | 'failed'>(null), [pins, setPins] = useState<Pinned[] | 'failed'>([]), [reach, setReach] = useState<{ people: number; with_mobile: number } | null>(null), [staff, setStaff] = useState<Array<{ id: string; first_name: string; last_name: string }>>([])
+  const [to, setTo] = useState<To>(''), [who, setWho] = useState(''), [subject, setSubject] = useState(''), [body, setBody] = useState(''), [level, setLevel] = useState('normal'), [until, setUntil] = useState(''), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [said, setSaid] = useState('')
   const load = useCallback(async () => {
-    setLoading(true)
-    const r = await fetch('/api/staff/messages')
-    const j = await r.json() as { messages?: StaffMessage[] }
-    setMessages(j.messages ?? [])
-    setLoading(false)
+    try { const r = await fetch('/api/staff/messages'); if (!r.ok) throw new Error(); const j = await r.json() as { messages?: Msg[]; reach?: typeof reach }; setMsgs(j.messages ?? []); setReach(j.reach ?? null) } catch { setMsgs('failed') }
+    try { const r = await fetch('/api/staff/announcements'); if (!r.ok) throw new Error(); setPins((await r.json() as { announcements?: Pinned[] }).announcements ?? []) } catch { setPins('failed') }
   }, [])
-
-  useEffect(() => { load() }, [load])
-
-  useEffect(() => {
-    fetch('/api/staff/members?status=active').then(r => r.json()).then((j: { members?: StaffMember[] }) => {
-      setStaffList(j.members ?? [])
-    }).catch(() => { /* non-fatal */ })
-  }, [])
-
-  const send = async () => {
-    if (!form.body.trim()) { setError('Message body is required.'); return }
-    setSending(true); setError('')
-    const payload: Record<string, unknown> = { body: form.body, subject: form.subject, is_broadcast: form.is_broadcast }
-    if (!form.is_broadcast && form.recipient_id) payload.recipient_id = form.recipient_id
-    const r = await fetch('/api/staff/messages', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-    })
-    const j = await r.json() as { error?: string }
-    setSending(false)
-    if (j.error) { setError(j.error); return }
-    setShowCompose(false)
-    setForm({ recipient_id: '', subject: '', body: '', is_broadcast: false })
-    load()
+  useEffect(() => { void load(); fetch('/api/staff/members?status=active').then(r => r.json()).then((j: { members?: typeof staff }) => setStaff(j.members ?? [])).catch(() => undefined); if (new URLSearchParams(window.location.search).get('to') === 'pin') setTo('pin') }, [load])
+  const name = staff.find(s => s.id === who), pick = (v: To) => { setTo(v); setSure(false); setErr(''); setSaid('') }
+  const how: Record<Exclude<To, ''>, string> = {
+    one: name ? `${name.first_name} gets it in the staff app. Nobody else sees it.` : 'Pick who it is for.',
+    all: reach ? `Goes to ${people(reach.people)} in the staff app. No text is sent.` : 'Goes to everyone in the staff app. No text is sent.',
+    sms: reach ? `Goes to ${people(reach.people)} in the staff app, and to ${people(reach.with_mobile)} by text message (SMS) as well.${reach.people > reach.with_mobile ? ` No mobile on file for ${people(reach.people - reach.with_mobile)}.` : ''} The text is cut at 140 letters.` : 'How many people this reaches could not be read, so it cannot be texted. Reload the page.',
+    pin: 'It stays at the top of everyone’s staff app until the date you pick. No text is sent.',
   }
-
-  const senderName = (m: StaffMessage) =>
-    m.sender ? `${m.sender.first_name} ${m.sender.last_name}` : 'Manager'
-
-  const recipientLabel = (m: StaffMessage) =>
-    m.is_broadcast ? 'All staff' : m.recipient ? `${m.recipient.first_name} ${m.recipient.last_name}` : '—'
-
+  const ready = !!to && !!body.trim() && (to !== 'one' || !!who) && (to !== 'pin' || !!subject.trim()) && (to !== 'sms' || !!reach?.with_mobile)
+  const send = async () => {
+    if (!ready || busy) return
+    if (to === 'sms' && !sure) { setSure(true); return }
+    setBusy(true); setErr(''); setSaid('')
+    const r = await fetch(to === 'pin' ? '/api/staff/announcements' : '/api/staff/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(to === 'pin' ? { title: subject, body, priority: level, ...(until ? { expires_at: new Date(until + 'T23:59:00').toISOString() } : {}) }
+      : { subject, body, ...(to === 'one' ? { recipient_id: who } : { is_broadcast: true }), ...(to === 'sms' ? { by_sms: true, sms_count: reach!.with_mobile } : {}) }) }).catch(() => null)
+    const j = await r?.json().catch(() => ({})) as { error?: string; people?: number; texted?: number; text_failed?: number } | undefined
+    setBusy(false); setSure(false)
+    if (!r?.ok) { setErr(j?.error ?? 'That did not send. Check your connection and try again.'); void load(); return }
+    setSaid(to === 'pin' ? 'It is at the top of the staff app now.' : to === 'one' ? `Sent to ${name?.first_name ?? 'them'} in the staff app.` : `Sent to ${people(j?.people ?? 0)} in the staff app.${to === 'sms' ? ` ${people(j?.texted ?? 0)} texted.${j?.text_failed ? ` ${j.text_failed} ${j.text_failed === 1 ? 'text' : 'texts'} did not go.` : ''}` : ''}`)
+    setBody(''); setSubject(''); setWho(''); setTo(''); setUntil(''); setLevel('normal'); void load()
+  }
+  const choice = (v: Exclude<To, ''>, t: string) => <button key={v} type="button" role="radio" aria-checked={to === v} onClick={() => pick(v)} style={{ ...btn(to === v), minHeight: 48, justifyContent: 'flex-start', textAlign: 'left' }}>{t}</button>
   return (
-    <div className="p-6 max-w-4xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
-      <header className="flex justify-between items-baseline flex-wrap gap-4">
-        <div>
-          <h1 className="text-2xl font-medium">Staff Messages</h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
-            Send messages or broadcast to your whole team
-          </p>
-        </div>
-        <button onClick={() => setShowCompose(true)}
-          className="px-4 py-2 rounded-lg text-sm font-semibold"
-          style={{ background: '#2D5240', color: '#9AD0B2' }}>
-          + New message
-        </button>
-      </header>
-
-      {showCompose && (
-        <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.08))' }}>
-          <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Compose message</h2>
-
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input type="checkbox" checked={form.is_broadcast} onChange={e => setForm(f => ({ ...f, is_broadcast: e.target.checked, recipient_id: '' }))} className="rounded" />
-            Broadcast to all active staff
-          </label>
-
-          {!form.is_broadcast && (
-            <select value={form.recipient_id} onChange={e => setForm(f => ({ ...f, recipient_id: e.target.value }))}
-              className="w-full px-3 py-2 rounded-lg text-sm"
-              style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }}>
-              <option value="" style={{ background: '#1a2420', color: '#e8ede7' }}>Select recipient…</option>
-              {staffList.map(s => (
-                <option key={s.id} value={s.id} style={{ background: '#1a2420', color: '#e8ede7' }}>{s.first_name} {s.last_name}</option>
-              ))}
-            </select>
-          )}
-
-          <input type="text" placeholder="Subject (optional)" value={form.subject}
-            onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
-            className="w-full px-3 py-2 rounded-lg text-sm"
-            style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
-
-          {/* PARITY-13 P2 (M7) — dictate the body; what is said is appended. */}
-          <div className="flex gap-2 items-start">
-          <textarea rows={4} placeholder="Message…" value={form.body}
-            onChange={e => setForm(f => ({ ...f, body: e.target.value }))}
-            className="flex-1 w-full px-3 py-2 rounded-lg text-sm resize-none"
-            style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
-            <DictateInto value={form.body} onChange={body => setForm(f => ({ ...f, body }))} label="Dictate the message" />
-          </div>
-
-          {/* PARITY-13 P4 — translate into the recipient's language for the owner to check; sends nothing. */}
-          <StaffTranslateHelper text={form.body} staffMemberId={form.is_broadcast ? null : (form.recipient_id || null)} onUse={body => setForm(f => ({ ...f, body }))} />
-
-          {error && <p className="text-xs text-red-400">{error}</p>}
-
-          <div className="flex gap-2">
-            <button onClick={send} disabled={sending}
-              className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
-              style={{ background: '#2D5240', color: '#9AD0B2' }}>
-              {sending ? 'Sending…' : form.is_broadcast ? 'Broadcast' : 'Send'}
-            </button>
-            <button onClick={() => { setShowCompose(false); setError('') }}
-              className="px-4 py-2 rounded-lg text-sm"
-              style={{ background: 'rgba(255,255,255,0.04)', color: 'var(--text-secondary, #A8B5A8)' }}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="py-8 text-center text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Loading…</div>
-      ) : messages.length === 0 ? (
-        <div className="text-center py-16" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
-          <p className="text-lg mb-1">No messages yet.</p>
-          <p className="text-sm">Send your first message to the team.</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {messages.map(m => (
-            <div key={m.id} className="rounded-xl px-5 py-4 flex gap-4 items-start"
-              style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
-              <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-medium shrink-0"
-                style={{ background: m.sender?.color ?? '#2D5240' }}>
-                {(m.sender?.first_name?.[0] ?? 'M')}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-medium text-sm">{senderName(m)}</span>
-                  <span className="text-xs px-2 py-0.5 rounded" style={{ background: m.is_broadcast ? 'rgba(45,82,64,0.4)' : 'rgba(255,255,255,0.06)', color: m.is_broadcast ? '#7FB897' : 'var(--text-secondary, #A8B5A8)' }}>
-                    {recipientLabel(m)}
-                  </span>
-                  <span className="text-xs ml-auto" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{timeAgo(m.created_at)}</span>
-                </div>
-                {m.subject && <p className="text-sm font-medium mt-1">{m.subject}</p>}
-                <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{m.body}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+    <div style={{ padding: '20px 16px', maxWidth: 760, color: C.text, fontFamily: 'Inter, sans-serif' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><h1 style={{ fontSize: 22, fontWeight: 700, margin: '4px 0 10px' }}>Messages</h1><Link href="/staff/team" style={btn()}>Open team chat</Link></div>
+      <section aria-label="New message" style={card}>
+        <b style={{ fontSize: 16 }}>Who is it for?</b>
+        <div role="radiogroup" aria-label="Who is it for" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 8, marginTop: 8 }}>{choice('one', 'One person')}{choice('all', 'Everyone, in the app')}{choice('sms', 'Everyone, in the app and by text')}{choice('pin', 'A notice that stays up')}</div>
+        {to && <>
+          {to === 'one' && <label style={lab}>Person<select value={who} onChange={e => setWho(e.target.value)} style={field}><option value="">Pick a person</option>{staff.map(s => <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>)}</select></label>}
+          <label style={lab}>{to === 'pin' ? 'Heading' : 'Subject (optional)'}<input value={subject} maxLength={200} onChange={e => { setSubject(e.target.value); setSure(false) }} style={field} /></label>
+          <div style={lab}><label htmlFor="staff-message-body">Message</label><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><textarea id="staff-message-body" rows={4} value={body} onChange={e => { setBody(e.target.value); setSure(false) }} style={{ ...field, resize: 'vertical' }} /><DictateInto value={body} onChange={b => { setBody(b); setSure(false) }} label="Dictate the message" /></div></div>
+          {to !== 'pin' && <StaffTranslateHelper text={body} staffMemberId={to === 'one' ? who || null : null} onUse={b => { setBody(b); setSure(false) }} />}
+          {to === 'pin' && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><label style={lab}>How important<select value={level} onChange={e => setLevel(e.target.value)} style={field}>{(['normal', 'high', 'urgent'] as const).map(k => <option key={k} value={k}>{LEVEL[k]}</option>)}</select></label><label style={lab}>Take it down after (optional)<input type="date" value={until} onChange={e => setUntil(e.target.value)} style={field} /></label></div>}
+          <p data-reach style={{ ...para, color: C.text, marginTop: 12 }}>{how[to]}</p>
+          {sure && <p role="alert" style={{ ...para, color: C.text, paddingLeft: 10, borderLeft: '3px solid ' + C.amber }}>This texts {people(reach!.with_mobile)} straight away and can&apos;t be taken back.</p>}
+          <div style={row}><button type="button" disabled={!ready || busy} style={{ ...btn(true), minHeight: 48, opacity: ready && !busy ? 1 : 0.55 }} onClick={() => void send()}>{busy ? 'Sending…' : sure ? `Yes, text ${people(reach!.with_mobile)}` : to === 'one' ? (name ? `Send to ${name.first_name}` : 'Send') : to === 'all' ? 'Send to everyone' : to === 'sms' ? 'Send and text everyone…' : 'Put it up'}</button>{sure && <button type="button" style={{ ...btn(), minHeight: 48 }} onClick={() => setSure(false)}>Not yet</button>}</div>
+        </>}
+        {err && <p role="alert" style={{ ...para, color: '#F6A5A0' }}>{err}</p>}{said && <p role="status" style={{ ...para, color: C.text }}>{said}</p>}
+      </section>
+      {pins === 'failed' && <p style={para}>Notices could not be loaded.</p>}
+      {pins !== 'failed' && pins.length > 0 && <><h2 style={{ fontSize: 16, fontWeight: 700, margin: '18px 0 8px' }}>Notices up now</h2>{pins.map(a => <section key={a.id} style={{ ...card, padding: '12px 14px' }}><b style={{ fontSize: 15 }}>{a.title}</b><span style={{ fontSize: 14, color: C.muted }}>{a.priority === 'urgent' || a.priority === 'high' ? ` · ${a.priority === 'urgent' ? 'Urgent' : 'Important'}` : ''} · {a.expires_at ? `until ${when(a.expires_at)}` : 'no end date'}</span><p style={{ ...para, margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{a.body}</p></section>)}</>}
+      <h2 style={{ fontSize: 16, fontWeight: 700, margin: '18px 0 8px' }}>Sent and received</h2>
+      {msgs === null && <div aria-busy="true" style={{ height: 120, borderRadius: 12, background: C.card }} />}
+      {msgs === 'failed' && <p style={para}>Messages could not be loaded. Reload the page.</p>}
+      {Array.isArray(msgs) && !msgs.length && <p style={para}>Nothing yet.</p>}
+      {Array.isArray(msgs) && msgs.map(m => <section key={m.id} style={{ ...card, padding: '12px 14px' }}><b style={{ fontSize: 15 }}>{m.sender ? `${m.sender.first_name} ${m.sender.last_name}`.trim() : 'Manager'}</b><span style={{ fontSize: 14, color: C.muted }}> to {m.is_broadcast ? 'everyone' : m.recipient ? `${m.recipient.first_name} ${m.recipient.last_name}`.trim() : 'someone who has left'} · {when(m.created_at)}</span>{m.subject && <p style={{ ...para, margin: '4px 0 0', color: C.text }}>{m.subject}</p>}<p style={{ ...para, margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{m.body}</p></section>)}
     </div>
   )
 }
