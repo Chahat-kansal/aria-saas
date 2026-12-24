@@ -34,6 +34,10 @@ export async function saveFetch(url: string | URL, init?: RequestInit): Promise<
   if (!res.ok) {
     const body = await res.clone().json().catch(() => null) as { error?: unknown } | null
     tell(refusalText(res.status, body?.error))
+  } else if (/json/.test(res.headers?.get?.('content-type') ?? '')) {
+    // Part of it saved. The server names what did not (lib/db/saved.ts), and the owner should hear it.
+    const body = await res.clone().json().catch(() => null) as { not_saved?: unknown } | null
+    if (Array.isArray(body?.not_saved) && body.not_saved.length) tell('Saved, except for: ' + body.not_saved.slice(0, 5).map(String).join(', ') + '. Please check these.')
   }
   return res
 }
