@@ -104,7 +104,8 @@ describe('5. the downloads', () => {
   const Q = '?start_date=2027-01-18&end_date=2027-01-24'
   beforeEach(() => { rowsOf('pos_timesheets').push(sheet('w', SAM, '2027-01-20', '09:00', '13:00'), sheet('sun', SAM, '2027-01-24', '09:00', '13:00')) })
   it('Sunday is paid as Sunday, and the file adds up to the page', async () => {
-    const { loadCheckedDays } = await import('./timesheet-check-load'), page = (await loadCheckedDays('b1', '2027-01-18', '2027-01-24')).sheets, sum = page.reduce((t, s) => t + s.pay_cents!, 0)
+    const { loadCheckedDays } = await import('./timesheet-check-load'), page = (await loadCheckedDays('b1', '2027-01-18', '2027-01-24')).sheets
+    let sum = 0; for (const s of page) sum += s.pay_cents!
     expect(page[1].pay_cents!).toBeGreaterThan(page[0].pay_cents!)
     const csv = (await call(download, Q + '&format=csv')).text; expect(csv).toContain((sum / 100).toFixed(2)); expect(csv).toContain('award rates'); expect(csv).not.toContain((8 * 35).toFixed(2))
     const lines = (await call(download, Q + '&format=csv&detail=1')).text; for (const s of page) expect(lines).toContain((s.pay_cents! / 100).toFixed(2))
