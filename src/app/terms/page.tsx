@@ -7,12 +7,12 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto', padding: '60px 24px 120px', fontFamily: 'Inter, system-ui, sans-serif', color: '#1a1a2e', lineHeight: 1.7 }}>
+    <div style={{ boxSizing: 'border-box', minHeight: '100vh', background: '#ffffff', boxShadow: '0 0 0 100vmax #ffffff', clipPath: 'inset(0 -100vmax)', maxWidth: 760, margin: '0 auto', padding: '40px 24px 120px', fontFamily: 'Inter, system-ui, sans-serif', color: '#1a1a2e', lineHeight: 1.7 }}>
       <div style={{ marginBottom: 48 }}>
         <a href="/" style={{ fontSize: 14, color: '#2D5240', textDecoration: 'none', fontWeight: 600 }}>← Aria OS</a>
       </div>
-      <h1 style={{ fontSize: 36, fontWeight: 800, marginBottom: 8, letterSpacing: '-0.5px' }}>Terms of Service</h1>
-      <p style={{ color: '#666', marginBottom: 48 }}>Last updated: 20 May 2026</p>
+      <h1 style={{ fontSize: 32, fontWeight: 800, marginBottom: 8, letterSpacing: '-0.5px' }}>Terms of Service</h1>
+      <p style={{ color: '#5a5a5a', marginBottom: 48 }}>Last updated: 20 May 2026</p>
 
       <p style={{ marginBottom: 32 }}>By using Aria OS, you agree to these terms. Please read them carefully.</p>
 

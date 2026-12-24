@@ -96,3 +96,8 @@ describe('community links', () => {
     for (const p of ['/community', '/community/me', '/community/saved', '/community/create', '/community/dm/abc', '/community/live/broadcast', '/community/market/chats', '/community/notifications']) expect(opensForAnyone(p), p).toBe(false)
   })
 })
+
+it('the privacy policy and the terms are dark words on a page of their own light colour', () => {
+  // The site behind them is nearly black, and neither named a background: both could not be read at all.
+  for (const f of ['privacy', 'terms']) expect(code(`src/app/${f}/page.tsx`), f).toMatch(/<div style=\{\{[^}]*background: '#ffffff'[^}]*color: '#1a1a2e'/)
+})
