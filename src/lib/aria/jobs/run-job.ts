@@ -90,12 +90,18 @@ const stepFor = (tool: string, input: unknown) => {
   return tool === 'query_business_data' && typeof e === 'string' ? 'Reading your ' + e.replace(/_/g, ' ') : LABEL[tool] ?? 'Reading your sales'
 }
 
-/** Drop every line whose figures were in nothing that was read. Table rows and prose alike. Pure. */
-export function keepCheckedLines(markdown: string, sources: string): { text: string; dropped: number } {
+/** Drop every line whose figures were in nothing that was read. Table rows and prose alike. Pure.
+ *  Today's date may be written as a date. It is not a source: on the 25th it let a made-up $25.00 through. */
+export function keepCheckedLines(markdown: string, sources: string, today?: string): { text: string; dropped: number } {
   let dropped = 0
+  const [y, m, d] = (today ?? '').split('-').map(Number)
+  const month = d ? new Date(Date.UTC(y, m - 1, d)).toLocaleString('en-AU', { month: 'long', timeZone: 'UTC' }) : ''
+  const date = d ? new RegExp(`\\b(?:${today}|0?${d}/0?${m}/${y}|0?${d} (?:${month}|${month.slice(0, 3)})(?: ${y})?)\\b`, 'gi') : null
   const text = markdown.split('\n').filter(l => {
     if (!/\d/.test(l) || /^\s*\|?[\s:|-]+\|?\s*$/.test(l)) return true
-    const ok = filterUngrounded([l], sources).dropped.length === 0
+    const figures = date ? l.replace(date, '') : l
+    if (!/\d/.test(figures)) return true
+    const ok = filterUngrounded([figures], sources).dropped.length === 0
     if (!ok) dropped++
     return ok
   }).join('\n').trim()
@@ -120,7 +126,7 @@ async function written(businessId: string, prompt: string, context: string, w: R
   // Cheap model first; the stronger one only when that answer failed or lost figures to the check.
   for (const model of ['haiku', 'sonnet'] as const) {
     await w.start('Reading your records')
-    const read: string[] = [prompt, context, today]
+    const read: string[] = [prompt, context]
     let stop: unknown = null
     const r = await callModel({
       businessId, agentKey: 'ask_aria', role: 'document', model, systemPrompt: WRITER + '\nToday is ' + today + '.' + context, userPrompt: prompt,
@@ -136,7 +142,7 @@ async function written(businessId: string, prompt: string, context: string, w: R
     if (stop) throw stop
     if (!r.ok || !r.raw?.trim()) { last = r.error_message ?? 'no answer'; if (/credit balance|billing/i.test(last)) break; continue }
     await w.start('Checking every figure')
-    const checked = keepCheckedLines(r.raw.trim(), read.join('\n'))
+    const checked = keepCheckedLines(r.raw.trim(), read.join('\n'), today)
     if (checked.text.length < 40 || (checked.dropped > 0 && model === 'haiku')) { last = 'the figures could not be checked against your records'; continue }
     return { text: checked.text, note: checked.dropped > 0 ? checked.dropped + (checked.dropped === 1 ? ' line was' : ' lines were') + ' left out because a figure in it could not be traced to your records.' : null }
   }
