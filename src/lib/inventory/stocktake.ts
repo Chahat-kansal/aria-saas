@@ -1,3 +1,5 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { must, noted } from '@/lib/db/saved'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -57,10 +59,10 @@ export async function openStocktake(sb: SupabaseClient, businessId: string, outl
     .eq('business_id', businessId).eq('outlet_id', outletId).eq('count_type', type).eq('status', 'in_progress')
     .order('started_at', { ascending: false }).limit(1).maybeSingle()
   if (existing?.id) return existing as StocktakeSession
-  const { data: created } = await sb.from('pos_stock_takes').insert({
+  const { data: created } = noted(await sb.from('pos_stock_takes').insert({
     business_id: businessId, outlet_id: outletId, count_type: type, status: 'in_progress',
     started_by: staffId, started_at: nowIso(), items_counted: 0, items_with_variance: 0, total_variance_cents: 0,
-  }).select('id, outlet_id, count_type, status, started_by, started_at, completed_at, items_counted, items_with_variance, total_variance_cents').maybeSingle()
+  }).select('id, outlet_id, count_type, status, started_by, started_at, completed_at, items_counted, items_with_variance, total_variance_cents').maybeSingle(), 'pos_stock_takes insert')
   return (created as StocktakeSession) ?? null
 }
 
@@ -224,10 +226,10 @@ export async function submitStocktake(
   actor: CountActor = 'staff',
 ): Promise<SubmitResult | null> {
   // Atomic claim: in_progress → committed (only one submit wins).
-  const { data: claimed } = await sb.from('pos_stock_takes')
+  const { data: claimed } = must(await sb.from('pos_stock_takes')
     .update({ status: 'committed', completed_at: nowIso() })
     .eq('business_id', businessId).eq('id', sessionId).eq('status', 'in_progress')
-    .select('id, outlet_id, count_type, started_at').maybeSingle()
+    .select('id, outlet_id, count_type, started_at').maybeSingle(), 'pos_stock_takes update')
   if (!claimed?.id) return null
   const outletId = claimed.outlet_id as string | null
   const sessionStartedAt = (claimed.started_at as string | null) ?? null
@@ -245,9 +247,9 @@ export async function submitStocktake(
   const varProductIds = varianceLines.map(l => l.product_id as string).filter(Boolean)
   const movementCount = new Map<string, number>()
   if (sessionStartedAt && varProductIds.length && outletId) {
-    const { data: moves } = await sb.from('pos_stock_adjustments')
+    const { data: moves } = await allRowsFor(varProductIds, some => sb.from('pos_stock_adjustments')
       .select('product_id').eq('business_id', businessId).eq('outlet_id', outletId)
-      .in('product_id', varProductIds).gte('created_at', sessionStartedAt).limit(2000)
+      .in('product_id', some).gte('created_at', sessionStartedAt).order('id'))
     for (const m of (moves ?? []) as Array<{ product_id: string }>) {
       movementCount.set(m.product_id, (movementCount.get(m.product_id) ?? 0) + 1)
     }
@@ -335,10 +337,10 @@ export async function submitStocktake(
   const headerTotal = varianceLines.length > 0 && knownValueLines === 0 ? null : totalCents
   if (unknownValueLines) noteParts.push(`${unknownValueLines} of ${varianceLines.length} variances have no known cost — value unknown`)
 
-  await sb.from('pos_stock_takes').update({
+  noted(await sb.from('pos_stock_takes').update({
     items_counted: counted.length, items_with_variance: varianceLines.length, total_variance_cents: headerTotal,
     notes: noteParts.join(' · '),
-  }).eq('id', sessionId)
+  }).eq('id', sessionId), 'pos_stock_takes update')
 
   return {
     session_id: sessionId, lines_counted: counted.length, variances: varianceLines.length,
@@ -361,9 +363,9 @@ export async function generateCycleCountList(sb: SupabaseClient, businessId: str
   if (!outletId) return []
 
   // latest abc_tier per product
-  const { data: scores } = await sb.from('product_performance_scores')
+  const { data: scores } = await allRows(sb.from('product_performance_scores')
     .select('product_id, abc_tier, scored_at').eq('business_id', businessId).not('abc_tier', 'is', null)
-    .order('scored_at', { ascending: false }).limit(10000)
+    .order('scored_at', { ascending: false }).order('id'))
   const abc = new Map<string, 'A' | 'B' | 'C'>()
   for (const s of scores ?? []) { const pid = s.product_id as string; if (!abc.has(pid)) abc.set(pid, (s.abc_tier as 'A' | 'B' | 'C')) }
 
@@ -376,9 +378,9 @@ export async function generateCycleCountList(sb: SupabaseClient, businessId: str
   // agree by construction; this list is the one reader allowed to prefer the cheap copy, because
   // rotation ordering tolerates staleness in a way attribution never could. Anything needing
   // correctness or "who counted it" must read pos_stock_take_items.counted_at instead.
-  const { data: inv } = await sb.from('pos_outlet_inventory')
+  const { data: inv } = await allRows(sb.from('pos_outlet_inventory')
     .select('product_id, items_on_hand, last_counted_at, pos_products!inner(name, is_active, track_stock, track_inventory)')
-    .eq('business_id', businessId).eq('outlet_id', outletId).limit(10000)
+    .eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
   const stock = (inv ?? []).filter(r => (r.pos_products as { is_active?: boolean })?.is_active !== false && isStockTracked((r.pos_products as StockFlags | null) ?? {}))
 
   const now = Date.now()

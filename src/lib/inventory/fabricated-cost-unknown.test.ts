@@ -46,7 +46,7 @@ function fakeDb(tables: Record<string, Array<Record<string, unknown>>>): Supabas
     const filters: Array<[string, unknown]> = []
     const chain: Record<string, unknown> = {}
     const apply = () => rows.filter(r => filters.every(([k, v]) => !(k in r) || r[k] === v))
-    for (const m of ['select', 'order', 'limit', 'in', 'gt']) chain[m] = () => chain
+    for (const m of ['select', 'order', 'limit', 'in', 'gt', 'range']) chain[m] = () => chain
     chain.eq = (k: string, v: unknown) => { if (!k.includes('.')) filters.push([k, v]); return chain }
     chain.maybeSingle = () => Promise.resolve({ data: apply()[0] ?? null, error: null })
     chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: apply(), error: null }).then(res)

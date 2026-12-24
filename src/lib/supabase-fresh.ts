@@ -1,4 +1,5 @@
 import { createClient as create, type SupabaseClient, type SupabaseClientOptions } from '@supabase/supabase-js'
+import { logRefused } from '@/lib/db/log-refused'
 
 /**
  * MIND-1 (24 Dec 2026) — EVERY DATABASE READ IS FRESH.
@@ -10,6 +11,7 @@ import { createClient as create, type SupabaseClient, type SupabaseClientOptions
  */
 export const freshFetch: typeof fetch = async (input, init) => {
   const res = await fetch(input, { ...init, cache: 'no-store' })
+  if (!res.ok) await logRefused(input, init, res)
   // MIND-3 — a full first page of 1,000 with no page asked for is a list cut short, and nothing else says so.
   if (res.headers?.get?.('content-range')?.startsWith('0-999/')) {
     const url = String(typeof input === 'object' && 'url' in input ? input.url : input)

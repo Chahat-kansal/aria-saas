@@ -10,6 +10,7 @@
 // Note: staff_members.portal_token / portal_token_expires_at (the old plaintext design) never
 // existed in this database at all (confirmed live, no migration ever created them) — the OTP login
 // flow was non-functional in production before this fix, not merely insecure.
+import { noted } from '@/lib/db/saved'
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -23,10 +24,10 @@ function sha256(input: string): string {
 /** Generates a 6-digit CSPRNG OTP, stores its hash + expiry, returns the raw code to email/SMS. */
 export async function issueOtp(staffMemberId: string): Promise<string> {
   const code = String(randomInt(100000, 1000000))
-  await supabaseAdmin.from('staff_members').update({
+  noted(await supabaseAdmin.from('staff_members').update({
     portal_otp_hash: sha256(code),
     portal_otp_expires_at: new Date(Date.now() + OTP_TTL_MS).toISOString(),
-  }).eq('id', staffMemberId)
+  }).eq('id', staffMemberId), 'staff_members update')
   return code
 }
 
@@ -59,7 +60,7 @@ export async function verifyOtpAndCreateSession(
     expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
   })
   // Single-use — clear the OTP hash so it can never be replayed.
-  await supabaseAdmin.from('staff_members').update({ portal_otp_hash: null, portal_otp_expires_at: null }).eq('id', staffMemberId)
+  noted(await supabaseAdmin.from('staff_members').update({ portal_otp_hash: null, portal_otp_expires_at: null }).eq('id', staffMemberId), 'staff_members update')
 
   return sessionToken
 }

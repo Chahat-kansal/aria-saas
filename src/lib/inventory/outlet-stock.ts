@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -41,9 +42,9 @@ async function ensureRow(supabase: SupabaseClient, businessId: string, productId
   let { data } = await sel()
   if (data?.id) return data.id as string
   // Create the per-outlet row if missing (new product / new outlet). UNIQUE guards a concurrent create.
-  await supabase.from('pos_outlet_inventory')
+  const { error: createErr } = await supabase.from('pos_outlet_inventory')
     .insert({ business_id: businessId, product_id: productId, outlet_id: outletId, items_on_hand: 0 })
-    .then(() => {}, () => {})
+  if (createErr && createErr.code !== '23505') console.error('[outlet-stock] row not created:', createErr.message)
   ;({ data } = await sel())
   return (data?.id as string | undefined) ?? null
 }
@@ -66,8 +67,12 @@ export async function adjustOutletStock(
   const { error: rpcErr } = delta < 0
     ? await supabaseAdmin.rpc('decrement_numeric', { p_table: 'pos_outlet_inventory', p_id: rowId, p_column: 'items_on_hand', p_amount: Math.abs(delta) })
     : await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_outlet_inventory', p_id: rowId, p_column: 'items_on_hand', p_amount: delta })
-  if (rpcErr) console.error('[adjustOutletStock] numeric RPC failed:', { businessId, productId, outletId, delta, error: rpcErr.message })
-  await supabase.from('pos_outlet_inventory').update({ updated_at: new Date().toISOString() }).eq('id', rowId)
+  // null is this function's "it did not happen": it used to go on and return the OLD count as if it were the new one.
+  if (rpcErr) {
+    console.error('[adjustOutletStock] numeric RPC failed:', { businessId, productId, outletId, delta, error: rpcErr.message })
+    return null
+  }
+  noted(await supabase.from('pos_outlet_inventory').update({ updated_at: new Date().toISOString() }).eq('id', rowId), 'pos_outlet_inventory update')
   const { data: after } = await supabase.from('pos_outlet_inventory').select('items_on_hand').eq('id', rowId).maybeSingle()
   return after ? Number(after.items_on_hand) : null
 }
@@ -90,6 +95,6 @@ export async function setOutletStock(
   const { data: before } = await supabase.from('pos_outlet_inventory').select('items_on_hand').eq('id', rowId).maybeSingle()
   const previous = before ? Number(before.items_on_hand) || 0 : 0
   const { data: newVal } = await supabaseAdmin.rpc('set_numeric', { p_table: 'pos_outlet_inventory', p_id: rowId, p_column: 'items_on_hand', p_value: target })
-  await supabase.from('pos_outlet_inventory').update({ updated_at: new Date().toISOString() }).eq('id', rowId)
+  noted(await supabase.from('pos_outlet_inventory').update({ updated_at: new Date().toISOString() }).eq('id', rowId), 'pos_outlet_inventory update')
   return { previous, new: newVal != null ? Number(newVal) : target }
 }

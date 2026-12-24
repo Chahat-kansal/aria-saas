@@ -7,7 +7,8 @@
 
 export interface ForecastInputs {
   predicted_pos_revenue: number
-  predicted_payroll: number
+  /** null = some shifts have no pay rate, so the figure is not known. That is still data. */
+  predicted_payroll: number | null
   predicted_supplier_payments: number
   predicted_rent_utilities: number
   predicted_other_fixed?: number | null

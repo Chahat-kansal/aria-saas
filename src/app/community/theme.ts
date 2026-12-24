@@ -10,7 +10,7 @@ export const PALETTE = {
   surface: '#ffffff',     // cards, nav, modals
   surfaceAlt: '#f3f3f3',  // chips, search input, secondary buttons
   ink: '#0a0a0a',         // ALL primary text AND all card borders
-  inkSoft: '#888888',     // secondary text
+  inkSoft: '#666666',     // secondary text (was #888888: 3.5 to 1 on white, under the 4.5 small words need)
   accent: '#d9f54e',      // lime — active state, save, $price highlight, story rings, primary CTA, LIVE-pill bg
   live: '#ff3b5e',        // LIVE pill, urgent badges only
 } as const

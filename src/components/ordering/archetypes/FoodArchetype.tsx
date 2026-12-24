@@ -129,7 +129,7 @@ export function FoodArchetype({ modifierGroups, selectedMods, onToggleMod, theme
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
               <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.07em', color: theme.ink }}>{grp.name}</span>
               {grp.isRequired && (
-                <span style={{ fontSize: 10, fontWeight: 700, color: theme.accent, border: '1px solid ' + theme.accent, borderRadius: 4, padding: '1px 5px' }}>Required</span>
+                <span style={{ fontSize: 10, fontWeight: 700, color: theme.ink, border: '1px solid ' + theme.line, borderRadius: 4, padding: '1px 5px' }}>Required</span>
               )}
               {grp.maxSelections > 1 && (
                 <span style={{ fontSize: 10, color: theme.muted }}>{'up to ' + grp.maxSelections}</span>
@@ -138,7 +138,7 @@ export function FoodArchetype({ modifierGroups, selectedMods, onToggleMod, theme
             <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 7 }}>
               {grp.options.map(opt => {
                 const isSel = sel.includes(opt.id)
-                const isDisabled = !isSel && atMax
+                const isDisabled = !isSel && atMax && grp.maxSelections !== 1 // choose-one: a tap swaps, it was locked until the first was untapped
                 return (
                   <button key={opt.id}
                     onClick={() => { if (!isDisabled) onToggleMod(grp.id, opt.id, grp.maxSelections) }}
@@ -149,7 +149,7 @@ export function FoodArchetype({ modifierGroups, selectedMods, onToggleMod, theme
                       cursor: isDisabled ? 'default' : 'pointer',
                       opacity: isDisabled ? 0.45 : 1,
                       fontSize: 13, fontWeight: isSel ? 700 : 400,
-                      color: isSel ? theme.accent : theme.ink,
+                      color: theme.ink,
                     }}>
                     {opt.name}{opt.priceCents > 0 ? '  +' + fmtPrice(opt.priceCents / 100) : ''}
                   </button>
@@ -174,7 +174,7 @@ export function FoodArchetype({ modifierGroups, selectedMods, onToggleMod, theme
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
               <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.07em', color: theme.ink }}>{grp.name}</span>
               {grp.isRequired && (
-                <span style={{ fontSize: 10, fontWeight: 700, color: theme.accent, border: '1px solid ' + theme.accent, borderRadius: 4, padding: '1px 5px' }}>Required</span>
+                <span style={{ fontSize: 10, fontWeight: 700, color: theme.ink, border: '1px solid ' + theme.line, borderRadius: 4, padding: '1px 5px' }}>Required</span>
               )}
               {grp.maxSelections > 1 && (
                 <span style={{ fontSize: 10, color: theme.muted }}>{'up to ' + grp.maxSelections}</span>
@@ -183,13 +183,13 @@ export function FoodArchetype({ modifierGroups, selectedMods, onToggleMod, theme
             <div style={{ display: 'flex', flexDirection: 'column' as const, gap: 6 }}>
               {grp.options.map(opt => {
                 const isSel = sel.includes(opt.id)
-                const isDisabled = !isSel && atMax
+                const isDisabled = !isSel && atMax && grp.maxSelections !== 1 // choose-one: a tap swaps, it was locked until the first was untapped
                 return (
                   <button key={opt.id}
                     onClick={() => { if (!isDisabled) onToggleMod(grp.id, opt.id, grp.maxSelections) }}
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                      padding: '10px 14px', borderRadius: 10,
+                      minHeight: 44, padding: '10px 14px', borderRadius: 10,
                       border: '1.5px solid ' + (isSel ? theme.accent : theme.line),
                       background: isSel ? theme.accent + '18' : theme.bg,
                       cursor: isDisabled ? 'default' : 'pointer',
@@ -206,7 +206,7 @@ export function FoodArchetype({ modifierGroups, selectedMods, onToggleMod, theme
                       <span style={{ fontSize: 14, color: theme.ink, fontWeight: isSel ? 700 : 400 }}>{opt.name}</span>
                     </div>
                     {opt.priceCents > 0 && (
-                      <span style={{ fontSize: 13, color: theme.accent, fontWeight: 600 }}>{'+ ' + fmtPrice(opt.priceCents / 100)}</span>
+                      <span style={{ fontSize: 13, color: theme.ink, fontWeight: 600 }}>{'+ ' + fmtPrice(opt.priceCents / 100)}</span>
                     )}
                   </button>
                 )

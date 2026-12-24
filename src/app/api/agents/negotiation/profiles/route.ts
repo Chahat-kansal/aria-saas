@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { negotiationPriority } from '@/lib/agents/negotiation-priority'
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -16,7 +17,7 @@ async function _GET() {
     .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const { data: profiles, error } = await supabaseAdmin
+  const { data: rows, error } = await supabaseAdmin
     .from('supplier_negotiation_profiles')
     .select('*')
     .eq('business_id', biz.id)
@@ -24,6 +25,8 @@ async function _GET() {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // negotiation_priority is worked out from the saved figures; the table does not store it.
+  const profiles = (rows ?? []).map(p => ({ ...p, negotiation_priority: negotiationPriority(p) }))
   const totalOpportunity = (profiles ?? []).reduce((s, p) => s + Number(p.total_spend_12m ?? 0) * (Number(p.price_creep_pct ?? 0) / 100), 0)
   const strongest = (profiles ?? []).sort((a, b) => Number(b.leverage_score) - Number(a.leverage_score))[0]
 

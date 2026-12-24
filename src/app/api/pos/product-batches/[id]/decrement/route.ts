@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -51,7 +52,7 @@ export async function POST(req: Request, { params }: Params) {
     console.error('[product-batches/decrement] rpc failed:', rpcErr.message)
     return NextResponse.json({ error: rpcErr.message }, { status: 500 })
   }
-  await supabase.from('pos_product_batches').update({ updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid)
+  noted(await supabase.from('pos_product_batches').update({ updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid), 'pos_product_batches update')
 
   const { data: updated } = await supabase
     .from('pos_product_batches').select('quantity_remaining')

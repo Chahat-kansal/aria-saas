@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
@@ -136,15 +137,15 @@ export async function importCSV(
 
   try {
     for (let i = 0; i < withBarcode.length; i += 250) {
-      await supabaseAdmin.from('pos_products').upsert(withBarcode.slice(i, i + 250) as never[])
+      noted(await supabaseAdmin.from('pos_products').upsert(withBarcode.slice(i, i + 250) as never[]), 'pos_products upsert')
       imported += Math.min(250, withBarcode.length - i)
     }
     for (let i = 0; i < withSku.length; i += 250) {
-      await supabaseAdmin.from('pos_products').upsert(withSku.slice(i, i + 250) as never[])
+      noted(await supabaseAdmin.from('pos_products').upsert(withSku.slice(i, i + 250) as never[]), 'pos_products upsert')
       imported += Math.min(250, withSku.length - i)
     }
     for (let i = 0; i < withNeither.length; i += 250) {
-      await supabaseAdmin.from('pos_products').insert(withNeither.slice(i, i + 250) as never[])
+      noted(await supabaseAdmin.from('pos_products').insert(withNeither.slice(i, i + 250) as never[]), 'pos_products insert')
       imported += Math.min(250, withNeither.length - i)
     }
   } catch (e) {

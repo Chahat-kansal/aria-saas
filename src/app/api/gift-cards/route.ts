@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { readPaidBy, recordGiftCardMoney } from '@/lib/pos/gift-card-money'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -55,12 +56,12 @@ async function _GET(req: Request) {
   const totalLiability = active.reduce((s, c) => s + (Number(c.balance) || 0), 0)
   const issuedThisMonth = (cards ?? []).filter(c => c.created_at >= monthStart).length
 
-  const { data: txns } = await supabaseAdmin
+  const { data: txns } = await allRows(supabaseAdmin
     .from('gift_card_transactions')
     .select('amount')
     .eq('business_id', biz.id)
     .eq('type', 'redeem')
-    .gte('created_at', monthStart)
+    .gte('created_at', monthStart).order('id'))
 
   const redeemedThisMonth = (txns ?? []).reduce((s, t) => s + (Number(t.amount) || 0), 0)
 

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -96,7 +97,7 @@ async function _DELETE(req: Request, { params }: Params) {
 
   const variation_id = new URL(req.url).searchParams.get('variation_id')
   if (!variation_id) return NextResponse.json({ error: 'variation_id required' }, { status: 400 })
-  await supabase.from('pos_item_variations').delete().eq('id', variation_id).eq('product_id', productId)
+  must(await supabase.from('pos_item_variations').delete().eq('id', variation_id).eq('product_id', productId), 'pos_item_variations delete')
   return NextResponse.json({ ok: true })
 }
 

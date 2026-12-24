@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
@@ -21,19 +22,30 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
   const twelveMonthsAgo = new Date(now);
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
-  const { data: customers } = await supabase.from('customers').select('id').eq('business_id', bid).limit(2000);
+  const { data: customers, error: custErr } = await allRows(supabase.from('customers').select('id,name').eq('business_id', bid).order('id'));
+  if (custErr) return NextResponse.json({ error: 'customers read failed: ' + custErr.message }, { status: 500 });
   if (!customers?.length) return NextResponse.json({ processed: 0, segments: {} });
 
-  const { data: salesRaw } = await supabase.from('pos_sales')
-    .select('customer_id,total_amount,created_at')
-    .eq('business_id', bid)
-    .eq('status', 'completed')
-    .gte('created_at', twelveMonthsAgo.toISOString())
-    .not('customer_id', 'is', null)
-    .limit(20000);
+  // Page by page, and stop on an error, as the nightly job (cron/rfm-daily) does: a customer whose sales were
+  // not read would be saved as 'Lost', and win-back messages are aimed at that label.
+  const PAGE = 1000;
+  const salesRaw: Array<{ customer_id: string | null; total_amount: number; created_at: string }> = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error: salesErr } = await supabase.from('pos_sales')
+      .select('customer_id,total_amount,created_at')
+      .eq('business_id', bid)
+      .eq('status', 'completed')
+      .gte('created_at', twelveMonthsAgo.toISOString())
+      .not('customer_id', 'is', null)
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (salesErr) return NextResponse.json({ error: 'sales read failed, no customer was re-scored: ' + salesErr.message }, { status: 500 });
+    salesRaw.push(...(data ?? []));
+    if ((data?.length ?? 0) < PAGE) break;
+  }
 
   const salesByCustomer = new Map<string, Array<{ total_amount: number; created_at: string }>>();
-  for (const s of (salesRaw ?? [])) {
+  for (const s of salesRaw) {
     if (!s.customer_id) continue;
     if (!salesByCustomer.has(s.customer_id)) salesByCustomer.set(s.customer_id, []);
     salesByCustomer.get(s.customer_id)!.push(s);
@@ -54,11 +66,14 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
     return 1;
   }
 
+  // customers.churn_risk is low / medium / high, and name is NOT NULL even on an upsert that only updates:
+  // a number and no name meant this button never saved one score.
+  const churnLabel = (n: number): 'low' | 'medium' | 'high' => n <= 30 ? 'low' : n <= 70 ? 'medium' : 'high';
   const updates: Array<Record<string, unknown>> = [];
   for (const cust of customers) {
     const ss = salesByCustomer.get(cust.id) ?? [];
     if (ss.length === 0) {
-      updates.push({ id: cust.id, rfm_score: '111', rfm_score_numeric: 111, customer_segment: 'Lost', churn_risk: 95, predicted_next_visit: null });
+      updates.push({ id: cust.id, name: cust.name, rfm_score: '111', rfm_score_numeric: 111, customer_segment: 'Lost', churn_risk: churnLabel(95), predicted_next_visit: null });
       continue;
     }
     const sorted = [...ss].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -73,14 +88,16 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
     const intervals = sorted.slice(0, -1).map((s, i) => (new Date(s.created_at).getTime() - new Date(sorted[i + 1].created_at).getTime()) / 86400000);
     const avgGap = intervals.length > 0 ? intervals.reduce((t, v) => t + v, 0) / intervals.length : null;
     const predictedNext = avgGap ? new Date(new Date(sorted[0].created_at).getTime() + avgGap * 1.1 * 86400000).toISOString() : null;
-    updates.push({ id: cust.id, rfm_score: `${r}${f}${m}`, rfm_score_numeric: r * 100 + f * 10 + m, customer_segment: seg, churn_risk: churn, predicted_next_visit: predictedNext });
+    updates.push({ id: cust.id, name: cust.name, rfm_score: `${r}${f}${m}`, rfm_score_numeric: r * 100 + f * 10 + m, customer_segment: seg, churn_risk: churnLabel(churn), predicted_next_visit: predictedNext });
   }
 
   // Batch upsert in groups of 500
+  let failed = 0;
   for (let i = 0; i < updates.length; i += 500) {
     const { error: upsertErr } = await supabase.from('customers').upsert(updates.slice(i, i + 500) as any[], { onConflict: 'id' });
-    if (upsertErr) console.error('[rfm-trigger] upsert failed:', upsertErr.message);
+    if (upsertErr) { failed += Math.min(500, updates.length - i); console.error('[rfm-trigger] upsert failed:', upsertErr.message); }
   }
+  if (failed > 0) return NextResponse.json({ error: `${failed} customer scores were not saved` }, { status: 500 });
 
   const segCounts = updates.reduce((acc: Record<string, number>, u) => {
     const s = u.customer_segment as string;

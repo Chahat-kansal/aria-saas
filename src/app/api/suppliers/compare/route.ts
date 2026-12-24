@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -73,11 +74,11 @@ export async function GET(req: Request) {
   // Fetch your current prices from pos_products for matched items
   const productNames = [...grouped.keys()].map(k => grouped.get(k)!.product_name)
   if (productNames.length > 0) {
-    const { data: ownProducts } = await supabaseAdmin
+    const { data: ownProducts } = await allRows(supabaseAdmin
       .from('pos_products')
       .select('name,price,cost_price,barcode')
       .eq('business_id', business_id)
-      .eq('is_active', true)
+      .eq('is_active', true).order('id'))
 
     const ownMap = new Map((ownProducts ?? []).map(p => [p.name.toLowerCase(), p]))
 

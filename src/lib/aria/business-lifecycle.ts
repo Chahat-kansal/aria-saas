@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { businessNow, ymdDiffDays } from '@/lib/date-au'
 
@@ -190,7 +191,7 @@ export async function readLifecycleCounts(businessId: string, tz?: string | null
   const [biz, sales, first, products, staff, hours, integ, imports] = await Promise.all([
     db.from('businesses').select('created_at, weekly_revenue_target, google_business_url, square_connected').eq('id', businessId).limit(1).maybeSingle(),
     db.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'completed'),
-    db.from('pos_sales').select('created_at').eq('business_id', businessId).eq('status', 'completed').order('created_at', { ascending: true }).limit(TRADING_DAY_SAMPLE),
+    allRows(db.from('pos_sales').select('created_at').eq('business_id', businessId).eq('status', 'completed').order('created_at', { ascending: true }).order('id')),
     db.from('pos_products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', true),
     db.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', businessId).neq('status', 'terminated'),
     db.from('business_hours').select('id', { count: 'exact', head: true }).eq('business_id', businessId),

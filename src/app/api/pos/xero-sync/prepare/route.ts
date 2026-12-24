@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -55,14 +56,14 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   const dayStart = syncDate + 'T00:00:00.000Z'
   const dayEnd   = syncDate + 'T23:59:59.999Z'
 
-  const { data: sales } = await supabaseAdmin
+  const { data: sales } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('id, total_amount, tax_amount, tax_total, subtotal, payment_method, status')
     .eq('business_id', bid)
     // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — daily receipts journal (refund rows net, as before).
     .in('status', REPORTABLE_STATUSES)
     .gte('created_at', dayStart)
-    .lte('created_at', dayEnd)
+    .lte('created_at', dayEnd).order('id'))
 
   if (!sales?.length) {
     return NextResponse.json({ preview: null, message: 'No sales for ' + syncDate })

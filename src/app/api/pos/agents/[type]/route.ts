@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { must } from '@/lib/db/saved'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
 import { publishStoredWeek } from '@/lib/staff/roster-store';
 import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
@@ -333,10 +334,10 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
     if (action === 'edit_decision') {
       const decisionId = decision_id as string;
       if (!decisionId || !body.decision_data) return NextResponse.json({ error: 'missing_params' }, { status: 400 });
-      await supabase.from('agent_decisions')
+      must(await supabase.from('agent_decisions')
         .update({ decision_data: body.decision_data })
         .eq('id', decisionId)
-        .eq('business_id', bid);
+        .eq('business_id', bid), 'agent_decisions update');
       return NextResponse.json({ ok: true });
     }
 

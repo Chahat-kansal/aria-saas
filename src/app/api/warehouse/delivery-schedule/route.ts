@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -47,34 +48,31 @@ async function _GET(req: Request) {
   if (supErr) return NextResponse.json({ error: supErr.message }, { status: 500 })
 
   // Fetch products with low stock for urgent alerts
-  const { data: products } = await supabaseAdmin
+  const { data: products } = await allRows(supabaseAdmin
     .from('pos_products')
     .select('id, name, stock_quantity, supplier_id')
     .eq('business_id', business_id)
     .eq('is_active', true)
     .eq('track_stock', true).not('track_inventory', 'is', false)
-    .gt('stock_quantity', 0)
-    .limit(500)
+    .gt('stock_quantity', 0).order('id'))
 
   // 30d sales velocity
   const cutoff30 = new Date(Date.now() - 30 * 86400000).toISOString()
-  const { data: sales30 } = await supabaseAdmin
+  const { data: sales30 } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('id')
     .eq('business_id', business_id)
     .eq('status', 'completed')
-    .gte('created_at', cutoff30)
-    .limit(3000)
+    .gte('created_at', cutoff30).order('id'))
 
   const saleIds30 = (sales30 ?? []).map(s => s.id)
   const sold30Map = new Map<string, number>()
   if (saleIds30.length && products?.length) {
-    const { data: items } = await supabaseAdmin
+    const { data: items } = await allRowsFor(saleIds30, some => supabaseAdmin
       .from('pos_sale_items')
       .select('product_id, quantity')
-      .in('sale_id', saleIds30)
-      .in('product_id', products.map(p => p.id))
-      .limit(10000)
+      .in('sale_id', some)
+      .in('product_id', products.map(p => p.id)).order('id'))
     for (const i of items ?? []) {
       sold30Map.set(i.product_id, (sold30Map.get(i.product_id) ?? 0) + i.quantity)
     }

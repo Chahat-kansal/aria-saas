@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRowsFor } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
@@ -8,6 +10,7 @@ import { createClient } from '@/lib/supabase-fresh'
 
 const stripeOrders = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { isUnnamed } from '@/lib/loyalty/unnamed'
 import { linkOrCreateMembership } from '@/lib/loyalty/membership'
 import { normalisePhone } from '@/lib/clicksend'
 import { getCxSession } from '@/lib/cx/get-cx-session'
@@ -78,7 +81,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const sessionCustTyped = sessionCust as { id: string; name: string | null; phone: string | null } | null
   const customerPhone = session.phone ?? sessionCustTyped?.phone ?? null
-  const customerName = (sessionCustTyped?.name ?? '').trim() || String(body.customer_name ?? '').trim().slice(0, 80) || session.email?.split('@')[0] || 'Member'
+  const customerName = (isUnnamed(sessionCustTyped?.name) ? '' : sessionCustTyped!.name!.trim()) || String(body.customer_name ?? '').trim().slice(0, 80) || session.email?.split('@')[0] || 'Member'
 
   // ── Server-side price verification ──
   // client-supplied unit_price is NEVER used for financial computation.
@@ -88,10 +91,10 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   )]
 
   const [prodRes, modRes, settingsRes, menusRes, outletRes] = await Promise.all([
-    sb.from('pos_products')
+    allRowsFor(productIds, some => sb.from('pos_products')
       .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status')
       .eq('business_id', business_id)
-      .in('id', productIds),
+      .in('id', some).order('id')),
     modifierIds.length > 0
       ? sb.from('pos_modifiers')
           .select('id, name, price_cents')
@@ -274,9 +277,9 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
     const saleId = (saleResult.sale as { id: string }).id
     earnSaleId = saleId
-    await sb.from('pos_online_orders')
+    noted(await sb.from('pos_online_orders')
       .update({ customer_id: customerId, sale_id: saleId })
-      .eq('id', orderId)
+      .eq('id', orderId), 'pos_online_orders update')
   } catch (e) {
     runLater(sb.from('activity_log').insert({
       business_id: bid,
@@ -305,11 +308,11 @@ export async function POST(req: Request, { params }: { params: { business_id: st
         automatic_payment_methods: { enabled: true },
       }, { idempotencyKey: orderNumber })
       stripeClientSecret = pi.client_secret
-      await sb.from('pos_online_orders').update({
+      noted(await sb.from('pos_online_orders').update({
         stripe_payment_intent_id: pi.id,
         stripe_payment_status: pi.status,
         updated_at: new Date().toISOString(),
-      }).eq('id', orderId)
+      }).eq('id', orderId), 'pos_online_orders update')
     } catch (e) {
       runLater(sb.from('activity_log').insert({
         business_id: bid,

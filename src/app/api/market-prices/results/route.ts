@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -59,7 +60,7 @@ async function _GET(req: Request) {
   // Load product info for all unique product_ids
   const productIds = [...new Set((cacheRows ?? []).map(r => r.product_id as string))]
   const { data: products } = productIds.length > 0
-    ? await supabaseAdmin.from('pos_products').select('id, name, price, category').in('id', productIds)
+    ? await allRowsFor(productIds, some => supabaseAdmin.from('pos_products').select('id, name, price, category').in('id', some).order('id'))
     : { data: [] }
 
   const productMap = new Map((products ?? []).map(p => [p.id, p]))

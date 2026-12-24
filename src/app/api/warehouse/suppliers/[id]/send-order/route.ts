@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -106,13 +107,13 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   }
 
   // Update PO status
-  await supabaseAdmin.from('warehouse_purchase_orders').update({
+  noted(await supabaseAdmin.from('warehouse_purchase_orders').update({
     status: 'sent',
     sent_at: new Date().toISOString(),
     sent_to_email: toEmail ?? null,
     expected_delivery_date: expected_delivery_date ?? null,
     updated_at: new Date().toISOString(),
-  }).eq('id', po_id).eq('business_id', rec.business_id)
+  }).eq('id', po_id).eq('business_id', rec.business_id), 'warehouse_purchase_orders update')
 
   // Record price points for each line item
   const priceRows = items.map((item: any) => ({

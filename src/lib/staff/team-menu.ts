@@ -1,4 +1,4 @@
-/** What the team menu holds. Kept apart from the menu itself so a plain test can read it (team-nav.test.ts could not load the screen file, so it had never run). */
+/** TEAM-4 — every place in the team area, once. TeamNav draws it; team-menu.test.ts holds it to the pages that exist. */
 export const MAIN: Array<[string, string]> = [['', 'Today'], ['/roster', 'Roster'], ['/timesheets', 'Timesheets'], ['/leave', 'Leave'], ['/people', 'People'], ['/payroll', 'Pay']]
 export const MORE: Array<[string, Array<[string, string, string]>]> = [
   ['Talk to the team', [['/messages', 'Messages', 'One person, everyone, or a notice'], ['/handbook', 'Handbook', 'Your rules and how-tos'], ['/training', 'Training', 'Courses and certificates']]],

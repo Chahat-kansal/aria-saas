@@ -1,3 +1,6 @@
+import { venueDayStart } from './venue-day'
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor, resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -87,7 +90,7 @@ export async function applyAdjustment(supabase: SupabaseClient, p: AdjustParams)
     const newOnHand = outletId ? await adjustOutletStock(supabase, { businessId: p.businessId, outletId, productId: p.productId, delta }) : null
     if (newOnHand === null && outletId) {
       // Delta failed (RPC error or outlet missing) — release the claim so next retry can attempt the full operation.
-      await supabase.from('pos_stock_adjustments').delete().eq('id', idk)
+      noted(await supabase.from('pos_stock_adjustments').delete().eq('id', idk), 'pos_stock_adjustments delete')
       return { ok: false, error: 'no_change' }
     }
     return { ok: true, adjustment_id: idk, delta, on_hand_before: before, new_on_hand: newOnHand, reason, idempotent: false, staff_name: p.staffName }
@@ -101,31 +104,31 @@ export async function applyAdjustment(supabase: SupabaseClient, p: AdjustParams)
   if (dup?.id) return { ok: true, adjustment_id: dup.id as string, delta, on_hand_before: before, new_on_hand: before, reason, idempotent: true, staff_name: p.staffName }
 
   // Attributed audit row (the SAME rail count-accept + waste use). This row does NOT move stock.
-  const { data: row } = await supabase.from('pos_stock_adjustments').insert({
+  const { data: row } = noted(await supabase.from('pos_stock_adjustments').insert({
     business_id: p.businessId, product_id: p.productId, outlet_id: outletId,
     adjustment_qty: delta, reason, adjusted_by: p.staffName, staff_id: p.staffId,
-  }).select('id').maybeSingle()
+  }).select('id').maybeSingle(), 'pos_stock_adjustments insert')
 
   // THE SINGLE stock mutation (atomic, never negative).
   const newOnHand = outletId ? await adjustOutletStock(supabase, { businessId: p.businessId, outletId, productId: p.productId, delta }) : null
+  if (outletId && newOnHand === null) {
+    // The stock did not move, so the row that says it did goes too (the offline path above does the same).
+    if (row?.id) noted(await supabase.from('pos_stock_adjustments').delete().eq('id', row.id), 'adjustment row taken back')
+    return { ok: false, error: 'no_change' }
+  }
 
   return { ok: true, adjustment_id: (row?.id as string) ?? null, delta, on_hand_before: before, new_on_hand: newOnHand, reason, idempotent: false, staff_name: p.staffName }
-}
-
-function aestStartIso(): string {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
-  return new Date(`${day}T00:00:00+10:00`).toISOString()
 }
 
 /** Today's adjustments (all reasons in the rail) enriched with product name + cost-value impact. */
 export async function recentAdjustmentsToday(supabase: SupabaseClient, businessId: string, outletId: string | null) {
   const { data } = await supabase.from('pos_stock_adjustments')
     .select('id, product_id, adjustment_qty, reason, adjusted_by, created_at')
-    .eq('business_id', businessId).gte('created_at', aestStartIso()).order('created_at', { ascending: false }).limit(50)
+    .eq('business_id', businessId).gte('created_at', await venueDayStart(businessId)).order('created_at', { ascending: false }).limit(50)
   const rows = data ?? []
   const ids = Array.from(new Set(rows.map(r => r.product_id as string).filter(Boolean)))
   const [{ data: prods }, costMap] = await Promise.all([
-    ids.length ? supabase.from('pos_products').select('id, name').in('id', ids) : Promise.resolve({ data: [] }),
+    ids.length ? allRowsFor(ids, some => supabase.from('pos_products').select('id, name').in('id', some).order('id')) : Promise.resolve({ data: [] }),
     resolveCostBatch(supabase, businessId, outletId).catch(() => new Map()),
   ])
   const nameMap = new Map((prods ?? []).map((p: { id: string; name: string }) => [p.id, p.name]))
@@ -144,7 +147,7 @@ export async function recentAdjustmentsToday(supabase: SupabaseClient, businessI
 
 /** GroundTruth: today's adjustment count + net value (signed $) → inventory_ops (RULE 9). */
 export async function adjustGroundTruth(supabase: SupabaseClient, businessId: string): Promise<{ adjustments_today: number; adjustments_net_value: number }> {
-  const { data } = await supabase.from('pos_stock_adjustments').select('product_id, adjustment_qty').eq('business_id', businessId).gte('created_at', aestStartIso()).limit(500)
+  const { data } = await allRows(supabase.from('pos_stock_adjustments').select('product_id, adjustment_qty').eq('business_id', businessId).gte('created_at', await venueDayStart(businessId)).order('id'))
   const rows = data ?? []
   const outletId = await resolveOutletId(supabase, businessId, null)
   const costMap = await resolveCostBatch(supabase, businessId, outletId).catch(() => new Map())

@@ -48,12 +48,21 @@ export const ROW_TYPE = 'owner_capabilities'
 export interface CapabilitySettings {
   capabilities: Record<Capability, boolean>
   default_depth: Record<Role, Depth>
+  /** FEAT-186 (P5) — the owner's own daily limit on Aria's AI cost, in US cents. Null = only the plan's limit. */
+  daily_cap_cents: number | null
   /** false → the stored row could not be read and these are the defaults. */
   readable: boolean
 }
 
 export function isCapability(v: unknown): v is Capability {
   return typeof v === 'string' && (CAPABILITIES as readonly string[]).includes(v)
+}
+
+/** US$0.10 to US$50. Anything else is no cap at all rather than a guess. Pure. */
+export const MIN_CAP_CENTS = 10
+export const MAX_CAP_CENTS = 5000
+export function validCap(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= MIN_CAP_CENTS && v <= MAX_CAP_CENTS ? v : null
 }
 
 /** Pure: stored config → settings. Unknown keys and non-boolean values are ignored (default used). */
@@ -65,7 +74,7 @@ export function normaliseCapabilityConfig(config: unknown): Omit<CapabilitySetti
   for (const k of CAPABILITIES) if (typeof caps[k] === 'boolean') capabilities[k] = caps[k] as boolean
   const default_depth = { ...DEPTH_DEFAULTS }
   for (const r of ROLES) if (depth[r] === 'quick' || depth[r] === 'think') default_depth[r] = depth[r] as Depth
-  return { capabilities, default_depth }
+  return { capabilities, default_depth, daily_cap_cents: validCap(c.daily_cap_cents) }
 }
 
 type Db = typeof supabaseAdmin
@@ -93,7 +102,7 @@ export function capabilityOffText(cap: Capability): string {
 
 export async function saveCapabilitySettings(
   businessId: string,
-  patch: { capabilities?: Partial<Record<Capability, boolean>>; default_depth?: Partial<Record<Role, Depth>> },
+  patch: { capabilities?: Partial<Record<Capability, boolean>>; default_depth?: Partial<Record<Role, Depth>>; daily_cap_cents?: number | null },
   db: Db = supabaseAdmin,
 ): Promise<CapabilitySettings> {
   const current = await readCapabilitySettings(businessId, db)
@@ -102,6 +111,7 @@ export async function saveCapabilitySettings(
   const next = normaliseCapabilityConfig({
     capabilities: { ...current.capabilities, ...(patch.capabilities ?? {}) },
     default_depth: { ...current.default_depth, ...(patch.default_depth ?? {}) },
+    daily_cap_cents: patch.daily_cap_cents !== undefined ? patch.daily_cap_cents : current.daily_cap_cents,
   })
   const { error } = await db.from('agent_settings').upsert(
     { business_id: businessId, agent_type: ROW_TYPE, enabled: false, config: next, updated_at: new Date().toISOString() },

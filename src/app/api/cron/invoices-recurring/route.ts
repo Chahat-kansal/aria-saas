@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -169,9 +170,9 @@ async function _GET(req: Request) {
 
       // Clone line items
       if (baseLines?.length) {
-        await supabaseAdmin.from('invoice_line_items').insert(
+        noted(await supabaseAdmin.from('invoice_line_items').insert(
           baseLines.map(l => ({ ...l, invoice_id: newInv.id, business_id: rec.business_id }))
-        )
+        ), 'invoice_line_items insert')
       }
 
       // Send email if configured

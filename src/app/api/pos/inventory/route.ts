@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -44,7 +45,7 @@ async function _GET(req: Request) {
 
   if (outletId) q = q.eq('outlet_id', outletId)
 
-  const { data, error } = await q.order('items_on_hand', { ascending: true })
+  const { data, error } = await allRows(q.order('items_on_hand', { ascending: true }).order('id'))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true, data: data ?? [] })
 }

@@ -82,27 +82,27 @@
       '.btn:hover{transform:scale(1.08);box-shadow:0 6px 28px rgba(0,0,0,.3)}' +
       '.btn svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2}' +
       '.badge{position:absolute;top:-2px;right:-2px;width:18px;height:18px;border-radius:50%;background:#ef4444;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;display:none}' +
-      '.hint{position:fixed;bottom:90px;right:24px;background:#fff;border-radius:12px;padding:10px 14px 10px 12px;box-shadow:0 4px 20px rgba(0,0,0,.15);max-width:220px;font-size:13px;color:#111;display:none;cursor:pointer;animation:hintin .3s ease}' +
+      '.hint{position:fixed;bottom:90px;right:24px;background:#fff;border-radius:12px;padding:10px 14px 10px 12px;box-shadow:0 4px 20px rgba(0,0,0,.15);max-width:240px;padding-right:44px;font-size:15px;color:#111;display:none;cursor:pointer;animation:hintin .3s ease}' +
       '.hint span{display:block;line-height:1.4}' +
-      '.hint-x{position:absolute;top:6px;right:8px;background:none;border:none;cursor:pointer;color:#999;font-size:16px;line-height:1;padding:0}' +
+      '.hint-x{position:absolute;top:0;right:0;width:44px;height:44px;background:none;border:none;cursor:pointer;color:#666;font-size:20px;line-height:1;padding:0}' +
       '@keyframes hintin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}' +
       '.panel{position:fixed;bottom:90px;right:24px;width:380px;height:560px;background:#fff;border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.18);display:none;flex-direction:column;overflow:hidden;animation:panelin .25s ease}' +
       '@keyframes panelin{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}' +
-      '@media(max-width:640px){.panel{width:100vw;height:70vh;bottom:0;right:0;border-radius:16px 16px 0 0}}' +
+      '@media(max-width:640px){.panel{width:100vw;height:70vh;height:70dvh;bottom:0;right:0;border-radius:16px 16px 0 0}}' +
       '.head{background:' + color + ';padding:14px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}' +
       '.avatar{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700;flex-shrink:0}' +
       '.head-info{flex:1;min-width:0}' +
-      '.head-name{color:#fff;font-size:14px;font-weight:600;line-height:1.2}' +
+      '.head-name{color:#fff;font-size:16px;font-weight:600;line-height:1.2}' +
       '.head-status{display:flex;align-items:center;gap:4px;margin-top:2px}' +
       '.status-dot{width:7px;height:7px;border-radius:50%;background:#86efac}' +
-      '.head-status span{color:rgba(255,255,255,.75);font-size:11px}' +
-      '.close-btn{background:rgba(255,255,255,.2);border:none;border-radius:8px;padding:6px;cursor:pointer;color:#fff;display:flex;align-items:center;justify-content:center}' +
+      '.head-status span{color:#fff;font-size:13px}' +
+      '.close-btn{background:rgba(255,255,255,.2);border:none;border-radius:8px;width:44px;height:44px;cursor:pointer;color:#fff;display:flex;align-items:center;justify-content:center}' +
       '.close-btn:hover{background:rgba(255,255,255,.3)}' +
       '.msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}' +
       '.msgs::-webkit-scrollbar{width:4px}.msgs::-webkit-scrollbar-thumb{background:#e5e7eb;border-radius:2px}' +
       '.msg{display:flex;gap:8px;max-width:88%}' +
       '.msg.user{align-self:flex-end;flex-direction:row-reverse}' +
-      '.bubble{padding:10px 13px;border-radius:16px;font-size:13px;line-height:1.5;color:#111}' +
+      '.bubble{padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.5;color:#111}' +
       '.msg.bot .bubble{background:#f3f4f6;border-radius:4px 16px 16px 16px}' +
       '.msg.user .bubble{background:' + color + ';color:#fff;border-radius:16px 4px 16px 16px}' +
       '.typing{display:flex;align-items:center;gap:4px;padding:12px 14px;background:#f3f4f6;border-radius:4px 16px 16px 16px}' +
@@ -110,23 +110,23 @@
       '.dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}' +
       '@keyframes bounce{0%,80%,100%{transform:scale(.8);opacity:.5}40%{transform:scale(1.1);opacity:1}}' +
       '.suggestions{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 12px}' +
-      '.sug{background:#f3f4f6;border:1px solid #e5e7eb;border-radius:20px;padding:6px 12px;font-size:12px;color:#374151;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transition:background .15s}' +
+      '.sug{background:#f3f4f6;border:1px solid #e5e7eb;border-radius:20px;padding:6px 14px;min-height:40px;font-size:14px;color:#374151;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transition:background .15s}' +
       '.sug:hover{background:' + color + '20;border-color:' + color + ';color:' + color + '}' +
       '.footer-input{padding:12px 16px;border-top:1px solid #f0f0f0;display:flex;gap:8px;align-items:flex-end;flex-shrink:0}' +
       '.input-wrap{flex:1;background:#f9fafb;border:1.5px solid #e5e7eb;border-radius:12px;display:flex;align-items:center;padding:8px 12px;gap:8px;transition:border-color .15s}' +
       '.input-wrap:focus-within{border-color:' + color + '}' +
-      '.input{flex:1;border:none;background:none;font-size:13px;color:#111;outline:none;resize:none;max-height:80px;min-height:20px;line-height:1.4}' +
-      '.input::placeholder{color:#9ca3af}' +
-      '.send{width:34px;height:34px;border-radius:10px;background:' + color + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity .15s}' +
+      '.input{flex:1;border:none;background:none;font-family:inherit;font-size:16px;color:#111;outline:none;resize:none;max-height:80px;min-height:20px;line-height:1.4}' +
+      '.input::placeholder{color:#6b7280}' +
+      '.send{width:44px;height:44px;border-radius:10px;background:' + color + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity .15s}' +
       '.send:hover{opacity:.85}.send:disabled{opacity:.4;cursor:not-allowed}' +
       '.send svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:2}' +
-      '.powered{text-align:center;padding:4px 0 8px;font-size:10px;color:#c4c4c4}' +
-      '.powered a{color:#c4c4c4;text-decoration:none}';
+      '.powered{text-align:center;padding:4px 0 8px;font-size:12px;color:#666}' +
+      '.powered a{color:#444;text-decoration:none}';
   }
 
   function html(color, botName, greeting) {
     var initials = botName.charAt(0).toUpperCase();
-    return '<div class="hint" id="aria-hint"><button class="hint-x" id="aria-hint-close">×</button><span>👋 Hi! Ask me anything about us</span></div>' +
+    return '<div class="hint" id="aria-hint"><button class="hint-x" id="aria-hint-close" aria-label="Dismiss">×</button><span>👋 Hi! Ask me anything about us</span></div>' +
       '<button class="btn" id="aria-btn" aria-label="Open chat">' +
         '<div class="badge" id="aria-badge">1</div>' +
         '<svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>' +
@@ -135,12 +135,12 @@
         '<div class="head">' +
           '<div class="avatar">' + initials + '</div>' +
           '<div class="head-info"><div class="head-name">' + esc(botName) + '</div><div class="head-status"><div class="status-dot"></div><span>Online</span></div></div>' +
-          '<button class="close-btn" id="aria-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path stroke-linecap="round" d="M18 6L6 18M6 6l12 12"/></svg></button>' +
+          '<button class="close-btn" id="aria-close" aria-label="Close chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path stroke-linecap="round" d="M18 6L6 18M6 6l12 12"/></svg></button>' +
         '</div>' +
-        '<div class="msgs" id="aria-msgs"></div>' +
+        '<div class="msgs" id="aria-msgs" role="log" aria-live="polite"></div>' +
         '<div class="suggestions" id="aria-suggestions"></div>' +
         '<div class="footer-input">' +
-          '<div class="input-wrap"><textarea class="input" id="aria-input" placeholder="Ask a question…" rows="1"></textarea></div>' +
+          '<div class="input-wrap"><textarea class="input" id="aria-input" placeholder="Ask a question…" aria-label="Chat message" rows="1"></textarea></div>' +
           '<button class="send" id="aria-send" aria-label="Send"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg></button>' +
         '</div>' +
         '<div class="powered">Powered by <a href="https://www.ariaos.site" target="_blank">Aria</a></div>' +

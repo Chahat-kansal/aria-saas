@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { loadChatMarks } from './chat-marks'
 
 /**
  * PARITY-FEAT-1 P2 — is this thread a private (incognito) chat?
@@ -38,5 +39,14 @@ export async function threadPrivacy(
   } catch (e) {
     console.error('[incognito] thread read failed; treating the turn as private:', (e as Error).message)
     return { incognito: true, purgeAfter: null }
+  }
+}
+
+/** FEAT-186 (A15) — has the owner switched memory off for this chat? Fails OFF, for the same reason as above. */
+export async function chatMemoryOff(businessId: string, conversationId: string | null | undefined): Promise<boolean> {
+  if (!conversationId) return false
+  try { return (await loadChatMarks(businessId)).off.includes(conversationId) } catch (e) {
+    console.error('[chat-marks] read failed; memory stays out of this turn:', (e as Error).message)
+    return true
   }
 }

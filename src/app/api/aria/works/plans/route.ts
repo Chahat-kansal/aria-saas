@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -54,11 +55,11 @@ async function _GET(req: Request) {
   if (plans.length === 0) return NextResponse.json({ plans: [], cost_usd_cents: null })
 
   // One query for every step, not one per plan.
-  const { data: steps, error: stepErr } = await supabaseAdmin
+  const { data: steps, error: stepErr } = await allRowsFor(plans.map(p => p.id), some => supabaseAdmin
     .from('aria_autopilot_actions').select(STEP_COLUMNS)
     .eq('business_id', businessId)
-    .in('plan_id', plans.map(p => p.id))
-    .order('step_index', { ascending: true })
+    .in('plan_id', some)
+    .order('step_index', { ascending: true }).order('id'))
 
   // RULE 7 — an error is not an empty step list. A plan rendered with no steps reads as "Aria
   // planned nothing", when the truth is that the steps could not be read.

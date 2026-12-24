@@ -52,6 +52,7 @@ export default function OrderDetailPage() {
     })
     const data = await res.json()
     if (data.ok) {
+      if (data.problems?.length) alert('The order is marked received, but these did not save. Please check them:\n- ' + data.problems.join('\n- '))
       const updated = await fetch(`/api/pos/orders/${order.id}`).then(r => r.json())
       if (updated.order) setOrder(updated.order)
     } else {
@@ -79,6 +80,7 @@ export default function OrderDetailPage() {
     })
     const data = await res.json()
     if (data.ok) {
+      if (data.problems?.length) alert('The order is marked received, but these did not save. Please check them:\n- ' + data.problems.join('\n- '))
       const updated = await fetch(`/api/pos/orders/${order.id}`).then(r => r.json())
       if (updated.order) setOrder(updated.order)
       setShowReceiveModal(false)

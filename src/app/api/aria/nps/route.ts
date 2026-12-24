@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -114,11 +115,11 @@ async function _POST(req: Request) {
   const customerIds = [...new Set((recentSales ?? []).map(s => s.customer_id as string))]
   if (!customerIds.length) return NextResponse.json({ sent: 0, skipped: 0 })
 
-  const { data: customers } = await supabaseAdmin.from('pos_customers')
-    .select('id, name, phone').in('id', customerIds).not('phone', 'is', null)
+  const { data: customers } = await allRowsFor(customerIds, some => supabaseAdmin.from('pos_customers')
+    .select('id, name, phone').in('id', some).not('phone', 'is', null).order('id'))
 
-  const { data: recentResponses } = await supabaseAdmin.from('nps_responses')
-    .select('customer_id').eq('business_id', business_id).gte('created_at', ninetyDaysAgo)
+  const { data: recentResponses } = await allRows(supabaseAdmin.from('nps_responses')
+    .select('customer_id').eq('business_id', business_id).gte('created_at', ninetyDaysAgo).order('id'))
   const recentSet = new Set((recentResponses ?? []).map(r => r.customer_id as string))
 
   let sent = 0, skipped = 0

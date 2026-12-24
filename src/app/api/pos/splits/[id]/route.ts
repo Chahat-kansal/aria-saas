@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -55,14 +56,14 @@ async function _DELETE(_req: Request, ctx: Ctx) {
   if (split.status === 'paid') return NextResponse.json({ error: 'Cannot delete a paid split' }, { status: 400 })
 
   await supabase.from('pos_split_items').delete().eq('split_id', id)
-  await supabase.from('pos_split_payments').delete().eq('split_id', id)
-  await supabase.from('pos_sale_splits').delete().eq('id', id)
+  noted(await supabase.from('pos_split_payments').delete().eq('split_id', id), 'pos_split_payments delete')
+  noted(await supabase.from('pos_sale_splits').delete().eq('id', id), 'pos_sale_splits delete')
 
   // Re-check if any splits remain
   // revenue-rail: not-revenue — pos_sale_splits status, not pos_sales revenue
   const { count } = await supabase.from('pos_sale_splits').select('id', { count: 'exact', head: true }).eq('sale_id', split.sale_id).neq('status', 'voided')
   if ((count ?? 0) === 0) {
-    await supabase.from('pos_sales').update({ status: 'completed' }).eq('id', split.sale_id)
+    noted(await supabase.from('pos_sales').update({ status: 'completed' }).eq('id', split.sale_id), 'pos_sales update')
   }
   return NextResponse.json({ ok: true })
 }

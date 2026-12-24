@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -83,7 +84,7 @@ export async function computeVelocity(supabase: SupabaseClient, businessId: stri
   const outletId = await resolveOutletId(supabase, businessId)
   const costMap = await resolveCostBatch(supabase, businessId, outletId)
   const productIds = [...agg.keys()]
-  const { data: prods } = await supabase.from('pos_products').select('id, name, price').in('id', productIds.slice(0, 10000))
+  const { data: prods } = await allRowsFor(productIds.slice(0, 10000), some => supabase.from('pos_products').select('id, name, price').in('id', some).order('id'))
   const priceMap = new Map((prods ?? []).map(p => [p.id as string, { name: (p.name as string) ?? 'Unknown', price: Number(p.price) || 0 }]))
 
   // First pass — per-product metrics.
@@ -179,12 +180,12 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
   const { data: latest } = await supabase.from('product_performance_scores')
     .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
   if (!latest?.scored_at) return empty
-  const { data: scores } = await supabase.from('product_performance_scores')
+  const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, margin_pct, abc_tier')
-    .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).limit(10000)
+    .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).order('id'))
   if (!scores?.length) return empty
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods, error: prodsErr } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', some).order('id'))
   if (prodsErr) console.error('[velocity] products could not be read:', prodsErr.message)
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
   const notCounted = new Set((prods ?? []).filter(p => !isStockTracked(p)).map(p => p.id as string))
@@ -213,17 +214,17 @@ export async function readPersistedVelocity(supabase: SupabaseClient, businessId
   if (!latest?.scored_at) return null
   const scoredAt = latest.scored_at as string
 
-  const { data: scores } = await supabase.from('product_performance_scores')
+  const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, velocity_vs_avg, margin_pct, margin_dollars_per_unit, margin_score, composite_score, performance_tier, abc_tier')
-    .eq('business_id', businessId).eq('scored_at', scoredAt).limit(10000)
+    .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
   if (!scores?.length) return null
 
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods } = await supabase.from('pos_products').select('id, name, price').in('id', ids.slice(0, 10000))
+  const { data: prods } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, price').in('id', some).order('id'))
   const pmap = new Map((prods ?? []).map(p => [p.id as string, { name: (p.name as string) ?? 'Unknown', price: Number(p.price) || 0 }]))
   // Real data window for the honesty note.
-  const { data: win } = await supabase.from('pos_sale_items')
-    .select('pos_sales!inner(created_at, status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').not('product_id', 'is', null).limit(100000)
+  const { data: win } = await allRows(supabase.from('pos_sale_items')
+    .select('pos_sales!inner(created_at, status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').not('product_id', 'is', null).order('id'))
   const dates = (win ?? []).map((r: Record<string, unknown>) => (r.pos_sales as { created_at?: string } | null)?.created_at).filter(Boolean).sort() as string[]
   const periodHours = Number(scores[0].period_hours) || 24
   const days = Math.max(1, Math.round(periodHours / 24))

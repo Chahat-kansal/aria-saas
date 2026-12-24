@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 const PRICES: Record<string, { input: number; output: number; cacheRead?: number; cacheWrite?: number }> = {
@@ -20,11 +21,11 @@ export async function checkCostCeiling(businessId: string): Promise<{ ok: boolea
   const dayStart = new Date()
   dayStart.setHours(0, 0, 0, 0)
 
-  const { data: calls } = await supabaseAdmin
+  const { data: calls } = await allRows(supabaseAdmin
     .from('aria_ai_calls')
     .select('model_id,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens')
     .eq('business_id', businessId)
-    .gte('created_at', dayStart.toISOString())
+    .gte('created_at', dayStart.toISOString()).order('id'))
 
   let total = 0
   for (const c of calls ?? []) {

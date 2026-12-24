@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -162,8 +163,8 @@ async function executeWinbackCampaign(
   if (customerIds.length === 0) return { success: false, detail: 'No customers to target' }
 
   // The ids arrive from the browser: keep only this business's own customers.
-  const { data: owned, error: ownedErr } = await supabaseAdmin
-    .from('pos_customers').select('id').eq('business_id', businessId).in('id', customerIds)
+  const { data: owned, error: ownedErr } = await allRowsFor(customerIds, some => supabaseAdmin
+    .from('pos_customers').select('id').eq('business_id', businessId).in('id', some).order('id'))
   if (ownedErr) return { success: false, detail: ownedErr.message }
   const targets = (owned ?? []).map(o => o.id as string)
   if (targets.length === 0) return { success: false, detail: 'No customers to target' }

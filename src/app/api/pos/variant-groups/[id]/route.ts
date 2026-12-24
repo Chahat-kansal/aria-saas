@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -27,7 +28,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { su
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }, { supabase, businessId: bid }: BusinessContext) {
-  await supabase.from('pos_product_variant_groups').delete().eq('id', params.id).eq('business_id', bid)
+  must(await supabase.from('pos_product_variant_groups').delete().eq('id', params.id).eq('business_id', bid), 'pos_product_variant_groups delete')
   return NextResponse.json({ ok: true })
 }
 

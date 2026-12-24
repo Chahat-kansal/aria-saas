@@ -30,10 +30,10 @@ function chain(table: string) {
   }
   const self: Record<string, unknown> = {}
   self.select = (s: string) => { call.select = s; return self }
-  for (const m of ['eq', 'neq', 'lte', 'lt', 'gte', 'gt', 'in', 'is', 'or', 'not']) {
+  for (const m of ['eq', 'neq', 'lte', 'lt', 'gte', 'gt', 'in', 'is', 'or', 'not', 'order', 'range']) {
     self[m] = (c: string, v: unknown) => { call.filters.push([m, c, v]); return self }
   }
-  for (const m of ['order', 'limit', 'insert', 'update', 'upsert']) self[m] = () => self
+  for (const m of ['order', 'limit', 'insert', 'update', 'upsert', 'range']) self[m] = () => self
   self.maybeSingle = async () => {
     const r = res()
     return { ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }

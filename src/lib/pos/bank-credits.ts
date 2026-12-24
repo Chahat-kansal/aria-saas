@@ -6,6 +6,7 @@
 // end of the window, is `unknown` with a reason — never 0, never the till's card total.
 // Read errors THROW (callers decide whether that is fatal).
 
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type BankCredits =
@@ -26,8 +27,8 @@ export async function readBankCredits(sb: SupabaseClient, businessId: string, fr
     return { state: 'unknown', reason: `the bank feed has nothing after ${newest ?? 'no date'}, so ${from}–${to} cannot be checked yet.` }
   }
 
-  const { data: tx, error: tErr } = await sb.from('bank_transactions').select('amount, direction')
-    .eq('business_id', businessId).gte('transaction_date', from).lte('transaction_date', to).limit(10000)
+  const { data: tx, error: tErr } = await allRows(sb.from('bank_transactions').select('amount, direction')
+    .eq('business_id', businessId).gte('transaction_date', from).lte('transaction_date', to).order('id'))
   if (tErr) throw new Error('[bank-credits] bank read failed: ' + tErr.message)
   let credits = 0
   for (const t of (tx ?? []) as Array<{ amount: unknown; direction: string | null }>) {

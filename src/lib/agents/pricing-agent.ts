@@ -1,3 +1,4 @@
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { BaseAgent } from './base-agent';
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
@@ -44,9 +45,9 @@ export class PricingAgent extends BaseAgent {
 
     try {
       // Fetch products with category for elasticity grouping
-      const { data: products } = await this.supabase.from('pos_products')
+      const { data: products } = await allRows(this.supabase.from('pos_products')
         .select('id,name,price,is_active,category')
-        .eq('business_id', business_id).eq('is_active', true).limit(500);
+        .eq('business_id', business_id).eq('is_active', true).order('id'));
 
       // SUBSTRATE-1 FIX B — costs through the canonical resolver (a ×0.4 catalogue figure is
       // unknown, never a cost). No recorded cost → no price suggestion for that product, in either
@@ -82,11 +83,10 @@ export class PricingAgent extends BaseAgent {
         // Fallback: internal margin+velocity pricing when competitor cache is empty
         const cutoff30 = new Date(Date.now() - 30 * 86400000).toISOString();
         const { data: velItems } = productIds.length > 0
-          ? await this.supabase.from('pos_sale_items')
+          ? await allRowsFor(productIds, some => this.supabase.from('pos_sale_items')
               .select('product_id,quantity')
-              .in('product_id', productIds)
-              .gte('created_at', cutoff30)
-              .limit(5000)
+              .in('product_id', some)
+              .gte('created_at', cutoff30).order('id'))
           : { data: [] };
 
         const vel30 = new Map<string, number>();
@@ -210,8 +210,8 @@ export class PricingAgent extends BaseAgent {
       const cutoff14 = new Date(Date.now() - 14 * 86400000).toISOString();
       const cutoff28 = new Date(Date.now() - 28 * 86400000).toISOString();
 
-      const { data: recent14 } = await this.supabase.from('pos_sale_items').select('product_id,quantity').gte('created_at', cutoff14).in('product_id', productIds).limit(5000);
-      const { data: prev14 } = await this.supabase.from('pos_sale_items').select('product_id,quantity').gte('created_at', cutoff28).lt('created_at', cutoff14).in('product_id', productIds).limit(5000);
+      const { data: recent14 } = await allRowsFor(productIds, some => this.supabase.from('pos_sale_items').select('product_id,quantity').gte('created_at', cutoff14).in('product_id', some).order('id'));
+      const { data: prev14 } = await allRowsFor(productIds, some => this.supabase.from('pos_sale_items').select('product_id,quantity').gte('created_at', cutoff28).lt('created_at', cutoff14).in('product_id', some).order('id'));
 
       const vel14 = new Map<string, number>();
       const vel14Prev = new Map<string, number>();

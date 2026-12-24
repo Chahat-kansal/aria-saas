@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { getCommunityMember, ensureCommunityMember } from '@/lib/community/session'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -47,9 +48,9 @@ export async function POST(req: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
     // Stop hearing from them: mute notifications + marketing + hide any active follow.
-    await supabaseAdmin.from('community_follows')
+    must(await supabaseAdmin.from('community_follows')
       .update({ is_hidden: true, notifications_on: false, consent_marketing: false })
-      .eq('member_id', member.id).eq('business_id', body.business_id).is('unfollowed_at', null)
+      .eq('member_id', member.id).eq('business_id', body.business_id).is('unfollowed_at', null), 'community_follows update')
 
     return NextResponse.json({ ok: true })
   } catch (err) {
@@ -65,7 +66,7 @@ export async function DELETE(req: Request) {
     if (!member) return NextResponse.json({ ok: true })
     const businessId = new URL(req.url).searchParams.get('business_id')
     if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
-    await supabaseAdmin.from('community_member_blocks').delete().eq('member_id', member.id).eq('business_id', businessId)
+    must(await supabaseAdmin.from('community_member_blocks').delete().eq('member_id', member.id).eq('business_id', businessId), 'community_member_blocks delete')
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('[community/block DELETE]', err)

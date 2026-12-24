@@ -59,6 +59,8 @@ async function _GET(req: Request) {
     sales: snapshot.revenue,
     covers: snapshot.transaction_count,
     labour_pct: labour.labour_pct,
+    labour_known: labour.labour_known,
+    unpaid_rate_names: labour.unpaid_rate_names,
     active_staff_names: labour.active_staff_names,
     handled_today: handledRes.count ?? 0,
     exceptions: (leaksRes.data ?? []).map(l => ({ id: l.id, title: l.title, description: l.description, monthly_loss: l.monthly_loss })),

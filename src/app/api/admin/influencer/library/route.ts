@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -84,7 +85,7 @@ async function _PATCH(req: NextRequest) {
   const updates: Record<string, unknown> = {}
   if (is_active !== undefined) updates.is_active = is_active
   if (is_featured !== undefined) updates.is_featured = is_featured
-  await supabaseAdmin.from('aria_influencer_library').update(updates).eq('id', id)
+  must(await supabaseAdmin.from('aria_influencer_library').update(updates).eq('id', id), 'aria_influencer_library update')
   return NextResponse.json({ ok: true })
 }
 

@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getWeatherForecast, getUpcomingHolidays, getWeatherUplift } from '@/lib/external-apis';
@@ -50,14 +52,14 @@ async function _POST(req: Request) {
     { data: reorderSettings },
     weather,
   ] = await Promise.all([
-    supabaseAdmin.from('pos_products')
+    allRows(supabaseAdmin.from('pos_products')
       .select('id,name,barcode,sku,stock_quantity,cost_price,track_stock,supplier_id,category_id,pos_categories(name)')
       .eq('business_id', business_id).eq('is_active', true)
-      .eq('track_stock', true).not('track_inventory', 'is', false),
-    supabaseAdmin.from('pos_sale_items')
+      .eq('track_stock', true).not('track_inventory', 'is', false).order('id')),
+    allRows(supabaseAdmin.from('pos_sale_items')
       .select('product_id,product_name,quantity,created_at')
       .eq('business_id', business_id)
-      .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
+      .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()).order('id')),
     supabaseAdmin.from('pos_suppliers').select('id,name,email').eq('business_id', business_id).order('name'),
     supabaseAdmin.from('reorder_settings').select('*').eq('business_id', business_id).maybeSingle(),
     getWeatherForecast(biz.city || 'Melbourne').catch(() => []),
@@ -228,7 +230,7 @@ async function _POST(req: Request) {
     `Total order: A$${(totalCost / 100).toFixed(2)} across ${orderItems.length} products.`,
   ].filter(Boolean).join(' ');
 
-  const { data: draft } = await supabase.from('purchase_order_drafts').insert({
+  const { data: draft } = must(await supabase.from('purchase_order_drafts').insert({
     business_id,
     draft_type: 'ai_generated',
     status: 'pending_approval',
@@ -236,7 +238,7 @@ async function _POST(req: Request) {
     total_cost_cents: totalCost,
     aria_reasoning: reasoning,
     week_starting: weekStarting,
-  }).select().single();
+  }).select().single(), 'purchase_order_drafts insert');
 
   return NextResponse.json({
     draft,

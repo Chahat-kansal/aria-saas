@@ -1,3 +1,4 @@
+import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
@@ -155,12 +156,12 @@ export async function gatherWeeklyData(
   // admitting draft/refunded) instead of `status === 'completed'` — fixed at each aggregation site,
   // not here, so the fraud-detection rules keep seeing the full row set.
   const [salesRes, shiftsRes, priorRes, productsRes] = await Promise.all([
-    supabaseAdmin
+    orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('id, created_at, total_amount, payment_method, status, subtotal, discount_amount, customer_id, served_by, session_id')
       .eq('business_id', businessId)
       .gte('created_at', weekStartUtc)
-      .lte('created_at', weekEndUtc),
+      .lte('created_at', weekEndUtc).order('id'))),
 
     supabaseAdmin
       .from('pos_shift_reports')
@@ -172,20 +173,20 @@ export async function gatherWeeklyData(
 
     // INTEL-COMPUTE-2 — was neq('voided'), admitting draft/refunded rows into the prior-week
     // comparison baseline. status='completed' matches getRevenueSnapshot()'s canonical rule.
-    supabaseAdmin
+    orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', businessId)
       .in('status', REPORTABLE_STATUSES)
       .gte('created_at', priorStartUtc)
-      .lt('created_at', weekStartUtc),
+      .lt('created_at', weekStartUtc).order('id'))),
 
-    supabaseAdmin
+    orStop(allRows(supabaseAdmin
       .from('pos_products')
       .select('name, cost_price')
       .eq('business_id', businessId)
       .not('cost_price', 'is', null)
-      .gt('cost_price', 0),
+      .gt('cost_price', 0).order('id'))),
   ])
 
   const sales: SaleRow[] = (salesRes.data ?? []) as SaleRow[]
@@ -196,10 +197,10 @@ export async function gatherWeeklyData(
   const saleIds = sales.filter(s => s.status === 'completed').map(s => s.id)
 
   const { data: itemsRaw } = saleIds.length > 0
-    ? await supabaseAdmin
+    ? await orStop(allRowsFor(saleIds, some => supabaseAdmin
         .from('pos_sale_items')
         .select('sale_id, product_name, quantity, unit_price, line_total')
-        .in('sale_id', saleIds)
+        .in('sale_id', some).order('id')))
     : { data: [] as Array<{ sale_id: string; product_name: string | null; quantity: number; unit_price: number; line_total: number }> }
 
   const items = itemsRaw ?? []

@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { normalisePhone } from '@/lib/clicksend'
 
@@ -25,18 +26,18 @@ export async function getOrCreateReferralCode(customerId: string, name: string |
   const base = (name ?? (cust.name as string) ?? 'FRIEND').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 6) || 'FRIEND'
   const suffix = Math.random().toString(36).slice(2, 6).toUpperCase()
   const code = `${base}${suffix}`
-  await supabaseAdmin.from('pos_customers').update({ referral_code: code }).eq('id', customerId)
+  noted(await supabaseAdmin.from('pos_customers').update({ referral_code: code }).eq('id', customerId), 'pos_customers update')
   return code
 }
 
 /** Award points through the EXISTING earn ledger (same path as challenges/member-pricing). */
 async function awardLedgerPoints(customerId: string, businessId: string, points: number): Promise<void> {
   if (points <= 0) return
-  await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points })
-  await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points })
-  await supabaseAdmin.from('pos_loyalty_transactions').insert({
+  noted(await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points }), 'increment_loyalty_points rpc')
+  noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points }), 'increment_numeric rpc')
+  noted(await supabaseAdmin.from('pos_loyalty_transactions').insert({
     business_id: businessId, customer_id: customerId, sale_id: null, type: 'earn', points_delta: points, created_at: new Date().toISOString(),
-  })
+  }), 'pos_loyalty_transactions insert')
 }
 
 export type CaptureResult = { ok: true } | { ok: false; reason: string }
@@ -111,9 +112,9 @@ export async function evaluateReferrals(refereeCustomerId: string, businessId: s
   if ((sales ?? 0) < 1) return
 
   // Atomic claim: exactly one pending→rewarded transition pays out (idempotent under concurrent sales).
-  const { data: claimed } = await supabaseAdmin.from('loyalty_referrals')
+  const { data: claimed } = noted(await supabaseAdmin.from('loyalty_referrals')
     .update({ status: 'rewarded', rewarded_at: new Date().toISOString(), referrer_points_awarded: referrerBonus, referred_points_awarded: refereeBonus })
-    .eq('id', ref.id).eq('status', 'pending').select('id').maybeSingle()
+    .eq('id', ref.id).eq('status', 'pending').select('id').maybeSingle(), 'loyalty_referrals update')
   if (!claimed?.id) return
 
   await awardLedgerPoints(ref.referrer_customer_id as string, businessId, referrerBonus)

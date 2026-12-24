@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -107,7 +108,7 @@ async function _DELETE(req: Request) {
   if ('error' in r) return r.error
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  await supabaseAdmin.from('loyalty_offers').delete().eq('id', id).eq('business_id', r.bid)
+  must(await supabaseAdmin.from('loyalty_offers').delete().eq('id', id).eq('business_id', r.bid), 'loyalty_offers delete')
   return NextResponse.json({ ok: true })
 }
 

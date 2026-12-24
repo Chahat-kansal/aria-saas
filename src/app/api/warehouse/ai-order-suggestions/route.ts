@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -49,14 +50,13 @@ async function _POST(req: Request) {
   const daysToDelivery = Math.round((nextDelivery.getTime() - Date.now()) / 86400000)
 
   // Fetch products for this supplier
-  const { data: products } = await supabaseAdmin
+  const { data: products } = await allRows(supabaseAdmin
     .from('pos_products')
     .select('id, name, sku, stock_quantity, cost_price, case_quantity, reorder_point, reorder_qty')
     .eq('business_id', business_id)
     .eq('supplier_id', supplier_id)
     .eq('is_active', true)
-    .eq('track_stock', true).not('track_inventory', 'is', false)
-    .limit(200)
+    .eq('track_stock', true).not('track_inventory', 'is', false).order('id'))
 
   if (!products?.length) return NextResponse.json({ suggestions: [], summary: 'No tracked products for this supplier.' })
 
@@ -65,13 +65,12 @@ async function _POST(req: Request) {
   const cutoff90 = new Date(Date.now() - 90 * 86400000).toISOString()
 
   // Fetch sale IDs for last 90d
-  const { data: sales90 } = await supabaseAdmin
+  const { data: sales90 } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('id, created_at')
     .eq('business_id', business_id)
     .eq('status', 'completed')
-    .gte('created_at', cutoff90)
-    .limit(5000)
+    .gte('created_at', cutoff90).order('id'))
 
   const saleIds30 = (sales90 ?? []).filter(s => s.created_at >= cutoff30).map(s => s.id)
   const saleIds90 = (sales90 ?? []).map(s => s.id)
@@ -80,12 +79,11 @@ async function _POST(req: Request) {
   const sold90 = new Map<string, number>()
 
   if (saleIds90.length > 0) {
-    const { data: items90 } = await supabaseAdmin
+    const { data: items90 } = await allRowsFor(saleIds90, some => supabaseAdmin
       .from('pos_sale_items')
       .select('product_id, quantity, sale_id')
-      .in('sale_id', saleIds90)
-      .in('product_id', productIds)
-      .limit(20000)
+      .in('sale_id', some)
+      .in('product_id', productIds).order('id'))
 
     const set30 = new Set(saleIds30)
     for (const item of items90 ?? []) {

@@ -58,7 +58,7 @@ export function from(table: string) {
   }
   const q: Record<string, unknown> = {}, t = (f: (r: Row) => boolean) => { tests.push(f); return q }
   q.select = (_c?: string, o?: { head?: boolean }) => { if (o?.head) head = true; return q }
-  q.order = (k: string, o?: { ascending?: boolean }) => { order ??= { k, up: o?.ascending !== false }; return q }
+  q.order = (k: string, o?: { ascending?: boolean }) => { order ??= { k, up: o?.ascending !== false }; q.range = () => q; return q }
   q.limit = (n: number) => { max = n; return q }
   q.eq = (k: string, v: unknown) => t(r => r[k] === v); q.neq = (k: string, v: unknown) => t(r => r[k] !== v); q.in = (k: string, v: unknown[]) => t(r => v.includes(r[k])); q.is = (k: string, v: unknown) => t(r => (r[k] ?? null) === v)
   q.not = (k: string, o: string, v: string) => t(r => (o === 'is' ? (r[k] ?? null) !== null : o === 'like' ? !String(r[k]).startsWith(v.replace(/%$/, '')) : true))

@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -55,11 +57,11 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   // Fetch all products for this business — include category name for better image queries
-  const { data: products } = await supabase
+  const { data: products } = await allRows(supabase
     .from('pos_products')
     .select('id, name, category_id, pos_categories(name)')
     .eq('business_id', bid)
-    .eq('is_active', true)
+    .eq('is_active', true).order('id'))
 
   if (!products?.length) return NextResponse.json({ updated: 0 })
 
@@ -90,11 +92,11 @@ async function _POST(req: Request) {
     )
     for (const { id, url } of results) {
       if (url) {
-        await supabase
+        noted(await supabase
           .from('pos_products')
           .update({ image_url: url, image_source: 'unsplash' })
           .eq('id', id)
-          .eq('business_id', bid)
+          .eq('business_id', bid), 'pos_products update')
         updated++
       }
     }

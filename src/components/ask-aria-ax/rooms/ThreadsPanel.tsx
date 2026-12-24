@@ -23,6 +23,9 @@ export interface ThreadSummary {
   last_intent: string | null
   last_message_at: string | null
   pinned_at?: string | null
+  /** FEAT-186 — the owner's tags, and whether memory is off for it. */
+  tags?: string[]
+  memory_off?: boolean
 }
 
 interface SearchResult {
@@ -38,7 +41,7 @@ export interface ThreadsPanelProps {
   open: boolean
   onClose: () => void
   /** Called with the conversation id and its restored messages. */
-  onOpenThread: (id: string, messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>, goalId?: string | null) => void
+  onOpenThread: (id: string, messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>, goalId?: string | null, memoryOff?: boolean) => void
   /** The conversation currently on screen, so it can be marked. */
   activeId: string | null
 }
@@ -58,6 +61,7 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
   const [busyId, setBusyId] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null)
   const [query, setQuery] = useState('')
+  const [tag, setTag] = useState<string | null>(null)
   const [results, setResults] = useState<SearchResult[] | null>(null)
   const [searching, setSearching] = useState(false)
   // PARITY-15A PHASE 3 — focus goes to the search box on open and back to the opener on close
@@ -119,9 +123,9 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
       const res = await fetch(`/api/aria/ask/history?id=${encodeURIComponent(id)}&messages=true`)
       // S3 PHASE 1 — the stored message shape includes provenance; widening the type here is what
       // stops it being silently discarded on the way from the history route to the surface.
-      const data = await res.json() as { conversation?: { messages?: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>; goal_id?: string | null } }
+      const data = await res.json() as { conversation?: { messages?: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>; goal_id?: string | null; memory_off?: boolean } }
       // PARITY-FEAT-1 P4 — the thread's goal comes back with it (additive), so its goal chip shows.
-      onOpenThread(id, data.conversation?.messages ?? [], data.conversation?.goal_id ?? null)
+      onOpenThread(id, data.conversation?.messages ?? [], data.conversation?.goal_id ?? null, data.conversation?.memory_off === true)
       onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -174,6 +178,8 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
   if (!open) return null
 
   const showingSearch = results !== null
+  const tags = [...new Set((threads ?? []).flatMap(t => t.tags ?? []))].sort()
+  const listed = (threads ?? []).filter(t => !tag || (t.tags ?? []).includes(tag))
 
   return (
     <div
@@ -227,7 +233,14 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
             <div className="ax-threads-note">Nothing here yet. This fills up as you talk to Aria.</div>
           )}
 
-          {(threads ?? []).map(t => (
+          {tags.length > 0 && (
+            <div className="ax-tagrow" role="group" aria-label="Show chats with a tag">
+              {tags.map(t => <button key={t} type="button" className={tag === t ? 'on' : ''} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>#{t}</button>)}
+            </div>
+          )}
+          {tag && listed.length === 0 && <div className="ax-threads-note" role="status">No chat here has #{tag}.</div>}
+
+          {listed.map(t => (
             <div className={t.id === activeId ? 'ax-thread on' : 'ax-thread'} key={t.id}>
               {renaming?.id === t.id ? (
                 <input
@@ -248,6 +261,7 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
                     <span className="s">
                       {t.message_count ?? 0} message{(t.message_count ?? 0) === 1 ? '' : 's'}
                       {t.last_message_at ? ' · ' + when(t.last_message_at) : ''}
+                      {t.memory_off ? ' · memory off' : ''}{t.tags?.length ? ' · ' + t.tags.map(x => '#' + x).join(' ') : ''}
                     </span>
                   </button>
                   <button

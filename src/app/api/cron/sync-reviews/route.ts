@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
@@ -59,13 +60,13 @@ export async function GET(req: Request) {
 
       // Check for new negative reviews and alert the owner
       const yesterday = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString()
-      const { data: newNegatives } = await sb
+      const { data: newNegatives } = await allRows(sb
         .from('google_reviews')
         .select('id, rating, reviewer_name, comment, business_id')
         .eq('business_id', biz.id)
         .lte('rating', 2)
         .eq('has_reply', false)
-        .gte('created_at', yesterday)
+        .gte('created_at', yesterday).order('id'))
 
       if (newNegatives && newNegatives.length > 0) {
         // Get owner email

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { DailyLimitCard } from '@/components/dashboard/DailyLimitCard'
 import { UsageBreakdown } from '@/components/dashboard/UsageBreakdown'
 import { AnswerFeedbackBacklog } from '@/components/dashboard/AnswerFeedbackBacklog'
 import { formatUsd } from '@/lib/aria/usage-breakdown'
@@ -143,6 +144,9 @@ export default function AiUsagePage() {
           </div>
         </div>
       )}
+
+      {/* FEAT-186 (P5) — the owner's own daily limit. */}
+      <DailyLimitCard />
 
       {/* PARITY-15A PHASE 4 — 7/30-day usage & spend by feature and model; unknown cost is "unknown", never 0 */}
       <UsageBreakdown />

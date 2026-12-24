@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -25,7 +26,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
   if (!queued) return NextResponse.json({ error: 'No pending backfill proposal' }, { status: 404 })
 
   if (action === 'reject') {
-    await supabase.from('community_backfill_review_queue').update({ status: 'rejected', resolved_at: new Date().toISOString() }).eq('id', queued.id)
+    must(await supabase.from('community_backfill_review_queue').update({ status: 'rejected', resolved_at: new Date().toISOString() }).eq('id', queued.id), 'community_backfill_review_queue update')
     return NextResponse.json({ ok: true, issued: 0 })
   }
 
@@ -51,7 +52,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
     issued++
   }
 
-  await supabase.from('community_backfill_review_queue').update({ status: 'approved', resolved_at: new Date().toISOString() }).eq('id', queued.id)
+  must(await supabase.from('community_backfill_review_queue').update({ status: 'approved', resolved_at: new Date().toISOString() }).eq('id', queued.id), 'community_backfill_review_queue update')
   return NextResponse.json({ ok: true, issued })
 }
 

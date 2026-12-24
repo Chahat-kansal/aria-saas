@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic';
+import { runLater } from '@/lib/db/run-later'
+import { must, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -92,15 +94,15 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
             const ord = onlineOrd as { id: string; status: string | null; customer_name: string | null; customer_phone: string | null; customer_email: string | null; order_number: string | null; customer_id: string | null } | null
             if (!ord || ord.status === 'ready' || ord.status === 'completed') return
             const rNow = new Date().toISOString()
-            await supabaseAdmin.from('pos_online_orders')
-              .update({ status: 'ready', ready_at: rNow, updated_at: rNow }).eq('id', ord.id)
+            must(await supabaseAdmin.from('pos_online_orders')
+              .update({ status: 'ready', ready_at: rNow, updated_at: rNow }).eq('id', ord.id), 'pos_online_orders update')
             await notifyReady(ord.id, ord, businessId, '[kds/[id]]')
           } catch (e) {
-            void supabaseAdmin.from('activity_log').insert({
+            runLater(supabaseAdmin.from('activity_log').insert({
               business_id: businessId, action_type: 'kds_online_sync_error',
               description: '[kds/[id]] online order sync failed: ' + (e as Error).message,
               metadata: { kds_order_id: id, sale_id: salId }, created_at: new Date().toISOString(),
-            })
+            }), 'activity_log')
           }
         })())
       }
@@ -118,14 +120,14 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
               .eq('sale_id', salId).eq('business_id', businessId).maybeSingle()
             const ord = onlineOrd as { id: string; status: string | null } | null
             if (!ord || ord.status === 'preparing' || ord.status === 'ready' || ord.status === 'completed') return
-            await supabaseAdmin.from('pos_online_orders')
-              .update({ status: 'preparing', updated_at: new Date().toISOString() }).eq('id', ord.id)
+            noted(await supabaseAdmin.from('pos_online_orders')
+              .update({ status: 'preparing', updated_at: new Date().toISOString() }).eq('id', ord.id), 'pos_online_orders update')
           } catch (e) {
-            void supabaseAdmin.from('activity_log').insert({
+            runLater(supabaseAdmin.from('activity_log').insert({
               business_id: businessId, action_type: 'kds_online_sync_error',
               description: '[kds/[id]] preparing sync failed: ' + (e as Error).message,
               metadata: { kds_order_id: id }, created_at: new Date().toISOString(),
-            })
+            }), 'activity_log')
           }
         })())
       }
@@ -145,8 +147,8 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
             const ord = onlineOrd as { id: string; status: string | null; customer_id: string | null; total: string | null } | null
             if (!ord || ord.status === 'completed') return
             const dNow = new Date().toISOString()
-            await supabaseAdmin.from('pos_online_orders')
-              .update({ status: 'completed', picked_up_at: dNow, updated_at: dNow }).eq('id', ord.id)
+            noted(await supabaseAdmin.from('pos_online_orders')
+              .update({ status: 'completed', picked_up_at: dNow, updated_at: dNow }).eq('id', ord.id), 'pos_online_orders update')
             // LOYALTY-REGRESSION-1 — this KDS "delivered" bump is a second, independent path that
             // can drive pos_online_orders.status -> 'completed' (the other being the manual PATCH
             // in online-orders/[id]/route.ts, which already calls earnOnSale). This one never did,
@@ -158,19 +160,19 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
               try {
                 await earnOnSale({ businessId, customerId: ord.customer_id, saleId: salId, totalAmount: Number(ord.total ?? 0) })
               } catch (earnErr) {
-                void supabaseAdmin.from('activity_log').insert({
+                runLater(supabaseAdmin.from('activity_log').insert({
                   business_id: businessId, action_type: 'kds_online_earn_error',
                   description: '[kds/[id]] earnOnSale on delivered failed: ' + (earnErr as Error).message,
                   metadata: { kds_order_id: id, sale_id: salId }, created_at: new Date().toISOString(),
-                })
+                }), 'activity_log')
               }
             }
           } catch (e) {
-            void supabaseAdmin.from('activity_log').insert({
+            runLater(supabaseAdmin.from('activity_log').insert({
               business_id: businessId, action_type: 'kds_online_sync_error',
               description: '[kds/[id]] delivered sync failed: ' + (e as Error).message,
               metadata: { kds_order_id: id }, created_at: new Date().toISOString(),
-            })
+            }), 'activity_log')
           }
         })())
       }

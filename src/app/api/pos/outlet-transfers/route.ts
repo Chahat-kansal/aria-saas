@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -90,9 +91,9 @@ async function _POST(req: Request) {
     } catch {
       // Fallback: upsert approach
       const newQty = Math.max(0, availableQty - qty)
-      await supabaseAdmin.from('pos_outlet_inventory').upsert({
+      noted(await supabaseAdmin.from('pos_outlet_inventory').upsert({
         business_id, outlet_id: from_outlet_id, product_id, items_on_hand: newQty,
-      }, { onConflict: 'business_id,outlet_id,product_id' })
+      }, { onConflict: 'business_id,outlet_id,product_id' }), 'pos_outlet_inventory upsert')
     }
   }
 
@@ -105,11 +106,11 @@ async function _POST(req: Request) {
     .eq('product_id', product_id)
     .maybeSingle()
 
-  await supabaseAdmin.from('pos_outlet_inventory').upsert({
+  noted(await supabaseAdmin.from('pos_outlet_inventory').upsert({
     business_id, outlet_id: to_outlet_id, product_id,
     items_on_hand: Number(dstInv?.items_on_hand ?? 0) + qty,
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'business_id,outlet_id,product_id' })
+  }, { onConflict: 'business_id,outlet_id,product_id' }), 'pos_outlet_inventory upsert')
 
   // Record transfer
   const { data: transfer, error } = await supabaseAdmin

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { must } from '@/lib/db/saved'
 import { applyDuePrices } from '@/lib/pos/due-prices';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -61,7 +62,7 @@ async function _DELETE(req: Request, _context: unknown, { supabase, businessId: 
   const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  await supabase.from('pos_future_prices').delete().eq('id', id).eq('business_id', bid);
+  must(await supabase.from('pos_future_prices').delete().eq('id', id).eq('business_id', bid), 'pos_future_prices delete');
   return NextResponse.json({ ok: true });
 }
 

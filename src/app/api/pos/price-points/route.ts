@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -41,7 +42,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
     const { data: prod } = await supabase.from('pos_products').select('id').eq('id', product_id).eq('business_id', bid).maybeSingle();
     if (!prod) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
-  const { data: ownProducts } = await supabase.from('pos_products').select('id').eq('business_id', bid);
+  const { data: ownProducts } = await allRows(supabase.from('pos_products').select('id').eq('business_id', bid).order('id'));
   const ownProductIds = (ownProducts ?? []).map(p => p.id);
   if (ownProductIds.length === 0) return NextResponse.json({ price_points: [] });
 

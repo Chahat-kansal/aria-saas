@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -50,9 +51,9 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
 
   const base64 = Buffer.from(await file.arrayBuffer()).toString('base64')
 
-  const { data: prodRows, error: prodErr } = await supabaseAdmin.from('pos_products')
+  const { data: prodRows, error: prodErr } = await allRows(supabaseAdmin.from('pos_products')
     .select('id,name,sku,barcode,supplier_sku,supplier_barcode')
-    .eq('business_id', businessId).is('deleted_at', null).limit(3000)
+    .eq('business_id', businessId).is('deleted_at', null).order('id'))
   if (prodErr) return NextResponse.json({ error: 'Could not read your products: ' + prodErr.message }, { status: 500 })
   const products = (prodRows ?? []) as ProductRow[]
 
@@ -87,8 +88,8 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     if (!shelf.ok) unreadable = shelf.note
     const onHand: Record<string, number> = {}
     if (shelf.items.length > 0) {
-      const { data: inv, error: invErr } = await supabaseAdmin.from('pos_outlet_inventory')
-        .select('product_id,items_on_hand').eq('business_id', businessId).limit(10000)
+      const { data: inv, error: invErr } = await allRows(supabaseAdmin.from('pos_outlet_inventory')
+        .select('product_id,items_on_hand').eq('business_id', businessId).order('id'))
       // A failed read leaves the system figure UNKNOWN on every line — never zero (GROUNDING-TEETH).
       if (invErr) console.error('[ask/photo-proposal] on-hand read failed:', invErr.message)
       else for (const r of (inv ?? []) as Array<{ product_id: string; items_on_hand: number | null }>) {

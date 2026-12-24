@@ -99,7 +99,7 @@ export async function admitSpend(bid: string): Promise<TurnResult | null> {
   const spendCheck = await spendP
   if (!spendCheck.allowed) {
     return makeTurnResult('cost_guard_blocked', {
-      response: `⚠️ ${spendCheck.reason}\n\nUpgrade your plan or wait for daily reset.`,
+      response: spendCheck.owner_limit ? String(spendCheck.reason).replace('Settings › AI usage', '[Settings › AI usage](/dashboard/settings/ai-usage)') : `⚠️ ${spendCheck.reason}\n\nUpgrade your plan or wait for daily reset.`,
       blocked_by_cost_guard: true,
       current_spend: spendCheck.current_spend_cents,
       daily_limit: spendCheck.daily_limit_cents,

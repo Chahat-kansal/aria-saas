@@ -52,7 +52,7 @@ export function BundlesShelf({ businessId, variant = 'kiosk' }: Props) {
               {b.bundle_pitch && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '4px 0 6px', lineHeight: 1.4 }}>{b.bundle_pitch}</p>}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
                 <span style={{ fontSize: 16, fontWeight: 700, color: '#7FB897' }}>A${Number(b.bundle_price).toFixed(2)}</span>
-                <span style={{ fontSize: 10, color: '#F59E0B', fontWeight: 700 }}>{pct.toFixed(0)}% OFF</span>
+                {pct >= 1 && <span style={{ fontSize: 12, color: '#F59E0B', fontWeight: 700 }}>{pct.toFixed(0)}% OFF</span>}
               </div>
             </div>
           )

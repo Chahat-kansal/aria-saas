@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -16,7 +17,7 @@ async function _GET(req: Request) {
   const today = new Date().toISOString().slice(0, 10)
   const inFourWeeks = new Date(Date.now() + 28 * 86400000).toISOString().slice(0, 10)
 
-  const { data: shifts } = await supabaseAdmin
+  const { data: shifts } = await allRows(supabaseAdmin
     .from('staff_shifts')
     .select('id, shift_date, start_time, end_time, role, status, notes, break_minutes')
     .eq('business_id', identity.business_id)
@@ -24,7 +25,7 @@ async function _GET(req: Request) {
     .gte('shift_date', today)
     .lte('shift_date', inFourWeeks)
     .order('shift_date')
-    .order('start_time')
+    .order('start_time').order('id'))
 
   // ROSTER-ONE — a published roster lives in pos_rosters, which this portal never read, so staff here saw only
   // hand-added shifts. Same fields; times are the venue's clock.

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -41,11 +42,11 @@ async function _POST(req: Request) {
 
   if (action === 'consume') {
     // Atomic single-use: burn the token on the global identity only if UNCONSUMED + UNEXPIRED.
-    const { data: burned } = await supabaseAdmin.from('loyalty_identity')
+    const { data: burned } = must(await supabaseAdmin.from('loyalty_identity')
       .update({ redeem_token_consumed_at: nowIso })
       .eq('redeem_token_hash', hash)
       .is('redeem_token_consumed_at', null).gt('redeem_token_expires_at', nowIso)
-      .select('id').maybeSingle()
+      .select('id').maybeSingle(), 'loyalty_identity update')
     if (!burned?.id) {
       return NextResponse.json({ error: 'This code has already been used or has expired.' }, { status: 400 })
     }

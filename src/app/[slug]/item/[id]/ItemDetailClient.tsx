@@ -3,12 +3,14 @@
 import { isSoldOut } from '@/lib/products/availability'
 import { useState } from 'react'
 import { CxTabBar } from '../../CxTabBar'
+import { useVenue } from '@/components/public/venue'
+import { ItemLetter } from '@/components/public/ItemPicture'
 
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
@@ -69,6 +71,7 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
   product: Product
   modifierGroups: ModGroup[]
 }) {
+  const { words } = useVenue()
   const [qty, setQty] = useState(1)
   const [selectedMods, setSelectedMods] = useState<Record<string, string[]>>(() => {
     const defaults: Record<string, string[]> = {}
@@ -101,6 +104,7 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
 
   // ── Modifier selection ─────────────────────────────────────────────────────
   const toggleMod = (group: ModGroup, modId: string) => {
+    setValidationError(null)
     const isSingle = group.selection_type !== 'multi' && group.selection_type !== 'multi_quantity' && group.max <= 1
     setSelectedMods(prev => {
       const current = prev[group.id] ?? []
@@ -197,13 +201,15 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
           ? ('url(' + product.image_url + ') center/cover no-repeat #e8e4dc')
           : 'linear-gradient(160deg, #e8e4dc 0%, #f5f3ef 100%)',
       }}>
+        {!product.image_url && <ItemLetter name={product.name} size={150} />}
         <a
           href={'/' + slug + '/menu'}
+          aria-label={words.food ? 'Back to the menu' : 'Back to the shop'}
           style={{
             position: 'absolute', top: 52, left: 20,
             background: 'rgba(255,255,255,0.85)', backdropFilter: 'blur(8px)',
             WebkitBackdropFilter: 'blur(8px)',
-            width: 38, height: 38, borderRadius: '50%',
+            width: 44, height: 44, borderRadius: '50%',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             textDecoration: 'none',
           }}
@@ -289,8 +295,9 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
                     <button
                       key={opt.id}
                       onClick={() => toggleMod(group, opt.id)}
+                      aria-pressed={on}
                       style={{
-                        padding: '9px 16px', borderRadius: 12,
+                        minHeight: 44, padding: '9px 16px', borderRadius: 12,
                         background: on ? ACCENT : 'rgba(255,255,255,0.72)',
                         backdropFilter: 'blur(8px)',
                         WebkitBackdropFilter: 'blur(8px)',
@@ -373,8 +380,9 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
           }}>
             <button
               onClick={() => setQty(q => Math.max(1, q - 1))}
+              aria-label="One less"
               style={{
-                width: 32, height: 40, border: 'none', background: 'none',
+                width: 38, height: 44, border: 'none', background: 'none',
                 fontFamily: FB, fontSize: 20, fontWeight: 700,
                 color: qty === 1 ? INK_MUTED : INK,
                 cursor: qty === 1 ? 'default' : 'pointer',
@@ -391,8 +399,9 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
             </span>
             <button
               onClick={() => setQty(q => Math.min(20, q + 1))}
+              aria-label="One more"
               style={{
-                width: 32, height: 40, border: 'none', background: 'none',
+                width: 38, height: 44, border: 'none', background: 'none',
                 fontFamily: FB, fontSize: 20, fontWeight: 700, color: INK,
                 cursor: 'pointer',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',

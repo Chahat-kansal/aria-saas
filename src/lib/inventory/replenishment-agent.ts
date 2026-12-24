@@ -1,3 +1,5 @@
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getOrSeedReorderSettings } from '@/lib/inventory/par-levels'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -90,9 +92,8 @@ export async function generateReplenishmentDrafts(
   let invQ = sb.from('pos_outlet_inventory')
     .select('product_id, items_on_hand')
     .eq('business_id', businessId)
-    .limit(600)
   if (outletIdIn) invQ = invQ.eq('outlet_id', outletIdIn)
-  const { data: invRaw } = await invQ as { data: InvRow[] | null }
+  const { data: invRaw } = await allRows(invQ.order('id')) as { data: InvRow[] | null }
   if (!invRaw?.length) return { groups: [], drafts_created: 0, drafts_updated: 0, items_below_cover: 0, skipped_no_velocity: 0, unassigned_line_count: 0, total_proposed_cents: 0 }
 
   // MS11 PHASE 4 — pos_outlet_inventory.items_per_case is TOMBSTONED (see uom.ts): the canonical
@@ -109,13 +110,12 @@ export async function generateReplenishmentDrafts(
 
   // 2. 28-day velocity from pos_sale_items (direct by business_id + created_at — no pos_sales join needed)
   const since28 = new Date(Date.now() - LOOK_BACK_DAYS * 86400_000).toISOString()
-  const { data: saleItems } = await sb.from('pos_sale_items')
+  const { data: saleItems } = await allRowsFor(allPids.slice(0, 400), some => sb.from('pos_sale_items')
     .select('product_id, quantity')
     .eq('business_id', businessId)
     .gte('created_at', since28)
-    .in('product_id', allPids.slice(0, 400))
-    .gt('quantity', 0)
-    .limit(50000)
+    .in('product_id', some)
+    .gt('quantity', 0).order('id'))
   const velMap = new Map<string, number>()
   for (const it of saleItems ?? []) {
     const pid = it.product_id as string
@@ -123,13 +123,13 @@ export async function generateReplenishmentDrafts(
   }
 
   // 3. Product info (name, supplier, canonical pack fields) — active products only
-  const { data: prods } = await sb.from('pos_products')
+  const { data: prods } = await allRowsFor(allPids.slice(0, 500), some => sb.from('pos_products')
     .select('id, name, supplier_id, unit, purchase_uom, purchase_uom_qty')
-    .in('id', allPids.slice(0, 500))
+    .in('id', some)
     .eq('business_id', businessId)
     .eq('is_active', true)
     // TILL-FIX-1 P1 — an item that is not counted is never reordered.
-    .not('track_stock', 'is', false).not('track_inventory', 'is', false)
+    .not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'))
   const prodMap = new Map((prods ?? []).map(p => [p.id as string, p]))
   // MS11 PHASE 1 — one batch cost resolution for every proposed line; the raw cost_price read is
   // gone. unit_cost_cents keeps the existing 0-means-unknown convention (rendered "(cost
@@ -147,12 +147,11 @@ export async function generateReplenishmentDrafts(
   const noSupplierPids = allPids.filter(pid => !prodMap.get(pid)?.supplier_id)
   const histFallback = new Map<string, string>()
   if (noSupplierPids.length) {
-    const { data: poLines } = await sb.from('pos_purchase_order_items')
+    const { data: poLines } = await allRowsFor(noSupplierPids.slice(0, 200), some => sb.from('pos_purchase_order_items')
       .select('product_id, pos_purchase_orders!inner(supplier_id, business_id)')
-      .in('product_id', noSupplierPids.slice(0, 200))
+      .in('product_id', some)
       .eq('pos_purchase_orders.business_id', businessId)
-      .order('pos_purchase_orders(created_at)', { ascending: false })
-      .limit(500)
+      .order('pos_purchase_orders(created_at)', { ascending: false }).order('id'))
     for (const l of poLines ?? []) {
       const pid = l.product_id as string
       const sid = (l.pos_purchase_orders as { supplier_id?: string } | null)?.supplier_id ?? null
@@ -309,17 +308,17 @@ export async function generateReplenishmentDrafts(
 
     const existingId = openById.get(g.supplierId)
     if (existingId) {
-      await sb.from('purchase_order_drafts').update({
+      noted(await sb.from('purchase_order_drafts').update({
         items: itemsJson,
         total_cost_cents: allUnpriced ? null : totalCostCents,
         aria_reasoning: reasoning,
         supplier_name: g.supplierName,
         supplier_email: g.supplierEmail,
-      }).eq('id', existingId).eq('business_id', businessId)
+      }).eq('id', existingId).eq('business_id', businessId), 'purchase_order_drafts update')
       draftsUpdated++
     } else {
       // HARD MONEY GATE: status='draft' only — agent can NEVER set approved, pending_approval→sent, or sent
-      await sb.from('purchase_order_drafts').insert({
+      noted(await sb.from('purchase_order_drafts').insert({
         business_id: businessId,
         draft_type: 'ai_generated',
         status: 'draft',
@@ -330,7 +329,7 @@ export async function generateReplenishmentDrafts(
         total_cost_cents: allUnpriced ? null : totalCostCents,
         aria_reasoning: reasoning,
         week_starting: weekStarting,
-      })
+      }), 'purchase_order_drafts insert')
       draftsCreated++
     }
 

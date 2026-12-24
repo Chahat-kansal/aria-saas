@@ -9,7 +9,7 @@ import { resolveMembership } from '@/lib/access/membership'
 import { logAuditEvent } from '@/lib/audit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import {
-  CAPABILITIES, CAPABILITY_LABEL, ROLES, isCapability, readCapabilitySettings, saveCapabilitySettings,
+  CAPABILITIES, CAPABILITY_LABEL, ROLES, isCapability, MIN_CAP_CENTS, MAX_CAP_CENTS, readCapabilitySettings, saveCapabilitySettings,
   type Capability, type Depth, type Role,
 } from '@/lib/aria/capabilities'
 
@@ -22,6 +22,8 @@ import {
 const Body = z.object({
   capabilities: z.record(z.string(), z.boolean()).optional(),
   default_depth: z.record(z.string(), z.enum(['quick', 'think'])).optional(),
+  // FEAT-186 (P5) — the owner's daily AI limit in US cents; null takes it off.
+  daily_cap_cents: z.number().int().min(MIN_CAP_CENTS).max(MAX_CAP_CENTS).nullable().optional(),
 }).passthrough()
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
@@ -31,7 +33,7 @@ async function _GET(_req: Request, _ctx: unknown, { businessId, userId }: Busine
   const role: Role = m?.is_owner ? 'owner' : m?.role === 'manager' ? 'manager' : 'staff'
   return NextResponse.json({
     capabilities: s.capabilities, labels: CAPABILITY_LABEL, default_depth: s.default_depth,
-    my_role: role, my_default_depth: s.default_depth[role], readable: s.readable, can_edit: !!m?.is_owner,
+    my_role: role, my_default_depth: s.default_depth[role], readable: s.readable, daily_cap_cents: s.daily_cap_cents, can_edit: !!m?.is_owner,
   }, { headers: NO_STORE })
 }
 
@@ -44,17 +46,18 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId, userId }: Busin
   for (const [k, v] of Object.entries(parsed.data.capabilities ?? {})) if (isCapability(k)) caps[k] = v
   const depth: Partial<Record<Role, Depth>> = {}
   for (const [k, v] of Object.entries(parsed.data.default_depth ?? {})) if ((ROLES as readonly string[]).includes(k)) depth[k as Role] = v
-  if (Object.keys(caps).length === 0 && Object.keys(depth).length === 0) {
+  const cap = parsed.data.daily_cap_cents
+  if (Object.keys(caps).length === 0 && Object.keys(depth).length === 0 && cap === undefined) {
     return NextResponse.json({ error: 'Name a capability (' + CAPABILITIES.join(', ') + ') or a role depth to change.' }, { status: 400, headers: NO_STORE })
   }
   try {
-    const s = await saveCapabilitySettings(businessId, { capabilities: caps, default_depth: depth })
+    const s = await saveCapabilitySettings(businessId, { capabilities: caps, default_depth: depth, ...(cap !== undefined ? { daily_cap_cents: cap } : {}) })
     const { error } = await logAuditEvent(supabaseAdmin, {
       businessId, userId, action: 'settings.capabilities_changed', resourceType: 'business', resourceId: businessId, request: req,
-      metadata: { capabilities: caps, default_depth: depth },
+      metadata: { capabilities: caps, default_depth: depth, ...(cap !== undefined ? { daily_cap_cents: cap } : {}) },
     })
     if (error) console.error('[aria/capabilities] audit log failed:', error)
-    return NextResponse.json({ capabilities: s.capabilities, default_depth: s.default_depth, readable: true }, { headers: NO_STORE })
+    return NextResponse.json({ capabilities: s.capabilities, default_depth: s.default_depth, daily_cap_cents: s.daily_cap_cents, readable: true }, { headers: NO_STORE })
   } catch (e) {
     console.error('[aria/capabilities] save failed:', (e as Error).message)
     return NextResponse.json({ error: 'Your change was not saved. Try again.' }, { status: 500, headers: NO_STORE })

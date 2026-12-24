@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 type KdsItem = {
@@ -51,10 +52,10 @@ export async function fireKdsForOrder(orderId: string, businessId: string): Prom
   const productIds = [...new Set(items.map(i => i.product_id).filter((id): id is string => !!id))]
   const dietaryMap: Record<string, string[]> = {}
   if (productIds.length > 0) {
-    const { data: prods } = await supabaseAdmin
+    const { data: prods } = await allRowsFor(productIds, some => supabaseAdmin
       .from('pos_products')
       .select('id, is_gluten_free, is_vegan, is_vegetarian')
-      .in('id', productIds)
+      .in('id', some).order('id'))
     for (const p of (prods ?? [])) {
       const prod = p as { id: string; is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null }
       const tags: string[] = []

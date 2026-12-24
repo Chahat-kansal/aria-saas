@@ -117,11 +117,11 @@ export default function PostDetailPage() {
         </div>
         {ariaReply && (
           <div style={{ marginTop: 10, padding: '10px 12px', background: PALETTE.surfaceAlt, borderRadius: RADIUS.md, borderLeft: `3px solid ${SIGNAL_COLORS.fresh}` }}>
-            <p style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', color: SIGNAL_COLORS.fresh, margin: '0 0 4px' }}>✦ ARIA</p>
+            <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.06em', color: SIGNAL_COLORS.fresh, margin: '0 0 4px' }}>✦ ARIA</p>
             <p style={{ fontSize: 13, lineHeight: 1.5, color: PALETTE.ink, margin: 0 }}>{ariaReply}</p>
           </div>
         )}
-        <p style={{ fontSize: 10, color: PALETTE.inkSoft, margin: '8px 0 0', lineHeight: 1.4 }}>
+        <p style={{ fontSize: 12, color: PALETTE.inkSoft, margin: '8px 0 0', lineHeight: 1.4 }}>
           Aria answers only from this post and the shop&apos;s public profile. For anything else, message the shop.
         </p>
       </section>
@@ -142,7 +142,7 @@ export default function PostDetailPage() {
                     ? <Link href={'/community/u/' + c.member_id} style={{ color: PALETTE.ink, textDecoration: 'none' }}>{(c.nickname ?? 'Anonymous').toLowerCase()}</Link>
                     : (c.nickname ?? 'Anonymous').toLowerCase()}
                   <LevelChip level={c.level} />
-                  <span style={{ fontSize: 10, fontWeight: 500, color: PALETTE.inkSoft }}>{fmtRel(c.created_at)}</span>
+                  <span style={{ fontSize: 12, fontWeight: 500, color: PALETTE.inkSoft }}>{fmtRel(c.created_at)}</span>
                 </p>
                 <p style={{ fontSize: 13, margin: '2px 0 2px', color: PALETTE.ink, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>{c.text}</p>
                 <button onClick={() => { setReplyTo({ id: c.id, nickname: c.nickname }); setReplyInput('@' + (c.nickname ?? 'anonymous').toLowerCase() + ' '); setCError('') }}
@@ -160,7 +160,7 @@ export default function PostDetailPage() {
                             ? <Link href={'/community/u/' + r.member_id} style={{ color: PALETTE.ink, textDecoration: 'none' }}>{(r.nickname ?? 'Anonymous').toLowerCase()}</Link>
                             : (r.nickname ?? 'Anonymous').toLowerCase()}
                           <LevelChip level={r.level} />
-                          <span style={{ fontSize: 9, fontWeight: 500, color: PALETTE.inkSoft }}>{fmtRel(r.created_at)}</span>
+                          <span style={{ fontSize: 11, fontWeight: 500, color: PALETTE.inkSoft }}>{fmtRel(r.created_at)}</span>
                         </p>
                         <p style={{ fontSize: 12, margin: '1px 0 0', color: PALETTE.ink, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>{r.text}</p>
                       </div>
@@ -199,7 +199,7 @@ export default function PostDetailPage() {
           </button>
         </div>
         {cError && <p style={{ fontSize: 11, color: PALETTE.live, margin: '8px 0 0' }}>{cError}</p>}
-        <p style={{ fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '8px 0 0', lineHeight: 1.5 }}>
+        <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: PALETTE.inkSoft, margin: '8px 0 0', lineHeight: 1.5 }}>
           Phone, email + card details are blocked. Sort the rest in person.
         </p>
       </section>

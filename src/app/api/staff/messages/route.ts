@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -81,12 +82,12 @@ async function _POST(req: Request) {
   } else {
     const { data: biz } = await supabase.from('businesses').select('name,owner_name').eq('id', bid).maybeSingle()
     const ownerName = String((biz as { owner_name?: string } | null)?.owner_name ?? 'Manager')
-    const { data: created } = await supabase.from('staff_members').insert({
+    const { data: created } = must(await supabase.from('staff_members').insert({
       business_id: bid, first_name: ownerName.split(' ')[0],
       last_name: ownerName.split(' ').slice(1).join(' ') || '',
       position: 'Manager', employment_type: 'full_time',
       user_id: user.id, portal_enabled: false, color: '#2D5240',
-    }).select('id').single()
+    }).select('id').single(), 'staff_members insert')
     if (created) senderId = String((created as { id: string }).id)
   }
   if (!senderId) return NextResponse.json({ error: 'Sender not found' }, { status: 500 })

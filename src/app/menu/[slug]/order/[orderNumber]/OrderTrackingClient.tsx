@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
+import type { ShopWords } from '@/lib/public/shop-words'
+import { ItemLetter } from '@/components/public/ItemPicture'
 
 // ── Pipel design tokens ───────────────────────────────────────────────────────
 
@@ -17,11 +19,12 @@ const SERIF  = "'Cormorant', 'Georgia', serif"
 
 type StepKey = 'received' | 'preparing' | 'ready' | 'enjoy'
 
-const STEPS: Array<{ key: StepKey; label: string; sublabel?: string }> = [
-  { key: 'received',  label: 'Order received'   },
-  { key: 'preparing', label: 'Preparing'         },
-  { key: 'ready',     label: 'Ready for pickup'  },
-  { key: 'enjoy',     label: 'Picked up ✓'       },
+/** A delivery was told to come and pick it up, and a bottle shop was "preparing" a shiraz. */
+const steps = (making: string, delivery: boolean): Array<{ key: StepKey; label: string }> => [
+  { key: 'received',  label: 'Order received' },
+  { key: 'preparing', label: making },
+  { key: 'ready',     label: delivery ? 'On its way' : 'Ready for pickup' },
+  { key: 'enjoy',     label: delivery ? 'Delivered' : 'Picked up' },
 ]
 
 function statusToStep(status: string): number {
@@ -95,12 +98,14 @@ interface Props {
   /** The venue's zone, so the server and the phone print the same time. */
   timeZone: string
   receiptUrl: string | null
+  words: ShopWords
+  deliveryFee?: number
 }
 
 // ── Food emoji helper ─────────────────────────────────────────────────────────
 
-function itemEmoji(name?: string): string {
-  if (!name) return '🍽️'
+function itemEmoji(name?: string): string | null {
+  if (!name) return null
   const n = name.toLowerCase()
   if (n.includes('burger') || n.includes('stack') || n.includes('beef') || n.includes('patty')) return '🍔'
   if (n.includes('coffee') || n.includes('latte') || n.includes('flat') || n.includes('cappuccino') || n.includes('espresso')) return '☕'
@@ -111,7 +116,7 @@ function itemEmoji(name?: string): string {
   if (n.includes('juice') || n.includes('smoothie') || n.includes('shake')) return '🥤'
   if (n.includes('croissant') || n.includes('pastry') || n.includes('bread')) return '🥐'
   if (n.includes('chicken')) return '🍗'
-  return '🍽️'
+  return null // no picture for it: its own first letter is drawn instead
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -119,8 +124,10 @@ function itemEmoji(name?: string): string {
 export default function OrderTrackingClient({
   orderId, initialStatus, orderNumber, customerName, total,
   estimatedReadyAt: initialEta, items, fulfillmentType, notes, businessName, slug, initialPickedUpAt,
-  initialPaymentStatus, readyMinutes, points: loyaltyPoints, createdAt, timeZone, receiptUrl,
+  initialPaymentStatus, readyMinutes, points: loyaltyPoints, createdAt, timeZone, receiptUrl, words, deliveryFee = 0,
 }: Props) {
+  const delivery = fulfillmentType === 'delivery'
+  const STEPS = steps(words.making, delivery)
   const [status, setStatus] = useState(initialStatus)
   // S-ORD-CONFIRM — 'succeeded' | 'pending' | null(cash). Drives the never-pay-twice banner.
   const [paymentStatus, setPaymentStatus] = useState<string | null>(initialPaymentStatus ?? null)
@@ -242,7 +249,7 @@ export default function OrderTrackingClient({
 
   const castItems = items as TrackItem[]
   const firstItemName = castItems[0]?.product_name ?? ''
-  const heroEmoji = itemEmoji(firstItemName)
+  const heroEmoji = words.food ? itemEmoji(firstItemName) : null
 
   function fmtEta() {
     if (status === 'ready' || status === 'completed') return null
@@ -294,27 +301,27 @@ export default function OrderTrackingClient({
         {cancelled ? (
           <div style={{ margin: '16px 20px', padding: '24px 20px', borderRadius: 20, background: 'rgba(239,68,68,0.06)', border: '1.5px solid rgba(239,68,68,0.2)', textAlign: 'center' }}>
             <div style={{ fontSize: 32, marginBottom: 10 }}>✗</div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: '#ef4444', marginBottom: 4 }}>Order {status}</div>
-            <div style={{ fontSize: 13, color: MUTED }}>Please contact the venue if you have questions.</div>
+            <div style={{ fontSize: 20, fontWeight: 800, color: '#b91c1c', marginBottom: 4 }}>Order {status}</div>
+            <div style={{ fontSize: 13, color: MUTED }}>Please contact {businessName || 'the venue'} if you have questions.</div>
           </div>
         ) : status === 'completed' ? (
           <div>
             <div style={{ fontSize: 42, fontWeight: 900, lineHeight: 1.1, marginBottom: 4 }}>
-              <span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>Enjoy! </span>
+              <span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>{words.thanks + ' '}</span>
               <span style={{ fontSize: 32 }}>🎉</span>
             </div>
             <div style={{ fontSize: 14, color: MUTED, marginTop: 4 }}>
-              {completedAt ? 'Picked up at ' + fmtTime(completedAt) : 'Order complete'}
+              {completedAt ? (delivery ? 'Delivered at ' : 'Picked up at ') + fmtTime(completedAt) : 'Order complete'}
             </div>
           </div>
         ) : status === 'ready' ? (
           <div>
             <div style={{ fontSize: 42, fontWeight: 900, lineHeight: 1.1, marginBottom: 4 }}>
-              <span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>Ready </span>
-              <span style={{ fontFamily: SANS, fontWeight: 800 }}>to pick up!</span>
+              <span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>{delivery ? 'On its ' : 'Ready '}</span>
+              <span style={{ fontFamily: SANS, fontWeight: 800 }}>{delivery ? 'way' : 'to pick up!'}</span>
             </div>
             <div style={{ fontSize: 14, color: MUTED, marginTop: 4 }}>
-              {fulfillmentType === 'delivery' ? 'Your delivery is on its way' : 'Head to the counter'}
+              {fulfillmentType === 'delivery' ? 'It has left ' + businessName : 'Head to the counter'}
             </div>
           </div>
         ) : (
@@ -335,7 +342,7 @@ export default function OrderTrackingClient({
       {!cancelled && (
         <div style={{ textAlign: 'center', padding: '24px 20px 8px' }}>
           <div style={{ fontSize: 88, lineHeight: 1, filter: 'drop-shadow(0 12px 24px rgba(0,0,0,0.12))' }}>
-            {heroEmoji}
+            {heroEmoji ?? <span style={{ display: 'block', width: 104, height: 104, margin: '0 auto', borderRadius: 28, overflow: 'hidden' }}><ItemLetter name={firstItemName || businessName} size={60} /></span>}
           </div>
         </div>
       )}
@@ -434,6 +441,7 @@ export default function OrderTrackingClient({
               )}
             </div>
           ))}
+          {deliveryFee > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: INK, padding: '10px 0' }}><span>Delivery</span><span style={{ fontWeight: 800 }}>{'$' + deliveryFee.toFixed(2)}</span></div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid ' + BORDER, marginTop: 4 }}>
             <span style={{ fontSize: 15, fontWeight: 700, color: INK }}>Total</span>
             <span style={{ fontSize: 17, fontWeight: 900, color: INK, fontFamily: SANS }}>${total.toFixed(2)}</span>
@@ -450,10 +458,9 @@ export default function OrderTrackingClient({
 
       {/* Made fresh by card */}
       <div style={{ margin: '12px 20px 0', background: WHITE, borderRadius: 24, boxShadow: '0 8px 28px rgba(0,0,0,.06)', padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
-        <div style={{ fontSize: 42, lineHeight: 1, flexShrink: 0 }}>👨‍🍳</div>
+        {words.food && <div style={{ fontSize: 42, lineHeight: 1, flexShrink: 0 }}>👨‍🍳</div>}
         <div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: SANS }}>Made fresh</div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: SANS }}>{'by ' + businessName}</div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: INK, fontFamily: SANS }}>{words.madeBy + ' ' + businessName}</div>
         </div>
       </div>
 
@@ -461,7 +468,7 @@ export default function OrderTrackingClient({
       {loyaltyPoints > 0 && !cancelled && <div style={{ margin: '12px 20px 0', background: LIME, borderRadius: 9999, padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <span style={{ fontSize: 16 }}>🏅</span>
         <span style={{ fontSize: 14, fontWeight: 700, color: INK, fontFamily: SANS }}>
-          {"You'll earn " + loyaltyPoints + ' loyalty points on pickup'}
+          {"You'll earn " + loyaltyPoints + ' loyalty points when you ' + (delivery ? 'receive it' : 'pick up')}
         </span>
       </div>}
 
@@ -479,7 +486,7 @@ export default function OrderTrackingClient({
             boxShadow: '0 4px 16px rgba(0,0,0,.04)',
           }}
         >
-          {receiptUrl ? 'View receipt' : 'Back to the menu'}
+          {receiptUrl ? 'View receipt' : words.food ? 'Back to the menu' : 'Back to the shop'}
         </a>
       </div>
 

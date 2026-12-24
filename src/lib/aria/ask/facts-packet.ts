@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '../business-timezone'
@@ -170,16 +171,16 @@ export async function buildFactsPacket(
   // alongside this one). status='completed' is the canonical filter getRevenueSnapshot() uses.
   const [bizResult, currentResult, compResult, calWeekResult] = await Promise.all([
     supabaseAdmin.from('businesses').select('weekly_revenue_target').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId)
-      .gte('created_at', currentStart).lt('created_at', currentEnd).eq('status', 'completed'),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId)
+      .gte('created_at', currentStart).lt('created_at', currentEnd).eq('status', 'completed').order('id')),
     pair?.comparison
-      ? supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId)
-          .gte('created_at', pair.comparison.start).lt('created_at', pair.comparison.end).eq('status', 'completed')
+      ? allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId)
+          .gte('created_at', pair.comparison.start).lt('created_at', pair.comparison.end).eq('status', 'completed').order('id'))
       : Promise.resolve({ data: null, error: null }),
     currentIsCalendarWeek
       ? Promise.resolve({ data: null, error: null })
-      : supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId)
-          .gte('created_at', calWeekStartIso).eq('status', 'completed'),
+      : allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId)
+          .gte('created_at', calWeekStartIso).eq('status', 'completed').order('id')),
   ])
 
   const rawTarget = bizResult.data?.weekly_revenue_target

@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -34,24 +35,22 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (supErr) return NextResponse.json({ error: supErr.message }, { status: 500 });
   if (!supplier) return NextResponse.json({ error: 'supplier not found' }, { status: 404 });
 
-  const { data: products, error: prodErr } = await supabase.from('pos_products')
+  const { data: products, error: prodErr } = await allRows(supabase.from('pos_products')
     .select('id, name, stock_quantity, low_stock_threshold, cost_price, supplier_id')
     .eq('business_id', bid)
     .eq('supplier_id', supplier_id)
-    .eq('track_stock', true).not('track_inventory', 'is', false)
-    .limit(200);
+    .eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
   if (prodErr) return NextResponse.json({ error: prodErr.message }, { status: 500 });
 
   const prods = (products ?? []) as Product[];
 
   // 30-day sales velocity per product
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const { data: sales, error: salesErr } = await supabase.from('pos_sale_items')
+  const { data: sales, error: salesErr } = await allRowsFor(prods.map(p => p.id), some => supabase.from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
     .gte('pos_sales.created_at', since)
-    .in('product_id', prods.map(p => p.id))
-    .limit(5000);
+    .in('product_id', some).order('id'));
   // A failed velocity read would make every product look unsold → a draft of "stock low" guesses.
   if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
 

@@ -34,12 +34,12 @@ async function _GET(_req: Request, _context: unknown, { businessId }: BusinessCo
   })
 }
 
-async function _PUT(req: Request, _context: unknown, { businessId, userId }: BusinessContext) {
+async function _PUT(req: Request, _context: unknown, { businessId }: BusinessContext) {
   const parsed = await validateBody(req, PutBody)
   if ('error' in parsed) return parsed.error
   if (!TOOL_CATALOGUE.some(t => t.name === parsed.data.tool)) return NextResponse.json({ error: 'Unknown tool' }, { status: 400 })
   try {
-    const r = await setToolPermission(businessId, userId, parsed.data.tool, parsed.data.mode)
+    const r = await setToolPermission(businessId, parsed.data.tool, parsed.data.mode)
     if (!r.ok) return NextResponse.json({ error: r.reason }, { status: r.status })
     return NextResponse.json({ ok: true, mode: r.mode })
   } catch (e) {

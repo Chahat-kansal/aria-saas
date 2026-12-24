@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -109,9 +110,9 @@ export async function POST(req: Request) {
     const existing = (a.outcome_data as Record<string, unknown> | null) ?? {}
     const clicks = Array.isArray(existing.clicks) ? existing.clicks as string[] : []
     clicks.push(new Date().toISOString())
-    await supabaseAdmin.from('aria_autopilot_actions')
+    must(await supabaseAdmin.from('aria_autopilot_actions')
       .update({ outcome_data: { ...existing, clicks, last_clicked_prompt: (body.prompt ?? '').slice(0, 200) } })
-      .eq('id', body.id)
+      .eq('id', body.id), 'aria_autopilot_actions update')
     return NextResponse.json({ ok: true })
   }
 

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember } from '@/lib/community/session'
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
     }, { onConflict: 'member_id,endpoint' })
 
     // Also flip the member-level push_enabled flag (Phase 1 column)
-    await supabaseAdmin.from('community_members').update({ push_enabled: true }).eq('id', member.id)
+    must(await supabaseAdmin.from('community_members').update({ push_enabled: true }).eq('id', member.id), 'community_members update')
 
     return NextResponse.json({ ok: true, member_id: member.id })
   } catch (err) {

@@ -1,5 +1,6 @@
 'use client'
 import HowWorked from './HowWorked'
+import ChatMarksControls from './ChatMarksControls'
 import type { Work } from '@/lib/aria/how-worked'
 import CatchInput from '@/components/catch/CatchInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -164,7 +165,7 @@ interface Turn {
    * this answer was never stored, so it shows no thumbs.
    */
   messageTs?: string
-  /** GAPS-1 (B3) — what this answer read and how long it took. Live turns only. */
+  /** GAPS-1 (B3) — what this answer read and how long it took (stored with the answer since FEAT-186). */
   work?: Work | null
 }
 
@@ -266,6 +267,8 @@ export default function AskAriaTransition() {
   const [libraryOpen, setLibraryOpen] = useState(false)
   // PARITY-FEAT-1 P4 — the goal this chat sits in (or the one the next new chat starts in).
   const [goalId, setGoalId] = useState<string | null>(null)
+  // FEAT-186 (A15) — memory is off for the open (or next new) chat.
+  const [memoryOff, setMemoryOff] = useState(false)
   // S1 phase 3 — which rendered message is being edited, and its working text.
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null)
   // M11B phase 1 — a plan is being built. Separate from isBusy: the planner is not the stream.
@@ -295,8 +298,9 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
-  // GAPS-1 — a finished goal job links here: `?made=1` opens the room its result is in.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('made') === '1') { setRoom('made'); setWorking(true) } }, [])
+  // GAPS-1 — a finished goal job links here: `?made=1` opens the room its result is in; `?made=<id>` opens that result too.
+  const [madeId, setMadeId] = useState<string | null>(null)
+  useEffect(() => { const made = new URLSearchParams(window.location.search).get('made'); if (made) { if (/^[0-9a-f-]{36}$/i.test(made)) setMadeId(made); setRoom('made'); setWorking(true) } }, [])
   // MICRO-10 04 — the rooms pill and the Quick/Think switch glide to the one you pick.
   const roomPill = useTabPill<HTMLElement>(room)
   const depthPill = useTabPill<HTMLSpanElement>(depth)
@@ -506,6 +510,7 @@ export default function AskAriaTransition() {
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       // PARITY-FEAT-1 P4 — a NEW chat started in a goal; an existing thread carries its own.
       ...(!threadId && goalId && !privateMode ? { goal_id: goalId } : {}),
+      ...(memoryOff && !privateMode ? { memory_off: true } : {}),
       ...(branch && 'regenerate' in branch ? { regenerate: true } : {}),
       ...(branch && 'editLiveIndex' in branch ? { edit_live_index: branch.editLiveIndex } : {}),
     }, undefined, files)
@@ -576,7 +581,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId, webMode, mentions])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId, memoryOff, webMode, mentions])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -988,8 +993,9 @@ export default function AskAriaTransition() {
   uploadFileRef.current = uploadFile
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>, incognito = false, threadGoalId: string | null = null) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>, incognito = false, threadGoalId: string | null = null, threadMemoryOff = false) => {
     setConversationId(id)
+    setMemoryOff(threadMemoryOff)
     // PARITY-FEAT-1 P4 — the reopened thread's own goal (null when it has none).
     setGoalId(threadGoalId)
     // PARITY-FEAT-1 P2 — the history list never contains a private chat, so a listed thread is not
@@ -1187,7 +1193,7 @@ export default function AskAriaTransition() {
       // Where they had scrolled to, if this tab remembers. Read BEFORE openThread so the scroll
       // effect that fires on the new turns finds it already waiting.
       pendingScrollRef.current = recallScroll(restored.id)
-      openThread(restored.id, restored.messages, restored.isIncognito === true, restored.goalId ?? null)
+      openThread(restored.id, restored.messages, restored.isIncognito === true, restored.goalId ?? null, restored.memoryOff === true)
       // M11B PHASE 5 — the jobs delegated in this conversation come back with it. Appended after
       // the messages, so a reload lands the owner on the same thread WITH its plans, their step
       // outcomes and their reports intact.
@@ -1206,6 +1212,7 @@ export default function AskAriaTransition() {
     setPrivateMode(p => !p)
     setPrivateNote(null)
     setGoalId(null)   // P4 — a private chat never sits in a goal
+    setMemoryOff(false)
     setTurns([])
     setConversationId(null)
     syncThreadUrl(null)
@@ -1214,6 +1221,7 @@ export default function AskAriaTransition() {
 
   const newChat = useCallback(() => {
     setTurns([])
+    setMemoryOff(false)
     setConversationId(null)
     // M11 phase 1 — leaving a thread must clear it from the URL too, or the next refresh would
     // reopen the conversation the owner just stepped out of.
@@ -1737,7 +1745,7 @@ export default function AskAriaTransition() {
               <AuditLogCard />
             </AwaitingRoom>
           )}
-          {room === 'made' && <MadeForYouRoom onPrompt={(p, ref) => void ask(p, undefined, ref)} />}
+          {room === 'made' && <MadeForYouRoom openId={madeId} onPrompt={(p, ref) => void ask(p, undefined, ref)} />}
 
           {room === 'ask' && (
             <div
@@ -2085,6 +2093,8 @@ export default function AskAriaTransition() {
                 {!privateMode && (
                   <GoalChip conversationId={conversationId} goalId={goalId} onChange={setGoalId} disabled={isBusy} />
                 )}
+                {/* FEAT-186 — this chat's memory switch and the owner's tags (a private chat has neither). */}
+                {!privateMode && <ChatMarksControls conversationId={conversationId} memoryOff={memoryOff} onMemoryOff={setMemoryOff} disabled={isBusy} />}
 
                 <div className="ax-tools-g">Get something done</div>
                 {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
@@ -2124,6 +2134,9 @@ export default function AskAriaTransition() {
                 <a className="mode ax-tools-link" href="/dashboard/approvals">✅ Approvals</a>
                 <a className="mode ax-tools-link" href="/owner">📱 Aria on your phone</a>
                 <a className="mode ax-tools-link" href="/dashboard/aria/memory">🧠 What Aria remembers</a>
+                {/* FEAT-186 — two pages that only the old Ask page, or nothing, linked to. */}
+                <a className="mode ax-tools-link" href="/dashboard/ask-aria/intelligence">👀 What Aria watches</a>
+                <a className="mode ax-tools-link" href="/dashboard/aria/make">🧰 Boards, live numbers, tools</a>
                 </div>
               )}
               <div className="brow">
@@ -2131,12 +2144,13 @@ export default function AskAriaTransition() {
                 <button className={'mode ax-tools-btn' + (toolsOpen ? ' on' : '')} aria-expanded={toolsOpen}
                   aria-label="Tools" title="Skills, thinking, web search, answer length, private chat, goals, delegate, files and receipts"
                   onClick={() => { setToolsOpen(v => !v); setSkillsOpen(false) }}><LineIcon name="plus" size={20} /></button>
-                {(depth === 'think' || webMode || talkStyle !== 'normal' || privateMode) && (
+                {(depth === 'think' || webMode || talkStyle !== 'normal' || privateMode || memoryOff) && (
                   <span className="ax-tools-on" aria-live="polite">
                     {depth === 'think' && <button onClick={() => chooseDepth('quick')} title="Turn off">Think ✕</button>}
                     {webMode && <button onClick={toggleWebMode} title="Turn off">Web ✕</button>}
                     {talkStyle !== 'normal' && <button onClick={() => chooseTalkStyle('normal' as typeof talkStyle)} title="Back to normal length">{talkStyle === 'short' ? 'Short' : 'Detailed'} ✕</button>}
                     {privateMode && <span className="pv">🔒 Private</span>}
+                    {memoryOff && !privateMode && <span className="pv">🧠 Memory off</span>}
                   </span>
                 )}
                 <span style={{ flex: 1 }} />
@@ -2207,7 +2221,7 @@ export default function AskAriaTransition() {
         // M11B phase 5 — clicking a thread brings its jobs back too, the same way a reload does.
         // Composed here rather than in a wrapper callback: `loadPlansFor` is declared after
         // `openThread`, and a hook that referenced it earlier would be used before it exists.
-        onOpenThread={(id, messages, gid) => { openThread(id, messages, false, gid ?? null); void loadPlansFor(id) }}
+        onOpenThread={(id, messages, gid, memOff) => { openThread(id, messages, false, gid ?? null, memOff === true); void loadPlansFor(id) }}
         activeId={conversationId}
       />
 

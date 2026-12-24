@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -63,11 +65,11 @@ async function _POST(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: customers } = await supabaseAdmin
+  const { data: customers } = await allRows(supabaseAdmin
     .from('customers')
     .select('id, visit_count, total_spent, total_spend, last_visit, created_at')
     .eq('business_id', business_id)
-    .eq('archived', false)
+    .eq('archived', false).order('id'))
 
   if (!customers || customers.length === 0) return NextResponse.json({ updated: 0 })
 
@@ -91,12 +93,12 @@ async function _POST(req: Request) {
     const seg = segment(r, f, m, daysSince, visits, agedays)
     const risk = churnRisk(daysSince, seg)
 
-    await supabaseAdmin.from('customers').update({
+    noted(await supabaseAdmin.from('customers').update({
       rfm_score_numeric: total,
       customer_segment: seg,
       churn_risk: risk,
       updated_at: new Date().toISOString(),
-    }).eq('id', c.id)
+    }).eq('id', c.id), 'customers update')
     updated++
   }
 

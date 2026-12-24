@@ -32,16 +32,26 @@ async function _POST(req: Request) {
   const methodToUse: PickingMethod = (method as PickingMethod) ?? getDefaultPickingMethod(category);
 
   // Get active lots for this item with location info
-  const { data: lots } = await supabase
+  // A lot has no location of its own; the shelf is kept per item in warehouse_item_locations.
+  const { data: lots, error: lotsErr } = await supabase
     .from('warehouse_lots')
-    .select(`
-      id, lot_number, quantity_remaining, expiry_date, received_at,
-      warehouse_locations!warehouse_lots_location_id_fkey(label)
-    `)
+    .select('id, lot_number, quantity_remaining, expiry_date, received_at')
     .eq('business_id', business_id)
     .eq('item_id', item_id)
     .eq('status', 'active')
     .gt('quantity_remaining', 0);
+
+  if (lotsErr) return NextResponse.json({ error: lotsErr.message }, { status: 500 });
+  const { data: spots, error: spotErr } = await supabase
+    .from('warehouse_item_locations')
+    .select('is_primary, warehouse_locations(label, bay, shelf)')
+    .eq('business_id', business_id)
+    .eq('item_id', item_id)
+    .order('is_primary', { ascending: false })
+    .limit(1);
+  if (spotErr) console.error('[warehouse/pick-allocation] shelf not read:', spotErr.message);
+  const spot = (spots?.[0] as any)?.warehouse_locations as { label?: string | null; bay?: string; shelf?: string } | null | undefined;
+  const shelf = spot ? (spot.label ?? [spot.bay, spot.shelf].filter(Boolean).join('-')) : null;
 
   const lotsToConsider = (lots ?? []).map((l: any) => ({
     lot_id: l.id,
@@ -49,7 +59,7 @@ async function _POST(req: Request) {
     quantity_available: l.quantity_remaining ?? 0,
     expiry_date: l.expiry_date ?? null,
     received_at: l.received_at,
-    location_label: l.warehouse_locations?.label ?? null,
+    location_label: shelf,
   }));
 
   const allocations = allocateLots(lotsToConsider, quantity_needed, methodToUse);

@@ -16,6 +16,7 @@ interface Job { id: string; title: string; status: string; steps: Array<{ label:
 export function JobStrip({ businessId, refreshKey }: { businessId: string | null | undefined; refreshKey?: unknown }) {
   const [jobs, setJobs] = useState<Job[]>([])
   const [steering, setSteering] = useState<string | null>(null)
+  const [stepsOf, setStepsOf] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
 
@@ -51,12 +52,18 @@ export function JobStrip({ businessId, refreshKey }: { businessId: string | null
           <div key={j.id} style={{ border: '1px solid rgba(127,184,151,.45)', borderRadius: 12, padding: '8px 10px', background: 'rgba(45,82,64,.06)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span aria-hidden style={{ width: 8, height: 8, borderRadius: 4, background: '#2D5240', animation: j.status === 'running' ? 'ax-job-pulse 1.4s ease-in-out infinite' : undefined }} />
-              <span style={{ flex: '1 1 160px', minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ flex: '1 1 calc(100% - 20px)', minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 <b>{j.title}</b>{step ? ' — ' + step.label : ''}{j.status === 'queued' ? ' (starting)' : j.status === 'needs_input' ? ' (needs you)' : ''}
               </span>
+              {j.steps.length > 1 && <button aria-expanded={stepsOf === j.id} aria-label={'Steps of ' + j.title} onClick={() => setStepsOf(stepsOf === j.id ? null : j.id)} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', background: 'var(--ax-c-panel,#fff)', color: 'inherit' }}>Steps</button>}
               <button onClick={() => { setSteering(steering === j.id ? null : j.id); setMsg(null) }} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', background: 'var(--ax-c-panel,#fff)' }}>Change</button>
               <button onClick={() => patch(j.id, { action: 'cancel' })} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', background: 'var(--ax-c-panel,#fff)' }}>Stop</button>
             </div>
+            {stepsOf === j.id && (
+              <ol style={{ listStyle: 'none', margin: '8px 0 2px', padding: 0, fontSize: 14, lineHeight: 1.6 }}>
+                {j.steps.map((s, i) => <li key={i} style={{ opacity: s.state === 'pending' ? 0.6 : 1 }}><span aria-hidden>{s.state === 'done' ? '✓ ' : s.state === 'failed' ? '✕ ' : s.state === 'active' ? '● ' : '○ '}</span>{s.label}<span className="sr-only">{s.state === 'done' ? ', done' : s.state === 'active' ? ', doing this now' : s.state === 'failed' ? ', did not finish' : ', still to do'}</span></li>)}
+              </ol>
+            )}
             {steering === j.id && (
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 <input value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. only include Bidfood" aria-label={'Change ' + j.title}

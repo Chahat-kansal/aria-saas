@@ -77,7 +77,7 @@ export async function POST(req: Request) {
         ...(await joinCreditFields(business_id, 'kiosk', null)),
         business_id,
         email: email.toLowerCase().trim(),
-        name: name?.trim() || null,
+        name: name?.trim() || email.toLowerCase().trim().split('@')[0], // NOT NULL: joining without a name was refused
         loyalty_points: 0,
         points_balance: 0,
         stamps_count: 0,

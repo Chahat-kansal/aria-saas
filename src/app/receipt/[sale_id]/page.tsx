@@ -1,4 +1,5 @@
 'use client'
+import { SaveCopy } from '@/components/public/SaveCopy'
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 
@@ -38,7 +39,7 @@ export default function ReceiptPortalPage() {
 
   if (loading) return (
     <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <p style={{ color: '#6B6B6B', fontSize: 14 }}>Loading receipt...</p>
+      <p style={{ color: '#56645c', fontSize: 14 }}>Loading receipt...</p>
     </div>
   )
 
@@ -71,11 +72,11 @@ export default function ReceiptPortalPage() {
           {/* Sale info */}
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #EBEBEB' }}>
             <div>
-              <div style={{ fontSize: 11, color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{invoice?.title ?? 'Receipt'}</div>
+              <div style={{ fontSize: 11, color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{invoice?.title ?? 'Receipt'}</div>
               <div style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1A' }}>#{sale.sale_number}</div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 11, color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Date</div>
+              <div style={{ fontSize: 11, color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Date</div>
               <div style={{ fontSize: 12, color: '#1A1A1A' }}>{date}</div>
             </div>
           </div>
@@ -86,10 +87,10 @@ export default function ReceiptPortalPage() {
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '8px 0', borderBottom: i < items.length - 1 ? '1px solid #F0F0F0' : 'none' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 500, color: '#1A1A1A' }}>{item.product_name}{invoice?.mixed && invoice.taxable[i] ? ' *' : ''}</div>
-                  {!!item.modifiers?.length && <div style={{ fontSize: 12, color: '#6B6B6B' }}>{item.modifiers.map(m => m?.name).filter(Boolean).join(', ')}</div>}
-                  <div style={{ fontSize: 11, color: '#999' }}>
+                  {!!item.modifiers?.length && <div style={{ fontSize: 12, color: '#56645c' }}>{item.modifiers.map(m => m?.name).filter(Boolean).join(', ')}</div>}
+                  <div style={{ fontSize: 11, color: '#56645c' }}>
                     {item.quantity} x {money(item.unit_price)}
-                    {item.discount_percent > 0 && <span style={{ color: '#00B140', marginLeft: 6 }}>{item.discount_percent}% off</span>}
+                    {item.discount_percent > 0 && <span style={{ color: '#00752b', marginLeft: 6 }}>{item.discount_percent}% off</span>}
                   </div>
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: '#1A1A1A', marginLeft: 12 }}>{money(item.line_total)}</div>
@@ -101,13 +102,13 @@ export default function ReceiptPortalPage() {
           <div style={{ background: '#F6F6F4', borderRadius: 10, padding: '12px 16px', marginBottom: 16 }}>
             {sale.discount_amount > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 12, color: '#6B6B6B' }}>Discount</span>
-                <span style={{ fontSize: 12, color: '#00B140', fontWeight: 600 }}>-{money(sale.discount_amount)}</span>
+                <span style={{ fontSize: 12, color: '#56645c' }}>Discount</span>
+                <span style={{ fontSize: 12, color: '#00752b', fontWeight: 600 }}>-{money(sale.discount_amount)}</span>
               </div>
             )}
             {(!invoice || invoice.gst_label) && <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, color: '#6B6B6B' }}>{invoice?.gst_label ?? 'GST (inc.)'}</span>
-              <span style={{ fontSize: 12, color: '#6B6B6B' }}>{money(invoice?.gst ?? sale.tax_amount)}</span>
+              <span style={{ fontSize: 12, color: '#56645c' }}>{invoice?.gst_label ?? 'GST (inc.)'}</span>
+              <span style={{ fontSize: 12, color: '#56645c' }}>{money(invoice?.gst ?? sale.tax_amount)}</span>
             </div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid #EBEBEB' }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1A' }}>Total</span>
@@ -117,18 +118,19 @@ export default function ReceiptPortalPage() {
           </div>
 
           {invoice?.buyer && <p style={{ fontSize: 12, color: '#3f3f3f', margin: '0 0 8px' }}>Sold to: {invoice.buyer}</p>}
-          {invoice?.mixed && <p style={{ fontSize: 12, color: '#6B6B6B', margin: '0 0 12px' }}>{invoice.note}</p>}
+          {invoice?.mixed && <p style={{ fontSize: 12, color: '#56645c', margin: '0 0 12px' }}>{invoice.note}</p>}
 
           {/* Payment */}
           <div style={{ textAlign: 'center', paddingTop: 4, borderTop: '1px solid #EBEBEB' }}>
-            <div style={{ fontSize: 12, color: '#6B6B6B', marginBottom: 4 }}>{refund ? 'Refunded by ' : unpaid ? 'To pay by ' : 'Paid by '}{(payments.length ? payments.map(p => METHOD[p.payment_method] ?? p.payment_method) : [METHOD[sale.payment_method] ?? sale.payment_method]).join(' + ')}</div>
+            <div style={{ fontSize: 12, color: '#56645c', marginBottom: 4 }}>{refund ? 'Refunded by ' : unpaid ? 'To pay by ' : 'Paid by '}{(payments.length ? payments.map(p => METHOD[p.payment_method] ?? p.payment_method) : [METHOD[sale.payment_method] ?? sale.payment_method]).join(' + ')}</div>
             <div style={{ display: 'inline-block', background: refund || unpaid ? 'rgba(180,83,9,0.1)' : 'rgba(0,177,64,0.1)', color: refund || unpaid ? '#92400e' : '#007A2C', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20 }}>{refund ? 'REFUND' : unpaid ? 'NOT PAID YET' : 'PAID'}</div>
           </div>
         </div>
 
         <div style={{ padding: '12px 24px 20px', textAlign: 'center', borderTop: '1px solid #EBEBEB' }}>
-          <p style={{ fontSize: 11, color: '#999' }}>Thank you for your purchase!</p>
-          {business?.email && <p style={{ fontSize: 11, color: '#999' }}>Questions? {business.email}</p>}
+          <p style={{ fontSize: 11, color: '#56645c' }}>Thank you for your purchase!</p>
+          <SaveCopy />
+          {business?.email && <p style={{ fontSize: 11, color: '#56645c' }}>Questions? {business.email}</p>}
         </div>
       </div>
     </div>

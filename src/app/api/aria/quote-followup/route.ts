@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
@@ -92,7 +93,7 @@ Return JSON: {"draft": "...", "win_score": 0}`,
     : null
 
   if (winScore !== null) {
-    await supabaseAdmin.from('quotes').update({ win_score: winScore }).eq('id', quote_id)
+    noted(await supabaseAdmin.from('quotes').update({ win_score: winScore }).eq('id', quote_id), 'quotes update')
   }
 
   const subject = `Following up on your quote from ${bizName}`

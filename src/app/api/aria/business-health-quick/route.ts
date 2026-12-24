@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -88,15 +89,15 @@ export const GET = withErrorCapture('aria/business-health-quick', async (req: Re
   // Run all queries in parallel — each wrapped in async IIFE to avoid PromiseLike .catch issues
   const [stockResult, customersResult, unansweredCount, expiringStaffCount, currentSalesResult, previousSalesResult] =
     await Promise.all([
-      (async () => { try { const r = await supabase.from('pos_products').select('stock_quantity, low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true); return { data: r.data as StockRow[] | null, error: r.error }; } catch { return emptyData<StockRow>(); } })(),
-      (async () => { try { const r = await supabase.from('pos_customers').select('last_visit').eq('business_id', businessId); return { data: r.data as CustomerRow[] | null, error: r.error }; } catch { return emptyData<CustomerRow>(); } })(),
+      (async () => { try { const r = await allRows(supabase.from('pos_products').select('stock_quantity, low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true).order('id')); return { data: r.data as StockRow[] | null, error: r.error }; } catch { return emptyData<StockRow>(); } })(),
+      (async () => { try { const r = await allRows(supabase.from('pos_customers').select('last_visit').eq('business_id', businessId).order('id')); return { data: r.data as CustomerRow[] | null, error: r.error }; } catch { return emptyData<CustomerRow>(); } })(),
       (async () => { try { const r = await supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('business_id', businessId).is('response', null); return r.count ?? 0; } catch { return 0; } })(),
       (async () => { try { const r = await supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'active').lte('visa_expiry_date', thirtyDaysFromNow); return r.count ?? 0; } catch { return 0; } })(),
       // INTEL-COMPUTE-4 — both revenue-trend queries had NO status filter at all (worse than
       // neq('voided')) -- draft/voided/refunded all summed into "revenue". status='completed'
       // matches getRevenueSnapshot()'s canonical rule.
-      (async () => { try { const r = await supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', sevenDaysAgo); return { data: r.data as SaleRow[] | null, error: r.error }; } catch { return emptyData<SaleRow>(); } })(),
-      (async () => { try { const r = await supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', fourteenDaysAgo).lt('created_at', sevenDaysAgo); return { data: r.data as SaleRow[] | null, error: r.error }; } catch { return emptyData<SaleRow>(); } })(),
+      (async () => { try { const r = await allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', sevenDaysAgo).order('id')); return { data: r.data as SaleRow[] | null, error: r.error }; } catch { return emptyData<SaleRow>(); } })(),
+      (async () => { try { const r = await allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', fourteenDaysAgo).lt('created_at', sevenDaysAgo).order('id')); return { data: r.data as SaleRow[] | null, error: r.error }; } catch { return emptyData<SaleRow>(); } })(),
     ]);
 
   // FIX-HONESTY-1 — every check below can only SUBTRACT from 100, so a business with no products,

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   let body: any
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Invalid body' }, { status: 400 }) }
 
-  const { business_id, post_id, cost_aud, duration_seconds, provider, reel_mode, reel_style, fal_request_id } = body
+  const { business_id, post_id, cost_aud, duration_seconds, provider, fal_request_id } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const supabase = createServerSupabaseClient()
@@ -32,16 +33,16 @@ export async function POST(req: NextRequest) {
 
   // Log individual reel usage
   try {
-    await supabaseAdmin.from('reel_usage_log').insert({
+    // provider / reel_mode / reel_style have no columns; the model name is the part worth keeping.
+    const { error: logErr } = await supabaseAdmin.from('reel_usage_log').insert({
       business_id,
-      post_id: post_id || null,
+      social_post_id: post_id || null,
       cost_aud: cost_aud || 0.56,
       duration_seconds: duration_seconds || 15,
-      provider: provider || 'fal-ai/kling-video/v2.1/standard',
-      reel_mode: reel_mode || null,
-      reel_style: reel_style || null,
+      model: provider || 'fal-ai/kling-video/v2.1/standard',
       fal_request_id: fal_request_id || null,
     })
+    if (logErr) console.error('[billing/reels-usage] usage not logged:', logErr.message)
   } catch (e) { console.error('[silent-catch]', e) }
 
   // Upsert monthly invoice atomically
@@ -79,9 +80,9 @@ export async function POST(req: NextRequest) {
           price: process.env.STRIPE_REELS_PRICE_ID,
         })
         try {
-          await supabaseAdmin.from('business_subscriptions')
+          noted(await supabaseAdmin.from('business_subscriptions')
             .update({ reels_stripe_item_id: item.id })
-            .eq('business_id', business_id)
+            .eq('business_id', business_id), 'business_subscriptions update')
         } catch (e) { console.error('[silent-catch]', e) }
         await stripe.subscriptionItems.createUsageRecord(item.id, {
           quantity: 1,

@@ -841,7 +841,7 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
 
   // ── PARITY-2A P1 · the answer's charts and chips go into the stored thread ─────────────────
   const hasEvidence = !!(verified.result.body.provenance as { evidence?: unknown } | undefined)?.evidence
-  if (opts.persistExtras && (outcome.result.blocks?.length || outcome.result.followups?.length || hasEvidence)) {
+  if (opts.persistExtras && (outcome.result.blocks?.length || outcome.result.followups?.length || hasEvidence || outcome.result.toolCalls.length || outcome.result.usedCouncil)) {
     const tPersist = Date.now()
     try {
       await opts.persistExtras(envelope.bid, verified.result, new Date(t0).toISOString())

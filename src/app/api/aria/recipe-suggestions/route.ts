@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { runAriaModel } from '@/lib/aria/model-router';
@@ -32,8 +33,8 @@ async function _POST(req: Request) {
     const [bizRes, productsRes, salesRes] = await Promise.all([
       supabase.from('businesses').select('name, industry').eq('id', business_id).maybeSingle(),
       supabase.from('pos_products').select('name, category, price, stock_quantity').eq('business_id', business_id).limit(100),
-      supabase.from('pos_sale_items').select('product_name, quantity').eq('business_id', business_id)
-        .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()).limit(500),
+      allRows(supabase.from('pos_sale_items').select('product_name, quantity').eq('business_id', business_id)
+        .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()).order('id')),
     ]);
 
     const business = bizRes.data;

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { notSaved, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -62,6 +63,12 @@ async function _POST(req: Request) {
   const biz = await verifyOwnership(supabase, user.id, business_id);
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+  // finished_item_id is NOT NULL and the page sends only the bill of materials, which has it.
+  const { data: bom, error: bomErr } = await supabase.from('warehouse_bom').select('finished_item_id')
+    .eq('id', bom_id).eq('business_id', business_id).maybeSingle();
+  if (bomErr) return NextResponse.json({ error: bomErr.message }, { status: 500 });
+  if (!bom) return NextResponse.json({ error: 'That bill of materials was not found' }, { status: 404 });
+
   const today = new Date().toISOString().split('T')[0];
   const { count } = await supabase
     .from('warehouse_production_orders')
@@ -74,7 +81,7 @@ async function _POST(req: Request) {
     .insert({
       business_id,
       bom_id,
-      finished_item_id: finished_item_id ?? null,
+      finished_item_id: finished_item_id ?? bom.finished_item_id,
       finished_item_name,
       quantity_planned,
       quantity_produced: 0,
@@ -122,6 +129,7 @@ async function _PATCH(req: Request) {
   if (body.actual_end !== undefined) updates.actual_end = body.actual_end;
   if (body.notes !== undefined) updates.notes = body.notes;
 
+  const problems: string[] = [];
   if (status === 'completed') {
     const { data: order } = await supabase
       .from('warehouse_production_orders')
@@ -146,7 +154,7 @@ async function _PATCH(req: Request) {
             .single();
           if (prod) {
             const newQty = Math.max(0, (prod.stock_quantity as number) - comp.quantity_required * qty_produced);
-            await supabase.from('pos_products').update({ stock_quantity: newQty }).eq('id', prod.id);
+            noted(await supabase.from('pos_products').update({ stock_quantity: newQty }).eq('id', prod.id), 'stock for an ingredient', problems);
           }
         } catch {
           // non-fatal
@@ -163,7 +171,7 @@ async function _PATCH(req: Request) {
             .single();
           if (finProd) {
             const newQty = (finProd.stock_quantity as number) + qty_produced;
-            await supabase.from('pos_products').update({ stock_quantity: newQty }).eq('id', finProd.id);
+            noted(await supabase.from('pos_products').update({ stock_quantity: newQty }).eq('id', finProd.id), 'stock for the finished item', problems);
           }
         } catch {
           // non-fatal
@@ -196,7 +204,7 @@ async function _PATCH(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ order: data });
+  return NextResponse.json({ order: data, ...notSaved(problems) });
 }
 
 export const GET = withErrorCapture('warehouse/assembly', _GET)

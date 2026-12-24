@@ -58,7 +58,7 @@ async function _POST(req: Request) {
         .is('deleted_at', null),
       supabase
         .from('visa_documents')
-        .select('id, agent_id, original_name, original_type, file_size, created_at, encryption_version')
+        .select('id, agent_id, original_name:document_name, original_type, file_size, created_at, encryption_version')
         .eq('agent_id', user.id) // LIVE-REPAIR-3 — no business_id column (live schema: agent_id)
         .is('deleted_at', null),
     ]);

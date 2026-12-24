@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // LOY-FRAUD — rules-based abuse detection across the now-complete earn surface (base earn, challenges,
@@ -22,9 +23,9 @@ interface TxnRow { customer_id: string | null; type: string; points_delta: numbe
 
 async function detectLedgerSignals(businessId: string): Promise<Candidate[]> {
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
-  const { data: txns } = await supabaseAdmin.from('pos_loyalty_transactions')
+  const { data: txns } = await allRows(supabaseAdmin.from('pos_loyalty_transactions')
     .select('customer_id, type, points_delta, created_at')
-    .eq('business_id', businessId).gte('created_at', weekAgo).limit(5000)
+    .eq('business_id', businessId).gte('created_at', weekAgo).order('id'))
 
   const velocityCutoff = Date.now() - VELOCITY_WINDOW_MIN * 60000
   const per: Record<string, { redeems: number; earned: number; recentEarns: number; maxDelta: number }> = {}
@@ -65,8 +66,8 @@ async function detectReferralRings(businessId: string): Promise<Candidate[]> {
 }
 
 async function detectSharedIdentity(businessId: string): Promise<Candidate[]> {
-  const { data: custs } = await supabaseAdmin.from('pos_customers')
-    .select('id, email, phone').eq('business_id', businessId).limit(20000)
+  const { data: custs } = await allRows(supabaseAdmin.from('pos_customers')
+    .select('id, email, phone').eq('business_id', businessId).order('id'))
   const byContact: Record<string, string[]> = {}
   for (const c of custs ?? []) {
     for (const key of [c.email ? `e:${String(c.email).toLowerCase()}` : null, c.phone ? `p:${c.phone}` : null]) {

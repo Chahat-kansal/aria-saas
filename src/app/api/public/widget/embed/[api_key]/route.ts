@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { domainList } from '@/lib/widget/origin'
 import { publicOrigin } from '@/lib/public/site-url'
+import { inkOn } from '@/lib/widget/ink'
 
 export async function GET(
   _req: Request,
@@ -65,6 +66,7 @@ export async function GET(
   var CHAT_TOKEN = ${chatToken};
   var BOT_NAME = ${botName};
   var COLOR = '${color}';
+  var INK = '${inkOn(color)}'; // words and icons on the shop's own colour: white, or dark when the colour is pale
   var GREETING = ${greeting};
   var BASE_URL = ${baseUrl};
   var conversationId = null;
@@ -79,37 +81,37 @@ export async function GET(
   style.textContent = [
     '#aria-widget-btn{position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 24px rgba(0,0,0,0.25);z-index:99999;transition:transform 0.2s,box-shadow 0.2s;background:' + COLOR + '}',
     '#aria-widget-btn:hover{transform:scale(1.08);box-shadow:0 8px 32px rgba(0,0,0,0.3)}',
-    '#aria-widget-btn svg{width:26px;height:26px;fill:#fff}',
+    '#aria-widget-btn svg{width:26px;height:26px;fill:' + INK + '}',
     '#aria-widget-badge{position:absolute;top:-4px;right:-4px;width:18px;height:18px;background:#ef4444;border-radius:50%;font-size:11px;font-weight:700;color:#fff;display:none;align-items:center;justify-content:center;border:2px solid #fff}',
     '#aria-widget-panel{position:fixed;bottom:92px;right:24px;width:360px;height:520px;border-radius:20px;background:#fff;box-shadow:0 16px 64px rgba(0,0,0,0.22);z-index:99998;display:none;flex-direction:column;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:opacity 0.2s,transform 0.2s;opacity:0;transform:translateY(12px) scale(0.97)}',
     '#aria-widget-panel.open{display:flex;opacity:1;transform:translateY(0) scale(1)}',
-    '@media(max-width:480px){#aria-widget-panel{width:calc(100vw - 16px);height:calc(100vh - 100px);bottom:80px;right:8px;border-radius:16px}}',
-    '#aria-w-header{background:' + COLOR + ';padding:14px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}',
+    '@media(max-width:480px){#aria-widget-panel{width:calc(100vw - 16px);height:calc(100vh - 100px);height:calc(100dvh - 100px);bottom:88px;right:8px;box-sizing:border-box;border-radius:16px}}',
+    '#aria-w-header{background:' + COLOR + ';color:' + INK + ';padding:10px 8px 10px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}',
     '#aria-w-avatar{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}',
-    '#aria-w-name{color:#fff;font-weight:700;font-size:14px}',
-    '#aria-w-status{color:rgba(255,255,255,0.7);font-size:11px}',
-    '#aria-w-close{margin-left:auto;background:none;border:none;color:rgba(255,255,255,0.8);cursor:pointer;font-size:20px;line-height:1;padding:4px 6px;border-radius:8px}',
-    '#aria-w-close:hover{background:rgba(255,255,255,0.15);color:#fff}',
+    '#aria-w-name{color:inherit;font-weight:700;font-size:16px}',
+    '#aria-w-status{color:inherit;font-size:13px}',
+    '#aria-w-close{margin-left:auto;background:none;border:none;color:inherit;cursor:pointer;font-size:26px;line-height:1;width:44px;height:44px;padding:0;border-radius:8px}',
+    '#aria-w-close:hover{background:rgba(255,255,255,0.15)}',
     '#aria-w-messages{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}',
     '#aria-w-messages::-webkit-scrollbar{width:4px}',
     '#aria-w-messages::-webkit-scrollbar-thumb{background:rgba(0,0,0,0.1);border-radius:2px}',
-    '.aria-msg{max-width:82%;padding:10px 13px;border-radius:16px;font-size:13.5px;line-height:1.55;word-break:break-word}',
+    '.aria-msg{max-width:82%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.5;word-break:break-word}',
     '.aria-msg-bot{background:#f3f4f6;color:#111;border-bottom-left-radius:4px;align-self:flex-start}',
-    '.aria-msg-user{background:' + COLOR + ';color:#fff;border-bottom-right-radius:4px;align-self:flex-end}',
+    '.aria-msg-user{background:' + COLOR + ';color:' + INK + ';border-bottom-right-radius:4px;align-self:flex-end}',
     '.aria-typing{display:flex;gap:5px;align-items:center;padding:10px 14px}',
     '.aria-dot{width:7px;height:7px;border-radius:50%;background:#9ca3af;animation:aria-bounce 1.2s infinite}',
     '.aria-dot:nth-child(2){animation-delay:0.2s}.aria-dot:nth-child(3){animation-delay:0.4s}',
     '@keyframes aria-bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}',
     '#aria-w-footer{padding:10px 12px;border-top:1px solid #f0f0f0;display:flex;gap:8px;flex-shrink:0;align-items:flex-end}',
-    '#aria-w-input{flex:1;border:1.5px solid #e5e7eb;border-radius:12px;padding:9px 13px;font-size:13px;font-family:inherit;resize:none;outline:none;max-height:100px;min-height:40px;transition:border-color 0.15s;line-height:1.45}',
+    '#aria-w-input{flex:1;border:1.5px solid #e5e7eb;border-radius:12px;padding:10px 13px;font-size:16px;color:#111;background:#fff;font-family:inherit;box-sizing:border-box;resize:none;outline:none;max-height:100px;min-height:44px;transition:border-color 0.15s;line-height:1.45}',
     '#aria-w-input:focus{border-color:' + COLOR + '}',
-    '#aria-w-send{width:38px;height:38px;border-radius:11px;background:' + COLOR + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity 0.15s}',
+    '#aria-w-send{width:44px;height:44px;border-radius:11px;background:' + COLOR + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity 0.15s}',
     '#aria-w-send:hover{opacity:0.85}',
-    '#aria-w-send svg{width:16px;height:16px;fill:#fff}',
-    '#aria-w-powered{text-align:center;padding:4px 0 8px;font-size:10px;color:#9ca3af}',
-    '#aria-w-powered a{color:' + COLOR + ';text-decoration:none;font-weight:600}',
-    '.aria-booking-card{background:linear-gradient(135deg,' + COLOR + '18,' + COLOR + '08);border:1.5px solid ' + COLOR + '33;border-radius:12px;padding:12px;margin-top:4px;font-size:12.5px;color:#111}',
-    '.aria-booking-card strong{color:' + COLOR + '}',
+    '#aria-w-send svg{width:18px;height:18px;fill:' + INK + '}',
+    '#aria-w-powered{text-align:center;padding:4px 0 8px;font-size:12px;color:#666}',
+    '#aria-w-powered a{color:#444;text-decoration:underline;font-weight:600}',
+    '.aria-booking-card{background:linear-gradient(135deg,' + COLOR + '18,' + COLOR + '08);border:1.5px solid ' + COLOR + '33;border-radius:12px;padding:12px;margin-top:4px;font-size:14px;color:#111}',
+    '.aria-booking-card strong{color:#111}',
   ].join('');
   document.head.appendChild(style);
 
@@ -135,7 +137,7 @@ export async function GET(
     '  <div><div id="aria-w-name"></div><div id="aria-w-status">● Online</div></div>',
     '  <button id="aria-w-close" aria-label="Close chat">×</button>',
     '</div>',
-    '<div id="aria-w-messages"></div>',
+    '<div id="aria-w-messages" role="log" aria-live="polite"></div>',
     '<div id="aria-w-footer">',
     '  <textarea id="aria-w-input" placeholder="Type a message..." rows="1" aria-label="Chat message"></textarea>',
     '  <button id="aria-w-send" aria-label="Send message"><svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>',
@@ -147,8 +149,9 @@ export async function GET(
 
   var msgContainer = document.getElementById('aria-w-messages');
   var input = document.getElementById('aria-w-input');
-  var badge = document.getElementById('aria-widget-badge');
   var isOpen = false;
+  var sending = false;
+  function badge() { return document.getElementById('aria-widget-badge'); } // the button's picture is redrawn, so look it up each time
 
   function addMsg(role, text, isBooking) {
     var div = document.createElement('div');
@@ -178,8 +181,8 @@ export async function GET(
     isOpen = true;
     panel.style.display = 'flex';
     setTimeout(function() { panel.classList.add('open'); input.focus(); }, 10);
-    badge.style.display = 'none';
-    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+    btn.setAttribute('aria-label', 'Close chat');
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
     if (messages.length === 0 && !greeted) {
       greeted = true;
       setTimeout(function() { addMsg('bot', GREETING); }, 300);
@@ -189,17 +192,21 @@ export async function GET(
   function closePanel() {
     isOpen = false;
     panel.classList.remove('open');
-    setTimeout(function() { panel.style.display = 'none'; }, 220);
-    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg><div id="aria-widget-badge" style="display:none"></div>';
+    setTimeout(function() { if (!isOpen) panel.style.display = 'none'; }, 220);
+    btn.setAttribute('aria-label', 'Chat with us');
+    btn.focus();
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg><div id="aria-widget-badge" style="display:none"></div>';
   }
 
   btn.addEventListener('click', function() { isOpen ? closePanel() : openPanel(); });
   document.getElementById('aria-w-close').addEventListener('click', closePanel);
+  panel.addEventListener('keydown', function(e) { if (e.key === 'Escape') closePanel(); });
 
   async function sendMessage() {
     var text = input.value.trim();
-    if (!text) return;
-    input.value = ''; input.style.height = '40px';
+    if (!text || sending) return;
+    sending = true;
+    input.value = ''; input.style.height = '44px';
     addMsg('user', text);
     messages.push({ role: 'user', content: text });
     showTyping();
@@ -233,12 +240,19 @@ export async function GET(
           msgContainer.scrollTop = msgContainer.scrollHeight;
         }
       } else {
-        addMsg('bot', 'Sorry, something went wrong. Please try again.');
+        failed(text, 'Sorry, something went wrong. Your message is back in the box, so you can send it again.');
       }
     } catch(e) {
       hideTyping();
-      addMsg('bot', 'Connection error. Please try again.');
+      failed(text, 'That did not send. Check your internet. Your message is back in the box, so you can send it again.');
     }
+    sending = false;
+  }
+  // A message that got no answer is not lost: it goes back in the box, unless the person is already writing another.
+  function failed(text, words) {
+    addMsg('bot', words);
+    if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
+    if (!input.value) input.value = text;
   }
 
   // INBOX-1 — replies a person sends from the Aria inbox appear here while the chat is open.
@@ -262,7 +276,7 @@ export async function GET(
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   });
   input.addEventListener('input', function() {
-    this.style.height = '40px';
+    this.style.height = '44px';
     this.style.height = Math.min(this.scrollHeight, 100) + 'px';
   });
 
@@ -270,8 +284,8 @@ export async function GET(
   if (!store('aria_widget_seen')) {
     setTimeout(function() {
       if (!isOpen) {
-        badge.textContent = '1';
-        badge.style.display = 'flex';
+        badge().textContent = '1';
+        badge().style.display = 'flex';
         store('aria_widget_seen', '1');
       }
     }, 8000);

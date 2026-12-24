@@ -6,6 +6,8 @@ import { notFound } from 'next/navigation'
 import { customerPageMetadata } from '@/lib/public/metadata'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
+import { shownStatus } from '@/lib/products/availability'
 import { ItemDetailClient } from './ItemDetailClient'
 
 type Product = {
@@ -18,6 +20,7 @@ type Product = {
   is_active: boolean | null
   tags: unknown
   allergens: unknown
+  status?: string | null
 }
 
 export type ModOption = {
@@ -88,7 +91,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
 
   const { data: product } = await supabaseAdmin
     .from('pos_products')
-    .select('id, name, description, price, image_url, category, is_active, tags, allergens, status')
+    .select('id, name, description, price, image_url, category, is_active, tags, allergens, status, track_stock, track_inventory, stock_quantity')
     .eq('id', id)
     .eq('business_id', bid)
     .is('deleted_at', null)
@@ -160,7 +163,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
   return (
     <ItemDetailClient
       slug={slug}
-      product={product as Product}
+      product={{ ...(product as Product), status: shownStatus(product, (await loadPublicOrdering(bid)).enabled) }}
       modifierGroups={modifierGroups}
     />
   )

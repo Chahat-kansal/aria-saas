@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -22,9 +23,9 @@ async function _GET() {
   if (!bid) return NextResponse.json({ staff: [], flags: [] });
 
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const { data } = await supabase.from('pos_sales')
+  const { data } = await allRows(supabase.from('pos_sales')
     .select('served_by, status, total_amount')
-    .eq('business_id', bid).gte('created_at', since).limit(10000);
+    .eq('business_id', bid).gte('created_at', since).order('id'));
 
   const rows = (data ?? []) as SaleRow[];
   const perStaff: Record<string, { sales: number; voids: number; refunds: number }> = {};

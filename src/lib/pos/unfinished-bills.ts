@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { OPEN_BILL } from '@/lib/pos/open-bill-kind'
 
@@ -24,7 +25,7 @@ export async function readUnfinished(db: SupabaseClient, businessId: string, now
   const open = ((data ?? []) as unknown as Draft[]).filter(s => s.source !== OPEN_BILL && (s.pos_sale_items ?? []).length > 0 && !(s.pos_sale_payments ?? []).length)
   const ids = Array.from(new Set(open.flatMap(s => s.pos_sale_items.map(i => i.product_id)).filter((x): x is string => !!x)))
   if (!ids.length) return []
-  const { data: products, error: prodErr } = await db.from('pos_products').select('*').eq('business_id', businessId).in('id', ids)
+  const { data: products, error: prodErr } = await allRowsFor(ids, some => db.from('pos_products').select('*').eq('business_id', businessId).in('id', some).order('id'))
   if (prodErr) { console.error('[unfinished-bills] items not read:', prodErr.message); return [] }
   const byId = new Map((products ?? []).map((p: { id: string }) => [p.id, p]))
   return open.filter(s => s.pos_sale_items.every(i => i.product_id && byId.has(i.product_id))).map(s => ({

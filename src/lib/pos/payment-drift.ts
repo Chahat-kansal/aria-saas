@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 /**
@@ -105,13 +106,13 @@ export async function getPaymentDrift(businessId: string, sinceIso: string, unti
   const from = sinceIso > floor ? sinceIso : floor
   const to = untilIso ?? new Date().toISOString()
 
-  const { data: sales, error: salesErr } = await supabaseAdmin
+  const { data: sales, error: salesErr } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('id, created_at, payment_method, total_amount')
     .eq('business_id', businessId)          // the door: supabaseAdmin does not reach RLS
     .eq('status', 'completed')              // RULE 6 — the canonical revenue filter
     .gte('created_at', from)
-    .lte('created_at', to)
+    .lte('created_at', to).order('id'))
   if (salesErr) throw new Error('[payment-drift] sales read failed: ' + salesErr.message)
 
   const saleIds = (sales ?? []).map(s => String(s.id))
@@ -119,11 +120,11 @@ export async function getPaymentDrift(businessId: string, sinceIso: string, unti
     return { sales_checked: 0, sales_total: 0, recorded_total: 0, incidents: [], from, to }
   }
 
-  const { data: payments, error: payErr } = await supabaseAdmin
+  const { data: payments, error: payErr } = await allRowsFor(saleIds, some => supabaseAdmin
     .from('pos_sale_payments')
     .select('sale_id, amount')
     .eq('business_id', businessId)          // scoped in its own right, not via the sale
-    .in('sale_id', saleIds)
+    .in('sale_id', some).order('id'))
   if (payErr) throw new Error('[payment-drift] payments read failed: ' + payErr.message)
 
   return {

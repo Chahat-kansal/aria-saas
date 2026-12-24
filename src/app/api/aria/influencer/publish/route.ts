@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -94,12 +95,12 @@ async function _POST(req: NextRequest) {
     const pubData = await publishRes.json()
     if (pubData.error) return NextResponse.json({ error: pubData.error.message }, { status: 500 })
 
-    await supabaseAdmin.from('aria_influencer_posts')
+    noted(await supabaseAdmin.from('aria_influencer_posts')
       .update({
         status: 'published', instagram_post_id: pubData.id, published_at: new Date().toISOString(),
         story_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       })
-      .eq('id', post_id)
+      .eq('id', post_id), 'aria_influencer_posts update')
 
     return NextResponse.json({ ok: true, instagram_post_id: pubData.id, post_type: 'story' })
   }
@@ -149,9 +150,9 @@ async function _POST(req: NextRequest) {
   if (pubData.error) return NextResponse.json({ error: pubData.error.message }, { status: 500 })
 
   // Mark as published
-  await supabaseAdmin.from('aria_influencer_posts')
+  noted(await supabaseAdmin.from('aria_influencer_posts')
     .update({ status: 'published', instagram_post_id: pubData.id, published_at: new Date().toISOString() })
-    .eq('id', post_id)
+    .eq('id', post_id), 'aria_influencer_posts update')
 
   return NextResponse.json({ ok: true, instagram_post_id: pubData.id })
 }

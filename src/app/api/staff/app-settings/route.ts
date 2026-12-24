@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -45,7 +46,7 @@ async function _GET(req: Request) {
     readTeamSettings(o.business_id),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,user_id,portal_enabled,custom_fields').eq('business_id', o.business_id).eq('status', 'active').order('first_name'),
     loadCheckedDays(o.business_id, from, today),
-    supabaseAdmin.from('pos_timesheets').select('id,staff_name,clock_in,allowances').eq('business_id', o.business_id).gte('clock_in', new Date(Date.now() - 14 * 86_400_000).toISOString()).order('clock_in', { ascending: false }).limit(500),
+    allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_name,clock_in,allowances').eq('business_id', o.business_id).gte('clock_in', new Date(Date.now() - 14 * 86_400_000).toISOString()).order('clock_in', { ascending: false }).order('id')),
   ])
   if (staffQ.error) return NextResponse.json({ error: staffQ.error.message }, { status: 500 })
   if (sheetQ.error) return NextResponse.json({ error: sheetQ.error.message }, { status: 500 })

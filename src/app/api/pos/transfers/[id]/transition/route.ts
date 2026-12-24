@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { noted } from '@/lib/db/saved'
 import { waitUntil } from '@vercel/functions';
 import { NextResponse } from 'next/server';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
@@ -63,7 +64,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
       if (u.variance_reason !== undefined)   patch.variance_reason = u.variance_reason || null;
       if (u.variance_note !== undefined)     patch.variance_note = u.variance_note || null;
       if (Object.keys(patch).length) {
-        await supabase.from('pos_inventory_transfer_items').update(patch).eq('id', u.id).eq('transfer_id', id);
+        noted(await supabase.from('pos_inventory_transfer_items').update(patch).eq('id', u.id).eq('transfer_id', id), 'pos_inventory_transfer_items update');
       }
     }
   }
@@ -138,25 +139,25 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
     updates.total_variance_units = variance.total_variance_units;
     updates.total_variance_cost = variance.total_variance_cost;
     for (const line of variance.lines) {
-      await supabase.from('pos_inventory_transfer_items').update({
+      noted(await supabase.from('pos_inventory_transfer_items').update({
         variance_units: line.variance_units,
-      }).eq('transfer_id', id).eq('product_id', line.product_id);
+      }).eq('transfer_id', id).eq('product_id', line.product_id), 'pos_inventory_transfer_items update');
     }
   }
 
-  await supabase.from('pos_inventory_transfers').update(updates).eq('id', id).eq('business_id', bid);
+  noted(await supabase.from('pos_inventory_transfers').update(updates).eq('id', id).eq('business_id', bid), 'pos_inventory_transfers update');
 
   const eventTypeMap: Partial<Record<TransferStatus, string>> = {
     requested: 'requested', approved: 'approved', in_transit: 'shipped',
     received: 'received', reconciled: 'reconciled', cancelled: 'cancelled',
   };
-  await supabase.from('pos_transfer_events').insert({
+  noted(await supabase.from('pos_transfer_events').insert({
     transfer_id: id, business_id: bid,
     event_type: eventTypeMap[to_status] ?? 'created',
     from_status: from, to_status,
     actor_user_id: userId, actor_pos_user_id: pos_user_id ?? null,
     metadata: { cancellation_reason: cancellation_reason ?? null },
-  });
+  }), 'pos_transfer_events insert');
 
   // Fire ariaObserve for negative variance on reconciled
   if (to_status === 'reconciled' && Number(updates.total_variance_units) < 0) {

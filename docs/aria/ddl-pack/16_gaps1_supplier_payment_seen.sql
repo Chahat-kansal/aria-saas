@@ -1,3 +1,5 @@
+-- NOT NEEDED since FEAT-186 (24 Dec 2026), kept for the record: src/lib/inventory/bill-checks.ts keeps the keyed fingerprints in agent_settings ('supplier_bank_seen').
+-- Applying it is harmless and does nothing: no code reads it.
 -- DDL-PACK · 16 · GAPS-1 — remember the bank details last seen on each supplier's bills
 -- PROPOSED. NOT APPLIED. Written by the GAPS-1 run (23 Dec 2026); RULE 10a — Claude applies after founder yes.
 --

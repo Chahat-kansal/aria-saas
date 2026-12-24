@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -93,7 +94,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   })
   if (evtErr?.code !== '42P01' && evtErr) return NextResponse.json({ error: evtErr.message }, { status: 500 })
   // Mark last_seen_at
-  await supabase.from('pos_hardware_devices').update({ last_seen_at: new Date().toISOString() }).eq('id', params.id).eq('business_id', bid)
+  must(await supabase.from('pos_hardware_devices').update({ last_seen_at: new Date().toISOString() }).eq('id', params.id).eq('business_id', bid), 'pos_hardware_devices update')
   return NextResponse.json({ ok: true, action })
 }
 

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5f5f5f', ACCENT = '#d9f54e'
 const BORDER = `1.5px solid ${INK}`
 const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif"
@@ -99,10 +99,10 @@ export default function LoyaltyEntryPage() {
     toWallet()
   }
 
-  const inp: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontSize: 15, outline: 'none', boxSizing: 'border-box', fontFamily: FONT }
+  const inp: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontSize: 16, minHeight: 48, outline: 'none', boxSizing: 'border-box', fontFamily: FONT }
   const pinInp: React.CSSProperties = { ...inp, fontSize: 22, letterSpacing: 8, textAlign: 'center' }
   const btn: React.CSSProperties = { height: 48, borderRadius: 12, border: BORDER, background: ACCENT, color: INK, fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: FONT }
-  const linkBtn: React.CSSProperties = { background: 'none', border: 'none', color: INK, textDecoration: 'underline', cursor: 'pointer', fontSize: 13, fontFamily: FONT, padding: '6px 2px' }
+  const linkBtn: React.CSSProperties = { background: 'none', border: 'none', color: INK, textDecoration: 'underline', cursor: 'pointer', fontSize: 14, minHeight: 44, fontFamily: FONT, padding: '0 2px' }
   const lbl: React.CSSProperties = { fontSize: 12, color: INK_SOFT, fontWeight: 600 }
   const card: React.CSSProperties = { background: SURFACE, border: BORDER, borderRadius: 18, padding: 22, boxShadow: '4px 4px 0 #0a0a0a' }
 
@@ -129,7 +129,7 @@ export default function LoyaltyEntryPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <label htmlFor="loy-phone" style={lbl}>Mobile number</label>
               <input id="loy-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="04xx xxx xxx" style={inp} />
-              {error && <p style={{ color: '#d11', fontSize: 13, margin: '4px 0 0' }}>{error}</p>}
+              {error && <p style={{ color: '#b42318', fontSize: 13, margin: '4px 0 0' }}>{error}</p>}
               <button onClick={continueEmail} disabled={busy} style={{ ...btn, marginTop: 4, opacity: busy ? 0.6 : 1 }}>{busy ? 'Sending…' : 'Text me a code →'}</button>
               <p style={{ fontSize: 11, color: INK_SOFT, textAlign: 'center', margin: 0 }}>We&apos;ll send a one-time SMS code. No PIN needed.</p>
             </div>
@@ -137,7 +137,7 @@ export default function LoyaltyEntryPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <label htmlFor="loy-email" style={lbl}>Email</label>
               <input id="loy-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@email.com" style={inp} />
-              {error && <p style={{ color: '#d11', fontSize: 13, margin: '4px 0 0' }}>{error}</p>}
+              {error && <p style={{ color: '#b42318', fontSize: 13, margin: '4px 0 0' }}>{error}</p>}
               <button onClick={continueEmail} disabled={busy} style={{ ...btn, marginTop: 4, opacity: busy ? 0.6 : 1 }}>{busy ? 'Please wait…' : 'Continue →'}</button>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 {mode === 'login'
@@ -153,7 +153,7 @@ export default function LoyaltyEntryPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <p style={{ fontSize: 15, margin: 0 }}>Welcome back — enter your PIN.</p>
           <input inputMode="numeric" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••••" style={pinInp} />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={doLogin} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Signing in…' : 'Sign in →'}</button>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <button style={linkBtn} onClick={() => { setStep('email'); setPin('') }}>← Back</button>
@@ -165,7 +165,7 @@ export default function LoyaltyEntryPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {info && <p style={{ fontSize: 14, color: INK_SOFT, margin: 0 }}>{info}</p>}
           <input inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" style={pinInp} />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={verifyCode} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Checking…' : 'Verify →'}</button>
           <button style={linkBtn} onClick={() => { setStep('email'); setCode('') }}>← Back</button>
         </div>
@@ -175,7 +175,7 @@ export default function LoyaltyEntryPage() {
           <p style={{ fontSize: 15, margin: 0 }}>Choose a 6-digit PIN.</p>
           <input inputMode="numeric" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••••" style={pinInp} />
           <input inputMode="numeric" maxLength={6} value={confirm} onChange={e => setConfirm(e.target.value.replace(/\D/g, ''))} placeholder="Confirm PIN" style={pinInp} />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={setPinSubmit} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Set PIN & continue →'}</button>
         </div>
       )}

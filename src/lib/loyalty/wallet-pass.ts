@@ -90,6 +90,8 @@ export function googleWalletSaveUrl(p: PassData): string | null {
 // ── Apple Wallet — a .pkpass is a signed zip (PKCS#7 detached signature of the manifest). Building the
 // signature requires the Apple Pass Type ID certificate + key + WWDR cert. We assemble the pass.json
 // payload here; the signed bytes are produced only when those certs are configured. ──
+/** The Apple route answers with the pass's text, not a signed .pkpass file, and an iPhone cannot add that. True once it signs. */
+export const APPLE_PASS_SIGNED = false
 export function appleConfigured(): boolean {
   return !!(process.env.APPLE_PASS_TYPE_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_PASS_CERT && process.env.APPLE_PASS_KEY && process.env.APPLE_WWDR_CERT)
 }

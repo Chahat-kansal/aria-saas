@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
@@ -151,13 +152,13 @@ export async function buildPayrollRun(
 ): Promise<PayrollLineItem[]> {
   // TEAM-1 — venue midnight to venue midnight. It was cut at UTC midnight, so a Monday 7 am shift was paid in the week before.
   const period = venueDayWindow(periodStart, periodEnd, await resolveBusinessTimezone(businessId))
-  const { data: timesheets, error: tsErr } = await supabaseAdmin
+  const { data: timesheets, error: tsErr } = await allRows(supabaseAdmin
     .from('pos_timesheets')
     .select('id, staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents, pay_rate_cents, break_type, hours_worked, is_overtime, overtime_cents')
     .eq('business_id', businessId)
     .eq('approved', true)
     .gte('clock_in', period.from)
-    .lte('clock_in', period.to)
+    .lte('clock_in', period.to).order('id'))
 
   if (tsErr) throw new Error('pos_timesheets read failed: ' + tsErr.message) // was an empty pay run
 

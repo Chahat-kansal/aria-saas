@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -31,7 +32,7 @@ type Params = { params: Promise<{ slug: string }> }
 async function onHand(bid: string, productId: string, outletId: string | null): Promise<number> {
   let q = supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand').eq('business_id', bid).eq('product_id', productId)
   if (outletId) q = q.eq('outlet_id', outletId)
-  const { data } = await q
+  const { data } = await allRows(q.order('id'))
   return (data ?? []).reduce((s, r) => s + (Number(r.items_on_hand) || 0), 0)
 }
 
@@ -47,9 +48,9 @@ async function enrichOne(bid: string, productId: string, outletId: string | null
 
   // 30-day velocity → days of cover.
   const since = new Date(Date.now() - 30 * 86400_000).toISOString()
-  const { data: si } = await supabaseAdmin.from('pos_sale_items')
+  const { data: si } = await allRows(supabaseAdmin.from('pos_sale_items')
     .select('quantity, pos_sales!inner(business_id, created_at)')
-    .eq('product_id', productId).eq('pos_sales.business_id', bid).gte('pos_sales.created_at', since).limit(5000)
+    .eq('product_id', productId).eq('pos_sales.business_id', bid).gte('pos_sales.created_at', since).order('id'))
   const units30 = (si ?? []).reduce((s, r) => s + (Number((r as { quantity: number | null }).quantity) || 0), 0)
   const perDay = Math.round((units30 / 30) * 100) / 100
   const daysCover = perDay > 0 ? Math.round((stock / perDay) * 10) / 10 : null
@@ -106,16 +107,17 @@ async function _GET(req: Request, { params }: Params) {
   // INV-OFFLINE-2 — full product catalog for offline client-side search fallback.
   // Returns id/name/sku/price/on_hand/cost_price for all active tracked products in the outlet.
   if (sp.get('mode') === 'catalog') {
-    const { data: prods } = await supabaseAdmin.from('pos_products')
+    const { data: prods } = await allRows(supabaseAdmin.from('pos_products')
       .select('id, name, sku, price, cost_price')
       .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true)
-      .order('name').limit(500)
+      .order('name').order('id'))
     const ids = (prods ?? []).map(m => m.id as string)
     const ohMap = new Map<string, number>()
     if (ids.length) {
-      let iq = supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).in('product_id', ids)
-      if (outletId) iq = iq.eq('outlet_id', outletId)
-      const { data: inv } = await iq
+      const { data: inv } = await allRowsFor(ids, some => {
+        const iq = supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).in('product_id', some).order('id')
+        return outletId ? iq.eq('outlet_id', outletId) : iq
+      })
       for (const r of (inv ?? []) as Array<{ product_id: string; items_on_hand: number | null }>) {
         ohMap.set(r.product_id, (ohMap.get(r.product_id) ?? 0) + (Number(r.items_on_hand) || 0))
       }
@@ -141,9 +143,10 @@ async function _GET(req: Request, { params }: Params) {
     const ids = (matches ?? []).map(m => m.id as string)
     const ohMap = new Map<string, number>()
     if (ids.length) {
-      let iq = supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).in('product_id', ids)
-      if (outletId) iq = iq.eq('outlet_id', outletId)
-      const { data: inv } = await iq
+      const { data: inv } = await allRowsFor(ids, some => {
+        const iq = supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).in('product_id', some).order('id')
+        return outletId ? iq.eq('outlet_id', outletId) : iq
+      })
       for (const r of (inv ?? []) as Array<{ product_id: string; items_on_hand: number | null }>) ohMap.set(r.product_id, (ohMap.get(r.product_id) ?? 0) + (Number(r.items_on_hand) || 0))
     }
     return NextResponse.json({

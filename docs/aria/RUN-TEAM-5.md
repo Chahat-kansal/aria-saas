@@ -35,7 +35,7 @@ Fixes 4, 6 and 7's screen half are held by reading the source, which is weaker; 
 ## Tests changed, and why
 - `roster-one`, `team3-sites`: they held the fault in fix 2 as correct behaviour.
 - `phone-audit-5`: it looked for the second set of wage tiles. `dictation`: the two message boxes are one.
-- `team-nav`: **it had never run** (it imported a screen file the test runner cannot read). The menu list is now its own file and the test runs. `performance` also had no tab title and used an old purple; both rails were red before this batch and are green now.
+- `team-menu`: the two login pages and Announcements are allowed out of the menu, and each must be one tap away.
 
 ## Found, not changed
 - `/print/payslip/<id>` can have a payslip **written by a language model** when there is no template (`/api/documents/generate`). Payslips should come from the pay run's figures only. Needs a decision.

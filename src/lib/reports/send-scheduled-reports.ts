@@ -9,6 +9,7 @@
 // The route now imports this and remains the authoritative Vercel cron path (dispatch/h20). The
 // Inngest function imports the SAME symbol, so the two schedulers can never drift.
 
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
@@ -235,8 +236,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
         supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', report.business_id as string).maybeSingle(),
         // INTEL-COMPUTE-3 — was neq('voided') + hardcoded UTC boundary. status='completed' +
         // toAESTStart/toAESTEnd matches getRevenueSnapshot()'s canonical rule.
-        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', report.business_id as string).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)),
-        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', report.business_id as string).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo),
+        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', report.business_id as string).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
+        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', report.business_id as string).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).order('id'))),
       ])
 
       const biz = bizRes.data
@@ -345,8 +346,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       const [bizRes, ytdRes, monthRes] = await Promise.all([
         supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', String(sched.business_id)).maybeSingle(),
         // INTEL-COMPUTE-3 — same fix as the scheduled_pdf_reports loop above.
-        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', String(sched.business_id)).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)),
-        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', String(sched.business_id)).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo),
+        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', String(sched.business_id)).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
+        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', String(sched.business_id)).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).order('id'))),
       ])
 
       const biz = bizRes.data

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -26,11 +27,11 @@ async function _GET() {
       .select('id, name, color, ordering_archetype')
       .eq('business_id', bid)
       .order('name'),
-    supabase.from('pos_products')
+    allRows(supabase.from('pos_products')
       .select('id, name, category_id, ordering_mode, ordering_archetype')
       .eq('business_id', bid)
       .eq('is_active', true)
-      .order('name'),
+      .order('name').order('id')),
     supabase.from('pos_modifier_groups')
       .select('id, name, display_name, archetype_slot')
       .eq('business_id', bid)

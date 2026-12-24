@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -86,7 +87,7 @@ async function _POST(req: Request) {
   const originalPrice = Number(prod.price) || 0
   const effectiveDate = startsAt.split('T')[0]
   const isImmediate = effectiveDate <= new Date().toISOString().split('T')[0]
-  if (isImmediate) await supabaseAdmin.from('pos_products').update({ price: promoPrice, updated_at: new Date().toISOString() }).eq('id', productId)
+  if (isImmediate) must(await supabaseAdmin.from('pos_products').update({ price: promoPrice, updated_at: new Date().toISOString() }).eq('id', productId), 'pos_products update')
 
   const { data, error } = await supabaseAdmin.from('pos_scheduled_price_changes').insert({
     business_id: bid, product_id: productId, new_price: promoPrice,

@@ -1,5 +1,6 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+import { must, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
@@ -43,11 +44,11 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
     quantity_approved: 0, quantity_sent: 0, quantity_received: 0, unit_cost: 0, line_cost: 0,
   }).select().single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  await supabase.from('pos_transfer_events').insert({
+  noted(await supabase.from('pos_transfer_events').insert({
     transfer_id: id, business_id: bid, event_type: 'item_added',
     from_status: 'draft', to_status: 'draft', actor_user_id: userId,
     metadata: { product_id, quantity_requested },
-  });
+  }), 'pos_transfer_events insert');
   return NextResponse.json({ item: data });
 }
 
@@ -65,12 +66,12 @@ async function _DELETE(req: Request, { params }: Params) {
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
   const { data: transfer } = await supabase.from('pos_inventory_transfers').select('status').eq('id', id).eq('business_id', bid).maybeSingle();
   if (!transfer || transfer.status !== 'draft') return NextResponse.json({ error: 'Not allowed' }, { status: 400 });
-  await supabase.from('pos_inventory_transfer_items').delete().eq('id', itemId).eq('transfer_id', id);
-  await supabase.from('pos_transfer_events').insert({
+  must(await supabase.from('pos_inventory_transfer_items').delete().eq('id', itemId).eq('transfer_id', id), 'pos_inventory_transfer_items delete');
+  noted(await supabase.from('pos_transfer_events').insert({
     transfer_id: id, business_id: bid, event_type: 'item_removed',
     from_status: 'draft', to_status: 'draft', actor_user_id: user.id,
     metadata: { item_id: itemId },
-  });
+  }), 'pos_transfer_events insert');
   return NextResponse.json({ ok: true });
 }
 

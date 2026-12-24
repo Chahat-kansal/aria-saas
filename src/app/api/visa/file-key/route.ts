@@ -43,13 +43,14 @@ async function _GET(req: Request) {
     }
 
     // For existing file downloads: verify file belongs to this business
-    const { data: existingDoc } = await supabase
+    const { data: existingDoc, error: docErr } = await supabase
       .from('visa_documents')
       .select('id')
       .eq('id', fileId)
-      .eq('business_id', businessId)
+      .eq('agent_id', user.id) // no business_id column: a visa file belongs to the agent's sign-in
       .is('deleted_at', null)
       .maybeSingle();
+    if (docErr) return NextResponse.json({ error: 'The file could not be checked' }, { status: 500 });
 
     // If it's an existing file, it must belong to this business
     // If it's a new file_id (upload flow), skip this check

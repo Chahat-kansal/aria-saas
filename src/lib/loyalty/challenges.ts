@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { runActionPlanner } from '@/lib/aria/grounded'
 
@@ -121,11 +122,11 @@ export async function generateChallengesForMember(customerId: string, businessId
 /** Award challenge points through the EXISTING earn ledger path (no parallel currency). */
 async function awardChallengePoints(customerId: string, businessId: string, points: number): Promise<void> {
   if (points <= 0) return
-  await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points })
-  await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points })
-  await supabaseAdmin.from('pos_loyalty_transactions').insert({
+  noted(await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points }), 'increment_loyalty_points rpc')
+  noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points }), 'increment_numeric rpc')
+  noted(await supabaseAdmin.from('pos_loyalty_transactions').insert({
     business_id: businessId, customer_id: customerId, sale_id: null, type: 'earn', points_delta: points, created_at: new Date().toISOString(),
-  })
+  }), 'pos_loyalty_transactions insert')
 }
 
 /** Recompute progress from real sales; complete + award (idempotent, atomic claim) when target reached. */
@@ -144,9 +145,9 @@ export async function evaluateChallenges(customerId: string, businessId: string)
     await supabaseAdmin.from('loyalty_challenges').update({ progress: Math.min(cur, target) }).eq('id', ch.id).eq('status', 'active')
     if (cur >= target && target > 0) {
       // Atomic claim: only one transition active→completed credits points (idempotent under concurrent sales).
-      const { data: claimed } = await supabaseAdmin.from('loyalty_challenges')
+      const { data: claimed } = noted(await supabaseAdmin.from('loyalty_challenges')
         .update({ status: 'completed', progress: target, completed_at: now.toISOString() })
-        .eq('id', ch.id).eq('status', 'active').select('id').maybeSingle()
+        .eq('id', ch.id).eq('status', 'active').select('id').maybeSingle(), 'loyalty_challenges update')
       if (claimed?.id) {
         await awardChallengePoints(customerId, businessId, Number(ch.reward_points) || 0)
         await supabaseAdmin.from('loyalty_challenges').update({ status: 'claimed' }).eq('id', ch.id)

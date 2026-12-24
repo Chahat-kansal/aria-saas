@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -139,6 +140,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       volume_unit: 'ml',
     }
 
+    let packRefusal: string | null = null
     for (const [rawHeader, rawValue] of Object.entries(row)) {
       const field = mapping[rawHeader]
       if (!field || rawValue === undefined || rawValue === null) continue
@@ -157,7 +159,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
           // MS12 PHASE 5 — canonical pair, not the tombstoned column. Invalid values refuse the
           // row (checked after the field loop, where the row's name is known).
           const packResult = importPackFields(null, value)
-          if (!packResult.ok) { product.__pack_refusal = packResult.reason }
+          if (!packResult.ok) { packRefusal = packResult.reason }
           else if (packResult.patch) { product.purchase_uom = packResult.patch.purchase_uom; product.purchase_uom_qty = packResult.patch.purchase_uom_qty }
           break
         }
@@ -181,12 +183,11 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       if (errors.length < 10) errors.push(`Row ${i + 2}: missing product name`)
       continue
     }
-    if (product.__pack_refusal) {
+    if (packRefusal) {
       skipped++
-      if (errors.length < 10) errors.push(`Row ${i + 2} (${String(product.name)}): ${String(product.__pack_refusal)}`)
+      if (errors.length < 10) errors.push(`Row ${i + 2} (${String(product.name)}): ${packRefusal}`)
       continue
     }
-    delete product.__pack_refusal
     if (product.price === undefined || product.price === null) product.price = 0
 
     // Track products with no image so we can auto-fetch after upsert
@@ -243,12 +244,12 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
     try {
       const { data: bizInfo } = await supabaseAdmin.from('businesses').select('industry').eq('id', bid).maybeSingle()
       const industry = (bizInfo?.industry as string | null) ?? null
-      const { data: noImgProducts } = await supabaseAdmin
+      const { data: noImgProducts } = await allRows(supabaseAdmin
         .from('pos_products')
         .select('id, name')
         .eq('business_id', bid)
         .is('image_url', null)
-        .in('name', noImageNames.slice(0, 50))
+        .in('name', noImageNames.slice(0, 50)).order('id'))
       for (const p of noImgProducts ?? []) {
         autoFetchProductImage({ productId: p.id as string, productName: p.name as string, industry, businessId: bid })
       }

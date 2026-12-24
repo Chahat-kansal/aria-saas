@@ -37,10 +37,11 @@ import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
 import { goalFilesBlock } from '@/lib/aria/goals/goal-files'
 import { memoryCommandGate } from '@/lib/aria/ask/strategies/memory-command'
 import { pageBlock } from '@/lib/aria/ask/page-block'
-import { runInTurnScope, markTurnPrivate, setTurnPage, setTurnGoal, setTurnFeedback } from '@/lib/aria/privacy/turn-scope'
+import { runInTurnScope, markTurnPrivate, markTurnMemoryOff, setTurnPage, setTurnGoal, setTurnFeedback } from '@/lib/aria/privacy/turn-scope'
 import { loadPreviousAnswerFeedback } from '@/lib/aria/ask/feedback-learn'
 import { loadTurnGoal, linkThreadToGoal } from '@/lib/aria/goals/goals'
-import { threadPrivacy } from '@/lib/aria/privacy/incognito'
+import { threadPrivacy, chatMemoryOff } from '@/lib/aria/privacy/incognito'
+import { markChat } from '@/lib/aria/privacy/chat-marks'
 import { saveTurnAttachments, linkFilesToThread } from '@/lib/aria/files/library'
 import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/settings'
 import { persistTurnLedger } from '@/lib/aria/evidence/ledger'
@@ -77,6 +78,8 @@ const TurnBody = z.object({
   // PARITY-FEAT-1 P4 — a NEW chat started inside a goal. Additive; an older client sends none.
   // z.unknown — an odd value must never refuse the turn; only a string is used.
   goal_id: z.unknown().optional(),
+  // FEAT-186 (A15) — memory is off for this chat. Only a literal true; an older client sends none.
+  memory_off: z.unknown().optional(),
   // PARITY-10 P3 — @-mentioned records: [{ type, id }]. z.unknown — parseMentions drops anything odd.
   mentions: z.unknown().optional(),
   // OTHER-AI-45 P3 — the floating Ask's page ({ route, page_name }). Read only for a record page's id.
@@ -91,7 +94,7 @@ const TurnBody = z.object({
  * otherwise 366 had already returned. Guarding it on `attachments.length > 0` here is exactly
  * equivalent and keeps the parse a single step.
  */
-async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId?: string | null; page?: unknown }): Promise<ParsedTurn> {
+async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId?: string | null; page?: unknown; memoryOff?: boolean }): Promise<ParsedTurn> {
   const contentType = req.headers.get('content-type') ?? ''
   let message = ''
   let conversationId: string | null = null
@@ -120,6 +123,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     webMode = formData.get('web_search') === 'true'
     try { mentions = parseMentions(JSON.parse(String(formData.get('mentions') ?? '[]'))) } catch { mentions = [] /* an unreadable field is no mentions — never a refused turn */ }
     if (extras && formData.get('goal_id')) extras.goalId = String(formData.get('goal_id'))
+    if (extras && formData.get('memory_off') === 'true') extras.memoryOff = true
 
     const files = formData.getAll('files') as File[]
     // PARITY-FEAT-1 P3 — the raw files go to the library too (saved by the caller, never here).
@@ -156,6 +160,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     // OTHER-AI-45 P3 — Ask Aria Anywhere: on a record's own page, that record joins the turn (re-read by id + business).
     mentions = withPageRecord(mentions, body.page_context)
     if (extras && typeof body.goal_id === 'string') extras.goalId = body.goal_id
+    if (extras && body.memory_off === true) extras.memoryOff = true
     if (extras && body.page_context) extras.page = body.page_context
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
@@ -197,8 +202,9 @@ async function _POST(
   const rawFiles: File[] = []
   let savedFileIds: string[] = []
   // PARITY-FEAT-1 P4 — the chat's goal: the thread's own, else the one a new chat was started in.
-  const turnExtras: { goalId?: string | null; page?: unknown } = {}
+  const turnExtras: { goalId?: string | null; page?: unknown; memoryOff?: boolean } = {}
   let linkGoalId: string | null = null
+  let markMemoryOff = false
   return runInTurnScope(() => runTurn(
     { req, bid: businessId, userId, supabase, onToken, signal, onStage },
     {
@@ -211,12 +217,16 @@ async function _POST(
         const p = await parseTurnInput(r, rawFiles, turnExtras)
         // FEEDBACK-LEARN-1 P1 — the previous answer's 👎 (if any) is read beside the privacy read, in
         // parallel; it never fails the turn (feedback-learn.ts) and only a 👎 reaches a prompt.
-        const [privacy, prevFeedback] = await Promise.all([
+        const [privacy, prevFeedback, memoryOff] = await Promise.all([
           threadPrivacy(businessId, p.conversationId),
           loadPreviousAnswerFeedback(businessId, p.conversationId),
+          chatMemoryOff(businessId, p.conversationId),
         ])
         if (prevFeedback) setTurnFeedback(prevFeedback)
         if (privacy.incognito) markTurnPrivate()
+        if (memoryOff || turnExtras.memoryOff) markTurnMemoryOff()
+        // A chat that starts with memory off is marked once it exists, so the nightly pass skips it too.
+        markMemoryOff = turnExtras.memoryOff === true && !privacy.incognito
         const goal = await loadTurnGoal(businessId, privacy.goalId ?? turnExtras.goalId ?? null)
         if (turnExtras.page) setTurnPage(await pageBlock(businessId, turnExtras.page))
         if (goal) {
@@ -248,6 +258,10 @@ async function _POST(
         if (cid && savedFileIds.length > 0) await linkFilesToThread(b, savedFileIds, cid)
         // P4 — and the thread joins the goal it was asked in.
         if (cid && linkGoalId) await linkThreadToGoal(b, cid, linkGoalId)
+        if (cid && markMemoryOff) {
+          const m = await markChat(b, cid, { memoryOff: true }).catch((e: Error) => ({ ok: false as const, reason: e.message }))
+          if (!m.ok) console.error('[aria/ask] memory-off mark not saved (sent again with the next question):', m.reason)
+        }
         return readAnswerStamp(b, cid, started)
       },
       // BRAIN-3 P2 — the rows behind this turn's figures. waitUntil: never delays or fails the answer;

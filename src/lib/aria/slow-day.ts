@@ -14,6 +14,7 @@
  * method; the figure is expected to move slightly under venue-day + completed-only.
  */
 
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import {
   rankSlowDays,
@@ -45,13 +46,12 @@ export async function computeSlowDay(business_id: string, tz?: string | null): P
 
   // RULE 6 — real revenue is status = 'completed' (was neq 'voided', which counted parked drafts
   // and negative refund rows).
-  const { data: sales, error } = await supabaseAdmin
+  const { data: sales, error } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('created_at,total_amount')
     .eq('business_id', business_id)
     .eq('status', 'completed')
-    .gte('created_at', since)
-    .limit(3000)
+    .gte('created_at', since).order('id'))
   if (error) {
     console.error('[computeSlowDay] pos_sales read failed', business_id, error.message)
     return null

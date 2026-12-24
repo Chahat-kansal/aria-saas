@@ -31,28 +31,29 @@ async function _POST(req: Request) {
   if (!business) return NextResponse.json({ error: 'Business not found' }, { status: 404 });
 
   const dataSource = business.data_source ?? 'aria_pos';
-  const table = dataSource === 'square' ? 'square_items' : 'pos_products';
-  const stockCol = dataSource === 'square' ? 'current_stock' : 'stock_quantity';
 
   let updated = 0;
+  const notSaved: string[] = [];
   const movements = [];
 
   for (const upd of updates) {
     const { item_id, new_stock, quantity_added } = upd;
     if (!item_id || new_stock == null || quantity_added == null) continue;
 
-    const updatePayload: Record<string, unknown> = { [stockCol]: new_stock };
-    // Save cost price from invoice if provided
-    if (upd.cost_price_aud != null && dataSource === 'aria_pos') {
-      updatePayload.cost_price = upd.cost_price_aud;
-      updatePayload.cost = upd.cost_price_aud;
-    }
-    const { error } = await supabase.from(table)
-      .update(updatePayload)
-      .eq('id', item_id)
-      .eq('business_id', business_id);
+    const cost = upd.cost_price_aud != null ? Number(upd.cost_price_aud) : null;
+    // `.select('id')`: an update that matches no row is not an error, and used to be counted as a stock change.
+    const { data: hit, error } = dataSource === 'square'
+      ? await supabase.from('square_items')
+        .update({ current_stock: new_stock, ...(cost != null ? { cost_cents: Math.round(cost * 100) } : {}) })
+        .eq('id', item_id).eq('business_id', business_id).select('id')
+      : await supabase.from('pos_products')
+        .update({ stock_quantity: new_stock, ...(cost != null && dataSource === 'aria_pos' ? { cost_price: cost, cost } : {}) })
+        .eq('id', item_id).eq('business_id', business_id).select('id');
+    if (error) console.error('[receipt-scan/confirm] stock not saved:', error.message);
 
-    if (!error) {
+    if (error || !hit?.length) {
+      notSaved.push(String(upd.description ?? 'one line'));
+    } else {
       updated++;
       movements.push({ business_id, item_id, quantity_added, new_stock, movement_type: 'receipt_scan' });
     }
@@ -63,7 +64,7 @@ async function _POST(req: Request) {
   const createdIds: string[] = [];
   for (const np of newProducts) {
     const sku = `RECV-${Date.now()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
-    const { data: created } = await supabase.from('pos_products').insert({
+    const { data: created, error: createErr } = await supabase.from('pos_products').insert({
       business_id,
       name: np.description,
       sku,
@@ -74,6 +75,7 @@ async function _POST(req: Request) {
       status: 'draft',
       is_active: false,
     }).select('id').single();
+    if (createErr) { console.error('[receipt-scan/confirm] product not created:', createErr.message); notSaved.push(String(np.description)); }
     if (created?.id) {
       createdIds.push(created.id);
       movements.push({ business_id, item_id: created.id, quantity_added: np.quantity ?? 0, new_stock: np.quantity ?? 0, movement_type: 'receipt_scan' });
@@ -81,7 +83,8 @@ async function _POST(req: Request) {
   }
 
   if (movements.length > 0) {
-    await supabase.from('stock_movements').insert(movements);
+    const { error: moveErr } = await supabase.from('stock_movements').insert(movements);
+    if (moveErr) console.error('[receipt-scan/confirm] movement history not saved:', moveErr.message);
   }
 
   // Log to activity_log
@@ -92,8 +95,8 @@ async function _POST(req: Request) {
     metadata: { updated_count: updated },
   }).then(r => { if (r.error) console.error('[receipt-scan/confirm] activity_log insert failed:', r.error) });
 
-  const created = newProducts.length;
-  return NextResponse.json({ ok: true, updated, created });
+  const created = createdIds.length; // what was saved, not what was asked for
+  return NextResponse.json({ ok: true, updated, created, ...(notSaved.length ? { not_saved: notSaved } : {}) });
 }
 
 export const POST = withErrorCapture('aria/receipt-scan/confirm', _POST)

@@ -1,3 +1,6 @@
+import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { payForSheets, type PaidSheet } from '@/lib/staff/rates-on-file'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { BaseAgent } from './base-agent'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
@@ -109,13 +112,13 @@ export class ReconciliationAgent extends BaseAgent {
     const dayEnd = toAESTEnd(dateStr)
 
     // POS sales totals for the day
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('id,total_amount,payment_method')
       .eq('business_id', business_id)
       .eq('status', 'completed') // INTEL-COMPUTE-2 — was neq('voided'), admitted draft/refunded
       .gte('created_at', dayStart)
-      .lte('created_at', dayEnd)
+      .lte('created_at', dayEnd).order('id')))
 
     const salesArr = sales ?? []
     const pos_sales_total = salesArr.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
@@ -127,7 +130,7 @@ export class ReconciliationAgent extends BaseAgent {
     const saleIds = salesArr.map(r => String(r.id))
     let usedPayments = false
     if (saleIds.length) {
-      const { data: pays } = await supabaseAdmin.from('pos_sale_payments').select('method,amount_cents').in('sale_id', saleIds)
+      const { data: pays } = await orStop(allRowsFor(saleIds, some => supabaseAdmin.from('pos_sale_payments').select('method,amount_cents').in('sale_id', some).order('id')))
       if (pays && pays.length) {
         usedPayments = true
         for (const p of pays) {
@@ -248,13 +251,13 @@ export class ReconciliationAgent extends BaseAgent {
       try {
         const invDate = new Date(String(invoice.invoice_date))
         const daysRange = 7 * 86400000
-        const { data: matchingPOs } = await supabaseAdmin
+        const { data: matchingPOs } = await orStop(allRows(supabaseAdmin
           .from('pos_purchase_orders')
           .select('id,total,created_at,pos_suppliers(name)')
           .eq('business_id', business_id)
           .eq('status', 'received')
           .gte('created_at', new Date(invDate.getTime() - daysRange).toISOString())
-          .lte('created_at', new Date(invDate.getTime() + daysRange).toISOString())
+          .lte('created_at', new Date(invDate.getTime() + daysRange).toISOString()).order('id')))
 
         const invTotal = Number(invoice.total)
         const match = (matchingPOs ?? []).find(po => {
@@ -296,11 +299,11 @@ export class ReconciliationAgent extends BaseAgent {
     const d90 = new Date(Date.now() - 90 * 86400000).toISOString()
     const d30 = new Date(Date.now() - 30 * 86400000).toISOString()
 
-    const { data: expenses, error } = await supabaseAdmin
+    const { data: expenses, error } = await allRows(supabaseAdmin
       .from('business_expenses')
       .select('id,label,amount,category,expense_date')
       .eq('business_id', business_id)
-      .gte('expense_date', d90)
+      .gte('expense_date', d90).order('id'))
     if (error) return { decisions, totalAnomalyValue }
 
     const recent = (expenses ?? []).filter(e => String(e.expense_date) >= d30)
@@ -374,6 +377,18 @@ export class ReconciliationAgent extends BaseAgent {
     return { decisions, totalAnomalyValue }
   }
 
+  /** Wages for these timesheets in dollars, or null with the reason when any of them cannot be priced. */
+  private async wagesFor(business_id: string, sheets: PaidSheet[] | null, readErr: { message: string } | null): Promise<{ dollars: number | null; why: string }> {
+    if (readErr) {
+      console.error('[reconciliation] timesheets read failed:', readErr.message)
+      return { dollars: null, why: 'Timesheets could not be read.' }
+    }
+    if (!sheets?.length) return { dollars: 0, why: '' }
+    const paid = await payForSheets(business_id, sheets, await resolveBusinessTimezone(business_id))
+    if (paid.unknown) return { dollars: null, why: `${paid.unknown} shift${paid.unknown === 1 ? ' has' : 's have'} no pay rate on file (${paid.unknown_hours} hours).` }
+    return { dollars: Math.round(paid.total) / 100, why: '' }
+  }
+
   // WIRE-4 — next-week cash-flow forecast, grounded in real 4-week trends. Idempotent per
   // (business_id, forecast_week). All amounts DOLLARS.
   async generateCashFlowForecast(business_id: string): Promise<void> {
@@ -382,19 +397,21 @@ export class ReconciliationAgent extends BaseAgent {
     const since7 = new Date(now - 7 * 86400000).toISOString()
 
     // Weekly POS revenue = (last 28d completed revenue) / 4.
-    const { data: sales } = await supabaseAdmin.from('pos_sales')
-      .select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', since28)
+    const { data: sales } = await orStop(allRows(supabaseAdmin.from('pos_sales')
+      .select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', since28).order('id')))
     const rev28 = (sales ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
     const predicted_pos_revenue = Math.round((rev28 / 4) * 100) / 100
 
     // Weekly payroll from last 7d timesheets (total_pay_cents ?? rate×hours), CENTS → DOLLARS.
-    const { data: ts } = await supabaseAdmin.from('pos_timesheets')
-      .select('hours_worked,total_pay_cents,pay_rate_cents').eq('business_id', business_id).gte('clock_in', since7)
-    const predicted_payroll = Math.round((ts ?? []).reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0) / 100 * 100) / 100
+    const { data: ts, error: tsErr } = await allRows(supabaseAdmin.from('pos_timesheets')
+      .select('staff_member_id,staff_id,clock_in,hours_worked,total_pay_cents,pay_rate_cents').eq('business_id', business_id).gte('clock_in', since7).order('id'))
+    // null = not known. A shift with no pay rate used to count as $0 of wages, which made the week look better than it is.
+    const wages = await this.wagesFor(business_id, ts, tsErr)
+    const predicted_payroll = wages.dollars
 
     // Weekly expense buckets from last 28d business_expenses (by expense_date), /4.
-    const { data: exps } = await supabaseAdmin.from('business_expenses')
-      .select('amount,category').eq('business_id', business_id).gte('expense_date', since28.slice(0, 10))
+    const { data: exps } = await orStop(allRows(supabaseAdmin.from('business_expenses')
+      .select('amount,category').eq('business_id', business_id).gte('expense_date', since28.slice(0, 10)).order('id')))
     let supplier = 0, rentUtil = 0, otherFixed = 0
     for (const e of exps ?? []) {
       const cat = String(e.category ?? '').toLowerCase(); const amt = Number(e.amount ?? 0)
@@ -408,11 +425,13 @@ export class ReconciliationAgent extends BaseAgent {
     // GST set-aside: ~1/11 of GST-inclusive revenue, spread weekly.
     const predicted_bas_gst = Math.round((predicted_pos_revenue / 11) * 100) / 100
 
-    const outflow = predicted_payroll + predicted_supplier_payments + predicted_rent_utilities + predicted_other_fixed + predicted_bas_gst
+    const outflow = (predicted_payroll ?? 0) + predicted_supplier_payments + predicted_rent_utilities + predicted_other_fixed + predicted_bas_gst
     const net = predicted_pos_revenue - outflow
     // Opening cash proxy = max(0, trailing 4-week net) — documented estimate (no bank feed).
-    const opening_cash_position = Math.max(0, Math.round((rev28 - (predicted_payroll + predicted_supplier_payments + predicted_rent_utilities + predicted_other_fixed) * 4) * 100) / 100)
-    const closing_cash_position = Math.round((opening_cash_position + net) * 100) / 100
+    const openingEstimate = Math.max(0, Math.round((rev28 - ((predicted_payroll ?? 0) + predicted_supplier_payments + predicted_rent_utilities + predicted_other_fixed) * 4) * 100) / 100)
+    const closingEstimate = Math.round((openingEstimate + net) * 100) / 100
+    const opening_cash_position = predicted_payroll == null ? null : openingEstimate
+    const closing_cash_position = predicted_payroll == null ? null : closingEstimate
 
     let risk_level: 'low' | 'medium' | 'high' = 'low'
     // FIX-HONESTY-1 — with no sales, wages or costs at all, "inflows cover outflows" is 0 ≥ 0, not a
@@ -423,12 +442,19 @@ export class ReconciliationAgent extends BaseAgent {
       ? 'Not enough data: no completed sales, timesheets or expenses in the last 4 weeks.'
       : 'Projected inflows cover the week\'s outflows.'
     const actions: Array<{ label: string }> = []
-    if (closing_cash_position < 0) {
-      risk_level = 'high'; risk_reason = `Projected closing cash $${closing_cash_position.toFixed(0)} is negative — outflows ($${outflow.toFixed(0)}) exceed inflows ($${predicted_pos_revenue.toFixed(0)}).`
+    if (closingEstimate < 0) { // true with or without the missing wages, which only make it lower
+      risk_level = 'high'; risk_reason = `Projected closing cash $${closingEstimate.toFixed(0)} is negative — outflows ($${outflow.toFixed(0)}) exceed inflows ($${predicted_pos_revenue.toFixed(0)}).`
       actions.push({ label: 'Delay non-urgent supplier payments' }, { label: 'Review the week\'s roster vs forecast revenue' })
     } else if (net < 0) {
       risk_level = 'medium'; risk_reason = `This week runs a deficit of $${Math.abs(net).toFixed(0)}; the opening buffer absorbs it.`
       actions.push({ label: 'Watch discretionary spend this week' })
+    }
+
+    if (predicted_payroll == null) {
+      // The column has no 'unknown', so the level is not left at a reassuring 'low'.
+      if (risk_level === 'low') { risk_level = 'medium'; risk_reason = '' }
+      risk_reason = `${wages.why} Cash for the week is not known. ${risk_reason}`.trim()
+      actions.push({ label: 'Add the missing pay rates in Staff' })
     }
 
     // forecast_week = start of next week (Mon).
@@ -436,7 +462,7 @@ export class ReconciliationAgent extends BaseAgent {
     const forecast_week = d.toISOString().slice(0, 10)
     const week_number = Math.ceil((d.getTime() - new Date(d.getFullYear(), 0, 1).getTime()) / (7 * 86400000))
 
-    await supabaseAdmin.from('cash_flow_forecasts').upsert({
+    const { error: cashErr } = await supabaseAdmin.from('cash_flow_forecasts').upsert({
       business_id, week_number, forecast_week,
       predicted_pos_revenue, predicted_supplier_payments, predicted_payroll,
       predicted_rent_utilities, predicted_other_fixed, predicted_bas_gst,
@@ -444,6 +470,7 @@ export class ReconciliationAgent extends BaseAgent {
       reorder_events: [], reorder_total_cost: 0,
       risk_level, risk_reason, actions,
     }, { onConflict: 'business_id,forecast_week,week_number' })
+    if (cashErr) throw new Error('cash-flow forecast was not saved: ' + cashErr.message)
   }
 
   async generateMonthlyPL(business_id: string, month: number, year: number): Promise<void> {
@@ -455,12 +482,12 @@ export class ReconciliationAgent extends BaseAgent {
     const monthEnd = new Date(toAESTStart(`${nextMonthYear}-${String(nextMonth).padStart(2, '0')}-01`))
 
     // Revenue
-    const { data: sales } = await supabaseAdmin
+    const { data: sales } = await orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,status')
       .eq('business_id', business_id)
       .gte('created_at', monthStart.toISOString())
-      .lt('created_at', monthEnd.toISOString())
+      .lt('created_at', monthEnd.toISOString()).order('id')))
 
     const allSales = sales ?? []
     // INTEL-COMPUTE-2 — was `!== 'voided' && !== 'refunded'`, which still admitted 'draft' rows.
@@ -471,12 +498,12 @@ export class ReconciliationAgent extends BaseAgent {
 
     // COGS from supplier invoices
     let cogs_from_supplier_invoices = 0
-    const { data: invoices, error: cogsErr } = await supabaseAdmin
+    const { data: invoices, error: cogsErr } = await allRows(supabaseAdmin
       .from('supplier_invoices')
       .select('total')
       .eq('business_id', business_id)
       .gte('invoice_date', monthStart.toISOString().slice(0, 10))
-      .lt('invoice_date', monthEnd.toISOString().slice(0, 10))
+      .lt('invoice_date', monthEnd.toISOString().slice(0, 10)).order('id'))
     if (cogsErr) console.error('[reconciliation] supplier invoice costs read failed (counted as 0):', cogsErr.message)
     cogs_from_supplier_invoices = (invoices ?? []).reduce((s, r) => s + Number(r.total ?? 0), 0)
 
@@ -484,27 +511,24 @@ export class ReconciliationAgent extends BaseAgent {
     const gross_margin_pct = net_revenue > 0 ? (gross_profit / net_revenue) * 100 : 0
 
     // Labour cost from timesheets (pay_rate_cents is CENTS per RULE 6)
-    const { data: timesheets } = await supabaseAdmin
+    const { data: timesheets, error: timesheetErr } = await allRows(supabaseAdmin
       .from('pos_timesheets')
-      .select('hours_worked,staff_members(pay_rate_cents)')
+      .select('staff_member_id,staff_id,clock_in,hours_worked,total_pay_cents,pay_rate_cents')
       .eq('business_id', business_id)
       .gte('clock_in', monthStart.toISOString())
-      .lt('clock_in', monthEnd.toISOString())
-      .then(r => r, () => ({ data: null }))
+      .lt('clock_in', monthEnd.toISOString()).order('id'))
 
-    const labour_cost = (timesheets ?? []).reduce((s, t) => {
-      const hrs = Number(t.hours_worked ?? 0)
-      const rateCents = Number((t.staff_members as { pay_rate_cents?: number } | null)?.pay_rate_cents ?? 0)
-      return s + hrs * (rateCents / 100)
-    }, 0)
+    // null = not known: at least one shift has no pay rate on file. It used to count as $0, which overstated the profit.
+    const wages = await this.wagesFor(business_id, timesheets, timesheetErr)
+    const labour_cost = wages.dollars
 
     // Other expenses from business_expenses
-    const { data: expRows } = await supabaseAdmin
+    const { data: expRows } = await orStop(allRows(supabaseAdmin
       .from('business_expenses')
       .select('amount,category')
       .eq('business_id', business_id)
       .gte('expense_date', monthStart.toISOString().slice(0, 10))
-      .lt('expense_date', monthEnd.toISOString().slice(0, 10))
+      .lt('expense_date', monthEnd.toISOString().slice(0, 10)).order('id')))
       .then(r => r, () => ({ data: null }))
 
     let rent_utilities = 0, marketing_cost = 0, other_expenses = 0
@@ -516,8 +540,8 @@ export class ReconciliationAgent extends BaseAgent {
       else other_expenses += amt
     }
 
-    const total_expenses = labour_cost + rent_utilities + marketing_cost + other_expenses
-    const ebitda = gross_profit - total_expenses
+    const total_expenses = labour_cost == null ? null : labour_cost + rent_utilities + marketing_cost + other_expenses
+    const ebitda = total_expenses == null ? null : gross_profit - total_expenses
 
     // vs last month
     const lastMonthStart = new Date(year, month - 2, 1)
@@ -537,14 +561,14 @@ export class ReconciliationAgent extends BaseAgent {
 
     const narrative = await this.claudeReason({
       system: 'You write concise financial summaries for small business owners. 3 sentences max.',
-      user: 'Month ' + String(month) + '/' + String(year) + ' P&L: Revenue $' + net_revenue.toFixed(0) + ', COGS $' + cogs_from_supplier_invoices.toFixed(0) + ', Gross margin ' + gross_margin_pct.toFixed(1) + '%, Labour $' + labour_cost.toFixed(0) + ', EBITDA $' + ebitda.toFixed(0) + '. Revenue vs last month: ' + revenue_vs_last_month_pct.toFixed(1) + '%. Write a 3-sentence monthly summary with headline, key driver, and one recommendation.',
+      user: 'Month ' + String(month) + '/' + String(year) + ' P&L: Revenue $' + net_revenue.toFixed(0) + ', COGS $' + cogs_from_supplier_invoices.toFixed(0) + ', Gross margin ' + gross_margin_pct.toFixed(1) + '%, ' + (labour_cost == null || ebitda == null ? 'Labour and EBITDA are NOT KNOWN (' + wages.why + ' Say that plainly and give no figure for either.)' : 'Labour $' + labour_cost.toFixed(0) + ', EBITDA $' + ebitda.toFixed(0)) + '. Revenue vs last month: ' + revenue_vs_last_month_pct.toFixed(1) + '%. Write a 3-sentence monthly summary with headline, key driver, and one recommendation.',
       maxTokens: 200,
       agent_key: 'reconciliation',
       role: 'narrative',
       business_id,
     })
 
-    await supabaseAdmin.from('monthly_pl_reports').upsert({
+    const { error: plErr } = await supabaseAdmin.from('monthly_pl_reports').upsert({
       business_id,
       period_month: month,
       period_year: year,
@@ -554,17 +578,18 @@ export class ReconciliationAgent extends BaseAgent {
       cogs_from_supplier_invoices: Math.round(cogs_from_supplier_invoices * 100) / 100,
       gross_profit: Math.round(gross_profit * 100) / 100,
       gross_margin_pct: Math.round(gross_margin_pct * 10) / 10,
-      labour_cost: Math.round(labour_cost * 100) / 100,
+      labour_cost: labour_cost == null ? null : Math.round(labour_cost * 100) / 100,
       rent_utilities: Math.round(rent_utilities * 100) / 100,
       marketing_cost: Math.round(marketing_cost * 100) / 100,
       other_expenses: Math.round(other_expenses * 100) / 100,
-      total_expenses: Math.round(total_expenses * 100) / 100,
-      ebitda: Math.round(ebitda * 100) / 100,
+      total_expenses: total_expenses == null ? null : Math.round(total_expenses * 100) / 100,
+      ebitda: ebitda == null ? null : Math.round(ebitda * 100) / 100,
       revenue_vs_last_month_pct: Math.round(revenue_vs_last_month_pct * 10) / 10,
       margin_vs_last_month_pct: Math.round(margin_vs_last_month_pct * 10) / 10,
       summary_narrative: narrative || null,
       generated_at: new Date().toISOString(),
     }, { onConflict: 'business_id,period_year,period_month' })
+    if (plErr) throw new Error('monthly P&L was not saved: ' + plErr.message)
   }
 
   private async quarterEndCheck(business_id: string, config: Record<string, unknown>): Promise<void> {
@@ -620,7 +645,7 @@ export class ReconciliationAgent extends BaseAgent {
         html: '<div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px">' +
           '<h2>Quarter-end Financial Handover</h2><p>' + (handoverLetter ?? '') + '</p>' +
           '<h3>Monthly Revenue Summary</h3>' +
-          (plRows ?? []).map(r => '<p><strong>' + String(r.period_month) + '/' + String(r.period_year) + '</strong>: $' + Number(r.net_revenue).toFixed(0) + ' revenue, ' + Number(r.gross_margin_pct).toFixed(1) + '% margin, $' + Number(r.ebitda).toFixed(0) + ' EBITDA</p>').join('') +
+          (plRows ?? []).map(r => '<p><strong>' + String(r.period_month) + '/' + String(r.period_year) + '</strong>: $' + Number(r.net_revenue).toFixed(0) + ' revenue, ' + Number(r.gross_margin_pct).toFixed(1) + '% margin, ' + (r.ebitda == null ? 'EBITDA not known (some shifts have no pay rate)' : '$' + Number(r.ebitda).toFixed(0) + ' EBITDA') + '</p>').join('') +
           '<p><strong>Reconciliation Variances:</strong> ' + String(variances) + ' flagged across ' + String((reconRows ?? []).length) + ' days</p>' +
           '<p style="font-size:12px;color:#999">Generated by Aria OS · ' + today.toISOString().slice(0, 10) + '</p></div>',
       }),

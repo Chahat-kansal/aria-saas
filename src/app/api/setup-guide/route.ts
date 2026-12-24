@@ -1,3 +1,4 @@
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod'
@@ -105,10 +106,10 @@ export async function POST(req: Request) {
   const tasks: string[] = progress?.completed_tasks ?? [];
   if (!tasks.includes(task_key)) tasks.push(task_key);
 
-  await supabase.from('business_setup_progress').upsert(
+  must(await supabase.from('business_setup_progress').upsert(
     { business_id: biz.id, user_id: user.id, completed_tasks: tasks, updated_at: new Date().toISOString() },
     { onConflict: 'business_id' }
-  );
+  ), 'business_setup_progress upsert');
 
   return NextResponse.json({ ok: true, completed_tasks: tasks });
 }
@@ -129,10 +130,10 @@ export async function PATCH() {
 
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  await supabase.from('business_setup_progress').upsert(
+  must(await supabase.from('business_setup_progress').upsert(
     { business_id: biz.id, user_id: user.id, dismissed: true, updated_at: new Date().toISOString() },
     { onConflict: 'business_id' }
-  );
+  ), 'business_setup_progress upsert');
 
   return NextResponse.json({ ok: true });
 }

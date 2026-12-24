@@ -197,8 +197,8 @@ export default function ShopfrontMigratePage() {
               </div>
             ))}
             <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
-              <button onClick={() => router.push('/pos/inventory')} style={{ padding: '10px 20px', borderRadius: 9, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                Go to Inventory →
+              <button onClick={() => router.push('/pos/products')} style={{ padding: '10px 20px', borderRadius: 9, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                Go to Products →
               </button>
               <button onClick={() => { setStep(1); setProductsFile(null); setCustomersFile(null); setSalesFile(null); }} style={{ padding: '10px 20px', borderRadius: 9, border: '1px solid var(--border-default)', background: 'transparent', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 Import Another File

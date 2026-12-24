@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { buildLabourReport } from './timesheets'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
@@ -31,10 +32,10 @@ export async function buildAttendanceReport(
   // TEAM-1 — the plan is the published roster. This read staff_shifts (no rows), so attendance was always 100% and nobody late.
   const tz = await resolveBusinessTimezone(businessId), w = venueDayWindow(fromDate, toDate, tz)
   const [timesheetsQ, team, membersQ] = await Promise.all([
-    supabase.from('pos_timesheets')
+    allRows(supabase.from('pos_timesheets')
       .select('staff_member_id,staff_name,clock_in,clock_out,break_minutes')
       .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
-      .not('clock_out', 'is', null),
+      .not('clock_out', 'is', null).order('id')),
     loadTeamDays(businessId, fromDate, toDate, tz),
     supabase.from('staff_members')
       .select('id,first_name,last_name,position')
@@ -117,9 +118,9 @@ export async function sendWeeklyLabourReport(businessId: string): Promise<boolea
   const labourRows = await buildLabourReport(businessId, w.from, w.to)
   if (!labourRows.length) return false
 
-  const { data: sales } = await supabase.from('pos_sales')
+  const { data: sales } = await allRows(supabase.from('pos_sales')
     .select('total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES)
-    .gte('created_at', w.from).lte('created_at', w.to)
+    .gte('created_at', w.from).lte('created_at', w.to).order('id'))
   const weekRevenue = (sales ?? []).reduce((s, x: Record<string,unknown>) => s + (Number(x.total_amount) || 0), 0)
   const totalLabourCents = labourRows.reduce((s, r) => s + r.total_pay_cents, 0)
   const labourPct = weekRevenue > 0 ? ((totalLabourCents / 100) / weekRevenue * 100).toFixed(1) : 'N/A'

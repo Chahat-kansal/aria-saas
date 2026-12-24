@@ -4,6 +4,8 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { BadgeCheck, ExternalLink, Bell, BellOff, EyeOff, Eye, Loader2, Compass, Share2, X, Phone, MapPin } from 'lucide-react'
 import { PALETTE, BORDER, RADIUS, MAX_W } from '../theme'
+import { typeInfo } from '@/lib/industry/business-type'
+import { shopWords } from '@/lib/public/shop-words'
 import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 import { MemberStatusCard, type YourStatus } from '../MemberStatusCard'
 import { LoopExplainerBanner } from '../LoopExplainerBanner'
@@ -49,6 +51,7 @@ interface ProfileResponse {
   b2b_following: Array<{ id: string; name: string | null; logo_url: string | null }>
   your_status: YourStatus | null
   banner_dismissed: boolean
+  rewards_open?: boolean | null
 }
 
 function safeHostname(url: string | null): string | null {
@@ -161,7 +164,7 @@ export default function CafePage() {
       <main style={{ maxWidth: MAX_W, margin: '0 auto', padding: '60px 20px', textAlign: 'center' }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>shop not found</h1>
         <p style={{ color: PALETTE.inkSoft, marginTop: 8, fontWeight: 500 }}>This shop may have left the network.</p>
-        <Link href="/community/discover" style={{ display: 'inline-block', marginTop: 20, color: PALETTE.ink, fontWeight: 700 }}>← discover cafés</Link>
+        <Link href="/community/discover" style={{ display: 'inline-block', marginTop: 20, color: PALETTE.ink, fontWeight: 700 }}>← discover shops</Link>
       </main>
     )
   }
@@ -169,7 +172,8 @@ export default function CafePage() {
   const biz = profile.business
   const stats = profile.stats
   const host = safeHostname(biz.website)
-  const tagline = `a ${biz.industry ?? 'local shop'}${biz.suburb || biz.city ? ' in ' + (biz.suburb ?? biz.city) : ''}`
+  const words = shopWords(biz.industry)
+  const tagline = `${biz.industry ? typeInfo(biz.industry).phrase : 'a local shop'}${biz.suburb || biz.city ? ' in ' + (biz.suburb ?? biz.city) : ''}`
   const ratingDisplay = stats.rating != null ? Number(stats.rating).toFixed(1) : '—'
   const fmtK = (n: number) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n)
 
@@ -187,7 +191,7 @@ export default function CafePage() {
 
       {note && <p role="status" style={{ fontSize: 13, fontWeight: 600, color: PALETTE.ink, background: PALETTE.surfaceAlt, borderRadius: RADIUS.md, padding: '10px 14px', margin: '0 0 12px' }}>{note}</p>}
 
-      <LoopExplainerBanner slug={slug} businessName={biz.name} linked={!!profile.your_status} initialDismissed={profile.banner_dismissed} />
+      {(profile.your_status || profile.rewards_open !== false) && <LoopExplainerBanner slug={slug} businessName={biz.name} linked={!!profile.your_status} initialDismissed={profile.banner_dismissed} />}
 
       {showVerifyNudge && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: PALETTE.surface, border: BORDER, borderRadius: RADIUS.lg, padding: '12px 14px', marginBottom: 12 }}>
@@ -208,7 +212,7 @@ export default function CafePage() {
           ? `url(${biz.community_cover_url}) center/cover`
           : `radial-gradient(120% 120% at 20% 10%, ${PALETTE.accent}55, transparent 55%), ${PALETTE.ink}`,
       }}>
-        <span style={{ position: 'absolute', left: 14, bottom: 12, fontSize: 11, fontWeight: 700, color: PALETTE.surface, letterSpacing: '-0.01em' }}>
+        <span style={{ position: 'absolute', left: 84, right: 12, top: 12, textAlign: 'right', fontSize: 11, fontWeight: 700, color: PALETTE.surface, letterSpacing: '-0.01em' }}>
           {tagline}
         </span>
       </div>
@@ -241,9 +245,9 @@ export default function CafePage() {
           {(biz.name ?? '').toLowerCase()}
           {biz.community_verified && <BadgeCheck size={16} color={PALETTE.ink} />}
         </h1>
-        <p style={{ fontSize: 10, fontWeight: 500, color: PALETTE.inkSoft, margin: '4px 0 0' }}>{tagline}</p>
+        <p style={{ fontSize: 12, fontWeight: 500, color: PALETTE.inkSoft, margin: '4px 0 0' }}>{tagline}</p>
         {biz.community_bio && (
-          <p style={{ fontSize: 10, fontWeight: 500, color: PALETTE.ink, margin: '8px 0 0', lineHeight: 1.5, opacity: 0.85, whiteSpace: 'pre-wrap' }}>{biz.community_bio}</p>
+          <p style={{ fontSize: 12, fontWeight: 500, color: PALETTE.ink, margin: '8px 0 0', lineHeight: 1.5, opacity: 0.85, whiteSpace: 'pre-wrap' }}>{biz.community_bio}</p>
         )}
       </div>
 
@@ -275,7 +279,7 @@ export default function CafePage() {
       </div>
 
       {/* CX-CLARITY-1 — the comprehension anchor, on every business-scoped screen. */}
-      <MemberStatusCard yourStatus={profile.your_status} slug={slug} businessName={biz.name} />
+      {(profile.your_status || profile.rewards_open !== false) && <MemberStatusCard yourStatus={profile.your_status} slug={slug} businessName={biz.name} />}
 
       {/* CX-CLARITY-1 — makes the leaderboard findable instead of an unfindable sub-route. */}
       <LeaderboardEntryCard slug={slug} />
@@ -315,11 +319,11 @@ export default function CafePage() {
           return (
             <button key={t} onClick={() => setTab(t)} style={{
               background: 'transparent', border: 'none', cursor: 'pointer',
-              padding: '0 0 10px', fontSize: 13, fontWeight: 700, letterSpacing: '-0.01em',
+              padding: '12px 0', minHeight: 44, fontSize: 14, fontWeight: 700, letterSpacing: '-0.01em',
               color: active ? PALETTE.ink : PALETTE.inkSoft,
               borderBottom: active ? `2px solid ${PALETTE.ink}` : '2px solid transparent',
               marginBottom: -1.5, fontFamily: 'inherit',
-            }}>{t}</button>
+            }}>{t === 'menu' ? words.list.toLowerCase() : t}</button>
           )
         })}
       </div>
@@ -331,9 +335,9 @@ export default function CafePage() {
             // itself instead of a blank "no posts yet." The leaderboard/status cards above already
             // cover the loop; this just reinforces it in the feed slot itself.
             <div style={{ textAlign: 'center', padding: 28 }}>
-              <p style={{ fontSize: 13, fontWeight: 700, color: PALETTE.ink, margin: '0 0 6px' }}>No posts yet — but the loop still works</p>
+              <p style={{ fontSize: 13, fontWeight: 700, color: PALETTE.ink, margin: '0 0 6px' }}>No posts yet</p>
               <p style={{ fontSize: 12, color: PALETTE.inkSoft, lineHeight: 1.5, maxWidth: 320, margin: '0 auto' }}>
-                Every visit earns points here. Points level you up automatically, and real rewards unlock along the way — check your status above.
+                {'Follow ' + (biz.name ?? 'this shop') + ' to see the first one.'}
               </p>
             </div>
           ) : (
@@ -382,7 +386,7 @@ export default function CafePage() {
         ) : tab === 'menu' ? (
           <div style={{ textAlign: 'center', padding: 28 }}>
             <p style={{ fontSize: 13, fontWeight: 700, letterSpacing: '-0.01em', margin: 0 }}>see what they sell</p>
-            <a href={`/menu/${biz.slug ?? slug}`} style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>see the menu →</a>
+            <a href={`/menu/${biz.slug ?? slug}`} style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>{words.food ? 'see the menu →' : 'see the shop →'}</a>
             <div><Link href={`/community/market`} prefetch={false} style={{ ...whitePill, display: 'inline-flex', marginTop: 10 }}>browse marketplace →</Link></div>
           </div>
         ) : (
@@ -418,7 +422,7 @@ export default function CafePage() {
             <ConsentRow label="notify me when they post" sub="browser notifications — off anytime" value={notificationsOn} onChange={setNotificationsOn} />
             <ConsentRow label="marketing offers" sub="opt in to promos" value={consentMarketing} onChange={setConsentMarketing} />
             <input value={nickname} onChange={e => setNickname(e.target.value)} placeholder="nickname (optional)" maxLength={40}
-              style={{ width: '100%', padding: '11px 14px', borderRadius: RADIUS.md, background: PALETTE.surfaceAlt, border: BORDER, color: PALETTE.ink, fontSize: 14, outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit', fontWeight: 500, margin: '12px 0' }} />
+              style={{ width: '100%', padding: '11px 14px', borderRadius: RADIUS.md, background: PALETTE.surfaceAlt, border: BORDER, color: PALETTE.ink, fontSize: 16, outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit', fontWeight: 500, margin: '12px 0' }} />
             <button onClick={follow} disabled={busy} style={{ ...limePill, width: '100%', justifyContent: 'center', minHeight: 46, fontSize: 14 }}>
               {busy ? <Loader2 size={15} className="community-spin" /> : '+ follow'}
             </button>
@@ -437,7 +441,7 @@ function StatCard({ value, label, lime }: { value: string; label: string; lime?:
       borderRadius: 12, padding: '9px 7px', textAlign: 'center',
     }}>
       <p style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.03em', margin: 0, color: PALETTE.ink }}>{value}</p>
-      <p style={{ fontSize: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: lime ? PALETTE.ink : PALETTE.inkSoft, margin: '3px 0 0' }}>{label}</p>
+      <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: lime ? PALETTE.ink : PALETTE.inkSoft, margin: '3px 0 0' }}>{label}</p>
     </div>
   )
 }
@@ -447,7 +451,7 @@ function ConsentRow({ label, sub, value, onChange, locked }: { label: string; su
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', minHeight: 50 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 13, fontWeight: 600, margin: 0, color: PALETTE.ink }}>{label}</p>
-        <p style={{ fontSize: 10, fontWeight: 500, color: PALETTE.inkSoft, margin: '2px 0 0' }}>{sub}</p>
+        <p style={{ fontSize: 12, fontWeight: 500, color: PALETTE.inkSoft, margin: '2px 0 0' }}>{sub}</p>
       </div>
       <button type="button" role="switch" aria-checked={value} aria-label={label} disabled={locked}
         onClick={() => onChange?.(!value)}
@@ -459,22 +463,22 @@ function ConsentRow({ label, sub, value, onChange, locked }: { label: string; su
 }
 
 const iconRound: React.CSSProperties = {
-  width: 36, height: 36, borderRadius: '50%', border: BORDER, background: PALETTE.surface,
+  width: 44, height: 44, borderRadius: '50%', border: BORDER, background: PALETTE.surface,
   display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', cursor: 'pointer',
 }
 const limePill: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 5,
   background: PALETTE.accent, color: PALETTE.ink, border: BORDER, borderRadius: RADIUS.pill,
-  fontSize: 12, fontWeight: 700, padding: '8px 16px', cursor: 'pointer', minHeight: 38, textDecoration: 'none', fontFamily: 'inherit',
+  fontSize: 12, fontWeight: 700, padding: '8px 16px', cursor: 'pointer', minHeight: 44, textDecoration: 'none', fontFamily: 'inherit',
 }
 const whitePill: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 5,
   background: PALETTE.surface, color: PALETTE.ink, border: BORDER, borderRadius: RADIUS.pill,
-  fontSize: 12, fontWeight: 700, padding: '8px 16px', cursor: 'pointer', minHeight: 38, textDecoration: 'none', fontFamily: 'inherit',
+  fontSize: 12, fontWeight: 700, padding: '8px 16px', cursor: 'pointer', minHeight: 44, textDecoration: 'none', fontFamily: 'inherit',
 }
 const contactPill: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6,
   background: PALETTE.surface, color: PALETTE.ink, border: BORDER, borderRadius: RADIUS.pill,
-  fontSize: 11, fontWeight: 700, padding: '7px 13px', cursor: 'pointer', minHeight: 36, textDecoration: 'none', fontFamily: 'inherit',
+  fontSize: 11, fontWeight: 700, padding: '7px 13px', cursor: 'pointer', minHeight: 44, textDecoration: 'none', fontFamily: 'inherit',
   maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
 }

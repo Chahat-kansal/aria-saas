@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -23,9 +24,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
     return NextResponse.json({ error: 'id_check_required' }, { status: 412 })
   }
 
-  await supabaseAdmin.from('pos_self_checkout_carts').update({
+  noted(await supabaseAdmin.from('pos_self_checkout_carts').update({
     status: 'redeemed', redeemed_at: new Date().toISOString(), redeemed_sale_id: body.sale_id ?? null,
-  }).eq('id', cart.id)
+  }).eq('id', cart.id), 'pos_self_checkout_carts update')
 
   // LOYALTY-FINISH — this used to be a bespoke earn implementation:
   // hardcoded 1pt/$1 (ignored pos_loyalty_config.points_per_dollar), never

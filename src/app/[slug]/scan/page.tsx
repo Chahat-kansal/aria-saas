@@ -26,7 +26,7 @@ export default async function ScanPage({ params }: { params: { slug: string } })
   if (!biz) notFound()
 
   const session = await getCxSessionServer(bid)
-  if (!session) redirect('/' + slug + '/onboarding')
+  if (!session) redirect('/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/scan'))
 
   const customer = await resolveCxCustomer<{
     id: string; name: string | null; loyalty_tier: string | null; points_balance: number | null

@@ -1,3 +1,6 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { toAESTWallClock } from '@/lib/date-au'
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropic } from '../providers/anthropic'
 import { resolveCostBatch, COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
@@ -52,8 +55,8 @@ export async function simulateCounterfactual(businessId: string, scenario: strin
 
   const [bizRes, sales30Res, sales7Res, prodRes, custRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,industry_subtype,city').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago).order('id')),
     // MS10 PHASE 3 — through the resolver. MS8 moved this off the zeroed `cost` column onto
     // cost_price; MS9 then established cost_price itself is a fabricated price*0.4 on most rows.
     // resolveCostBatch (3 queries per business, so no N-fan-out concern on this cron path) ranks a
@@ -63,6 +66,7 @@ export async function simulateCounterfactual(businessId: string, scenario: strin
   ])
 
   const biz = bizRes.data as Record<string, unknown> | null
+  const tz = await resolveBusinessTimezone(businessId)
   const sales30 = sales30Res.data ?? []
   const rev30 = sales30.reduce((s, r) => s + Number((r as { total_amount: number | null }).total_amount || 0), 0)
   const rev7 = (sales7Res.data ?? []).reduce((s, r) => s + Number((r as { total_amount: number | null }).total_amount || 0), 0)
@@ -73,7 +77,7 @@ export async function simulateCounterfactual(businessId: string, scenario: strin
   // busiest days by avg ticket (helps scenarios about specific days)
   const byDay: Record<number, { rev: number; n: number }> = {}
   for (const s of sales30) {
-    const d = new Date((s as { created_at: string }).created_at).getDay()
+    const d = toAESTWallClock((s as { created_at: string }).created_at, tz).getUTCDay()
     if (!byDay[d]) byDay[d] = { rev: 0, n: 0 }
     byDay[d].rev += Number((s as { total_amount: number | null }).total_amount || 0); byDay[d].n++
   }

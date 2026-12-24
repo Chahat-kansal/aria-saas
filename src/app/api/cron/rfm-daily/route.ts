@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -25,7 +26,7 @@ async function _GET(req: Request) {
   const twelveMonthsAgo = new Date(now); twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
   // Fetch all customers with their recent sales
-  const { data: customers, error: custErr } = await supabase.from('customers').select('id,business_id,name').limit(5000);
+  const { data: customers, error: custErr } = await allRows(supabase.from('customers').select('id,business_id,name').order('id'));
   if (custErr) return NextResponse.json({ error: 'customers read failed: ' + custErr.message }, { status: 500 });
   if (!customers?.length) return NextResponse.json({ processed: 0 });
 

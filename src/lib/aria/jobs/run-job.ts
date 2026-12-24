@@ -90,12 +90,18 @@ const stepFor = (tool: string, input: unknown) => {
   return tool === 'query_business_data' && typeof e === 'string' ? 'Reading your ' + e.replace(/_/g, ' ') : LABEL[tool] ?? 'Reading your sales'
 }
 
-/** Drop every line whose figures were in nothing that was read. Table rows and prose alike. Pure. */
+const DATES = /\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g
+const datesIn = (t: string) => [...t.matchAll(DATES)].map(m => (m[1] ? m[1] + '-' + m[2] + '-' + m[3] : m[6] + '-' + m[5].padStart(2, '0') + '-' + m[4].padStart(2, '0')))
+/**
+ * Drop every line whose figures were in nothing that was read. Table rows and prose alike. A date proves only that date:
+ * its parts used to count as figures, so on the 25th of a month an invented $25.00 passed. Pure.
+ */
 export function keepCheckedLines(markdown: string, sources: string): { text: string; dropped: number } {
   let dropped = 0
+  const days = new Set(datesIn(sources)), figures = sources.replace(DATES, ' ')
   const text = markdown.split('\n').filter(l => {
     if (!/\d/.test(l) || /^\s*\|?[\s:|-]+\|?\s*$/.test(l)) return true
-    const ok = filterUngrounded([l], sources).dropped.length === 0
+    const ok = datesIn(l).every(d => days.has(d)) && filterUngrounded([l.replace(DATES, ' ')], figures).dropped.length === 0
     if (!ok) dropped++
     return ok
   }).join('\n').trim()

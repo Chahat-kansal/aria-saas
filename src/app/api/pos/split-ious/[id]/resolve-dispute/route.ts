@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -33,7 +34,7 @@ async function _POST(req: Request, ctx: Ctx) {
   if (resolution === 'settled') update.settled_at = new Date().toISOString()
   if (new_amount !== undefined) update.amount = new_amount
 
-  await supabase.from('split_ious').update(update).eq('id', id)
+  must(await supabase.from('split_ious').update(update).eq('id', id), 'split_ious update')
   return NextResponse.json({ ok: true })
 }
 

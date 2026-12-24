@@ -86,6 +86,8 @@ export interface RestoredThread {
   isIncognito?: boolean
   /** PARITY-FEAT-1 P4 — the goal the thread sits in (additive). */
   goalId?: string | null
+  /** FEAT-186 — memory is off for this chat. */
+  memoryOff?: boolean
 }
 
 type Fetcher = (input: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>
@@ -107,14 +109,14 @@ export async function restoreThread(id: string, fetchImpl: Fetcher): Promise<Res
   try {
     const res = await fetchImpl('/api/aria/ask/history?id=' + encodeURIComponent(clean) + '&messages=true')
     if (!res.ok) return null
-    const data = await res.json() as { conversation?: { id?: string; messages?: RestoredThread['messages']; is_incognito?: boolean; goal_id?: string | null } | null }
+    const data = await res.json() as { conversation?: { id?: string; messages?: RestoredThread['messages']; is_incognito?: boolean; goal_id?: string | null; memory_off?: boolean } | null }
     const conv = data && data.conversation
     if (!conv) return null
     const messages = Array.isArray(conv.messages) ? conv.messages : []
     // An empty thread restores to nothing: putting the owner in an empty WORKING screen with no
     // messages is a worse answer than the welcome screen they would otherwise have got.
     if (messages.length === 0) return null
-    return { id: clean, messages, ...(conv.is_incognito === true ? { isIncognito: true } : {}), ...(conv.goal_id ? { goalId: conv.goal_id } : {}) }
+    return { id: clean, messages, ...(conv.is_incognito === true ? { isIncognito: true } : {}), ...(conv.goal_id ? { goalId: conv.goal_id } : {}), ...(conv.memory_off === true ? { memoryOff: true } : {}) }
   } catch {
     return null
   }

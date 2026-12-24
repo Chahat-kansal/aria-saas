@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -42,10 +43,10 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
     .filter(Boolean) as string[]
 
   const { data: customers } = customerIds.length > 0
-    ? await supabaseAdmin
+    ? await allRowsFor(customerIds, some => supabaseAdmin
         .from('pos_customers')
         .select('id, name, points_balance, stamps_count, loyalty_tier')
-        .in('id', customerIds)
+        .in('id', some).order('id'))
     : { data: [] }
 
   type CustRow = { id: string; name: string | null; points_balance: number | null; stamps_count: number | null; loyalty_tier: string | null }

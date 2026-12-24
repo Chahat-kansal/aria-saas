@@ -63,6 +63,7 @@ function from(table: string) {
   const q: Record<string, unknown> = {}
   q.select = (_c?: string, o?: { head?: boolean }) => { if (o?.head) head = true; return q }
   q.order = () => q
+  q.range = () => q
   q.limit = (n: number) => { max = n; return q }
   q.eq = (k: string, v: unknown) => { tests.push(r => r[k] === v); return q }
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }

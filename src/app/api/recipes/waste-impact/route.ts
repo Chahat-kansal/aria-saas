@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -40,12 +41,12 @@ async function _GET(req: Request) {
       .eq('business_id', business_id)
       .eq('is_active', true)
       .is('deleted_at', null),
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_sales')
       .select('id')
       .eq('business_id', business_id)
       .gte('created_at', sevenDaysAgo)
-      .eq('status', 'completed'),
+      .eq('status', 'completed').order('id')),
   ]);
 
   const wasteLogs = wasteRes.data ?? [];
@@ -70,11 +71,11 @@ async function _GET(req: Request) {
   const revenueByProduct: Record<string, number> = {};
 
   if (linkedProductIds.length > 0 && validSaleIds.size > 0) {
-    const { data: saleItems } = await supabaseAdmin
+    const { data: saleItems } = await allRowsFor(linkedProductIds, some => supabaseAdmin
       .from('pos_sale_items')
       .select('sale_id, product_id, line_total')
       .in('sale_id', [...validSaleIds])
-      .in('product_id', linkedProductIds);
+      .in('product_id', some).order('id'));
 
     for (const si of saleItems ?? []) {
       const lt = Number(si.line_total) || 0;

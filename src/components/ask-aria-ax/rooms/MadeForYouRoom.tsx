@@ -34,6 +34,8 @@ interface Deliverable {
 export interface MadeForYouRoomProps {
   /** S8 PHASE 3 — the record a click came from, when there is one. */
   onPrompt: (prompt: string, noticeRef?: { id: string; source: 'aria_action' | 'deliverable' }) => void
+  /** FEAT-186 — the result a finished job linked to: opened, and brought into view, as soon as the list is here. */
+  openId?: string | null
 }
 
 function when(iso: string | null): string {
@@ -45,7 +47,7 @@ function when(iso: string | null): string {
   } catch { return '' }
 }
 
-export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
+export default function MadeForYouRoom({ onPrompt, openId }: MadeForYouRoomProps) {
   const [items, setItems] = useState<Deliverable[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   // FILES-1 — this room only offered a PDF; a Word, Excel or any other file could not be opened from it.
@@ -66,6 +68,13 @@ export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
       .catch(e => { if (!cancelled) { setError((e as Error).message); setItems(null) } })
     return () => { cancelled = true }
   }, [])
+
+  const listed = items !== null
+  useEffect(() => {
+    if (!openId || !listed) return
+    setOpen(openId)
+    document.getElementById('made-' + openId)?.scrollIntoView({ block: 'start' })
+  }, [openId, listed])
 
   const pdf = useCallback(async (id: string) => {
     setBusy(id); setNote(null)
@@ -133,7 +142,7 @@ export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
       {note && <div className="ax-room-note warn">{note}</div>}
 
       {(items ?? []).map(d => (
-        <div className="nt" key={d.id}>
+        <div className="nt" key={d.id} id={'made-' + d.id}>
           <span className="p c" />
           <span>
             <span className="h">{d.title?.trim() || 'Untitled'}</span>

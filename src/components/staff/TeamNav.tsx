@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { MAIN, MORE } from './team-menu'
+import { MAIN, MORE } from '@/lib/staff/team-menu'
 
 const B = '/dashboard/staff'
 const at = (path: string, p: string) => (p === '' ? path === B || path === B + '/new' : path === B + p || path.startsWith(B + p + '/'))

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -43,9 +44,9 @@ async function _POST(req: Request, { params }: Params) {
   // LOY-NETWORK — stamp the invite token on THIS membership row (pos_customers). On accept, the
   // customer sets their GLOBAL identity PIN and this membership links to it.
   const token = genToken()
-  await supabaseAdmin.from('pos_customers')
+  must(await supabaseAdmin.from('pos_customers')
     .update({ loyalty_invite_token: token, loyalty_invite_sent_at: new Date().toISOString() })
-    .eq('id', cust.id).eq('business_id', bid)
+    .eq('id', cust.id).eq('business_id', bid), 'pos_customers update')
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_URL ?? 'https://www.ariaos.site'
   const link = `${appUrl}/loyalty/set-pin?token=${encodeURIComponent(token)}`

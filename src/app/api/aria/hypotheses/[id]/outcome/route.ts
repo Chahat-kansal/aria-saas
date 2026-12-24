@@ -27,8 +27,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const { data: biz } = await supabaseAdmin.from('businesses').select('id').eq('id', (hyp as { business_id: string }).business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
+  // The live CHECKs: verdict is worked / partial / neutral / backfired / unknown, and there is no 'closed' status.
+  // The recorded verdict is what closes it.
+  const outcome_verdict = verdict === 'worked' ? 'worked' : verdict === 'failed' ? 'backfired' : 'unknown'
   const { data, error } = await supabaseAdmin.from('aria_hypotheses')
-    .update({ outcome_verdict: verdict, status: 'closed' })
+    .update({ outcome_verdict, outcome_checked_at: new Date().toISOString() })
     .eq('id', params.id)
     .select('*')
     .single()

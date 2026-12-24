@@ -12,6 +12,7 @@
  *   · knowledge base     — the owner's own FAQ / policy text (P5), quoted as owner text.
  * The model (cheap tier, via the gateway → logged to aria_ai_calls) only writes the friendly sentence.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callModel } from '@/lib/ai/gateway'
 import { buildWebsiteAssistantContext } from '@/lib/aria/website-assistant-data'
@@ -86,8 +87,8 @@ export function renderHours(hours: Record<string, string>): string {
 export async function bookingLoad(businessId: string, maxPerSlot: number, now = new Date()): Promise<string> {
   const from = now.toISOString().slice(0, 10)
   const to = new Date(now.getTime() + 7 * 86_400_000).toISOString().slice(0, 10)
-  const { data, error } = await supabaseAdmin.from('bookings').select('booking_date, booking_time, status')
-    .eq('business_id', businessId).gte('booking_date', from).lte('booking_date', to + 'T23:59:59Z').neq('status', 'cancelled').limit(500)
+  const { data, error } = await allRows(supabaseAdmin.from('bookings').select('booking_date, booking_time, status')
+    .eq('business_id', businessId).gte('booking_date', from).lte('booking_date', to + 'T23:59:59Z').neq('status', 'cancelled').order('id'))
   if (error) throw new Error('bookings read failed: ' + error.message)
   const bySlot = new Map<string, number>()
   for (const b of data ?? []) {

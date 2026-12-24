@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -41,7 +42,7 @@ async function _GET(req: Request) {
   try {
     const [timesheetsRes, salesRes] = await Promise.all([
       supabaseAdmin.from('pos_timesheets').select('clock_in, clock_out, hours_worked, staff_member_id').eq('business_id', business_id).gte('clock_in', since).not('clock_out', 'is', null).limit(100),
-      supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', business_id).gte('created_at', since).eq('status', 'completed'),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', business_id).gte('created_at', since).eq('status', 'completed').order('id')),
     ])
     timesheets = (timesheetsRes.data ?? []) as Array<{ clock_in: string; clock_out: string; hours_worked: number | null; staff_member_id: string }>
     sales = (salesRes.data ?? []) as Array<{ total_amount: number; created_at: string }>
