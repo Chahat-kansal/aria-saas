@@ -95,7 +95,7 @@ jobs:
       # CI-FIX-1 — job-level (was only set on the "Run smoke suite" step) so every step in this
       # job inherits the same 6GB heap the e2e.yml jobs use, ahead of playwright.smoke.config.ts's
       # webServer running `npm run build` inside that step.
-      NODE_OPTIONS: '--max-old-space-size=6144'
+      NODE_OPTIONS: '--max-old-space-size=9000'
     steps:
       - uses: actions/checkout@v5
 

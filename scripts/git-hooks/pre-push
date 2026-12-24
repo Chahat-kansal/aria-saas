@@ -33,7 +33,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   echo "[pre-push] canon-rail-guard: scanning ${base}..${local_sha}"
-  if ! NODE_OPTIONS="--max-old-space-size=6144" npx tsx scripts/canon-rail-guard.ts --base="$base"; then
+  if ! NODE_OPTIONS="--max-old-space-size=9000" npx tsx scripts/canon-rail-guard.ts --base="$base"; then
     guard_failed=1
   fi
 done
@@ -50,7 +50,7 @@ fi
 # REINTRODUCED line. It also exits non-zero if it scanned nothing or if the single exit has
 # disappeared — a guard that cannot fail is worse than no guard.
 echo "[pre-push] one-exit guard: npx tsx scripts/ask-one-exit-guard.ts"
-if ! NODE_OPTIONS="--max-old-space-size=6144" npx tsx scripts/ask-one-exit-guard.ts; then
+if ! NODE_OPTIONS="--max-old-space-size=9000" npx tsx scripts/ask-one-exit-guard.ts; then
   echo "[pre-push] BLOCKED — a lane constructs its own HTTP response (see above). A lane returns a"
   echo "[pre-push] TurnResult; render() turns it into HTTP, once, after every stage has run."
   exit 1
@@ -62,14 +62,14 @@ fi
 # as a renderer fault. Full-file scan, because the regression shape is a REINTRODUCED call line,
 # which the canon rail's added-lines scan cannot see. Exits non-zero if it scanned nothing.
 echo "[pre-push] provenance guard: npx tsx scripts/ask-provenance-guard.ts"
-if ! NODE_OPTIONS="--max-old-space-size=6144" npx tsx scripts/ask-provenance-guard.ts; then
+if ! NODE_OPTIONS="--max-old-space-size=9000" npx tsx scripts/ask-provenance-guard.ts; then
   echo "[pre-push] BLOCKED — a lane stores an assistant message with no anchors (see above). The"
   echo "[pre-push] figures in that turn can never be tiered again: the ground truth for it is gone."
   exit 1
 fi
 
 echo "[pre-push] typecheck: npx tsc --noEmit"
-if ! NODE_OPTIONS="--max-old-space-size=6144" npx tsc --noEmit; then
+if ! NODE_OPTIONS="--max-old-space-size=9000" npx tsc --noEmit; then
   echo "[pre-push] BLOCKED — tsc found type errors (see above). Fix them, or"
   echo "[pre-push] bypass with: git push --no-verify (deliberate escape hatch, not recommended)."
   exit 1
