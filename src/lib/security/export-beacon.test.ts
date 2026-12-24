@@ -33,7 +33,6 @@ const root = join(__dirname, '..', '..', '..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
 describe('browser-built staff exports are hooked', () => {
   it.each([
-    ['src/components/staff/TimesheetExport.tsx', 'csvExport = async () =>'],
     ['src/app/dashboard/staff/training/page.tsx', 'function downloadCSV('],
     ['src/app/pos/timesheets/page.tsx', 'function exportCSV('],
   ])('%s reports its CSV inside %s', (file, fnStart) => {
@@ -42,5 +41,13 @@ describe('browser-built staff exports are hooked', () => {
     expect(i).toBeGreaterThan(-1)
     const body = src.slice(i, i + 1500)
     expect(body).toMatch(/reportBrowserExport\(\{[^}]*kind: 'staff'/)
+  })
+  // TEAM-5 — the timesheets page no longer builds its CSV in the browser. The server makes the file and raises the alarm before it answers.
+  it('the timesheets week file is made, and reported, by the server', () => {
+    const page = read('src/components/staff/TimesheetExport.tsx'), route = read('src/app/api/pos/timesheets/export/route.ts')
+    expect(page).not.toContain('new Blob(')
+    expect(page).toContain("/api/pos/timesheets/export?start_date=${week}")
+    expect(route).toMatch(/await recordDataExport\(\{[^}]*kind: 'staff'/)
+    expect(route.indexOf('await recordDataExport(')).toBeLessThan(route.indexOf('Content-Disposition'))
   })
 })
