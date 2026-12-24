@@ -1,5 +1,5 @@
 import { bookingStatus } from '@/lib/bookings/no-show'
-import { readAll, readAllFor } from '@/lib/pos/read-all';
+import { readAll, readAllFor, allRows, allRowsFor } from '@/lib/pos/read-all';
 import { localWallClock } from '@/lib/staff/award-pay';
 import type { Tool } from '@anthropic-ai/sdk/resources/messages';
 import { sendSMS } from '@/lib/clicksend'
@@ -656,11 +656,12 @@ async function queryInventory(
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const productIds = rows.map(p => p.id);
     if (productIds.length > 0) {
-      const { data: recentItems } = await supabase
+      const { data: recentItems, error: recentErr } = await allRowsFor(productIds, some => supabase
         .from('pos_sale_items')
         .select('product_id')
-        .in('product_id', productIds)
-        .gte('created_at', cutoff);
+        .in('product_id', some)
+        .gte('created_at', cutoff).order('id'));
+      if (recentErr) return { error: 'Recent sales could not be read, so what has not sold is unknown: ' + recentErr.message }; // unread, every product looked unsold
       const activeSet = new Set((recentItems ?? []).map(i => i.product_id));
       filtered = rows.filter(p => !activeSet.has(p.id));
     }
@@ -1352,10 +1353,11 @@ async function queryBankBalance(input: { metric?: string }, businessId: string):
 
   // TZ-1: AEST month start (transaction_date is a date column — use the AEST calendar date)
   const monthStartDate = todayAEST(await resolveBusinessTimezone(businessId)).slice(0, 7) + '-01'; // BRAIN-2B P3: venue month
-  const { data: rows } = await supabaseAdmin.from('bank_transactions')
+  const { data: rows, error: bankErr } = await allRows(supabaseAdmin.from('bank_transactions')
     .select('amount, transaction_date, description, category')
     .eq('business_id', businessId)
-    .gte('transaction_date', monthStartDate);
+    .gte('transaction_date', monthStartDate).order('id'));
+  if (bankErr) return { error: 'The bank transactions could not be read, so no total is given: ' + bankErr.message };
   const list = (rows ?? []) as BankTxnRow[];
   const income = list.filter(r => Number(r.amount ?? 0) > 0).reduce((a, r) => a + Number(r.amount ?? 0), 0);
   const expenses = list.filter(r => Number(r.amount ?? 0) < 0).reduce((a, r) => a + Math.abs(Number(r.amount ?? 0)), 0);
@@ -1490,9 +1492,9 @@ async function getTop(
     const items = await allItems<Record<string, unknown>>(saleIds, (ids, a, b) => supabaseAdmin
       .from('pos_sale_items').select('product_name, quantity, line_total').in('sale_id', ids).order('id').range(a, b), 'get_top');
     const productNames = [...new Set((items ?? []).map(i => (i as Record<string, unknown>).product_name as string).filter(Boolean))];
-    const { data: products } = await supabaseAdmin
+    const { data: products } = await allRowsFor(productNames, some => supabaseAdmin
       .from('pos_products').select('name, category').eq('business_id', businessId)
-      .in('name', productNames.slice(0, 500));
+      .in('name', some).order('id'));
     const catMap: Record<string, string> = {};
     for (const p of products ?? []) catMap[(p as Record<string, unknown>).name as string ?? ''] = (p as Record<string, unknown>).category as string ?? 'Uncategorised';
     const map: Record<string, { category: string; revenue: number; qty: number }> = {};
@@ -1529,7 +1531,7 @@ async function getSalesList(input: { sale_number?: string; date_from?: string; d
   const who = [...new Set(sales.map(s => s.customer_id).filter((x): x is string => !!x))];
   const names: Record<string, string> = {};
   if (who.length) {
-    const { data: cs, error: cErr } = await supabaseAdmin.from('pos_customers').select('id, name').eq('business_id', businessId).in('id', who);
+    const { data: cs, error: cErr } = await allRowsFor(who, some => supabaseAdmin.from('pos_customers').select('id, name').eq('business_id', businessId).in('id', some).order('id'));
     if (cErr) throw new Error('get_sales_list: customers read failed: ' + cErr.message);
     for (const c of cs ?? []) names[c.id] = c.name ?? '';
   }
@@ -1663,7 +1665,7 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : period === 'week'
         ? businessNow(bTz, new Date(Date.now() - 7 * 86400000)).date
         : bToday.slice(0, 7) + '-01'
-      const { data: bRows, error: bErr } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status,cancellation_reason').eq('business_id', businessId).gte('booking_date', fromDate)
+      const { data: bRows, error: bErr } = await allRows(supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status,cancellation_reason').eq('business_id', businessId).gte('booking_date', fromDate).order('id'))
       if (bErr) return { error: 'The bookings could not be read, so no count is given: ' + bErr.message }
       const rows = bRows ?? []
       const total = rows.length
@@ -1727,7 +1729,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : toAESTStart(todayAEST(oTz).slice(0, 7) + '-01', oTz)
       let q = supabaseAdmin.from('pos_online_orders').select('total, fulfillment_type, status').eq('business_id', businessId).gte('created_at', from)
       if (status && status !== 'all') q = (q as typeof q).eq('status', status)
-      const { data } = await q
+      const { data, error: oErr } = await allRows(q.order('id'))
+      if (oErr) return { error: 'The online orders could not be read, so no total is given: ' + oErr.message }
       const rows = data ?? []
       const total_revenue = rows.reduce((s, r) => s + (Number((r as Record<string,unknown>).total) || 0), 0)
       const avg = rows.length > 0 ? total_revenue / rows.length : 0
