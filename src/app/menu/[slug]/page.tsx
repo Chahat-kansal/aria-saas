@@ -55,7 +55,7 @@ export default async function MenuPage({ params }: Props) {
   if (!bid) notFound()
 
   const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes, dayNotice] = await Promise.all([
-    supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, timezone, industry, industry_subtype').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, industry, industry_subtype, timezone').eq('id', bid).maybeSingle(),
     loadPublicOrdering(bid),
     supabaseAdmin
       .from('menu_configs')

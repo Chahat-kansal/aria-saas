@@ -163,8 +163,10 @@ const F = {
   },
   async stock(role = 'manager') {
     await seed('cafe'); await rest('pos_staff', 'POST', { id: id('st', 0), business_id: BIZ, name: 'Zoe Stock', role, is_active: true, pin_hash: await hash('4821') })
-    const { p, go, errs, bad } = await open(); await go('/inventory/sip-test', 3000); await shot(p, 'stk-pick'); await p.getByText('Zoe Stock').click({ timeout: 90_000 }); await p.waitForTimeout(500); await shot(p, 'stk-pin')
-    const pin = async s => { for (const d of s) await p.getByRole('button', { name: d, exact: true }).first().click(); await p.waitForTimeout(2500) }
+    const { p, go, errs, bad } = await open(); let open_ = 0; const api = r => /\/api\//.test(r.url()); p.on('request', r => { if (api(r)) open_++ }); for (const e of ['requestfinished', 'requestfailed']) p.on(e, r => { if (api(r)) open_-- })
+    const nap = p.waitForTimeout.bind(p); p.waitForTimeout = async t => { await nap(t); for (let n = 0; open_ > 0 && n < 240; n++) await nap(500); await nap(200) } // a pause lasts until the server has answered: a route is built the first time it is asked for
+    await go('/inventory/sip-test', 3000); await shot(p, 'stk-pick'); await p.getByText('Zoe Stock').click({ timeout: 90_000 }); await p.waitForTimeout(500); await shot(p, 'stk-pin')
+    const pin = async s => { const answered = p.waitForResponse(r => r.request().method() === 'POST' && /\/api\/inventory\//.test(r.url()), { timeout: 120_000 }); for (const d of s) await p.getByRole('button', { name: d, exact: true }).first().click(); await answered; await p.waitForTimeout(1500) } // the first check waits for the server to build the route
     await pin('1111'); ok(await p.getByText(/Incorrect PIN/).count() === 1, 'a wrong PIN is refused'); await pin('4821'); await p.waitForTimeout(3000); await shot(p, 'stk-home'); ok(!/Incorrect/.test(await p.evaluate(() => document.body.innerText)), 'the right one opens the app')
     const seen = {}
     const look = async t => { await p.waitForTimeout(3000); await shot(p, 'stk-' + t.replace(/ /g, '')); const f = await p.evaluate(facts), { text, controls, title, h, ...m } = f; seen[t] = text; console.log('       ' + t, JSON.stringify(Object.fromEntries(Object.entries(m).filter(([, v]) => v && v.length !== 0))).slice(0, 500)) }
