@@ -6,6 +6,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { StepUpSheet } from '@/components/owner-app/StepUpSheet'
 import { STEPUP_HEADER } from '@/lib/auth/step-up-header'
+import { dataChanged } from '@/lib/query/changed'
 
 export function useStepUp(reason: string): { stepUpFetch: (url: string, init?: RequestInit) => Promise<Response>; sheet: ReactNode } {
   const [open, setOpen] = useState(false)
@@ -24,13 +25,15 @@ export function useStepUp(reason: string): { stepUpFetch: (url: string, init?: R
   }, [])
 
   const stepUpFetch = useCallback(async (url: string, init: RequestInit = {}) => {
+    // M23 — a yes to a change tells every open screen to read again, as saveFetch does.
+    const told = async (r: Response) => { if (r.ok && (init.method ?? 'GET').toUpperCase() !== 'GET') await dataChanged(); return r }
     const first = await fetch(url, init)
-    if (first.status !== 428) return first
+    if (first.status !== 428) return told(first)
     const token = await askForToken()
     if (!token) return first
     const headers = new Headers(init.headers)
     headers.set(STEPUP_HEADER, token)
-    return fetch(url, { ...init, headers })
+    return told(await fetch(url, { ...init, headers }))
   }, [askForToken])
 
   const sheet = open
