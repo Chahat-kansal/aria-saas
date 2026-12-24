@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -44,7 +45,7 @@ async function _DELETE(_req: Request, { params }: Params, { supabase, businessId
   const { data: existing } = await supabase.from('pos_tax_codes').select('is_system, business_id').eq('id', id).maybeSingle()
   if (!existing || existing.business_id !== bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.is_system) return NextResponse.json({ error: 'Cannot delete system tax code — deactivate instead' }, { status: 400 })
-  await supabase.from('pos_tax_codes').update({ is_active: false }).eq('id', id).eq('business_id', bid)
+  must(await supabase.from('pos_tax_codes').update({ is_active: false }).eq('id', id).eq('business_id', bid), 'pos_tax_codes update')
   return NextResponse.json({ ok: true })
 }
 

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -48,12 +49,12 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   // Apply per-product overrides
   if (product_overrides && Array.isArray(product_overrides)) {
     for (const ov of product_overrides) {
-      await supabaseAdmin.from('pos_products').update({
+      noted(await supabaseAdmin.from('pos_products').update({
         reorder_qty: ov.reorder_qty != null ? Number(ov.reorder_qty) : null,
         reorder_point: ov.reorder_point != null ? Number(ov.reorder_point) : null,
         target_stock: ov.target_stock != null ? Number(ov.target_stock) : null,
         reorder_notes: ov.reorder_notes || null,
-      }).eq('id', ov.id).eq('business_id', bid)
+      }).eq('id', ov.id).eq('business_id', bid), 'pos_products update')
     }
   }
 

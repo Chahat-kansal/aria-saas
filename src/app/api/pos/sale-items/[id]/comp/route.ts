@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
@@ -31,7 +32,7 @@ async function _POST(req: Request, { params }: Params) {
 
   const itemValue = Number(item.unit_price ?? 0) * Number(item.quantity ?? 1)
 
-  await supabase.from('pos_sale_items').update({ unit_price: 0, line_total: 0 }).eq('id', id)
+  must(await supabase.from('pos_sale_items').update({ unit_price: 0, line_total: 0 }).eq('id', id), 'pos_sale_items update')
 
   // FIX-SAFETY-1 P4 — canonical admin writer (the user-session insert was always rejected by RLS).
   await writeAuditLog(supabase, {

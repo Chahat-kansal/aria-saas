@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getWeatherForecast, getUpcomingHolidays, getWeatherUplift } from '@/lib/external-apis';
@@ -228,7 +229,7 @@ async function _POST(req: Request) {
     `Total order: A$${(totalCost / 100).toFixed(2)} across ${orderItems.length} products.`,
   ].filter(Boolean).join(' ');
 
-  const { data: draft } = await supabase.from('purchase_order_drafts').insert({
+  const { data: draft } = must(await supabase.from('purchase_order_drafts').insert({
     business_id,
     draft_type: 'ai_generated',
     status: 'pending_approval',
@@ -236,7 +237,7 @@ async function _POST(req: Request) {
     total_cost_cents: totalCost,
     aria_reasoning: reasoning,
     week_starting: weekStarting,
-  }).select().single();
+  }).select().single(), 'purchase_order_drafts insert');
 
   return NextResponse.json({
     draft,

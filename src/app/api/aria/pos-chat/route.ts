@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 45
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
 import { ARIA_VOICE } from '@/lib/aria-voice-guide'
@@ -508,7 +509,7 @@ TONE: Direct, specific, Australian English, A$ always.`
         const unpricedNote = unpricedCount > 0
           ? ` ${unpricedCount} of ${items.length} lines have no recorded cost — the total covers priced lines only.`
           : ''
-        await supabase.from('purchase_order_drafts').insert({
+        noted(await supabase.from('purchase_order_drafts').insert({
           business_id: biz.id,
           draft_type: 'ai_generated',
           status: 'pending_approval',
@@ -516,7 +517,7 @@ TONE: Direct, specific, Australian English, A$ always.`
           total_cost_cents: unpricedCount === items.length ? null : pricedTotal,
           aria_reasoning: 'Created by Aria chat — low stock detected.' + unpricedNote,
           week_starting: new Date().toISOString().split('T')[0],
-        })
+        }), 'purchase_order_drafts insert')
         actionResults.push({ type: 'order_created', message: `Draft order created for ${items.length} products` })
       }
     }

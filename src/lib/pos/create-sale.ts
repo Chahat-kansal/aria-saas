@@ -1,3 +1,4 @@
+import { runLater } from '@/lib/db/run-later'
 import { businessType, featureOn, readFeatureChoices } from '@/lib/industry/business-type'
 import type { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -723,12 +724,12 @@ export async function createSale(
         if (result.idempotent) logger.info('createSale loyalty earn idempotent replay', { businessId, saleId: sale.id })
       } catch (e) {
         logger.error('createSale loyalty earn failed', { businessId, saleId: sale.id, error: (e as Error).message })
-        void supabaseAdmin.from('activity_log').insert({
+        runLater(supabaseAdmin.from('activity_log').insert({
           business_id: businessId, action_type: 'loyalty_earn_error',
           description: '[createSale] earnOnSale failed: ' + (e as Error).message,
           metadata: { sale_id: sale.id, customer_id: customerId, error: (e as Error).message },
           created_at: new Date().toISOString(),
-        })
+        }), 'activity_log')
       }
     })())
     waitUntil((async () => { try { const { evaluateChallenges } = await import('@/lib/loyalty/challenges'); await evaluateChallenges(customerId, businessId) } catch (e) { console.error('[createSale] challenge eval failed:', e) } })())
@@ -785,11 +786,11 @@ export async function createSale(
       const result = await fireKdsTickets(supabase, { business_id: businessId, outlet_id: params.outletId ?? null, sale_id: sale.id, table_label: tableLabel, order_note: params.notes ?? null })
       if (result.errors.length > 0) {
         logger.error('createSale fireKdsTickets failed', { businessId, saleId: sale.id, errors: result.errors })
-        void supabaseAdmin.from('activity_log').insert({
+        runLater(supabaseAdmin.from('activity_log').insert({
           business_id: businessId, action_type: 'kds_ticket_fire_error',
           description: '[createSale] fireKdsTickets failed: ' + result.errors.join('; '),
           metadata: { sale_id: sale.id, errors: result.errors }, created_at: new Date().toISOString(),
-        })
+        }), 'activity_log')
       }
     } catch (e) { console.error('[non-fatal]', e) }
   })())

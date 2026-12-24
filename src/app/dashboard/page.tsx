@@ -195,7 +195,7 @@ async function VisaDashboard({ business }: { business: any }) {
     supabase.from('visa_clients').select('*').eq('agent_id', business.user_id).in('application_status', ['in_progress', 'lodged', 'awaiting_decision', 'bridging']).limit(6),
     supabase.from('visa_applications').select('*').eq('agent_id', business.user_id).in('status', ['not_started', 'in_progress', 'lodged', 'awaiting_decision']).limit(6),
     supabase.from('immigration_alerts').select('*').eq('is_read', false).order('detected_at', { ascending: false }).limit(6),
-    supabase.from('visa_clients').select('id, full_name, visa_type, visa_expiry').eq('agent_id', business.user_id).not('visa_expiry', 'is', null).lte('visa_expiry', in90Days).neq('application_status', 'expired').limit(5),
+    supabase.from('visa_clients').select('id, full_name, visa_type, visa_expiry').eq('agent_id', business.user_id).gte('visa_expiry', new Date().toISOString().slice(0, 10)).lte('visa_expiry', in90Days).limit(5),
     supabase.from('immigration_news').select('*').order('published_at', { ascending: false }).limit(5),
   ]);
 

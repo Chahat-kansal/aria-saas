@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -313,7 +314,7 @@ export async function processReturn(
   if (refund_method === 'exchange' && exchange_cart?.length) {
     const exchangeTotal = exchange_cart.reduce((s, i) => s + (Number(i.unit_price) || 0) * i.qty, 0)
     const netDifference = exchangeTotal - totalRefund
-    const { data: exSale } = await supabase.from('pos_sales').insert({
+    const { data: exSale } = noted(await supabase.from('pos_sales').insert({
       business_id,
       original_sale_id,
       sale_number: returnNumber + '-EX',
@@ -326,11 +327,11 @@ export async function processReturn(
       customer_id: customer_id ?? null,
       notes: `Exchange for ${returnNumber}`,
       pos_user_id: pos_user_id ?? null,
-    }).select('id').single()
+    }).select('id').single(), 'pos_sales insert')
     exchangeSaleId = exSale?.id ?? null
 
     if (exchangeSaleId) {
-      await supabase.from('pos_sale_items').insert(
+      noted(await supabase.from('pos_sale_items').insert(
         exchange_cart.map(i => ({
           sale_id: exchangeSaleId,
           product_id: i.product_id,
@@ -340,7 +341,7 @@ export async function processReturn(
           line_total: (Number(i.unit_price) || 0) * i.qty,
           business_id,
         }))
-      )
+      ), 'pos_sale_items insert')
     }
   }
 

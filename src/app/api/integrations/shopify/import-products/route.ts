@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -97,13 +98,13 @@ async function _POST(req: Request) {
         ?? (sku ? existingBySku.get(sku) : undefined);
 
       if (existingId) {
-        await supabase.from('pos_products').update({
+        noted(await supabase.from('pos_products').update({
           price,
           stock_quantity: productPayload.stock_quantity,
           is_active: productPayload.is_active,
           image_url: imageUrl,
           external_updated_at: productPayload.external_updated_at,
-        }).eq('id', existingId);
+        }).eq('id', existingId), 'pos_products update');
         updated++;
       } else {
         const { error: insErr } = await supabase.from('pos_products').insert(productPayload);
@@ -114,14 +115,14 @@ async function _POST(req: Request) {
   }
 
   // Save connection (token not returned in API responses — stored for re-use)
-  await supabase.from('shopify_connections').upsert({
+  noted(await supabase.from('shopify_connections').upsert({
     business_id,
     store_url: storeHost,
     access_token: shopify_admin_token,
     shop_name: shopData.shop?.name ?? storeHost,
     last_synced_at: new Date().toISOString(),
     sync_status: 'synced',
-  }, { onConflict: 'business_id' });
+  }, { onConflict: 'business_id' }), 'shopify_connections upsert');
 
   return NextResponse.json({ ok: true, total: allProducts.length, imported, updated, skipped });
 }

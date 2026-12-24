@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -49,9 +50,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 
   // Bulk-replace modifiers if provided
   if (Array.isArray(body.modifiers)) {
-    await supabase.from('pos_modifiers').update({ is_active: false }).eq('group_id', params.id).eq('business_id', bid)
+    noted(await supabase.from('pos_modifiers').update({ is_active: false }).eq('group_id', params.id).eq('business_id', bid), 'pos_modifiers update')
     if (body.modifiers.length > 0) {
-      await supabase.from('pos_modifiers').insert((body.modifiers as Record<string, unknown>[]).map((m, idx) => ({
+      noted(await supabase.from('pos_modifiers').insert((body.modifiers as Record<string, unknown>[]).map((m, idx) => ({
         business_id: bid,
         group_id: params.id,
         name: String(m.name ?? '').slice(0, 100),
@@ -63,7 +64,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
         max_quantity: Math.max(1, Number(m.max_quantity) || 1),
         sort_order: Number(m.sort_order) || idx,
         display_order: Number(m.display_order) || idx,
-      })))
+      }))), 'pos_modifiers insert')
     }
   }
 
@@ -81,7 +82,7 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   const { count } = await supabase.from('pos_product_modifier_groups').select('*', { count: 'exact', head: true }).eq('group_id', params.id)
   if ((count ?? 0) > 0) return NextResponse.json({ error: 'Cannot delete: modifier group is attached to products. Detach first.' }, { status: 409 })
 
-  await supabase.from('pos_modifiers').update({ is_active: false }).eq('group_id', params.id).eq('business_id', bid)
+  must(await supabase.from('pos_modifiers').update({ is_active: false }).eq('group_id', params.id).eq('business_id', bid), 'pos_modifiers update')
   const { error } = await supabase.from('pos_modifier_groups').delete().eq('id', params.id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

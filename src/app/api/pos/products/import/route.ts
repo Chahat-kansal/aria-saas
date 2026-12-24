@@ -139,6 +139,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       volume_unit: 'ml',
     }
 
+    let packRefusal: string | null = null
     for (const [rawHeader, rawValue] of Object.entries(row)) {
       const field = mapping[rawHeader]
       if (!field || rawValue === undefined || rawValue === null) continue
@@ -157,7 +158,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
           // MS12 PHASE 5 — canonical pair, not the tombstoned column. Invalid values refuse the
           // row (checked after the field loop, where the row's name is known).
           const packResult = importPackFields(null, value)
-          if (!packResult.ok) { product.__pack_refusal = packResult.reason }
+          if (!packResult.ok) { packRefusal = packResult.reason }
           else if (packResult.patch) { product.purchase_uom = packResult.patch.purchase_uom; product.purchase_uom_qty = packResult.patch.purchase_uom_qty }
           break
         }
@@ -181,12 +182,11 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       if (errors.length < 10) errors.push(`Row ${i + 2}: missing product name`)
       continue
     }
-    if (product.__pack_refusal) {
+    if (packRefusal) {
       skipped++
-      if (errors.length < 10) errors.push(`Row ${i + 2} (${String(product.name)}): ${String(product.__pack_refusal)}`)
+      if (errors.length < 10) errors.push(`Row ${i + 2} (${String(product.name)}): ${packRefusal}`)
       continue
     }
-    delete product.__pack_refusal
     if (product.price === undefined || product.price === null) product.price = 0
 
     // Track products with no image so we can auto-fetch after upsert

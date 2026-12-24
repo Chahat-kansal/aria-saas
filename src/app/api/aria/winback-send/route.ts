@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -123,7 +124,7 @@ async function _POST(req: Request) {
     const sendsA = custA.map(c => mkSend(c.id as string, campA.id))
     const sendsB = custB.map(c => mkSend(c.id as string, campB.id))
     const allSendsAB = [...sendsA, ...sendsB]
-    if (allSendsAB.length > 0) await supabaseAdmin.from('campaign_sends').insert(allSendsAB)
+    if (allSendsAB.length > 0) noted(await supabaseAdmin.from('campaign_sends').insert(allSendsAB), 'campaign_sends insert')
 
     return NextResponse.json({
       ab_test: true,
@@ -152,7 +153,7 @@ async function _POST(req: Request) {
   if (campErr || !campaign) return NextResponse.json({ error: 'Campaign creation failed' }, { status: 500 })
 
   const sends = (customers ?? []).map(c => mkSend(c.id as string, campaign.id))
-  if (sends.length > 0) await supabaseAdmin.from('campaign_sends').insert(sends)
+  if (sends.length > 0) noted(await supabaseAdmin.from('campaign_sends').insert(sends), 'campaign_sends insert')
 
   return NextResponse.json({
     campaign_id: campaign.id,

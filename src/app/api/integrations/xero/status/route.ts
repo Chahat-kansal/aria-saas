@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -88,13 +89,13 @@ async function _DELETE(req: Request) {
     .single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('businesses').update({
+  must(await supabaseAdmin.from('businesses').update({
     xero_access_token: null,
     xero_refresh_token: null,
     xero_tenant_id: null,
     xero_connected_at: null,
     xero_token_expires_at: null,
-  }).eq('id', biz.id)
+  }).eq('id', biz.id), 'businesses update')
 
   return NextResponse.json({ ok: true })
 }

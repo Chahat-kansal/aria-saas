@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -22,9 +23,9 @@ async function _POST(_req: Request, { params }: Params) {
 
   // Mark original as refired; create a fresh clone
   const now = new Date().toISOString()
-  await supabase.from('pos_kds_tickets').update({ status: 'refired', updated_at: now }).eq('id', id)
+  must(await supabase.from('pos_kds_tickets').update({ status: 'refired', updated_at: now }).eq('id', id), 'pos_kds_tickets update')
 
-  const { data: newTicket } = await supabase.from('pos_kds_tickets').insert({
+  const { data: newTicket } = noted(await supabase.from('pos_kds_tickets').insert({
     business_id: original.business_id,
     outlet_id: original.outlet_id,
     sale_id: original.sale_id,
@@ -36,7 +37,7 @@ async function _POST(_req: Request, { params }: Params) {
     fired_at: now,
     created_at: now,
     updated_at: now,
-  }).select('id').single()
+  }).select('id').single(), 'pos_kds_tickets insert')
 
   return NextResponse.json({ ok: true, new_ticket_id: newTicket?.id })
 }

@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
@@ -274,9 +275,9 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
     const saleId = (saleResult.sale as { id: string }).id
     earnSaleId = saleId
-    await sb.from('pos_online_orders')
+    noted(await sb.from('pos_online_orders')
       .update({ customer_id: customerId, sale_id: saleId })
-      .eq('id', orderId)
+      .eq('id', orderId), 'pos_online_orders update')
   } catch (e) {
     runLater(sb.from('activity_log').insert({
       business_id: bid,
@@ -305,11 +306,11 @@ export async function POST(req: Request, { params }: { params: { business_id: st
         automatic_payment_methods: { enabled: true },
       }, { idempotencyKey: orderNumber })
       stripeClientSecret = pi.client_secret
-      await sb.from('pos_online_orders').update({
+      noted(await sb.from('pos_online_orders').update({
         stripe_payment_intent_id: pi.id,
         stripe_payment_status: pi.status,
         updated_at: new Date().toISOString(),
-      }).eq('id', orderId)
+      }).eq('id', orderId), 'pos_online_orders update')
     } catch (e) {
       runLater(sb.from('activity_log').insert({
         business_id: bid,

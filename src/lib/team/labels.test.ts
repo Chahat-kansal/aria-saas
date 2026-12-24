@@ -63,8 +63,12 @@ describe('TS-1 phase 5 · a null expiry means NEVER expires', () => {
     const src = strip(read('src/lib/team/labels.ts'))
     expect(src).not.toMatch(/\.select\('\*'\)/)
     expect(src).toContain('LABEL_COLUMNS')
-    // Re-applying a label is an upsert on the DB's unique index, not a prior existence read.
-    expect(src).toContain('onConflict')
+    // Re-applying a label is decided by the DB's unique index, not a prior existence read. COLUMN-TRUTH (24 Dec
+    // 2026): this asserted `onConflict`, but the live index has COALESCE(subject_id, …) in it, so Postgres refused
+    // every upsert. Insert first; the index's 23505 becomes the update.
+    expect(src).not.toContain('onConflict')
+    expect(src.indexOf('.insert(')).toBeLessThan(src.indexOf("'23505'"))
+    expect(src.indexOf("'23505'")).toBeLessThan(src.indexOf('.update('))
   })
 
   it('THE ONE EXISTING READER now filters expired tags — and ONLY tags', () => {

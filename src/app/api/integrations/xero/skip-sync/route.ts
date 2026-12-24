@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -29,7 +30,7 @@ async function _POST(req: Request) {
     .single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('xero_sync_queue').update({ status: 'skipped' }).eq('id', id)
+  must(await supabaseAdmin.from('xero_sync_queue').update({ status: 'skipped' }).eq('id', id), 'xero_sync_queue update')
   return NextResponse.json({ ok: true })
 }
 

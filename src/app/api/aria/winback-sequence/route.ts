@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -138,7 +139,7 @@ async function _POST(req: Request) {
 
   // sequence_step is a new column — cast insert payload
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (sends.length > 0) await supabaseAdmin.from('campaign_sends').insert(sends as any)
+  if (sends.length > 0) noted(await supabaseAdmin.from('campaign_sends').insert(sends as any), 'campaign_sends insert')
 
   upsertAriaAction({
     business_id,

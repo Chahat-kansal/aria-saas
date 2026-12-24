@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { PurchaseOrder, PurchaseOrderLine, ReorderSchedule, MarketPriceResult } from './types'
 
 type SB = ReturnType<typeof import('@/lib/supabase-server').createServerSupabaseClient>
@@ -63,7 +64,7 @@ export async function getPurchaseOrder(supabase: SB, id: string, businessId: str
 export async function createPurchaseOrder(
   supabase: SB, businessId: string, source: string, createdBy: string
 ): Promise<PurchaseOrder | null> {
-  const { data: numData } = await supabase.rpc('generate_po_number', { p_business_id: businessId })
+  const { data: numData } = noted(await supabase.rpc('generate_po_number', { p_business_id: businessId }), 'generate_po_number rpc')
   const orderNumber = numData ?? `PO-${Date.now()}`
 
   const { data, error } = await supabase

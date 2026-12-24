@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -269,7 +270,7 @@ async function insertRecipes(businessId: string, parsed: ParsedRecipe[], source:
             }
           })
         )
-        await supabaseAdmin.from('recipe_ingredients').insert(ingRows)
+        noted(await supabaseAdmin.from('recipe_ingredients').insert(ingRows), 'recipe_ingredients insert')
 
         if (!r.total_cost) {
           computedCost = ingRows.reduce((s, i) => s + (Number(i.quantity) * (i.cost_per_unit ?? 0)), 0)
@@ -280,12 +281,12 @@ async function insertRecipes(businessId: string, parsed: ParsedRecipe[], source:
 
       if (computedCost > 0 || !r.total_cost) {
         const suggestedPrice = computedCost > 0 ? computedCost / 0.35 : null
-        await supabaseAdmin.from('recipes').update({
+        noted(await supabaseAdmin.from('recipes').update({
           total_cost: computedCost,
           cost_per_serve: costPerServing,
           suggested_price: suggestedPrice,
           last_cost_updated_at: new Date().toISOString(),
-        }).eq('id', recipe.id)
+        }).eq('id', recipe.id), 'recipes update')
       }
 
       insertedRecipes.push({

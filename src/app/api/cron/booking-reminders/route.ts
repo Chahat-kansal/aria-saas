@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { noShowUpdate } from '@/lib/bookings/no-show'
 import { toAESTWallClock } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -52,7 +53,7 @@ export async function GET(req: Request) {
       await supabaseAdmin.from('booking_reminder_log').insert({
         booking_id: b.id, reminder_type: '24h', channel: 'sms', sent_at: new Date().toISOString(),
       })
-      await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id)
+      noted(await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id), 'bookings update')
       sent24h++
     }
   }
@@ -99,7 +100,7 @@ export async function GET(req: Request) {
         await supabaseAdmin.from('booking_reminder_log').insert({
           booking_id: b.id, reminder_type: '24h', channel: 'email', sent_at: new Date().toISOString(),
         })
-        await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id)
+        noted(await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id), 'bookings update')
         sent24hEmail++
       }
     }

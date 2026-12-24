@@ -1,3 +1,4 @@
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -102,11 +103,11 @@ async function _DELETE(req: Request, { params }: { params: { id: string } }) {
   if (!record) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // Soft delete
-  await supabase.from('staff_members').update({
+  must(await supabase.from('staff_members').update({
     status: 'terminated',
     end_date: new Date().toISOString().split('T')[0],
     updated_at: new Date().toISOString(),
-  }).eq('id', params.id);
+  }).eq('id', params.id), 'staff_members update');
 
   return NextResponse.json({ ok: true });
 }

@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin } from '@/lib/supabase'
@@ -189,10 +190,10 @@ Output ONLY the greeting text. No quotes, no preamble, nothing else.`
 
   // Update last_visit timestamp
   if (customer) {
-    await supabaseAdmin
+    noted(await supabaseAdmin
       .from('customers')
       .update({ last_visit: new Date().toISOString() })
-      .eq('id', customer.id)
+      .eq('id', customer.id), 'customers update')
   }
 
   return NextResponse.json({

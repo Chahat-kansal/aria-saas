@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -16,12 +17,12 @@ async function _POST(_req: Request, { params }: Params) {
   const { data: _ticketCheck } = await supabase.from('pos_kds_tickets').select('id').eq('id', id).eq('business_id', bid).maybeSingle()
   if (!_ticketCheck) return NextResponse.json({ error: 'Ticket not found' }, { status: 404 })
 
-  await supabase.from('pos_kds_tickets').update({
+  must(await supabase.from('pos_kds_tickets').update({
     status: 'recalled',
     bumped_at: null,
     prep_time_seconds: null,
     updated_at: new Date().toISOString(),
-  }).eq('id', id)
+  }).eq('id', id), 'pos_kds_tickets update')
 
   return NextResponse.json({ ok: true })
 }

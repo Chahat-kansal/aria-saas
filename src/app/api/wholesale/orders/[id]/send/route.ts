@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -175,16 +176,16 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const now = new Date().toISOString()
 
   // Update wholesale order
-  await supabaseAdmin.from('wholesale_orders').update({
+  noted(await supabaseAdmin.from('wholesale_orders').update({
     sent_at: now,
     status: 'sent',
-  }).eq('id', params.id)
+  }).eq('id', params.id), 'wholesale_orders update')
 
   // Update invoice
-  await supabaseAdmin.from('invoices').update({
+  noted(await supabaseAdmin.from('invoices').update({
     sent_at: now,
     status: 'sent',
-  }).eq('id', invoiceId)
+  }).eq('id', invoiceId), 'invoices update')
 
   // Log to aria_autopilot_actions
   try {

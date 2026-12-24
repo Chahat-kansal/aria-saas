@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -129,13 +130,13 @@ async function _POST() {
     if (newOutlet) {
       const allProducts = await fetchAllProducts()
       if (allProducts.length) {
-        await supabase.from('pos_outlet_inventory').insert(
+        noted(await supabase.from('pos_outlet_inventory').insert(
           allProducts.map(p => ({
             business_id: biz.id,
             product_id: p.id,
             outlet_id: newOutlet.id,
           }))
-        )
+        ), 'pos_outlet_inventory insert')
       }
     }
   } else {
@@ -172,9 +173,9 @@ async function _POST() {
             const d = await res.json()
             const url = d.results?.[0]?.urls?.small ?? d.results?.[0]?.urls?.regular
             if (url) {
-              await supabase.from('pos_products')
+              noted(await supabase.from('pos_products')
                 .update({ image_url: url, image_source: 'owner' })
-                .eq('id', p.id).eq('business_id', biz.id)
+                .eq('id', p.id).eq('business_id', biz.id), 'pos_products update')
             }
           } catch (e) { console.error('[non-fatal]', e) }
         })
@@ -202,8 +203,8 @@ async function _GET(_req: Request) {
   for (const product of products ?? []) {
     const imageUrl = getCafeProductImage(product.name)
     if (imageUrl) {
-      await supabase.from('pos_products')
-        .update({ image_url: imageUrl, image_source: 'owner' }).eq('id', product.id)
+      noted(await supabase.from('pos_products')
+        .update({ image_url: imageUrl, image_source: 'owner' }).eq('id', product.id), 'pos_products update')
       updated++
     }
   }

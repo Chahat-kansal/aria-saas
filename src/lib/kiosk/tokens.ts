@@ -1,3 +1,4 @@
+import { must } from '@/lib/db/saved'
 import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -51,8 +52,8 @@ export async function daysUntilExpiry(db: SupabaseClient, businessId: string): P
 // Daily rotation: deactivate expired tokens, mint a fresh 5-day token per enabled kiosk.
 export async function rotateAll(db: SupabaseClient): Promise<{ created: number; deactivated: number }> {
   const nowIso = new Date().toISOString()
-  const { data: expired } = await db.from('instore_kiosk_tokens')
-    .update({ active: false }).eq('active', true).lte('expires_at', nowIso).select('id')
+  const { data: expired } = must(await db.from('instore_kiosk_tokens')
+    .update({ active: false }).eq('active', true).lte('expires_at', nowIso).select('id'), 'instore_kiosk_tokens update')
 
   const { data: configs } = await db.from('instore_kiosk_configs').select('business_id').eq('enabled', true)
   let created = 0

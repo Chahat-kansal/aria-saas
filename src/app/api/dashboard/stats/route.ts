@@ -33,7 +33,7 @@ async function _GET(req: Request) {
 
     // Promise.allSettled so a single failing table query never kills the whole dashboard
     const results = await Promise.allSettled([
-      supabase.from('bookings').select('value').eq('business_id', businessId).gte('date', startOfMonth),
+      supabase.from('bookings').select('value:amount').eq('business_id', businessId).gte('booking_date', startOfMonth.slice(0, 10)),
       supabase.from('campaigns').select('id').eq('business_id', businessId).eq('type', 'winback').eq('status', 'completed').gte('created_at', startOfMonth),
       supabase.from('profit_leaks').select('monthly_loss').eq('business_id', businessId).eq('status', 'fixed'),
       supabase.from('activity_log').select('*').eq('business_id', businessId).order('created_at', { ascending: false }).limit(10),

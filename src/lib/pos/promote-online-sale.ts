@@ -1,3 +1,4 @@
+import { must } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // FIX-ONLINE-PAY-1 A3 — the single place a pending online sale becomes revenue.
@@ -32,14 +33,14 @@ export async function promoteOnlineSaleToCompleted(
     // ONLY pending -> completed. A replayed webhook must never resurrect a sale that has since been
     // voided or refunded: Stripe retries, and this is not a once-only endpoint. The guard is in the
     // WHERE clause rather than a read-then-write, so two concurrent retries cannot both promote.
-    const { data: promoted } = await supabaseAdmin
+    const { data: promoted } = must(await supabaseAdmin
       .from('pos_sales')
       .update({ status: 'completed' })
       .eq('id', saleId)
       .eq('business_id', businessId)
       .eq('status', 'pending')
       .select('id')
-      .maybeSingle()
+      .maybeSingle(), 'pos_sales update')
 
     // FIX-ONLINE-PAY-A A3 — NO EARN HERE, deliberately. The loyalty earn already exists at
     // online-orders/[id]/route.ts:213, fired on PICKUP (status -> completed). That call had been a

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -197,7 +198,7 @@ async function _DELETE(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', watch.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('aria_competitor_watches').update({ is_active: false }).eq('id', id)
+  must(await supabaseAdmin.from('aria_competitor_watches').update({ is_active: false }).eq('id', id), 'aria_competitor_watches update')
   return NextResponse.json({ ok: true })
 }
 

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must, noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { runLater } from '@/lib/db/run-later'
 import { notifyReady } from '@/lib/notify-ready'
@@ -40,18 +41,18 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
     const { data: ord } = await supabase.from('pos_online_orders')
       .select('order_number, total, sale_id, fulfillment_type, items, outlet_id').eq('id', id).eq('business_id', bid).maybeSingle()
     if (ord && !ord.sale_id) {
-      const { data: sale } = await supabase.from('pos_sales').insert({
+      const { data: sale } = must(await supabase.from('pos_sales').insert({
         business_id: bid, sale_number: String(ord.order_number ?? 'ONL'), payment_method: 'other',
         total_amount: Number(ord.total ?? 0), subtotal: Number(ord.total ?? 0), tax_amount: 0, discount_amount: 0,
         status: 'completed', notes: 'Online order ' + ord.order_number + ' (' + (ord.fulfillment_type ?? 'pickup') + ')',
-      }).select('id').single()
+      }).select('id').single(), 'the sale for this order')
       if (sale?.id) {
         allowed.sale_id = sale.id
         // Insert sale items + adjust outlet stock + record movements (idempotent via sale_id guard)
         type OrdItem = { product_id?: string; product_name?: string; quantity?: number; price?: number }
         const rawItems = ((ord.items ?? []) as OrdItem[]).filter(i => i.product_id && Number(i.quantity) > 0)
         if (rawItems.length > 0) {
-          await supabaseAdmin.from('pos_sale_items').insert(rawItems.map(i => ({
+          noted(await supabaseAdmin.from('pos_sale_items').insert(rawItems.map(i => ({
             sale_id: sale.id,
             business_id: bid,
             product_id: i.product_id,
@@ -62,7 +63,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
             discount_percent: 0,
             tax_rate: 0,
             modifiers: [],
-          }))).then(() => {}, e => console.error('[online-orders] sale_items insert failed:', (e as Error).message))
+          }))), 'the items on the sale for this order')
           const outletId = await resolveOutletId(supabaseAdmin, bid, (ord.outlet_id as string | null) ?? null)
           const movementLines: SaleMovementLine[] = []
           for (const item of rawItems) {

@@ -1,3 +1,4 @@
+import { must } from '@/lib/db/saved'
 import { todayAEST, toAESTStart } from '@/lib/date-au';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -818,7 +819,7 @@ async function _PATCH(req: Request) {
     ? { remind_at: new Date(Date.now() + remind_in_hours * 3600 * 1000).toISOString() }
     : { dismissed_at: new Date().toISOString() };
 
-  await supabase.from('daily_briefings').update(update).eq('business_id', business_id).eq('date', today);
+  must(await supabase.from('daily_briefings').update(update).eq('business_id', business_id).eq('date', today), 'daily_briefings update');
   return NextResponse.json({ ok: true });
 }
 

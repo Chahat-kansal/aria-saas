@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { COMMUNITY_BUSINESS_CARD } from '@/lib/community/query-helpers'
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
         .select('id').eq('post_id', body.post_id).eq('member_id', member.id).eq('engagement_type', body.type)
         .limit(1).maybeSingle()
       if (existing) {
-        await supabaseAdmin.from('community_post_engagement').delete().eq('id', existing.id)
+        must(await supabaseAdmin.from('community_post_engagement').delete().eq('id', existing.id), 'community_post_engagement delete')
         return NextResponse.json({ ok: true, on: false })
       }
       await supabaseAdmin.from('community_post_engagement').insert({
@@ -140,9 +141,9 @@ export async function POST(req: Request) {
     // Share — log every share (no toggle, no dedupe — counts every share button press)
     if (body.type === 'share') {
       const member = await getCommunityMember()
-      await supabaseAdmin.from('community_post_engagement').insert({
+      noted(await supabaseAdmin.from('community_post_engagement').insert({
         post_id: body.post_id, member_id: member?.id ?? null, engagement_type: 'share',
-      })
+      }), 'community_post_engagement insert')
       return NextResponse.json({ ok: true })
     }
 

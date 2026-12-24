@@ -130,12 +130,22 @@ async function _POST(req: Request) {
     ? await resolveHourlyRateCents(bid, resolvedStaffMemberId, new Date(), venueHm(new Date().toISOString(), tz), tz)
     : 0
 
+  // pos_timesheets.staff_name is NOT NULL: clocking in by staff_id alone was refused.
+  let clockInName = staff_name?.trim() || ''
+  if (!clockInName) {
+    const { data: who, error: whoErr } = await supabase.from('staff_members')
+      .select('first_name, last_name').eq('id', staff_id).eq('business_id', bid).maybeSingle()
+    if (whoErr) return NextResponse.json({ error: whoErr.message }, { status: 500 })
+    clockInName = [who?.first_name, who?.last_name].filter(Boolean).join(' ').trim()
+    if (!clockInName) return NextResponse.json({ error: 'staff_name required' }, { status: 400 })
+  }
+
   const { data, error } = await supabase
     .from('pos_timesheets')
     .insert({
       staff_id,
       staff_member_id: resolvedStaffMemberId,
-      staff_name: staff_name ?? null,
+      staff_name: clockInName,
       business_id: bid,
       clock_in: new Date().toISOString(),
       pay_rate_cents: payRateCents,

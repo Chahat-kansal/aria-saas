@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { noted } from '@/lib/db/saved'
 import sharp from 'sharp'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
@@ -252,12 +253,12 @@ async function _POST(req: Request) {
         image_url, image_thumb_url,
       }, { status: 404 })
     }
-    await sb.from('pos_products').update({
+    noted(await sb.from('pos_products').update({
       image_url,
       image_thumb_url,
       image_source: 'ai',
       updated_at: new Date().toISOString(),
-    }).eq('id', body.productId).eq('business_id', body.businessId)
+    }).eq('id', body.productId).eq('business_id', body.businessId), 'pos_products update')
   }
 
   return NextResponse.json({

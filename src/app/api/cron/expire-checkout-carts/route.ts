@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -13,8 +14,8 @@ async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
 
-  const { data } = await supabaseAdmin.from('pos_self_checkout_carts')
-    .update({ status: 'expired' }).eq('status', 'finished').lt('expires_at', new Date().toISOString()).select('id')
+  const { data } = must(await supabaseAdmin.from('pos_self_checkout_carts')
+    .update({ status: 'expired' }).eq('status', 'finished').lt('expires_at', new Date().toISOString()).select('id'), 'pos_self_checkout_carts update')
 
   return NextResponse.json({ ok: true, expired: (data ?? []).length })
 }

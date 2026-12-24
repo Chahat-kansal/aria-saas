@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { must } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -250,7 +251,7 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
   if (sug.status !== 'pending') return NextResponse.json({ error: 'Already actioned' }, { status: 400 })
 
   if (action === 'approve') {
-    await supabaseAdmin.from('pos_products').update({ price: sug.suggested_price }).eq('id', sug.product_id).eq('business_id', bid)
+    must(await supabaseAdmin.from('pos_products').update({ price: sug.suggested_price }).eq('id', sug.product_id).eq('business_id', bid), 'pos_products update')
     await supabaseAdmin.from('pricing_suggestions').update({ status: 'applied', applied_at: new Date().toISOString() }).eq('id', id)
   } else {
     await supabaseAdmin.from('pricing_suggestions').update({ status: 'rejected' }).eq('id', id)

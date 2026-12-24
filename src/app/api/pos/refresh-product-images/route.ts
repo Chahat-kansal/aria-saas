@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -90,11 +91,11 @@ async function _POST(req: Request) {
     )
     for (const { id, url } of results) {
       if (url) {
-        await supabase
+        noted(await supabase
           .from('pos_products')
           .update({ image_url: url, image_source: 'unsplash' })
           .eq('id', id)
-          .eq('business_id', bid)
+          .eq('business_id', bid), 'pos_products update')
         updated++
       }
     }

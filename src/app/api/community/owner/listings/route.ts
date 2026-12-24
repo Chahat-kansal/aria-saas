@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
@@ -154,7 +155,7 @@ async function _DELETE(req: Request) {
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  await supabaseAdmin.from('marketplace_listings').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('marketplace_listings').delete().eq('id', id).eq('business_id', bid), 'marketplace_listings delete')
   return NextResponse.json({ ok: true })
 }
 

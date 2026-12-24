@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { put } from '@vercel/blob'
@@ -79,8 +80,8 @@ export async function POST(req: NextRequest) {
   }
 
   if (status === 'ERROR') {
-    await supabaseAdmin.from('reel_studio_sessions')
-      .update({ status: 'failed' }).eq('id', session.id)
+    must(await supabaseAdmin.from('reel_studio_sessions')
+      .update({ status: 'failed' }).eq('id', session.id), 'reel_studio_sessions update')
     return NextResponse.json({ ok: true }, { status: 200 })
   }
 

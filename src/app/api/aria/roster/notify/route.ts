@@ -51,16 +51,20 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   // roster's own business_id means a foreign staff_id in the shifts blob simply resolves to no
   // contact info, so no cross-tenant PII read and no SMS ever reaches someone outside this business.
   const [posUsers, staffMembers] = await Promise.all([
-    supabaseAdmin.from('pos_users').select('id, name, phone').eq('business_id', bid).in('id', staffIds),
-    supabaseAdmin.from('staff_members').select('id, first_name, last_name, phone, mobile, personal_email, work_email').eq('business_id', bid).in('id', staffIds),
+    supabaseAdmin.from('pos_users').select('id, name').eq('business_id', bid).in('id', staffIds),
+    supabaseAdmin.from('staff_members').select('id, first_name, last_name, mobile, personal_email, work_email').eq('business_id', bid).in('id', staffIds),
   ]);
+
+  const readErr = posUsers.error ?? staffMembers.error;
+  if (readErr) return NextResponse.json({ error: 'Staff contacts could not be read, so nobody was messaged: ' + readErr.message }, { status: 500 });
 
   const contactMap: Record<string, { phone: string | null; email: string | null; name: string }> = {};
   for (const u of (posUsers.data ?? []) as StaffRow[]) {
-    contactMap[u.id] = { phone: u.phone ?? null, email: null, name: u.name ?? 'Team member' };
+    contactMap[u.id] = { phone: null, email: null, // pos_users keeps no phone number
+      name: u.name ?? 'Team member' };
   }
   for (const m of (staffMembers.data ?? []) as StaffRow[]) {
-    const phone = m.phone ?? m.mobile ?? null;
+    const phone = m.mobile ?? null;
     const email = m.work_email ?? m.personal_email ?? null;
     const name = [m.first_name, m.last_name].filter(Boolean).join(' ') || contactMap[m.id]?.name || 'Team member';
     contactMap[m.id] = { phone: phone ?? contactMap[m.id]?.phone ?? null, email, name };

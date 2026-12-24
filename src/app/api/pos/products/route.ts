@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 60;
 
+import { noted } from '@/lib/db/saved'
 import { businessType, featureOn, isTypeMissing, readFeatureChoices } from '@/lib/industry/business-type';
 import { bothStockFlags, isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -355,13 +356,13 @@ async function _POST(req: Request) {
     .select('id')
     .eq('business_id', bid)
   if (outlets?.length) {
-    await supabase.from('pos_outlet_inventory').insert(
+    noted(await supabase.from('pos_outlet_inventory').insert(
       outlets.map(o => ({
         business_id: bid,
         product_id: product.id,
         outlet_id: o.id,
       }))
-    )
+    ), 'pos_outlet_inventory insert')
   }
 
   // Fire-and-forget: fetch an image if none was provided

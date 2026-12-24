@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
@@ -92,7 +93,7 @@ export async function clockIn(
 
   const clockInTime = now.toISOString()
 
-  const { data: ts } = await supabase.from('pos_timesheets').insert({
+  const { data: ts } = noted(await supabase.from('pos_timesheets').insert({
     business_id: businessId,
     staff_id: posStaffId,
     staff_member_id: (member as { id: string } | null)?.id ?? null,
@@ -103,7 +104,7 @@ export async function clockIn(
     status: 'active',
     break_minutes: 0,
     updated_at: clockInTime,
-  }).select('id,clock_in').single()
+  }).select('id,clock_in').single(), 'pos_timesheets insert')
 
   if (!ts) return null
 
@@ -144,7 +145,7 @@ export async function clockOut(
   const rateCents = Number(ts.pay_rate_cents) || 0
   const totalPayCents = Math.round(hours * rateCents)
 
-  await supabase.from('pos_timesheets').update({
+  noted(await supabase.from('pos_timesheets').update({
     clock_out: clockOutTime,
     break_minutes: breakMinutes,
     total_pay_cents: totalPayCents,
@@ -155,7 +156,7 @@ export async function clockOut(
     hours_worked: hours,
     status: 'pending',
     updated_at: new Date().toISOString(),
-  }).eq('id', String((ts as { id: string }).id))
+  }).eq('id', String((ts as { id: string }).id)), 'pos_timesheets update')
 
   // Variance check against scheduled shift
   if (ts.staff_member_id) {

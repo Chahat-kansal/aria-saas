@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -47,7 +48,7 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   await supabaseAdmin.from('seo_keyword_history').delete().eq('keyword_id', params.id)
-  await supabaseAdmin.from('seo_keywords').delete().eq('id', params.id)
+  must(await supabaseAdmin.from('seo_keywords').delete().eq('id', params.id), 'seo_keywords delete')
 
   return NextResponse.json({ ok: true })
 }

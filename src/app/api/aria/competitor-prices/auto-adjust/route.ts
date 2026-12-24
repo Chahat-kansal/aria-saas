@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -65,9 +66,9 @@ async function _PATCH(req: Request) {
     .eq('id', data.product_id)
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
 
-  await supabase.from('aria_autopilot_actions')
+  must(await supabase.from('aria_autopilot_actions')
     .update({ status: 'executed', executed_at: new Date().toISOString() })
-    .eq('id', action_id)
+    .eq('id', action_id), 'aria_autopilot_actions update')
 
   return NextResponse.json({ ok: true, new_price: data.suggested_price })
 }

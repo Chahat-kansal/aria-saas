@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
@@ -127,7 +128,7 @@ async function _DELETE(req: Request, _ctx: unknown, { businessId: bid }: Busines
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  await supabaseAdmin.from('staff_shifts').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('staff_shifts').delete().eq('id', id).eq('business_id', bid), 'staff_shifts delete')
   return NextResponse.json({ ok: true })
 }
 

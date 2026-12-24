@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -50,7 +51,7 @@ async function _DELETE(_req: Request, { params }: Params) {
   const { data: mod } = await supabase.from('pos_modifiers').select('business_id, businesses!inner(user_id, industry)').eq('id', id).single()
   if (!mod || (mod as any).businesses?.user_id !== user.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  await supabase.from('pos_modifiers').delete().eq('id', id)
+  must(await supabase.from('pos_modifiers').delete().eq('id', id), 'pos_modifiers delete')
   return NextResponse.json({ ok: true })
 }
 
