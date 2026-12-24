@@ -25,7 +25,6 @@ const KNOWN = [
   'app/pos/customers/page.tsx DELETE /api/pos/customers',
   'app/pos/price-sets/page.tsx DELETE /api/pos/price-sets', // already switched off in the page (PRICE_SETS_WRITABLE)
   'app/pos/setup/welcome/page.tsx POST /api/pos/setup',
-  'app/staff/payslip/[run_id]/page.tsx GET /api/businesses/X', // the payslip prints without the business name
 ]
 
 export function callsIn(text: string): Array<{ method: string; url: string }> {
