@@ -16,10 +16,13 @@
  * SHARED ENTRY POINT: `getToolPermission(businessId, toolName)` — the connectors sprint (PARITY-11) can call
  * it for its own tool names without touching this file's catalogue; an unknown tool defaults to `ask`.
  *
- * STORAGE: `aria_tool_permissions` (docs/aria/ddl-pack/14_parity10_tool_permissions.sql) is NOT applied yet.
- * Until it is, reads return the defaults with `stored: false` and saving says it is not switched on.
+ * STORAGE (FEAT-186): one agent_settings document per business, agent_type 'aria_tool_permissions', config
+ * { modes: { <tool>: <mode> } }, through the shared compare-and-swap writer. No table of its own is needed, so
+ * ddl-pack 14 is not needed either. Only the owner's session reaches that row, and the ceiling is enforced on
+ * every read, so a hand-edited row still cannot make a send or price tool run freely.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { ROLE_PERMISSION_DEFAULTS, resolveRolePermissions, type PermissionFlag } from '@/lib/pos/check-permission'
 
 export type ToolMode = 'read' | 'ask' | 'never'
@@ -97,19 +100,24 @@ export function clampMode(toolName: string, mode: unknown): ToolMode {
 export interface ToolPermission { tool: string; mode: ToolMode; source: 'default' | 'owner' }
 export interface ToolPermissionSet { modes: Map<string, ToolMode>; stored: boolean }
 
-/** Postgres 42P01 / PostgREST PGRST205: the table is not there (DDL 14 not applied). Anything else is an error. */
-export function isMissingTable(err: { code?: string; message?: string } | null | undefined): boolean {
-  return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /relation .*aria_tool_permissions.* does not exist|Could not find the table/i.test(err.message ?? ''))
+const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/
+interface ModesDoc { modes: Record<string, ToolMode> }
+
+/** Unknown shapes, bad names and modes above the ceiling never survive a read. Pure. */
+export function normaliseModes(raw: unknown): ModesDoc {
+  const m = raw && typeof raw === 'object' ? (raw as { modes?: unknown }).modes : null
+  const out: Record<string, ToolMode> = {}
+  if (m && typeof m === 'object') {
+    for (const [tool, mode] of Object.entries(m as Record<string, unknown>)) {
+      if (TOOL_NAME.test(tool) && (mode === 'read' || mode === 'ask' || mode === 'never')) out[tool] = clampMode(tool, mode)
+    }
+  }
+  return { modes: out }
 }
 
-/** Every stored setting for the business. `stored: false` = the table is not applied yet (defaults apply). */
+/** Every setting this owner has changed. A failed read throws; callers decide (the turn gate logs and uses the defaults). */
 export async function loadToolPermissions(businessId: string): Promise<ToolPermissionSet> {
-  const { data, error } = await supabaseAdmin.from('aria_tool_permissions').select('tool_name, mode').eq('business_id', businessId).limit(200)
-  if (error) {
-    if (isMissingTable(error)) return { modes: new Map(), stored: false }
-    throw new Error('aria_tool_permissions read failed: ' + error.message)
-  }
-  return { modes: new Map(((data ?? []) as Array<{ tool_name: string; mode: string }>).map(r => [r.tool_name, clampMode(r.tool_name, r.mode)])), stored: true }
+  return { modes: new Map(Object.entries(normaliseModes((await loadDoc(businessId, 'aria_tool_permissions')).config).modes)), stored: true }
 }
 
 export function permissionFrom(set: ToolPermissionSet, toolName: string): ToolPermission {
@@ -122,17 +130,10 @@ export async function getToolPermission(businessId: string, toolName: string): P
   return permissionFrom(await loadToolPermissions(businessId), toolName)
 }
 
-export async function setToolPermission(businessId: string, userId: string, toolName: string, mode: ToolMode): Promise<{ ok: true; mode: ToolMode } | { ok: false; status: 400 | 503; reason: string }> {
-  if (!/^[a-z][a-z0-9_]{1,63}$/.test(toolName)) return { ok: false, status: 400, reason: 'Unknown tool' }
+export async function setToolPermission(businessId: string, toolName: string, mode: ToolMode): Promise<{ ok: true; mode: ToolMode } | { ok: false; status: 400; reason: string }> {
+  if (!TOOL_NAME.test(toolName)) return { ok: false, status: 400, reason: 'Unknown tool' }
   if (!allowedModes(toolName).includes(mode)) return { ok: false, status: 400, reason: 'A tool that sends, spends or changes a price can only be "Ask me" or "Never".' }
-  const { error } = await supabaseAdmin.from('aria_tool_permissions').upsert(
-    { business_id: businessId, tool_name: toolName, mode, updated_by: userId, updated_at: new Date().toISOString() },
-    { onConflict: 'business_id,tool_name' },
-  )
-  if (error) {
-    if (isMissingTable(error)) return { ok: false, status: 503, reason: 'Saving tool settings is not switched on yet — Aria is using the defaults shown.' }
-    throw new Error('aria_tool_permissions write failed: ' + error.message)
-  }
+  await mutateDoc(businessId, 'aria_tool_permissions', normaliseModes, d => ({ doc: { modes: { ...d.modes, [toolName]: mode } } }))
   return { ok: true, mode }
 }
 

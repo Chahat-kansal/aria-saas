@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { embedText } from '@/lib/aria/providers/openai'
+import { turnMemoryOff } from '@/lib/aria/privacy/turn-scope'
 
 /**
  * PARITY-FEAT-1 P4 (H2–H8, decision D9) — MEMORY THAT IS RECALLED BY MEANING.
@@ -54,7 +55,7 @@ export interface SemanticMemory { id: string; kind: string; topic: string | null
 
 /** Memories about this question, by meaning. [] when not configured or on any failure (logged). */
 export async function semanticRecall(businessId: string, question: string, k = 6): Promise<SemanticMemory[]> {
-  if (!isEmbeddingConfigured() || !question.trim()) return []
+  if (!isEmbeddingConfigured() || !question.trim() || turnMemoryOff()) return []
   try {
     const v = await Promise.race([
       embedText(question, businessId, 'memory_embedding'),

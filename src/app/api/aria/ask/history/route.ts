@@ -8,6 +8,10 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { renderPathWithVersions, type ThreadMessage } from '@/lib/aria/conversation-branch'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
+import { loadChatMarks } from '@/lib/aria/privacy/chat-marks'
+
+/** FEAT-186 — the owner's tags and memory switch. A failed read hides them (logged); it never costs the list. */
+const marksOf = (bid: string) => loadChatMarks(bid).catch((e: Error) => { console.error('[aria/ask/history] marks not read:', e.message); return null })
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ id: z.string().optional(), messages: z.string().optional(), msg_limit: z.string().optional(), msg_offset: z.string().optional() }).passthrough()
@@ -54,6 +58,7 @@ async function _GET(req: Request) {
   const id = searchParams.get('id')
 
   if (id) {
+    const marksP = marksOf(bid)
     const { data } = await supabaseAdmin
       .from('aria_conversations')
       // PARITY-FEAT-1 P2 — is_incognito (additive) so a reopened private chat still says it is private.
@@ -85,8 +90,9 @@ async function _GET(req: Request) {
     const end = Math.max(0, all.length - offset)
     const start = Math.max(0, end - limit)
 
+    const marks = await marksP
     return NextResponse.json({
-      conversation: { ...data, messages: all.slice(start, end) },
+      conversation: { ...data, messages: all.slice(start, end), memory_off: marks?.off.includes(id) === true, tags: marks?.tags[id] ?? [] },
       message_total: all.length,
       message_offset: offset,
       has_more: start > 0,
@@ -99,6 +105,7 @@ async function _GET(req: Request) {
 
   // PINNED FIRST, THEN NEWEST FIRST — the exact order aria_conversations_biz_recent_idx is built
   // for: (business_id, pinned_at DESC NULLS LAST, last_message_at DESC) WHERE deleted_at IS NULL.
+  const marksP = marksOf(bid)
   const { data } = await supabaseAdmin
     .from('aria_conversations')
     .select(select)
@@ -111,7 +118,9 @@ async function _GET(req: Request) {
     .order('last_message_at', { ascending: false })
     .limit(50)
 
-  return NextResponse.json({ conversations: data ?? [] })
+  const marks = await marksP
+  const rows = (data ?? []) as unknown as Array<{ id: string } & Record<string, unknown>>
+  return NextResponse.json({ conversations: marks ? rows.map(r => ({ ...r, tags: marks.tags[r.id] ?? [], memory_off: marks.off.includes(r.id) })) : rows })
 }
 
 export const GET = withErrorCapture('aria/ask/history', _GET)

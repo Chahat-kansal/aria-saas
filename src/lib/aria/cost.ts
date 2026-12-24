@@ -49,7 +49,8 @@ export const PRICING: Record<string, ModelCost> = {
 }
 
 // Anthropic prompt cache pricing: cached write = 1.25x base, cached read = 0.10x base
-export function computeCostCentsWithCache(
+/** FEAT-186 — the same price before rounding, for adding up many small calls (half a cent each is not nothing). */
+export function exactCostCents(
   modelId: string,
   inputTokens: number,
   outputTokens: number,
@@ -69,7 +70,18 @@ export function computeCostCentsWithCache(
   const cacheReadCost  = (Number(cachedReadTokens)   || 0) / 1_000_000 * (p.cache_read_per_m_usd ?? p.input_per_m_usd * 0.10)
   const outputCost     = (Number(outputTokens)       || 0) / 1_000_000 * p.output_per_m_usd
   const searchCost     = p.search_per_1k_usd ? (Number(searches) || 0) / 1000 * p.search_per_1k_usd : 0
-  return Math.round((baseInputCost + cacheWriteCost + cacheReadCost + outputCost + searchCost) * 100)
+  return (baseInputCost + cacheWriteCost + cacheReadCost + outputCost + searchCost) * 100
+}
+
+export function computeCostCentsWithCache(
+  modelId: string,
+  inputTokens: number,
+  outputTokens: number,
+  cachedReadTokens = 0,
+  cachedWriteTokens = 0,
+  searches = 0,
+): number {
+  return Math.round(exactCostCents(modelId, inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens, searches))
 }
 
 export function computeCostCents(modelId: string, inputTokens: number, outputTokens: number): number {
