@@ -43,7 +43,7 @@ import { makeTurnResult } from '../pipeline/types'
 import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
 import { capabilityAllowed } from '@/lib/aria/capabilities'
-import { lastSaleFact, judgementSentences, mindFacts, mindSystemPrompt, oneMindOn } from '@/lib/aria/mind'
+import { lastSaleFact, judgementSentences, mindFacts, mindSystemPrompt, oneMindOn, withoutToolNames } from '@/lib/aria/mind'
 import { HAIKU_55_MODEL_ID, resolveMindModelId } from '@/lib/ai/model-rules'
 import { groundBlocks } from '@/lib/aria/block-grounding'
 import { talkStyleFact } from '@/lib/aria/talk-style'
@@ -1375,6 +1375,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   const rawResponse = toolResult.raw
   const action = extractAction(rawResponse)
   let cleanResponse = stripAction(rawResponse)
+  if (useMind) cleanResponse = withoutToolNames(cleanResponse, effectiveTools.map(t => (t as { name: string }).name))
 
   // I8 SELF-VERIFY — Aria self-checks complex non-haiku responses BEFORE emitting (moved out of the
   // fire-and-forget waitUntil so a flagged contradiction can actually shape the output). The reviewer

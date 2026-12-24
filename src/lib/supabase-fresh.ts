@@ -8,7 +8,15 @@ import { createClient as create, type SupabaseClient, type SupabaseClientOptions
  * just switched off still worked, and 20 reads from one run of a scheduled job were found stored. A menu price, a
  * trading hour or a roster read that way is wrong with nothing in any log. So no server client here uses that store.
  */
-export const freshFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' })
+export const freshFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, { ...init, cache: 'no-store' })
+  // MIND-3 — a full first page of 1,000 with no page asked for is a list cut short, and nothing else says so.
+  if (res.headers?.get?.('content-range')?.startsWith('0-999/')) {
+    const url = String(typeof input === 'object' && 'url' in input ? input.url : input)
+    if (!/[?&](limit|offset)=/.test(url)) console.error('[db] a read stopped at 1,000 rows and the rest was not read:', url.split('/rest/v1/')[1]?.split('?')[0] ?? '')
+  }
+  return res
+}
 
 /** The same call as @supabase/supabase-js, with fresh reads. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

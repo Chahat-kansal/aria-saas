@@ -74,7 +74,7 @@ export async function GET(req: Request) {
             return msgs
               .filter(m => m && (m.role === 'user' || m.role === 'assistant'))
               .slice(-20)
-              .map(m => `${m.role}: ${(m.content ?? '').slice(0, 500)}`)
+              .map(m => `${m.role === 'user' ? 'Owner' : 'Aria'}: ${(m.content ?? '').slice(0, 500)}`)
               .join('\n')
           })
           .filter(t => t.length > 50)
