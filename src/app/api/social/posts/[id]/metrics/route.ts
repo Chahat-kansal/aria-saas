@@ -27,7 +27,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const body = parsed.data
   const { impressions, likes, comments, shares, saves } = body
 
-  const { data: post } = await supabaseAdmin.from('social_posts').select('id, business_id, engagement_data').eq('id', params.id).maybeSingle()
+  const { data: post, error: postErr } = await supabaseAdmin.from('social_posts').select('id, business_id, engagement_data').eq('id', params.id).maybeSingle()
+  if (postErr) return NextResponse.json({ error: postErr.message }, { status: 500 })
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data: biz } = await supabaseAdmin.from('businesses').select('id').eq('id', post.business_id).eq('user_id', user.id).maybeSingle()

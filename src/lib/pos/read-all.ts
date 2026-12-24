@@ -27,3 +27,36 @@ export async function readAllFor<T>(ids: string[], page: (some: string[], from: 
 export function venueHour(iso: string, tz?: string | null): string {
   return businessNow(tz, new Date(iso)).time.replace(/:\d\d/, '')
 }
+
+type Answer<T> = { data: T[] | null; error: { message: string } | null; count?: number | null }
+type Query<T> = { range: (from: number, to: number) => PromiseLike<Answer<T>> }
+/**
+ * COLUMN-TRUTH — the same reading, for a query that is already written: `await allRows(db.from(…).select(…)….order('id'))`
+ * answers `{ data, error }` like the query did, so the code around it does not change. All the rows or none: a page that
+ * cannot be read gives `data: null` and the error (which is logged, because many callers do not look), never a short list.
+ */
+export async function allRows<T>(query: Query<T>): Promise<Answer<T>> {
+  const out: T[] = []
+  let count: number | null = null
+  for (let at = 0; ; at += PAGE) {
+    const res = await query.range(at, at + PAGE - 1)
+    if (res.error) {
+      console.error('[read-all] stopped at row', at, res.error.message)
+      return { data: null, error: res.error, count: null }
+    }
+    if (at === 0) count = res.count ?? null
+    out.push(...(res.data ?? []))
+    if ((res.data ?? []).length < PAGE) return { data: out, error: null, count }
+  }
+}
+/** For "rows belonging to these ids", 100 ids to a request: a long list does not fit in one address, and fails. */
+export async function allRowsFor<T>(ids: readonly unknown[], query: (some: string[]) => Query<T>): Promise<Answer<T>> {
+  const list = [...new Set(ids)].filter(id => id != null) as string[]
+  const out: T[] = []
+  for (let i = 0; i < list.length; i += 100) {
+    const res = await allRows(query(list.slice(i, i + 100)))
+    if (res.error) return res
+    out.push(...(res.data ?? []))
+  }
+  return { data: out, error: null, count: out.length }
+}

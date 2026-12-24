@@ -50,7 +50,7 @@ async function _POST(req: Request, ctx: Ctx, { supabase, userId, businessId: bid
 
     // Check if ALL splits for the sale are paid
     // revenue-rail: not-revenue — pos_sale_splits status, not pos_sales revenue
-    const { data: allSplits, error: allErr } = await supabase.from('pos_sale_splits').select('status').eq('sale_id', split.sale_id).neq('status', 'voided')
+    const { data: allSplits, error: allErr } = await supabase.from('pos_sale_splits').select('status').eq('sale_id', split.sale_id).in('status', ['unpaid', 'paid'])
     // A failed read is not "everyone has paid".
     const allPaid = !allErr && (allSplits ?? []).every((s: any) => s.status === 'paid')
     const { error: saleErr } = await supabase.from('pos_sales').update({ status: allPaid ? 'completed' : 'partial_paid' }).eq('id', split.sale_id)
