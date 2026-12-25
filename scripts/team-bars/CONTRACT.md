@@ -118,3 +118,49 @@ Rules for every name
 ## What the checks read from the pretend database
 Shifts: `pos_rosters.shifts` (assigned) and `staff_shifts` with `status = 'open'` (open). Leave: one `staff_leave` row per leave. Clock: `pos_timesheets`. Pay runs: `payroll_runs` and `payroll_line_items`. If a builder stores any of these somewhere else, say so before building: the check is changed first, in the open.
 Until the new tables in the pay schema request exist in the pretend database's table list (`scripts/phone-pass/column-types.json`), checks that need them are RED with "not built".
+
+## Third batch (bars 1, 2, 9, 10, 11, 15, 16, 18, 19, 20, 28, 29, 30), added 25 Dec
+
+| Name | On | Attributes |
+|---|---|---|
+| `shift-panel` | the shift panel beside the grid (opened by the menu's `edit`) | `data-shift-id` |
+| `shift-part` | each part of the shift, in order | `data-kind` = `work` `break`; `data-min`; `data-job` (the job or area id of a work part) |
+| `shift-add-part` | adds a part to the end of the shift being edited | `data-kind` = `break` `job-change` |
+| `shift-part-job` | a real `<select>` on each work part: the job (area) it is worked in | |
+| `shift-start`, `shift-end` | `<input type="time">` in the panel | |
+| `shift-cost` | the shift's cost as it stands | `data-cents` (a number, or `unknown`) |
+| `shift-panel-done` | closes the panel, keeping the changes | |
+| `pattern-form` | repeating weeks (the person menu's `repeating`) | |
+| `pattern-weeks` (`<select>` 1 to 4), `pattern-from-week` (takes the shifts on screen for this person as week 1), `pattern-save`, `pattern-fill` (fills the weeks ahead now) | its controls | |
+| `roster-auto-build` | the one button that builds the week; `roster-auto-confirm` if it asks first | |
+| `publish-confirm` | the second click, if publishing asks | |
+| `notice-warning` | the warning when a published shift is changed inside the notice period | `data-shift-id`, `data-days` = the notice period; names the person |
+| `shift-cover-button` | on a chip (in sight on hover, focus or touch): ONE click opens "Who can come" for that shift | |
+| `cover-person` (already above) also carries | | `data-hours` (rostered this week), `data-agreed` (or `unknown`); holds `cover-phone` (the number in words) and, on a phone, `cover-call` (a link whose `href` is `tel:` and the number) |
+| `requests-open` | in the roster tool row: opens the one inbox | `data-count` = requests waiting |
+| `requests-inbox` | the inbox | |
+| `request-row` | each waiting request | `data-kind` = `leave` `availability` `swap` `open-shift`; `data-staff-id`; `data-id` |
+| `request-balance` | in a leave request: the person's balance | `data-days` |
+| `request-others-off` | who else is off on those days, by name | `data-count` |
+| `request-approve`, `request-decline` | one tap each, no second step | |
+| `whos-in` | "who is in now", on `/dashboard/staff` (the Today tab) | `data-at` = `HH:MM` it was last worked out |
+| `whos-in-row` | one per active person, all on that one screen | `data-staff-id`; `data-state` = `in` `on-break` `late` `not-in` `done` `not-today`; `data-late-minutes` when late (clocked in late, or not in yet after the start) |
+| `sales-plan` | the plan page, `/dashboard/staff/plan?week=<Monday>` | `data-week` |
+| `plan-day` | each of the 7 days | `data-day` |
+| `plan-forecast` | the forecast for the day | `data-value` (dollars), `data-source` = `till` `typed` |
+| `plan-forecast-input`, `plan-save` | overwrite a day | |
+| `plan-actual` | what was sold (past days) | `data-value` (dollars) |
+| `plan-hours-needed`, `plan-wage-target`, `plan-hours-rostered`, `plan-cost-rostered` | per day, on the plan page and in the roster drawer's `hours-wages` tab | `data-value` (a number, or `unknown`) |
+| `payslip` | a pay slip on screen | `data-staff-id`, `data-run-id` |
+| `payslip-leave-balance` | on the pay slip | `data-leave-type`, `data-days` |
+| `report-row` | each report on `/dashboard/staff/reports` | `data-report` = `weekly-roster` `daily-team-sheet` `agreed-vs-rostered` `rule-breaches` `short-shifts` `leave-calendar` `unapproved-hours` `timecard-edits` |
+| `report-open` | inside a row: gives the file (a download) | `data-format` = `pdf` `xlsx` |
+
+Paths
+- A job change (bar 9): menu `edit`, then `shift-add-part` `break`, `shift-add-part` `job-change`, pick another job in the last `shift-part-job`, `shift-panel-done`. The stored shift then has `parts` (work, break, work) and a different `cost_cents`.
+- A pattern (bar 10): person menu `repeating`, `pattern-weeks`, `pattern-from-week`, `pattern-save`, `pattern-fill`. It is kept where it is today (`staff_members.custom_fields.pattern`) and fills draft weeks.
+- Build the week (bar 11): `roster-auto-build` (and `roster-auto-confirm`), then one `roster-undo` takes all of it back.
+- Publish (bar 15): `roster-status-button` in state `publish` (and `publish-confirm`). Each stored shift then has `status` `published` and `told` = its start and end. A published shift changed and published again keeps `moved_from` with the old times.
+- Staff phone (bars 16, 17, 28): no new names; the checks read the words on `/staff/portal` and `/staff/portal/schedule`.
+- Pay (bars 28, 29): the app's own routes: `POST /api/staff/payroll`, `POST /api/staff/payroll/approve`, `GET /api/staff/payroll/<id>/payslips`, `GET /api/staff/payroll/<id>/files?kind=stp`, `GET /api/staff/payroll/aba?run_id=`.
+- Sales plan (bar 1): a typed forecast is stored in `sales_plans`. Reports (bar 30): each `report-open` must start a download within 3 seconds.
