@@ -16,6 +16,8 @@ const OVERRIDES = BIG ? { ...SMALL, ...BIG.overrides } : SMALL
 const here = p => fileURLToPath(new URL(p, import.meta.url))
 const TYPES = JSON.parse(readFileSync(here('./column-types.json'), 'utf8'))
 const SHAPE = JSON.parse(readFileSync(here('../db-shape/schema.json'), 'utf8'))
+// DDL=drafts — the drafted, not applied, schema files are added (ddl-drafts.mjs). Nothing set = the tables as production has them.
+const DDL = process.env.DDL === 'drafts' ? 'drafts' : 'today', DEFAULTS = DDL === 'drafts' ? (await import('./ddl-drafts.mjs')).addDrafts(TYPES, SHAPE) : {}
 const PORT = Number(process.argv[2] ?? 54399)
 const DAY = 86400000
 let mode = 'full', db = {}, log = []
@@ -84,6 +86,8 @@ function value(t, c, i, now) {
 }
 function rowsOf(t) {
   if (db[t]) return db[t]
+  if (t === 'business_bank_details') return (db[t] = []) // no business has told us its account yet
+  if (DEFAULTS[t]) { const d = DEFAULTS[t]; delete DEFAULTS[t]; const rows = rowsOf(t); DEFAULTS[t] = d; for (const r of rows) for (const [c, v] of Object.entries(d)) r[c] = v; return rows }
   if (mode === 'empty' && !FIXED_TABLES.includes(t)) return (db[t] = [])
   const o = OVERRIDES[t], now = Date.now(), n = o?.count ?? 14, out = []
   // A table the big shop gives whole: its rows as they are, and nothing made up. A column it does not name is empty (false where the table needs a yes or no).
@@ -189,6 +193,7 @@ const server = http.createServer(async (req, res) => {
   if (path === '/__reset') { db = {}; log = []; return send(200, {}) }
   if (path === '/__log') return send(200, log)
   if (path === '/__session') return send(200, session())
+  if (path === '/__columns') return send(200, { ddl: DDL, columns: Object.keys(typeOf[url.searchParams.get('table')] ?? {}) })
   if (path === '/__shop') return send(200, BIG ? BIG.bigShop(Date.now()).key : { shop: 'small' })
   if (path.startsWith('/auth/v1/user')) return send(200, user)
   if (path.startsWith('/auth/v1/token')) return send(200, session())
