@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
+import { intoSight } from './schedule-grid'
 import type { ShiftEntry } from './roster'
 import { carryOver, inOneArea, moved, othersChanged, sameWeek, stamped } from './schedule-moves'
 import { diffOf, diffWords, scheduleRows, VIEW, EVERYONE, COLS } from './schedule-rows'
@@ -220,4 +221,12 @@ it('undoing after a save keeps the shift another manager added meanwhile', () =>
   const s = (id: string) => ({ id }) as unknown as ShiftEntry, mine = s('1'), late = s('2'), theirs = s('9'), before = [mine], sent = [mine, late], saved = [s('1'), s('2'), theirs]
   expect(othersChanged(sent, saved)).toBe(true); expect(othersChanged(sent, [s('2'), s('1')])).toBe(false)
   expect(carryOver(sent, before, saved).map(x => x.id)).toEqual(['1', '9'])
+})
+
+describe('the open shift is scrolled into sight, never under the headings', () => {
+  const box = { w: 700, h: 500, head: 28, side: 132 }, chip = (top: number, left = 200) => ({ top, bottom: top + 21, left, right: left + 95 })
+  it('stays put when it can be seen', () => { expect(intoSight(chip(56), box)).toEqual({ x: 0, y: 0 }) })
+  it('a grid that has no height yet does not push it under the day row', () => { const { y } = intoSight(chip(56), { ...box, h: 0 }); expect(56 - y).toBeGreaterThanOrEqual(28) })
+  it('comes out from under the day row and the names', () => { expect(intoSight(chip(10, 100), box)).toEqual({ x: -36, y: -22 }) })
+  it('comes up from below, to the middle, and in from the right', () => { expect(intoSight(chip(900, 760), box)).toEqual({ x: 175, y: 650 }) })
 })

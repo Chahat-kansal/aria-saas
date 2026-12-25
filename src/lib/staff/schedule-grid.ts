@@ -90,3 +90,9 @@ export function statusOf(i: { dirty: boolean; published: boolean; waiting: boole
   if (!i.count) return { label: 'Nothing to publish', does: 'none', said }
   return { label: i.published ? 'Publish changes' : `Publish ${i.count} ${i.count === 1 ? 'shift' : 'shifts'}`, does: 'publish', said }
 }
+
+/** How far to scroll so a chip can be seen and pressed: clear of the pinned day row and name column. Zero when it already is. */
+export function intoSight(b: { top: number; bottom: number; left: number; right: number }, box: { w: number; h: number; /** The pinned day row and name column. */ head: number; side: number }): { x: number; y: number } {
+  const under = b.top - box.head - 4, past = b.left - box.side - 4
+  return { y: under < 0 ? under : b.bottom > box.h - 4 ? Math.min(under, b.top - box.h / 2) : 0, x: past < 0 ? past : b.right > box.w - 6 ? Math.min(past, b.right - box.w + 20) : 0 }
+}
