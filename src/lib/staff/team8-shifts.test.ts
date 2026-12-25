@@ -25,6 +25,7 @@ import { answerOf, nextUp } from './next-up'
 import { hoursChange, newsOf, rosterDraft } from './notices'
 import { editsOn, listNotices, syncNotices } from './notices-store'
 import { loadHome } from './portal-home'
+import { feedFor, makeFeed } from './roster-feed'
 import { loadSwapFit } from './swap-fit'
 import { reset, rowsOf, state } from './team3-fake-db'
 import { countNew } from './unread'
@@ -76,6 +77,12 @@ describe('my roster', () => {
     expect(wk('2026-11-16').hours).toBe(7.6); expect(wk(W).hours).toBe(7.5); expect(wk(W).days.map(d => d.kind)).toEqual(['work', 'work', 'off', 'leave', 'asked', 'cant', 'off']); expect(wk(W).days[5].also).toEqual(['You said you can’t work from 5 pm.'])
     expect(wk(NEXT)).toMatchObject({ out: false, hours: 0 }); expect(wk(NEXT).days[0]).toMatchObject({ kind: 'not_out', shift_ids: [] })   // a draft is not theirs to see
     expect(r.shifts.map(s => s.shift_id)).not.toContain('x')
+  })
+  it('in the phone’s calendar: a shift keeps its id when it moves, one marked off or taken away goes, no colleague', async () => {
+    const S = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'; rowsOf('businesses')[0].id = B; Object.assign(of(SAM), { id: S, business_id: B, user_id: null })
+    const put = (...l: J[]) => { rowsOf('pos_rosters').length = 0; roster(NEXT, l); rowsOf('pos_rosters')[0].business_id = B }, uids = async (t: string) => [...(await feedFor(t, NOW))!.matchAll(/UID:(\S+)[\s\S]*?DTSTART[^:]*:(\S+)/g)].map(m => [m[1].split('@')[0], m[2]])
+    const { token } = await makeFeed(B, S, NOW) as { token: string }; put(shift('s1', S, '2026-12-22', '09:00', '17:00'), shift('s2', S, '2026-12-23', '09:00', '17:00'), shift('m', MIA, '2026-12-22', '09:00', '17:00')); const a = await uids(token); expect(a.map(x => x[0])).toEqual(['shift-s1', 'shift-s2'])
+    put(shift('s1', S, '2026-12-22', '11:15', '17:00'), shift('s2', S, '2026-12-23', '09:00', '17:00', { absent: { at: 'x', reason: 'Sick' } })); const b = await uids(token); expect(b).toHaveLength(1); expect(b[0][0]).toBe('shift-s1'); expect(b[0][1]).not.toBe(a[0][1]); expect(await feedFor(token, NOW)).not.toContain('Mia')
   })
   it('names the week it is', () => { expect([-1, 0, 1, 3].map(n => weekName(new Date(Date.parse(W) + n * 7 * 86_400_000).toISOString().slice(0, 10), W))).toEqual(['Last week', 'This week', 'Next week', 'In 3 weeks']); expect([weekHours(38), weekHours(37.6), weekHours(1)]).toEqual(['38 hours', '37h 36m', '1 hour']) })
 })
