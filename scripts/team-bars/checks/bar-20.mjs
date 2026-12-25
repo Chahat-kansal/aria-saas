@@ -1,13 +1,21 @@
 // Bar 20 — who is in now: all 35 on one screen, minutes late shown, updating by itself.
 // Uses the shifts rostered for right now. One person is clocked in on time, one 12 minutes late, the rest of those rostered are not in.
 // Then one more is clocked in behind the screen's back, and the screen has 90 seconds to notice without a reload.
-// If nobody is rostered at the moment the check runs (the small hours), it cannot be judged and says so.
 import { must, sel, weekShifts, venueYmd, venueHm, instantOf } from '../lib.mjs'
 
 export default async function (t) {
   const { db, key } = t, now = Date.now(), today = key.today, BIZ = t.staff[0].business_id
-  const due = (await weekShifts(db, key.week_start)).filter(s => s.start_time.slice(0, 10) === today).map(s => ({ ...s, at: instantOf(s.start_time, key.timezone), until: instantOf(s.end_time, key.timezone) })).filter(s => s.at < now - 20 * 60000 && s.until > now + 10 * 60000)
-  if (due.length < 4) throw new Error(`only ${due.length} people are rostered at this moment (${venueHm(new Date(now).toISOString(), key.timezone)}); this bar needs 4 or more to judge`)
+  const dueNow = async () => (await weekShifts(db, key.week_start)).filter(s => s.start_time.slice(0, 10) === today).map(s => ({ ...s, at: instantOf(s.start_time, key.timezone), until: instantOf(s.end_time, key.timezone) })).filter(s => s.at < now - 20 * 60000 && s.until > now + 10 * 60000)
+  let due = await dueNow()
+  if (due.length < 4) {
+    // Few are on at this hour, so four people not on today's roster are put on it from an hour ago (from midnight in the first hour of the day),
+    // for five hours. Set-up only: the bar can then be judged at any hour. (It used to give up in the small hours: the check's own fault.)
+    const row = (await db.rows('pos_rosters', `&week_start=eq.${key.week_start}`))[0], wall = ms => `${venueYmd(new Date(ms).toISOString(), key.timezone)}T${venueHm(new Date(ms).toISOString(), key.timezone)}:00`, five = Math.floor((now - 3600000) / 300000) * 300000, from = wall(five) < `${today}T00:00:00` ? `${today}T00:00:00` : wall(five)
+    const to = wall(instantOf(from, key.timezone) + 5 * 3600000), busy = new Set(row.shifts.filter(s => s.start_time?.slice(0, 10) === today).map(s => s.staff_member_id)), four = t.staff.filter(s => !busy.has(s.id)).slice(-4)
+    await db.patch('pos_rosters', `id=eq.${row.id}`, { shifts: [...row.shifts, ...four.map((s, i) => ({ id: 'now-' + i, staff_member_id: s.id, staff_name: `${s.first_name} ${s.last_name}`, staff_color: s.color, outlet_id: row.outlet_id, area_id: null, area_name: null, role: s.position, start_time: from, end_time: to, break_minutes: 0, hours: 5, cost_cents: 0, notes: null, ai_generated: false, confirmed_by_staff: true, status: 'published', told: `${from}|${to}` }))] })
+    due = await dueNow()
+  }
+  if (due.length < 4) throw new Error(`only ${due.length} people are rostered at this moment (${venueHm(new Date(now).toISOString(), key.timezone)}); this bar cannot be judged in the first 20 minutes of the day`)
   const [onTime, late, absent, later] = due, clock = (s, plusMin) => db.put('pos_timesheets', { business_id: BIZ, staff_member_id: s.staff_member_id, staff_name: s.staff_name, clock_in: new Date(s.at + plusMin * 60000).toISOString(), clock_out: null, break_minutes: 0, status: 'active', approved: false, pay_rate_cents: 3000, updated_at: new Date().toISOString() })
   await clock(onTime, -2); await clock(late, 12)
   t.stored(`${due.length} people are rostered right now; one is clocked in on time and one 12 minutes late`, (await db.rows('pos_timesheets', '&status=eq.active')).filter(s => !s.clock_out && venueYmd(s.clock_in, key.timezone) === today).length === 2, '2 on the clock', '2')
