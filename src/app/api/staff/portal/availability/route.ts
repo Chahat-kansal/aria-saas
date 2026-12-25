@@ -11,7 +11,8 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { localWallClock } from '@/lib/staff/award-pay'
 import { checkOneOff, checkRecurring, shiftsHit } from '@/lib/staff/availability-rules'
 import { getOwnShifts } from '@/lib/staff/portal'
-import type { AvailabilityRow } from '@/lib/staff/roster-shape'
+import { availabilityIsAsked, type StoredAvailability } from '@/lib/staff/availability-requests'
+import { availabilityCounts, type AvailabilityRow } from '@/lib/staff/roster-shape'
 import { venueToday } from '@/lib/staff/schedule-week'
 
 /**
@@ -39,10 +40,16 @@ async function _GET(_req: Request) {
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const supabase = createServerSupabaseClient()
-  const { data } = await supabase.from('staff_availability')
+  const { data, error } = await supabase.from('staff_availability')
     .select('*').eq('staff_member_id', identity.staff_member_id)
     .order('day_of_week', { ascending: true })
-  return NextResponse.json({ availability: data ?? [] })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // TEAM-7 — where a request can be kept, the week shown is the one they last asked for; a week turned down shows the days that still stand.
+  const rows = (data ?? []) as StoredAvailability[], weekly = rows.filter(r => r.is_recurring), asked = weekly.filter(r => r.status === 'pending')
+  return NextResponse.json({
+    availability: [...rows.filter(r => !r.is_recurring), ...(asked.length ? asked : weekly.filter(availabilityCounts))], asks: await availabilityIsAsked(),
+    week: asked.length ? 'waiting' : weekly.some(r => r.status === 'declined') ? 'declined' : null,
+  })
 }
 
 async function _POST(req: Request) {
@@ -54,13 +61,15 @@ async function _POST(req: Request) {
   const body = parsed.data
   const supabase = createServerSupabaseClient()
 
+  // Where the database can hold a request, what they save waits for the owner (availability-requests.ts). Otherwise it counts at once, as it always has.
+  const asks = await availabilityIsAsked(), waits = asks ? { status: 'pending' } : {}
   const timezone = await resolveBusinessTimezone(identity.business_id)
   if (body.replace_recurring === true && Array.isArray(body.recurring)) {
     // TEAM-2 — days and times are checked before anything is written: a day 9 or a finish before the start used to be stored.
     const days = checkRecurring(body.recurring as Array<Record<string, unknown>>)
     if (!days.ok) return NextResponse.json({ error: days.error }, { status: 400 })
     // TEAM-1 — neither write was checked, so a week that was wiped and not re-saved answered ok. New rows first, old ones after.
-    const { data: old, error: oldErr } = await supabase.from('staff_availability').select('id').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', true)
+    const { data: old, error: oldErr } = await supabase.from('staff_availability').select('*').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', true)
     if (oldErr) return NextResponse.json({ error: oldErr.message }, { status: 500 })
     if (body.recurring.length > 0) {
       const { error: addErr } = await supabase.from('staff_availability').insert(
@@ -72,36 +81,40 @@ async function _POST(req: Request) {
           unavailable_until: r.unavailable_until,
           reason: r.reason,
           is_recurring: true,
+          ...waits,
         }))
       )
       if (addErr) return NextResponse.json({ error: addErr.message }, { status: 500 })
     }
-    if (old?.length) {
-      const { error: delErr } = await supabase.from('staff_availability').delete().eq('staff_member_id', identity.staff_member_id).in('id', old.map(o => o.id))
+    // An empty week makes them free on more days, so nobody has to agree to it. Otherwise the approved week stands until the owner says yes.
+    const drop = ((old ?? []) as StoredAvailability[]).filter(o => !asks || !body.recurring!.length || !availabilityCounts(o)).map(o => o.id)
+    if (drop.length) {
+      const { error: delErr } = await supabase.from('staff_availability').delete().eq('staff_member_id', identity.staff_member_id).in('id', drop)
       if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
     }
-    return NextResponse.json({ ok: true, lands_on: await landsOn(identity.staff_member_id, identity.business_id, days.rows.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
+    return NextResponse.json({ ok: true, waiting: asks && body.recurring.length > 0, lands_on: await landsOn(identity.staff_member_id, identity.business_id, days.rows.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
   }
 
   const one = checkOneOff(body, venueToday(timezone))
   if (!one.ok) return NextResponse.json({ error: one.error }, { status: 400 })
   // The same day and times saved twice is one entry, not two.
-  const { data: same, error: sameErr } = await supabase.from('staff_availability').select('id,unavailable_from,unavailable_until').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', false).eq('specific_date', one.row.specific_date)
+  const { data: same, error: sameErr } = await supabase.from('staff_availability').select('*').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', false).eq('specific_date', one.row.specific_date)
   if (sameErr) return NextResponse.json({ error: sameErr.message }, { status: 500 })
   const hm = (v: unknown) => (v ? String(v).slice(0, 5) : null)
-  const dup = ((same ?? []) as Array<{ id: string; unavailable_from: string | null; unavailable_until: string | null }>).find(r => hm(r.unavailable_from) === one.row.unavailable_from && hm(r.unavailable_until) === one.row.unavailable_until)
+  const dup = ((same ?? []) as Array<{ id: string; unavailable_from: string | null; unavailable_until: string | null }>).find(r => (r as { status?: string | null }).status !== 'declined' && hm(r.unavailable_from) === one.row.unavailable_from && hm(r.unavailable_until) === one.row.unavailable_until)
   const hit = await landsOn(identity.staff_member_id, identity.business_id, [{ staff_member_id: identity.staff_member_id, day_of_week: null, ...one.row }], timezone)
-  if (dup) return NextResponse.json({ ok: true, id: dup.id, lands_on: hit })
+  if (dup) return NextResponse.json({ ok: true, id: dup.id, waiting: (dup as { status?: string | null }).status === 'pending', lands_on: hit })
 
   const { data, error } = await supabase.from('staff_availability').insert({
     business_id: identity.business_id,
     staff_member_id: identity.staff_member_id,
     ...one.row,
     is_recurring: false,
+    ...waits,
   }).select('id').single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true, id: (data as { id: string }).id, lands_on: hit }, { status: 201 })
+  return NextResponse.json({ ok: true, id: (data as { id: string }).id, waiting: asks, lands_on: hit }, { status: 201 })
 }
 
 /** TEAM-2 — take back a one-off "can't work". Their own entry only, and only a one-off: the repeating week is saved as a whole above. */

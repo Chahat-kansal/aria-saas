@@ -103,7 +103,7 @@ async function _GET(req: Request) {
 
   // Build query — join staff_members to get name
   let q = supabaseAdmin.from('staff_leave')
-    .select('*, staff_members!staff_leave_staff_id_fkey(first_name, last_name)')
+    .select('*, staff_members!staff_leave_staff_id_fkey(first_name, last_name, mobile)')
     .eq('business_id', biz.id)
     .order('start_date', { ascending: false });
 
@@ -116,8 +116,8 @@ async function _GET(req: Request) {
 
   // Flatten staff name into each row
   const leave = (data ?? []).map((r: Record<string, unknown>) => {
-    const sm = r.staff_members as { first_name: string; last_name: string } | null;
-    return { ...leaveToShown(r), staff_name: sm ? `${sm.first_name} ${sm.last_name}` : null, staff_members: undefined };
+    const sm = r.staff_members as { first_name: string; last_name: string; mobile?: string | null } | null;
+    return { ...leaveToShown(r), texts: !!sm?.mobile, staff_name: sm ? `${sm.first_name} ${sm.last_name}` : null, staff_members: undefined };
   });
 
   return NextResponse.json({ leave });

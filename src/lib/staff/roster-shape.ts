@@ -137,7 +137,11 @@ export interface AvailabilityRow {
   unavailable_until?: string | null
   /** Older shape, kept: a row that says true is not a refusal. */
   available?: boolean | null
+  /** TEAM-7 — only once the database has the column. Missing = it counts, as every row does today. */
+  status?: string | null
 }
+/** A request still waiting, or turned down, does not keep anyone off the roster. */
+export const availabilityCounts = (r: { status?: string | null }) => r.status == null || r.status === 'approved'
 
 export function unavailableOn(row: AvailabilityRow, day: string): boolean {
   if (row.available === true) return false

@@ -27,7 +27,7 @@ function Row({ tone, children, act, data }: { tone?: string; children: ReactNode
 }
 const Small = ({ children }: { children: ReactNode }) => <span style={{ display: 'block', color: C.muted, fontSize: 13.5 }}>{children}</span>
 
-export function NeedsYou({ venue }: { venue: string }) {
+export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "Who is in now" is on the same page: who is on and who is late are said there, once. */ besideWhosIn?: boolean }) {
   const [d, setD] = useState<Attention | null>(null), [failed, setFailed] = useState(false), [gap, setGap] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [all, setAll] = useState(false)
   const read = useReader()
   const load = useCallback(async () => {
@@ -49,7 +49,7 @@ export function NeedsYou({ venue }: { venue: string }) {
   const l = d.labour
   const openRow = (o: Attention['open'][number]) => <Row key={o.id} act={<><button type="button" style={btn(true)} onClick={() => setGap(o.id)}>Fill it</button>{o.asked > 0 && <button type="button" style={btn(true)} onClick={() => setBids(o.id)}>See who asked</button>}<button type="button" disabled={!!busy} style={btn()} onClick={() => void write(o.id, `/api/staff/open-shifts?id=${o.id}`, 'DELETE', null, 'Open shift removed.')}>Remove</button></>}><b>Nobody on</b> {span(o.start, o.end)}{o.role ? `, ${o.role}` : ''}<Small>{o.asked ? `${o.asked} asked for it` : 'Offered in the app to everyone free'}</Small></Row>
   const rows: ReactNode[] = [
-    ...d.late_now.map((x, i) => <Row key={'l' + i} tone={C.red}><b>{x.name}</b> was due at {hm(x.start)} and has not clocked in ({x.minutes} min).</Row>),
+    ...(besideWhosIn ? [] : d.late_now).map((x, i) => <Row key={'l' + i} tone={C.red}><b>{x.name}</b> was due at {hm(x.start)} and has not clocked in ({x.minutes} min).</Row>),
     ...d.cant_work.map(x => <Row key={x.shift_id} act={<button type="button" style={btn(true)} onClick={() => setGap(x.shift_id)}>Find cover</button>}><b>{x.name} can&apos;t work</b> {span(x.start, x.end)}{x.reason ? <Small>“{x.reason}”</Small> : null}</Row>),
     // A shift people asked for comes before the single requests: only five rows show at first, and the choice between them must not hide.
     ...d.open.filter(o => o.asked > 0).map(openRow),
@@ -80,7 +80,7 @@ export function NeedsYou({ venue }: { venue: string }) {
         {d.labour_today && (d.labour_today.wages_cents > 0 || d.labour_today.unknown_pay > 0 || d.labour_today.sales > 0) && <span style={{ display: 'block', marginBottom: 4 }}><b style={{ color: C.text }}>Today so far: {d.labour_today.wages_cents ? `$${(d.labour_today.wages_cents / 100).toFixed(0)}` : 'no'} wages</b>{d.labour_today.on_now ? `, counting ${d.labour_today.on_now} still on` : ''}, against ${d.labour_today.sales.toFixed(0)} of sales{d.labour_today.pct !== null ? <> (<b style={{ color: C.text }}>{d.labour_today.pct}%</b>)</> : null}.{d.labour_today.unknown_pay ? ` ${d.labour_today.unknown_pay} ${d.labour_today.unknown_pay > 1 ? 'shifts have' : 'shift has'} no pay rate and ${d.labour_today.unknown_pay > 1 ? 'are' : 'is'} not in that.` : ''}</span>}
         <b style={{ color: C.text }}>Wages this week: {l.hours ? `$${(l.worked_cents / 100).toFixed(0)}` : 'none yet'}</b>
         {l.hours ? ` for ${l.hours} h worked${l.topup_hours ? ` and ${l.topup_hours} h added to reach the award’s shortest shift` : ''}` : ''}{l.sales > 0 ? `, sales $${l.sales.toFixed(0)}` : ', no sales recorded'}{l.pct !== null ? <>. That is <b style={{ color: C.text }}>{l.pct}%</b> of sales.</> : l.unknown_pay ? `. ${l.unknown_pay} shift${l.unknown_pay > 1 ? 's have' : ' has'} no pay rate, so the share of sales is unknown.` : '.'}
-        {d.on_now.length ? ` On now: ${d.on_now.map(x => `${x.name} since ${x.since}`).join(', ')}.` : ''}{d.with_colleague ? ` ${d.with_colleague} swap${d.with_colleague > 1 ? 's' : ''} waiting on a colleague.` : ''}
+        {d.on_now.length && !besideWhosIn ? ` On now: ${d.on_now.map(x => `${x.name} since ${x.since}`).join(', ')}.` : ''}{d.with_colleague ? ` ${d.with_colleague} swap${d.with_colleague > 1 ? 's' : ''} waiting on a colleague.` : ''}
       </p>
       {gap && <CoverSheet id={gap} venue={venue} onClose={closeGap} onChanged={load} />}
       {bids && <BidSheet id={bids} onClose={closeBids} onDone={msg => { setBids(null); setSaid(msg); void load() }} />}

@@ -75,15 +75,23 @@ export const withoutMoney = (d: PlanDay): PlanDay => ({ ...d, till: null, typed:
 
 type LiveShift = { start_time: string; hours: number; absent?: unknown }
 /**
- * The roster drawer: hours and cost for a day as the roster is on screen now. The cost comes back from the server a moment after an edit, so
- * until it does the pair is held together at the last roster that was priced; the two figures never describe different rosters.
+ * The roster drawer: hours and wages for a day as the roster is on screen now. An unsaved shift is priced by the server's award engine a moment
+ * after it is put down; until then the two stay together at the last roster that was priced and `settling` says so. `gaveUp` = that answer is
+ * not coming: the hours are the real ones and the wages are not known, never an old figure standing still beside new hours.
  */
-export function liveDay(shifts: LiveShift[], priced: PricedDay[] | null, date: string): { hours: number; cost_cents: number | null; settling: boolean } {
+export function liveDay(shifts: LiveShift[], priced: PricedDay[] | null, date: string, gaveUp = false): { hours: number; cost_cents: number | null; /** What is known of the wages, and how many shifts have no pay rate to add to it. */ known_cents: number; no_rate: number; settling: boolean } {
   const mine = shifts.filter(s => !s.absent && s.start_time.slice(0, 10) === date), hours = +mine.reduce((t, s) => t + (Number(s.hours) || 0), 0).toFixed(2)
-  if (!priced) return { hours, cost_cents: null, settling: false }
-  const p = priced.find(x => x.date === date)
-  if (!p) return mine.length ? { hours: 0, cost_cents: 0, settling: true } : { hours: 0, cost_cents: 0, settling: false }
-  return Math.abs(p.hours - hours) <= 0.05 && p.shift_count === mine.length ? { hours, cost_cents: p.cost_cents, settling: false } : { hours: p.hours, cost_cents: p.cost_cents, settling: true }
+  if (!priced) return { hours, cost_cents: null, known_cents: 0, no_rate: 0, settling: false }
+  const p = priced.find(x => x.date === date), same = p ? Math.abs(p.hours - hours) <= 0.05 && p.shift_count === mine.length : !mine.length
+  if (!same && gaveUp) return { hours, cost_cents: null, known_cents: 0, no_rate: 0, settling: false }
+  return { hours: same ? hours : p?.hours ?? 0, cost_cents: p ? p.cost_cents : 0, known_cents: p?.known_cost_cents ?? 0, no_rate: p?.unknown_rate_shifts ?? 0, settling: !same }
+}
+/** The wages as words. A shift with no pay rate is counted out loud beside what is known. */
+export function wagesNow(d: ReturnType<typeof liveDay>, priced: boolean, gaveUp: boolean): string {
+  if (!priced) return 'being worked out'
+  if (d.no_rate) return `${dollars(d.known_cents / 100)} and ${d.no_rate} ${d.no_rate === 1 ? 'shift has' : 'shifts have'} no pay rate`
+  if (d.cost_cents === null) return gaveUp ? 'could not be priced' : 'unknown'
+  return dollars(d.cost_cents / 100) + (d.settling ? ', updating' : '')
 }
 export const dollars = (n: number) => '$' + Math.round(n).toLocaleString('en-AU')
 /** What "hours needed" is reckoned on, so the app's own figure is never taken for the shop's. */

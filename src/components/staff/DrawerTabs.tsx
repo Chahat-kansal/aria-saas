@@ -60,17 +60,6 @@ export function WhoCanCome({ ask, data, shifts, site, phones: want, touch, onAsk
   </div>
 }
 
-/** Each day: hours needed and a wage target against what is rostered, moving as the roster is edited. Unknown is said, never filled in. */
-export function DayMoney({ days, shifts, data, priced, targetPct }: { days: string[]; shifts: ShiftEntry[]; data: DayLineData; priced: PricedDay[] | null; /** The owner's wage target, a share of sales. null = not set. */ targetPct: number | null }) {
-  const usd = (c: number) => '$' + Math.round(c / 100).toLocaleString('en-AU')
-  const rows = days.map(d => { const n = data.needs.find(x => x.date === d)?.hours, p = priced?.find(x => x.date === d), on = shifts.filter(s => !s.absent && s.start_time.slice(0, 10) === d), hours = +on.reduce((t, s) => t + paidHours(s), 0).toFixed(2), cost = !on.length ? 0 : p ? p.cost_cents : null, target = targetPct !== null && p && p.forecast_sales !== null ? Math.round(p.forecast_sales * targetPct) : null
-    return { d, needed: n ? n.reduce((t, h) => t + h.people, 0) : null, hours, cost, target } })
-  return <table data-keep-table aria-label="Hours and wages by day" style={{ borderCollapse: 'collapse', fontSize: 13.5, color: T.text, marginBottom: 12 }}><thead><tr style={{ color: T.muted }}>{['Day', 'Hours needed', 'Rostered', ...(data.pay ? ['Wage target', 'Wages'] : [])].map((h, i) => <th key={h} scope="col" style={{ ...cell, textAlign: i ? 'right' : 'left', fontWeight: 500 }}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map(r => <tr key={r.d} data-testid="plan-day" data-day={r.d} style={{ borderTop: '1px solid ' + T.line }}><th scope="row" style={{ ...cell, textAlign: 'left', fontWeight: 600 }}>{dayShort(r.d)}</th>
-      <td data-testid="plan-hours-needed" data-value={r.needed ?? 'unknown'} style={cell}>{r.needed ?? 'unknown'}</td><td data-testid="plan-hours-rostered" data-value={r.hours} style={{ ...cell, fontWeight: 700, color: r.needed !== null && r.hours < r.needed ? T.amber : T.text }}>{+r.hours.toFixed(1)}{r.needed !== null && r.hours < r.needed ? ` (${+(r.needed - r.hours).toFixed(1)} under)` : ''}</td>
-      {data.pay && <><td data-testid="plan-wage-target" data-value={r.target === null ? 'unknown' : r.target / 100} style={cell}>{r.target === null ? 'unknown' : usd(r.target)}</td><td data-testid="plan-cost-rostered" data-value={r.cost === null ? 'unknown' : r.cost / 100} style={{ ...cell, fontWeight: 700, color: r.target !== null && r.cost !== null && r.cost > r.target ? T.amber : T.text }}>{r.cost === null ? 'unknown' : usd(r.cost)}{r.target !== null && r.cost !== null && r.cost > r.target ? ` (${usd(r.cost - r.target)} over)` : ''}</td></>}</tr>)}</tbody></table>
-}
-
 /** People on against people needed, hour by hour. The shop as a whole for the week; press a day for each area. What an area needs is not kept anywhere, so it is not made up. */
 export function ShapeTab({ days, shifts, data, areas, on }: { days: string[]; shifts: ShiftEntry[]; data: DayLineData; areas: Array<{ id: string; name: string }>; on: boolean }) {
   const [pick, setPick] = useState(days.includes(data.today) ? data.today : days[0]), day = days.includes(pick) ? pick : days[0], r = useMemo(() => hoursShown(days, shifts, data.needs), [days, shifts, data.needs]), hours = Array.from({ length: r.to - r.from }, (_, i) => r.from + i)

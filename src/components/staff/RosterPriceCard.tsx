@@ -11,7 +11,7 @@ import { RosterPriceCardView } from './roster-price-card-view'
 
 interface DraftLike { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; break_minutes: number; role: string | null; cost_cents: number }
 
-/** Fetches the priced card for the draft on screen; re-prices 700ms after the draft stops changing. */
+/** Fetches the priced card for the draft on screen; re-prices a quarter of a second after the draft stops changing. */
 export default function RosterPriceCard<T extends DraftLike>({ weekStart, shifts, onPriced }: {
   weekStart: string
   shifts: T[]
@@ -33,7 +33,7 @@ export default function RosterPriceCard<T extends DraftLike>({ weekStart, shifts
         setCard(data.card)
         onPriced?.(data.card, shifts, data.priced?.days ?? [])
       } catch (e) { if ((e as { status?: number }).status === 403) setHidden(true) /* advisory card — a failed read leaves the roster page untouched */ }
-    }, 700)
+    }, 250)
     return () => clearTimeout(t)
   }, [weekStart, shifts, onPriced, read])
 

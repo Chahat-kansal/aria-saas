@@ -75,6 +75,7 @@ export function historyLines(allowances: unknown, tz: string): string[] {
   return entriesOf(allowances).flatMap(raw => {
     const e = raw as { type?: string; at?: string; by_name?: string; was?: Record<string, unknown>; now?: Record<string, unknown>; tolerance_min?: number; why?: string }
     if (e.type === 'auto_approved') return [`Approved by your rule on ${day(e.at)}: inside ${e.tolerance_min} minutes of the roster.`]
+    if (e.type === 'went_home') return [`${e.by_name ?? 'The owner'} clocked them out at ${t(e.at)} on ${day(e.at)}: went home sick.`]
     if (e.type === 'added') return [`${e.by_name ?? 'The owner'} added this by hand on ${day(e.at)}.${typeof e.why === 'string' && e.why.trim() ? ` Why: ${e.why.trim()}` : ''}`]
     if (e.type !== 'edit') return []
     const parts: string[] = []

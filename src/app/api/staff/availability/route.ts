@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+import { availabilityCounts } from '@/lib/staff/roster-shape'
 import { checkOneOff } from '@/lib/staff/availability-rules'
 import { venueToday } from '@/lib/staff/schedule-week'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -60,7 +61,7 @@ async function _POST(req: Request) {
     if (!one.ok) return NextResponse.json({ error: one.error }, { status: 400 })
     const { data: had, error: hadErr } = await supabaseAdmin.from('staff_availability').select('*').eq('business_id', bid).eq('staff_member_id', staff_member_id).eq('is_recurring', false).eq('specific_date', one.row.specific_date).limit(20)
     if (hadErr) return NextResponse.json({ error: hadErr.message }, { status: 500 })
-    const hm = (v: string | null) => (v ? v.slice(0, 5) : null), dup = (had ?? []).find(r => hm(r.unavailable_from) === one.row.unavailable_from && hm(r.unavailable_until) === one.row.unavailable_until)
+    const hm = (v: string | null) => (v ? v.slice(0, 5) : null), dup = (had ?? []).find(r => availabilityCounts(r as { status?: string | null }) && hm(r.unavailable_from) === one.row.unavailable_from && hm(r.unavailable_until) === one.row.unavailable_until)
     if (dup) return NextResponse.json({ availability: dup, rows: [dup] })
     const { data: made, error: madeErr } = await supabaseAdmin.from('staff_availability').insert({ business_id: bid, staff_member_id, ...one.row, is_recurring: false }).select()
     if (madeErr) return NextResponse.json({ error: madeErr.message }, { status: 500 })
@@ -79,15 +80,17 @@ async function _POST(req: Request) {
     ? [...(from && from > '00:00' ? [['00:00', from] as [string, string]] : []), ...(until && until < '23:59' ? [[until, '23:59'] as [string, string]] : [])]
     : [[from, until]]
   // New rows first, old ones after: a failure part-way leaves the person marked as busy, never as free by mistake.
-  const { data: old, error: oldErr } = await supabaseAdmin.from('staff_availability').select('id').eq('business_id', bid).eq('staff_member_id', staff_member_id).eq('day_of_week', day).eq('is_recurring', true)
+  const { data: all, error: oldErr } = await supabaseAdmin.from('staff_availability').select('*').eq('business_id', bid).eq('staff_member_id', staff_member_id).eq('day_of_week', day).eq('is_recurring', true)
   if (oldErr) return NextResponse.json({ error: oldErr.message }, { status: 500 })
+  // A request still waiting for that day is left for the owner to answer in the inbox.
+  const old = (all ?? []).filter(r => availabilityCounts(r as { status?: string | null }))
   let saved: unknown[] = []
   if (blocked.length) {
     const { data, error } = await supabaseAdmin.from('staff_availability').insert(blocked.map(([a, b]) => ({ business_id: bid, staff_member_id, day_of_week: day, unavailable_from: a, unavailable_until: b, reason: notes || null, is_recurring: true }))).select()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     saved = data ?? []
   }
-  if (old?.length) {
+  if (old.length) {
     const { error } = await supabaseAdmin.from('staff_availability').delete().eq('business_id', bid).in('id', old.map(o => o.id))
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   }

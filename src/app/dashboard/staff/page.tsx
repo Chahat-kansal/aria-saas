@@ -9,21 +9,14 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { clockInOptions, type PickerOption } from '@/lib/staff/clock-in-picker'
-import { usableShifts } from '@/lib/staff/roster-shape'
-import { localWallClock } from '@/lib/staff/award-pay'
-import type { ShiftEntry } from '@/lib/staff/roster'
-import { venueMonday, venueToday, venueDayWindow } from '@/lib/staff/schedule-week'
+import { venueToday, venueDayWindow } from '@/lib/staff/schedule-week'
 
 const G = 'var(--team-accent, #7FB897)', G2 = 'var(--team-accent, #1D9E75)'
-const card: React.CSSProperties = { background: 'var(--bg-surface, rgba(255,255,255,0.03))', border: '1px solid var(--divider, rgba(255,255,255,0.06))', borderRadius: 10, padding: 16 }
 const smBtn = (c = G2): React.CSSProperties => ({ padding: '4px 12px', borderRadius: 6, border: `1px solid color-mix(in srgb, ${c} 27%, transparent)`, background: `color-mix(in srgb, ${c} 8%, transparent)`, color: c, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 const inp: React.CSSProperties = { padding: '6px 10px', background: 'var(--team-field, rgba(255,255,255,0.05))', border: '1px solid var(--divider, rgba(255,255,255,0.1))', borderRadius: 6, color: 'var(--text-primary, #E8EDE7)', fontSize: 12, fontFamily: 'inherit' }
 
 interface TS { id: string; staff_name: string; clock_in: string; clock_out: string | null; total_minutes: number | null }
 
-const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4']
-const ini = (n: string) => n.split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2)
-const avatarBg = (n: string) => COLORS[(n.charCodeAt(0) ?? 0) % COLORS.length]
 // FIX-ROUND-5 P2 — weeks and days are the VENUE's, not the device's and not UTC (see lib/staff/schedule-week.ts).
 // The old monOfWeek() rendered local midnight as a UTC date, so on an Australian phone the week ran Sun–Sat.
 // `businesses.timezone` arrives on the provider's row (it selects *); null → Melbourne, the rail's default.
@@ -33,28 +26,11 @@ function useVenueTz(): string | null {
 }
 const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`
 
-// SPEED-1 — the ON SHIFT strip and the clock widget both show today's sessions on the same 30 s beat. M23 — they read one
-// address through the one cache, so they send one request, and a clock-in or out makes both read again at once.
+// TEAM-7 — the ON SHIFT strip and the Rostered today card are part of "Who is in now" (WhosIn.tsx), so each fact is drawn once. What is left here
+// is the clock box: it reads today's sessions through the one cache, and a clock-in or out makes this and "Who is in now" read again at once.
 function useTodaySheets(bid: string) {
   const tz = useVenueTz(), day = venueToday(tz)
   return useRead<{ sessions?: TS[] }>(bid ? `/api/pos/timesheets?${q(venueDayWindow(day, day, tz))}` : null, { what: 'today’s clock-ins', every: 30_000 })
-}
-
-function Avatar({ name, size = 28 }: { name: string; size?: number }) {
-  return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: 'var(--team-on-accent, #fff)', flexShrink: 0 }}>{ini(name)}</div>
-}
-
-function LiveWidget({ bid }: { bid: string }) {
-  // STAFF-FIX-2 — the strip once said "No staff currently clocked in" beside someone who just clocked in.
-  const sheets = useTodaySheets(bid), active = (sheets.data?.sessions ?? []).filter(s => !s.clock_out)
-  return (
-    <div style={{ background: 'var(--bg-surface, rgba(29,158,117,0.05))', border: '1px solid var(--divider, rgba(29,158,117,0.15))', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-      <span style={{ fontSize: 11, color: G, fontWeight: 700, letterSpacing: '0.06em' }}>ON SHIFT</span>
-      {active.length === 0
-        ? <span style={{ fontSize: 12, color: 'var(--text-secondary, #A8B5A8)' }}>{sheets.error && !sheets.data ? 'Who is on could not be read just now' : 'No staff currently clocked in'}</span>
-        : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'var(--text-secondary, #A8B5A8)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
-    </div>
-  )
 }
 
 function ClockWidget({ bid }: { bid: string }) {
@@ -125,26 +101,6 @@ function ClockWidget({ bid }: { bid: string }) {
   )
 }
 
-/** The week's published or draft shifts for today, next to who has clocked in. */
-function RosteredToday() {
-  const tz = useVenueTz()
-  const read = useRead<{ roster?: { published?: boolean; status?: string } | null; shifts?: ShiftEntry[] }>(`/api/staff/roster?view=published&week_start=${venueMonday(tz)}`, { what: 'today’s roster', quiet: true }), j = read.data, today = venueToday(tz)
-  const d = j ? { published: j.roster?.published === true || j.roster?.status === 'published', shifts: usableShifts(j.shifts, tz).shifts.filter(s => s.start_time.slice(0, 10) === today).sort((a, b) => a.start_time.localeCompare(b.start_time)) } : read.error ? 'failed' as const : null
-  return (
-    <section style={{ ...card, marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Rostered today</h2>
-        <Link href="/dashboard/staff/roster" style={{ color: G, fontSize: 14.5, fontWeight: 600, padding: '12px 0' }}>Open roster</Link>
-      </div>
-      {d === null ? <div aria-busy="true" style={{ height: 40 }} />
-        : d === 'failed' ? <p style={{ fontSize: 14, margin: 0 }}>Today&apos;s roster could not be loaded. Reload the page.</p>
-        : d.shifts.length === 0 ? <p style={{ fontSize: 14, margin: 0, color: 'var(--text-secondary, #A8B5A8)' }}>Nobody is rostered today.</p>
-        : <>{d.shifts.map(s => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 15, padding: '7px 0', borderTop: '1px solid var(--divider, rgba(255,255,255,0.06))' }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.staff_name}{s.declined_at ? <span style={{ color: 'var(--team-warn, #f59e0b)' }}> (can&apos;t work it)</span> : null}</span><span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{s.start_time.slice(11, 16)} to {s.end_time.slice(11, 16)}</span></div>)}
-          {!d.published && <p style={{ fontSize: 14, margin: '6px 0 0', color: 'var(--team-warn, #f59e0b)' }}>This week is still a draft, so staff can&apos;t see it yet.</p>}</>}
-    </section>
-  )
-}
-
 /** TEAM-4 — old links (/dashboard/staff?tab=leave) open the page that tab became. */
 const TAB_PAGES: Record<string, string> = { schedule: '/roster', timesheets: '/timesheets', performance: '/performance', leave: '/leave', team: '/people' }
 
@@ -166,9 +122,7 @@ export default function StaffPage() {
       {bid && <WhosIn venue={business?.name ?? ''} />}
       <div style={{ maxWidth: 1000 }}>
       <AriaSays businessId={business?.id ?? null} page="staff" />
-      {bid && <NeedsYou venue={business?.name ?? ''} />}
-      {bid && <RosteredToday />}
-      {bid && <LiveWidget bid={bid} />}
+      {bid && <NeedsYou venue={business?.name ?? ''} besideWhosIn />}
       {bid && <ClockWidget bid={bid} />}
       </div>
     </div>

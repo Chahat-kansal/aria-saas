@@ -6,7 +6,7 @@
  * shift exactly as saving it would. Its 0 means "nothing on file" and becomes null (unknown).
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { resolveHourlyRateCents } from './pay-rates'
+import { loadRateBook, resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
 import { type AwardKind, type RateOnFile } from './roster-underpay'
 import { awardContextFor, loadEmploymentTypes, loadPayPersons, shiftWallClock, type AwardContext } from './roster'
@@ -82,10 +82,11 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
   const biz = (bizQ.data ?? {}) as { industry?: string | null; business_state?: string | null }
   const ctx = awardContextFor(biz.industry, biz.business_state, timezone)
 
-  const rates: ShiftRateMap = {}
+  // TEAM-7 — everyone's rates in one read. It was two reads a shift, one after the other: about 290 for a 35-person week, each time a shift was moved.
+  const rates: ShiftRateMap = {}, book = await loadRateBook(businessId, staffIds, supabaseAdmin)
   for (const s of shifts) {
     if (!s.staff_member_id) { rates[s.id] = null; continue }
-    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, shiftInstant(s.start_time, timezone), shiftWallClock(s.start_time, ctx).slice(11, 16), timezone)
+    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, shiftInstant(s.start_time, timezone), shiftWallClock(s.start_time, ctx).slice(11, 16), timezone, undefined, book)
     rates[s.id] = cents > 0 ? cents : null
   }
 
@@ -162,7 +163,7 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
       .select('id,first_name,last_name,staff_member_skills(staff_skills(name))')
       .eq('business_id', businessId).eq('status', 'active').limit(100),
     supabaseAdmin.from('staff_availability')
-      .select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until')
+      .select('*')
       .eq('business_id', businessId),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)

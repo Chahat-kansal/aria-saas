@@ -38,7 +38,7 @@ vi.mock('@/lib/supabase-admin', () => {
   const chain = (table: string): Record<string, unknown> => {
     const rows = adminRows[table] ?? []
     const q: Record<string, unknown> = {}
-    for (const m of ['select', 'eq', 'in', 'gte', 'lt', 'lte', 'or', 'not', 'limit', 'order']) q[m] = () => q
+    for (const m of ['select', 'eq', 'in', 'gte', 'lt', 'lte', 'or', 'not', 'limit', 'order', 'range']) q[m] = () => q
     q.maybeSingle = async () => ({ data: Array.isArray(rows) ? rows[0] ?? null : rows, error: null })
     q.then = (res: (v: unknown) => unknown) => res({ data: Array.isArray(rows) ? rows : [rows], error: null })
     return q
@@ -173,7 +173,7 @@ describe('FIX-ROSTER-TZ — resolveHourlyRateCents picks the rate on file by the
 })
 
 describe('FIX-ROSTER-TZ — the loaders carry the venue zone (the saved-roster and preview paths)', () => {
-  beforeEach(() => { rates.length = 0; rates.push({ rate_type: 'default', hourly_rate_cents: RATE, applies_to_days: null }) })
+  beforeEach(() => { rates.length = 0; rates.push({ rate_type: 'default', hourly_rate_cents: RATE, applies_to_days: null }); adminRows.staff_pay_rates = [{ staff_member_id: 'ann', effective_from: '2026-01-01', effective_until: null, rate_type: 'default', hourly_rate_cents: RATE, applies_to_days: null }] /* TEAM-7: the preview reads everyone's rates at once, through the same client as its other reads */ })
   it('loadAwardContext reads the zone from the canonical resolver', async () => {
     expect((await loadAwardContext('b')).timezone).toBe(MEL)
   })

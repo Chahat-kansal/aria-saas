@@ -42,7 +42,7 @@ beforeEach(() => {
   calls.length = 0
   resolve = (c) => {
     if (c.table === 'staff_members') return { data: eqVal(c, 'business_id') === staffBiz ? { id: 's1' } : null, error: null }
-    if (c.table === 'staff_availability') return { data: { id: 'a1' }, error: null }
+    if (c.table === 'staff_availability') return { data: has(c, 'insert') ? [{ id: 'a1' }] : [], error: null }   // a list read is a list, as the live one is
     return { data: null, error: null }
   }
 })

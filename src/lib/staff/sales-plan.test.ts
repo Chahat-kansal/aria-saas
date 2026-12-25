@@ -19,8 +19,10 @@ vi.mock('@/lib/staff/team-actor', async orig => ({ ...(await orig() as object), 
 import { GET, POST, PUT } from '@/app/api/staff/sales-plan/route'
 import { draftRosterWeek, peopleNeeded } from './scheduler-load'
 import { loadRateBook, resolveHourlyRateCents } from './pay-rates'
-import { againstPlan, historyFor, hoursNeeded, liveDay, perHourWords, wageTarget, type SalesPlan } from './sales-plan'
-import type { PricedDay } from './roster-price'
+import { againstPlan, historyFor, hoursNeeded, liveDay, perHourWords, wagesNow, wageTarget, type SalesPlan } from './sales-plan'
+import { priceRoster, type PricedDay } from './roster-price'
+import { loadRosterPriceInputs, toDraftShifts } from './roster-price-load'
+import { readdirSync, readFileSync } from 'node:fs'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
 
 const OWNER = { kind: 'owner', userId: 'u1', businessId: 'b1', staffId: null, name: 'Owner', permissions: [] }
@@ -118,13 +120,26 @@ describe('hours and wages against the plan', () => {
 })
 
 describe('live, beside the roster', () => {
-  const day = (hours: number, shift_count: number, cost_cents: number | null) => ({ date: '2027-03-13', hours, shift_count, cost_cents }) as PricedDay, s = (hours: number) => ({ start_time: '2027-03-13T09:00', hours })
-  it('hours and wages move together: until the new wages are back, both stay at the last roster that was priced', () => {
-    expect(liveDay([s(4)], [day(4, 1, 12000)], '2027-03-13')).toEqual({ hours: 4, cost_cents: 12000, settling: false })
-    expect(liveDay([s(4), s(4)], [day(4, 1, 12000)], '2027-03-13')).toEqual({ hours: 4, cost_cents: 12000, settling: true })
-    expect(liveDay([s(4), s(4)], [day(8, 2, 24000)], '2027-03-13')).toEqual({ hours: 8, cost_cents: 24000, settling: false })
+  const day = (hours: number, shift_count: number, cost_cents: number | null, known = cost_cents ?? 0, no = 0) => ({ date: '2027-03-13', hours, shift_count, cost_cents, known_cost_cents: known, unknown_rate_shifts: no }) as PricedDay, s = (hours: number) => ({ start_time: '2027-03-13T09:00', hours }), D = '2027-03-13'
+  it('hours and wages move together, and the wait is said', () => {
+    expect(liveDay([s(4)], [day(4, 1, 12000)], D)).toMatchObject({ hours: 4, cost_cents: 12000, settling: false })
+    const wait = liveDay([s(4), s(4)], [day(4, 1, 12000)], D); expect(wait).toMatchObject({ hours: 4, cost_cents: 12000, settling: true }); expect(wagesNow(wait, true, false)).toBe('$120, updating')
+    expect(liveDay([s(4), s(4)], [day(8, 2, 24000)], D)).toMatchObject({ hours: 8, cost_cents: 24000, settling: false })
   })
-  it('someone who is not shown wages sees the hours move at once; an absent person is not counted', () => { expect(liveDay([s(4), { ...s(4), absent: { at: 'x' } }], null, '2027-03-13')).toEqual({ hours: 4, cost_cents: null, settling: false }) })
+  it('an answer that never comes does not leave the old wages standing beside the new hours', () => { const d = liveDay([s(4), s(4)], [day(4, 1, 12000)], D, true); expect(d).toMatchObject({ hours: 8, cost_cents: null }); expect(wagesNow(d, true, true)).toBe('could not be priced') })
+  it('a shift with no pay rate is counted out loud beside what is known', () => { expect(wagesNow(liveDay([s(4), s(4)], [day(8, 2, null, 12000, 1)], D), true, false)).toBe('$120 and 1 shift has no pay rate') })
+  it('someone who is not shown wages sees the hours move at once; an absent person is not counted', () => { expect(liveDay([s(4), { ...s(4), absent: { at: 'x' } }], null, D)).toMatchObject({ hours: 4, cost_cents: null, settling: false }) })
+  it('an unsaved shift is priced by the award engine as soon as it is on the draft, everyone’s rates in one read', async () => {
+    const price = async (list: unknown[]) => { const d = toDraftShifts(list), i = await loadRosterPriceInputs('b1', d, '2027-03-10'); return priceRoster(d, i.forecast, i.rates, i.history, i.ctx, i.employment).days.find(x => x.date === D)! }
+    const was = Array.from({ length: 20 }, (_, i) => shift('w' + i, D, 1)), before = await price(was); h.db.calls.length = 0
+    const after = await price([...was, { ...shift('new', D, 4), hours: 0, cost_cents: 0 }]); expect(h.db.calls.filter(c => c.table === 'staff_pay_rates')).toHaveLength(2)   // the rates on file, and the book
+    expect(after.hours).toBe(before.hours + 4); expect(after.cost_cents!).toBeGreaterThanOrEqual(before.cost_cents! + 4 * 3000)
+    h.db.tables.staff_members.push({ ...h.db.tables.staff_members[0], id: 's2', first_name: 'New', pay_rate_cents: null }); const none = await price([...was, { ...shift('new', D, 4), staff_member_id: 's2' }])
+    expect(none).toMatchObject({ cost_cents: null, known_cost_cents: before.cost_cents, unknown_rate_shifts: 1 })
+  })
+  it('the drawer has one card with these figures, not a second copy that can disagree', () => {
+    const makers = readdirSync('src/components/staff').filter(f => f.endsWith('.tsx') && readFileSync('src/components/staff/' + f, 'utf8').includes('data-testid="plan-cost-rostered"')); expect(makers).toEqual(['SalesPlanDrawer.tsx'])
+  })
 })
 
 describe('one read, one figure', () => {

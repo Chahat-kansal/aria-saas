@@ -75,8 +75,8 @@ export const UNIQUE: Record<string, string[][]> = {
 const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const state = { t: {} as Record<string, Row[]>, n: 0, fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
-export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
+export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
+export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
 export const rowsOf = (table: string) => (state.t[table] ??= [])
 
 function bad(table: string, p: Row, existing: Row[], self?: Row): string | null {
@@ -108,6 +108,8 @@ export function from(table: string) {
     const forced = state.fail?.(table, op, payload)
     if (forced) return { data: null, error: { message: forced } }
     if (missing) return { data: null, error: { message: missing, code: '42703' } }
+    // TEAM-7 — a test may name a table whose own rule is to delete (a replaced week of "can't work").
+    if (op === 'delete' && state.may_delete.includes(table)) { const gone = rows.filter(r => tests.every(t => t(r))); state.t[table] = rows.filter(r => !gone.includes(r)); return { data: gone, error: null } }
     if (op === 'delete') return { data: null, error: { message: `TEAM-3 fake: deleting from "${table}" is not allowed` } }
     if (op === 'insert' || op === 'upsert') {
       const added: Row[] = []

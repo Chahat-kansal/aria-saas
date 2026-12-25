@@ -13,6 +13,7 @@ interface Availability {
   unavailable_until: string | null
   reason: string | null
   is_recurring: boolean
+  status?: string | null
 }
 
 interface RecurringDay {
@@ -82,6 +83,8 @@ export default function StaffAvailabilityPage() {
   const [oneOff,       setOneOff]       = useState({ specific_date: '', unavailable_from: '', unavailable_until: '', reason: '' })
   const [savingOneOff, setSavingOneOff] = useState(false)
   // TEAM-2 — shifts already on the roster that a new entry lands on, and taking a one-off back.
+  // TEAM-7 — set only where what they save has to be agreed to.
+  const [asks, setAsks] = useState(false), [week, setWeek] = useState<'waiting' | 'declined' | null>(null)
   const [landsOn, setLandsOn] = useState<string[]>([])
   const [removing, setRemoving] = useState('')
   const failed = async (r: Response) => { const j = await r.json().catch(() => ({})) as { error?: string }; showToast(r.status < 500 && j.error ? j.error : 'That did not save. Try again.') }
@@ -94,7 +97,8 @@ export default function StaffAvailabilityPage() {
 
   // ── load() — PRESERVED EXACTLY ──────────────────────────────────────────
   const load = useCallback(() => {
-    fetch('/api/staff/portal/availability').then(r => r.json()).then((j: { availability?: Availability[] }) => {
+    fetch('/api/staff/portal/availability').then(r => r.json()).then((j: { availability?: Availability[]; asks?: boolean; week?: 'waiting' | 'declined' | null }) => {
+      setAsks(!!j.asks); setWeek(j.week ?? null)
       const avail = j.availability ?? []
       setAvailability(avail)
       const days = new Set<number>()
@@ -144,7 +148,7 @@ export default function StaffAvailabilityPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ replace_recurring: true, recurring }),
     })
-    if (r.ok) { const j = await r.json().catch(() => ({})) as { lands_on?: string[] }; setLandsOn(j.lands_on ?? []); showToast('Recurring availability saved'); load() }
+    if (r.ok) { const j = await r.json().catch(() => ({})) as { lands_on?: string[]; waiting?: boolean }; setLandsOn(j.lands_on ?? []); showToast(j.waiting ? 'Sent to your manager to agree' : 'Recurring availability saved'); load() }
     else await failed(r)
     setSaving(false)
   }
@@ -164,11 +168,11 @@ export default function StaffAvailabilityPage() {
       }),
     })
     if (r.ok) {
-      const j = await r.json().catch(() => ({})) as { lands_on?: string[] }
+      const j = await r.json().catch(() => ({})) as { lands_on?: string[]; waiting?: boolean }
       setLandsOn(j.lands_on ?? [])
       setOneOff({ specific_date: '', unavailable_from: '', unavailable_until: '', reason: '' })
       setShowOneOff(false)
-      showToast('Unavailability added')
+      showToast(j.waiting ? 'Sent to your manager to agree' : 'Unavailability added')
       load()
     } else {
       await failed(r)
@@ -203,7 +207,7 @@ export default function StaffAvailabilityPage() {
           My Availability
         </h1>
         <p style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>
-          Let your manager know when you can't work
+          Let your manager know when you can't work{asks ? '. It counts once they agree' : ''}
         </p>
       </div>
 
@@ -222,6 +226,7 @@ export default function StaffAvailabilityPage() {
           <span style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>Tap a day you can't work</span>
         </div>
 
+        {week && <p role="status" style={{ margin: '0 4px 10px', fontSize: 14, lineHeight: 1.45, color: '#8f5a10' }}>{week === 'waiting' ? 'Waiting for your manager. Until they agree, your old days still stand.' : 'Your last change was declined. These are the days that still stand.'}</p>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {DAYS.map((day, dow) => {
             const active = recurringDays.has(dow)
@@ -473,7 +478,7 @@ export default function StaffAvailabilityPage() {
                         : ''}
                     </div>
                     <div style={{ fontSize: 12, color: MUTED }}>
-                      {timeRange}
+                      {timeRange}{a.status === 'pending' ? ' · Waiting for your manager' : a.status === 'declined' ? ' · Declined' : ''}
                       {a.reason && (
                         <span style={{ marginLeft: 4, opacity: 0.7 }}>· {a.reason}</span>
                       )}

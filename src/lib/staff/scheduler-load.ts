@@ -136,7 +136,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
       .eq('business_id', businessId).eq('status', 'active').order('first_name').limit(200),
     supabaseAdmin.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('business_id', businessId),
     supabaseAdmin.from('staff_availability')
-      .select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until').eq('business_id', businessId),
+      .select('*').eq('business_id', businessId),
     supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status,notes')
       .eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', weekEnd).gte('end_date', weekStart),
     readStaffingRules(businessId).then(r => ({ data: r.rows, error: null as { message: string } | null })),
