@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  * MUTATION CHECKS (each turns this file red): return after the first page (`if (true) return`);
  * drop the `.gt('id', lastId)` resume (every page re-reads page 1 → overcount / MAX_PAGES throw);
  * ignore the page error.
+ * getRevenueByDay (TEAM-7): split days on UTC instead of the venue's clock; read one week of a long range twice; drop the site filter.
  */
 const MAX_ROWS = 1000
 const h = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ vi.mock('@/lib/supabase-admin', () => {
     q.eq = (c: string, v: unknown) => { f.push(r => r[c] === v); return q }
     q.gte = (c: string, v: string) => { f.push(r => String(r[c]) >= v); return q }
     q.lte = (c: string, v: string) => { f.push(r => String(r[c]) <= v); return q }
+    q.or = (e: string) => { const parts = e.split(',').map(x => x.split('.')); f.push(r => parts.some(([c, o, v]) => (o === 'is' ? (r[c] ?? null) === null : r[c] === v))); return q }
     q.gt = (c: string, v: string) => { f.push(r => String(r[c]) > v); return q }
     q.order = () => { ordered = true; return q }
     q.limit = (n: number) => { lim = n; return q }
@@ -43,7 +45,7 @@ vi.mock('@/lib/supabase-admin', () => {
   return { supabaseAdmin: { from: chain } }
 })
 
-import { getRevenueForRange, getRevenueSnapshot } from './revenue-snapshot'
+import { getRevenueByDay, getRevenueForRange, getRevenueSnapshot } from './revenue-snapshot'
 
 const BID = 'b1'
 function seed(n: number, day: string, amount = 1.5, extra: Partial<{ status: string; business_id: string }> = {}) {
@@ -94,5 +96,29 @@ describe('revenue-snapshot paging — more than 1,000 completed sales', () => {
     seed(12, '2026-12-16', 10)
     const s = await getRevenueSnapshot(BID, '2026-12-16', 'Australia/Melbourne')
     expect([s.transaction_count, s.revenue, h.requests]).toEqual([12, 120, 1])
+  })
+})
+
+describe('getRevenueByDay — the same money, split', () => {
+  const total = (days: Array<{ revenue: number; transaction_count: number }>) => { let revenue = 0, transaction_count = 0; for (const d of days) { revenue += d.revenue; transaction_count += d.transaction_count } return { revenue, transaction_count } }
+  it('the days add up to getRevenueForRange for the same dates: past 1,000 sales a day, over weeks, daylight saving and all', async () => {
+    seed(2300, '2026-09-28', 1.35); seed(40, '2026-10-05', 12.1); seed(3, '2026-10-20', 99.99); seed(5, '2026-10-06', 500, { status: 'draft' }); seed(5, '2026-10-06', -20, { status: 'refunded' }); seed(5, '2026-10-07', 70, { business_id: 'other' })
+    seed(2, '2026-10-21', 1000)   // the day after the range
+    const days = await getRevenueByDay(BID, '2026-09-28', '2026-10-20'), all = await getRevenueForRange(BID, '2026-09-28', '2026-10-20'), t = total(days)
+    expect(days.map(d => d.date)).toEqual(['2026-09-28', '2026-10-05', '2026-10-20']); expect(t.revenue).toBeCloseTo(all.revenue, 2); expect(t.transaction_count).toBe(all.transaction_count); expect(t.transaction_count).toBe(2343)
+    for (const d of days) { let h = 0; for (const v of Object.values(d.by_hour)) h += v; expect(h).toBeCloseTo(d.revenue, 2); expect((await getRevenueSnapshot(BID, d.date)).revenue).toBeCloseTo(d.revenue, 2) }
+  })
+  it('a day is the venue’s day, and the hour is its clock', async () => {
+    h.rows.push({ id: 'a', business_id: BID, status: 'completed', created_at: '2026-12-13T13:30:00.000Z', total_amount: 10 }, { id: 'b', business_id: BID, status: 'completed', created_at: '2026-12-13T12:59:00.000Z', total_amount: 4 })
+    expect(await getRevenueByDay(BID, '2026-12-13', '2026-12-14', 'Australia/Melbourne')).toEqual([{ date: '2026-12-13', revenue: 4, transaction_count: 1, by_hour: { 23: 4 } }, { date: '2026-12-14', revenue: 10, transaction_count: 1, by_hour: { 0: 10 } }])
+    expect((await getRevenueByDay(BID, '2026-12-13', '2026-12-14', 'Australia/Perth')).map(d => d.date)).toEqual(['2026-12-13'])
+  })
+  it('one site’s sales, and any with no site on them', async () => {
+    seed(1, '2026-12-14', 5, { outlet_id: 'o1' } as never); Object.assign(h.rows[0], { outlet_id: 'o1' }); seed(1, '2026-12-15', 7); Object.assign(h.rows[1], { outlet_id: 'o2' }); seed(1, '2026-12-16', 9)
+    expect((await getRevenueByDay(BID, '2026-12-14', '2026-12-16', null, 'o1')).map(d => d.revenue)).toEqual([5, 9])
+  })
+  it('one read of five weeks is five requests, not one a day; a failed page throws', async () => {
+    seed(1, '2026-12-14'); h.requests = 0; await getRevenueByDay(BID, '2026-11-16', '2026-12-20', 'Australia/Melbourne'); expect(h.requests).toBe(5)
+    h.requests = 0; h.failOnPage = 2; await expect(getRevenueByDay(BID, '2026-11-16', '2026-12-20', 'Australia/Melbourne')).rejects.toThrow('page read failed')
   })
 })

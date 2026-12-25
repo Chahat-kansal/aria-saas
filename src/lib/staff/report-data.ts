@@ -5,7 +5,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { REVENUE_PAGE_SIZE } from '@/lib/aria/revenue-snapshot'
+import { getRevenueByDay } from '@/lib/aria/revenue-snapshot'
 import { localWallClock } from './award-pay'
 import { loadLeaveOverview } from './leave-balance'
 import { loadPeople, loadTeam, working, type Person } from './people-store'
@@ -109,26 +109,9 @@ async function days(bid: string, from: string, to: string, now: Date): Promise<{
   }
   return { sheets, shifts: [...shifts.values()] }
 }
-/** Every completed sale between two venue dates. Same rule as revenue-snapshot.ts (status 'completed', every page read, a failed page throws). TEAM-7: one read for the reports and the sales plan; `outletId` = that site's sales, and any with no site on them. */
-export async function completedSales(bid: string, from: string, to: string, tz: string, outletId: string | null = null): Promise<Array<{ created_at: string; total_amount: number | string | null }>> {
-  const w = venueDayWindow(from, to, tz), out: Array<{ created_at: string; total_amount: number | string | null }> = []
-  for (let last = ''; ;) {
-    let q = supabaseAdmin.from('pos_sales').select('id,total_amount,created_at').eq('business_id', bid).eq('status', 'completed').gte('created_at', w.from).lte('created_at', w.to)
-    if (outletId) q = q.or(`outlet_id.eq.${outletId},outlet_id.is.null`)
-    if (last) q = q.gt('id', last)
-    const { data, error } = await q.order('id').limit(REVENUE_PAGE_SIZE)
-    if (error) throw new Error('pos_sales read failed: ' + error.message)
-    const rows = (data ?? []) as Array<{ id: string; total_amount: number | string | null; created_at: string }>
-    out.push(...rows)
-    if (rows.length < REVENUE_PAGE_SIZE) return out
-    last = rows[rows.length - 1].id
-  }
-}
-/** Completed sales by venue date and hour, in cents. */
+/** Completed sales by venue date and hour, in cents, from the canonical revenue read. */
 async function salesByHour(bid: string, from: string, to: string, tz: string): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
-  for (const r of await completedSales(bid, from, to, tz)) { const k = localWallClock(r.created_at, tz).slice(0, 13); out.set(k, (out.get(k) ?? 0) + Math.round(Number(r.total_amount ?? 0) * 100)) }
-  return out
+  return new Map((await getRevenueByDay(bid, from, to, tz)).flatMap(d => Object.entries(d.by_hour).map(([h, v]) => [`${d.date}T${h.padStart(2, '0')}`, Math.round(v * 100)] as const)))
 }
 /** A shift's hours and wages shared over the clock hours it touched, by the minute. */
 export function spread(date: string, from: string, to: string, hours: number, cents: number | null): Array<{ key: string; hours: number; cents: number | null }> {

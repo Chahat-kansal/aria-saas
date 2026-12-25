@@ -70,6 +70,10 @@ describe('the forecast', () => {
   it('looks only at days before the week, or before today for a week ahead', () => {
     expect(historyFor('2027-03-01', '2027-03-10')).toEqual({ from: '2027-02-01', to: '2027-02-28' }); expect(historyFor('2027-03-15', '2027-03-10')).toEqual({ from: '2027-02-10', to: '2027-03-09' })
   })
+  it('a public holiday’s takings are not part of a usual day', async () => {
+    h.db.tables.pos_sales.push(...[sale('2027-02-22', 100), sale('2027-03-01', 300), sale('2027-03-08', 9000)].map((x, i) => ({ id: 'mon' + i, ...x })))
+    expect(on((await read('2027-03-15')).plan, '2027-03-15')).toMatchObject({ till: 200, week_before: 9000 })
+  })
   it('a holiday is named', async () => { expect(on((await read()).plan, '2027-03-08').holiday).toMatch(/Labour/) })
 })
 

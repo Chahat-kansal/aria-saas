@@ -27,6 +27,7 @@ import { partOf } from './time-off'
 import { mondayOf, venueToday } from './schedule-week'
 import { naiveWall, unavailableOn, unavailableWindow, usableShifts } from './roster-shape'
 import { readWeek } from './roster-store'
+import type { RevenueDay } from '@/lib/aria/revenue-snapshot'
 import { typedForecast } from './sales-plan-store'
 import {
   DEFAULT_MIN_COVER, salesPerWorkHour, scheduleWeek, weekdayOf, type BookedShift, type DayStatus, type ForecastHint, type SalesPattern, type ScheduleInput, type SchedulePerson,
@@ -58,6 +59,19 @@ export function salesPattern(sales: SaleRow[], timezone: string, isHoliday: (dat
     out.tradedDays[Number(dow)] = set.size
     out.byDowHour[Number(dow)] = Object.fromEntries(Object.entries(total[Number(dow)]).map(([h, v]) => [h, v / set.size]))
   }
+  return out
+}
+
+/** The same pattern from takings already split by day and hour (getRevenueByDay). */
+export function patternOfDays(sold: RevenueDay[], isHoliday: (date: string) => boolean = () => false): SalesPattern {
+  const out: SalesPattern = { byDowHour: {}, tradedDays: {} }
+  for (const d of sold) {
+    if (isHoliday(d.date)) continue
+    const dow = weekdayOf(d.date), hours = (out.byDowHour[dow] ??= {})
+    out.tradedDays[dow] = (out.tradedDays[dow] ?? 0) + 1
+    for (const [h, v] of Object.entries(d.by_hour)) hours[Number(h)] = (hours[Number(h)] ?? 0) + v
+  }
+  for (const [dow, hours] of Object.entries(out.byDowHour)) for (const h of Object.keys(hours)) hours[Number(h)] /= out.tradedDays[Number(dow)]
   return out
 }
 
@@ -105,8 +119,8 @@ export interface DraftOptions {
   forecast?: ForecastHint[]
   outletId?: string | null
   now?: Date
-  /** TEAM-7 — completed sales the caller has already read. They must cover the 28 days up to now; anything older is left out here. */
-  sales?: SaleRow[]
+  /** TEAM-7 — takings by day the caller has already read (getRevenueByDay). They must cover the 28 days up to today; anything older is left out here. */
+  sold?: RevenueDay[]
 }
 
 export type DraftWeek = Omit<ScheduleResult, 'shifts'> & {
@@ -166,7 +180,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const outletId = thisWeek.outletId
   const severalOutlets = (outletsQ.data ?? []).length > 1
-  const [sales, typed] = await Promise.all([opts.sales ? opts.sales.filter(s => Date.parse(s.created_at) >= Date.parse(salesFrom)) : loadSales(businessId, salesFrom, severalOutlets ? outletId : null), typedForecast(businessId, weekStart, outletId)])
+  const holiday = (d: string) => isAuPublicHoliday(d, ctx.state) === true
+  const [sales, typed] = await Promise.all([opts.sold ? patternOfDays(opts.sold.filter(d => d.date >= addDaysYmd(today, -SALES_DAYS)), holiday) : loadSales(businessId, salesFrom, severalOutlets ? outletId : null).then(s => salesPattern(s, tz, holiday)), typedForecast(businessId, weekStart, outletId)])
 
   // Hand-added shifts and the weeks either side count: nobody is booked twice or loses their rest.
   const byName = new Map(staff.map(s => [s.name.toLowerCase(), s.id]))
@@ -213,7 +228,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     leave: leaveRows.filter(l => !partOf(l)).map(l => ({
       staff_id: String(l.staff_id), start_date: String(l.start_date), end_date: String(l.end_date), leave_type: String(l.leave_type ?? 'leave'), status: String(l.status),
     })) as LeaveRow[],
-    sales: salesPattern(sales, tz, d => isAuPublicHoliday(d, ctx.state) === true),
+    sales,
     // TEAM-7 — a figure the manager typed on the sales plan comes first (the scheduler takes the first one for a day).
     forecast: [...typed, ...(opts.forecast ?? [])],
     rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => (!r.outlet_id || !outletId || r.outlet_id === outletId) && (!r.area_id || live.has(r.area_id))),

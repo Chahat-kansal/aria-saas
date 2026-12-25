@@ -1,4 +1,4 @@
-import { toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { addDaysYmd, toAESTStart, toAESTEnd, toAESTWallClock } from '@/lib/date-au'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from './business-timezone'
 import { makeProvenance, type ComputeResult, type Provenance } from './compute/provenance'
@@ -31,30 +31,40 @@ export interface RevenueSnapshot {
 export const REVENUE_PAGE_SIZE = 1000
 const MAX_PAGES = 500
 
+interface SaleSeen { id: string; total_amount: number | string | null; created_at?: string }
+/** The one paged read of completed sales. `each` sees every sale in the window once. */
+async function readCompletedSales(
+  businessId: string, window_start: string, window_end: string, label: string,
+  columns: 'id, total_amount' | 'id, total_amount, created_at', each: (sale: SaleSeen) => void, outletId: string | null = null,
+): Promise<void> {
+  let lastId: string | null = null
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let q = supabaseAdmin
+      .from('pos_sales')
+      .select(columns)
+      .eq('business_id', businessId)
+      .eq('status', 'completed')
+      .gte('created_at', window_start)
+      .lte('created_at', window_end)
+    if (outletId) q = q.or(`outlet_id.eq.${outletId},outlet_id.is.null`)
+    if (lastId !== null) q = q.gt('id', lastId)
+    const { data, error } = await q.order('id', { ascending: true }).limit(REVENUE_PAGE_SIZE)
+    if (error) throw new Error(`${label}: ${error.message}`)
+    const rows = (data ?? []) as unknown as SaleSeen[]
+    for (const r of rows) each(r)
+    if (rows.length < REVENUE_PAGE_SIZE) return
+    lastId = String(rows[rows.length - 1].id)
+  }
+  throw new Error(`${label}: more than ${MAX_PAGES * REVENUE_PAGE_SIZE} completed sales in the window — not summed partially`)
+}
+
 async function sumCompletedSales(
   businessId: string, window_start: string, window_end: string, label: string,
 ): Promise<{ revenue: number; transaction_count: number }> {
   let revenue = 0
   let count = 0
-  let lastId: string | null = null
-  for (let page = 0; page < MAX_PAGES; page++) {
-    let q = supabaseAdmin
-      .from('pos_sales')
-      .select('id, total_amount')
-      .eq('business_id', businessId)
-      .eq('status', 'completed')
-      .gte('created_at', window_start)
-      .lte('created_at', window_end)
-    if (lastId !== null) q = q.gt('id', lastId)
-    const { data, error } = await q.order('id', { ascending: true }).limit(REVENUE_PAGE_SIZE)
-    if (error) throw new Error(`${label}: ${error.message}`)
-    const rows = (data ?? []) as Array<{ id: string; total_amount: number | string | null }>
-    for (const r of rows) revenue += Number(r.total_amount ?? 0)
-    count += rows.length
-    if (rows.length < REVENUE_PAGE_SIZE) return { revenue, transaction_count: count }
-    lastId = String(rows[rows.length - 1].id)
-  }
-  throw new Error(`${label}: more than ${MAX_PAGES * REVENUE_PAGE_SIZE} completed sales in the window — not summed partially`)
+  await readCompletedSales(businessId, window_start, window_end, label, 'id, total_amount', r => { revenue += Number(r.total_amount ?? 0); count++ })
+  return { revenue, transaction_count: count }
 }
 
 /**
@@ -145,6 +155,35 @@ export async function getRevenueForRange(
     computed_at: new Date().toISOString(),
     provenance: makeProvenance('getRevenueForRange', '1.1.0', { businessId, startDate, endDate, timezone: zone }, "status='completed', venue-timezone boundaries, direct sum", 'verified'),
   }
+}
+
+export interface RevenueDay {
+  /** The venue's calendar day. */
+  date: string
+  revenue: number
+  transaction_count: number
+  /** The same money by the venue's clock hour (0 to 23). Hours with no sale are left out. */
+  by_hour: Record<number, number>
+}
+
+/**
+ * TEAM-7 — the same canonical rule (status='completed', venue-timezone days, every page read, a failed page throws), split by day and by hour
+ * in ONE read of the dates, for a screen that shows several days side by side. The days add up to getRevenueForRange over the same dates.
+ * Oldest first. A day with no completed sale is left out: whether that means $0 or "no till yet" is the caller's to say.
+ * `outletId` = that site's sales, and any with no site on them. A long range is read a week at a time, side by side.
+ */
+export async function getRevenueByDay(businessId: string, startDate: string, endDate: string, tz?: string | null, outletId: string | null = null): Promise<RevenueDay[]> {
+  const zone = tz || await resolveBusinessTimezone(businessId), days = new Map<string, RevenueDay>(), weeks: Array<[string, string]> = []
+  for (let a = startDate; a <= endDate; a = addDaysYmd(a, 7)) { const b = addDaysYmd(a, 6); weeks.push([a, b < endDate ? b : endDate]) }
+  await Promise.all(weeks.map(([a, b]) => readCompletedSales(businessId, toAESTStart(a, zone), toAESTEnd(b, zone), `getRevenueByDay(${businessId}, ${a}..${b})`, 'id, total_amount, created_at', r => {
+    const wall = toAESTWallClock(String(r.created_at), zone), date = wall.toISOString().slice(0, 10), hour = wall.getUTCHours(), amount = Number(r.total_amount ?? 0)
+    let d = days.get(date)
+    if (!d) days.set(date, d = { date, revenue: 0, transaction_count: 0, by_hour: {} })
+    d.revenue += amount; d.transaction_count++; d.by_hour[hour] = (d.by_hour[hour] ?? 0) + amount
+  }, outletId)))
+  const cents = (n: number) => Math.round(n * 100) / 100
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date))
+    .map(d => ({ ...d, revenue: cents(d.revenue), by_hour: Object.fromEntries(Object.entries(d.by_hour).map(([h, v]) => [h, cents(v)])) }))
 }
 
 export interface RevenueComparison {

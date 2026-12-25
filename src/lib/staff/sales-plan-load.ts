@@ -1,15 +1,14 @@
 /** TEAM-7 (bars 1 and 2) — reads and writes behind the sales plan. Server only; the caller has checked the business, the site and the right. */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
+import { getRevenueByDay, type RevenueDay } from '@/lib/aria/revenue-snapshot'
 import { auPublicHolidaysFor, isAuPublicHoliday } from '@/lib/au-public-holidays'
-import { localWallClock } from './award-pay'
-import { completedSales } from './report-data'
 import { hydrateShiftCosts, loadAwardContext, summariseRoster, type ShiftEntry } from './roster'
 import { readWorkingWeek } from './roster-store'
 import { hoursNeeded, historyFor, wageTarget, type PlanDay, type SalesPlan } from './sales-plan'
 import { venueToday, weekDatesFrom } from './schedule-week'
 import { MIN_SAMPLES, weekdayOf, type SalesPattern } from './scheduler'
-import { peopleNeeded, RosterDraftError, salesPattern } from './scheduler-load'
+import { patternOfDays, peopleNeeded, RosterDraftError } from './scheduler-load'
 import { loadSites } from './sites'
 import { amount, planRows } from './sales-plan-store'
 import { loadTeamRules } from './team-rules'
@@ -30,18 +29,13 @@ async function wagesByDay(bid: string, shifts: ShiftEntry[]): Promise<Map<string
   }
   return out
 }
-interface TillWeek { /** Every sale read, so the scheduler is not sent to read them again. */ sales: Array<{ created_at: string; total_amount: number | string | null }>; sold: Map<string, number>; till: (date: string) => number | null }
-/** What the till has for a week: takings by day, and the usual takings the forecast is made of. */
+interface TillWeek { /** Every day read, so the scheduler does not read them again. */ days: RevenueDay[]; /** Dollars taken, by day. */ sold: Map<string, number>; till: (date: string) => number | null }
+/** What the till has for a week: takings by day, and the usual takings the forecast is made of. Both from the canonical revenue read. */
 async function tillWeek(bid: string, week: string, today: string, tz: string, state: Awaited<ReturnType<typeof loadAwardContext>>['state'], site: string | null): Promise<TillWeek> {
-  const past = historyFor(week, today), end = addDaysYmd(week, 6), sold = new Map<string, number>(), ago = addDaysYmd(week, -364)
-  // A week at a time, side by side: a busy shop has thousands of sales in five weeks and each page of them is a round trip.
-  const last = end < today ? end : today, weeks: Array<[string, string]> = []
-  for (let a = past.from; a <= last; a = addDaysYmd(a, 7)) weeks.push([a, addDaysYmd(a, 6) < last ? addDaysYmd(a, 6) : last])
-  const [far, ...parts] = await Promise.all([[ago, addDaysYmd(ago, 6)] as [string, string], ...weeks].map(([a, b]) => completedSales(bid, a, b, tz, site))), near = parts.flat()
-  const history: typeof near = []
-  for (const s of [...near, ...far]) { const d = localWallClock(s.created_at, tz).slice(0, 10); sold.set(d, (sold.get(d) ?? 0) + Math.round((Number(s.total_amount) || 0) * 100)); if (d >= past.from && d <= past.to) history.push(s) }
-  const pattern = salesPattern(history, tz, d => isAuPublicHoliday(d, state) === true)
-  return { sales: near, sold, till: d => tillForecast(pattern, d) }
+  const past = historyFor(week, today), end = addDaysYmd(week, 6), ago = addDaysYmd(week, -364)
+  const [near, far] = await Promise.all([getRevenueByDay(bid, past.from, end < today ? end : today, tz, site), getRevenueByDay(bid, ago, addDaysYmd(ago, 6), tz, site)])
+  const pattern = patternOfDays(near.filter(d => d.date >= past.from && d.date <= past.to), d => isAuPublicHoliday(d, state) === true)
+  return { days: near, sold: new Map([...far, ...near].map(d => [d.date, d.revenue])), till: d => tillForecast(pattern, d) }
 }
 
 export async function loadSalesPlan(bid: string, week: string, site: string | null, now = new Date()): Promise<Omit<SalesPlan, 'money' | 'may_change' | 'owner'>> {
@@ -56,9 +50,9 @@ export async function loadSalesPlan(bid: string, week: string, site: string | nu
   const row = new Map(rows.map(r => [r.plan_date.slice(0, 10), r])), typed = new Map(rows.flatMap(r => { const a = amount(r.override_amount); return a === null ? [] : [[r.plan_date.slice(0, 10), a] as const] }))
   // The scheduler works out the people (it reads what the manager typed itself). It is told that a public holiday with people rostered is a day the shop opens.
   const open = dates.filter(d => isAuPublicHoliday(d, ctx.state) === true && (byDay[d]?.shift_count ?? 0) > 0)
-  const need = dates[6] < today ? null : await peopleNeeded(bid, week, { outletId: outlet, now, openHolidays: open, sales: till.sales }).catch(e => { if (e instanceof RosterDraftError) return null; throw e })
+  const need = dates[6] < today ? null : await peopleNeeded(bid, week, { outletId: outlet, now, openHolidays: open, sold: till.days }).catch(e => { if (e instanceof RosterDraftError) return null; throw e })
   const rates = ((staffQ.data ?? []) as Array<{ pay_rate_cents: number | null }>).map(s => Number(s.pay_rate_cents) || 0).filter(r => r > 0), avg = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null
-  const holidays = new Map(auPublicHolidaysFor(ctx.state).map(h => [h.date, h.name])), dol = (d: string) => { const c = till.sold.get(d); return c ? c / 100 : null }
+  const holidays = new Map(auPublicHolidaysFor(ctx.state).map(h => [h.date, h.name])), dol = (d: string) => till.sold.get(d) || null
   const days: PlanDay[] = dates.map(date => {
     const past = date < today, kept = row.get(date), t = (past ? amount(kept?.forecast_amount) : null) ?? till.till(date), mine = typed.get(date) ?? null, forecast = mine ?? t
     const n = need?.days.find(x => x.date === date), needed = n ? hoursNeeded(n) : null, target = wageTarget(forecast, rules.labour_target_pct, needed, avg)
@@ -66,7 +60,7 @@ export async function loadSalesPlan(bid: string, week: string, site: string | nu
       date, holiday: holidays.get(date) ?? null, past, till: t, typed: mine, forecast, source: mine !== null ? 'typed' : t !== null ? 'till' : null,
       week_before: date > addDaysYmd(today, 6) ? null : dol(addDaysYmd(date, -7)), year_before: dol(addDaysYmd(date, -364)),
       // A day with no sale at all is only "$0" when the till was in use around it; a shop with no till history has nothing to say.
-      actual: past ? (till.sold.has(date) ? till.sold.get(date)! / 100 : t === null ? null : 0) : null,
+      actual: past ? (till.sold.has(date) ? till.sold.get(date)! : t === null ? null : 0) : null,
       hours_needed: needed, needed_note: needed !== null ? null : !need ? 'The week is over' : n?.status === 'closed' ? 'Closed' : n?.status === 'holiday' ? 'Public holiday, nobody rostered' : n?.status === 'unknown_hours' ? 'No opening hours set' : 'Not worked out',
       hours_rostered: +(byDay[date]?.hours ?? 0).toFixed(2), cost_cents: byDay[date]?.shift_count ? priced.get(date) ?? null : 0, target_cents: target.cents, target_from: target.from,
     }
