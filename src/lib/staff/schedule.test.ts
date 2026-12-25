@@ -66,16 +66,17 @@ it('four weeks drawn: a tap on this week edits, on another opens it; leave, open
 })
 
 describe('nothing the three views could do was lost', () => {
-  const src = (f: string) => readFileSync(f, 'utf8'), sch = src('src/components/staff/Schedule.tsx'), line = src('src/components/staff/DayLine.tsx'), weeks = src('src/components/staff/WeeksView.tsx'), page = src('src/app/dashboard/staff/roster/page.tsx'), sheets = src('src/components/staff/DayLineSheets.tsx'), host = src('src/components/staff/ScheduleSheets.tsx')
+  const src = (f: string) => readFileSync(f, 'utf8'), sch = src('src/components/staff/Schedule.tsx'), line = src('src/components/staff/DayLine.tsx'), weeks = src('src/components/staff/WeeksView.tsx'), page = src('src/app/dashboard/staff/roster/page.tsx'), sheets = src('src/components/staff/DayLineSheets.tsx'), host = src('src/components/staff/ScheduleSheets.tsx'), panel = src('src/components/staff/ShiftPanel.tsx')
   it.each<[string, () => boolean]>([
-    ['add a shift by tapping an empty day', () => line.includes('onAdd(p.id, d)') && weeks.includes('onEmpty(x.p.id, d)')],
-    ['open a shift, change everything on it', () => host.includes('onEdit(shift)') && sheets.includes("tool('Edit everything', onMore)") && line.includes("onSheet({ k: 'shift', id: s.id })") && sch.includes("setOn({ k: 'shift', id: mine.id })")],
-    ['take a shift off', () => sheets.includes('Take it off') && sheets.includes('onChange(shifts.filter(x => x.id !== shift.id)')],
-    ['give it to someone, move it, drag it', () => sheets.includes('Give it to someone') && line.includes('onDown: grab(s, false)')],
+    ['add a shift by tapping an empty day, or drawing it', () => line.includes('onPlace(p.id, d, minuteAt(') && line.includes('onDraw(p.id, d, s.a, s.b, area)') && weeks.includes('onEmpty(x.p.id, d, {')],
+    ['open a shift, change everything on it', () => ['<ShiftLine', 'label="Start time"', 'Area<select', 'Job<select', 'Comment, for them to read', 'Jobs to do, one on each line'].every(x => panel.includes(x)) && line.includes("onSheet({ k: 'shift', id: s.id })") && sch.includes("openSheet({ k: 'shift', id: mine.id })")],
+    ['take a shift off', () => panel.includes('Take it off') && panel.includes('onChange(others,')],
+    ['give it to someone, move it, drag it', () => panel.includes('Give it to someone else') && line.includes('onDown: grab(s, false)')],
     ['see leave, times they can’t work, and what they answered', () => ['away.word', 'cantWork(', 'declined_at'].every(x => (line + src('src/components/staff/dayline-bits.tsx')).includes(x))],
-    ['see what a shift costs', () => sheets.includes('costs ${usd') && weeks.includes('usd(s.cost_cents)')],
+    ['see what a shift costs', () => panel.includes('usd(cost.now)') && weeks.includes('usd(s.cost_cents)')],
     ['read the week by area, and where nobody is', () => sch.includes('emptyAreaDays(') && sch.includes('Put people together by')],
     ['group by job, order by start, name or hours owed', () => ['value="job"', 'value="start"', 'value="name"', 'value="under"'].every(x => sch.includes(x))],
+    ['every tool of the old sheet', () => ['Swap', 'Copy to other weeks', 'Lock it', 'Unlock it', 'Mark absent', 'Undo absent', 'Find cover', 'Move to open shifts', 'Every week', 'The day before', 'The day after', 'Split here', 'Break here'].every(x => panel.includes(x))],
     ['wide hours through the whole week', () => sch.includes('Wide hours in the week')],
     ['short stretches and who is free', () => line.includes('<ShortSheet')],
     ['fill an open shift, and now make one', () => line.includes('<CoverSheet') && sch.includes('<OpenShiftSheet')],

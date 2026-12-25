@@ -163,7 +163,6 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
     const el = document.querySelector<HTMLElement>(`[data-line] [data-shift="${CSS.escape(editing)}"]`); if (!el) return
     const b = el.getBoundingClientRect(), bx = box.current
     if (bx) { const c = bx.getBoundingClientRect(), lo = c.left + left + 12; if (b.left < lo || b.right > c.right - 12) bx.scrollBy({ left: b.left - lo - Math.max(0, (c.right - lo - b.width) / 2) }); if (b.top < c.top + 60 || b.bottom > c.bottom - 60) bx.scrollBy({ top: b.top - c.top - c.height / 2 }) }
-    if (!wide) { const free = window.innerHeight * .38, pageBox = el.closest<HTMLElement>('main') ?? document.scrollingElement; if (b.bottom > free - 8 || b.top < 70) { let s: HTMLElement | null = el.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; (s ?? pageBox ?? document.documentElement).scrollBy({ top: b.bottom - free + 24 }) } }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when another shift opens, not each time this one moves
   }, [editing, wide, still])
   return (

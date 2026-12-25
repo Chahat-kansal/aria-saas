@@ -65,6 +65,18 @@ export default function Schedule({ data, week, days, site, venue, shifts, breach
   // ── The shift on the panel, and putting new ones down ──
   const editing = edit ? shifts.find(s => s.id === edit.id) ?? null : null, close = useCallback(() => { setEdit(null); setLive(null) }, [])
   useEffect(() => { if (edit && !shifts.some(s => s.id === edit.id)) close() }, [edit, shifts, close])   // undone, or taken off
+  // On a phone the sheet covers the lower part, so the shift is brought up above it, in every view.
+  const openId = editing?.id
+  useEffect(() => {
+    if (!openId || wide) return
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[aria-label="Schedule"] [data-shift="${CSS.escape(openId)}"]`); if (!el) return
+      const b = el.getBoundingClientRect(), room = window.innerHeight * .38; if (b.bottom < room - 6 && b.top > 76) return
+      let s: HTMLElement | null = el.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(s).overflowY) && s.clientHeight > window.innerHeight * .6)) s = s.parentElement
+      const by = { top: b.bottom - room + 22 }; if (s) s.scrollBy(by); else window.scrollBy(by)
+    }, 30)
+    return () => clearTimeout(t)
+  }, [openId, wide])
   const usual = useMemo(() => { const all = usualShifts([...shifts, ...templates], 5); return last ? [last, ...all.filter(u => u.start !== last.start || u.end !== last.end)].slice(0, 5) : all }, [shifts, templates, last])
   useEffect(() => { try { const u = JSON.parse(localStorage.getItem(LAST) ?? 'null') as Usual | null; if (u && /^\d\d:\d\d$/.test(u.start) && /^\d\d:\d\d$/.test(u.end)) setLast({ start: u.start, end: u.end, break_minutes: Number(u.break_minutes) || 0, times: 1 }) } catch { /* none kept */ } }, [])
   const tick = useRef(0), settle = (xs: ShiftEntry[]) => { if (!data.pay) return; const mine = ++tick.current; for (const x of xs) setTimeout(() => { if (xs.length > 1 || mine === tick.current) void priceOf(x, x).then(c => { if (c && c.now !== null) onPatch(x.id, { cost_cents: c.now }) }) }, 260) }

@@ -95,7 +95,8 @@ describe('3. a shift past midnight', () => {
     const r = await call(rosterPost, '', { week_start: W, status: 'draft', shifts: [shift('n', SAM, '2027-02-05', '18:00', '01:00')] }); expect(r.status).toBe(200); expect(r.j.shifts[0]).toMatchObject({ end_time: '2027-02-06T01:00:00', hours: 7 })
   })
   it('meets a time they can’t work in the evening', () => { expect(clashesWithAvailability({ staff_member_id: SAM, day_of_week: 5, unavailable_from: '20:00:00', unavailable_until: '22:00:00' }, '2027-02-05T18:00:00', '2027-02-06T01:00:00')).toBe(true) })
-  it('the shift form and templates use it', () => { expect(readFileSync('src/components/staff/ShiftModal.tsx', 'utf8')).toContain('end_time: `${endDay}T'); expect(readFileSync('src/app/dashboard/staff/roster/page.tsx', 'utf8')).toContain('finishDay(targetDate') })
+  // The shift form is the shift line now (TEAM-6); its finish past midnight is tested in shift-line.test.ts.
+  it('templates use it', () => { expect(readFileSync('src/app/dashboard/staff/roster/page.tsx', 'utf8')).toContain('finishDay(targetDate') })
 })
 
 it('4. the pay run’s own page is linked from the list of runs', () => { expect(readFileSync('src/app/dashboard/staff/payroll/page.tsx', 'utf8')).toContain('href={`/dashboard/staff/payroll/${run.id}`}') })

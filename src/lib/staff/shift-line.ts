@@ -4,7 +4,7 @@
  * snapped here; parts can touch and never overlap. Minutes run from midnight of the day it starts and pass 1440 when it finishes the next morning.
  * Pure and client-safe.
  */
-import { at, cantWork, minuteOf, paidHours, STEP, type LineCheck, type LineShift } from './dayline'
+import { at, cantWork, minuteOf, STEP, type LineCheck, type LineShift } from './dayline'
 import type { ShiftEntry } from './roster'
 import { addBreak, moveLine, partsOf, slideBreak, SMALLEST, withParts, type ShiftPart } from './shift-parts'
 
@@ -24,7 +24,7 @@ export function lineOf(s: ShiftEntry): Line {
 }
 /** Did the shift have a break the line had no room to draw? Its minutes must not be lost. */
 export const spareBreak = (s: ShiftEntry): number => { const { parts, untimed } = partsOf(s); return untimed && !addBreak(parts, untimed) ? untimed : 0 }
-export const toShift = (l: Line, s: ShiftEntry, untimed = 0): ShiftEntry => { const next = withParts({ ...s, start_time: at(l.day, l.start), parts: null }, l.parts, untimed); return { ...next, hours: paidHours(next) } }
+export const toShift = (l: Line, s: ShiftEntry, untimed = 0): ShiftEntry => withParts({ ...s, start_time: at(l.day, l.start), parts: null }, l.parts, untimed)
 
 /** Drag a line of the bar to `to`. 0 = the start, the last = the finish, any other = between two parts, where one gives what the other takes. */
 export function dragEdge(l: Line, i: number, to: number): Line {

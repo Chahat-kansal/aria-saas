@@ -623,3 +623,7 @@ html.intro-pending body {
 .aria-shell main#main-content:has(> :is([style*="var(--bg-base"], [class*="bg-[var(--bg-base"])) {
   background: var(--bg-base);
 }
+
+/* TEAM-6 — while a shift is open on the roster, its panel owns that corner: the two floating buttons wait until it is closed. */
+body[data-shift-open] .aria-fab-talk,
+body[data-shift-open] .aria-fab-brain { opacity: 0 !important; pointer-events: none !important; }

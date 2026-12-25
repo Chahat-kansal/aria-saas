@@ -82,7 +82,7 @@ export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, 
       <TimeBox label="Finish time" value={hm(endOf(l))} set={v => keep(typedEnd(line, v))} />{endOf(l) > 1440 && <span style={{ fontSize: 14, color: L.muted }}>next morning</span>}
     </div>}
     <ShiftLine line={l} hours={hs} ground={ground} cells={cells} picked={picked} held={!!fast} onPick={setPicked} onHours={setHours} onLive={show} onDone={keep} />
-    <p data-live role="status" style={{ fontSize: 15, lineHeight: 1.45, margin: '6px 0 0', fontVariantNumeric: 'tabular-nums' }}><b>{paidHours(now)} paid hours</b>, {brk ? `${brk} min break` : 'no break'}{money ? `, ${money}` : ''}.{afterHours !== null && !shift.absent && <span style={{ color: L.muted }}> {first}’s week: {hoursAgainst(afterHours, person!.wants)}.</span>}</p>
+    <p data-live role="status" style={{ fontSize: 15, lineHeight: 1.45, margin: '6px 0 0', fontVariantNumeric: 'tabular-nums' }}><b>{paidHours(now)} paid hours</b>, {brk ? `${brk} min break` : 'no break'}{money ? `, ${money}` : ''}.{afterHours !== null && !shift.absent && <span style={{ color: L.muted }}> {first}’s week: {person!.wants && (person!.wants.min !== null || person!.wants.max !== null) ? hoursAgainst(afterHours, person!.wants) : `${afterHours} h${person!.agreed !== null ? ` of ${person!.agreed} agreed` : ''}`}.</span>}</p>
     {!fast && problems.map(t => <p key={t} style={warn}>{t}</p>)}
     {!fast && found.map(b => <div key={b.kind + b.text}><p style={warn}>{b.text}</p><div style={{ ...row, marginTop: 4 }}>{fixesFor(b.kind, shift, shifts, data.check, data.check.near).map(f => <button key={f.label} type="button" style={small} onClick={() => apply(f)}>{f.label}</button>)}</div></div>)}
     {ground.away.map((a, i) => <p key={i} style={{ ...para, margin: '6px 0 0' }}>{a.asked ? 'Asked for leave' : a.word}{a.to - a.from < 1440 ? `, ${clock(a.from)} to ${clock(a.to)}` : ''}.</p>)}
@@ -131,14 +131,14 @@ export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, 
       {known && <p style={{ ...para, fontSize: 14 }}>On the line: the shade is people on, the amber line is people needed.</p>}
     </>}
   </>
-  const before = fast ? null : turn('day_before'), after = fast ? null : turn('day_after'), title = `${first}, ${dayShort(day)}`
+  const before = fast ? null : turn('day_before'), after = fast ? null : turn('day_after'), title = `${first}, ${dayShort(day)}`, short = `${first}, ${dayName(day).slice(0, 3)} ${Number(day.slice(8))}`
   useEffect(() => { const k = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !pane && !cover) onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose, pane, cover])
-  useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => { box.current?.focus({ preventScroll: true }); document.body.dataset.shiftOpen = ''; return () => { delete document.body.dataset.shiftOpen } }, [])
   const head = <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'sticky', top: 0, background: '#16211b', zIndex: 2, padding: '8px 0 4px' }}>
     {!fast && <button type="button" aria-label="The day before" disabled={!before} style={{ ...btn(), width: 44, padding: 0, opacity: before ? 1 : .35 }} onClick={() => before && fresh({ ...before, cost_cents: 0, confirmed_by_staff: false })}>‹</button>}
-    <h2 style={{ flex: 1, minWidth: 0, fontSize: 17, fontWeight: 700, margin: 0, textAlign: fast ? 'left' : 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</h2>
+    <h2 style={{ flex: 1, minWidth: 0, fontSize: 17, fontWeight: 700, margin: 0, textAlign: fast ? 'left' : 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{short}</h2>
     {!fast && <button type="button" aria-label="The day after" disabled={!after} style={{ ...btn(), width: 44, padding: 0, opacity: after ? 1 : .35 }} onClick={() => after && fresh({ ...after, cost_cents: 0, confirmed_by_staff: false })}>›</button>}
-    {undo && <button type="button" style={{ ...btn(), padding: '0 12px' }} onClick={undo}>Undo</button>}
+    {undo && <button type="button" aria-label="Undo" title="Undo" style={{ ...btn(), width: 44, padding: 0 }} onClick={undo}><svg aria-hidden width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4 3 8l4 4" /><path d="M3 8h9a5 5 0 0 1 0 10H8" /></svg></button>}
     <button type="button" style={{ ...btn(true), padding: '0 16px' }} onClick={onClose}>Done</button>
   </div>
   return <>
