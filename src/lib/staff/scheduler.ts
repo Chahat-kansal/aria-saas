@@ -429,6 +429,29 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     }
   }
 
+  // ── 3c. TEAM-7 — still short, and no day left to add (a week with public holidays): the shifts they have are made longer, up to a planned
+  //        day, first where that covers a need and last where the shop is already full. A shift the owner put in is never changed. ──
+  for (const p of people) {
+    const c = contractOf(p)
+    while (c !== null && c * 60 - paidMin(p) >= SLOT) {
+      const left = c * 60 - paidMin(p); let pick: { d: OpenDay; x: Placed; a: number; z: number; paid: number; key: number[] } | null = null
+      for (const x of inWeek(p)) {
+        const d = x.drafted ? open.find(o => o.date === x.date) : undefined; if (!d) continue
+        for (const by of [SLOT, SLOT * 4]) for (const [a, z] of [[x.start, x.end + by], [x.start - by, x.end]]) {
+          const paid = z - a - breakFor(z - a), gain = paid - x.paidMin   // passing five hours brings a break, so a quarter of an hour can be a loss
+          if (gain <= 0 || gain > left || a < d.open || z > d.close || z - a > PLANNED_ON_SITE_MIN || refusal(p, d.date, a, z, x)) continue
+          const i = Math.floor(((z > x.end ? x.end : a) - d.open) / SLOT)
+          const key = [d.cover[i] - d.need[i], x.paidMin, by]
+          if (!pick || compare(key, pick.key) < 0) pick = { d, x, a, z, paid, key }
+        }
+      }
+      if (!pick) break
+      const { d, x, a, z, paid } = pick
+      mark(d, x.start, x.end, -1); Object.assign(x, { start: a, end: z, startMs: instant(d.date, a), endMs: instant(d.date, z), paidMin: paid }); mark(d, a, z, 1)
+      if (x.from === 'last_week') Object.assign(x, { from: 'contract', who: `${p.s.name.split(' ')[0]} worked that day last week, and it is longer now to reach the ${c} hours in their contract.` })
+    }
+  }
+
   /** Nobody free for the edge of a day: someone already on may stay longer, up to 10 hours on site. */
   function stretch(p: Person, d: OpenDay) {
     const x = p.placed.find(y => y.drafted && y.date === d.date)

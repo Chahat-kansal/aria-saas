@@ -161,3 +161,22 @@ it('a long list of old logins is one line', () => {
 })
 it('two drafters never race: the nightly agent stands aside once a day is picked', () => { expect(readFileSync('src/lib/agents/schedule-agent.ts', 'utf8')).toContain('if ((await loadAuto(business_id)).on) return done();') })
 it('tapping a shift opens that shift, not a new one on the day behind it', () => { expect(readFileSync('src/components/staff/ShiftCard.tsx', 'utf8')).toContain('onClick={e => { e.stopPropagation(); onEdit(shift) }}') })
+
+describe('TEAM-7 — a short week: when no day is left to add, the shifts already there are made longer', () => {
+  const many = ['ana', 'ben', 'cas', 'dee', 'eve', 'fay', 'gus', 'hal'].map(i => person(i, { employment_type: 'full_time' })), contract = Object.fromEntries(many.map(p => [p.id, 38]))
+  const five = { staff: many, hours: hours('07:00', '19:00', [0, 5]) as never, minCover: 3, steady: { contract } }
+  it('everyone comes within two hours of 38 on five open days, and nobody goes over', () => { const r = plan(five); for (const p of many) { expect(total(r, p.id), p.id).toBeGreaterThanOrEqual(36); expect(total(r, p.id), p.id).toBeLessThanOrEqual(38) } })
+  it('never outside opening hours, never over a planned day, never on leave', () => {
+    const r = plan({ ...five, leave: [{ staff_id: 'ana', start_date: WEEK, end_date: '2027-02-02', leave_type: 'annual', status: 'approved' }] as never })
+    expect(r.shifts.every(s => s.start_time.slice(11) >= '07:00' && s.end_time.slice(11) <= '19:00:00' && Date.parse(s.end_time + 'Z') - Date.parse(s.start_time + 'Z') <= 8.5 * 3_600_000)).toBe(true)
+    expect(r.shifts.some(s => s.staff_member_id === 'ana' && s.start_time < '2027-02-03')).toBe(false)
+  })
+  it('a shift kept from last week that was made longer no longer says "same day and times"', () => {
+    const r = plan({ staff: ['ana', 'ben', 'cas'].map(i => person(i)) /* the others cover the ends of the day: alone, ana would be kept on for that instead */, hours: hours('07:00', '19:00', [0, 2, 3, 4, 5, 6]) as never, minCover: 1, steady: { contract: { ana: 8 }, last: [last('ana', '2027-01-25', '09:00', '14:00')] } }), s = r.shifts.find(x => x.staff_member_id === 'ana')!
+    expect(s.hours).toBe(8); expect(s.why).toContain('longer now'); expect(s.why).not.toContain('same day and times')
+  })
+  it('stops short rather than going past the contract: after five hours the next step is half an hour, because of the break', () => {
+    const r = plan({ staff: ['ana', 'ben', 'cas'].map(i => person(i)), hours: hours('07:00', '19:00', [0, 2, 3, 4, 5, 6]) as never, minCover: 1, steady: { contract: { ana: 5.25 }, last: [last('ana', '2027-01-25', '09:00', '14:00')] } })
+    expect(total(r, 'ana')).toBe(5)
+  })
+})
