@@ -76,8 +76,8 @@ export const UNIQUE: Record<string, string[][]> = {
 const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
-export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
+export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], /** Every column a call named, as "table op column", whether it is there or not. */ touched: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
+export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.touched = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
 export const rowsOf = (table: string) => (state.t[table] ??= [])
 
 function bad(table: string, p: Row, existing: Row[], self?: Row): string | null {
@@ -106,6 +106,7 @@ export function from(table: string) {
   const run = (): { data: Row[] | null; error: { message: string; code?: string } | null } => {
     const rows = rowsOf(table)
     state.log.push({ table, op, payload })
+    if (op !== 'select') for (const p of payload) for (const k of Object.keys(p)) state.touched.push(`${table} ${op} ${k}`)
     const forced = state.fail?.(table, op, payload)
     if (forced) return { data: null, error: { message: forced } }
     if (missing) return { data: null, error: { message: missing, code: '42703' } }
@@ -131,12 +132,12 @@ export function from(table: string) {
     return { data: hit.slice(skip, skip + max).map(r => ({ ...r })), error: null }
   }
   const q: Record<string, unknown> = {}
-  q.select = (list?: unknown) => { missing = badRead(table, list); return q }
+  q.select = (list?: unknown) => { if (typeof list === 'string') for (const c of list.split(',')) state.touched.push(`${table} select ${c.trim()}`); missing = badRead(table, list); return q }
   q.order = (k: string, o?: { ascending?: boolean }) => { orders.push({ k, asc: o?.ascending !== false }); return q }
   q.limit = (n: number) => { max = n; return q }
   q.range = (a: number, b: number) => { skip = a; max = b - a + 1; return q }
   // A JSON path the way PostgREST writes it: config->>key compares as text.
-  q.eq = (k: string, v: unknown) => { const [col, key] = k.split('->>'); tests.push(key ? r => { const x = (r[col] as Row | null)?.[key]; return x != null && String(x) === v } : r => r[k] === v); return q }
+  q.eq = (k: string, v: unknown) => { state.touched.push(`${table} eq ${k}`); const [col, key] = k.split('->>'); tests.push(key ? r => { const x = (r[col] as Row | null)?.[key]; return x != null && String(x) === v } : r => r[k] === v); return q }
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }
   q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
   q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }

@@ -1,6 +1,42 @@
 {
  "left": [
   {
+   "file": "src/app/api/staff/portal/availability/route.ts",
+   "fault": "staff_availability insert status",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: added only when availabilityIsAsked() found the column (team7-day.test.ts)."
+  },
+  {
+   "file": "src/lib/staff/availability-requests.ts",
+   "fault": "staff_availability select status",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. This one does run today: it is the question \"is the column there?\", and the 42703 answer means no."
+  },
+  {
+   "file": "src/lib/staff/availability-requests.ts",
+   "fault": "staff_availability eq status",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
+  },
+  {
+   "file": "src/lib/staff/availability-requests.ts",
+   "fault": "staff_availability update status",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
+  },
+  {
+   "file": "src/lib/staff/availability-requests.ts",
+   "fault": "staff_availability update decided_by",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
+  },
+  {
+   "file": "src/lib/staff/availability-requests.ts",
+   "fault": "staff_availability update decided_at",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
+  },
+  {
    "file": "src/lib/staff/business-bank.ts",
    "fault": "business_bank_details from TABLE missing",
    "since": "2026-12-26",
