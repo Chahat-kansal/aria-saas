@@ -15,6 +15,7 @@ export function database(FAKE) {
     /** Every row, in pages: the pretend database hands back 1,000 at a time, like the real one. */
     rows: async (table, q = '') => { const out = []; for (let off = 0; ; off += 1000) { const page = await ask(`/rest/v1/${table}?select=*${q}&offset=${off}&limit=1000`, { headers: H }); out.push(...page); if (page.length < 1000) return out } },
     patch: (table, q, body) => ask(`/rest/v1/${table}?${q}`, { method: 'PATCH', headers: H, body: JSON.stringify(body) }),
+    del: (table, q) => ask(`/rest/v1/${table}?${q}`, { method: 'DELETE', headers: H }),
     put: (table, body, conflict = '') => ask(`/rest/v1/${table}${conflict ? '?on_conflict=' + conflict : ''}`, { method: 'POST', headers: H, body: JSON.stringify(body) }),
   }
 }
@@ -44,3 +45,46 @@ export const rowsInSight = p => p.evaluate(() => {
 })
 
 export const ms = n => (n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`)
+
+// ── for checks written before the thing is built (names from CONTRACT.md) ──
+/** The thing the check needs is not on the screen yet. The runner turns this into RED "not built: <name> not found". */
+export class NotBuilt extends Error { constructor(name) { super(`not built: ${name} not found`); this.testid = name } }
+export const sel = (name, a = {}) => `[data-testid="${name}"]` + Object.entries(a).map(([k, v]) => `[data-${k}="${v}"]`).join('')
+/** The element by its contract name, or NotBuilt. `inside` = a locator or the page. */
+export async function must(inside, name, a = {}, wait = 6000) {
+  const l = inside.locator(sel(name, a))
+  try { await l.first().waitFor({ state: 'attached', timeout: wait }) } catch { throw new NotBuilt(sel(name, a).replace(/\[data-testid="([^"]+)"\]/, '$1')) }
+  return l
+}
+export const count = (inside, name, a = {}) => inside.locator(sel(name, a)).count()
+/** Opens the roster on a week and waits for the new grid. The old schedule drawing in its place = not built. */
+export async function openRoster(w, week, view) {
+  await w.go('/dashboard/staff/roster?week=' + week)
+  await w.p.locator(`${sel('roster-grid')}, [data-person], [aria-label="Schedule"]`).first().waitFor({ state: 'attached', timeout: 240000 }).catch(() => {})
+  await must(w.p, 'roster-grid', {}, 3000)
+  if (view) await setView(w.p, view)
+  await w.p.waitForTimeout(1200)
+}
+export async function setView(p, view) { const b = (await must(p, 'roster-view', { view })).first(); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click(); await p.locator(sel('roster-grid', { view })).first().waitFor({ timeout: 15000 }).catch(() => { throw new NotBuilt(`roster-grid[data-view="${view}"]`) }) }
+/** After an edit: press the one status button if it is offering to save the draft, then wait until the roster says it is saved. */
+export async function saveDraft(p) {
+  const b = (await must(p, 'roster-status-button')).first()
+  if ((await b.getAttribute('data-state')) === 'save-draft') await b.click()
+  try { await p.locator(sel('roster-save-state', { state: 'saved' })).first().waitFor({ state: 'attached', timeout: 20000 }) } catch { throw new NotBuilt('roster-save-state[data-state="saved"]') }
+  await p.waitForTimeout(400)
+}
+export const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10)
+/** A draft week put straight into the pretend database, so a check starts from shifts it knows. `shifts` = [{ who (a staff row), day, start, end, brk, area }]. */
+export async function seedDraft(db, key, week, shifts) {
+  const BIZ = (await db.rows('staff_members', '&limit=1'))[0].business_id, OUTLET = (await db.rows('pos_outlets', '&is_default=eq.true'))[0].id, areas = await db.rows('staff_areas')
+  const made = shifts.map((s, i) => { const end = s.end <= s.start ? addDays(s.day, 1) : s.day, mins = (Date.parse(`${end}T${s.end}:00Z`) - Date.parse(`${s.day}T${s.start}:00Z`)) / 60000, a = areas[s.area ?? 0]
+    return { id: `chk-${week}-${i}`, staff_member_id: s.who.id, staff_name: `${s.who.first_name} ${s.who.last_name}`, staff_color: s.who.color ?? '#2D5240', outlet_id: OUTLET, area_id: a.id, area_name: a.name, role: s.who.position, start_time: `${s.day}T${s.start}:00`, end_time: `${end}T${s.end}:00`, break_minutes: s.brk ?? 0, hours: +((mins - (s.brk ?? 0)) / 60).toFixed(2), cost_cents: 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' } })
+  const now = new Date().toISOString()
+  await db.put('pos_rosters', { business_id: BIZ, outlet_id: OUTLET, week_start: week, status: 'draft', published: false, shifts: made, total_hours: made.reduce((t, s) => t + s.hours, 0), total_cost_cents: 0, updated_at: now, created_at: now })
+  return made
+}
+export const weekShifts = async (db, week) => ((await db.rows('pos_rosters', `&week_start=eq.${week}`))[0]?.shifts ?? []).filter(s => s && s.start_time)
+export const openShifts = async db => (await db.rows('staff_shifts', '&status=eq.open')).filter(s => !s.staff_member_id)
+export const venueHm = (iso, tz = 'Australia/Melbourne') => new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export const venueYmd = (iso, tz = 'Australia/Melbourne') => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz })
+export const person = (staff, first) => { const p = staff.find(x => x.first_name === first); if (!p) throw new Error('no such person in the seed: ' + first); return p }

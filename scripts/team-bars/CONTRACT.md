@@ -93,6 +93,17 @@ Rules for every name
 | `clock-in`, `clock-break-start`, `clock-break-end`, `clock-out` | staff phone clock buttons | |
 | `clock-state` | what the clock says now | `data-state` = `off` `working` `on-break`; `data-since` = `HH:MM` |
 
+## The paths the checks take
+- After any edit the check presses `roster-status-button` if its state is `save-draft`, then waits for `roster-save-state` = `saved`. Nothing else is pressed to save.
+- Add by drag (bar 6, laptop): Day view; mouse down on that person's `roster-cell`, drag right, release. The chip must be there without another click.
+- Add on a phone (bar 6): tap `roster-add` in the person's cell, tap the first `roster-usual-shift`.
+- Add by typing (bars 12, 13): click `roster-add` in a cell, type into `roster-type-shift`, Enter.
+- Move (bar 6): Week by person; drag a `shift-chip` onto another `roster-cell`.
+- Copy to 4 other days in 3 actions (bar 6): right-click the chip, click `roster-menu-item` `copy`, then ONE drag across the four `roster-cell`s of the same row (pressed on the first, released on the fourth) puts a copy in each.
+- Menus (bar 7): right-click a `shift-chip`, an empty `roster-cell`, or a `roster-person-name`. Every item listed above must be in sight in the menu that opens (right-click + the item = 2 clicks).
+- Leave from the grid (bar 8): right-click the chip, `leave`, fill `roster-leave-form`, `roster-leave-save`.
+- Many at once (bar 14): tick `roster-select` on several rows, `roster-many-action` `entry`, fill `roster-many-form`, `roster-many-save` once. Each person then has that entry as a shift of their own on that day (its words say what it is, for example "Meeting").
+
 ## What the checks read from the pretend database
 Shifts: `pos_rosters.shifts` (assigned) and `staff_shifts` with `status = 'open'` (open). Leave: one `staff_leave` row per leave. Clock: `pos_timesheets`. Pay runs: `payroll_runs` and `payroll_line_items`. If a builder stores any of these somewhere else, say so before building: the check is changed first, in the open.
 Until the new tables in the pay schema request exist in the pretend database's table list (`scripts/phone-pass/column-types.json`), checks that need them are RED with "not built".

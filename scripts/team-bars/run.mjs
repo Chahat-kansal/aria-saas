@@ -3,6 +3,7 @@
 //   node scripts/team-bars/run.mjs [--bar N] [--size laptop|phone] [--break] [--md docs/aria/TEAM-SCOREBOARD.md] [--shots <dir>] [--base …] [--fake …]
 //
 // A bar with no file in scripts/team-bars/checks/ is NOT WRITTEN, and that counts as red.
+// A check that looks for a name from CONTRACT.md that is not on the screen is RED with "not built: <name> not found".
 // What the runner holds every check to, whatever the check itself says:
 //   1. The pretend database is put back to the seed, and there must be 35 active staff, before the check starts.
 //   2. A check must judge stored data at least once AND words on the screen after a reload at least once. `shown` refuses to run before `reload`.
@@ -14,7 +15,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BARS, SHOP } from './bars.mjs'
-import { browser, database, SIZES } from './lib.mjs'
+import { browser, database, NotBuilt, SIZES } from './lib.mjs'
 
 const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }, has = k => process.argv.includes('--' + k)
 const BASE = opt('base', 'http://127.0.0.1:3199'), FAKE = opt('fake', 'http://127.0.0.1:54399'), only = opt('bar', ''), onlySize = opt('size', ''), md = opt('md', ''), shots = opt('shots', '')
@@ -27,7 +28,7 @@ class Stop extends Error {}
 process.on('unhandledRejection', e => console.log('    (ignored after a page closed: ' + String(e?.message ?? e).split('\n')[0].slice(0, 120) + ')'))
 /** One run of one check at one size. Returns what it judged; never throws. */
 async function runOnce(bar, size, file, broken) {
-  const out = { asserts: [], todos: [], notes: [], measured: '', sabotaged: null, crashed: null, could_not_start: null }
+  const out = { asserts: [], todos: [], notes: [], measured: '', sabotaged: null, crashed: null, could_not_start: null, not_built: null }
   try {
     await db.reset()
     const key = await db.shop()
@@ -56,7 +57,7 @@ async function runOnce(bar, size, file, broken) {
     }
     try { await (await import(pathToFileURL(file).href)).default(t) } finally { for (const w of opened) await w.close() }
   } catch (e) {
-    if (e instanceof Stop) out.could_not_start = e.message; else out.crashed = String(e?.message ?? e).split('\n')[0].slice(0, 300)
+    if (e instanceof Stop) out.could_not_start = e.message; else if (e instanceof NotBuilt) out.not_built = e.message; else out.crashed = String(e?.message ?? e).split('\n')[0].slice(0, 300)
   }
   return out
 }
@@ -68,6 +69,8 @@ async function judge(bar, size, file) {
   const why = []
   if (clean.could_not_start) why.push('could not start: ' + clean.could_not_start)
   if (clean.crashed) why.push('the check stopped: ' + clean.crashed)
+  // The check exists and the thing does not: RED, with the first missing name. The broken run cannot be tried until it is built.
+  if (clean.not_built) { clean.measured = clean.measured ? `${clean.measured}; then ${clean.not_built}` : clean.not_built; for (const a of clean.asserts) if (!a.ok) why.push(`${a.name}: ${a.got}`); return { size, status: 'RED', why: [clean.not_built, ...why], clean, bent: null, mustGoRed: 'cannot be tried until it is built', flipped: [] } }
   for (const a of clean.asserts) if (!a.ok) why.push(`${a.name}: ${a.got}${a.want ? ` (needs ${a.want})` : ''}`)
   if (!clean.could_not_start && !clean.asserts.some(a => a.kind === 'stored')) why.push('the check judged no stored data')
   if (!clean.could_not_start && !clean.asserts.some(a => a.kind === 'shown')) why.push('the check judged nothing on the screen after a reload')
@@ -98,6 +101,7 @@ for (const bar of wanted) {
     for (const c of r.clean.todos) console.log(`    RED [no check yet] ${c}`)
     for (const n of r.clean.notes) console.log(`    note: ${n}`)
     if (r.clean.crashed) console.log('    RED the check stopped: ' + r.clean.crashed)
+    if (r.clean.not_built) console.log('    RED ' + r.clean.not_built)
     if (r.clean.could_not_start) console.log('    RED could not start: ' + r.clean.could_not_start)
     console.log('    must go red: ' + r.mustGoRed)
     if (has('break') && r.bent) for (const a of r.bent.asserts) console.log(`      broken run: ${a.ok ? 'ok ' : 'RED'} ${a.name}${a.got ? ': ' + a.got : ''}`)
@@ -131,6 +135,7 @@ if (md) {
       for (const a of s.clean.asserts) L.push(`- ${a.ok ? 'ok' : 'RED'}, ${a.kind === 'stored' ? 'stored data' : 'on screen after a reload'}: ${a.name}${a.got ? `: ${a.got}` : ''}${!a.ok && a.want ? ` (needs ${a.want})` : ''}`)
       for (const c of s.clean.todos) L.push(`- RED, no check yet: ${c}`)
       if (s.clean.crashed) L.push('- RED, the check stopped: ' + s.clean.crashed)
+      if (s.clean.not_built) L.push('- RED, ' + s.clean.not_built)
       if (s.clean.could_not_start) L.push('- RED, could not start: ' + s.clean.could_not_start)
       for (const n of s.clean.notes) L.push(`- note: ${n}`)
       L.push(`- must go red: ${s.mustGoRed}`, '')
