@@ -10,7 +10,7 @@ import { venueMonday } from '@/lib/staff/schedule-week'
 import { addDaysYmd } from '@/lib/date-au'
 import { venueDay, venueHm } from '@/lib/ui/venue-time'
 
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b' }
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: 'var(--team-ok, #7FB897)', darkGreen: 'var(--team-accent, #2D5240)', border: 'var(--divider,rgba(232,237,231,0.08))', red: 'var(--team-bad, #ef4444)', amber: 'var(--team-warn, #f59e0b)' }
 const INP: React.CSSProperties = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
 
 interface Timesheet {
@@ -133,7 +133,7 @@ export default function TimesheetsPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={() => setShowAddForm(v => !v)} style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>+ Add entry</button>
+          <button onClick={() => setShowAddForm(v => !v)} style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>+ Add entry</button>
         </div>
       </div>
 
@@ -148,7 +148,7 @@ export default function TimesheetsPage() {
         {[
           { label: 'Total hours', value: fmtHours(totalHours), color: C.green },
           { label: noRate ? `Labour cost, without ${noRate} shift${noRate > 1 ? 's' : ''} that have no rate` : 'Labour cost at award rates', value: `$${(totalPay / 100).toFixed(2)}`, color: C.text },
-          { label: 'Active now', value: String(activeCount), color: '#60a5fa' },
+          { label: 'Active now', value: String(activeCount), color: 'var(--team-accent, #60a5fa)' },
           { label: 'Pending approval', value: String(pendingCount), color: pendingCount > 0 ? C.amber : C.muted },
           { label: 'Overtime shifts', value: String(overtimeCount), color: overtimeCount > 0 ? C.red : C.muted },
         ].map(({ label, value, color }) => (
@@ -161,14 +161,14 @@ export default function TimesheetsPage() {
 
       {/* Manual entry form */}
       {showAddForm && (
-        <div style={{ background: 'rgba(45,82,64,0.08)', border: `1px solid ${C.green}33`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
+        <div style={{ background: 'color-mix(in srgb, var(--team-accent, #2D5240) 8%, transparent)', border: `1px solid color-mix(in srgb, ${C.green} 20%, transparent)`, borderRadius: 12, padding: 16, marginBottom: 16 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: C.green, marginBottom: 12 }}>Add timesheet entry</p>
           <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: 10 }}>
             <div>
               <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Staff member</label>
               <select value={form.staff_member_id} onChange={e => setForm(f => ({ ...f, staff_member_id: e.target.value }))} style={{ ...INP, width: '100%' }}>
-                <option value="" style={{ background: '#1a2420' }}>Select staff…</option>
-                {staffList.map(s => <option key={s.id} value={s.id} style={{ background: '#1a2420' }}>{s.first_name} {s.last_name}</option>)}
+                <option value="" style={{ background: 'var(--team-field, #1a2420)' }}>Select staff…</option>
+                {staffList.map(s => <option key={s.id} value={s.id} style={{ background: 'var(--team-field, #1a2420)' }}>{s.first_name} {s.last_name}</option>)}
               </select>
             </div>
             <div>
@@ -178,8 +178,8 @@ export default function TimesheetsPage() {
             <div>
               <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Break type</label>
               <select value={form.break_type} onChange={e => setForm(f => ({ ...f, break_type: e.target.value }))} style={{ ...INP, width: '100%' }}>
-                <option value="unpaid" style={{ background: '#1a2420' }}>Unpaid break</option>
-                <option value="paid" style={{ background: '#1a2420' }}>Paid break</option>
+                <option value="unpaid" style={{ background: 'var(--team-field, #1a2420)' }}>Unpaid break</option>
+                <option value="paid" style={{ background: 'var(--team-field, #1a2420)' }}>Paid break</option>
               </select>
             </div>
             <div>
@@ -200,7 +200,7 @@ export default function TimesheetsPage() {
             <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional notes…" style={{ ...INP, width: '100%' }} />
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={saveManual} disabled={saving || !form.staff_member_id || !form.clock_in_date} style={{ padding: '8px 18px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>Save entry</button>
+            <button onClick={saveManual} disabled={saving || !form.staff_member_id || !form.clock_in_date} style={{ padding: '8px 18px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>Save entry</button>
             <button onClick={() => setShowAddForm(false)} style={{ padding: '8px 14px', borderRadius: 8, background: 'transparent', color: C.muted, border: `1px solid ${C.border}`, cursor: 'pointer', fontSize: 13 }}>Cancel</button>
           </div>
         </div>
@@ -216,11 +216,11 @@ export default function TimesheetsPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {Object.entries(byStaff).map(([name, data]) => (
             <div key={name} style={{ background: C.card, borderRadius: 14, overflow: 'hidden' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto auto', gap: 16, alignItems: 'center', padding: '12px 16px', background: 'rgba(127,184,151,0.06)', borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto auto', gap: 16, alignItems: 'center', padding: '12px 16px', background: 'color-mix(in srgb, var(--team-accent, #7FB897) 6%, transparent)', borderBottom: `1px solid ${C.border}` }}>
                 <span style={{ fontWeight: 700, fontSize: 14 }}>{name}{data.sheets[0]?.staff_member_id && <a href={`/dashboard/staff/timecard?staff=${data.sheets[0].staff_member_id}&week=${weekStart}`} style={{ marginLeft: 10, fontWeight: 600, fontSize: 14, color: C.green, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Timecard</a>}</span>
                 <span style={{ fontSize: 12, color: C.green }}>{fmtHours(data.hours)}</span>
                 <span style={{ fontSize: 12, color: C.muted }}>${(data.pay / 100).toFixed(2)}</span>
-                {data.hours > 38 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: 'rgba(239,68,68,0.15)', color: C.red }}>⚠ {fmtHours(data.hours - 38)} OT</span>}
+                {data.hours > 38 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: 'color-mix(in srgb, var(--team-bad, #ef4444) 15%, transparent)', color: C.red }}>⚠ {fmtHours(data.hours - 38)} OT</span>}
               </div>
               <div className="m-table-cards" style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
@@ -236,7 +236,7 @@ export default function TimesheetsPage() {
                     const hours = Number(t.hours_worked) || 0
                     const isActive = !t.clock_out
                     return (
-                      <tr key={t.id} style={{ borderBottom: `1px solid ${C.border}`, background: t.is_overtime ? 'rgba(239,68,68,0.04)' : 'transparent' }}>
+                      <tr key={t.id} style={{ borderBottom: `1px solid ${C.border}`, background: t.is_overtime ? 'color-mix(in srgb, var(--team-bad, #ef4444) 4%, transparent)' : 'transparent' }}>
                         <td data-label="Date" style={{ padding: '10px 14px' }}>{dayStr}</td>
                         <td data-label="In" style={{ padding: '10px 14px' }}>{venueHm(t.clock_in, venueTz)}</td>
                         <td data-label="Out" style={{ padding: '10px 14px', color: isActive ? C.green : C.text }}>{isActive ? '● Active' : venueHm(t.clock_out, venueTz)}</td>
@@ -249,7 +249,7 @@ export default function TimesheetsPage() {
                           {t.approved ? (
                             <span style={{ fontSize: 11, color: C.green }}>✓ Approved</span>
                           ) : !t.clock_out ? (
-                            <span style={{ fontSize: 11, color: '#60a5fa' }}>● Clocked in</span>
+                            <span style={{ fontSize: 11, color: 'var(--team-accent, #60a5fa)' }}>● Clocked in</span>
                           ) : (
 <a href="#timesheet-check" style={{ fontSize: 14, color: C.amber, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Waiting, see the check above</a>
                           )}

@@ -35,7 +35,7 @@ export function EarlyPayPanel() {
       <b style={{ fontSize: 16 }}>Early pay</b>
       <p style={{ fontSize: 14.5, color: C.muted, lineHeight: 1.5, margin: '4px 0 8px' }}>Lets staff ask for part of the wages they have already earned, before pay day. You pay it from your own bank and it comes off their next pay, with their written agreement. No fees, no interest, and Aria never holds the money.</p>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15, cursor: 'pointer' }}>
-        <input type="checkbox" role="switch" checked={s.on} disabled={busy === 'set'} onChange={e => void put({ on: e.target.checked })} style={{ width: 24, height: 24, accentColor: '#2D5240', flexShrink: 0 }} />
+        <input type="checkbox" role="switch" checked={s.on} disabled={busy === 'set'} onChange={e => void put({ on: e.target.checked })} style={{ width: 24, height: 24, accentColor: 'var(--team-accent, #2D5240)', flexShrink: 0 }} />
         <span>Offer early pay at this venue</span>
       </label>
       {s.on && <>
@@ -49,7 +49,7 @@ export function EarlyPayPanel() {
           <label style={{ fontSize: 14, color: C.muted }}>Closed this many days before pay day<input inputMode="numeric" defaultValue={s.blackout_days} onBlur={e => { const n = Number(e.target.value); if (n >= 0 && n <= 14 && n !== s.blackout_days) void put({ blackout_days: n }) }} style={field} /></label>
           <label style={{ fontSize: 14, color: C.muted }}>Tips are shared<select value={s.tips_split ?? ''} onChange={e => void put({ tips_split: (e.target.value || null) as 'by_hours' | null })} style={field}><option value="">not set (staff see “unknown”)</option><option value="by_hours">by hours worked</option></select></label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14.5, cursor: 'pointer', gridColumn: '1 / -1' }}>
-            <input type="checkbox" role="switch" checked={s.auto_approve} disabled={busy === 'set'} onChange={e => void put({ auto_approve: e.target.checked })} style={{ width: 22, height: 22, accentColor: '#2D5240', flexShrink: 0 }} /><span>Approve requests inside these limits without asking me</span>
+            <input type="checkbox" role="switch" checked={s.auto_approve} disabled={busy === 'set'} onChange={e => void put({ auto_approve: e.target.checked })} style={{ width: 22, height: 22, accentColor: 'var(--team-accent, #2D5240)', flexShrink: 0 }} /><span>Approve requests inside these limits without asking me</span>
           </label>
         </div>}
         <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, margin: '10px 0 0' }}>Nobody under 18 gets early pay unless you have recorded a parent’s or guardian’s written agreement on their profile, and nobody whose date of birth is not on file. {d.out_cents > 0 ? `${money(d.out_cents)} is out now and comes off the next pays.` : ''}</p>

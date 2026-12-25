@@ -8,10 +8,10 @@ import { AskAboutHours } from '@/components/staff-app/HoursQuestions'
 import { amountWords, dayWords, exceptionRows, matchesName, sortRows, type Absent, type Flag, type SortKey } from '@/lib/staff/timesheet-exceptions'
 
 interface Review { week_start: string; roster_published: boolean; sheets: Checked[]; /** TEAM-7 — rostered, finished, never clocked in. */ absent?: Absent[]; /** Job 9 — the pay period this week is in. */ period?: { from: string; to: string; state: 'open' | 'closed'; closed_at: string | null; can_close: boolean }; clean: string[]; look: string[]; running: number; ahead?: Array<{ staff_member_id: string; text: string }>; rules?: { auto_approve: boolean; tolerance_min: number; can_change: boolean } }
-const C = { card: 'var(--bg-surface, #16211b)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', deep: '#2D5240', amber: '#F2C078', green: '#9AD0B2' }
-const btn = (main: boolean): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)' })
+const C = { card: 'var(--bg-surface, #16211b)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', deep: 'var(--team-accent, #2D5240)', amber: 'var(--team-warn, #F2C078)', green: 'var(--team-ok, #9AD0B2)' }
+const btn = (main: boolean): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? C.deep : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : C.text, border: main ? '1px solid ' + C.deep : '1px solid var(--divider, rgba(232,237,231,.24))' })
 const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const field: CSSProperties = { minHeight: 44, borderRadius: 10, border: '1px solid rgba(232,237,231,.2)', background: 'transparent', color: C.text, padding: '6px 10px', fontSize: 16, fontFamily: 'inherit', minWidth: 0, width: '100%', boxSizing: 'border-box' }
+const field: CSSProperties = { minHeight: 44, borderRadius: 10, border: '1px solid var(--divider, rgba(232,237,231,.2))', background: 'var(--team-field, transparent)', color: C.text, padding: '6px 10px', fontSize: 16, fontFamily: 'inherit', minWidth: 0, width: '100%', boxSizing: 'border-box' }
 
 export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: string; stamp: number; onChanged: () => void }) {
   const [d, setD] = useState<Review | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [fix, setFix] = useState<string | null>(null), [q, setQ] = useState(''), [sort, setSort] = useState<{ key: SortKey; dir: 'up' | 'down' }>({ key: 'name', dir: 'up' })
@@ -138,7 +138,7 @@ const EX_CSS = `
 .ex-head{position:sticky;top:0;z-index:2;background:var(--bg-surface, #16211b);min-height:28px;border-top:none;border-bottom:1px solid var(--divider, rgba(232,237,231,.2))}
 .ex-head button{all:unset;cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary, #A8B5A8);font-weight:600;white-space:nowrap}
 .ex-head button[aria-pressed=true]{color:var(--text-primary, #E8EDE7)}
-.ex-head button:focus-visible{outline:2px solid #7FB897;outline-offset:2px}
+.ex-head button:focus-visible{outline:2px solid var(--team-accent, #7FB897);outline-offset:2px}
 .ex-again{visibility:hidden}
 .ex-full{opacity:.85}
 .ex-lab{display:none;font-style:normal;color:var(--text-secondary, #A8B5A8)}
@@ -215,7 +215,7 @@ function AutoRule({ rules, onSaved }: { rules: { auto_approve: boolean; toleranc
         <span>Approve clean timesheets by themselves overnight</span>
       </label>
       {on && <label style={{ display: 'block', fontSize: 14, color: C.muted, marginTop: 4 }}>Counts as on time within
-        <select value={tol} disabled={busy} onChange={e => void save(true, Number(e.target.value))} style={{ ...field, width: 'auto', marginLeft: 8 }}>{[5, 10, 15, 20, 30].map(m => <option key={m} value={m} style={{ color: '#111' }}>{m} minutes</option>)}</select>
+        <select value={tol} disabled={busy} onChange={e => void save(true, Number(e.target.value))} style={{ ...field, width: 'auto', marginLeft: 8 }}>{[5, 10, 15, 20, 30].map(m => <option key={m} value={m} style={{ color: 'var(--text-primary, #E8EDE7)', background: 'var(--team-field, #1A2620)' }}>{m} minutes</option>)}</select>
       </label>}
       <p style={{ margin: '6px 0 0', fontSize: 13.5, color: C.muted, lineHeight: 1.45 }}>Only a timesheet that matches a published shift, with its break and a pay rate, an hour after it finished. The hours approved are the hours clocked, never trimmed to the roster. Overtime, missed breaks and anything typed in later still wait for you.</p>
     </div>

@@ -9,6 +9,7 @@ import type { Absent } from './timesheet-exceptions'
 import { mondayOf, venueDayWindow } from './schedule-week'
 import { entriesOf, finishedLater, isFromPhone } from './time-clock'
 import { visits } from './engagements'
+import { weekSoFar } from './week-hours'
 import { ruleLines } from './clock-rules'
 import { buddySignals, clockIssues, type PunchFact } from './clock-checks'
 import { questionWords } from './timesheet-query'
@@ -19,7 +20,8 @@ export interface CheckedDays { sheets: Checked[]; roster_published: boolean; tea
 export async function loadCheckedDays(businessId: string, from: string, to: string, opts: { staffId?: string; now?: Date } = {}): Promise<CheckedDays> {
   const ctx = await loadAwardContext(businessId), tz = ctx.timezone as string
   const pay: PayContext = { awards: ctx.awards, state: ctx.state, timezone: tz }
-  const w = venueDayWindow(from, to, tz)
+  // TEAM-7 (bar 24) — read from the Monday, whatever day was asked for: overtime depends on what was already worked that week.
+  const w = venueDayWindow(mondayOf(from), to, tz), asked = Date.parse(venueDayWindow(from, to, tz).from)
   let q = supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,staff_name,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,approved,allowances')
     .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
   if (opts.staffId) q = q.eq('staff_member_id', opts.staffId)
@@ -31,7 +33,7 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
   if (sheetQ.error) throw new Error('pos_timesheets read failed: ' + sheetQ.error.message)
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const staff = new Map(((staffQ.data ?? []) as Array<{ id: string; employment_type: string | null; pay_rate_cents: number | null; department?: string | null }>).map(s => [s.id, s]))
-  const raw = (sheetQ.data ?? []) as Array<SheetIn & { allowances: unknown }>
+  const all = (sheetQ.data ?? []) as Array<SheetIn & { allowances: unknown }>, raw = all.filter(s => Date.parse(s.clock_in) >= asked)
   const rows: SheetIn[] = raw.map(({ allowances, ...s }) => ({ ...s, finish_entered_later: finishedLater(allowances), from_phone: isFromPhone(allowances), extra: [...clockIssues(allowances, tz), ...ruleLines(allowances), ...(questionWords(allowances) ? [{ kind: 'query' as const, text: questionWords(allowances)! }] : [])] }))
   const published = team.shifts.filter(s => s.published)
   const now = (opts.now ?? new Date()).toISOString()
@@ -46,10 +48,10 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
     const base = { sheet_id: s.id, staff_member_id: s.staff_member_id, name: s.staff_name.split(' ')[0], source: (src?.value === 'phone' ? 'phone' : src?.value === 'kiosk' ? 'kiosk' : 'till') as PunchFact['source'], device: src?.device ?? null }
     return [{ ...base, action: 'in' as const, at: s.clock_in, wall, planned: plan ? plan.start_time.slice(11, 16) : null }, ...(s.clock_out ? [{ ...base, action: 'out' as const, at: s.clock_out, wall: localWallClock(s.clock_out, tz), planned: plan ? plan.end_time.slice(11, 16) : null }] : [])]
   })
-  const seen = visits(rows)
+  const seen = visits(rows), week = weekSoFar(all, tz, id => ({ employment_type: staff.get(id)?.employment_type ?? null, week_hours: persons[id]?.week_hours })), weekOf = new Map(raw.map(s => [s.id, week.get(s)]))
   const sheets = markSignals(markOverlaps(rows, rows.map(s => {
     const wall = localWallClock(s.clock_in, tz), who = s.staff_member_id ? staff.get(s.staff_member_id) : undefined
-    return checkSheet(s, shiftForClockIn(published, s.staff_member_id, wall), team.publishedWeeks.has(mondayOf(wall.slice(0, 10))), who?.employment_type ?? null, pay, now, who?.pay_rate_cents ?? null, s.staff_member_id ? persons[s.staff_member_id] ?? null : null, seen.get(s))
+    return checkSheet(s, shiftForClockIn(published, s.staff_member_id, wall), team.publishedWeeks.has(mondayOf(wall.slice(0, 10))), who?.employment_type ?? null, pay, now, who?.pay_rate_cents ?? null, s.staff_member_id ? persons[s.staff_member_id] ?? null : null, seen.get(s), weekOf.get(s.id))
   })), buddySignals(punches)).map(k => (history.get(k.id)?.length ? { ...k, history: history.get(k.id) } : k))
     // TEAM-7 — the area the person works in (staff_members.department), for the exceptions table. null = not recorded.
     .map(k => ({ ...k, area: (k.staff_member_id ? staff.get(k.staff_member_id)?.department : null) ?? null }))

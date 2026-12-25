@@ -41,8 +41,8 @@ export function HoursQuestions({ questions, tz, onAnswered }: { questions: Hours
 /** Owner's side, drawn on the dark dashboard: its colours come from the page it sits in. */
 export function AskAboutHours({ sheetId, first, onAsked }: { sheetId: string; first: string; onAsked: () => void }) {
   const [open, setOpen] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const line = 'rgba(232,237,231,.24)', ink = 'var(--text-primary, #E8EDE7)'
-  const b = (main: boolean): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? '#2D5240' : 'transparent', color: main ? '#fff' : ink, border: '1px solid ' + (main ? '#2D5240' : line), opacity: busy ? 0.6 : 1 })
+  const line = 'var(--divider, rgba(232,237,231,.24))', ink = 'var(--text-primary, #E8EDE7)'
+  const b = (main: boolean): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? 'var(--team-accent, #2D5240)' : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : ink, border: '1px solid ' + (main ? 'var(--team-accent, #2D5240)' : line), opacity: busy ? 0.6 : 1 })
   const ask = async () => {
     setBusy(true); setErr('')
     const r = await send('/api/staff/notices', 'POST', { ask: { sheet_id: sheetId, text } })
@@ -60,7 +60,7 @@ export function AskAboutHours({ sheetId, first, onAsked }: { sheetId: string; fi
         <button type="button" style={b(true)} disabled={busy || text.trim().length < 3} onClick={() => void ask()}>{busy ? 'Sending…' : 'Ask'}</button>
         <button type="button" style={b(false)} onClick={() => { setOpen(false); setErr('') }}>Cancel</button>
       </div>
-      {err && <p role="alert" style={{ margin: '8px 0 0', fontSize: 14, color: '#F6A5A0' }}>{err}</p>}
+      {err && <p role="alert" style={{ margin: '8px 0 0', fontSize: 14, color: 'var(--team-bad, #F6A5A0)' }}>{err}</p>}
     </div>
   )
 }

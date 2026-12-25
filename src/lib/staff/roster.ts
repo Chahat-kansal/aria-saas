@@ -216,7 +216,7 @@ export async function loadPayPersons(businessId: string, staffIds: string[]): Pr
     .select('id, employment_type, date_of_birth, start_date, award_classification, custom_fields').eq('business_id', businessId).in('id', ids)
   if (error) throw new Error('staff_members read failed: ' + error.message)
   return Object.fromEntries(((data ?? []) as Array<{ id: string; employment_type: string | null; date_of_birth: string | null; start_date: string | null; award_classification: string | null; custom_fields: unknown }>)
-    .map(r => [String(r.id), { employment_type: r.employment_type, date_of_birth: r.date_of_birth, start_date: r.start_date, award_classification: r.award_classification, serves_alcohol: readHr(r.custom_fields).serves_alcohol }]))
+    .map(r => [String(r.id), { employment_type: r.employment_type, date_of_birth: r.date_of_birth, start_date: r.start_date, award_classification: r.award_classification, serves_alcohol: readHr(r.custom_fields).serves_alcohol, week_hours: readHr(r.custom_fields).week_hours }]))
 }
 
 /** ROSTER-ONE — rate lookups run this many at a time, so a full week is priced in about a second. */

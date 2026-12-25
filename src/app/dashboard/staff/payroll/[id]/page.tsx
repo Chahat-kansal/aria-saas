@@ -108,7 +108,7 @@ export default function PayrollRunPage() {
     <div className="p-6 max-w-4xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       <header className="flex justify-between items-baseline flex-wrap gap-4">
         <div>
-          <button onClick={() => router.push('/dashboard/staff/payroll')} className="text-sm mb-1 block hover:underline" style={{ color: '#7FB897', minHeight: 44 }}>
+          <button onClick={() => router.push('/dashboard/staff/payroll')} className="text-sm mb-1 block hover:underline" style={{ color: 'var(--team-accent, #7FB897)', minHeight: 44 }}>
             ← Back to payroll
           </button>
           <h1 className="text-2xl font-medium">
@@ -124,14 +124,14 @@ export default function PayrollRunPage() {
           {run.status === 'draft' && (
             <button onClick={cancel} disabled={cancelling || approving}
               className="px-3 py-1.5 text-sm rounded hover:opacity-80 disabled:opacity-50"
-              style={{ minHeight: 44, background: 'transparent', border: '1px solid rgba(248,113,113,0.5)', color: '#FCA5A5' }}>
+              style={{ minHeight: 44, background: 'transparent', border: '1px solid color-mix(in srgb, var(--team-bad, #ef4444) 50%, transparent)', color: 'var(--team-bad, #FCA5A5)' }}>
               {cancelling ? 'Cancelling…' : 'Cancel this pay run'}
             </button>
           )}
           {run.status === 'draft' && (
             <button onClick={approve} disabled={approving}
-              className="px-4 py-1.5 text-sm rounded font-medium text-white disabled:opacity-50"
-              style={{ background: '#16a34a' }}>
+              className="px-4 py-1.5 text-sm rounded font-medium disabled:opacity-50"
+              style={{ background: 'var(--team-accent, #16a34a)', color: 'var(--team-on-accent, #fff)' }}>
               {approving ? 'Approving…' : 'Approve payroll'}
             </button>
           )}
@@ -153,12 +153,12 @@ export default function PayrollRunPage() {
       </div>
 
       {run.status === 'cancelled' && (
-        <p className="text-sm rounded-lg p-3" style={{ background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.3)' }}>
+        <p className="text-sm rounded-lg p-3" style={{ background: 'color-mix(in srgb, var(--team-bad, #ef4444) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-bad, #ef4444) 30%, transparent)' }}>
           This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.
         </p>
       )}
       {run.notes && (
-        <p data-testid="pay-run-left-out" data-count={/^(\d+) timesheet/.exec(run.notes)?.[1] ?? 'unknown'} className="text-sm rounded-lg p-3" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
+        <p data-testid="pay-run-left-out" data-count={/^(\d+) timesheet/.exec(run.notes)?.[1] ?? 'unknown'} className="text-sm rounded-lg p-3" style={{ background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)' }}>
           {run.notes}
         </p>
       )}
@@ -185,11 +185,11 @@ export default function PayrollRunPage() {
                 <td className="px-4 py-3 font-medium">
                   {l.staff_name}
                   {/* Job 9 — a fix to a closed week, paid here. */}
-                  {(ownLine(l)?.correction_items ?? []).map(c => <span key={c.id} className="block text-sm font-normal" style={{ color: '#F2C078', maxWidth: 320 }}>{c.label} ({dollar(c.cents)})</span>)}
+                  {(ownLine(l)?.correction_items ?? []).map(c => <span key={c.id} className="block text-sm font-normal" style={{ color: 'var(--team-warn, #F2C078)', maxWidth: 320 }}>{c.label} ({dollar(c.cents)})</span>)}
                   {/* TEAM-7 (bar 24) — open a person to see their pay for the hours split by type. */}
                   {split && (
                     <button onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}
-                      className="block text-sm hover:underline" style={{ color: '#7FB897', minHeight: 44 }}>
+                      className="block text-sm hover:underline" style={{ color: 'var(--team-accent, #7FB897)', minHeight: 44 }}>
                       {open === l.id ? 'Hide pay by type' : 'Show pay by type'}
                     </button>
                   )}
