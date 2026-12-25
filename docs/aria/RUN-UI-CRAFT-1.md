@@ -49,3 +49,11 @@ Off by default, one switch per device: `/dashboard?look=next` turns it on, "Curr
 - **Colours that belong to the owner** (price tickets, staff, loyalty tiers, chat widget preview) carry `data-own` and are never recoloured. New colour pickers or previews need it too.
 - **Checks:** `node scripts/ui/look-parity.mjs` opens every dashboard page in both looks and fails if a word, button or link is missing; `node scripts/ui/look-use.mjs` uses the menu, search, briefing and phone tabs by hand. Both need the pretend database (`scripts/phone-pass/start.sh`).
 - **Not covered:** `/pos` back office, `/owner`, `/profile`, `/businesses`, customer pages, light theme. Ask Aria keeps its own colours. Four pages crash on the pretend data in both looks (`audit-checks`, `community`, `marketplace`, `settings/sharing`).
+
+## Three designs for the trial till (25 Dec 2026)
+
+Docket (default), Counter and Tiles, chosen in POS Settings > Till design or in the till's own All tools. Kept per device (`aria_till_design`); an open till follows at once, mid-sale included.
+
+- **Looks only.** The page puts the name on `data-design` and only `till-designs.css` reads it. A test fails if code asks which design is on, if a rule hides anything, or if a rule is not tied to a design.
+- **Proof:** `terminal-replay.mjs --base=origin/main --variant=terminal-next --design=<docket|counter|tiles> [--wide]`: 63 + 62 scenarios, all as the current till, in each design.
+- The current till at `/pos/terminal` is untouched. The setting only affects `/pos/terminal-next`.

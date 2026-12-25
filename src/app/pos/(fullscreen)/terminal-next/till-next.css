@@ -161,8 +161,8 @@ html[data-theme="dark"] .till-next .tn-hot { color: var(--tn-ink) !important; }
 
 .till-next [style*="background: var(--destructive);"] { color: var(--tn-panel) !important; }
 /* A narrow sale column (small tablets, phones): the name gets its own line */
-.till-next .pos-cart-panel { container-type: inline-size; }
-@container (max-width: 350px) {
+/* Screen widths, not a container: a container would trap the item menu's tap-anywhere-to-close layer inside this column */
+@media (min-width: 640px) and (max-width: 1432px), (max-width: 378px) {
   .till-next .cart-line { flex-wrap: wrap; row-gap: 2px; padding: 8px 0; }
   .till-next .cart-line-info { flex: 1 1 calc(100% - 60px); }
   .till-next .cart-line .qty-control { margin-left: 52px; margin-right: auto; }
@@ -268,8 +268,8 @@ html:has(.till-next)[data-theme="light"] body .till-next[data-kind="shop"] .tn-s
 html:has(.till-next)[data-theme="light"] body .till-next .tn-who input { background: var(--tn-raised) !important; } html:has(.till-next)[data-theme="light"] body .till-next .tn-who input::placeholder { color: var(--tn-text) !important; }
 .tn-last-row { flex-wrap: wrap; } .tn-last-row span { white-space: nowrap; }
 .tn-last-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
-.tn-mid { container-type: inline-size; }
-@container (max-width: 430px) { .till-next .tn-mid .cart-line { flex-wrap: wrap; row-gap: 0; } .till-next .tn-mid .cart-line-info { flex: 1 1 calc(100% - 70px); } .till-next .tn-mid .qty-control { margin-left: 58px; margin-right: auto; } }
+.till-next :is(.pos-terminal-layout-root, .pos-cart-panel, .pos-products-panel):has(.cart-line .fixed.inset-0) { z-index: 30 !important; } /* an open item menu closes on a tap anywhere, as on the current till */
+@media (max-width: 1161px) { .till-next .tn-mid .cart-line { flex-wrap: wrap; row-gap: 0; } .till-next .tn-mid .cart-line-info { flex: 1 1 calc(100% - 70px); } .till-next .tn-mid .qty-control { margin-left: 58px; margin-right: auto; } }
 @media (min-width: 640px) and (max-width: 1250px) { .tn-search { flex-basis: 110px; } .till-next .tn-top button:not(.tn-plain) { padding: 0 12px; } .tn-row > button, .till-next .tn-who input { font-size: 14px !important; } .till-next .tn-over .tn-seg button { font-size: 14px; } }
 @media (max-width: 760px) { .tn-floor { overflow: auto; } .tn-room { width: 760px; flex-shrink: 0; margin: 12px 0; } .tn-floor header { position: sticky; left: 0; width: calc(100vw - 24px); } .tn-floor footer { position: sticky; left: 0; width: calc(100vw - 24px); } }
 

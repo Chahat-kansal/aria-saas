@@ -27,7 +27,7 @@ export function TileMarks({ cart }: { cart: { product: { id: string }; qty: numb
   const n = new Map<string, number>()
   for (const i of cart) if (/^[\w-]+$/.test(i.product.id)) n.set(i.product.id, (n.get(i.product.id) ?? 0) + i.qty)
   if (n.size === 0) return null
-  const css = Array.from(n, ([id, q]) => `.till-next .pos-product-grid button[data-product-id="${id}"]{background:var(--tn-picked)!important}.till-next .pos-product-grid button[data-product-id="${id}"]::after{content:"${Number(q)}"}`).join('')
+  const css = Array.from(n, ([id, q]) => `.till-next .pos-product-grid button[data-product-id="${id}"]{background:var(--tn-picked)!important;--tn-glow:217 245 78;--tn-name:var(--violet)}.till-next .pos-product-grid button[data-product-id="${id}"]::after{content:"${Number(q)}"}`).join('')
   return <style>{css}</style>
 }
 

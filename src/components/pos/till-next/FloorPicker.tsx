@@ -1,5 +1,7 @@
 'use client'
 /** TILL-NEXT — "Which table?": the owner's own room in 3D, with a button on every table. */
+import { useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isBusy } from '@/components/venue/venue-rules'
 import FloorEditor from './FloorEditor'
@@ -16,12 +18,13 @@ export default function FloorPicker({ businessId, chosen, bills = [], onPick, on
   const [editing, setEditing] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
 
+  const read = useReader()
   const load = useCallback(async () => {
     try {
-      const r = await fetch(`/api/pos/tables?business_id=${businessId}`), d = await r.json()
+      const d = await read<{ tables?: FloorRow[] }>(`/api/pos/tables?business_id=${businessId}`, { what: 'your tables', quiet: true, fresh: true }) // who sits where changes by the minute
       setRows(d.tables ?? []); setProblem(d.tables ? null : 'Your tables could not be loaded.')
     } catch { setRows([]); setProblem('Your tables could not be loaded. Check the connection and try again.') }
-  }, [businessId])
+  }, [businessId, read])
   useEffect(() => { void load() }, [load])
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !editing) onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose, editing])
 
@@ -33,7 +36,7 @@ export default function FloorPicker({ businessId, chosen, bills = [], onPick, on
   }, [rows, editing])
 
   const clean = async (id: string) => {
-    const r = await fetch(`/api/pos/tables/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'available' }) }).catch(() => null)
+    const r = await saveFetch(`/api/pos/tables/${id}`, { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'available' }) }).catch(() => null)
     if (!r?.ok) { setProblem('That table could not be marked clean. Try again.'); return }
     void load()
   }

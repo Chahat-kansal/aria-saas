@@ -40,6 +40,7 @@ const BASE = arg('base');
 const VARIANT = arg('variant');
 if (VARIANT && !/^[\w-]+$/.test(VARIANT)) { console.error('--variant is a folder name'); process.exit(2); }
 if (!BASE) { console.error('usage: terminal-replay.mjs --base=<git ref>'); process.exit(2); }
+const DESIGN = arg('design'); // --design=docket|counter|tiles: which look the variant wears. Looks only, so every design must give the same answers.
 const PRINT = process.argv.includes('--print');
 const require = createRequire(path.join(ROOT, 'package.json'));
 const NM = path.dirname(path.dirname(require.resolve('next/package.json')));
@@ -201,7 +202,7 @@ function routes() {
 let table = {};
 w.fetch = globalThis.fetch = (url, init) => {
   const method = init?.method ?? 'GET';
-  log.push(`fetch ${method} ${url} ${JSON.stringify(init?.headers ?? null)} ${init?.body ?? ''} keys=${Object.keys(init ?? {}).join()}`);
+  log.push(`fetch ${method} ${url} ${JSON.stringify(init?.headers ?? null)} ${init?.body ?? ''} keys=${Object.keys(init ?? {}).filter(k => !(VARIANT && method === 'GET' && k === 'signal')).join()}`); // a read through lib/query/use-read carries a time limit; the server cannot see it. Saves are compared whole
   const h = table[`${method} ${String(url).split('?')[0]}`];
   let r = typeof h === 'function' ? h(init?.body ? JSON.parse(init.body) : undefined) : h ?? {};
   if (r === HANG) return new Promise(() => {});
@@ -444,6 +445,7 @@ async function play(Page, sc) {
   onVariant = !!VARIANT && Page === New;
   log = []; w.localStorage.clear(); w.sessionStorage.clear(); delete w.ariaPairs; log = [];
   for (const [k, v] of Object.entries(sc.ls ?? {})) setItem.call(w.localStorage, k, v);
+  if (DESIGN) setItem.call(w.localStorage, 'aria_till_design', DESIGN);
   table = { ...routes(), ...(typeof sc.r === 'function' ? sc.r() : sc.r) }; // a pretend server with a memory starts empty for each side
   let passes = 0; const paints = []; now = sc.at ?? 0; seq = 0; seed = 1; timers = new Map();
   const host = w.document.createElement('div'); w.document.body.appendChild(host);

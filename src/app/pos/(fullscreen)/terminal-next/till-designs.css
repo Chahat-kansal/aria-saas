@@ -1,0 +1,155 @@
+/* TILL DESIGNS — Docket and Counter. Tiles is till-next.css on its own.
+   Looks only: nothing here may hide a control, and scripts/pos/terminal-replay.mjs --design=<name> must pass for each. */
+
+/* ---- Both: the food stands on the counter, not in a box ---- */
+.till-next:is([data-design="docket"], [data-design="counter"]) { --tn-glow: 255 214 150; --tn-rule: rgba(232,237,231,.22); }
+html[data-theme="light"] .till-next:is([data-design="docket"], [data-design="counter"]) { --tn-glow: 90 70 30; --tn-rule: rgba(17,20,10,.3); }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] { gap: 16px 6px !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] { height: 206px; padding: 0 4px !important; text-align: center; align-items: center; isolation: isolate; background: none !important; border-radius: 14px !important; overflow: visible !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] > div:first-of-type { position: relative; width: 100%; height: 146px !important; margin-bottom: 0; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] > div:first-of-type::before { content: ""; position: absolute; z-index: -1; left: 4%; right: 4%; bottom: -4px; height: 58px; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--tn-glow) / .3), rgb(var(--tn-glow) / .1) 60%, transparent); opacity: .75; transition: opacity .15s; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id]:hover > div:first-of-type::before { opacity: 1; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] p { width: 100%; text-align: center; color: var(--tn-name, var(--tn-text)) !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] > div:last-of-type { width: 100%; justify-content: center !important; gap: 8px !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] > div:last-of-type span { font-size: 15px !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id]::after { right: 12px; top: 4px; }
+/* Quiet chrome: words, not buttons in boxes. Same 44px targets. */
+.till-next:is([data-design="docket"], [data-design="counter"]) .tn-top { gap: 4px; }
+.till-next:is([data-design="docket"], [data-design="counter"]) :is(.tn-top button:not(.tn-plain):not(.tn-hot), .tn-layout button[title], .tn-layout > div > button, .tn-catside button) { background: none !important; padding: 0 14px !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) :is(.tn-top button:not(.tn-plain):not(.tn-hot), .tn-layout > div > button, .tn-catside button):hover { text-decoration: underline; text-underline-offset: 5px; }
+.till-next:is([data-design="docket"], [data-design="counter"])[data-kind="food"] .tn-search input { border-bottom: 1px solid var(--tn-rule) !important; border-radius: 0 !important; background: none !important; font-size: 17px !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .tn-tabs { background: none; padding: 0; }
+.till-next:is([data-design="docket"], [data-design="counter"]) :is(.tn-tabs, .tn-cats, .pos-cart-panel .tn-seg) button[aria-pressed="true"] { border-radius: 0; background: none; color: var(--tn-text); box-shadow: inset 0 -3px var(--violet) !important; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .tn-cats button { font-size: 18px; border-radius: 0; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-cart-panel .tn-seg { background: none; padding: 0; }
+/* Shops: the last item stands in the same light */
+.till-next:is([data-design="docket"], [data-design="counter"]) .tn-last { padding: 0 12px 0 0; border-radius: 0; background: none; }
+.till-next:is([data-design="docket"], [data-design="counter"]) .tn-last-pic { background: radial-gradient(60% 16% at 50% 88%, rgb(var(--tn-glow) / .26), transparent); }
+.till-next:is([data-design="docket"], [data-design="counter"]) .tn-keys div button { border-top: 1px solid var(--tn-rule); border-radius: 0; background: none; }
+
+/* ---- Paper: every colour the order uses, so nothing on it is written light on light ---- */
+.till-next[data-design="docket"] .tn-mid .cart-items, .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel {
+  --tn-text: #1B1A14; --tn-soft: #5F5B4E; --tn-line: rgba(27,26,20,.16); --tn-raised: #E6E0CF; --tn-ground: #E6E0CF; --tn-panel: #F6F2E7; --tn-picked: #ECF3C4; --tn-on: #1B1A14; --tn-on-ink: #F6F2E7; --tn-fg: 27 26 20; --tn-rgb: 74 96 0; --tn-red: #A62A1C; --tn-amber: #8A4B08; --tn-rule: rgba(27,26,20,.3);
+  --text-primary: #1B1A14; --text-secondary: #5F5B4E; --text-tertiary: #5F5B4E; --pos-text-primary: #1B1A14; --pos-text-secondary: #5F5B4E; --pos-text-tertiary: #5F5B4E;
+  --bg-base: #F6F2E7; --bg-canvas: #F6F2E7; --bg-surface: #FFFDF6; --bg-elevated: #FFFDF6; --bg-input: #FFFDF6; --bg-ghost: #E6E0CF; --bg-glass: #FFFDF6; --bg-overlay: #FFFDF6; --bg-hover: #E6E0CF; --bg-active: #E6E0CF; --pos-surface: #FFFDF6; --pos-elevated: #FFFDF6;
+  --border-subtle: rgba(27,26,20,.16); --border-default: rgba(27,26,20,.2); --border-strong: rgba(27,26,20,.4); --divider: rgba(27,26,20,.16); --pos-border-default: rgba(27,26,20,.2);
+  --violet: #4A6000; --violet-dim: rgba(74,96,0,.1); --border-violet: rgba(74,96,0,.35); --violet-soft: rgba(74,96,0,.06); --terminal-sage: #4A6000; --terminal-sage-bright: #4A6000; --success: #226B14; --success-bg: rgba(34,107,20,.08); --warning: #8A4B08; --destructive: #A62A1C; --destructive-bg: rgba(166,42,28,.08);
+  color: #1B1A14;
+}
+.till-next[data-design="docket"] .cart-line :is(.qty-btn, .relative > button) { color: #1B1A14 !important; }
+.till-next[data-design="docket"] .cart-line .qty-num { color: #1B1A14; }
+html .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel [style*="background: var(--violet);"] { color: #F6F2E7 !important; }
+/* A line's own menu is a dark card, on paper too */
+.till-next[data-design="docket"] .cart-line > .relative > .absolute { --tn-text: #F1F4EF; --text-primary: #F1F4EF; --text-secondary: #B9C1B8; --pos-text-primary: #F1F4EF; --destructive: #FF9A8F; --tn-red: #FF9A8F; --violet: #D9F54E; color: #F1F4EF; }
+
+.till-next:is([data-design="docket"], [data-design="counter"]) .pos-cart-panel [style*="border-bottom: 1px solid var(--divider)"] { background: none !important; }
+/* The design in use, in All tools */
+.till-next .tn-tools .tn-design { display: block !important; min-height: 0 !important; }
+.till-next .tn-tools .tn-design[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--violet) !important; }
+
+/* ---- Docket ---- */
+.till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel { isolation: isolate; padding: 26px 40px 22px 34px; background: none !important; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel::before, .till-next[data-design="docket"] .tn-mid .cart-items { -webkit-mask: linear-gradient(#000 0 0) top/100% calc(100% - 7px) no-repeat, conic-gradient(at 50% 100%, #000 0 45deg, #0000 0 315deg, #000 0) bottom/14px 7px repeat-x; mask: linear-gradient(#000 0 0) top/100% calc(100% - 7px) no-repeat, conic-gradient(at 50% 100%, #000 0 45deg, #0000 0 315deg, #000 0) bottom/14px 7px repeat-x; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel::before { content: ""; position: absolute; z-index: -1; inset: 0 20px 14px 12px; background: linear-gradient(#DCD5C2, #F6F2E7 26px); }
+html[data-theme="light"] .till-next[data-design="docket"] { --tn-ground: #DDE2D8; } html[data-theme="light"] .till-next[data-design="docket"]:not([data-view="scan"]) { background: #DDE2D8 !important; }
+/* With a sale open, the pay button sits below the tear */
+.till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel:has(.cart-action)::before { bottom: 116px; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel .tn-sum:last-of-type { padding-bottom: 16px; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .cart-action { margin: 28px -20px 0 -22px; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .charge-btn { min-height: 72px; border-radius: 999px; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .charge-btn:disabled { background: #222825 !important; color: #B9C1B8 !important; -webkit-text-fill-color: #B9C1B8 !important; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .tn-total { font-size: 60px; }
+.till-next[data-design="docket"]:not([data-view="scan"]) .cart-line { border-bottom: 1px dashed rgba(27,26,20,.28); }
+.till-next[data-design="docket"]:not([data-view="scan"]) .cart-line .qty-control { background: none; }
+@media (min-width: 1345px), (min-width: 352px) and (max-width: 639px) {
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-line { flex-wrap: nowrap; gap: 8px; min-height: 60px; padding: 4px 0; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-line .cart-line-info { flex: 1 1 0; min-width: 0; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-line .qty-control { margin: 0; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-line .qty-btn { width: 32px; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-line .cart-thumb { width: 36px; height: 36px; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-line .cart-line-price { min-width: 52px; }
+}
+.till-next[data-design="docket"] .tn-mid .cart-items { padding: 14px 16px 24px; background: #F6F2E7; }
+.till-next[data-design="docket"] .tn-mid .cart-line, .till-next[data-design="docket"] .tn-mid .cart-line:first-child { padding: 6px 4px; border-radius: 0; background: none !important; }
+.till-next[data-design="docket"][data-view="scan"] .pos-cart-panel { background: none !important; }
+
+/* ---- Counter ---- */
+.till-next[data-design="counter"] { --tn-wood: linear-gradient(#241B12, #15110C 60%); --tn-edge: #C08B4E; }
+html[data-theme="light"] .till-next[data-design="counter"] { --tn-ground-deep: rgba(236,239,232,.9); --tn-wood: linear-gradient(#E9D9C2, #F3E8D8 60%); }
+.till-next[data-design="counter"] .pos-cart-panel { --tn-raised: #33281C; --tn-ground: #33281C; background: var(--tn-wood) !important; border-top: 1px solid var(--tn-edge) !important; }
+html[data-theme="light"] .till-next[data-design="counter"] .pos-cart-panel { --tn-raised: #DCC9AC; --tn-ground: #DCC9AC; }
+.till-next[data-design="counter"] .pos-cart-panel .qty-num { color: var(--tn-text); }
+
+@media (min-width: 640px) {
+  .till-next[data-design="docket"] .pos-product-grid [style*="minmax(140px"] { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)) !important; }
+
+  /* The order takes the bottom of the screen; the menu keeps the rest */
+  .till-next[data-design="counter"] :is(.tn-top, .pos-products-panel) { margin-right: 0; }
+  .till-next[data-design="counter"] .pos-terminal-layout-root { flex-direction: column; }
+  .till-next[data-design="counter"] .pos-products-panel { flex: 1 1 0 !important; width: 100% !important; min-height: 0; }
+  .till-next[data-design="counter"] .pos-cart-panel { position: relative; inset: auto; flex: 0 0 auto; display: grid; width: 100% !important; height: auto !important; min-height: 236px !important; max-height: 56dvh; padding: 20px 28px; column-gap: 28px; grid-template-columns: minmax(230px, 270px) minmax(0, 1fr) minmax(300px, 340px); grid-auto-rows: min-content; align-content: space-between; box-shadow: 0 -30px 50px -10px var(--tn-ground-deep, rgba(9,11,10,.9)); }
+  .till-next[data-design="counter"] .pos-cart-panel > * { grid-column: 1; margin: 0; }
+  .till-next[data-design="counter"] .pos-cart-panel > .cart-items { grid-column: 2; grid-row: 1 / span 12; }
+  .till-next[data-design="counter"] .pos-cart-panel > div:last-child:not(:only-child) { grid-column: 3; grid-row: 1 / span 12; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+  .till-next[data-design="counter"] .pos-cart-panel > :only-child { grid-column: 1 / -1; }
+  .till-next[data-design="counter"] .tn-types { grid-template-columns: repeat(2, 1fr); gap: 0 6px; }
+  .till-next[data-design="counter"] .pos-cart-panel .tn-types button { min-height: 44px; padding: 0 0 0 14px; font-size: 16px; text-align: left; }
+  .till-next[data-design="counter"] .pos-cart-panel .tn-types button[aria-pressed="true"] { box-shadow: inset 3px 0 var(--violet) !important; }
+  .till-next[data-design="counter"] .tn-total { font-size: 56px; }
+  .till-next[data-design="counter"] .tn-sum { padding: 8px 0; } .till-next[data-design="counter"] .tn-acts { margin: 0; }
+  .till-next[data-design="counter"] .charge-btn { min-height: 60px; }
+  .till-next[data-design="counter"] :is(.tn-over, .tn-paid) { width: clamp(330px, 27.8vw, 440px); }
+  .till-next[data-design="counter"] .pos-product-grid [style*="minmax(140px"] { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important; }
+  /* Each line of the order stands on the counter */
+  .till-next[data-design="counter"] .pos-cart-panel > .cart-items { flex-direction: row; gap: 6px; min-height: 0; overflow: auto hidden; }
+  .till-next[data-design="counter"] .pos-cart-panel > .cart-items > .tn-empty { margin: auto; padding: 0 16px; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line { position: relative; flex: 0 0 152px; flex-flow: column nowrap; align-items: center; min-height: 0; padding: 0 0 2px; gap: 2px; border: 0; text-align: center; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line .cart-thumb, .till-next[data-design="counter"] .pos-cart-panel .cart-line .cart-thumb > div, .till-next[data-design="counter"] .pos-cart-panel .cart-line .cart-thumb img { flex-shrink: 0; width: 104px !important; height: 96px !important; max-width: none !important; max-height: none !important; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line .cart-line-info { flex: 0 0 auto; width: 100%; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line .cart-line-price { order: 2; min-width: 0; font-size: 16px; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line .qty-control { order: 3; margin: auto 0 0; background: var(--tn-raised); }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line > .relative { position: absolute; top: 0; right: 0; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line:first-child > .relative > .absolute { right: auto; left: -120px; } /* its menu is wider than it is, and there is nothing to its left to open over */
+  .till-next[data-design="counter"] .tn-last-pic > * { zoom: .62; }
+  /* Shops: who, what it comes to, how they pay, left to right */
+  .till-next[data-design="counter"][data-view="scan"] .pos-cart-panel { min-height: 0 !important; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); }
+  .till-next[data-design="counter"][data-view="scan"] .pos-cart-panel > div:last-child:not(:only-child) { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr); gap: 4px 28px; align-items: center; }
+  .till-next[data-design="counter"][data-view="scan"] .pos-cart-panel > div:last-child > * { grid-column: 2; margin: 0 !important; }
+  .till-next[data-design="counter"][data-view="scan"] .pos-cart-panel > div:last-child > .tn-sum { grid-column: 1; grid-row: 1 / span 8; padding: 0; }
+}
+/* The app's floating insights button stands clear of the order: above the counter, or in a shop's empty corner of it */
+@media (min-width: 640px) {
+  html:has(.till-next[data-design="counter"]) .aria-fab-brain { right: 20px !important; bottom: 344px !important; }
+  html:has(.till-next[data-design="counter"][data-view="scan"]) .aria-fab-brain { right: auto !important; left: 28px; bottom: 20px !important; }
+}
+@media (min-width: 640px) and (max-width: 1100px) {
+  .till-next[data-design="counter"] .pos-cart-panel { grid-template-columns: 200px minmax(0, 1fr) 270px; padding: 16px; column-gap: 16px; }
+  .till-next[data-design="counter"] .pos-cart-panel .tn-row { flex-wrap: wrap; } .till-next[data-design="counter"] .pos-cart-panel .tn-row > * { flex: 1 1 auto; }
+  .till-next[data-design="counter"] .pos-cart-panel .cart-line { flex-basis: 132px; }
+  .till-next[data-design="counter"] .tn-total { font-size: 46px; } .till-next[data-design="counter"] .tn-acts button { font-size: 13px !important; }
+}
+/* Categories down the side, where there is room for a side */
+@media (min-width: 1100px) {
+  .till-next[data-design="docket"][data-kind="food"] .pos-products-panel { flex-direction: row; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-catrow { flex-direction: column; align-items: stretch; box-sizing: border-box; width: 172px; padding: 14px 0 24px 24px; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-cats { flex-direction: column; flex: 1 1 0; min-height: 0; gap: 2px; overflow: hidden auto; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-cats button { flex-shrink: 0; min-height: 50px; padding: 0 0 0 18px; font-size: 20px; line-height: 1.15; text-align: left; white-space: normal; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-cats button[aria-pressed="true"] { font-size: 23px; box-shadow: inset 3px 0 var(--violet) !important; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-catside { flex-direction: column; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-catside button { justify-content: flex-start !important; padding: 0 0 0 18px !important; text-align: left; }
+  .till-next[data-design="docket"][data-kind="food"] .tn-body { flex: 1; min-width: 0; padding: 10px 16px 0 8px; }
+}
+@media (max-width: 639px) {
+  .till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] { height: 178px; }
+  .till-next:is([data-design="docket"], [data-design="counter"]) .pos-product-grid [style*="minmax(140px"] button[data-product-id] > div:first-of-type { height: 112px !important; }
+  .till-next:is([data-design="docket"], [data-design="counter"]) .tn-top button:not(.tn-plain):not(.tn-hot) { padding: 0 9px !important; }
+  .till-next:is([data-design="docket"], [data-design="counter"]) .tn-cats button { padding: 0 14px; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel { padding: 20px 26px 14px; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel::before { inset: 0 10px 8px; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel:has(.cart-action)::before { bottom: 104px; }
+  .till-next[data-design="docket"]:not([data-view="scan"]) .cart-action { margin: 28px -14px 0; }
+}
+@media (max-height: 820px) {
+  .till-next[data-design="docket"]:not([data-view="scan"]) .charge-btn { min-height: 56px; } .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel:has(.cart-action)::before { bottom: 90px; }
+}
+@media (prefers-reduced-motion: reduce) { .till-next[data-design] .pos-product-grid button > div::before { transition: none !important; } }

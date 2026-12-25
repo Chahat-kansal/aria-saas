@@ -1,5 +1,6 @@
 'use client'
 /** NEW LOOK — the top of Home: what the shop took, day by day, against the days before. Every figure is from /api/pos/reports. */
+import { useReader } from '@/lib/query/use-read'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { readDays, summarise, type Day } from './home-figures'
@@ -10,12 +11,13 @@ const day = (d: string, o: Intl.DateTimeFormatOptions) => new Date(d + 'T12:00:0
 
 export default function NextHome({ heading, hasTill }: { heading: string; hasTill: boolean }) {
   const [range, setRange] = useState<number>(30), [rows, setRows] = useState<Day[] | null>(null), [failed, setFailed] = useState(false), [tries, setTries] = useState(0)
+  const read = useReader()
   useEffect(() => {
     let live = true; setRows(null); setFailed(false)
-    readDays(range * 2, q => fetch(`/api/pos/reports?${q}`).then(r => (r.ok ? r.json() : Promise.reject(r.status))))
+    readDays(range * 2, q => read(`/api/pos/reports?${q}`, { what: 'your sales', quiet: true }))
       .then(d => { if (!live) return; if (d) setRows(d); else setFailed(true) }).catch(() => { if (live) setFailed(true) })
     return () => { live = false }
-  }, [range, tries])
+  }, [range, tries, read])
   const s = rows ? summarise(rows, range) : null
   return (
     <section className="nx-home">

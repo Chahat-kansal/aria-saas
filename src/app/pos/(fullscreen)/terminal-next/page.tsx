@@ -6,6 +6,9 @@
  */
 'use client'
 import './till-next.css';
+import './till-designs.css';
+import { useTillDesign } from '@/lib/pos/till-design';
+import DesignPicker from '@/components/pos/till-next/DesignPicker';
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost';
 import { useEffect, useCallback, useRef, useMemo } from 'react';
 import type { OrderType } from '@/components/pos/OrderTypeSelector';
@@ -211,6 +214,7 @@ type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'p
    TERMINAL
 ═══════════════════════════════════════════════════════════════════ */
 export default function TerminalPage() {
+  const [tillDesign] = useTillDesign(); // TILL-NEXT: looks only, see till-designs.css
   // M22 POS-STORE — every `posStore.slice(...)` below is the useState it replaced: same name, type, initial.
   const posStore = useTerminalStore();
   /* ── Data ─────────────────────────────────────────────────────── */
@@ -2407,7 +2411,7 @@ export default function TerminalPage() {
   );
 
   return (
-    <div className="till-next flex flex-col overflow-hidden" data-kind={foodVenue ? 'food' : 'shop'} data-view={scanView ? 'scan' : 'tiles'} data-tab={mobileTab} style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
+    <div className="till-next flex flex-col overflow-hidden" data-design={tillDesign} data-kind={foodVenue ? 'food' : 'shop'} data-view={scanView ? 'scan' : 'tiles'} data-tab={mobileTab} style={{ height: '100dvh', background: 'var(--terminal-bg-canvas)', position: 'relative' }}>
       <TileMarks cart={cart} />
       <ToastContainer />
       <TillTypeAsk />
@@ -3068,6 +3072,7 @@ export default function TerminalPage() {
                   <button onClick={() => window.dispatchEvent(new CustomEvent('pos-open-sidebar'))}><Menu size={19} aria-hidden />Everything else</button>
                   <a href="/pos/terminal"><ArrowLeftRight size={19} aria-hidden />Back to the current till</a>
                 </ToolGroup>
+                <section className="tn-group"><h3>Till design</h3><DesignPicker compact /></section>
               </div>
               {lowStockItems.length > 0 && (
                 <p style={{ margin: '20px 0 0', color: 'var(--tn-amber)' }}>Running low: {lowStockItems.slice(0, 3).map(p => `${p.name} (${p.stock_quantity} left)`).join(', ')}</p>

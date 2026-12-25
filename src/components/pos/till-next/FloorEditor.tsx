@@ -3,6 +3,7 @@
  * TILL-NEXT — the owner sets the room out by hand: press a table and drag it across the floor. Everything is kept here
  * until Save, through the same /api/pos/tables calls as the layout editor in Bookings, so both show one layout.
  */
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { editRoomOf, groundAt, isOutside, openFloor, pinsOf, spotsOf, touching, type FloorRow, type Spot } from './floor-scene'
 import { LABEL, STARTERS } from './starter-rooms'
@@ -101,7 +102,7 @@ export default function FloorEditor({ businessId, start, unpaid, onList, onDone 
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   })
 
-  const call = async (url: string, method: string, body?: unknown) => { const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) as { table?: FloorRow; error?: string } } }
+  const call = async (url: string, method: string, body?: unknown) => { const r = await saveFetch(url, { inline: true, method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); if (r.status === 503) throw new Error('lost'); return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) as { table?: FloorRow; error?: string } } }
   const save = async () => {
     setSaving(true); setNote(null)
     let now = rows; const failed: string[] = []
