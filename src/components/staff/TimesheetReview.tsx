@@ -133,7 +133,7 @@ function PeriodClose({ p, week, onDone }: { p: NonNullable<Review['period']>; we
 const EX_CSS = `
 .ex-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .ex-search{max-width:260px;min-height:32px!important;font-size:14px!important;padding:2px 10px!important}
-.ex-line{display:grid;grid-template-columns:140px 96px 84px 88px 88px minmax(0,1fr) 66px 292px;gap:8px;align-items:center;min-height:32px;padding:0 4px;font-size:14px;border-top:1px solid var(--divider, rgba(232,237,231,.1))}
+.ex-line{display:grid;grid-template-columns:130px 90px 84px 88px 88px minmax(0,1fr) 66px 276px;gap:6px;align-items:center;min-height:32px;padding:0 4px;font-size:14px;border-top:1px solid var(--divider, rgba(232,237,231,.1))}
 .ex-line>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ex-head{position:sticky;top:0;z-index:2;background:var(--bg-surface, #16211b);min-height:28px;border-top:none;border-bottom:1px solid var(--divider, rgba(232,237,231,.2))}
 .ex-head button{all:unset;cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary, #A8B5A8);font-weight:600;white-space:nowrap}
