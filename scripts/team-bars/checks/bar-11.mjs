@@ -21,7 +21,11 @@ export default async function (t) {
   // own and the rest of the bar is still judged. (It used to wait a minute for a button that was off and then stop: the check's own fault.)
   await p.locator(sel('roster-save-state')).first().waitFor({ state: 'attached' }); await p.waitForTimeout(1500)
   const undo = (await must(p, 'roster-undo')).first(), canUndo = await undo.isEnabled(); let back = null
-  if (canUndo) { await undo.click(); await p.waitForTimeout(1500); back = await p.locator(sel('shift-chip')).count(); await (await must(p, 'roster-redo')).first().click(); await p.waitForTimeout(1500) }
+  // The build's open shifts are kept on the server, so they go and come back a moment after the shifts do: 20 seconds for each. (They were counted
+  // after 1.5 seconds, while the last of 66 were still going: the check's own fault.)
+  const chips = () => p.locator(sel('shift-chip')).count(), settles = async want => { const end = Date.now() + 20000; let n = await chips(); while (!want(n) && Date.now() < end) { await p.waitForTimeout(400); n = await chips() } return n }
+  await p.waitForTimeout(4000); const chipsBuilt = await chips()
+  if (canUndo) { await undo.click(); back = await settles(n => n === 1); await (await must(p, 'roster-redo')).first().click(); await settles(n => n >= chipsBuilt) }
   await saveDraft(p)
   await t.sabotage('a shift on a day of approved leave is added to the stored week after it was built', async () => { const r = (await db.rows('pos_rosters', `&week_start=eq.${W}`))[0], who = t.staff.find(s => s.id === leave[0].staff_id), d = [leave[0].start_date, W].sort().pop(); await db.patch('pos_rosters', `id=eq.${r.id}`, { shifts: [...r.shifts, { ...r.shifts[0], id: 'broken-1', locked: false, staff_member_id: who.id, staff_name: who.first_name, start_time: `${d}T09:00:00`, end_time: `${d}T13:00:00` }] }) })
   const built = await weekShifts(db, W), open = (await openShifts(db)).filter(o => days.includes(venueYmd(o.start_time, key.timezone)))
@@ -30,8 +34,11 @@ export default async function (t) {
   const check = await appFetch(p, 'POST', '/api/staff/roster/check', { week_start: W, shifts: built }), broken = (check.body.breaches ?? []).filter(b => b.level === 'breach')
   t.stored('the roster check finds no rule broken in it', check.status === 200 && broken.length === 0, check.status === 200 ? `${broken.length} broken${broken[0] ? ': ' + String(broken[0].text).slice(0, 90) : ''}` : `the check answered ${check.status}`, '0')
   const hours = id => +built.filter(s => s.staff_member_id === id).reduce((n, s) => n + Number(s.hours), 0).toFixed(2)
-  const agreed = t.staff.filter(s => s.custom_fields?.hr?.week_hours && !leave.some(l => l.staff_id === s.id)), far = agreed.filter(s => Math.abs(hours(s.id) - s.custom_fields.hr.week_hours) > 2)
-  t.stored('everyone with agreed hours (and no leave that week) is within 2 hours of them', far.length === 0, far.length ? `${far.length} of ${agreed.length} are not: ${far.slice(0, 3).map(s => `${s.first_name} ${hours(s.id)} of ${s.custom_fields.hr.week_hours}`).join(', ')}` : `all ${agreed.length}`, 'all of them')
+  // Someone whose certificate has run out cannot be both on their agreed hours and off the roster, and the bar asks for "no rule broken" first. They are
+  // judged by a line of their own: no shifts, and the reason said by name on the screen. (Asking both of one person was the check's own fault.)
+  const out = (await db.rows('staff_documents')).filter(d => d.expiry_date && d.expiry_date < W).map(d => d.staff_id), kept = t.staff.filter(s => out.includes(s.id))
+  const agreed = t.staff.filter(s => s.custom_fields?.hr?.week_hours && !out.includes(s.id) && !leave.some(l => l.staff_id === s.id)), far = agreed.filter(s => Math.abs(hours(s.id) - s.custom_fields.hr.week_hours) > 2)
+  t.stored('everyone with agreed hours (no leave that week, no certificate run out) is within 2 hours of them', far.length === 0, far.length ? `${far.length} of ${agreed.length} are not: ${far.slice(0, 3).map(s => `${s.first_name} ${hours(s.id)} of ${s.custom_fields.hr.week_hours}`).join(', ')}` : `all ${agreed.length}`, 'all of them')
   const onLeave = built.filter(s => leave.some(l => l.staff_id === s.staff_member_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date))
   t.stored('nobody is rostered on a day of approved leave', onLeave.length === 0, `${onLeave.length} shifts on leave days`, '0')
   const was = JSON.parse(lockedBefore), now = built.find(s => s.id === made[0].id), moved = now ? ['staff_member_id', 'start_time', 'end_time', 'break_minutes', 'area_id', 'role', 'locked'].filter(k => JSON.stringify(now[k] ?? null) !== JSON.stringify(was[k] ?? null)) : ['the shift is gone']
@@ -39,6 +46,12 @@ export default async function (t) {
   await t.reload(w, async () => { await must(p, 'roster-grid', {}, 240000); await p.waitForTimeout(2500) })
   await t.shot(w, 'built-week')
   t.shown('after a reload the built week is on the screen', (await p.locator(sel('shift-chip')).count()) === built.length + open.length, `${await p.locator(sel('shift-chip')).count()} shifts drawn`, `${built.length + open.length}`)
+  if (kept.length) {
+    await p.locator(sel('roster-drawer')).getByRole('button', { name: 'Aria', exact: true }).first().click({ timeout: 3000 }).catch(async () => { await (await must(p, 'roster-drawer-tab', { tab: 'shape' })).first().click(); await p.locator(sel('roster-drawer')).getByRole('button', { name: 'Aria', exact: true }).first().click() })
+    await p.getByRole('button', { name: 'See why' }).first().click({ timeout: 8000 }).catch(() => {}); await p.waitForTimeout(500)
+    const said = (await p.locator(sel('roster-drawer')).first().innerText()).replace(/\s+/g, ' '), told = kept.filter(s => new RegExp(`${s.first_name} ${s.last_name}[^.]*left off[^.]*:[^.]*(ran|runs) out`, 'i').test(said))
+    t.shown('anyone whose certificate has run out has no shifts, and the screen says so by name', kept.every(s => hours(s.id) === 0) && told.length === kept.length, `${kept.map(s => `${s.first_name}: ${hours(s.id)} h, ${told.includes(s) ? 'said' : 'not said'}`).join('; ')}`, 'no shifts, and said')
+  }
   // every needed hour covered, or shown as an open shift
   await (await must(p, 'roster-drawer-tab', { tab: 'shape' })).first().click(); await p.waitForTimeout(800)
   const shape = await (await must(p, 'roster-shape-hour', { area: 'all' })).evaluateAll(c => c.map(x => ({ day: x.getAttribute('data-day'), hour: +x.getAttribute('data-hour'), needed: x.getAttribute('data-needed'), rostered: Number(x.getAttribute('data-rostered')) })))
