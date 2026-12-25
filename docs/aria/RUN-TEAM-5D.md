@@ -35,13 +35,17 @@ Branch `team-5`, on top of `6b89e334`. Not pushed. No database change. No messag
 A test helper did not understand one kind of query, so the daily filler was never really running in one check. Fixed, and the check now proves it ran.
 
 ## Browser runs, pretend shop, 384px and 1280px
-BROWSER
+`team5d-flow.mjs`: 21 of 21 at both sizes. In the first run "who changed it" passed on the sheet's title while the list was still loading; the check now waits for a real entry, and the rerun passed.
+The rerun was before one last server fix (`762febc3`: recording the history can never fail a save that worked).
+Not run again since the shift sheet was rewritten: the batch 1, auto rostering and wide schedule scripts.
 
 ## Not tested, not done
+- The founder looked on 25 December and finds the schedule still low level next to OneTeam, above all adding a shift. How it feels to use is the next piece of work, from a written spec. This run is about what it can do.
 - Not opened as a real user on the live app. No text or email was sent.
 - A part-day absence on a shift that runs past midnight can only cut the hours before midnight. The screen says so.
 - If time off is cancelled later on the Leave page, the empty shift stays marked until "Undo absent" is tapped.
 - "Who changed it" starts from now; older changes were never recorded.
 
 ## Gates
-GATES
+On `762febc3`: tsc 0 errors, vitest 7,927 of 7,927, build exit 0, eslint and canon rail clean.
+The first full run had 6 failures, all one fault: the new history could turn a saved publish into an error before staff were told. That is what `762febc3` fixes.
