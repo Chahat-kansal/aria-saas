@@ -1,36 +1,6 @@
 {
  "left": [
   {
-   "file": "src/app/api/staff/portal/availability/route.ts",
-   "fault": "staff_availability insert status",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: added only when availabilityIsAsked() found the column (team7-day.test.ts)."
-  },
-  {
-   "file": "src/lib/staff/availability-requests.ts",
-   "fault": "staff_availability eq status",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. One of these runs today: the question \"is the column there?\", and the 42703 answer means no. The rest are reached only after a yes (team7-day.test.ts)."
-  },
-  {
-   "file": "src/lib/staff/availability-requests.ts",
-   "fault": "staff_availability update status",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
-  },
-  {
-   "file": "src/lib/staff/availability-requests.ts",
-   "fault": "staff_availability update decided_by",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
-  },
-  {
-   "file": "src/lib/staff/availability-requests.ts",
-   "fault": "staff_availability update decided_at",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
-  },
-  {
    "file": "src/lib/security/sessions-load.ts",
    "fault": "aria_list_user_sessions rpc FUNCTION missing",
    "since": "2026-12-24",

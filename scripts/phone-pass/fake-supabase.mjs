@@ -17,7 +17,11 @@ const here = p => fileURLToPath(new URL(p, import.meta.url))
 const TYPES = JSON.parse(readFileSync(here('./column-types.json'), 'utf8'))
 const SHAPE = JSON.parse(readFileSync(here('../db-shape/schema.json'), 'utf8'))
 // DDL=drafts — the drafted, not applied, schema files are added (ddl-drafts.mjs). Nothing set = the tables as production has them.
-const DDL = process.env.DDL === 'drafts' ? 'drafts' : 'today', DEFAULTS = DDL === 'drafts' ? (await import('./ddl-drafts.mjs')).addDrafts(TYPES, SHAPE) : {}
+const DDL = process.env.DDL === 'drafts' ? 'drafts' : 'today', DEFAULTS = {
+  // What production gives a row that does not say (26_availability_requests.sql): approved, and nobody has decided it. Never a made-up answer.
+  staff_availability: { status: 'approved', decided_by: null, decided_at: null },
+  ...(DDL === 'drafts' ? (await import('./ddl-drafts.mjs')).addDrafts(TYPES, SHAPE) : {}),
+}
 const PORT = Number(process.argv[2] ?? 54399)
 const DAY = 86400000
 let mode = 'full', db = {}, log = []
@@ -214,7 +218,7 @@ const server = http.createServer(async (req, res) => {
         checkRow(t, b, true)
         const keys = (q.get('on_conflict') ?? '').split(',').filter(Boolean), ex = /resolution=/.test(req.headers.prefer ?? '') ? rowsOf(t).find(r => (keys.length ? keys : ['id']).every(k => b[k] != null && r[k] === b[k])) : null
         if (ex) return Object.assign(ex, b)
-        const r = { ...blank(t), ...b }; rowsOf(t).push(r); return r
+        const r = { ...blank(t), ...DEFAULTS[t], ...b }; rowsOf(t).push(r); return r
       })
     } else if (req.method === 'PATCH') { checkRow(t, body, false); rows = find(t, q); rows.forEach(r => Object.assign(r, body)) }
     else if (req.method === 'DELETE') { rows = find(t, q); db[t] = rowsOf(t).filter(r => !rows.includes(r)) }

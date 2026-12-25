@@ -21,7 +21,7 @@ export const COLUMNS: Record<string, string[]> = {
   staff_pay_rates: ['id', 'business_id', 'staff_member_id', 'rate_type', 'hourly_rate_cents', 'applies_to_days', 'applies_from_time', 'applies_until_time', 'effective_from', 'effective_until', 'notes', 'created_at', 'updated_at'],
   payroll_runs: ['id', 'business_id', 'period_start', 'period_end', 'status', 'pay_frequency', 'total_gross_cents', 'total_super_cents', 'total_net_estimate_cents', 'staff_count', 'approved_by', 'approved_at', 'notes', 'created_by', 'created_at', 'updated_at', 'total_tax_cents', 'aba_generated_at', 'stp_lodged_at', 'line_items'],
   staff_documents: ['id', 'business_id', 'staff_id', 'document_type', 'document_name', 'file_url', 'file_size', 'expiry_date', 'notes', 'uploaded_at', 'is_verified', 'verified_by', 'verified_at'],
-  staff_availability: ['id', 'business_id', 'staff_member_id', 'day_of_week', 'specific_date', 'unavailable_from', 'unavailable_until', 'reason', 'is_recurring', 'created_at'],
+  staff_availability: ['id', 'business_id', 'staff_member_id', 'day_of_week', 'specific_date', 'unavailable_from', 'unavailable_until', 'reason', 'is_recurring', 'created_at', 'status', 'decided_by', 'decided_at'],
   team_kudos: ['id', 'business_id', 'from_staff_id', 'to_staff_id', 'shift_date', 'created_at'],
   aria_scheduled_reports: ['id', 'business_id', 'name', 'report_type', 'frequency', 'send_at_hour', 'send_on_days', 'recipients', 'format', 'last_sent_at', 'is_active', 'created_at', 'deliverable_spec'],
   pos_rosters: ['id', 'business_id', 'outlet_id', 'week_start', 'shifts', 'total_hours', 'total_cost_cents', 'published', 'published_at', 'generated_by_agent', 'created_at', 'status', 'aria_reasoning', 'approved_by', 'updated_at'],
