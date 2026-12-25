@@ -28,7 +28,8 @@ export function ProblemList({ breaches, shifts, data, onGo, onFix }: { breaches:
 export type CoverAsk = { k: 'shift'; id: string } | { k: 'gap'; date: string; from: number; to: number; words: string; role: string | null }
 type Who = { start: string; end: string; break_minutes: number; people: LineCandidate[] }
 export function WhoCanCome({ ask, data, shifts, site, phones: want, touch, onAsk, onGive, onPut }: { ask: CoverAsk | null; data: DayLineData; shifts: ShiftEntry[]; site: string | null; /** Look the numbers up: only while this is on screen. */ phones: boolean; touch: boolean; onAsk: (a: CoverAsk | null) => void; onGive: (s: ShiftEntry, p: LineCandidate) => void; onPut: (p: LineCandidate, start: string, end: string, brk: number, role: string | null) => void }) {
-  const s = ask?.k === 'shift' ? shifts.find(x => x.id === ask.id) ?? null : null, others = useMemo(() => (s ? shifts.filter(x => x.id !== s.id) : shifts), [shifts, s])
+  // On a phone the shift's list is on the sheet; the card in the page behind it must not draw the same people a second time.
+  const s = ask?.k === 'shift' && !(touch && !want) ? shifts.find(x => x.id === ask.id) ?? null : null, others = useMemo(() => (s ? shifts.filter(x => x.id !== s.id) : shifts), [shifts, s])
   const q = s ? { date: s.start_time.slice(0, 10), from: minuteOf(s.start_time.slice(0, 10), s.start_time), to: minuteOf(s.start_time.slice(0, 10), s.end_time), role: s.role ?? null, exact: true } : ask?.k === 'gap' ? { date: ask.date, from: ask.from, to: ask.to, role: ask.role, exact: false } : null, key = JSON.stringify(q)
   const [w, setW] = useState<Who | null | 'failed'>(null), phones = useRead<{ phones: Record<string, string> }>(data.owner && want && q ? '/api/staff/roster/dayline?phones=1' : null, { what: 'phone numbers', quiet: true }).data?.phones
   // eslint-disable-next-line react-hooks/exhaustive-deps -- asked again when the time changes, not on every edit of the roster
