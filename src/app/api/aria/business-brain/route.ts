@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
 import { brainMissingWithoutModel } from '@/lib/aria/fix-round-4a-data';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -211,7 +212,10 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
     // saveRecommendations() was removed — it wrote directly to aria_actions
     // bypassing the 3-pass judge. ariaInvoke handles persistence after validation.
     if (['daily', 'health', 'sales'].includes(mode)) {
-      ariaInvoke('ops_narrative', businessId, { includeWeather: mode === 'daily' }).catch(() => {})
+      // Held open with waitUntil. Left loose, the function was paused once the answer had gone: "timed out after
+      // 30000ms" rows whose real latency was up to 920 s, and the suggestion was lost.
+      waitUntil(ariaInvoke('ops_narrative', businessId, { includeWeather: mode === 'daily' })
+        .catch((e: unknown) => console.error('[aria/business-brain] ops_narrative failed:', (e as Error)?.message)))
     }
     const saved_actions: unknown[] = [];
 
