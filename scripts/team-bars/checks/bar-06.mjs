@@ -11,13 +11,15 @@ export default async function (t) {
   const cell = async (who, day) => (await must(p, 'roster-cell', { 'staff-id': who.id, day })).first()
   const chipsOf = (who, day) => p.locator(sel('shift-chip', { 'staff-id': who.id, ...(day ? { day } : {}) }))
   const mid = async l => { await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); if (!b) throw new Error('not on the screen'); return b }
-  let other = null
+  let other = null, usualOffered = true
   let actions = 0, took = null, copied = 0, moved = false
 
   if (phone) {
     await openRoster(w, W)
     const c = await cell(zara, mon), plus = (await must(c, 'roster-add')).first(), at = Date.now()
-    await plus.tap(); await (await must(p, 'roster-usual-shift')).first().tap()
+    // The path is two taps. When no usual shift is offered that is a red line of its own, and the shift is typed instead so the rest is still measured.
+    await plus.tap(); await must(p, 'roster-type-shift'); usualOffered = (await p.locator(sel('roster-usual-shift')).count()) > 0
+    if (usualOffered) await p.locator(sel('roster-usual-shift')).first().tap(); else { const box = p.locator(sel('roster-type-shift')).first(); await box.fill('6-12'); await box.press('Enter') }
     await chipsOf(zara, mon).first().waitFor({ timeout: 10000 }).catch(() => {}); took = Date.now() - at
   } else {
     // ── add: one drag on the person's day, timed from the press to the chip being there ──
@@ -30,7 +32,8 @@ export default async function (t) {
   await saveDraft(p)
   const first = (await weekShifts(db, W)).filter(s => s.staff_member_id === zara.id && s.start_time.slice(0, 10) === mon)
   const chip0 = added ? { start: await chipsOf(zara, mon).first().getAttribute('data-start'), end: await chipsOf(zara, mon).first().getAttribute('data-end') } : null
-  t.stored(phone ? 'two taps add a shift, and it is stored for that person and day' : 'one drag adds a shift, and it is stored for that person and day with the times on the chip', added === 1 && first.length === 1 && (!chip0 || (first[0].start_time.slice(11, 16) === chip0.start && first[0].end_time.slice(11, 16) === chip0.end)), `${added} on screen, ${first.length} stored${first[0] ? ` (${first[0].start_time.slice(11, 16)} to ${first[0].end_time.slice(11, 16)})` : ''}`, '1 and 1, same times')
+  if (phone) t.stored('after "+" a usual shift is offered, so the second tap adds it', usualOffered, usualOffered ? 'offered' : 'none offered on a week with no shifts yet: it had to be typed', 'offered')
+  t.stored(phone ? 'the shift is added, and it is stored for that person and day' : 'one drag adds a shift, and it is stored for that person and day with the times on the chip', added === 1 && first.length === 1 && (!chip0 || (first[0].start_time.slice(11, 16) === chip0.start && first[0].end_time.slice(11, 16) === chip0.end)), `${added} on screen, ${first.length} stored${first[0] ? ` (${first[0].start_time.slice(11, 16)} to ${first[0].end_time.slice(11, 16)})` : ''}`, '1 and 1, same times')
   t.stored(`the shift was there in under ${ADD_MS / 1000} seconds`, added === 1 && took < ADD_MS, added ? ms(took) : 'never appeared', 'under 3 s')
 
   if (!phone) {
