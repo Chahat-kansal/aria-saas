@@ -74,6 +74,15 @@ export const teamCss = (): string => {
   return `[data-team-look]{min-height:100%}${on},${on} [data-skin] :is(.team-sheet,[data-shift-panel]),body:has(${on})>.team-sheet{${names};color:${LOOKS.board.text};color-scheme:light}`
     + `${on}{background:${LOOKS.board.paper}}.aria-shell main#main-content:has(> ${on}){background:${LOOKS.board.paper}}${on} .m-example-ph::placeholder{color:${LOOKS.board.muted}!important}`
 }
+/**
+ * Room on the right for the two round floating buttons (globals.css and their own files: 24px in, 52px wide), so a button at the end of a row is never
+ * under one, wherever the page is scrolled. Measured with the 16px every Team page already leaves. A phone tucks the buttons away by itself; the
+ * roster fills the screen and leaves its own room; the menu at the top is never beside them.
+ */
+export const FAB_ROOM = 64
+export const roomCss = (): string => `@media (min-width:641px){[data-team-room]{padding-right:${FAB_ROOM}px}[data-team-room]>.team-nav{margin-right:-${FAB_ROOM}px}}`
+export const leavesRoom = (path: string): boolean => !path.startsWith('/dashboard/staff/roster')
+
 /** A colour thinned to a tint. For any colour, a name included: adding two digits to the end only works for a plain hex. */
 export const tint = (c: string, percent: number): string => 'color-mix(in srgb, ' + c + ' ' + percent + '%, transparent)'
 /** Words in somebody's own colour, darkened on light paper so they can be read, exactly as picked on dark. */
