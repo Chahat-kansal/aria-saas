@@ -18,6 +18,7 @@ interface LineItem {
   hourly_rate_cents: number; gross_pay_cents: number; tax_withheld_cents: number
   superannuation_rate: number; super_cents: number; net_pay_cents: number
   ytd_gross_cents: number; bank_bsb: string | null; bank_account: string | null
+  timesheet_ids?: string[]
 }
 
 interface PayrollRun {
@@ -25,6 +26,8 @@ interface PayrollRun {
   total_gross_cents: number; total_super_cents: number; total_tax_cents: number
   total_net_estimate_cents: number; staff_count: number; created_at: string
   approved_at: string | null; aba_generated_at: string | null; line_items: LineItem[]
+  /** TEAM-7 — what was left out of this run because another run already holds it, in words. */
+  notes?: string | null
 }
 
 export default function PayrollPage() {
@@ -34,6 +37,9 @@ export default function PayrollPage() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [approving, setApproving] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+  // TEAM-7 — said after a pay run is made with some hours left out (they are already in another run), until the next one is made.
+  const [notice, setNotice] = useState<string | null>(null)
   // FIX-ROUND-6 P2 — the default period is the 1st–14th of the VENUE's current month. It was
   // `new Date(); setDate(1); toISOString()` — the UTC date of local midnight on the 1st, which on an
   // AU device is the LAST day of the previous month (and the device's month, not the venue's).
@@ -79,9 +85,23 @@ export default function PayrollPage() {
       body: JSON.stringify({ period_start: periodStart, period_end: periodEnd }),
     })
     const d = await r.json()
-    if (d.error) alert(d.error)
-    else { await load(); setExpanded(d.run_id) }
+    if (d.error) { setNotice(null); alert(d.error) }
+    else { setNotice(typeof d.notice === 'string' && d.notice ? d.notice : null); await load(); setExpanded(d.run_id) }
     setCreating(false)
+  }
+
+  // TEAM-7 — a pay run that is not approved holds its hours, so no other run can pay them. Cancelling lets go of them.
+  const cancel = async (run: PayrollRun) => {
+    const sheets = (run.line_items ?? []).reduce((n, l) => n + (l.timesheet_ids ?? []).length, 0)
+    const dates = `${new Date(run.period_start).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} to ${new Date(run.period_end).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`
+    if (!confirm(`Cancel the pay run for ${dates}?\n\nNobody is paid from a cancelled pay run. Its ${sheets} timesheet${sheets === 1 ? '' : 's'}, and any leave, allowances and deductions on it, go back to "not paid yet", so you can make the pay run again.\n\nA cancelled pay run cannot be brought back.`)) return
+    setCancelling(run.id)
+    const res = await saveFetch(`/api/staff/payroll/${run.id}/cancel`, { inline: true, method: 'POST' })
+    const j = await res.json().catch(() => null) as { error?: string; freed?: { timesheets: number; leave_days: number; pay_items: number } } | null
+    if (!res.ok) alert(j?.error ?? `The pay run was not cancelled (${res.status}).`)
+    else if (j?.freed) setNotice(`Pay run for ${dates} cancelled. ${j.freed.timesheets} timesheet${j.freed.timesheets === 1 ? '' : 's'}${j.freed.leave_days ? `, ${j.freed.leave_days} day${j.freed.leave_days === 1 ? '' : 's'} of leave` : ''}${j.freed.pay_items ? `, ${j.freed.pay_items} regular allowance${j.freed.pay_items === 1 ? '' : 's'} or deduction${j.freed.pay_items === 1 ? '' : 's'}` : ''} can go in a new pay run.`)
+    await load()
+    setCancelling(null)
   }
 
   const approve = async (runId: string) => {
@@ -188,6 +208,8 @@ export default function PayrollPage() {
               </button>
             </div>
             <p style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Pulls all approved timesheets in this period. Tax uses the ATO formula for payments from 1 July 2026.</p>
+            <p style={{ fontSize: 14, color: C.muted, marginTop: 4 }}>Hours are only paid once: a timesheet already in another pay run is left out of a new one.</p>
+            {notice && <p role="status" style={{ fontSize: 14, color: C.text, marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', lineHeight: 1.5 }}>{notice}</p>}
           </div>
 
           {loading ? <p style={{ color: C.muted }}>Loading…</p> : runs.length === 0 ? (
@@ -238,6 +260,13 @@ export default function PayrollPage() {
                               {approving === run.id ? 'Approving…' : '✓ Approve payroll run'}
                             </button>
                           )}
+                          {/* TEAM-7 — only a run that is not approved can be cancelled; the server refuses anything else, and anyone but the owner. */}
+                          {run.status === 'draft' && (
+                            <button onClick={() => void cancel(run)} disabled={cancelling === run.id || approving === run.id}
+                              style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, background: 'transparent', color: '#FCA5A5', border: '1px solid rgba(248,113,113,0.5)', cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
+                              {cancelling === run.id ? 'Cancelling…' : 'Cancel this pay run'}
+                            </button>
+                          )}
                           <button onClick={() => downloadABA(run.id)} disabled={!hasBanking}
                             title={!hasBanking ? 'Add staff bank details in the Settings tab first' : 'Download ABA file for internet banking'}
                             style={{ padding: '7px 16px', borderRadius: 8, background: hasBanking ? 'rgba(96,165,250,0.1)' : 'transparent', color: hasBanking ? C.blue : C.muted, border: `1px solid ${hasBanking ? C.blue + '44' : C.border}`, cursor: hasBanking ? 'pointer' : 'not-allowed', fontSize: 12 }}>
@@ -255,6 +284,8 @@ export default function PayrollPage() {
                           </a>
                         </div>
 
+                        {run.status === 'cancelled' && <p style={{ fontSize: 14, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.</p>}
+                        {run.notes && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', lineHeight: 1.5 }}>{run.notes}</p>}
                         {/* Line items table */}
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                           <thead>

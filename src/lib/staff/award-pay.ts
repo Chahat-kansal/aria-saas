@@ -56,9 +56,30 @@ export interface VerifiedAward {
   ft_pt: Column
   casual: Column
   notes: string[]
+  /**
+   * TEAM-7 job 5 — the award's own words on where the first overtime rate ends, read on the day named. Present = the
+   * engine splits overtime at exactly `first_hours` of overtime in the day. Absent = the clause could not be read, so the
+   * older hour-by-hour working is left alone and every tiered overtime line says "unverified".
+   */
+  overtime_clause?: { url: string; read_on: string; page_current_to: string; wording: string[] }
 }
 
 const READ_ON = '2026-12-20'
+/**
+ * TEAM-7 job 5 — OVERTIME TIERS, read 25 Dec 2026 from the Fair Work Commission's consolidated award pages
+ * (awards.fairwork.gov.au). library.fairwork.gov.au, where the tables above were read, was offline that day ("some of our
+ * services are offline"). ⚠ The pages reached were stored copies of OLDER consolidations than the tables above (see
+ * `page_current_to` on each): the row labels and percentages on them match the tables above, and the wording about how
+ * overtime is counted is quoted as it stood there. The Fast Food award page could not be reached at all (blocked), so its
+ * tier boundary is NOT verified and is left as it was.
+ *
+ * THE FAULT THIS FIXED: the tier ("first N hours" or "after N hours") was chosen once per clock hour, at the start of that
+ * hour, so the cheaper first rate could run for up to almost an hour past N. A 12.5-hour casual retail weekday paid 3.54
+ * hours at 175% and 0.96 at 225%, where the table says 3 and 1.5. Overtime is now cut at exactly N hours of overtime.
+ * What "overtime" is has NOT changed: hours past 8 in one shift. The awards' own tests for when overtime starts (weekly
+ * hours, the roster, the span of hours, 9 or 11 hours a day for a retail casual) are not worked out here, and never were.
+ */
+const OT_READ_ON = '2026-12-25'
 
 export const VERIFIED_AWARDS: Readonly<Record<VerifiedAwardKind, VerifiedAward>> = {
   retail: {
@@ -77,6 +98,10 @@ export const VERIFIED_AWARDS: Readonly<Record<VerifiedAwardKind, VerifiedAward>>
       overtime: { weekday_first: 1.75, weekday_after: 2.25, saturday_first: 1.75, saturday_after: 2.25, sunday: 2.25, public_holiday: 2.75, first_hours: 3 },
     },
     notes: ['Penalty rates cl. 22.1 Table 12; overtime cl. 21.2(c) Table 11 ("Monday to Saturday—first 3 hours").'],
+    overtime_clause: {
+      url: 'https://awards.fairwork.gov.au/MA000004.html', read_on: OT_READ_ON, page_current_to: '10 December 2025 (PR794061)',
+      wording: ['21.2(b) "Overtime is calculated on a daily basis."', 'Table 11—Overtime rates: "Monday to Saturday—first 3 hours" 150% / 175% casual; "Monday to Saturday—after 3 hours" 200% / 225%; "Sunday" 200% / 225%; "Public holiday" 250% / 275%.', 'Note 2: "The overtime rates for casual employees have been calculated by adding the casual loading prescribed by clause 11.1".'],
+    },
   },
   hospitality: {
     code: 'MA000009', name: 'Hospitality Industry (General) Award 2020',
@@ -97,6 +122,10 @@ export const VERIFIED_AWARDS: Readonly<Record<VerifiedAwardKind, VerifiedAward>>
       overtime: { weekday_first: null, weekday_after: null, saturday_first: null, saturday_after: null, sunday: null, public_holiday: null, first_hours: 2 },
     },
     notes: ['Penalty rates cl. 29.2 Table 14 (casual column "inclusive of casual loading"); evening/early-morning loadings are flat $ per hour or part hour.'],
+    overtime_clause: {
+      url: 'https://awards.fairwork.gov.au/MA000009.html', read_on: OT_READ_ON, page_current_to: '27 August 2024 (PR777236 and PR777967)',
+      wording: ['28.3 "In calculating overtime payments, overtime worked on any day stands alone from overtime worked on any other day."', 'Table 13—Overtime rates: "Monday to Friday—first 2 hours" 150%; "Monday to Friday—after 2 hours" 200%; "Midnight Friday to midnight Sunday" 200%; "Rostered day off" 200%.'],
+    },
   },
   restaurant: {
     code: 'MA000119', name: 'Restaurant Industry Award 2020',
@@ -116,6 +145,10 @@ export const VERIFIED_AWARDS: Readonly<Record<VerifiedAwardKind, VerifiedAward>>
       overtime: { weekday_first: null, weekday_after: null, saturday_first: null, saturday_after: null, sunday: null, public_holiday: null, first_hours: 2 },
     },
     notes: ['Penalty rates cl. 24.2 Table 8; overtime cl. 23.4 Table 7. Casual Sunday uses the Level 3–6 column (175%) because level is not recorded.'],
+    overtime_clause: {
+      url: 'https://awards.fairwork.gov.au/MA000119.html', read_on: OT_READ_ON, page_current_to: '27 August 2024 (PR777355 and PR778103)',
+      wording: ['23.3 "In calculating overtime payments, overtime worked on any day stands alone from overtime worked on any other day."', 'Table 7: "Monday to Friday—first 2 hours" 150; "Monday to Friday—after 2 hours" 200; "Saturday—first 2 hours" 175; "Saturday—after 2 hours" 200; "Sunday—all time worked" 200.'],
+    },
   },
   fast_food: {
     code: 'MA000003', name: 'Fast Food Industry Award 2010',
@@ -227,6 +260,12 @@ export interface ShiftPayInput {
   minEngagementHours?: number | null
   /** No meal break was given: `pct` of the ordinary hourly rate is added for each hour worked past `afterHours`. */
   missedMeal?: { pct: number; afterHours: number } | null
+  /**
+   * TEAM-7 — the sentence that says this person's award minimum is a junior rate (award-rules.ts personFloor writes one,
+   * beginning "Junior rate:"). Only words: the junior percentage itself is already inside `floor`. Given → every pay line
+   * says so. Not given → no line claims a junior rate.
+   */
+  juniorWords?: string | null
 }
 
 export interface ShiftPay {
@@ -241,16 +280,84 @@ export interface ShiftPay {
   /** TEAM-3 — hours added to reach the award's minimum shift, and cents added for a meal break not given. Both are inside `cents`. */
   topup_hours?: number
   missed_meal_cents?: number
+  /**
+   * TEAM-7 (bar 24) — the same `cents`, split by type of pay. The lines add up to `cents` to the cent, always: they are the
+   * working of that one figure, not a second calculation. Empty when nothing was paid.
+   */
+  lines: PayLine[]
 }
 
-/** Price one (award, column) combination of a shift. */
-function priceOne(slices: Array<{ date: string; hour: number; hours: number }>, award: VerifiedAward, col: PayEmployment,
-  rateCents: number | null, state: AuState, flags: Set<PayFlag>, unknownDates: Set<string>, floorHourly?: number): number {
+export type PayLineType =
+  | 'ordinary' | 'evening' | 'early_morning' | 'saturday' | 'sunday' | 'public_holiday' | 'overtime'
+  /** Time paid but not worked, to reach the award's shortest shift. */
+  | 'minimum_shift'
+  /** The award's extra for a meal break that was not given. Its `hours` are the hours the extra is paid on, not extra hours of work. */
+  | 'missed_meal'
+
+export const PAY_LINE_LABEL: Record<PayLineType, string> = {
+  ordinary: 'Ordinary hours', evening: 'Evening', early_morning: 'Early morning', saturday: 'Saturday', sunday: 'Sunday',
+  public_holiday: 'Public holiday', overtime: 'Overtime', minimum_shift: 'Minimum shift top-up', missed_meal: 'Missed meal break',
+}
+
+export interface PayLine {
+  type: PayLineType
+  /** The kind of day the hours fell on (an overtime line says which day's overtime it is). */
+  day: DayKind
+  /** Hours on this line, to 4 places. Every line except `missed_meal` adds up to the paid hours plus any minimum-shift top-up. */
+  hours: number
+  /** Cents an hour actually paid on this line. Not rounded to a whole cent: a casual Sunday on $31.50 is 4410 exactly, others are not. */
+  rate_cents: number
+  /**
+   * What the award gives this time, as a multiple of its minimum hourly rate (1.75 = 175%). null = UNKNOWN: the award's rate
+   * for this time could not be verified, so the line was paid at no less than 2 times the ordinary rate and must be checked.
+   */
+  multiplier: number | null
+  /** Dollars an hour the award adds on top of the percentage (hospitality and restaurant evenings), in cents. 0 when there is none. */
+  flat_cents: number
+  cents: number
+  /** Why this rate, in plain words. */
+  reason: string
+  award: VerifiedAwardKind
+  /** The award column paid: 'casual' rates include the 25% casual loading. */
+  employment: PayEmployment
+  /**
+   * Casual only: the part of `cents` that is the 25% casual loading. null = not a casual line, or UNKNOWN (an overtime
+   * line or an unverified rate: the award text read does not say how the loading sits inside those rates, so it is not guessed).
+   */
+  casual_loading_cents: number | null
+  /** True when the award minimum used for this person is a junior rate (the caller said so in `juniorWords`). */
+  junior: boolean
+  /** True when the rate on file was under the award minimum for this time and the award minimum was paid. */
+  raised_to_award_minimum: boolean
+  /**
+   * Overtime lines only. 'verified' = the hours are cut where the award's overtime clause says the first rate ends (the
+   * clause is quoted in VERIFIED_AWARDS[award].overtime_clause). 'unverified' = that clause could not be read, so the cut is
+   * the older hour-by-hour one and must be checked. Left off every other line, and off overtime on a day with one overtime rate (Sunday, public holiday).
+   */
+  overtime_tier?: 'verified' | 'unverified'
+}
+
+/** One stretch of a shift at one rate, before rounding: what priceOne adds to its total, with why. */
+interface Seg {
+  type: PayLineType; day: DayKind; hours: number; rate: number; multiplier: number | null; flat: number
+  raised: boolean; noRate: boolean; holidayUnknown: boolean; date: string
+  /** Weekday band the hours fell in, for the words. */
+  band?: { from: number; to: number }
+  /** Overtime only: which tier, whether the time's own rate was higher than the overtime rate, and whether where the first tier ends was read from the award. */
+  ot?: { first: boolean; firstHours: number; ownRateHigher: boolean; /** null = this day has one overtime rate, so there is no tier to cut. */ tierVerified: boolean | null }
+}
+
+/** Price one (award, column) combination of a shift. `segs`, when given, receives the working behind the total. */
+function priceOne(slices: Array<{ date: string; hour: number; hours: number; topup?: boolean }>, award: VerifiedAward, col: PayEmployment,
+  rateCents: number | null, state: AuState, flags: Set<PayFlag>, unknownDates: Set<string>, floorHourly?: number, segs?: Seg[]): number {
   const c = award[col]
   const minCents = (floorHourly != null && floorHourly > 0 ? floorHourly : award.min_hourly) * 100
   // Relative scaling of the stored rate: stored rate is this person's ORDINARY rate for this column.
   const rel = (pct: number) => (rateCents != null ? rateCents * (pct / c.ordinary) : 0)
+  // TEAM-7 — `raised` is remembered beside the figure so a pay line can say it. The figure itself is worked out exactly as before.
+  let lastRaised = false
   const hourCents = (pct: Pct, flat: number): number => {
+    lastRaised = false
     if (pct == null) {
       flags.add('cell_unknown')
       const stored = rateCents != null ? rateCents * UNKNOWN_CELL_FLOOR_MULTIPLIER : 0
@@ -258,7 +365,7 @@ function priceOne(slices: Array<{ date: string; hour: number; hours: number }>, 
     }
     const relative = rel(pct) + flat
     const floor = minCents * pct + flat
-    if (rateCents != null && relative + 1e-9 < floor) flags.add('award_floor_applied')
+    if (rateCents != null && relative + 1e-9 < floor) { flags.add('award_floor_applied'); lastRaised = true }
     return Math.max(relative, floor)
   }
   let worked = 0
@@ -268,26 +375,44 @@ function priceOne(slices: Array<{ date: string; hour: number; hours: number }>, 
     if (holidayUnknown) { flags.add('holiday_unknown'); unknownDates.add(s.date) }
     // Penalty for the time itself.
     let pct: Pct; let flat = 0
+    let bandOf: { from: number; to: number } | undefined
     if (kind === 'weekday') {
       const band = c.weekday_bands.find(b => s.hour >= b.from && s.hour < b.to)
       pct = band ? band.pct : c.ordinary
       flat = band ? band.flat_cents : 0
+      bandOf = band ? { from: band.from, to: band.to } : undefined
     } else pct = c[kind]
     const penalty = hourCents(pct, flat)
+    const penaltyRaised = lastRaised
     // Overtime: worked hours past 8 in this shift. Never paid below the time's own penalty.
     const otHours = Math.max(0, Math.min(s.hours, worked + s.hours - 8))
     const ordHours = s.hours - otHours
-    let otRate = penalty
+    // TEAM-7 job 5 — overtime in this hour, cut at exactly `first_hours` of overtime where the award's clause was read
+    // (overtime_clause). Where it was not, the tier is chosen once for the whole hour, as it always was, and the line says so.
+    const otParts: Array<{ hours: number; rate: number } & Pick<Seg, 'multiplier' | 'flat' | 'raised' | 'ot'>> = []
     if (otHours > 0) {
       const into = Math.max(0, worked - 8) // OT hours already worked before this slice
       const o = c.overtime
-      const otPct: Pct = kind === 'public_holiday' ? o.public_holiday
-        : kind === 'sunday' ? o.sunday
-        : kind === 'saturday' ? (into < o.first_hours ? o.saturday_first : o.saturday_after)
-        : (into < o.first_hours ? o.weekday_first : o.weekday_after)
-      otRate = Math.max(penalty, hourCents(otPct, 0))
+      const tiered = kind === 'saturday' || kind === 'weekday', exact = !!award.overtime_clause
+      const firstHours = !tiered ? 0 : exact ? Math.max(0, Math.min(otHours, o.first_hours - into)) : into < o.first_hours ? otHours : 0
+      for (const part of [{ first: true, hours: firstHours }, { first: false, hours: otHours - firstHours }]) {
+        if (!(part.hours > 1e-9)) continue
+        const otPct: Pct = kind === 'public_holiday' ? o.public_holiday
+          : kind === 'sunday' ? o.sunday
+          : kind === 'saturday' ? (part.first ? o.saturday_first : o.saturday_after)
+          : (part.first ? o.weekday_first : o.weekday_after)
+        const own = hourCents(otPct, 0), ownRaised = lastRaised
+        const ownRateHigher = penalty > own
+        otParts.push({ hours: part.hours, rate: Math.max(penalty, own), multiplier: ownRateHigher ? pct : otPct, flat: ownRateHigher ? flat : 0, raised: ownRateHigher ? penaltyRaised : ownRaised, ot: { first: tiered && part.first, firstHours: tiered ? o.first_hours : 0, ownRateHigher, tierVerified: tiered ? exact : null } })
+      }
     }
-    total += ordHours * penalty + otHours * otRate
+    total += ordHours * penalty + otParts.reduce((t, x) => t + x.hours * x.rate, 0)
+    if (segs) {
+      const common = { day: kind, noRate: rateCents == null, holidayUnknown, date: s.date }
+      const timeType: PayLineType = s.topup ? 'minimum_shift' : kind !== 'weekday' ? kind : !bandOf ? 'ordinary' : bandOf.from >= 12 ? 'evening' : 'early_morning'
+      if (ordHours > 0) segs.push({ ...common, type: timeType, hours: ordHours, rate: penalty, multiplier: pct, flat, raised: penaltyRaised, band: bandOf })
+      for (const x of otParts) segs.push({ ...common, type: s.topup ? 'minimum_shift' : 'overtime', ...x, band: x.ot?.ownRateHigher ? bandOf : undefined })
+    }
     worked += s.hours
   }
   return total
@@ -301,7 +426,7 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
   const paid = input.paidHours != null ? Math.max(0, input.paidHours) : Math.max(0, elapsedH - (Number(input.breakMinutes) || 0) / 60)
   const scale = elapsedH > 0 ? paid / elapsedH : 0
   // Hour slices in local wall-clock time, each scaled so they sum to the paid hours.
-  const slices: Array<{ date: string; hour: number; hours: number }> = []
+  const slices: Array<{ date: string; hour: number; hours: number; topup?: boolean }> = []
   for (let m = a; m < b;) {
     const next = Math.min(b, Math.floor(m / 60) * 60 + 60)
     const wall = fromMin(m)
@@ -312,7 +437,7 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
   const flags = new Set<PayFlag>()
   // TEAM-3 — a shift shorter than the award's minimum is paid up to it: the missing time is priced as more of its last hour.
   const topup = input.minEngagementHours != null && paid > 0 && input.minEngagementHours > paid + 1e-9 ? input.minEngagementHours - paid : 0
-  if (topup > 0 && slices.length) { const last = slices[slices.length - 1]; slices.push({ date: last.date, hour: last.hour, hours: topup }); flags.add('min_engagement_topup') }
+  if (topup > 0 && slices.length) { const last = slices[slices.length - 1]; slices.push({ date: last.date, hour: last.hour, hours: topup, topup: true }); flags.add('min_engagement_topup') }
   const unknownDates = new Set<string>()
   if (rate == null) flags.add('rate_unknown')
   const emp = employmentColumns(input.employmentType)
@@ -323,19 +448,23 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
   // paid candidate actually raised are reported beside the global ones.
   let best = -1
   let bestFlags = new Set<PayFlag>()
+  let bestSegs: Seg[] = [], bestAward: VerifiedAwardKind = awards[0], bestCol: PayEmployment = emp.cols[0]
   for (const k of awards) for (const col of emp.cols) {
     const f = new Set<PayFlag>()
-    const v = priceOne(slices, VERIFIED_AWARDS[k], col, rate, input.state, f, unknownDates, input.floor?.[k])
-    if (v > best) { best = v; bestFlags = f }
+    const segs: Seg[] = []
+    const v = priceOne(slices, VERIFIED_AWARDS[k], col, rate, input.state, f, unknownDates, input.floor?.[k], segs)
+    if (v > best) { best = v; bestFlags = f; bestSegs = segs; bestAward = k; bestCol = col }
   }
   for (const f of bestFlags) flags.add(f)
   best = Math.max(0, best)
   // TEAM-3 — a meal break not given: the award's extra on the ORDINARY hourly rate (the stored rate, never under the award's own).
   let missed = 0
+  let missedLine: { hours: number; rate: number; pct: number; afterHours: number } | null = null
   if (input.missedMeal && input.missedMeal.pct > 0 && paid > input.missedMeal.afterHours + 1e-9) {
     const ordinary = Math.max(rate ?? 0, ...awards.flatMap(k => emp.cols.map(col => (input.floor?.[k] ?? VERIFIED_AWARDS[k].min_hourly) * 100 * VERIFIED_AWARDS[k][col].ordinary)))
     missed = Math.round(ordinary * input.missedMeal.pct * (paid - input.missedMeal.afterHours))
     best += missed; flags.add('missed_meal_extra')
+    missedLine = { hours: paid - input.missedMeal.afterHours, rate: ordinary * input.missedMeal.pct, pct: input.missedMeal.pct, afterHours: input.missedMeal.afterHours }
   }
   const startDay = dayKindOf(startWall.slice(0, 10), input.state)
   return {
@@ -347,7 +476,76 @@ export function priceShiftPay(input: ShiftPayInput): ShiftPay {
     start_day: startDay.kind,
     ...(topup > 0 ? { topup_hours: +topup.toFixed(2) } : {}),
     ...(missed > 0 ? { missed_meal_cents: missed } : {}),
+    lines: payLines(bestSegs, Math.round(best), missed > 0 ? missedLine : null, missed, {
+      award: bestAward, col: bestCol, awardsInDoubt: awards.length > 1, employmentKnown: emp.known, juniorWords: input.juniorWords ?? null, minEngagementHours: input.minEngagementHours ?? null,
+    }),
   }
+}
+
+const hourWords = (h: number) => (h === 0 || h === 24 ? 'midnight' : h === 12 ? 'midday' : h < 12 ? `${h} am` : `${h - 12} pm`)
+const pctWords = (m: number) => `${+(m * 100).toFixed(2)}%`
+const dayWords: Record<DayKind, string> = { weekday: 'a weekday', saturday: 'a Saturday', sunday: 'a Sunday', public_holiday: 'a public holiday' }
+
+/**
+ * TEAM-7 (bar 24) — the winning candidate's working, grouped into pay lines and rounded so the lines add up to `totalCents`
+ * exactly. Whole cents are given to each line rounded down, and the cents left over go one each to the lines that lost the
+ * most by rounding down. No line is ever more than a cent away from its own hours times rate.
+ */
+function payLines(segs: Seg[], totalCents: number, missedLine: { hours: number; rate: number; pct: number; afterHours: number } | null, missedCents: number,
+  ctx: { award: VerifiedAwardKind; col: PayEmployment; awardsInDoubt: boolean; employmentKnown: boolean; juniorWords: string | null; minEngagementHours: number | null }): PayLine[] {
+  const award = VERIFIED_AWARDS[ctx.award], c = award[ctx.col], casual = ctx.col === 'casual'
+  const groups = new Map<string, Seg & { exact: number; dates: Set<string> }>()
+  for (const s of segs) {
+    if (!(s.hours > 0)) continue
+    const key = [s.type, s.day, s.rate.toFixed(6), s.multiplier ?? 'unknown', s.flat, s.raised, s.holidayUnknown, s.band ? `${s.band.from}-${s.band.to}` : '', s.ot ? `${s.ot.first}${s.ot.ownRateHigher}${s.ot.tierVerified}` : ''].join('|')
+    const g = groups.get(key)
+    if (g) { g.hours += s.hours; g.exact += s.hours * s.rate; g.dates.add(s.date) }
+    else groups.set(key, { ...s, exact: s.hours * s.rate, dates: new Set([s.date]) })
+  }
+  const rows = [...groups.values()]
+  // Round down, then hand out what is left, largest loss first, so the lines add up to the shift total to the cent.
+  const hoursTotal = totalCents - missedCents
+  const cents = rows.map(r => Math.floor(r.exact + 1e-9))
+  let left = hoursTotal - cents.reduce((a, b) => a + b, 0)
+  const order = rows.map((r, i) => ({ i, lost: r.exact - cents[i] })).sort((a, b) => b.lost - a.lost || a.i - b.i)
+  for (let n = 0; left > 0 && order.length; n++, left--) cents[order[n % order.length].i]++
+  for (let n = 0; left < 0 && order.length; n++, left++) cents[order[order.length - 1 - (n % order.length)].i]--
+
+  const awardWords = `${award.name}${ctx.awardsInDoubt ? ', the highest of the awards that may cover this business: check which one applies' : ''}`
+  const lines: PayLine[] = rows.map((r, i) => {
+    const known = r.multiplier != null
+    const what = r.type === 'ordinary' ? 'Ordinary weekday hours'
+      : r.type === 'evening' || r.type === 'early_morning' ? `Weekday ${r.type === 'evening' ? 'evening' : 'early morning'} hours${r.band ? ` (${hourWords(r.band.from)} to ${hourWords(r.band.to)})` : ''}`
+      : r.type === 'saturday' ? 'Saturday hours' : r.type === 'sunday' ? 'Sunday hours' : r.type === 'public_holiday' ? 'Public holiday hours'
+      : r.type === 'minimum_shift' ? `Not worked: paid to reach the award's shortest shift${ctx.minEngagementHours ? ` of ${+ctx.minEngagementHours.toFixed(2)} hours` : ''}, at the rate of the last hour worked`
+      : `Overtime on ${dayWords[r.day]} (past 8 hours in the shift)${r.ot && r.ot.firstHours ? (r.ot.first ? `, at the rate for the first ${r.ot.firstHours} hours of overtime` : `, at the rate after the first ${r.ot.firstHours} hours of overtime`) : ''}`
+    const rateWords = !known
+      ? `the award's rate for this time is UNKNOWN (Aria could not verify it), so it is paid at no less than ${UNKNOWN_CELL_FLOOR_MULTIPLIER} times the ordinary rate. Check it`
+      : `${pctWords(r.multiplier!)} of the minimum rate${r.flat ? ` plus $${(r.flat / 100).toFixed(2)} an hour` : ''}${casual && r.type !== 'overtime' ? ', which includes the 25% casual loading' : ''}`
+    const extra = [
+      r.ot?.ownRateHigher ? 'The rate for the time of day is paid because it is higher than the overtime rate.' : '',
+      r.ot && r.ot.tierVerified === false ? `UNVERIFIED: Aria could not read this award's overtime clause, so where the first ${r.ot.firstHours} hours of overtime end has not been checked against it. Check this line.` : '',
+      casual && r.type === 'overtime' && known ? 'The casual overtime rate is the award\u2019s own figure; how much of it is casual loading is unknown.' : '',
+      !ctx.employmentKnown ? `Employment type is not recorded, so the higher of the full-time/part-time and casual rates is paid (${casual ? 'casual' : 'full-time/part-time'}). Check it.` : '',
+      r.noRate ? 'No pay rate is on file, so the award minimum is paid.' : r.raised ? 'The rate on file was below the award minimum for this time, so the award minimum is paid.' : '',
+      r.holidayUnknown ? `Aria does not know whether ${[...r.dates].sort().join(', ')} is a public holiday, so the public holiday rate is paid. Check it.` : '',
+      ctx.juniorWords ? `The award minimum used for this person is a junior rate. ${ctx.juniorWords}` : '',
+    ].filter(Boolean).join(' ')
+    // The casual loading inside the line: 25% of the base rate, where the paid rate is the award's percentage of that base.
+    const loading = !casual ? null : !known || r.type === 'overtime' ? null : Math.round(cents[i] * ((r.rate - r.flat) / r.rate) * ((c.ordinary - 1) / r.multiplier!))
+    return {
+      type: r.type, day: r.day, hours: +r.hours.toFixed(4), rate_cents: +r.rate.toFixed(4), multiplier: r.multiplier, flat_cents: r.flat, cents: cents[i],
+      reason: `${what}: ${rateWords} (${awardWords}).${extra ? ' ' + extra : ''}`,
+      award: ctx.award, employment: ctx.col, casual_loading_cents: loading, junior: !!ctx.juniorWords, raised_to_award_minimum: r.raised && !r.noRate,
+      ...(r.ot && r.ot.tierVerified != null ? { overtime_tier: r.ot.tierVerified ? 'verified' as const : 'unverified' as const } : {}),
+    }
+  })
+  if (missedLine && missedCents > 0) lines.push({
+    type: 'missed_meal', day: rows[0]?.day ?? 'weekday', hours: +missedLine.hours.toFixed(4), rate_cents: +missedLine.rate.toFixed(4), multiplier: missedLine.pct, flat_cents: 0, cents: missedCents,
+    reason: `No meal break was recorded: the award adds ${pctWords(missedLine.pct)} of the ordinary hourly rate for each hour worked past ${+missedLine.afterHours.toFixed(2)} hours (${awardWords}).`,
+    award: ctx.award, employment: ctx.col, casual_loading_cents: null, junior: !!ctx.juniorWords, raised_to_award_minimum: false,
+  })
+  return lines
 }
 
 /** The lowest the award allows for one ordinary hour of this kind (cents), for the given column. */

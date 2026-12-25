@@ -18,6 +18,8 @@ const TimesheetPatchBody = z.object({
   break_minutes: zNumeric.nullish(),
   notes: z.string().nullish(),
   approved: zFlag.nullish(),
+  /** TEAM-7 — why the time was changed. Kept in the timesheet's history beside what changed. */
+  reason: z.string().nullish(),
 }).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -67,7 +69,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const was = { clock_in: existing.clock_in ?? null, clock_out: existing.clock_out ?? null, break_minutes: Number(existing.break_minutes) || 0 }
   const now = { clock_in: update.clock_in ?? was.clock_in, clock_out: update.clock_out ?? was.clock_out, break_minutes: update.break_minutes !== undefined ? Number(update.break_minutes) || 0 : was.break_minutes }
   if (was.clock_in !== now.clock_in || was.clock_out !== now.clock_out || was.break_minutes !== now.break_minutes) {
-    update.allowances = [...entriesOf(existing.allowances), { type: 'edit', at: new Date().toISOString(), by: user.id, ...(actor.kind === 'manager' ? { by_name: actor.name } : {}), was, now }]
+    update.allowances = [...entriesOf(existing.allowances), { type: 'edit', at: new Date().toISOString(), by: user.id, ...(actor.kind === 'manager' ? { by_name: actor.name } : {}), was, now, ...(String(body.reason ?? '').trim() ? { why: String(body.reason).trim().slice(0, 300) } : {}) }]
   }
 
   if (body.approved === true) {

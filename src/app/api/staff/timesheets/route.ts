@@ -22,6 +22,8 @@ const TimesheetCreateBody = z.object({
   break_minutes: zNumeric.nullish(),
   break_type: z.string().nullish(),
   notes: z.string().nullish(),
+  /** TEAM-7 — why the entry was added by hand. Kept in the timesheet's history. */
+  reason: z.string().nullish(),
 }).passthrough()
 
 async function _GET(req: Request) {
@@ -106,6 +108,8 @@ async function _POST(req: Request) {
     is_overtime: overtimeHours > 0,
     overtime_cents: overtimePay,
     notes: (body as any).notes ?? null,
+    // TEAM-7 — an entry typed in by hand says so in its own history, with the reason given.
+    ...(String(body.reason ?? '').trim() ? { allowances: [{ type: 'added', at: new Date().toISOString(), by: g.user.id, why: String(body.reason).trim().slice(0, 300) }] } : {}),
     status: body.clock_out ? 'pending' : 'active',
     updated_at: new Date().toISOString(),
   }).select('*').single()

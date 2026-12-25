@@ -8,6 +8,7 @@
  * separable entitlements; each deduction with its amount and where it was paid; and super contributions with the fund's name.
  */
 import type { PayrollLineItem } from './payroll'
+import { payLineWords } from './payroll-lines'
 
 export interface Payslip {
   run_id: string; staff_member_id: string | null
@@ -21,6 +22,11 @@ export interface Payslip {
   /** Penalty rates, overtime, loadings and award top-ups: everything paid for the hours beyond rate × hours. */
   penalties_cents: number
   casual_note: string | null
+  /**
+   * TEAM-7 (bar 24) — the pay for the hours split by type, as the pay run saved it: the same dollars as `ordinary` plus
+   * `penalties_cents`, shown another way, so it is never added to them. Empty for a run made before the split was kept.
+   */
+  pay_lines: Array<{ label: string; detail: string; cents: number; reason: string }>
   allowances: Array<{ label: string; cents: number }>
   leave: Array<{ label: string; hours: number; cents: number }>
   deductions: Array<{ label: string; cents: number; paid_to: string | null }>
@@ -50,6 +56,7 @@ export function buildPayslip(run: { id: string; period_start: string; period_end
     gross_cents: line.gross_pay_cents, net_cents: line.net_pay_cents, tax_cents: line.tax_withheld_cents,
     ordinary: { rate_cents: line.hourly_rate_cents, hours: line.hours_worked, cents: ordinary }, penalties_cents: Math.max(0, wages - ordinary),
     casual_note: line.employment_type === 'casual' ? 'The hourly rate includes casual loading.' : null,
+    pay_lines: (line.pay_lines ?? []).map(l => ({ label: l.label, detail: payLineWords(l), cents: l.cents, reason: l.reason })),
     allowances: (line.allowance_items ?? []).map(a => ({ label: a.label, cents: a.cents })),
     leave: (line.leave_items ?? []).map(l => ({ label: LEAVE[l.leave_type] ?? l.leave_type, hours: l.hours, cents: l.cents })),
     deductions: (line.deduction_items ?? []).map(d => ({ label: d.label, cents: d.cents, paid_to: d.paid_to })),
