@@ -132,14 +132,16 @@ describe('pay split by type on a pay run (engine self-consistency, not Fair Work
     const owner = (await call(listRuns, 'GET')).json.runs as Array<{ total_net_estimate_cents: number; notes: string | null; approved_at: string | null; line_items: Array<{ staff_member_id: string; bank_account: string | null; pay_lines?: unknown[] }> }>
     expect(owner).toHaveLength(1)
     expect(owner[0].total_net_estimate_cents).toBeGreaterThan(0)
-    expect(owner[0].line_items.find(l => l.staff_member_id === SAM)).toMatchObject({ bank_account: '12345678', pay_lines: expect.any(Array) })
+    expect(owner[0].line_items.find(l => l.staff_member_id === SAM)).toMatchObject({ bank_account: '12345678', gross_pay_cents: expect.any(Number) })
+    // The split is not in the list (the run's own page reads it): 35 people over 24 runs made the pay page slow to open.
+    expect(owner[0].line_items.every(l => l.pay_lines === undefined)).toBe(true)
     // Kit is a manager the owner has let run pay.
     Object.assign(rowsOf('staff_members').find(m => m.id === KIT)!, { user_id: 'u-kit', portal_enabled: true, custom_fields: { hr: { permissions: ['run_pay'] } } })
     state.user = { id: 'u-kit' }
     const mgr = await call(listRuns, 'GET')
     expect(mgr.status).toBe(200)
     const seen = (mgr.json.runs as typeof owner)[0].line_items.find(l => l.staff_member_id === SAM)!
-    expect(seen).toMatchObject({ bank_account: null, bank_bsb: null, bank_account_name: null, pay_lines: expect.any(Array) })
+    expect(seen).toMatchObject({ bank_account: null, bank_bsb: null, bank_account_name: null, gross_pay_cents: expect.any(Number) })
   })
 })
 

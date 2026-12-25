@@ -79,6 +79,16 @@ const isLeave = (k: string) => k.startsWith('leave:'), isItem = (k: string) => k
 const itemOf = (k: string) => k.slice(0, k.lastIndexOf(':'))
 
 /** Timesheet id → the run that holds it. An approved run wins over a draft, so the reason given is the stronger one. */
+/** Job 8 — timesheets the database says are paid (payroll_run_id) that no run read above accounts for: the runs they name, by their real dates. */
+export async function addMarked(businessId: string, held: Map<string, RunHold>, sheets: Array<{ id: unknown; payroll_run_id?: unknown }>): Promise<void> {
+  const loose = sheets.filter(s => s.payroll_run_id && !held.has(String(s.id)))
+  if (!loose.length) return
+  const { data, error } = await supabaseAdmin.from('payroll_runs').select('id,status,period_start,period_end').eq('business_id', businessId).in('id', [...new Set(loose.map(s => String(s.payroll_run_id)))])
+  if (error) throw new Error('payroll_runs read failed: ' + error.message)
+  const runs = new Map(((data ?? []) as RunRow[]).map(r => [String(r.id), r]))
+  for (const s of loose) { const r = runs.get(String(s.payroll_run_id)); held.set(String(s.id), { run_id: String(s.payroll_run_id), status: String(r?.status ?? 'approved'), period_start: String(r?.period_start ?? '').slice(0, 10), period_end: String(r?.period_end ?? '').slice(0, 10) }) }
+}
+
 export function heldBy(runs: RunRow[], opts: { exceptRunId?: string | null; approvedOnly?: boolean } = {}): Map<string, RunHold> {
   const out = new Map<string, RunHold>()
   for (const r of runs) {

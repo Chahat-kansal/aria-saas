@@ -9,7 +9,8 @@ import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayWindow } from './schedule-week'
 import { awardContextFor, DEFAULT_AWARD_CONTEXT, loadPayPersons, type AwardContext } from './roster'
-import { alreadyInARun, anyLeftOut, clashes, heldBy, keysOf, runsAround, SAVE_RACE_WORDS, saveRefusedWords, type LeftOut } from './payroll-once'
+import { correctionIdsOf } from './payroll-claim'
+import { addMarked, alreadyInARun, anyLeftOut, clashes, heldBy, keysOf, runsAround, SAVE_RACE_WORDS, saveRefusedWords, type LeftOut } from './payroll-once'
 
 export interface PayrollLineItem {
   staff_member_id: string | null
@@ -49,6 +50,8 @@ export interface PayrollLineItem {
   leave_pay_cents?: number
   deduction_items?: Array<{ label: string; cents: number; paid_to: string | null; id?: string }>
   deductions_cents?: number
+  /** TEAM-7 job 9 — corrections to closed weeks paid on this run (payroll-corrections.ts). In gross, tax and super; not in wages_cents or hours_worked. */
+  correction_items?: Array<{ id: string; label: string; cents: number }>
   early_pay?: Array<{ id: string; cents: number; paid_on: string }>
   early_pay_cents?: number
   /** Sentences for the owner: what was not paid or not taken, and why. */
@@ -183,7 +186,7 @@ export async function buildPayrollRunChecked(
   const period = venueDayWindow(periodStart, periodEnd, await resolveBusinessTimezone(businessId))
   const { data: approvedSheets, error: tsErr } = await allRows(supabaseAdmin
     .from('pos_timesheets')
-    .select('id, staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents, pay_rate_cents, break_type, hours_worked, is_overtime, overtime_cents')
+    .select('id, staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents, pay_rate_cents, break_type, hours_worked, is_overtime, overtime_cents, payroll_run_id')
     .eq('business_id', businessId)
     .eq('approved', true)
     .gte('clock_in', period.from)
@@ -194,6 +197,7 @@ export async function buildPayrollRunChecked(
   // TEAM-7 — every approved timesheet in the dates used to go in, whether or not an earlier run had already paid it.
   // Job 3 — read even when there are no timesheets: paid leave and per-pay items are held by earlier runs too.
   const held = heldBy(await runsAround(businessId, periodStart, periodEnd))
+  await addMarked(businessId, held, (approvedSheets ?? []) as Array<{ id: unknown; payroll_run_id?: unknown }>)
   const heldKeys: string[] = (approvedSheets ?? []).map(t => String(t.id)).filter(id => held.has(id))
   const timesheets = (approvedSheets ?? []).filter(t => !held.has(String(t.id)))
 
@@ -341,6 +345,9 @@ export async function savePayrollRunChecked(
   const sheetIds = keysOf(lines, periodStart, periodEnd)
   const before = await alreadyInARun(businessId, periodStart, periodEnd, sheetIds)
   if (anyLeftOut(before)) return { refused: saveRefusedWords(before), clash: before }
+  // Job 9 — a correction is not tied to the run's dates, so it is looked for on every live run.
+  const fixIds = correctionIdsOf(lines), fixesHeld = async (except: string | null) => (fixIds.length ? (await (await import('./payroll-corrections')).correctionsHeld(businessId, fixIds, except)).size : 0)
+  if (await fixesHeld(null)) return { refused: 'This pay run was not saved: a correction on it is already on another pay run. Each is only paid once. Make the pay run again.', clash: before }
 
   const totalGross = lines.reduce((s, l) => s + l.gross_pay_cents, 0)
   const totalSuper = lines.reduce((s, l) => s + l.super_cents, 0)
@@ -386,6 +393,8 @@ export async function savePayrollRunChecked(
       super_cents: l.super_cents,
       net_estimate_cents: l.net_pay_cents,
       timesheet_ids: l.timesheet_ids,
+      // Job 8 — the split by type, and any correction, on the stored line itself: together they are the pay before leave and allowances.
+      pay_lines: [...(l.pay_lines ?? []), ...(l.correction_items ?? []).map(c => ({ type: 'correction', label: 'Correction', hours: null, rate_cents: null, cents: c.cents, reason: c.label, correction_id: c.id }))],
   })))
   if (linesErr) {
     console.error('[payroll] staff lines were not saved:', linesErr.message)
@@ -398,7 +407,7 @@ export async function savePayrollRunChecked(
 
   // TEAM-7 — look again now that this run is written. Another run holding the same hours means two were saved at once.
   const after = await alreadyInARun(businessId, periodStart, periodEnd, sheetIds, { exceptRunId: String(run.id) })
-  if (anyLeftOut(after)) {
+  if (anyLeftOut(after) || await fixesHeld(String(run.id))) {
     const { error: backErr } = await supabaseAdmin.from('payroll_runs').update({ status: 'cancelled', notes: SAVE_RACE_WORDS, updated_at: new Date().toISOString() })
       .eq('id', run.id).eq('business_id', businessId).eq('status', 'draft')
     if (backErr) console.error('[payroll] a second pay run for the same hours could not be cancelled; approval will still refuse it:', run.id, backErr.message)

@@ -10,10 +10,10 @@ import { areasOf, type PartedShift } from './shift-parts'
 export type Col = 'hours' | 'agreed' | 'diff' | 'job' | 'area' | 'type' | 'shifts' | 'cost' | 'phone'
 /** `say` is the word a sort heading is read out with; `slim` is the width in the compact week (TEAM-7). */
 export const COLS: Record<Col, { label: string; wide: number; help: string; say?: string; slim: number; short?: string }> = {
-  hours: { label: 'Hours', wide: 62, help: 'Hours rostered this week', slim: 42 }, agreed: { label: 'Agreed or wanted', wide: 104, help: 'Agreed hours a week, or the hours they want', slim: 50, short: 'Agreed' },
+  hours: { label: 'Hours', wide: 62, help: 'Hours rostered this week', slim: 40 }, agreed: { label: 'Agreed or wanted', wide: 104, help: 'Agreed hours a week, or the hours they want', slim: 46, short: 'Agreed' },
   // TEAM-7 — rostered against agreed, as a figure of its own: a manager of 35 reads this column first.
-  diff: { label: 'Diff', wide: 62, help: 'Rostered hours against agreed hours: + is over, - is under', say: 'difference', slim: 42 }, job: { label: 'Job', wide: 112, help: 'Their job', slim: 92 },
-  area: { label: 'Area', wide: 100, help: 'Areas they are on this week', slim: 100 }, type: { label: 'Type', wide: 88, help: 'Full-time, part-time or casual', slim: 70 }, shifts: { label: 'Shifts', wide: 60, help: 'How many shifts this week', slim: 42 }, cost: { label: 'Wages', wide: 88, help: 'Wages this week at award rates', slim: 58 }, phone: { label: 'Phone', wide: 122, help: 'Phone number, seen by the owner only', slim: 104 },
+  diff: { label: 'Diff', wide: 62, help: 'Rostered hours against agreed hours: + is over, - is under', say: 'difference', slim: 38 }, job: { label: 'Job', wide: 112, help: 'Their job', slim: 92 },
+  area: { label: 'Area', wide: 100, help: 'Areas they are on this week', slim: 76 }, type: { label: 'Type', wide: 88, help: 'Full-time, part-time or casual', slim: 70 }, shifts: { label: 'Shifts', wide: 60, help: 'How many shifts this week', slim: 42 }, cost: { label: 'Wages', wide: 88, help: 'Wages this week at award rates', slim: 58 }, phone: { label: 'Phone', wide: 122, help: 'Phone number, seen by the owner only', slim: 104 },
 }
 export type SortBy = 'start' | 'name' | 'under' | Col
 export interface View { group: 'none' | 'job' | 'area'; sort: SortBy; down: boolean; cols: Col[]; /** Wide hours in the week view, scrolled sideways. */ close: boolean }
@@ -49,7 +49,7 @@ export function scheduleRows(i: RowsIn): { rows: Row[]; /** Areas nobody is on i
   const base = i.people.map(p => {
     const mine = (by.get(p.id) ?? []).filter(s => weekOf(s.start_time.slice(0, 10))), on = mine.filter(s => !s.absent)
     const hours = +(on.reduce((t, s) => t + paidHours(s), 0) + (i.near ?? []).filter(s => s.staff_member_id === p.id && weekOf(s.start_time.slice(0, 10))).reduce((t, s) => t + paidHours({ ...s, break_minutes: s.break_minutes ?? 0 }), 0)).toFixed(2)
-    const areas = [...new Set(mine.flatMap(s => areasOf(s).map(a => a.name)))].join(', '), wanted = p.wants && (p.wants.min !== null || p.wants.max !== null) ? wantsWords({ ...p.wants, shifts: null }) : null
+    const areas = [...new Set(mine.flatMap(s => areasOf(s).map(a => a.name)))].sort().join(', '), wanted = p.wants && (p.wants.min !== null || p.wants.max !== null) ? wantsWords({ ...p.wants, shifts: null }) : null
     const diff = diffOf(hours, p.agreed, p.wants)
     const cells: Record<Col, string> = { hours: `${h1(hours)} h`, diff: diffWords(diff), agreed: p.agreed !== null ? `${h1(p.agreed)} h agreed` : wanted ? `wants ${wanted}` : 'not recorded', job: p.job, area: areas || 'none', type: p.type ? TYPES[p.type] ?? p.type : 'not recorded', shifts: String(on.length), cost: !i.pay ? '' : on.some(s => !((s.cost_cents ?? 0) > 0) || s.pay_flags?.includes('rate_unknown')) ? 'unknown' : `$${(on.reduce((t, s) => t + (s.cost_cents ?? 0), 0) / 100).toFixed(0)}`, phone: i.phones?.[p.id] ?? (i.phones ? 'none on file' : '') }
     const first = (by.get(p.id) ?? []).filter(s => shownSet.has(s.start_time.slice(0, 10))).map(s => s.start_time).sort()[0] ?? '9999'

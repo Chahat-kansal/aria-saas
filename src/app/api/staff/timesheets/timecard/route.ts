@@ -19,7 +19,7 @@ async function _GET(req: Request) {
   if (!YMD.test(week) || !staff) return NextResponse.json({ error: 'week_start and staff required' }, { status: 400 })
   const card = await loadTimecard(g.bid, staff, week, { viewerStaffId: g.actor.staffId })
   if (!card) return NextResponse.json({ error: 'That person is not on your team.' }, { status: 404 })
-  return NextResponse.json(hidePay(g.actor, { ...card, sees_pay: may(g.actor, 'see_pay_rates') }))
+  return NextResponse.json(hidePay(g.actor, { ...card, sees_pay: may(g.actor, 'see_pay_rates'), is_owner: g.actor.kind === 'owner' }))
 }
 
 export const GET = withErrorCapture('staff/timesheets/timecard', _GET)

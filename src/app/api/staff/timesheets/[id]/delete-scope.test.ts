@@ -12,7 +12,8 @@ function q(table: string) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const p: any = new Proxy({}, {
     get(_t, k) {
-      if (k === 'then') return (a: (v: R) => unknown, b?: (e: unknown) => unknown) => Promise.resolve(resolve(c)).then(a, b)
+      // TEAM-7 — no pay period is closed in this file; what a closed one does is tested in lib/staff/payroll-lock.test.ts.
+      if (k === 'then') return (a: (v: R) => unknown, b?: (e: unknown) => unknown) => Promise.resolve(c.table === 'pay_periods' ? { data: [], error: null } : resolve(c)).then(a, b)
       return (...args: unknown[]) => {
         c.ops.push([String(k), args])
         if (k === 'single' || k === 'maybeSingle') return Promise.resolve(resolve(c))

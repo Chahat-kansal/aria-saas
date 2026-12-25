@@ -7,6 +7,8 @@ import { readHr } from './person-hr'
 import { accrualPerson, baseRateCents, dayHoursOf, type PersonRow } from './leave-accrual-load'
 import { applyPayExtras, PAID_LEAVE, type LeaveToPay, type PersonExtras } from './pay-extras'
 import { owedByStaff } from './early-pay-store'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { correctionsToPay } from './payroll-corrections'
 import { datesBetween, heldBy, itemKey, leaveKey, runsAround, type RunHold } from './payroll-once'
 
 type Member = PersonRow & { pay_frequency: string | null; superannuation_rate: number | null; tax_free_threshold: boolean | null; ytd_gross_cents: number | null; bank_bsb: string | null; bank_account: string | null; bank_account_number: string | null; bank_account_name: string | null; end_date: string | null }
@@ -21,13 +23,14 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
   const held = once.held ?? heldBy(await runsAround(businessId, periodStart, periodEnd)), periodDays = datesBetween(periodStart, periodEnd)
   const au = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`
   const runOf = (h: RunHold) => `the pay run for ${au(h.period_start)} to ${au(h.period_end)} (${h.status === 'approved' ? 'approved' : 'not approved yet'})`
-  const [leaveQ, owed] = await Promise.all([
+  const [leaveQ, owed, fixes] = await Promise.all([
     supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,days_taken').eq('business_id', businessId).eq('status', 'approved').lte('start_date', periodEnd).gte('end_date', periodStart),
     owedByStaff(businessId),
+    resolveBusinessTimezone(businessId).then(tz => correctionsToPay(businessId, periodEnd, tz)),
   ])
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
   const leave = ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string | null; leave_type: string; start_date: string; end_date: string; days_taken: number | string | null }>).filter(l => l.staff_id && Number(l.days_taken) > 0)
-  const ids = [...new Set([...lines.map(l => l.staff_member_id), ...leave.map(l => l.staff_id), ...owed.keys()].filter((x): x is string => !!x))]
+  const ids = [...new Set([...lines.map(l => l.staff_member_id), ...leave.map(l => l.staff_id), ...owed.keys(), ...fixes.keys()].filter((x): x is string => !!x))]
   if (!ids.length) return lines
   const { data, error } = await supabaseAdmin.from('staff_members')
     .select('id,first_name,last_name,position,employment_type,pay_type,pay_rate_cents,pay_per_annum_cents,custom_fields,status,start_date,end_date,pay_frequency,superannuation_rate,tax_free_threshold,ytd_gross_cents,bank_bsb,bank_account,bank_account_number,bank_account_name')
@@ -64,6 +67,11 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
       const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : part * dh, rate_cents: rate, why_not: why, leave_id: String(l.id), dates }
       x.leave.push(item)
     }
+    // Job 9 — a correction that adds pay goes on this run; one that makes a day worth less is said, not taken.
+    for (const c of fixes.get(id) ?? []) {
+      if (c.cents >= 0) (x.corrections ??= []).push(c)
+      else x.notes!.push(`${c.label}. This makes the pay $${(-c.cents / 100).toFixed(2)} less. Aria has not taken it: agree it with them in writing first.`)
+    }
     const left = !!m && (m.status === 'terminated' || !!m.end_date)
     for (const e of owed.get(id) ?? []) {
       if (left) x.notes!.push(`${m ? m.first_name : 'This person'} has left with $${(e.cents / 100).toFixed(2)} of early pay not yet taken off a pay. Aria has not taken it: agree it with them.`)
@@ -73,12 +81,12 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
   }
 
   const out = lines.map(l => (l.staff_member_id ? applyPayExtras(l, extrasFor(l.staff_member_id)) : l))
-  // Someone with paid leave and no hours worked this period still gets a line.
-  for (const id of new Set(leave.map(l => l.staff_id as string))) {
+  // Someone with paid leave or a correction, and no hours worked this period, still gets a line.
+  for (const id of new Set([...leave.map(l => l.staff_id as string), ...fixes.keys()])) {
     if (lines.some(l => l.staff_member_id === id)) continue
     const m = people.get(id); if (!m) continue
     const x = extrasFor(id, false)
-    if (!x.leave.length) continue
+    if (!x.leave.length && !x.corrections?.length) continue
     const base: PayrollLineItem = {
       staff_member_id: id, staff_name: `${m.first_name} ${m.last_name}`.trim(), position: m.position ?? 'Staff', employment_type: m.employment_type ?? 'unknown', pay_frequency: m.pay_frequency ?? 'weekly',
       hours_worked: 0, hourly_rate_cents: baseRateCents(m) ?? 0, gross_pay_cents: 0, tax_withheld_cents: 0, superannuation_rate: superRateFor(m.superannuation_rate), super_cents: 0, net_pay_cents: 0, allowances_cents: 0,

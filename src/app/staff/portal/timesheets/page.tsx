@@ -2,12 +2,14 @@
 import { useEffect, useState } from 'react'
 import { addDaysYmd } from '@/lib/date-au'
 import { venueHm, venueYmd } from '@/lib/ui/venue-time'
+import { ConfirmWeek } from '@/components/staff-app/ConfirmWeek'
 import { HoursQuestions, type HoursQuestion } from '@/components/staff-app/HoursQuestions'
 
 interface Timesheet {
   id: string; clock_in: string; clock_out: string | null
   hours_worked: number; pay_estimate: string | null
   status: string; approved: boolean; notes: string | null
+  staff_confirmed_at?: string | null
 }
 
 // ─── Design tokens — same palette as home / schedule / leave ────────────
@@ -192,6 +194,8 @@ export default function StaffTimesheetsPage() {
                 }}>
                   {weekLabel(week)}
                 </div>
+                {/* TEAM-7 — "these hours are right", once every shift of the week has a finish time. */}
+                {entries.every(t => t.clock_out) && <ConfirmWeek week={week} confirmed={entries.every(t => t.staff_confirmed_at)} onDone={() => setAgain(n => n + 1)} />}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {entries.map(t => {
