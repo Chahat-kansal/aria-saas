@@ -100,3 +100,5 @@ Picture 4 (customer pages) and the external apps in picture 5 are NOT to be rede
 Not changed, for the founder: "Open Drawer" on /pos/close and "Settings" on a connected integration have no handler; a merge keeps the higher points and spend, it does not add them.
 
 Later on 26 Dec: booking times now stay inside opening hours when those are set (founder: "after 9"). Shorter booking hours still count; a place that closes after midnight keeps its booking end time.
+
+The pickup board (picture 6) is built: `src/components/pickup/`, on the same address and the same data as before. The plain lists stay, one tap away, remembered on each screen. The founder wants nothing else from picture 6: no dashboard light mode, Canopy, customer screen or kiosk redesign.

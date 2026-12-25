@@ -42,7 +42,7 @@ export function venueLinks(f: LinkFacts): VenueLink[] {
     { key: 'staff', group: 'staff', title: 'Staff portal', who: 'Rosters, leave and timesheets. Staff need your invite first', url: at('/staff/login'), off: null, qr: false },
     { key: 'owner', group: 'staff', title: 'Your phone app', who: 'Only for you. Open it on your phone and add it to the home screen', url: at('/owner/' + f.slug), off: null, qr: true },
     ...f.outlets.map((o): VenueLink => ({
-      key: 'pickup-' + o.id, group: 'screens', title: 'Pickup screen' + (f.outlets.length > 1 && o.name ? ', ' + o.name : ''), who: 'Online orders being made and ready, for a TV by the counter',
+      key: 'pickup-' + o.id, group: 'screens', title: 'Pickup screen' + (f.outlets.length > 1 && o.name ? ', ' + o.name : ''), who: 'Names on a flip board as online orders are made and ready, for a TV by the counter',
       url: at('/pickup-display/' + o.id), off: f.orderingEnabled ? null : { text: 'It stays empty until online ordering is on.', href: '/dashboard/pos/online', action: 'Switch it on' }, qr: false,
     })),
     { key: 'display', group: 'screens', title: 'Ambient screen', who: 'A quiet video with your name, for a spare screen', url: at('/display/' + f.slug), off: null, qr: false },
