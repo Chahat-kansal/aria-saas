@@ -52,9 +52,10 @@ export async function loadPicture(businessId: string, from?: string, to?: string
   const timezone = await resolveBusinessTimezone(businessId), today = venueToday(timezone, now)
   const a = from ?? today, b = to ?? addDaysYmd(today, AHEAD)
   // A day either side, so a late finish or an early start next door counts as rest.
-  const [days, absences] = await Promise.all([loadTeamDays(businessId, addDaysYmd(a, -1), addDaysYmd(b, 1), timezone), loadAbsences(businessId, a, b)])
-  // TEAM-3 — swaps, offers and open shifts keep the award's own rest between shifts (12 hours in retail), not a flat 10.
-  const [rest_hours, stops] = await Promise.all([awardRestHours(businessId), ownerStops(businessId, a, b, timezone)])
+  // TEAM-7 — none of these needs another's answer, so all four are asked for together. They were two rounds, one after the other.
+  const [days, absences, rest_hours, stops] = await Promise.all([loadTeamDays(businessId, addDaysYmd(a, -1), addDaysYmd(b, 1), timezone), loadAbsences(businessId, a, b),
+    // TEAM-3 — swaps, offers and open shifts keep the award's own rest between shifts (12 hours in retail), not a flat 10.
+    awardRestHours(businessId), ownerStops(businessId, a, b, timezone)])
   return { days, shifts: stops.week ?? days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours, lapsed: stops.lapsed, untrained: stops.untrained, max_week_hours: stops.week ? 38 : null }
 }
 

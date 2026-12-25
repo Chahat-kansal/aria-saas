@@ -142,3 +142,11 @@ Gates: tsc 0. Whole suite 8,990 of 8,993; the three red are in the pay and day l
 - **Visas and work rights stop again.** This replaces the round 3 "Certificates" line. A visa, work permit, VEVO or work-rights paper that has run out keeps the person off Aria's build, shows as a breach on the roster check, and holds a publish when the owner's "certificate has run out" stop is on. Driver's licence, ID, passport and vaccination are still only flagged.
 - **A draft over a published week.** The open shifts Aria puts up wait with the other changes. Staff see them, and are told, only after the next publish. The test is the time the open shift was made against the time the week last went out. Open shifts staff can already see stay up, are not opened twice, and count as cover in the next build. "Drop my changes" takes off the waiting ones only.
 - One limit: an open shift staff can already see is no longer taken down by a new build. The owner takes it off by hand.
+
+## Round 5 (26 December): Undo at once, and a quicker opening
+- **Undo of a build.** The server took the 66 open shifts down 41 ms after the press. The screen only took open shifts from the next full read of the week, which took 0.9 s and was started again by each save, so they stayed for about 2 s. Now a build, its Undo and its Redo change the open shifts on screen at once (`open-on-screen.ts`, the same rules as the store), and a read that set off earlier cannot put them back. If the store fails, the owner is told and the week is read again.
+- **Saves go in order.** A Redo pressed while its Undo was still being stored could be lost: both were sent at the same time. They now wait for each other, and Publish and a new build wait for both.
+- **Opening the week.** The grid waited for what each hour needs, which reads weeks of sales. It is now an answer of its own (`&part=needs`), asked for after the first shifts are drawn. Until it lands, "People short" shows three dots, not 0. On the pretend 35-person shop: 419 ms for the whole answer, 17 ms for the grid's part (middle values).
+- The draft panel's chart library (about 400 kB, 118 kB sent) and the timecard are fetched after the grid is up. The team list and the outlook card no longer go first either.
+- The reads behind the grid go together where they went in turn.
+- Not measured in a browser.

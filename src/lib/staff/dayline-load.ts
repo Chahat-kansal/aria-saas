@@ -5,6 +5,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { agreedHours, candidatesFor, costFor, type Candidate, type Gap } from './cover'
 import { awayWord, shiftFor, at, paidHours, type DayNeed, type LineCheck } from './dayline'
 import { readWants, sameWants, settled, type Wants } from './hours-wanted'
@@ -27,8 +28,9 @@ export interface DayLineData {
   week: string; today: string; timezone: string; owner: boolean; pay: boolean
   people: LinePerson[]
   away: Array<{ staff_id: string; from: string; to: string; word: string; asked: boolean; /** TEAM-5 — the hours, when it is part of a day. */ part?: Window }>
-  open: Array<{ id: string; start: string; end: string; role: string | null; asked: number }>
+  open: Array<{ id: string; start: string; end: string; role: string | null; asked: number; /** TEAM-7 — put up by Aria's build. */ built?: boolean; /** And waiting with the owner's other changes, so another build or an Undo may take it down. */ unseen?: boolean }>
   needs: DayNeed[]
+  /** TEAM-7 — what each hour needs is still being worked out; it comes in an answer of its own. */ needs_waiting?: boolean
   check: LineCheck & { shortest_hours: number | null; /** The awards that may cover the shop, for the check the page does itself. */ awards?: VerifiedAwardKind[] }
 }
 const WHY = { rule: 'your cover rules', sales: 'your recent sales', minimum: 'the usual minimum of 2, because you have set no cover rules', work: 'the jobs you added' }
@@ -49,15 +51,24 @@ async function needsFor(bid: string, week: string, site: string | null, now: Dat
   }
 }
 
-export async function loadDayLine(bid: string, weekStart: string, site: string | null, who: { owner: boolean; pay: boolean }, now = new Date()): Promise<DayLineData> {
+/** TEAM-7 — only what each hour of the week needs. It reads weeks of sales, which is most of the wait, and the grid can be drawn and used without it. */
+export async function loadLineNeeds(bid: string, weekStart: string, site: string | null, now = new Date()): Promise<{ week: string; needs: DayNeed[]; shortest_hours: number | null }> {
+  const week = mondayOf(weekStart), n = await needsFor(bid, week, site, now)
+  return { week, needs: n.needs, shortest_hours: n.shortest }
+}
+
+/** `needs: false` = everything but what each hour needs, which the page then asks for by itself (loadLineNeeds). */
+export async function loadDayLine(bid: string, weekStart: string, site: string | null, who: { owner: boolean; pay: boolean }, now = new Date(), o: { needs?: boolean } = {}): Promise<DayLineData> {
   const week = mondayOf(weekStart), end = addDaysYmd(week, 6)
-  const [pic, staffQ, requests, n, auto, ctx] = await Promise.all([
+  const later = o.needs === false
+  const [pic, staffQ, requests, n, auto, ctx, other] = await Promise.all([
     loadPicture(bid, week, end, now),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,employment_type,color,custom_fields').eq('business_id', bid).eq('status', 'active').order('first_name').limit(200),
-    loadRequests(bid, week), needsFor(bid, week, site, now), loadAuto(bid), loadAwardContext(bid),
+    loadRequests(bid, week),
+    later ? { shortest: null, needs: Array.from({ length: 7 }, (_, i): DayNeed => ({ date: addDaysYmd(week, i), hours: null, closed: null, why: null })) } : needsFor(bid, week, site, now),
+    loadAuto(bid), loadAwardContext(bid), resolveBusinessTimezone(bid).then(tz => shiftsElsewhere(bid, week, tz, site)),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
-  const other = await shiftsElsewhere(bid, week, pic.timezone, site)
   // This site's own week is on screen, edits and all; everything else around it comes from what is saved.
   const here = (s: { source: string; week_start: string; outlet_id: string | null }) => s.source === 'roster' && s.week_start === week && (!site || !s.outlet_id || s.outlet_id === site)
   const near = [...pic.days.shifts.filter(s => !here(s)), ...other.filter(s => !pic.days.shifts.some(x => x.id === s.id))].map(s => ({ id: s.id, staff_member_id: s.staff_member_id, start_time: s.start_time, end_time: s.end_time, break_minutes: s.break_minutes }))
@@ -69,8 +80,8 @@ export async function loadDayLine(bid: string, weekStart: string, site: string |
       elsewhere_hours: +near.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) >= week && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + paidHours(s), 0).toFixed(2),
     } }),
     away: pic.leave.map(l => awayRow(l, who.owner)),
-    open: pic.days.open.filter(o => o.date >= week && o.date <= end && (!site || !o.outlet_id || o.outlet_id === site)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time, role: o.role, asked: requests.filter(r => r.status === 'pending' && r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id).length })),
-    needs: n.needs,
+    open: pic.days.open.filter(o => o.date >= week && o.date <= end && (!site || !o.outlet_id || o.outlet_id === site)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time, role: o.role, asked: requests.filter(r => r.status === 'pending' && r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id).length, ...(o.built ? { built: true } : {}), ...(o.unseen ? { unseen: true } : {}) })),
+    needs: n.needs, ...(later ? { needs_waiting: true } : {}),
     check: {
       near, unavailable: pic.unavailable.map(u => ({ staff_member_id: u.staff_member_id, day_of_week: u.day_of_week, specific_date: u.specific_date, unavailable_from: u.unavailable_from, unavailable_until: u.unavailable_until })),
       leave: pic.leave.map(l => ({ staff_id: l.staff_id, start_date: l.start_date, end_date: l.end_date, status: l.status, ...(l.part ? { part: l.part } : {}) })), rest_hours: pic.rest_hours, max_week_hours: pic.max_week_hours,

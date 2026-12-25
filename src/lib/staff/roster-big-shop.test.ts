@@ -9,7 +9,8 @@ vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async 
 import { reset } from './team3-fake-db'
 import { draftRosterWeek, peopleNeeded } from './scheduler-load'
 import { checkWeek, stopped } from './roster-check-load'
-import { loadDayLine } from './dayline-load'
+import { loadDayLine, loadLineNeeds } from './dayline-load'
+import { openAfter } from './open-on-screen'
 import { setBuildOpenings } from './build-openings'
 import { hourCells } from './dayline'
 import { loadTeamDays } from './rostered'
@@ -119,6 +120,25 @@ describe('the open shifts a build leaves', () => {
     const seen = async () => (await loadTeamDays(BIZ, W, add(W, 6), TZ)).open.filter(x => x.built).map(x => !!x.unseen); expect(await seen()).toEqual([true])
     rowsOf('pos_rosters').push({ id: 'r', business_id: BIZ, outlet_id: site, week_start: W, shifts: [], published: false, status: 'draft' }); expect(await seen()).toEqual([true])
     Object.assign(rowsOf('pos_rosters').at(-1)!, { published: true, status: 'published', published_at: '2027-02-10T02:00:00Z' }); expect(await seen()).toEqual([false])
+  }, 60_000)
+  it('on screen a build, its Undo and its Redo are at once what is stored a moment later: Undo leaves none of them', async () => {
+    const { BIZ, W, d } = await built('2027-02-10T01:00:00Z'), site = d.outlet_id!, now = async () => (await loadDayLine(BIZ, W, site, { owner: true, pay: true }, new Date(), { needs: false })).open, words = (l: Awaited<ReturnType<typeof now>>) => l.map(x => `${x.start} ${x.end} ${!!x.built}`).sort()
+    rowsOf('staff_shifts').push({ id: 'mine', business_id: BIZ, outlet_id: site, staff_member_id: null, status: 'open', ai_generated: false, start_time: '2027-02-16T05:00:00.000Z', end_time: '2027-02-16T08:00:00.000Z', break_minutes: 0 })
+    const before = await now(); expect(before).toHaveLength(1); expect(d.openings.length).toBeGreaterThan(3)
+    const step = async (list: Parameters<typeof setBuildOpenings>[3]) => { const screen = openAfter(await now(), list); const r = await setBuildOpenings(BIZ, site, W, list); expect(words(screen)).toEqual(words(await now())); return { screen, before: r.before } }
+    const up = await step(d.openings); expect(up.screen).toHaveLength(1 + d.openings.length)
+    const undone = await step(up.before); expect(undone.screen.map(x => x.id)).toEqual(['mine'])
+    await step(d.openings)
+    // One somebody has asked for, and one staff can already see, stay in both.
+    const asked = (await now()).find(x => x.built)!; rowsOf('shift_swaps').push({ id: 'q', business_id: BIZ, requester_id: d.shifts[0].staff_member_id, shift_date: W, status: 'pending', created_at: '2027-02-10T01:00:00Z', notes: JSON.stringify({ v: 1, kind: 'claim', shift: { shift_id: asked.id, week_start: W, start: asked.start, end: asked.end, role: null }, peer: 'none' }) })
+    expect((await step([])).screen.map(x => x.id).sort()).toEqual([asked.id, 'mine'].sort())
+    rowsOf('pos_rosters').push({ id: 'r', business_id: BIZ, outlet_id: site, week_start: W, shifts: [], published: true, status: 'published', published_at: '2027-02-10T02:00:00Z' }); vi.setSystemTime(new Date('2027-02-10T03:00:00Z'))
+    rowsOf('shift_swaps').length = 0; expect((await step([])).screen).toHaveLength(2)
+  }, 60_000)
+  it('the grid’s answer and the needs’ answer together are the whole day line, and the first says the needs are still to come', async () => {
+    const { BIZ, W, d } = await built('2027-02-10T01:00:00Z'), who = { owner: true, pay: true }, at = new Date(), whole = await loadDayLine(BIZ, W, d.outlet_id, who, at), grid = await loadDayLine(BIZ, W, d.outlet_id, who, at, { needs: false }), n = await loadLineNeeds(BIZ, W, d.outlet_id, at)
+    expect(grid.needs_waiting).toBe(true); expect(grid.needs.every(x => x.hours === null)).toBe(true); expect(n.needs.some(x => x.hours?.length)).toBe(true)
+    const { needs_waiting: _w, ...rest } = grid; expect({ ...rest, needs: n.needs, check: { ...grid.check, shortest_hours: n.shortest_hours } }).toEqual(whole)
   }, 60_000)
   it('over a week that is already out: new ones wait for the next publish, ones staff can see stay up and are not opened twice, and dropping the changes drops only what waits', async () => {
     const { BIZ, W, d } = await built('2027-02-10T01:00:00Z'), site = d.outlet_id!, row: J = { id: 'r', business_id: BIZ, outlet_id: site, week_start: W, shifts: [], published: true, status: 'published', published_at: '2027-02-10T02:00:00Z' }

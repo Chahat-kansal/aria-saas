@@ -61,9 +61,9 @@ export function holidayOf(n: DayNeed | undefined): string | null {
   const name = t.split('.')[0].trim(); return name && name.length <= 40 ? name : null
 }
 
-export interface StripCounts { open: number; /** null = some, but how many is not known here. */ unseen: number | null; bad: number; leave: number; short: number }
+export interface StripCounts { open: number; /** null = some, but how many is not known here. */ unseen: number | null; bad: number; leave: number; /** null = what each hour needs is still being worked out. */ short: number | null }
 /** The counts on the strip under the week. `unseen` is what staff cannot see as it is now. */
-export function stripCounts(i: { week: string; shifts: Array<{ id: string }>; open: DayLineData['open']; away: DayLineData['away']; breaches: Array<{ shift_id: string | null; staff_member_id: string | null }>; shortStretches: number; published: boolean; waiting: boolean; dirty: boolean }): StripCounts {
+export function stripCounts(i: { week: string; shifts: Array<{ id: string }>; open: DayLineData['open']; away: DayLineData['away']; breaches: Array<{ shift_id: string | null; staff_member_id: string | null }>; shortStretches: number | null; published: boolean; waiting: boolean; dirty: boolean }): StripCounts {
   const end = addDays(i.week, 6)
   return {
     open: i.open.filter(o => o.start.slice(0, 10) >= i.week && o.start.slice(0, 10) <= end).length,

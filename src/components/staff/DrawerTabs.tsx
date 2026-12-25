@@ -38,7 +38,7 @@ export function WhoCanCome({ ask, data, shifts, site, phones: want, touch, onAsk
   if (!q) return <div style={{ fontSize: 14, color: T.text }}>
     <p style={{ margin: '0 0 8px', lineHeight: 1.45 }}>Point at a shift and press the small phone on it, or pick a time that is short of people.</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{gaps.map(g => <button key={g.date + g.x.from} type="button" className="m-tap-ok" style={small} onClick={() => onAsk({ k: 'gap', date: g.date, from: g.x.from, to: g.x.to, words: g.x.words, role: g.role })}>{dayName(g.date).slice(0, 3)}: {g.x.words}</button>)}</div>
-    {!gaps.length && <p style={{ margin: 0, color: T.muted }}>{data.needs.some(n => n.hours) ? 'No hour still to come is short of people.' : 'What each hour needs is not known for this week.'}</p>}
+    {!gaps.length && <p style={{ margin: 0, color: T.muted }}>{data.needs_waiting ? 'Working out what each hour needs.' : data.needs.some(n => n.hours) ? 'No hour still to come is short of people.' : 'What each hour needs is not known for this week.'}</p>}
   </div>
   const free = w && w !== 'failed' ? w.people.filter(p => !p.busy && p.id !== s?.staff_member_id) : [], busy = w && w !== 'failed' ? w.people.filter(p => p.busy && p.id !== s?.staff_member_id) : [], long = w && w !== 'failed' ? paidHours({ start_time: w.start, end_time: w.end, break_minutes: w.break_minutes }) : 0, agreed = (id: string) => data.people.find(p => p.id === id)?.agreed ?? null, tall = { ...small, minHeight: touch ? 44 : 30 }
   return <div style={{ fontSize: 13.5, color: T.text }}>

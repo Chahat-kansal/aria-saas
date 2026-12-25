@@ -172,7 +172,7 @@ export default function DayLine({ look, data, zoom, days, day, onDay, rows, nobo
   return (
     <section data-line aria-label="Roster by person" style={{ background: L.bg, color: L.text, borderRadius: wide ? 8 : 14, border: '1px solid ' + L.line, padding: wide ? 0 : 12, fontSize: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: wide ? 0 : 8, padding: wide ? '3px 10px' : 0 }}>
-        <p style={{ margin: 0, fontSize: wide ? 13.5 : 15, lineHeight: 1.45 }}>{shortDays.length ? <><b>Short on {shortDays.map(d => dayName(d)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</b> Tap a short stretch to see who is free.</> : data.needs.some(n => n.hours) ? <b>Every open hour has enough people.</b> : 'What each hour needs is not known for this week.'}</p>
+        <p style={{ margin: 0, fontSize: wide ? 13.5 : 15, lineHeight: 1.45 }}>{shortDays.length ? <><b>Short on {shortDays.map(d => dayName(d)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</b> Tap a short stretch to see who is free.</> : data.needs_waiting ? 'Working out what each hour needs.' : data.needs.some(n => n.hours) ? <b>Every open hour has enough people.</b> : 'What each hour needs is not known for this week.'}</p>
       </div>
 
       {!wide ? <>

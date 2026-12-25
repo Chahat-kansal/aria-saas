@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
@@ -17,7 +18,7 @@ import { btn } from '@/components/staff/hr-ui'
 import { awayWord } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import AriaBuilt from '@/components/staff/AriaBuilt'
-import RosterDraftPanel, { type DraftExtras } from '@/components/staff/RosterDraftPanel'
+import type { DraftExtras } from '@/components/staff/RosterDraftPanel'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterBar, { type BarBase, type MenuItem } from '@/components/staff/RosterBar'
 import RosterStrip, { type DrawerTab } from '@/components/staff/RosterStrip'
@@ -27,13 +28,19 @@ import ShiftPanel from '@/components/staff/ShiftPanel'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
 import { carryOver, othersChanged, sameWeek } from '@/lib/staff/schedule-moves'
 import type { Opening } from '@/lib/staff/scheduler'
-import { Timecard } from '@/components/staff/Timecard'
+import { openAfter } from '@/lib/staff/open-on-screen'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
 import { planWeek, type SalesPlan } from '@/lib/staff/sales-plan'
 import SalesPlanDrawer from '@/components/staff/SalesPlanDrawer'
 import RosterPriceCard from '@/components/staff/RosterPriceCard'
 import RosterRuleCheck, { type RuleBreach } from '@/components/staff/RosterRuleCheck'
+
+// TEAM-7 — neither is on screen as the week opens, and the draft panel's chart library alone was about 400 kB of script read before the first
+// shift could be drawn. They are fetched as soon as the grid is up, so a press on Build finds its panel here.
+const draftPanel = () => import('@/components/staff/RosterDraftPanel'), timecard = () => import('@/components/staff/Timecard')
+const wait = () => <p role="status" style={{ fontSize: 14.5, margin: 0, padding: 12 }}>Opening…</p>
+const RosterDraftPanel = dynamic(draftPanel, { ssr: false, loading: wait }), Timecard = dynamic(() => timecard().then(m => m.Timecard), { ssr: false, loading: wait })
 
 interface StaffMember { id: string; first_name: string; last_name: string; position: string; color: string; employment_type: string }
 interface AreaOption { id: string; name: string }
@@ -66,7 +73,7 @@ export default function RosterPage() {
   const [summary, setSummary] = useState<RosterSummary>(EMPTY_SUMMARY)
   const [staff, setStaff] = useState<StaffMember[]>([])
   const [areas, setAreas] = useState<AreaOption[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true), [staffIn, setStaffIn] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
@@ -90,11 +97,15 @@ export default function RosterPage() {
   const dirty = useRef(false); dirty.current = isDirty
   // TEAM-7 — counts every edit and save, so a read that set off before one of them never puts the older week back.
   const turn = useRef(0)
+  /** Counts edits only, so a save can tell an edit made since from another save. */
+  const edits = useRef(0)
+  /** Saves go one at a time, in the order they were asked for: a Redo pressed while its Undo was still being stored used to be lost. */
+  const saves = useRef<Promise<unknown>>(Promise.resolve()), posts = useRef<Promise<unknown>>(Promise.resolve())
   /** The week just before and just after Aria last built it. */
   const built = useRef<{ was: ShiftEntry[]; now: ShiftEntry[] | null; /** The open shifts that go with each. */ openWas?: Opening[]; openNow?: Opening[] } | null>(null), store = useRef<(list: ShiftEntry[]) => Promise<boolean>>(async () => false)
   // TEAM-6 — every edit is a step that can be taken back, until the week is read again. `savedAs` is the week as last saved: undone back to it, there is nothing to save.
   const [steps, setSteps] = useState<{ back: ShiftEntry[][]; on: ShiftEntry[][] }>({ back: [], on: [] }), savedAs = useRef<ShiftEntry[] | null>(null), forget = () => setSteps({ back: [], on: [] })
-  const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; turn.current++; dirty.current = true; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
+  const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; turn.current++; edits.current++; dirty.current = true; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
   const patchShift = useCallback((id: string, patch: Partial<ShiftEntry>) => { const next = shiftsNow.current.map(x => (x.id === id ? { ...x, ...patch } : x)); if (savedAs.current === shiftsNow.current) savedAs.current = next; shiftsNow.current = next; setShifts(next) }, [])
   /** A save brought in somebody else's change: every step kept for Undo takes it in, so undoing never removes it. */
   const heard = (sent: ShiftEntry[], saved: ShiftEntry[]) => {
@@ -108,7 +119,7 @@ export default function RosterPage() {
   const jump = useCallback((from: 'back' | 'on') => {
     const to = steps[from][steps[from].length - 1]; if (!to) return
     const here = shiftsNow.current, other = from === 'back' ? 'on' : 'back'
-    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); turn.current++; shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
+    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); turn.current++; edits.current++; shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
     // A build was stored as it landed, so taking it back, or bringing it back, is stored too. Every other step waits for Save draft.
     const b = built.current; if (b && from === 'back' && to === b.was) { b.now = here; void store.current(to); if (b.openWas) void openings.current(b.openWas) } else if (b && from === 'on' && to === b.now) { b.was = here; void store.current(to); if (b.openNow) void openings.current(b.openNow) }
   }, [steps])
@@ -121,8 +132,21 @@ export default function RosterPage() {
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [steps, jump])
+  /** The open shifts Aria's list is being made into, until that is stored: a read that set off before then does not put the old ones back on screen. */
+  const held = useRef<{ week: string; list: Opening[] } | null>(null), lineKey = useRef('')
+  // TEAM-7 — in two answers. The first is everything the grid draws. What each hour needs reads weeks of sales and took most of the wait, so it follows.
   const loadLine = useCallback(async () => {
-    try { setLine(await read<DayLineData>(`/api/staff/roster/dayline?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { what: 'the day line', quiet: true })); setLineFailed(false) } catch { setLineFailed(true) }
+    const url = `/api/staff/roster/dayline?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, now = () => lineKey.current === url
+    lineKey.current = url
+    try {
+      const d = await read<DayLineData>(url + '&part=grid', { what: 'the day line', quiet: true }); if (!now()) return
+      const h = held.current
+      // Read again, the needs already on screen stay until the new ones are here.
+      setLine(v => ({ ...d, ...(h?.week === d.week ? { open: openAfter(d.open, h.list) } : {}), ...(v && v.week === d.week && !v.needs_waiting ? { needs: v.needs, needs_waiting: false, check: { ...d.check, shortest_hours: v.check.shortest_hours } } : {}) })); setLineFailed(false)
+    } catch { if (now()) setLineFailed(true); return }
+    // Not worked out is said as not known, as before; the week itself is still right.
+    const n = await read<{ needs: DayLineData['needs']; shortest_hours: number | null }>(url + '&part=needs', { what: 'what each hour needs', quiet: true }).catch(() => null)
+    if (now()) setLine(v => v && { ...v, ...(n ? { needs: n.needs, check: { ...v.check, shortest_hours: n.shortest_hours } } : {}), needs_waiting: false })
   }, [weekStart, site, read])
   useEffect(() => { setLine(null); setLineFailed(false); if (linked) void loadLine() }, [loadLine, linked])
   const isOwner = line?.owner === true
@@ -173,12 +197,10 @@ export default function RosterPage() {
     }
     const from = turn.current
     try {
-      type Members = { members?: StaffMember[] }; type Areas = { areas?: AreaOption[] }
+      type Areas = { areas?: AreaOption[] }
       let rosterRead = true
-      const [rosterData, staffData, areasData] = await Promise.all([
+      const [rosterData, areasData] = await Promise.all([
         read<RosterAnswer>(`/api/staff/roster?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { what: 'this week’s roster', quiet: true }).catch((): RosterAnswer => { rosterRead = false; return {} }),
-        // The owner's list; a manager is refused it and gets names from Day line below, so that is not an error to show.
-        read<Members>('/api/staff/members?status=active&limit=100', { what: 'your team', quiet: true }).catch((): Members => ({})),
         read<Areas>('/api/staff/areas', { what: 'your areas', quiet: true }).catch((): Areas => ({})),
       ])
       if (again && (dirty.current || turn.current !== from || !rosterRead)) return   // someone started editing, or the line dropped: keep what is here
@@ -191,7 +213,6 @@ export default function RosterPage() {
       setSeen({ published: rosterData.published === true, waiting: !!rosterData.waiting, saved: !!rosterData.roster })
       setLoadFailed(!rosterRead)
       setSummary(rosterData.summary ?? EMPTY_SUMMARY)
-      if (staffData.members || !again) setStaff((staffData.members ?? []).map((m: StaffMember) => ({ ...m, color: m.color ?? '#6366f1' })))
       if (areasData.areas || !again) setAreas(areasData.areas ?? [])
     } catch {
       // TEAM-5 — a failed read used to be swallowed here, and the page showed an empty week.
@@ -199,6 +220,10 @@ export default function RosterPage() {
       setLoadNote('This week\'s roster could not be loaded. Reload the page before you change anything.')
     }
     setLoading(false)
+    // TEAM-7 — the grid has its people from Day line. This list is for the plain grid, when that could not be read, so nothing waits for it.
+    // The owner's list; a manager is refused it and gets names from Day line, so that is not an error to show.
+    void read<{ members?: StaffMember[] }>('/api/staff/members?status=active&limit=100', { what: 'your team', quiet: true }).catch((): { members?: StaffMember[] } => ({}))
+      .then(d => { if (d.members || !again) setStaff((d.members ?? []).map(m => ({ ...m, color: m.color ?? '#6366f1' }))); setStaffIn(true) })
     // Load availability, leave, and templates in parallel (non-blocking)
     const weekEndStr = weekDatesFrom(weekStart)[6]
     Promise.all([
@@ -293,9 +318,9 @@ export default function RosterPage() {
   }
 
   /** False = it did not save, and the reason is on screen. */
-  const saveList = async (shifts: ShiftEntry[]): Promise<boolean> => {
+  const saveList = (shifts: ShiftEntry[]): Promise<boolean> => { const at = edits.current, p = saves.current.then(() => saveNow(shifts, at)); saves.current = p; return p }
+  const saveNow = async (shifts: ShiftEntry[], sentAt: number): Promise<boolean> => {
     let done = false
-    const sentAt = turn.current
     setIsSaving(true)
     try {
       const res = await saveFetch('/api/staff/roster', {
@@ -307,7 +332,7 @@ export default function RosterPage() {
       const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string; notice?: string | null }
       if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return false }
       // TEAM-7 — a shift changed while the save was on its way is kept, and is still to be saved. It used to be put back without a word.
-      const since = turn.current !== sentAt
+      const since = edits.current !== sentAt
       turn.current++
       if (data.shifts) { heard(shifts, data.shifts); const next = since ? carryOver(shifts, shiftsNow.current, data.shifts) : data.shifts; savedAs.current = data.shifts; shiftsNow.current = next; setShifts(next); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
@@ -321,10 +346,16 @@ export default function RosterPage() {
   }
 
   store.current = saveList
-  openings.current = async list => {
+  openings.current = list => {
+    const mine = { week: weekStart, list }; held.current = mine
+    setLine(v => (v && v.week === weekStart ? { ...v, open: openAfter(v.open, list) } : v))   // on screen now, stored behind it
+    const p = posts.current.then(() => postOpenings(list)).then(r => { if (held.current === mine) { held.current = null; if (!r) void loadLine() } return r })
+    posts.current = p; return p
+  }
+  const postOpenings = async (list: Opening[]): Promise<{ made: number; before: Opening[] } | null> => {
     const r = await saveFetch('/api/staff/open-shifts/build', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, outlet_id: site, openings: list }) }).catch(() => null)
     if (!r?.ok) { showToast('The shifts are right, but the open shifts for the hours still short could not be changed.'); return null }
-    return await r.json() as { made: number; before: Opening[] }
+    return await r.json().catch(() => null) as { made: number; before: Opening[] } | null
   }
   const handleSave = () => saveList(shifts)
 
@@ -370,6 +401,7 @@ export default function RosterPage() {
   const handlePublish = async () => {
     setAsking(false)
     setIsPublishing(true)
+    await Promise.all([saves.current, posts.current])   // an Undo still being stored goes first
     try {
       const res = await saveFetch('/api/staff/roster/publish', {
         inline: true,
@@ -398,6 +430,7 @@ export default function RosterPage() {
     if (isDirty && shifts.some(s => s.locked || s.pattern) && !(await handleSave())) return
     setIsGenerating(true)
     setAiReasoning(null)
+    await Promise.all([saves.current, posts.current])
     try {
       const res = await saveFetch('/api/staff/roster/ai-draft', {
         inline: true, alone: true, // the save below is the one that changes the week
@@ -409,7 +442,7 @@ export default function RosterPage() {
       if (res.ok) setExtras({ holidays: data.holidays ?? [], forecast: data.forecast ?? [] })
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
-        { const was = shiftsNow.current, next = data.shifts; turn.current++; built.current = { was, now: null }; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next) }
+        { const was = shiftsNow.current, next = data.shifts; turn.current++; edits.current++; built.current = { was, now: null }; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next) }
         priceBaseline.current = null // a fresh AI draft is not an owner edit of the priced one
         setAiReasoning(data.reasoning ?? null)
         setConflicts(data.conflicts ?? [])
@@ -509,6 +542,7 @@ export default function RosterPage() {
     more: moreItems,
   }
   const drawn = !loadFailed && !lineFailed && !loading && !!line && line.week === weekStart
+  useEffect(() => { if (drawn) { void draftPanel().catch(() => undefined); void timecard().catch(() => undefined) } }, [drawn])
   // TEAM-7 — the week's forecast and wage target are the sales plan's, worked out once, by the same code. Read after the roster is up, so opening it
   // costs nothing, and again only when the week, the site or the owner's target changes.
   const [plan, setPlan] = useState<SalesPlan | null>(null), seesPay = line?.pay === true
@@ -535,7 +569,7 @@ export default function RosterPage() {
       {!loading && !loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
       {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
       {shifts.length > 0 && <div className="py-3"><RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} /></div>}
-      <WeekOutlook weekStart={weekStart} />
+      {(drawn || lineFailed) && <WeekOutlook weekStart={weekStart} />}
     </> },
     { id: 'type', label: 'Type it', body: !loading && !loadNote ? <RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { edit(next); detectConflicts(next); showToast('On the roster now, unsaved.') }} /> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>The week has to load before a roster can be typed.</p> },
     { id: 'avail', label: 'Availability', body: <div style={{ overflowX: 'auto' }}>
@@ -614,7 +648,7 @@ export default function RosterPage() {
             {lineFailed && !loading && !loadFailed && <div className="px-4 py-4">
         <p role="alert" style={{ fontSize: 14.5, margin: '0 0 10px' }}>Leave, open shifts and what each hour needs could not be read, so this is the plain week. You can still change it. <button type="button" onClick={() => void loadLine()} style={{ minHeight: 44, textDecoration: 'underline', background: 'none', border: 'none', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button></p>
           <RosterGrid
-            loading={loading}
+            loading={loading || !staffIn}
             weekDays={weekDays}
             staff={staff.map(m => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, position: m.position, color: m.color }))}
             shifts={shifts}

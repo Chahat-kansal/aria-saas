@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { build } from 'esbuild'
 import { createRequire } from 'node:module'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
@@ -229,4 +229,23 @@ describe('the open shift is scrolled into sight, never under the headings', () =
   it('a grid that has no height yet does not push it under the day row', () => { const { y } = intoSight(chip(56), { ...box, h: 0 }); expect(56 - y).toBeGreaterThanOrEqual(28) })
   it('comes out from under the day row and the names', () => { expect(intoSight(chip(10, 100), box)).toEqual({ x: -36, y: -22 }) })
   it('comes up from below, to the middle, and in from the right', () => { expect(intoSight(chip(900, 760), box)).toEqual({ x: 175, y: 650 }) })
+})
+
+describe('what the roster waits for before the grid draws', () => {
+  const page = readFileSync('src/app/dashboard/staff/roster/page.tsx', 'utf8')
+  it('no chart library in the script the page opens with: it was about 400 kB, for a panel that is closed', () => {
+    const seen = new Set<string>(), packs = new Set<string>(), go = (f: string) => {
+      if (seen.has(f)) return; seen.add(f)
+      for (const m of readFileSync(f, 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;'"]*?from\s+)?['"]([^'"]+)['"]/gm)) {
+        const base = m[1].startsWith('@/') ? 'src/' + m[1].slice(2) : m[1].startsWith('.') ? path.join(path.dirname(f), m[1]) : null
+        if (!base) { packs.add(m[1]); continue }
+        const hit = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map(e => base + e).find(x => /\.tsx?$/.test(x) && existsSync(x)); if (hit) go(hit)
+      }
+    }
+    go('src/app/dashboard/staff/roster/page.tsx'); expect(seen.size).toBeGreaterThan(40); expect(packs.has('react')).toBe(true); expect([...packs].filter(x => /recharts|^d3|victory|chart/.test(x))).toEqual([])
+  })
+  it('the first answer is asked for without the needs, and the team list is not waited for', () => {
+    expect(page).toContain("url + '&part=grid'"); expect(page.indexOf('/api/staff/members?')).toBeGreaterThan(page.indexOf('setLoading(false)\n    // TEAM-7'))
+  })
+  it('while the needs are on their way the strip does not say nobody is short', () => { expect(stripCounts({ week: '2026-12-21', shifts: [], open: [], away: [], breaches: [], shortStretches: null, published: false, waiting: false, dirty: false }).short).toBeNull() })
 })
