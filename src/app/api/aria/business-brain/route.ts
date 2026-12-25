@@ -39,7 +39,8 @@ const BusinessBrainBody = z.object({
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+// 60 was less than a cold start (about 15 s) plus the 45 s below: the page got an error instead of the answer.
+export const maxDuration = 120;
 
 const MODES = new Set<AriaBrainMode>([
   'daily', 'health', 'sales', 'inventory', 'reorder', 'profit',
@@ -186,10 +187,10 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
       const timeoutSignal = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('claude_timeout')), 45_000)
       );
-      output = await Promise.race([
-        runMode(mode, businessData, body.context && typeof body.context === 'object' ? body.context : undefined, bypassCache),
-        timeoutSignal,
-      ]);
+      const running = runMode(mode, businessData, body.context && typeof body.context === 'object' ? body.context : undefined, bypassCache);
+      // If the page is answered first, let this finish: the report is saved, so "refresh in a moment" is true.
+      waitUntil(running.catch((e: unknown) => console.error('[aria/business-brain] late run failed:', (e as Error)?.message)));
+      output = await Promise.race([running, timeoutSignal]);
     } catch (err: unknown) {
       const isTimeout = err instanceof Error && err.message === 'claude_timeout';
       if (isTimeout) {

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 20;
+// 20 s was cut into by a cold start; the wording call itself still gives up at 9 s (NARRATIVE-TIMEOUT-1).
+export const maxDuration = 60;
 
 import { formatVenueInstant } from '@/lib/aria/venue-clock';
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
