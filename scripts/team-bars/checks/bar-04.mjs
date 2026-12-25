@@ -32,7 +32,8 @@ export default async function (t) {
   await setView(p, 'weeks'); await settle()
   { const f = await grid().getAttribute('data-from'), to = await grid().getAttribute('data-to'); t.shown('4 weeks view shows 28 days', !!f && addDays(f, 27) === to, `${f} to ${to}`, '28 days') }
   await setView(p, 'area'); await settle()
-  t.shown('week by area shows every stored shift of the week', (await chips()) === want.week, `${await chips()} shifts drawn`, `${want.week}`)
+  // A shift that changes area part-way is rightly drawn in both areas, so different shifts are counted here, not chips.
+  { const ids = new Set(await p.locator(sel('shift-chip')).evaluateAll(c => c.map(x => x.getAttribute('data-shift-id')))).size; t.shown('week by area shows every stored shift of the week', ids === want.week, `${ids} different shifts drawn (${await chips()} chips)`, `${want.week}`) }
   await setView(p, 'person'); await settle()
   // ── presets, each one click ──
   const preset = async name => { await (await must(p, 'roster-preset', { preset: name })).first().click(); await settle() }
