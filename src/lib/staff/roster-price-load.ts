@@ -9,10 +9,13 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
 import { type AwardKind, type RateOnFile } from './roster-underpay'
-import { awardContextFor, loadEmploymentTypes, shiftWallClock, type AwardContext } from './roster'
+import { awardContextFor, loadEmploymentTypes, loadPayPersons, shiftWallClock, type AwardContext } from './roster'
 import { shiftInstant } from './roster-shape'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { partOf } from './time-off'
+import { shiftsElsewhere } from './sites'
+import { mondayOf } from './schedule-week'
+import type { WeekShift } from './week-hours'
 import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
 const HISTORY_DAYS = 56
@@ -29,9 +32,11 @@ export interface RosterPriceInputs {
   ctx: AwardContext
   /** FIX-MONEY-1 P8 — staff_members.employment_type per staff id (missing = unknown → higher rate). */
   employment: Record<string, string | null>
+  /** TEAM-7 — what priceRoster needs to count the week's hours as the pay run does. */
+  week: { agreed: Record<string, number | null | undefined>; elsewhere: WeekShift[] }
 }
 
-export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string): Promise<RosterPriceInputs> {
+export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string, site?: string | null): Promise<RosterPriceInputs> {
   // FIX-ROSTER-TZ — the venue's zone (canonical cached resolver). Forecast rows are venue dates, so the
   // shifts' dates are read on the venue's wall clock, as priceShift now labels them.
   const timezone = await resolveBusinessTimezone(businessId)
@@ -84,7 +89,9 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
     rates[s.id] = cents > 0 ? cents : null
   }
 
+  const [persons, away] = await Promise.all([loadPayPersons(businessId, staffIds), site && dates.length ? shiftsElsewhere(businessId, mondayOf(dates[0]), timezone, site) : Promise.resolve([])])
   return {
+    week: { agreed: Object.fromEntries(Object.entries(persons).map(([id, p]) => [id, p.week_hours])), elsewhere: away.filter(s => s.published) },
     forecast: (forecastQ.data ?? []) as ForecastHourRow[],
     history: (historyQ.data ?? []) as ForecastHistoryRow[],
     rates,

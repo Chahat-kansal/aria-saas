@@ -36,8 +36,8 @@ async function _POST(req: Request) {
   const done = applyTyped(r.data, shifts, people, week, localWallClock(new Date().toISOString(), tz), site ?? shifts[0]?.outlet_id ?? null), lines = changeWords(shifts, done.shifts)
   if (!lines.length) return NextResponse.json({ lines: [], question: done.question ?? 'Which shift do you mean? Say the person and the day.', dropped: done.dropped })
   // The cost of what changed, both sides priced the same way. One unknown wage makes the difference unknown.
-  const changed = (list: ShiftEntry[]) => list.filter(s => done.touched.includes(s.id)), price = (list: ShiftEntry[]) => (list.length ? hydrateShiftCosts(list, bid, supabaseAdmin) : Promise.resolve([] as ShiftEntry[]))
-  const [was, is, before, after] = await Promise.all([price(changed(shifts)), price(changed(done.shifts)), checkWeek(bid, week[0], shifts, site), checkWeek(bid, week[0], done.shifts, site)])
+  const changed = (list: ShiftEntry[]) => list.filter(s => done.touched.includes(s.id)), price = (list: ShiftEntry[], week: ShiftEntry[]) => (list.length ? hydrateShiftCosts(list, bid, supabaseAdmin, week) : Promise.resolve([] as ShiftEntry[]))
+  const [was, is, before, after] = await Promise.all([price(changed(shifts), shifts), price(changed(done.shifts), done.shifts), checkWeek(bid, week[0], shifts, site), checkWeek(bid, week[0], done.shifts, site)])
   const priced = new Map(is.map(s => [s.id, s])), next = done.shifts.map(s => priced.get(s.id) ?? s), known = [...was, ...is].every(s => s.cost_cents > 0 && !s.pay_flags?.includes('rate_unknown')), total = (l: ShiftEntry[]) => l.reduce((t, s) => t + s.cost_cents, 0)
   const old = new Set(before.breaches.map(x => x.text))
   return NextResponse.json(hidePay(actor, {

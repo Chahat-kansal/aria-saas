@@ -115,6 +115,8 @@ export interface ScheduleInput {
   newId?: () => string
   /** TEAM-5 — jobs sales do not show (cleaning, deliveries, prep). On an open day they may start before opening or end after closing. */
   works?: WorkTask[]
+  /** TEAM-7 — certificates that have run out, or will during the week (the newest of each kind). Nobody is drafted after the date; the owner can still put them on. */
+  lapsed?: Array<{ staff_id: string; name: string; expiry: string }>
   /** TEAM-5 — steady hours: last week's shifts to start from (left out = start afresh), and contracted hours by person. */
   steady?: { last?: BookedShift[]; contract?: Record<string, number> }
   /** TEAM-5 — what Aria noticed the owner changes, when they said to use it. Work rules, leave and cover rules still come first. */
@@ -173,9 +175,9 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 
 export const breakFor = (onSiteMin: number): number => (onSiteMin > BREAK_AFTER_MIN ? BREAK_MIN : 0)
 
-type Refusal = 'leave' | 'unavailable' | 'already_working' | 'rest' | 'week_hours' | 'week_days' | 'too_long'
+type Refusal = 'certificate' | 'leave' | 'unavailable' | 'already_working' | 'rest' | 'week_hours' | 'week_days' | 'too_long'
 const REFUSAL_TEXT: Record<Refusal, string> = {
-  leave: 'on approved leave', unavailable: 'not available', already_working: 'already working that day',
+  certificate: 'a certificate has run out', leave: 'on approved leave', unavailable: 'not available', already_working: 'already working that day',
   rest: 'too little rest between shifts', week_hours: `at ${MAX_WEEK_HOURS} hours`, week_days: `at ${MAX_DAYS} days`, too_long: 'shift too long',
 }
 
@@ -297,11 +299,13 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     }
   }
 
+  const lapsedOn = (p: Person, date: string) => (input.lapsed ?? []).find(c => c.staff_id === p.s.id && date > c.expiry.slice(0, 10))
   /** Why this person cannot work this shift, or null when they can. `ignore` = their shift being changed. */
   function refusal(p: Person, date: string, start: number, end: number, ignore?: Placed): Refusal | null {
     const others = p.placed.filter(x => x !== ignore)
     if (end - start > MAX_ON_SITE_MIN) return 'too_long'
     if (approved.some(l => l.staff_id === p.s.id && date >= l.start_date && date <= l.end_date)) return 'leave'
+    if (lapsedOn(p, date)) return 'certificate'
     if (isUnavailable(input.unavailable, p.s.id, date, hhmm(start), end >= 1440 ? '24:00' : hhmm(end))) return 'unavailable'
     if (others.some(x => x.date === date)) return 'already_working'
     const s = instant(date, start), e = instant(date, end)
@@ -541,7 +545,9 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     else if (some.length) warnings.push(`${dayLabel(d.date)}: short by ${Math.max(...some.map(g => g.short_by))} for ${list(some.map(g => `${g.from}–${g.to}`))}${because ? ` (${because})` : ''}.`)
   }
   for (const p of people) {
-    if (open.length && !inWeek(p).length) {
+    const out = open.map(d => lapsedOn(p, d.date)).find(Boolean), first1 = out && open.find(d => lapsedOn(p, d.date))!.date
+    if (out) warnings.push(`${p.s.name} was left off${first1 === open[0].date ? '' : ` from ${dayLabel(first1!)}`}: their ${out.name} ${out.expiry.slice(0, 10) < week[0] ? 'ran' : 'runs'} out on ${dayLabel(out.expiry.slice(0, 10))}. You can still put them on yourself. The roster will flag it.`)
+    if (open.length && !inWeek(p).length && !(out && first1 === open[0].date)) {
       const reasons = open.map(d => refusal(p, d.date, d.open, Math.min(d.close, d.open + MIN_SHIFT_MIN)))
       const first = reasons[0]
       warnings.push(`${p.s.name} has no shifts: ${first && reasons.every(r => r === first) ? REFUSAL_TEXT[first] : 'everyone needed was already covered'}.`)

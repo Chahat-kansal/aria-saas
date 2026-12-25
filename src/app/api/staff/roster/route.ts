@@ -7,10 +7,10 @@ import { hidePay, logTeamUse, routeGate, may } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import { skippedNote, usableShifts } from '@/lib/staff/roster-shape'
-import { existsMessage, readWeek, readWorkingWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
+import { existsMessage, lockedTotals, readWeek, readWorkingWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
 import { savePending } from '@/lib/staff/roster-pending'
 import { mondayOf } from '@/lib/staff/schedule-week'
-import { checkSite, loadSites } from '@/lib/staff/sites'
+import { checkSite, loadSites, shiftsElsewhere } from '@/lib/staff/sites'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { z } from 'zod'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
@@ -66,7 +66,7 @@ async function _GET(req: Request) {
   }
   return NextResponse.json(hidePay(actor, {
     ...where, published: week.published, waiting: week.waiting,
-    roster: { ...week.row, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts), summary: summariseRoster(week.shifts, { timezone }),
+    roster: { ...week.row, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts), summary: lockedTotals(summariseRoster(week.shifts, { timezone }), week),
     skipped: week.skipped, skipped_note: skippedNote(week.skipped),
   }))
 }
@@ -89,7 +89,10 @@ async function _POST(req: Request) {
   const site = await checkSite(bid, body.outlet_id ? String(body.outlet_id) : null)
   if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
   const status = String(body.status ?? 'draft')
-  const shifts = await hydrateShiftCosts(rawShifts, bid)
+  // TEAM-7 — priced as a week, so hours past 38 cost overtime here as they do in the pay run. A published shift at another site counts.
+  let away: Awaited<ReturnType<typeof shiftsElsewhere>> = []
+  try { if (site) away = (await shiftsElsewhere(bid, mondayOf(weekStart), timezone, site)).filter(s => s.published) } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 }) }
+  const shifts = await hydrateShiftCosts(rawShifts, bid, undefined, [...rawShifts, ...away])
   const summary = summariseRoster(shifts, { timezone })
 
   // LIVE-REPAIR-4 C3 — a failed read must not fall through to a duplicate insert, and a failed write

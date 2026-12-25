@@ -80,7 +80,7 @@ async function markRoster(businessId: string, pic: TeamPicture, mine: TeamPictur
     const r = await editWeek(supabaseAdmin, businessId, s.week_start, pic.timezone, s.id, async (shifts, published) => {
       const x = applyTimeOff(shifts, off, published, randomUUID)
       empty = x.empty.length; changed = x.changed.length ? new Set(x.changed.map(c => c.start_time.slice(0, 10))).size : 0; seen = shifts.map(k => k.id); lost = gapsOf(shifts, off)
-      const priced = new Map((await Promise.all(x.changed.map(c => reprice(businessId, c)))).map(c => [c.id, c]))
+      const priced = new Map((await Promise.all(x.changed.map(c => reprice(businessId, c, x.shifts)))).map(c => [c.id, c]))
       return x.shifts.map(k => priced.get(k.id) ?? k)
     }, totalsFor(pic.timezone), by)
     if (r.ok) { out.empty += empty; out.changed += changed; out.gaps.push(...lost); seen.forEach(k => done.add(k)) } else out.missed.push(`${s.start_time.slice(0, 10)}: ${r.error}`)
@@ -112,7 +112,7 @@ export async function addToDrafts(businessId: string, raw: unknown[], site: stri
       const day = s.start_time.slice(0, 10), who = await person(businessId, s.staff_member_id)
       const why = !who ? 'that person is not on the active team' : whyNotFree(s.staff_member_id, s.start_time, s.end_time, { ...pic, shifts: [...pic.days.shifts, ...put] }, [], s.break_minutes)
       if (why || !who) { out.skipped.push({ day, why: why ?? '' }); continue }
-      put.push(await reprice(businessId, { ...s, id: randomUUID(), staff_name: who.name, staff_color: who.color, outlet_id: site, confirmed_by_staff: false, answered_at: null, declined_at: null, decline_reason: null, absent: null, locked: false, told: null, moved_from: null, pattern: null, status: 'scheduled' }))
+      put.push(await reprice(businessId, { ...s, id: randomUUID(), staff_name: who.name, staff_color: who.color, outlet_id: site, confirmed_by_staff: false, answered_at: null, declined_at: null, decline_reason: null, absent: null, locked: false, told: null, moved_from: null, pattern: null, status: 'scheduled' }, [...pic.days.shifts, ...put]))
     }
     if (!put.length) continue
     const r = await changeDraft(supabaseAdmin, businessId, week, tz, site, s => [...s, ...put], totalsFor(tz), by)

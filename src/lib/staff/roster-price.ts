@@ -19,6 +19,7 @@
  */
 import { computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, shiftWallClock, type AwardContext } from './roster'
 import { priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
+import { weekBefore, type WeekShift, type WeekSoFar } from './week-hours'
 
 export interface DraftShift {
   id: string
@@ -130,6 +131,8 @@ export function priceShift(
   employmentType: string | null = null,
   /** TEAM-3 — this person's own award minimum per candidate award (award-rules.personFloor). Omitted = the lowest adult level. */
   floor?: Partial<Record<VerifiedAwardKind, number>>,
+  /** TEAM-7 — what they are already down for this week (week-hours.weekBefore). */
+  week?: WeekSoFar | null,
 ): PricedShift {
   const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
   const pen = penaltyFor(s.start_time, ctx)
@@ -139,7 +142,7 @@ export function priceShift(
   // unknown, each flagged. An unknown RATE still leaves the cost unknown here (the card says so).
   const pay = priceShiftPay({
     start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: rate,
-    employmentType, awards: ctx.awards, state: ctx.state, timezone: ctx.timezone ?? null, floor,
+    employmentType, awards: ctx.awards, state: ctx.state, timezone: ctx.timezone ?? null, floor, week,
   })
   // FIX-ROSTER-TZ — the date and times the owner sees are the venue's wall clock, not a UTC slice.
   const startWall = shiftWallClock(s.start_time, ctx), endWall = shiftWallClock(s.end_time, ctx)
@@ -156,7 +159,8 @@ export function priceShift(
     base_rate_cents: rate,
     cost_cents: rate != null ? pay.cents : null,
     // The engine pays overtime on any day past 8 hours (higher than weekday-only), so this counts it so.
-    overtime_hours: +Math.max(0, hours - 8).toFixed(2),
+    // TEAM-7 — and past the week's ordinary hours, which only the engine knows.
+    overtime_hours: +Math.max(0, hours - 8, pay.lines.filter(l => l.type === 'overtime').reduce((t, l) => t + l.hours, 0)).toFixed(2),
     ...(pen.holiday_unknown ? { holiday_unknown: true } : {}),
     ...(pay.flags.length ? { pay_flags: pay.flags } : {}),
   }
@@ -200,8 +204,12 @@ export function priceRoster(
   employmentByStaff: Record<string, string | null> = {},
   /** TEAM-3 — each person's own award minimum by staff id, per shift date (see roster-price-load). */
   floorOf?: (s: DraftShift) => Partial<Record<VerifiedAwardKind, number>> | undefined,
+  /** TEAM-7 — agreed hours a week by staff id, and published shifts the same people have at another site (roster-price-load). */
+  week: { agreed?: Record<string, number | null | undefined>; elsewhere?: WeekShift[] } = {},
 ): PricedRoster {
-  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx, employmentByStaff[s.staff_member_id] ?? null, floorOf?.(s)))
+  const all = [...draft, ...(week.elsewhere ?? [])]
+  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx, employmentByStaff[s.staff_member_id] ?? null, floorOf?.(s),
+    weekBefore(s, all, ctx.timezone ?? null, { employment_type: employmentByStaff[s.staff_member_id] ?? null, week_hours: week.agreed?.[s.staff_member_id] })))
   const confidence = forecastMape(history)
 
   const fByDay = new Map<string, { sales: number; ideal: number; idealKnown: boolean }>()

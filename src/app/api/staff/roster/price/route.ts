@@ -39,11 +39,11 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error
   const shifts = toDraftShifts(parsed.data.shifts)
 
-  const inputs = await loadRosterPriceInputs(bid, shifts, todayAEST())
+  const inputs = await loadRosterPriceInputs(bid, shifts, todayAEST(), (parsed.data.shifts as Array<{ outlet_id?: unknown } | null>).map(x => x?.outlet_id).find((x): x is string => typeof x === 'string' && !!x) ?? null)
   // TEAM-3 — priced against each person's own award minimum (classification level; a junior rate only when it can be proved).
   const persons = await loadPayPersons(bid, shifts.map(x => x.staff_member_id))
   const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history, inputs.ctx, inputs.employment,
-    x => (persons[x.staff_member_id] ? personFloor(persons[x.staff_member_id], inputs.ctx.awards, shiftWallClock(x.start_time, inputs.ctx).slice(0, 10)).floor : undefined))
+    x => (persons[x.staff_member_id] ? personFloor(persons[x.staff_member_id], inputs.ctx.awards, shiftWallClock(x.start_time, inputs.ctx).slice(0, 10)).floor : undefined), inputs.week)
   const card = buildPriceCard(priced, parsed.data.week_start, new Date().toISOString())
   // MB1 P3 — advisory "check" flags only; never blocks publishing (D2), never an award-compliance claim (M165).
   card.pay_checks = buildPayChecks(checkUnderpays(shifts, priced, inputs.ratesOnFile, inputs.award), inputs.award)
