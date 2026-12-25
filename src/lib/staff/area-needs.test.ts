@@ -110,8 +110,8 @@ describe('agreed hours are a ceiling as well as a floor', () => {
 })
 describe('which papers keep somebody off', () => {
   it.each([['rsa', 'RSA', 'work'], ['first_aid', 'x', 'work'], ['food_safety', 'x', 'work'], ['working_with_children', 'x', 'work'], ['drivers_licence', 'Forklift', 'not_work'], ['other', 'Forklift licence (LF)', 'work'], ['other', "Forklift driver's licence", 'work'], ['other', 'Responsible Service of Alcohol', 'work'], ['training', 'Food handling basics', 'work'],
-    ['other', "Driver's licence", 'not_work'], ['other', 'Student visa', 'not_work'], ['other', 'Work rights check (VEVO)', 'not_work'], ['other', 'Passport', 'not_work'], ['other', 'Flu vaccination', 'not_work'], ['other', 'Photo ID', 'not_work'], ['other', 'Uniform agreement', 'unknown'], ['training', 'Opening the shop', 'unknown']])('%s, “%s”: %s', (type, name, kind) => {
-    expect(paperKind({ type, name })).toBe(kind); expect(keepsOff({ type, name })).toBe(kind === 'work')
+    ['other', "Driver's licence", 'not_work'], ['other', 'Student visa', 'right_to_work'], ['other', 'Work rights check (VEVO)', 'right_to_work'], ['other', 'Working holiday visa', 'right_to_work'], ['other', 'Right to work', 'right_to_work'], ['other', 'Passport', 'not_work'], ['other', 'Flu vaccination', 'not_work'], ['other', 'Photo ID', 'not_work'], ['other', 'Uniform agreement', 'unknown'], ['training', 'Opening the shop', 'unknown']])('%s, “%s”: %s', (type, name, kind) => {
+    expect(paperKind({ type, name })).toBe(kind); expect(keepsOff({ type, name })).toBe(kind === 'work' || kind === 'right_to_work')
   })
   it('on the roster check both are said; only a work certificate is a breach, and only that can stop a publish', () => {
     const one = (blocks: boolean) => checkRoster({ weekStart: WEEK, today: WEEK, awards: ['retail'], published: false, people: [{ id: 'ana', name: 'Ana', employment_type: 'casual', date_of_birth: null, lapsed: [{ name: 'Paper', expiry: '2027-01-01', blocks }] }], shifts: [{ id: 's', staff_member_id: 'ana', start_time: WEEK + 'T09:00:00', end_time: WEEK + 'T13:00:00', break_minutes: 0 }] }).filter(b => b.kind === 'certificate')

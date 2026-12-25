@@ -8,7 +8,7 @@ vi.mock('@/lib/supabase-server', async () => { const { fakeDb } = await import('
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 import { reset } from './team3-fake-db'
 import { draftRosterWeek, peopleNeeded } from './scheduler-load'
-import { checkWeek } from './roster-check-load'
+import { checkWeek, stopped } from './roster-check-load'
 import { loadDayLine } from './dayline-load'
 import { setBuildOpenings } from './build-openings'
 import { hourCells } from './dayline'
@@ -92,11 +92,16 @@ it('the page’s own alerts are the server’s, word for word, on a real week wi
   expect(meanwhile([], [old, gone, stale], shifts)).toEqual([old])
   expect(quickBreaches(shifts, { ...line, check: { ...line.check, awards: undefined } })).toEqual([])
 }, 60_000)
-it('a driver’s licence, a visa or a paper Aria does not know, out of date, keeps nobody off the build', async () => {
+it('a driver’s licence or a paper Aria does not know, out of date, keeps nobody off the build; a forklift licence and a visa do', async () => {
   const { BIZ, W, d: before } = await built('2027-02-10T01:00:00Z'), id = (n: string) => rowsOf('staff_members').find(s => s.first_name === n)!.id, out = (n: string, document_type: string, document_name: string) => rowsOf('staff_documents').push({ id: 'p' + n, business_id: BIZ, staff_id: id(n), document_type, document_name, expiry_date: '2027-01-01' })
   out('Zara', 'drivers_licence', "Driver's licence"); out('Kit', 'other', 'Work visa'); out('Mei', 'other', 'Uniform agreement'); out('Tom', 'other', 'Forklift licence')
   const d = await draftRosterWeek(BIZ, W, { outletId: before.outlet_id }), on = (n: string) => d.shifts.some(s => s.staff_member_id === id(n))
-  expect(['Zara', 'Kit', 'Mei', 'Tom', 'Al'].map(on)).toEqual([true, true, true, false, false])
+  expect(['Zara', 'Kit', 'Mei', 'Tom', 'Al'].map(on)).toEqual([true, false, true, false, false])
+  expect(d.warnings).toContainEqual(expect.stringMatching(/^Kit Hollis was left off: their Work visa ran out on /))
+  // Put on by hand, the check says both, and the owner's "certificate has run out" stop holds the publish for the visa and not for the licence.
+  const day = add(W, 1), hand = (n: string) => ({ ...d.shifts[0], id: 'by-hand-' + n, staff_member_id: id(n), staff_name: n, start_time: day + 'T09:00:00', end_time: day + 'T13:00:00', break_minutes: 0 })
+  const said = (await checkWeek(BIZ, W, [hand('Zara'), hand('Kit')], before.outlet_id)).breaches.filter(b => b.kind === 'certificate'); expect(said.map(b => [b.shift_id, b.level]).sort()).toEqual([['by-hand-Kit', 'breach'], ['by-hand-Zara', 'check']])
+  expect(stopped(said, { block_lapsed: true, block_rest: false, block_over_38: false, block_training: false }).map(b => b.shift_id)).toEqual(['by-hand-Kit'])
 }, 60_000)
 describe('the open shifts a build leaves', () => {
   const o = (start: string, date = '2027-02-16') => ({ date, start, end: '19:00', break_minutes: 0, area_id: null })
@@ -113,6 +118,16 @@ describe('the open shifts a build leaves', () => {
     const { BIZ, W, d } = await built('2027-02-10T01:00:00Z'), site = d.outlet_id!; await setBuildOpenings(BIZ, site, W, [o('16:00')])
     const seen = async () => (await loadTeamDays(BIZ, W, add(W, 6), TZ)).open.filter(x => x.built).map(x => !!x.unseen); expect(await seen()).toEqual([true])
     rowsOf('pos_rosters').push({ id: 'r', business_id: BIZ, outlet_id: site, week_start: W, shifts: [], published: false, status: 'draft' }); expect(await seen()).toEqual([true])
-    Object.assign(rowsOf('pos_rosters').at(-1)!, { published: true, status: 'published' }); expect(await seen()).toEqual([false])
+    Object.assign(rowsOf('pos_rosters').at(-1)!, { published: true, status: 'published', published_at: '2027-02-10T02:00:00Z' }); expect(await seen()).toEqual([false])
+  }, 60_000)
+  it('over a week that is already out: new ones wait for the next publish, ones staff can see stay up and are not opened twice, and dropping the changes drops only what waits', async () => {
+    const { BIZ, W, d } = await built('2027-02-10T01:00:00Z'), site = d.outlet_id!, row: J = { id: 'r', business_id: BIZ, outlet_id: site, week_start: W, shifts: [], published: true, status: 'published', published_at: '2027-02-10T02:00:00Z' }
+    const list = async () => (await loadTeamDays(BIZ, W, add(W, 6), TZ)).open.filter(x => x.built).map(x => `${x.start_time.slice(11, 16)} ${x.unseen ? 'waits' : 'seen'}`)
+    await setBuildOpenings(BIZ, site, W, [o('16:00'), o('11:00')]); rowsOf('pos_rosters').push(row); expect(await list()).toEqual(['11:00 seen', '16:00 seen'])
+    vi.setSystemTime(new Date('2027-02-10T03:00:00Z')); expect(await setBuildOpenings(BIZ, site, W, [o('16:00'), o('13:00')])).toMatchObject({ made: 1, removed: 0 }); expect(await list()).toEqual(['11:00 seen', '13:00 waits', '16:00 seen'])
+    await setBuildOpenings(BIZ, site, W, []); expect(await list()).toEqual(['11:00 seen', '16:00 seen'])
+    await setBuildOpenings(BIZ, site, W, [o('13:00')]); row.published_at = '2027-02-10T04:00:00Z'; Object.assign(rowsOf('pos_rosters').find(r => r.id === 'r')!, row); expect(await list()).toEqual(['11:00 seen', '13:00 seen', '16:00 seen'])
+    // A build after that counts what staff can already see as on offer.
+    const again = await draftRosterWeek(BIZ, W, { outletId: site }), plain = d.openings.filter(x => x.date === '2027-02-16' && x.start === '16:00').length; expect(plain).toBeGreaterThan(0); expect(again.openings.filter(x => x.date === '2027-02-16').length).toBeLessThan(d.openings.filter(x => x.date === '2027-02-16').length)
   }, 60_000)
 })

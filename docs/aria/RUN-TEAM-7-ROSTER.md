@@ -122,3 +122,23 @@ Gates at the last code commit: tsc 0, 329 test files and 4,683 tests green, lint
 - **Copy last week.** The feature was there, in the copy button's menu. The test looked for the old button, and read its number from the pop-up message. Both are fixed. The Publish label had lost a space ("140shifts"), which was a real fault in the page's words.
 
 Gates: tsc 0. Whole suite 8,907 of 8,910. The three red are rules tripped by the pay lane's files and the reports page: `timesheets/timecard/route.ts` reads its query without a schema, `ConfirmWeek.tsx` calls fetch directly, and `reports/page.tsx` is still on the raw-fetch list though it is finished. No browser run and no production build this round.
+
+## Round 3 (26 December)
+Measured on the 35-person shop in memory, with bar 11's own sums (`roster-big-shop.test.ts`), for three weeks: a full one, one with two public holidays, an ordinary one.
+- **Agreed hours, both ways.** Never more than 2 over; within 2 under, or the owner is told who and why. All 20 people judged are within 2 in all three weeks. Approved leave takes a fifth of the week off the target for each day.
+- **Night fill gets nights.** Read from each person's last four weeks (two shifts in three while the shop is shut, at least three of them). They get their own nights and times, never a day shift. Someone who has fewer than three night shifts on record is treated as a day person.
+- **Areas.** Every built shift carries the person's usual area from the last four weeks, or the area whose need it fills. None on record: none is guessed.
+- **Leave asked for.** Other people go first. If nobody else can, they stay on and it is said by name and day. Nobody is put on such a day only to make up hours.
+- **Open shifts.** Every hour still short becomes an open shift: whole hours, three or more. Building again replaces that list, Undo puts the old one back, the owner's own open shifts and any that somebody has asked for are not touched. Staff do not see them, and are not told, until the week is published; then one notice a week, not one a shift. In the full week that is 64 open shifts, because night staff no longer fill daytime holes.
+- **Certificates.** `work-papers.ts` is the one rule for the build, the roster check, the owner's stop and who is free. First aid, RSA, food safety, working with children, forklift and the like keep someone off. A driver's licence, ID, visa, work rights and vaccination are said on the check and block nothing. Not recognised: said, blocks nothing.
+- **Alerts.** Rest, leave, shortest shift, long day and meal break are worked out in the page by the same check, then the server's answer takes over. The test holds the two to the same words. Speed in a browser not measured.
+- **Needs by area.** Works with and without `pos_staffing_rules.area_id`. Roster rules offers an area once the column is there; the Shape tab compares each area that has a rule and says unknown for the rest.
+- **Press and hold.** Timed by the press and the release, not by a timer a busy phone may run late.
+- **Wage target.** The strip and the Problems sentence read the sales plan. Nothing on the roster page works one out for itself.
+
+Gates: tsc 0. Whole suite 8,990 of 8,993; the three red are in the pay and day lanes' files. No browser run, no production build.
+
+## Round 4 (26 December)
+- **Visas and work rights stop again.** This replaces the round 3 "Certificates" line. A visa, work permit, VEVO or work-rights paper that has run out keeps the person off Aria's build, shows as a breach on the roster check, and holds a publish when the owner's "certificate has run out" stop is on. Driver's licence, ID, passport and vaccination are still only flagged.
+- **A draft over a published week.** The open shifts Aria puts up wait with the other changes. Staff see them, and are told, only after the next publish. The test is the time the open shift was made against the time the week last went out. Open shifts staff can already see stay up, are not opened twice, and count as cover in the next build. "Drop my changes" takes off the waiting ones only.
+- One limit: an open shift staff can already see is no longer taken down by a new build. The owner takes it off by hand.

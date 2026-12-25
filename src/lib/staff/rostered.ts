@@ -14,7 +14,7 @@ import { partOf, type Window } from './time-off'
 
 export interface RosteredShift extends ShiftEntry { week_start: string; published: boolean; source: 'roster' | 'added' }
 export interface LeaveSpan { id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string; part?: Window | null }
-export interface OpenShift { id: string; date: string; start_time: string; end_time: string; break_minutes: number; role: string | null; notes: string | null; /** Where it is; null = not said. */ outlet_id?: string | null; area_id?: string | null; /** TEAM-7 — made by Aria's build for the hours it could not cover. */ built?: boolean; /** TEAM-7 — and that week is still a draft, so staff are not shown it or told about it. */ unseen?: boolean }
+export interface OpenShift { id: string; date: string; start_time: string; end_time: string; break_minutes: number; role: string | null; notes: string | null; /** Where it is; null = not said. */ outlet_id?: string | null; area_id?: string | null; /** TEAM-7 — made by Aria's build for the hours it could not cover. */ built?: boolean; /** TEAM-7 — and made since that week was last published (or it never was), so it waits with the owner's other changes: staff are not shown it or told about it. */ unseen?: boolean }
 
 export interface TeamDays {
   shifts: RosteredShift[]
@@ -28,8 +28,8 @@ export interface TeamDays {
 /** Venue dates, both ends included. */
 export async function loadTeamDays(businessId: string, from: string, to: string, timezone: string): Promise<TeamDays> {
   const [rosterQ, addedQ] = await Promise.all([
-    supabaseAdmin.from('pos_rosters').select('week_start,outlet_id,shifts,published,status').eq('business_id', businessId).gte('week_start', mondayOf(from)).lte('week_start', to),
-    allRows(supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff,outlet_id,area_id,ai_generated')
+    supabaseAdmin.from('pos_rosters').select('week_start,outlet_id,shifts,published,status,published_at').eq('business_id', businessId).gte('week_start', mondayOf(from)).lte('week_start', to),
+    allRows(supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff,outlet_id,area_id,ai_generated,created_at')
       .eq('business_id', businessId).gte('start_time', toAESTStart(from, timezone)).lte('start_time', toAESTEnd(to, timezone)).order('id')),
   ])
   if (rosterQ.error) throw new Error('pos_rosters read failed: ' + rosterQ.error.message)
@@ -43,12 +43,14 @@ export async function loadTeamDays(businessId: string, from: string, to: string,
     out.shifts.push(...shifts.filter(s => inside(s.start_time)).map(s => ({ ...s, outlet_id: r.outlet_id ?? s.outlet_id, week_start: r.week_start, published, source: 'roster' as const })))
     out.removed.push(...removedShifts(r.shifts))
   }
-  const out4 = new Set(((rosterQ.data ?? []) as Array<{ week_start: string; outlet_id?: string | null; published: boolean | null; status: string | null }>).filter(r => r.published === true || r.status === 'published').flatMap(r => [mondayOf(r.week_start) + '|' + (r.outlet_id ?? ''), mondayOf(r.week_start) + '|']))
+  // When each site's week last went out. An open shift Aria's build made after that is one of the changes still waiting.
+  const went = new Map<string, number>()
+  for (const r of (rosterQ.data ?? []) as Array<{ week_start: string; outlet_id?: string | null; published: boolean | null; status: string | null; published_at?: string | null }>) if ((r.published === true || r.status === 'published') && r.published_at) for (const k of [mondayOf(r.week_start) + '|' + (r.outlet_id ?? ''), mondayOf(r.week_start) + '|']) went.set(k, Math.max(went.get(k) ?? 0, Date.parse(r.published_at)))
   for (const a of (addedQ.data ?? []) as Array<Record<string, unknown>>) {
     if (!a.end_time) continue
     if (a.status === 'open' && !a.staff_member_id) {
       const start = naiveWall(String(a.start_time), timezone)
-      out.open.push({ id: String(a.id), date: start.slice(0, 10), start_time: start, end_time: naiveWall(String(a.end_time), timezone), break_minutes: Number(a.break_minutes) || 0, role: (a.role as string | null) ?? null, notes: (a.notes as string | null) ?? null, outlet_id: (a.outlet_id as string | null) ?? null, area_id: (a.area_id as string | null) ?? null, ...(a.ai_generated === true ? { built: true, ...(out4.has(mondayOf(start.slice(0, 10)) + '|' + ((a.outlet_id as string | null) ?? '')) ? {} : { unseen: true }) } : {}) })
+      out.open.push({ id: String(a.id), date: start.slice(0, 10), start_time: start, end_time: naiveWall(String(a.end_time), timezone), break_minutes: Number(a.break_minutes) || 0, role: (a.role as string | null) ?? null, notes: (a.notes as string | null) ?? null, outlet_id: (a.outlet_id as string | null) ?? null, area_id: (a.area_id as string | null) ?? null, ...(a.ai_generated === true ? { built: true, ...(Date.parse(String(a.created_at)) <= (went.get(mondayOf(start.slice(0, 10)) + '|' + ((a.outlet_id as string | null) ?? '')) ?? -1) ? {} : { unseen: true }) } : {}) })
       continue
     }
     const s = toShift({ ...a, hours: 0 }, 0, timezone)

@@ -100,3 +100,13 @@ export function perHourWords(p: NonNullable<SalesPlan['per_hour']>, targetPct: n
   return p.from === 'own' ? `Hours needed: using ${d} of sales per hour of work, as you set it.` : p.from === 'target' ? `Hours needed: using ${d} of sales per hour of work, worked out from your ${targetPct}% wage target and your team’s average pay.`
     : `Hours needed: using ${d} of sales per hour of work, the app’s standard, until you set your own.`
 }
+
+/**
+ * The plan for the whole week: what it is expected to take and the wages that would meet the target. One figure for every screen that shows a week
+ * (the sales plan, the roster's strip, the roster check). `on` = the days with somebody rostered. A day the shop is shut and nobody is on adds
+ * nothing; any other day without a figure makes the week's unknown, never a smaller number.
+ */
+export function planWeek(plan: Pick<SalesPlan, 'days' | 'target_pct'>, on: Set<string>): { forecast: number | null; target_cents: number | null; target_pct: number | null } {
+  const days = plan.days.filter(d => on.has(d.date) || (d.hours_needed !== null && d.hours_needed > 0)), add = (f: (d: PlanDay) => number | null) => (days.length && days.every(d => f(d) !== null) ? days.reduce((t, d) => t + f(d)!, 0) : null), forecast = add(d => d.forecast)
+  return { forecast: forecast === null ? null : +forecast.toFixed(2), target_cents: add(d => d.target_cents), target_pct: plan.target_pct }
+}

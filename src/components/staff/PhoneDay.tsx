@@ -6,6 +6,7 @@
 import { useRef, type CSSProperties, type PointerEvent as RPointer } from 'react'
 import { clock, dayName, dayShort, hoursShown, minuteOf, timesOf } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
+import { holdPress } from '@/lib/staff/hold'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { cellState, holidayOf, RULE_WORD } from '@/lib/staff/schedule-grid'
 import { hatchOf, LOOKS, stripeOf, type Look } from '@/lib/staff/schedule-look'
@@ -23,7 +24,7 @@ export default function PhoneDay({ data, day, days, rows, shifts, breaches, look
   const from = useRef({ x: 0, y: 0 }), held = useRef(false), onOf = (x: Row) => shifts.filter(s => s.staff_member_id === x.p.id && s.start_time.slice(0, 10) === day && (x.area === null || inArea(s, x.area))).sort((a, b) => a.start_time.localeCompare(b.start_time))
   // Whoever is on comes first, in the order picked; everyone else after, unless the list is in bands.
   const list = rows.some(x => x.heading) ? rows : [...rows.filter(x => onOf(x).length), ...rows.filter(x => !onOf(x).length)], working = new Set(list.filter(x => onOf(x).some(s => !s.absent)).map(x => x.p.id)).size
-  const press = (m: MenuFor) => (e: RPointer<HTMLElement>) => { held.current = false; const x = e.clientX, y = e.clientY, t = setTimeout(() => { off(); held.current = true; try { navigator.vibrate?.(12) } catch { /* no buzz */ } onMenu(m, { x, y }) }, 460), mv = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > 9) off() }, off = () => { clearTimeout(t); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', off); window.addEventListener('pointercancel', off) }
+  const press = (m: MenuFor) => (e: RPointer<HTMLElement>) => { held.current = false; const x = e.clientX, y = e.clientY; holdPress({ x, y, at: e.timeStamp }, () => { held.current = true; try { navigator.vibrate?.(12) } catch { /* no buzz */ } onMenu(m, { x, y }) }) }
   const tap = (f: () => void) => () => { if (held.current) { held.current = false; return } f() }
   const every = Math.max(3, Math.ceil((r.to - r.from) / 5)), marks = Array.from({ length: r.to - r.from }, (_, i) => r.from + i).filter(h => (h - r.from) % every === 0), row: CSSProperties = { display: 'flex', alignItems: 'center', borderBottom: '1px solid ' + k.line, height: 54, boxSizing: 'border-box', paddingLeft: 10 }
   return <div data-testid="roster-grid" data-view="day" data-from={day} data-to={day} data-look={look} style={{ background: k.paper, color: k.text, paddingBottom: 84, userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'pan-y' } as CSSProperties} onContextMenu={e => e.preventDefault()}
