@@ -1,7 +1,7 @@
 /**
  * TEAM-7 (bar 29) — the business's own bank account, for the bank file. Server only; the caller has checked for the owner.
  *
- * It lives in business_bank_details (docs/aria/ddl-pack/25_business_bank.sql). Until that is applied, reads answer `ready: false`
+ * It lives in business_bank_details (docs/aria/ddl-pack/25_business_bank.sql, applied 26 Dec 2026). If the table is not there, reads answer `ready: false`
  * and everything says so. The full account number is read in ONE place, bankForFile, and never goes in an answer, a log line or
  * the audit record. A database error is reported by its code only, because its details can repeat the row.
  */

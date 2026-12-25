@@ -60,7 +60,9 @@ export type AuditAction =
   | 'team.left'
   // TEAM-2 — a handbook page written or changed, and a recipe signed off or undone.
   | 'team.handbook'
-  | 'team.sign_off';
+  | 'team.sign_off'
+  // An invoice sent to Xero, with Xero's own id: read back so the same invoice is never sent twice.
+  | 'invoice.sent_to_xero';
 
 interface AuditEventParams {
   businessId: string;

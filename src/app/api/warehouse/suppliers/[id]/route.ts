@@ -48,13 +48,9 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   const rec = await verifySupplier(supabase, user.id, params.id);
   if (!rec) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const { error: e } = await supabase
-    .from('pos_suppliers')
-    .update({ is_active: false })
-    .eq('id', params.id);
-
-  if (e) return NextResponse.json({ error: e.message }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  // This set pos_suppliers.is_active, a column that does not exist: every press failed, and the page closed as if it had worked.
+  // Switching a supplier off needs ddl-pack/23 block 4. Until then nothing is touched and the owner is told.
+  return NextResponse.json({ error: 'A supplier cannot be switched off here yet. Nothing was changed.' }, { status: 409 })
 }
 
 export const PATCH = withErrorCapture('warehouse/suppliers/[id]', _PATCH)

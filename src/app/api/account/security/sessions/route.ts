@@ -9,6 +9,7 @@ import { logAuditEvent } from '@/lib/audit'
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { decodeJwtPayload } from '@/lib/auth/strong-auth'
 import { isRpcMissing, sessionsToView, sightingsToView, type SessionRow, type SightingRow } from '@/lib/security/sessions'
+import { readUserSessions } from '@/lib/security/sessions-load'
 import { deviceKey, parseDevice, locationKey, readGeo } from '@/lib/security/sign-in-watch'
 
 // AUTH-HARDEN-1 P4 — the signed-in user's own devices and sessions.
@@ -42,7 +43,7 @@ async function _GET(req: Request) {
   const c = await ctx()
   if (!c) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data, error } = await supabaseAdmin.rpc('aria_list_user_sessions', { p_user_id: c.user.id })
+  const { data, error } = await readUserSessions(c.user.id)
   if (!error) {
     return NextResponse.json({ source: 'sessions', devices: sessionsToView((data ?? []) as SessionRow[], c.currentSessionId) })
   }

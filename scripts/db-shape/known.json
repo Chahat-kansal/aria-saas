@@ -8,15 +8,9 @@
   },
   {
    "file": "src/lib/staff/availability-requests.ts",
-   "fault": "staff_availability select status",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. This one does run today: it is the question \"is the column there?\", and the 42703 answer means no."
-  },
-  {
-   "file": "src/lib/staff/availability-requests.ts",
    "fault": "staff_availability eq status",
    "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
+   "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. One of these runs today: the question \"is the column there?\", and the 42703 answer means no. The rest are reached only after a yes (team7-day.test.ts)."
   },
   {
    "file": "src/lib/staff/availability-requests.ts",
@@ -37,28 +31,16 @@
    "why": "docs/aria/ddl-pack/26_availability_requests.sql is not applied; remove once applied. Inert until it is: reached only after availabilityIsAsked() found the column (team7-day.test.ts)."
   },
   {
-   "file": "src/lib/staff/business-bank.ts",
-   "fault": "business_bank_details from TABLE missing",
-   "since": "2026-12-26",
-   "why": "docs/aria/ddl-pack/25_business_bank.sql is not applied. The form says it is not switched on yet and the bank file refuses."
-  },
-  {
-   "file": "src/app/api/account/security/sessions/route.ts",
+   "file": "src/lib/security/sessions-load.ts",
    "fault": "aria_list_user_sessions rpc FUNCTION missing",
    "since": "2026-12-24",
-   "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The page says the list is not available."
+   "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The devices page says the list is not available, and the security check reports sign-ins as not known."
   },
   {
    "file": "src/app/api/account/security/sessions/route.ts",
    "fault": "aria_revoke_user_session rpc FUNCTION missing",
    "since": "2026-12-24",
    "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The page says the list is not available."
-  },
-  {
-   "file": "src/app/api/aria/security-check/route.ts",
-   "fault": "aria_list_user_sessions rpc FUNCTION missing",
-   "since": "2026-12-24",
-   "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The check reports sign-ins as not known."
   },
   {
    "file": "src/app/api/billing/reels-usage/route.ts",
@@ -79,22 +61,10 @@
    "why": "Would charge a business through Stripe for each reel. Nothing calls this route. A money decision, see ddl-pack/23 block 6."
   },
   {
-   "file": "src/app/api/invoices/[id]/xero/route.ts",
-   "fault": "invoices update xero_invoice_id",
-   "since": "2026-12-24",
-   "why": "Waits for ddl-pack/23 block 3. Nothing calls this route; it says the link was not kept."
-  },
-  {
    "file": "src/app/api/social/callback/tiktok/route.ts",
    "fault": "social_connections upsert CHECK platform=tiktok",
    "since": "2026-12-24",
    "why": "Waits for ddl-pack/16_broken_writes_1 block 1. The page says TikTok could not be saved."
-  },
-  {
-   "file": "src/app/api/warehouse/suppliers/[id]/route.ts",
-   "fault": "pos_suppliers update is_active",
-   "since": "2026-12-24",
-   "why": "Waits for ddl-pack/23 block 4. Nothing calls it; it answers with an error, not a false ok."
   }
  ],
  "fine": [
@@ -163,12 +133,6 @@
    "fault": "pos_users filter CHECK role=admin",
    "since": "2026-12-24",
    "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
-  },
-  {
-   "file": "src/lib/staff/cover-rules.ts",
-   "fault": "pos_staffing_rules insert area_id",
-   "since": "2026-12-26",
-   "why": "Never sent until the column exists: saveCover refuses an area rule unless a read that names area_id has just worked. The column is ddl-pack/27_area_needs.sql."
   }
  ]
 }

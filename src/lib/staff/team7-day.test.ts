@@ -151,7 +151,7 @@ describe('through the real routes', () => {
     // scripts/db-shape/known.json lists six uses of columns file 26 adds. This is what makes that safe: every route that touches this table, run against
     // the database as it is, names none of them but the one question "is the column there?", whose answer (42703) is handled. With the columns, all six run.
     it('without the columns nothing names them except the question itself; with them every listed use runs', async () => {
-      const NEW = ['insert status', 'select status', 'eq status', 'update status', 'update decided_by', 'update decided_at'], named = () => [...new Set(state.touched.filter(t => /^staff_availability \w+ (status|decided_by|decided_at)$/.test(t)).map(t => t.replace('staff_availability ', '')))].sort()
+      const NEW = ['insert status', 'eq status', 'update status', 'update decided_by', 'update decided_at'], named = () => [...new Set(state.touched.filter(t => /^staff_availability \w+ (status|decided_by|decided_at)$/.test(t)).map(t => t.replace('staff_availability ', '')))].sort()
       const every = async () => {
         state.may_delete = ['staff_availability']; state.touched = []; const codes: number[] = []; let ask = uid(80)
         for (const yes of ['declined', 'approved']) {
@@ -162,7 +162,7 @@ describe('through the real routes', () => {
         }
         await counts(); return codes
       }
-      expect(await every()).toEqual([200, 201, 200, 200, 404, 200, 200, 200, 200, 200, 200, 404, 200, 200].map((c, n) => (n === 8 ? 201 : c))); expect(named()).toEqual(['select status'])
+      expect(await every()).toEqual([200, 201, 200, 200, 404, 200, 200, 200, 200, 200, 200, 404, 200, 200].map((c, n) => (n === 8 ? 201 : c))); expect(named()).toEqual(['eq status'])   // the question is a filter now, so it needs one entry on the known list, not two
       request(); state.touched = []; const after = await every(); expect(after.every(c => c < 300)).toBe(true); expect(named()).toEqual([...NEW].sort())
     })
     it('once it can: it waits, does not count, and a yes brings it in', async () => {

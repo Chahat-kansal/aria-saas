@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { readUserSessions } from '@/lib/security/sessions-load'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isRpcMissing, sightingsToView, type SightingRow } from '@/lib/security/sessions'
 import { buildSecurityChecks, overallStatus, type SecurityFacts } from '@/lib/security/security-check'
@@ -21,7 +22,7 @@ async function _GET(_req: Request, _ctx: unknown, { businessId, userId }: Busine
 
   const [mfa, sessions, sightings, team, apps, shares, exportsRes, caps] = await Promise.all([
     supabaseAdmin.auth.admin.mfa.listFactors({ userId }).catch(e => ({ data: null, error: e as Error })),
-    supabaseAdmin.rpc('aria_list_user_sessions', { p_user_id: userId }),
+    readUserSessions(userId),
     supabaseAdmin.from('audit_logs').select('created_at, metadata, ip_address').eq('user_id', userId).eq('action', 'auth.session_seen').gte('created_at', since90).order('created_at', { ascending: false }).limit(500),
     supabaseAdmin.from('pos_users').select('role').eq('business_id', businessId).eq('is_active', true).not('auth_user_id', 'is', null),
     supabaseAdmin.from('pos_oauth_integrations').select('integration_key, status, external_account_name').eq('business_id', businessId).in('status', ['connected', 'token_expired', 'error']),
