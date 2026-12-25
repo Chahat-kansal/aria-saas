@@ -6,24 +6,35 @@ import { useOnDataChanged, useReader } from '@/lib/query/use-read'
  */
 import { useEffect, useRef, useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
+import type { DayLineData } from '@/lib/staff/dayline-load'
+import { meanwhile, quickBreaches } from '@/lib/staff/quick-check'
+import type { CheckShift } from '@/lib/staff/roster-check'
 
 export interface RuleBreach { kind: string; level: 'breach' | 'check'; staff_member_id: string | null; shift_id: string | null; date: string; text: string }
 interface Data { breaches: RuleBreach[]; budget?: { cents: number; cost_cents: number; missing: number } | null; target: { pct: number | null; text: string; over: boolean | null } | null; target_pct: number | null; pay_notes: string[]; rules: { confirmed: boolean; names: string; read_on: string; sources: Array<{ name: string; url: string; current_to: string }> } }
 const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))' }
 
-export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked, listed }: { outletId?: string | null; weekStart: string; shifts: unknown[]; onChecked?: (breaches: RuleBreach[], targetPct: number | null) => void; /** TEAM-7 — the sentences are listed above this card already, each with its button. */ listed?: boolean }) {
+export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked, listed, line }: { /** TEAM-7 — what the page knows about the team, to say the plain things at once. */ line?: DayLineData | null; outletId?: string | null; weekStart: string; shifts: unknown[]; onChecked?: (breaches: RuleBreach[], targetPct: number | null) => void; /** TEAM-7 — the sentences are listed above this card already, each with its button. */ listed?: boolean }) {
   const [d, setD] = useState<Data | null>(null), [failed, setFailed] = useState(false), [target, setTarget] = useState(''), [more, setMore] = useState(false), [tick, setTick] = useState(0)
   const cb = useRef(onChecked); cb.current = onChecked
+  const last = useRef<{ week: string; body: string; breaches: RuleBreach[]; pct: number | null }>({ week: '', body: '', breaches: [], pct: null })
   const body = JSON.stringify({ week_start: weekStart, shifts, outlet_id: outletId ?? null })
   // M23 — rules, hours, leave and pay rates all feed this, so it is checked again whenever something is saved.
   const read = useReader()
   useOnDataChanged(() => setTick(x => x + 1))
+  // TEAM-7 — the server's answer took 0.8 to 1.8 seconds on a busy shop. A short night or leave is known here already, so it is said at once;
+  // the answer below takes its place. Never over an answer the server has already given for this very roster.
+  useEffect(() => {
+    if (!line || line.week !== weekStart || last.current.body === body) return
+    const l = last.current.week === weekStart ? last.current : { breaches: [], pct: null }, now = JSON.parse(body).shifts as CheckShift[]
+    cb.current?.(meanwhile<RuleBreach>(quickBreaches(now, line), l.breaches, now), l.pct)
+  }, [body, line, weekStart])
   useEffect(() => {
     let live = true
     const t = setTimeout(async () => {
       try {
         const j = await read<Data>('/api/staff/roster/check', { body: JSON.parse(body), quiet: true })
-        if (live) { setD(j); setFailed(false); cb.current?.(j.breaches.filter(b => b.kind !== 'not_checked'), j.target_pct) }
+        if (live) { const found = j.breaches.filter(b => b.kind !== 'not_checked'); last.current = { week: weekStart, body, breaches: found, pct: j.target_pct }; setD(j); setFailed(false); cb.current?.(found, j.target_pct) }
       } catch { if (live) setFailed(true) }
     }, 120)   // TEAM-7 — was 700. The alert has to be on the chip within a second of the edit; a newer edit still cancels an older check.
     return () => { live = false; clearTimeout(t) }

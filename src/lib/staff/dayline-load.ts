@@ -12,6 +12,8 @@ import { toDraftShifts } from './roster-price-load'
 import { peopleNeeded, RosterDraftError } from './scheduler-load'
 import { usableShifts } from './roster-shape'
 import { mondayOf } from './schedule-week'
+import type { VerifiedAwardKind } from './award-pay'
+import { loadAwardContext } from './roster'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { shiftsElsewhere } from './sites'
 import { loadAuto } from './auto-roster-store'
@@ -27,7 +29,7 @@ export interface DayLineData {
   away: Array<{ staff_id: string; from: string; to: string; word: string; asked: boolean; /** TEAM-5 — the hours, when it is part of a day. */ part?: Window }>
   open: Array<{ id: string; start: string; end: string; role: string | null; asked: number }>
   needs: DayNeed[]
-  check: LineCheck & { shortest_hours: number | null }
+  check: LineCheck & { shortest_hours: number | null; /** The awards that may cover the shop, for the check the page does itself. */ awards?: VerifiedAwardKind[] }
 }
 const WHY = { rule: 'your cover rules', sales: 'your recent sales', minimum: 'the usual minimum of 2, because you have set no cover rules', work: 'the jobs you added' }
 
@@ -38,7 +40,7 @@ async function needsFor(bid: string, week: string, site: string | null, now: Dat
     return { shortest: p.shortest_hours, needs: dates.map(date => {
       const d = p.days.find(x => x.date === date), why = [...new Set((d?.needs ?? []).map(n => WHY[n.why]))]
       if (!d?.needs) return { date, hours: null, why: null, closed: d?.status === 'closed' ? 'Your opening hours say you are closed.' : d?.status === 'holiday' ? `${p.holidays.find(h => h.date === date)?.name ?? 'Public holiday'}. Aria does not know if you are opening.` : d?.status === 'unknown_hours' ? 'No opening hours are saved for this day, so what it needs is unknown.' : null }
-      return { date, closed: null, hours: d.needs.map(({ hour, people, role }) => ({ hour, people, role })), why: why.join(' and ') }
+      return { date, closed: null, hours: d.needs.map(({ hour, people, role }) => ({ hour, people, role })), ...(d.areas ? { areas: d.areas } : {}), why: why.join(' and ') }
     }) }
   } catch (e) {
     // A week that is over, or no team yet. The line still draws; what each hour needed is simply not known.
@@ -49,10 +51,10 @@ async function needsFor(bid: string, week: string, site: string | null, now: Dat
 
 export async function loadDayLine(bid: string, weekStart: string, site: string | null, who: { owner: boolean; pay: boolean }, now = new Date()): Promise<DayLineData> {
   const week = mondayOf(weekStart), end = addDaysYmd(week, 6)
-  const [pic, staffQ, requests, n, auto] = await Promise.all([
+  const [pic, staffQ, requests, n, auto, ctx] = await Promise.all([
     loadPicture(bid, week, end, now),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,employment_type,color,custom_fields').eq('business_id', bid).eq('status', 'active').order('first_name').limit(200),
-    loadRequests(bid, week), needsFor(bid, week, site, now), loadAuto(bid),
+    loadRequests(bid, week), needsFor(bid, week, site, now), loadAuto(bid), loadAwardContext(bid),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const other = await shiftsElsewhere(bid, week, pic.timezone, site)
@@ -72,7 +74,7 @@ export async function loadDayLine(bid: string, weekStart: string, site: string |
     check: {
       near, unavailable: pic.unavailable.map(u => ({ staff_member_id: u.staff_member_id, day_of_week: u.day_of_week, specific_date: u.specific_date, unavailable_from: u.unavailable_from, unavailable_until: u.unavailable_until })),
       leave: pic.leave.map(l => ({ staff_id: l.staff_id, start_date: l.start_date, end_date: l.end_date, status: l.status, ...(l.part ? { part: l.part } : {}) })), rest_hours: pic.rest_hours, max_week_hours: pic.max_week_hours,
-      lapsed: pic.lapsed ? [...pic.lapsed] : undefined, untrained: pic.untrained ? [...pic.untrained.keys()] : undefined, shortest_hours: n.shortest,
+      lapsed: pic.lapsed ? [...pic.lapsed] : undefined, untrained: pic.untrained ? [...pic.untrained.keys()] : undefined, shortest_hours: n.shortest, awards: ctx.awards,
     },
   }
 }

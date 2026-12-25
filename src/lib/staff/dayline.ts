@@ -43,7 +43,7 @@ export const awayWord = (leaveType: string | null | undefined, owner: boolean): 
 
 // ── Hours needed against hours covered ──
 export interface HourNeed { hour: number; people: number; role: string | null }
-export interface DayNeed { date: string; /** null = not known (no opening hours saved, or a week Aria could not work out). */ hours: HourNeed[] | null; closed: string | null; why: string | null }
+export interface DayNeed { date: string; /** null = not known (no opening hours saved, or a week Aria could not work out). */ hours: HourNeed[] | null; closed: string | null; why: string | null; /** TEAM-7 — what each area needs, for areas with rules of their own. An area that is not here has said nothing. */ areas?: Array<{ area_id: string; hour: number; people: number }> }
 export interface HourCell { hour: number; on: number; need: number | null; short: number }
 /** Fewest people on at any quarter of the hour: someone who leaves at half past does not cover the hour. A break does not count as leaving, as in the cover rules. */
 export function onIn(date: string, hour: number, shifts: LineShift[]): number {
@@ -56,6 +56,8 @@ export function hourCells(date: string, from: number, to: number, shifts: LineSh
     return { hour, on, need: n, short: n === null ? 0 : Math.max(0, n - on) }
   })
 }
+/** People one area needs in an hour. null = it has no rules of its own, so nobody has said. */
+export const areaNeed = (n: DayNeed | undefined, area: string, hour: number): number | null => { const mine = n?.areas?.filter(a => a.area_id === area); return mine?.length ? mine.find(a => a.hour === hour)?.people ?? 0 : null }
 export interface Stretch { from: number; to: number; short: number; words: string }
 /** Hours next to each other that are short by the same number, as one thing to fix. */
 export function shortStretches(cells: HourCell[]): Stretch[] {

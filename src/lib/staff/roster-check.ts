@@ -11,7 +11,7 @@ import { offDuring, type Window } from './time-off'
 import { coverShortfalls, type HourRule } from './cover-rules-words'
 import { AWARD_RULES, ratesStale, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
 
-export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string }>; /** Must-do courses they were given and have not finished. */ unfinished?: string[] }
+export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string; /** TEAM-7 — false = not a certificate for the work (work-papers.ts): said, but not a breach. */ blocks?: boolean }>; /** Must-do courses they were given and have not finished. */ unfinished?: string[] }
 export interface CheckShift { id: string; staff_member_id: string; start_time: string; end_time: string; break_minutes: number; role?: string | null; told?: string | null; break_at?: string | null }
 export interface RosterCheckInput {
   weekStart: string
@@ -95,7 +95,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
     }
     for (const c of p?.lapsed ?? []) {
       const after = mine.filter(s => s.start_time.slice(0, 10) > c.expiry)
-      if (after.length) add({ kind: 'certificate', level: 'breach', staff_member_id: id, shift_id: after[0].id, date: after[0].start_time.slice(0, 10), text: `${name}’s ${c.name} ran out on ${dayOf(c.expiry + 'T00:00')}. They are on ${after.length} ${after.length === 1 ? 'shift' : 'shifts'} after that.` })
+      if (after.length) add({ kind: 'certificate', level: c.blocks === false ? 'check' : 'breach', staff_member_id: id, shift_id: after[0].id, date: after[0].start_time.slice(0, 10), text: `${name}’s ${c.name} ran out on ${dayOf(c.expiry + 'T00:00')}. They are on ${after.length} ${after.length === 1 ? 'shift' : 'shifts'} after that.${c.blocks === false ? ' Check it with them.' : ''}` })
     }
     if (p?.unfinished?.length) add({ kind: 'training', level: 'check', staff_member_id: id, shift_id: mine[0].id, date: mine[0].start_time.slice(0, 10), text: `${name} is on from ${dayOf(mine[0].start_time)} and has not finished ${p.unfinished.map(c => `“${c}”`).join(' and ')}, which you marked as must-do.` })
     const age = ageOn(p?.date_of_birth, mine[0].start_time.slice(0, 10))

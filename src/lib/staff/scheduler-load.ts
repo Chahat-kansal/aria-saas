@@ -2,6 +2,9 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
+import { readStaffingRules } from './cover-rules'
+import { usualArea as usualAreaOf } from './schedule-grid'
+import { keepsOff } from './work-papers'
 import { currentDocs, loadStaffDocs } from './staff-docs'
 import { allRows } from '@/lib/pos/read-all'
 import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
@@ -135,8 +138,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
       .select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until').eq('business_id', businessId),
     supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status,notes')
       .eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', weekEnd).gte('end_date', weekStart),
-    supabaseAdmin.from('pos_staffing_rules').select('day_of_week,hour_of_day,min_staff,required_role,outlet_id').eq('business_id', businessId),
-    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status')
+    readStaffingRules(businessId).then(r => ({ data: r.rows, error: null as { message: string } | null })),
+    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status,area_id,outlet_id,ai_generated')
       .eq('business_id', businessId).gte('start_time', toAESTStart(addDaysYmd(weekStart, -1), tz)).lt('start_time', toAESTStart(addDaysYmd(weekStart, 8), tz)).order('id')),
     supabaseAdmin.from('pos_outlets').select('id').eq('business_id', businessId),
     supabaseAdmin.from('agent_settings').select('config').eq('business_id', businessId).eq('agent_type', 'labour_optimisation').maybeSingle(),
@@ -178,7 +181,12 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   const keep = thisWeek.shifts.filter(s => s.start_time.slice(0, 10) < fromDate || s.locked || s.absent || untouched(s, s.staff_member_id))
   const cfg = ((settingsQ.data as { config?: Record<string, unknown> } | null)?.config ?? {}) as { minimum_staff?: number; target_revenue_per_staff_hour?: number }
 
-  const eff = effectiveRules(ctx.awards), [teamRules, auto, docs] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId), loadStaffDocs(businessId)])
+  const eff = effectiveRules(ctx.awards), [teamRules, auto, docs, areasQ] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId), loadStaffDocs(businessId), supabaseAdmin.from('staff_areas').select('id,name,is_active').eq('business_id', businessId)])
+  if (areasQ.error) throw new Error('staff_areas read failed: ' + areasQ.error.message)
+  const areas = ((areasQ.data ?? []) as Array<{ id: string; name: string; is_active: boolean | null }>).filter(a => a.is_active !== false), live = new Set(areas.map(a => a.id))
+  const usualArea = Object.fromEntries(staff.flatMap(s => { const id = usualAreaOf(s.id, before.shifts); return id && live.has(id) ? [[s.id, id]] : [] }))
+  // Open shifts the owner made fill their hours. The ones Aria's last build made are left out: this build makes that list again.
+  const openNow = ((extraQ.data ?? []) as Array<Record<string, unknown>>).filter(s => s.status === 'open' && !s.staff_member_id && s.ai_generated !== true && s.end_time && (!s.outlet_id || !outletId || s.outlet_id === outletId)).map(s => ({ start_time: naiveWall(String(s.start_time), tz), end_time: naiveWall(String(s.end_time), tz), area_id: (s.area_id as string | null) ?? null }))
   // TEAM-5 — what the owner usually changes is only read when they said to use it.
   // Agreed hours on a person's file count too; a number typed for the auto-built week wins. Casual people have none.
   const onFile = Object.fromEntries(((staffQ.data ?? []) as unknown as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).flatMap(m => { const h = m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours; return h && h > 0 && h <= 38 ? [[m.id, h]] : [] }))
@@ -199,14 +207,15 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     sales: salesPattern(sales, tz, d => isAuPublicHoliday(d, ctx.state) === true),
     // TEAM-7 — a figure the manager typed on the sales plan comes first (the scheduler takes the first one for a day).
     forecast: [...typed, ...(opts.forecast ?? [])],
-    rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => !r.outlet_id || !outletId || r.outlet_id === outletId),
+    rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => (!r.outlet_id || !outletId || r.outlet_id === outletId) && (!r.area_id || live.has(r.area_id))),
+    areas, usualArea, openNow,
     booked: [...extra, ...before.shifts, ...after.shifts, ...keep.filter(s => !s.absent)],
     // TEAM-3 — drafts at the other site count too: a new draft here must not take someone already pencilled in there.
     away: [...(severalOutlets ? await shiftsElsewhere(businessId, weekStart, tz, outletId) : []), ...keep.filter(s => s.absent)],
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
-    lapsed: currentDocs(docs).flatMap(d => (d.expiry && d.expiry.slice(0, 10) < weekEnd ? [{ staff_id: d.staff_id, name: d.name, expiry: d.expiry }] : [])),
+    lapsed: currentDocs(docs).flatMap(d => (d.expiry && keepsOff(d) && d.expiry.slice(0, 10) < weekEnd ? [{ staff_id: d.staff_id, name: d.name, expiry: d.expiry }] : [])),
     works: auto.works, noticed: habits, steady: { contract: { ...onFile, ...auto.contract }, ...(auto.same_days ? { last: before.shifts } : {}) },
     // TEAM-3 — the award's limits (award-rules.ts, the strictest of the awards that may cover the business) and the owner's wage target.
     limits: {

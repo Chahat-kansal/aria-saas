@@ -5,6 +5,7 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
 import { mondayOf, venueToday } from '@/lib/staff/schedule-week';
 import { onlyFixed } from '@/lib/staff/roster-pattern';
 import { loadAuto } from '@/lib/staff/auto-roster-store';
+import { setBuildOpenings } from '@/lib/staff/build-openings';
 import { draftRosterWeek, RosterDraftError } from '@/lib/staff/scheduler-load';
 import { readWeek, saveWeek } from '@/lib/staff/roster-store';
 
@@ -59,6 +60,8 @@ export class ScheduleAgent extends BaseAgent {
         if ('error' in saved) throw new Error('pos_rosters write failed: ' + saved.error);
         return done();
       }
+
+      try { await setBuildOpenings(business_id, draft.outlet_id, weekStart, draft.openings) } catch (e) { console.error('[schedule-agent] open shifts:', e instanceof Error ? e.message : String(e)) }
 
       const { data: outlet } = await this.supabase.from('pos_outlets').select('name').eq('id', draft.outlet_id).maybeSingle();
       const openDays = draft.days.filter(d => d.status === 'open');

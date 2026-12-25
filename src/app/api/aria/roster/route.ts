@@ -9,6 +9,7 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { z } from 'zod'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { mondayOf, venueMonday } from '@/lib/staff/schedule-week'
+import { setBuildOpenings } from '@/lib/staff/build-openings'
 import { draftRosterWeek, RosterDraftError, type DraftWeek } from '@/lib/staff/scheduler-load'
 import { existsMessage, readWeek, saveWeek, type RosterExists } from '@/lib/staff/roster-store'
 import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
@@ -110,6 +111,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     status: "draft", outletId: draft.outlet_id, replace, extra: { generated_by_agent: true, aria_reasoning: draft.reasoning },
   });
   if (!saved.ok) return 'exists' in saved ? alreadyThere(saved.exists) : NextResponse.json({ error: saved.error }, { status: 500 });
+  try { await setBuildOpenings(bid, draft.outlet_id, weekStart, draft.openings) } catch (e) { console.error('[aria/roster] open shifts:', e instanceof Error ? e.message : String(e)) }
   return NextResponse.json({ roster: { ...saved.roster, week_starting: weekStart }, /* TEAM-5 — staff still see the published week; this draft waits beside it */ waiting: saved.waiting === true, ...extras });
 }
 

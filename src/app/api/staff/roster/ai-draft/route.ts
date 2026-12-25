@@ -31,7 +31,7 @@ async function _POST(req: Request) {
 
   const draft = await generateRosterDraft(bid, weekStart, body.outlet_id ? String(body.outlet_id) : null, { minCover: body.min_cover ?? undefined, openHolidays: body.open_holidays ?? undefined })
   // ROSTER-ONE — the draft is already priced by the award engine (scheduler-load.ts).
-  return NextResponse.json({ shifts: draft.shifts, reasoning: draft.reasoning, cost_cents: draft.cost_cents, conflicts: draft.conflicts, holidays: draft.holidays, forecast: draft.forecast })
+  return NextResponse.json({ shifts: draft.shifts, reasoning: draft.reasoning, cost_cents: draft.cost_cents, conflicts: draft.conflicts, holidays: draft.holidays, forecast: draft.forecast, openings: draft.openings })
 }
 
 export const POST = withErrorCapture('staff/roster/ai-draft', _POST)

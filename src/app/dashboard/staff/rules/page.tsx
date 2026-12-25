@@ -8,8 +8,8 @@ import type { TeamRules } from '@/lib/staff/team-rules'
 import AutoRosterSettings from '@/components/staff/AutoRosterSettings'
 import { btn, C, card, field, lab, para, row, send, Switch, Tabs } from '@/components/staff/hr-ui'
 
-interface Site { id: string; name: string; cover: CoverRule[] }
-interface Data { rules: TeamRules; sites: Site[]; jobs: string[]; areas: Array<{ id: string; name: string; is_active: boolean }> }
+interface Site { id: string; name: string; cover: CoverRule[]; by_area?: Array<{ area_id: string; cover: CoverRule[] }> }
+interface Data { rules: TeamRules; sites: Site[]; jobs: string[]; areas: Array<{ id: string; name: string; is_active: boolean }>; /** TEAM-7 — a rule can be for one area. */ can_area?: boolean }
 const DAYS: Array<[number, string]> = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']]
 const daysWord = (d: number[]) => (d.length === 7 ? 'Every day' : DAYS.filter(([n]) => d.includes(n)).map(([, w]) => w).join(', '))
 const HELP: Record<SchedulePriority, string> = {
@@ -40,8 +40,9 @@ export default function RulesPage() {
           {d.sites.length > 1 && <label style={lab}>Site<select value={s.id} onChange={e => setSite(e.target.value)} style={field}>{d.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
           <p style={para}>The least you want on, by day and hour. The auto-built week works to it, and the roster check says where a week falls short. It never stops you publishing.</p>
           {s.cover.map((r, i) => <section key={i} style={card}><b style={{ fontSize: 15.5 }}>{daysWord(r.days)}, {hourWord(r.from)} to {hourWord(r.to)}</b><p style={para}>{r.min ? `At least ${r.min} ${r.min === 1 ? 'person' : 'people'}` : 'No minimum'}{r.role ? `, one of them down for ${r.role}` : ''}.</p><button type="button" disabled={busy} style={btn()} onClick={() => void act({ action: 'cover', outlet_id: s.id, rules: s.cover.filter((_, n) => n !== i) })}>Remove</button></section>)}
-          {!s.cover.length && <p style={para}>No rules yet.</p>}
-          <AddCover key={s.id + s.cover.length} jobs={d.jobs} busy={busy} add={r => act({ action: 'cover', outlet_id: s.id, rules: [...s.cover, r] })} />
+          {(s.by_area ?? []).flatMap(g => g.cover.map((r, i) => <section key={g.area_id + i} style={card}><b style={{ fontSize: 15.5 }}>{d.areas.find(a => a.id === g.area_id)?.name ?? 'An area'}: {daysWord(r.days)}, {hourWord(r.from)} to {hourWord(r.to)}</b><p style={para}>{`At least ${r.min} ${r.min === 1 ? 'person' : 'people'} in that area.`}</p><button type="button" disabled={busy} style={btn()} onClick={() => void act({ action: 'cover', outlet_id: s.id, area_id: g.area_id, rules: g.cover.filter((_, n) => n !== i) })}>Remove</button></section>))}
+          {!s.cover.length && !s.by_area?.length && <p style={para}>No rules yet.</p>}
+          <AddCover key={s.id + s.cover.length + JSON.stringify(s.by_area ?? []).length} jobs={d.jobs} areas={d.can_area ? d.areas.filter(a => a.is_active) : []} busy={busy} add={(r, area) => act({ action: 'cover', outlet_id: s.id, ...(area ? { area_id: area, rules: [...(s.by_area?.find(g => g.area_id === area)?.cover ?? []), { ...r, role: null }] } : { rules: [...s.cover, r] }) })} />
         </> })()}
         {tab === 'build' && <AutoRosterSettings jobs={d.jobs} />}
         {tab === 'build' && <section style={card} role="radiogroup" aria-label="What to put first">
@@ -73,19 +74,21 @@ export default function RulesPage() {
   )
 }
 
-function AddCover({ jobs, busy, add }: { jobs: string[]; busy: boolean; add: (r: CoverRule) => Promise<boolean> }) {
+function AddCover({ jobs, areas, busy, add }: { jobs: string[]; /** Empty = a rule is for the whole shop only. */ areas: Array<{ id: string; name: string }>; busy: boolean; add: (r: CoverRule, area: string) => Promise<boolean> }) {
+  const [area, setArea] = useState('')
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]), [from, setFrom] = useState(7), [to, setTo] = useState(15), [min, setMin] = useState('2'), [role, setRole] = useState('')
-  const n = Number(min), bad = !days.length ? 'Pick a day.' : to <= from ? 'The end has to be after the start.' : !(Number.isInteger(n) && n >= 0 && n <= 50) || (n === 0 && !role) ? 'Say how many people, or pick a job.' : null
+  const n = Number(min), bad = !days.length ? 'Pick a day.' : to <= from ? 'The end has to be after the start.' : !(Number.isInteger(n) && n >= 0 && n <= 50) || (n === 0 && (!role || !!area)) ? 'Say how many people, or pick a job.' : null
   return <section aria-label="Add a rule" style={card}><b style={{ fontSize: 16 }}>Add a rule</b>
     <div role="group" aria-label="Days" style={row}>{DAYS.map(([d, w]) => <button key={d} type="button" aria-pressed={days.includes(d)} style={btn(days.includes(d))} onClick={() => setDays(x => x.includes(d) ? x.filter(y => y !== d) : [...x, d])}>{w}</button>)}</div>
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0 10px' }}>
       <label style={lab}>From<select value={from} onChange={e => setFrom(Number(e.target.value))} style={field}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourWord(h)}</option>)}</select></label>
       <label style={lab}>To<select value={to} onChange={e => setTo(Number(e.target.value))} style={field}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h + 1}>{hourWord(h + 1)}</option>)}</select></label>
       <label style={lab}>At least this many<input inputMode="numeric" value={min} onChange={e => setMin(e.target.value)} style={field} /></label>
-      <label style={lab}>One of them down for<select value={role} onChange={e => setRole(e.target.value)} style={field}><option value="">Anyone</option>{jobs.map(j => <option key={j} value={j}>{j}</option>)}</select></label>
+      {areas.length > 0 && <label style={lab}>Where<select value={area} onChange={e => setArea(e.target.value)} style={field}><option value="">The whole shop</option>{areas.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+      {!area && <label style={lab}>One of them down for<select value={role} onChange={e => setRole(e.target.value)} style={field}><option value="">Anyone</option>{jobs.map(j => <option key={j} value={j}>{j}</option>)}</select></label>}
     </div>
     {bad && <p style={{ ...para, color: C.amber }}>{bad}</p>}
-    <div style={row}><button type="button" disabled={busy || !!bad} style={btn(true)} onClick={() => void add({ days, from, to, min: n, role: role || null })}>Add rule</button></div>
+    <div style={row}><button type="button" disabled={busy || !!bad} style={btn(true)} onClick={() => void add({ days, from, to, min: n, role: role || null }, area)}>Add rule</button></div>
   </section>
 }
 function Extra({ cents, busy, save }: { cents: number; busy: boolean; save: (c: number) => void }) {

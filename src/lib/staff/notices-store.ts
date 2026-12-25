@@ -62,7 +62,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
   const active = new Set(staff.filter(p => p.status === 'active').map(p => p.id))
   return {
     now, tz: pic.timezone, today: pic.today, weeks: Array.from({ length: WEEKS_AHEAD }, (_, i) => addDaysYmd(monday, i * 7)),
-    shifts: pic.days.shifts, open: pic.days.open, requests, free: pic, unfit: (id, s) => whyNotQualified(settings.open_rules, standings.get(id), s),
+    shifts: pic.days.shifts, open: pic.days.open.filter(o => !o.unseen), requests, free: pic, unfit: (id, s) => whyNotQualified(settings.open_rules, standings.get(id), s),
     leave: ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; approved_at: string | null; created_at: string; notes: string | null }>)
       .filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => ({ id: l.id, staff_id: l.staff_id, leave_type: l.leave_type, start_date: l.start_date, end_date: l.end_date, status: l.status, decided_at: l.approved_at, created_at: l.created_at })),
     // The owner wrote the handbook, so their own staff record is not asked to read it.
