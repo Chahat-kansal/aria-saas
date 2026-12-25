@@ -4,6 +4,7 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { shopWords } from '@/lib/public/shop-words'
 import OrderTrackingClient from './OrderTrackingClient'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
+import { riderChannel } from '@/lib/cx/rider'
 import { privateLinkMetadata } from '@/lib/public/metadata'
 
 export const metadata = privateLinkMetadata('Your order', 'Follow your order.')
@@ -37,8 +38,13 @@ export default async function OrderTrackingPage({ params }: Props) {
     : { data: null }
   const receiptUrl = sale?.receipt_token ? '/receipt/' + sale.id + '?t=' + encodeURIComponent(String(sale.receipt_token)) : null
 
+  const firstId = ((order.items as Array<{ product_id?: string }> | null) ?? [])[0]?.product_id
+  const { data: first } = firstId ? await supabaseAdmin.from('pos_products').select('image_url, description').eq('id', firstId).eq('business_id', bid).maybeSingle() : { data: null }
+
   return (
     <OrderTrackingClient
+      firstItem={first as { image_url: string | null; description: string | null } | null}
+      riderChannel={order.fulfillment_type === 'delivery' ? riderChannel(order.id as string) : null}
       orderId={order.id as string}
       initialStatus={order.status as string}
       orderNumber={order.order_number as string}

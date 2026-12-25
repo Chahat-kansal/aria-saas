@@ -9,13 +9,17 @@ import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { shownStatus } from '@/lib/products/availability'
+import { loadApp } from '@/lib/cx/app-settings'
+import { loadCard } from '@/lib/cx/visit-card-store'
+import { isSoldOut } from '@/lib/products/availability'
+import type { SeasonSlide } from '@/components/cx/SeasonHero'
 import { HubClient, type HubBusiness, type CxCustomer } from './HubClient'
 
 // Top-level route names that must never be treated as a business slug.
 const RESERVED = new Set([
   'dashboard', 'admin', 'api', 'auth', 'book', 'businesses', 'community', 'contact', 'about',
   'demo', 'kiosk', 'login', 'loyalty', 'menu', 'monitoring', 'onboarding', 'pickup-display',
-  'pos', 'pricing', 'print', 'privacy', 'profile', 'quote', 'receipt', 'security', 'share',
+  'pos', 'deliver', 'pricing', 'print', 'privacy', 'profile', 'quote', 'receipt', 'security', 'share',
   'signup', 'staff', 'terms', 'track', 'visa', 'vs', 'in-store', 'data-deletion', 'join', 'jobs',
   'forgot-password', 'goodbye', 'install-chat', 'sitemap.xml', 'robots.txt', 'favicon.ico',
 ])
@@ -107,6 +111,19 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   const rewardThreshold: number | null = (rewardRes.data as { threshold_value?: number | null } | null)?.threshold_value ?? null
   const posts: PostRow[] = (postsRes.data ?? []) as PostRow[]
 
+  // CX-APP-2 — the season the owner switched on, from items that can be bought right now.
+  const app = await loadApp(biz.id as string)
+  let slides: SeasonSlide[] = []
+  if (app.home.on) {
+    const { data: picked, error: pickErr } = await supabaseAdmin.from('pos_products').select('id, name, price, image_url, status, track_stock, track_inventory, stock_quantity')
+      .eq('business_id', biz.id as string).eq('is_active', true).is('deleted_at', null).in('id', app.home.slides.map(s => s.product_id)).limit(6)
+    if (pickErr) console.error('[hub] season items unread:', pickErr.message)
+    slides = app.home.slides.flatMap(s => {
+      const p = (picked ?? []).find(x => x.id === s.product_id)
+      return p?.image_url && !isSoldOut({ status: shownStatus(p, ordering) }) ? [{ ...s, name: p.name as string, price: Number(p.price) || 0, image_url: p.image_url as string }] : []
+    })
+  }
+
   // Hero: first published post with media
   const heroPost = posts[0] ?? null
   const heroImageUrl: string | null = (heroPost?.media_urls ?? [])[0] ?? null
@@ -141,6 +158,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     rewardThreshold,
     heroImageUrl,
     latestPost,
+    season: slides.length ? { name: app.home.season, slides } : null,
+    gifts: app.gifts.on,
   }
 
   // The visit is counted by HubClient (/api/hub/click). A second count here was written but never sent.
@@ -207,6 +226,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
         recent_txns: [],
         preload_txns: [],
         usual_product: usualProduct,
+        card: app.card.on ? await loadCard(biz.id as string, c.id) : null,
       }
     }
   }

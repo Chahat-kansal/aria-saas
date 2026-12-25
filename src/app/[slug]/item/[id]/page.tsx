@@ -8,6 +8,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { shownStatus } from '@/lib/products/availability'
+import { optionCents } from '@/lib/pos/option-price'
+import { loadApp, outOn } from '@/lib/cx/app-settings'
+import { businessToday } from '@/lib/date-au'
 import { ItemDetailClient } from './ItemDetailClient'
 
 type Product = {
@@ -28,6 +31,8 @@ export type ModOption = {
   name: string
   price_cents: number
   is_default: boolean | null
+  /** The kitchen has run out of it today. */
+  out?: boolean
 }
 
 export type ModGroup = {
@@ -60,7 +65,8 @@ type RawGroup = {
 type RawMod = {
   id: string
   name: string
-  price_cents: number
+  price_cents: number | null
+  price_adjustment: number | string | null
   group_id: string
   is_default: boolean | null
 }
@@ -99,6 +105,9 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
 
   if (!product) notFound()
 
+  const [app, { data: biz }] = await Promise.all([loadApp(bid), supabaseAdmin.from('businesses').select('timezone').eq('id', bid).maybeSingle()])
+  const out = outOn(app, businessToday(biz?.timezone as string | null | undefined))
+
   // ── Fetch modifier groups bound to this product ────────────────────────────
   let modifierGroups: ModGroup[] = []
 
@@ -122,7 +131,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
           .in('id', groupIds),
         supabaseAdmin
           .from('pos_modifiers')
-          .select('id, name, price_cents, group_id, is_default')
+          .select('id, name, price_cents, price_adjustment, group_id, is_default')
           .in('group_id', groupIds)
           .eq('is_active', true)
           .order('display_order'),
@@ -140,8 +149,9 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
             .map(m => ({
               id: m.id,
               name: m.name,
-              price_cents: m.price_cents ?? 0,
+              price_cents: optionCents(m),
               is_default: m.is_default ?? null,
+              ...(out.has(m.id) ? { out: true } : {}),
             }))
           return {
             id: group.id,
@@ -165,6 +175,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
       slug={slug}
       product={{ ...(product as Product), status: shownStatus(product, (await loadPublicOrdering(bid)).enabled) }}
       modifierGroups={modifierGroups}
+      notes={app.notes[id] ?? {}}
     />
   )
 }

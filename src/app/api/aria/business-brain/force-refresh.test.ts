@@ -24,6 +24,8 @@ vi.mock('@/lib/aria/business-data', () => ({
   }),
 }))
 vi.mock('@/lib/aria/get-weather-context', () => ({ getWeatherContext: async () => null }))
+const held = vi.hoisted(() => [] as unknown[])
+vi.mock('@vercel/functions', () => ({ waitUntil: (p: unknown) => { held.push(p) } }))
 vi.mock('@/lib/aria/invoke', () => ({ ariaInvoke: async () => null }))
 vi.mock('@/lib/api/with-error-capture', () => ({
   withErrorCapture: (_name: string, fn: unknown) => fn,
@@ -72,5 +74,11 @@ describe('POST /api/aria/business-brain — cache bypass', () => {
   it('only a real boolean true bypasses — a truthy string does not spend a model call', async () => {
     await post({ business_id: 'b1', mode: 'daily', force_refresh: 'true' })
     expect(bypassSeenByBrain()).toBe(false)
+  })
+
+  it('work after the answer is held open, so the server is not paused halfway through it', async () => {
+    held.length = 0
+    await post({ business_id: 'b1', mode: 'daily' })
+    expect(held).toHaveLength(1)
   })
 })

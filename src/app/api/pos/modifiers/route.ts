@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { bothOptionPrices } from '@/lib/pos/option-price'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -79,7 +80,7 @@ async function _POST(req: Request) {
     .from('pos_modifiers')
     .insert({
       name,
-      price_adjustment: price_adjustment ?? 0,
+      ...bothOptionPrices({ price_adjustment: price_adjustment ?? 0 }),
       group_id: group_id ?? null,
       is_active: available ?? true,
       allow_quantity: allow_quantity ?? false,
@@ -108,6 +109,7 @@ async function _PATCH(req: Request) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   const fields: Record<string, unknown> = {};
   for (const k of MODIFIER_WRITABLE) if (k in rest) fields[k] = rest[k];
+  Object.assign(fields, bothOptionPrices(fields));
   if (Object.keys(fields).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 });
 
   const { error } = await supabase

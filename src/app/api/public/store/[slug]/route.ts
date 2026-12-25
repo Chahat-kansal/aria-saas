@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { outToday } from '@/lib/cx/app-settings'
 import { loadModifierGroups } from '@/lib/ordering/modifier-groups'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
@@ -51,7 +52,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   const opening = openingStatus((hours ?? []) as HoursRow[], biz.timezone as string | null)
 
   // Size, milk and extras: this page took a coffee without asking which.
-  const options = await loadModifierGroups(sb, (products ?? []).map(p => p.id as string))
+  const options = await loadModifierGroups(sb, (products ?? []).map(p => p.id as string), await outToday(settings.business_id as string, biz.timezone as string | null))
 
   return NextResponse.json({
     store: {

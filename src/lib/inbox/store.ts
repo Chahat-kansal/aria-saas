@@ -15,6 +15,8 @@ import { capMessages, newThreadState, normaliseSettings, normaliseStateDoc, prun
 type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports' | 'team_papers' | 'team_handbook' | 'roster_pending' | 'auto_roster' | 'roster_patterns'
   // FEAT-186 — the owner's settings per tool, marks on chats, and the last bank details seen on each supplier's bills.
   | 'aria_tool_permissions' | 'chat_marks' | 'supplier_bank_seen'
+  // CX-APP-2 — the customer app: home slides, ingredient notes, what has run out today, the visit card, gift cards.
+  | 'cx_app'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

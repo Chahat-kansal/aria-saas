@@ -132,7 +132,7 @@ export type CxActiveTab =
   | 'onboarding' | 'cart' | 'booking'
 
 const MORE_TAB_KEYS: readonly string[] = [
-  'locations', 'account', 'history', 'offers', 'notifications', 'search', 'scan', 'item', 'booking',
+  'locations', 'account', 'history', 'offers', 'notifications', 'search', 'scan', 'booking',
 ]
 
 const MORE_ITEMS = [
@@ -240,7 +240,7 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
         display: 'flex', alignItems: 'stretch', padding: '0 4px',
       }}>
         {tabs.map(t => {
-          const on = active === t.key
+          const on = active === t.key || (t.key === 'menu' && active === 'item') // an item is part of the menu
           const iconColor = on ? activeIcon : inactiveColor
           return (
             <a
@@ -256,7 +256,7 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
               <div style={{
                 width: 44, height: 32, borderRadius: 16,
                 background: on ? activeDisc : 'transparent',
-                boxShadow: on ? '0 0 14px rgba(217,245,78,0.45)' : 'none',
+                
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 {t.key === 'home'    && <IconHome color={iconColor} />}
@@ -299,7 +299,7 @@ export function CxTabBar({ slug, active, cartCount = 0, dark = false }: {
           <div style={{
             width: 44, height: 32, borderRadius: 16,
             background: (moreActive || moreOpen) ? activeDisc : 'transparent',
-            boxShadow: (moreActive || moreOpen) ? '0 0 14px rgba(217,245,78,0.45)' : 'none',
+            
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <IconMore color={(moreActive || moreOpen) ? activeIcon : inactiveColor} />

@@ -30,7 +30,8 @@ describe('A4 pos/modifiers PATCH', () => {
     const res = await call(PATCH, jsonReq(U + '/modifiers', 'PATCH', { id: 'm1', name: 'Oat', price_adjustment: 0.5, modifier_group: 'Milk', business_id: 'evil' }))
     expect(res.status).toBe(200)
     const w = writesTo('pos_modifiers', 'update')[0]
-    expect(w.payload).toEqual({ name: 'Oat', price_adjustment: 0.5 })
+    // CX-APP-2: a price is saved in both places it is read from (option-price.ts), so it can never be free online again.
+    expect(w.payload).toEqual({ name: 'Oat', price_adjustment: 0.5, price_cents: 50 })
     expect(w.filters).toContainEqual(['business_id', 'biz-1'])
   })
   it('a body with no live column is refused, not written', async () => {

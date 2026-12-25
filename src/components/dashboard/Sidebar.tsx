@@ -88,6 +88,7 @@ const ALL_ITEMS: Record<string, NavItemDef> = {
   'suppliers':                  { href: '/dashboard/suppliers',                label: 'Supplier prices',   icon: SearchIcon,         section: 'Inventory'    },
   'churn':                      { href: '/dashboard/churn',                    label: 'Churn prevention',  icon: TrendingDownIcon,   section: 'Intelligence' },
   'invoices':                   { href: '/dashboard/invoices',                 label: 'Invoices',          icon: FileTextIcon,       badge: 'AI', section: 'Revenue' },
+  'customer-app':               { href: '/dashboard/customer-app',             label: 'Customer app',      icon: GridIcon,           section: 'Revenue' },
   'gift-cards':                 { href: '/dashboard/gift-cards',               label: 'Gift cards',        icon: CreditCardIcon,     section: 'Revenue' },
   'xero':                       { href: '/dashboard/xero',                     label: 'Xero sync',         icon: FileTextIcon,       section: 'Revenue' },
   'wholesale':                  { href: '/dashboard/wholesale',                label: 'Wholesale orders',  icon: ClipboardIcon,      badge: 'AI', section: 'Revenue', industryFlag: 'nav_wholesale' },

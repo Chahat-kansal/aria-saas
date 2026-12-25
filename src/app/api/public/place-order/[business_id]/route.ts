@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { outToday } from '@/lib/cx/app-settings'
+import { optionCents } from '@/lib/pos/option-price'
 import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
@@ -97,11 +99,11 @@ export async function POST(req: Request, { params }: { params: { business_id: st
       .in('id', some).order('id')),
     modifierIds.length > 0
       ? sb.from('pos_modifiers')
-          .select('id, name, price_cents')
+          .select('id, name, price_cents, price_adjustment')
           .eq('business_id', business_id)
           .eq('is_active', true)
           .in('id', modifierIds)
-      : Promise.resolve({ data: [] as OrderModifier[], error: null }),
+      : Promise.resolve({ data: [] as Array<OrderModifier & { price_adjustment?: number | null }>, error: null }),
     sb.from('pos_online_settings')
       .select('enabled, accept_orders, pickup_enabled, delivery_enabled, delivery_fee, min_order_amount, prep_time_minutes')
       .eq('business_id', business_id).maybeSingle(),
@@ -120,12 +122,14 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     return NextResponse.json({ error: 'We could not check your order just now. Nothing was placed. Please try again.' }, { status: 500 })
   }
 
+  const out = await outToday(business_id, (biz as { timezone?: string | null }).timezone)
   const menus = (menusRes.data ?? []) as SchedulableMenu[]
   const menu = menus.find(m => m.menu_key === body.menu_key) ?? resolveActiveMenu(menus, (biz as { timezone?: string | null }).timezone)
   const checked = verifyOrder({
     lines: body.items,
     products: (prodRes.data ?? []) as OrderProduct[],
-    modifiers: (modRes.data ?? []) as OrderModifier[],
+    // An option the kitchen has run out of today is refused here as well, whatever the page still showed.
+    modifiers: (modRes.data ?? []).filter(m => !out.has(m.id as string)).map(m => ({ id: m.id, name: m.name, price_cents: optionCents(m) })) as OrderModifier[],
     settings: (settingsRes.data ?? null) as OrderSettings | null,
     overrides: priceOverrides(menu),
     fulfillment: body.fulfillment_type,

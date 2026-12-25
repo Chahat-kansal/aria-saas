@@ -727,6 +727,7 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
           role: 'analysis',
           model: 'sonnet',
           maxTokens: 2000,
+          timeoutMs: 60_000, // a finished plan takes 22-23 s; the 30 s default cut off 6 of 8
           systemPrompt: 'You are the Aria Revenue Council chair for an Australian small business. Your role is to evaluate all agent proposals for today and produce a single coordinated action plan that maximises ' + priority + ' without agents working against each other. Be specific. Reference actual $ amounts and product names from the proposals. Resolve conflicts by choosing the higher-impact option that aligns with the owner\'s priority. Respond with valid JSON only, no markdown fences.',
           userPrompt: JSON.stringify(councilContext),
           requestSummary: 'council plan: ' + priority,
