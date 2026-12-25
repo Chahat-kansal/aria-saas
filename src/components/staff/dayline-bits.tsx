@@ -18,7 +18,7 @@ export function place(from: number, to: number, r: { from: number; to: number })
 }
 /** 9a is unreadable; every second or third hour is written out instead. */
 export function HourMarks({ r, every }: { r: { from: number; to: number }; every: number }) {
-  const hs = Array.from({ length: r.to - r.from }, (_, i) => r.from + i).filter(h => (h - r.from) % every === 0)
+  const hs = Array.from({ length: r.to - r.from }, (_, i) => r.from + i).filter(h => (h - r.from) % every === 0 && (every < 4 || r.to - h >= every * .7))
   return <div aria-hidden style={{ position: 'relative', height: 22, fontSize: 14, color: L.muted }}>{hs.map(h => <span key={h} style={{ position: 'absolute', left: place(h * 60, h * 60, r).left, paddingLeft: 3, borderLeft: '1px solid ' + L.line, whiteSpace: 'nowrap', lineHeight: '22px' }}>{clock(h * 60)}</span>)}</div>
 }
 /** Hour lines behind a row. */

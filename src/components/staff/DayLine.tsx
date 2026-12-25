@@ -54,7 +54,7 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
   // ── Dragging (820px and wider): a mouse or pen picks a bar up at once; a finger holds for a moment, so scrolling still works. ──
   const stillRef = useRef(still); stillRef.current = still
   const swipeRef = useRef({ x: 0, y: 0 }), swipe = swipeRef.current, box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), hold = useRef<Held | null>(null), used = useRef(false), shownCols = editing ? [] : view.cols, left = NAME + shownCols.reduce((t, c) => t + COLS[c].wide, 0), full = NAME + view.cols.reduce((t, c) => t + COLS[c].wide, 0), px = zoom === 'week' && view.close ? 40 : Math.max(zoom === 'day' ? 26 : 8, (room - (still ? full : left) - 4) / drawn.length / (r.to - r.from)), dayW = (r.to - r.from) * px
-  useEffect(() => { const el = box.current; if (!el) return; const f = () => { if (!stillRef.current) setRoom(el.clientWidth) }; f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [wide, still])
+  useEffect(() => { const el = box.current; if (!el) return; const f = () => { if (!stillRef.current) setRoom(el.clientWidth); if (zoom === 'day') el.scrollLeft = 0 }; f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [wide, still, zoom])
   const grab = (s: ShiftEntry, grip: boolean) => (e: RPointer<HTMLElement>) => {
     if (e.button !== 0 || heldFast(s)) return
     e.stopPropagation()
@@ -162,7 +162,8 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
     if (!editing) return
     const el = document.querySelector<HTMLElement>(`[data-line] [data-shift="${CSS.escape(editing)}"]`); if (!el) return
     const b = el.getBoundingClientRect(), bx = box.current
-    if (bx) { const c = bx.getBoundingClientRect(), lo = c.left + left + 12; if (b.left < lo || b.right > c.right - 12) bx.scrollBy({ left: b.left - lo - Math.max(0, (c.right - lo - b.width) / 2) }); if (b.top < c.top + 60 || b.bottom > c.bottom - 60) bx.scrollBy({ top: b.top - c.top - c.height / 2 }) }
+    // One day always fits, so it never slides; it is only a week that has to be moved along.
+    if (bx) { const c = bx.getBoundingClientRect(), lo = c.left + left + 12; if (zoom === 'day') bx.scrollLeft = 0; else if (b.left < lo || b.right > c.right - 12) bx.scrollBy({ left: b.left - lo - Math.max(0, (c.right - lo - b.width) / 2) }); if (b.top < c.top + 60 || b.bottom > c.bottom - 60) bx.scrollBy({ top: b.top - c.top - c.height / 2 }) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when another shift opens, not each time this one moves
   }, [editing, wide, still])
   return (
