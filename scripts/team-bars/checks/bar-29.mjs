@@ -3,6 +3,7 @@
 // Two approved weeks are paid through the app's own routes. What a pay slip must hold is taken from the Fair Work Regulations list the app
 // already carries: employer name and ABN, employee, period, date paid, gross, net, the ordinary rate and hours, tax, and super with the fund.
 // The pretend shop has no bank details or super funds, so made-up ones are stored first (never real ones).
+// The business's own bank account has nowhere to be stored in the app today, so the bank file is expected to be refused until it has.
 import { must, sel, addDays, appFetch, venueYmd } from '../lib.mjs'
 
 export default async function (t) {
