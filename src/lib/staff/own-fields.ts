@@ -8,7 +8,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
-export type OwnKey = 'mood_week' | 'on_call' | 'notices' | 'clock_consent' | 'kiosk_pin' | 'tour' | 'bank_change' | 'super_change' | 'tax_form' | 'contact_history' | 'calendar' | 'wants' | 'pattern' | 'hr'
+export type OwnKey = 'mood_week' | 'on_call' | 'notices' | 'clock_consent' | 'kiosk_pin' | 'tour' | 'bank_change' | 'super_change' | 'tax_form' | 'contact_history' | 'calendar' | 'wants' | 'pattern' | 'hr' | 'access'
 
 const obj = (c: unknown) => (c && typeof c === 'object' && !Array.isArray(c) ? (c as Record<string, unknown>) : {})
 export async function readOwnFields(businessId: string, staffId: string): Promise<Record<string, unknown>> {

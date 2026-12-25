@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { askNew, onNew } from '@/components/staff-app/new-count'
+import { clearKept, SignOutAll, useStillIn } from '@/components/staff-app/StillIn'
 import { listenForInstall, OfflineStrip } from '@/components/staff-app/Install'
 
 const DEEP  = '#2D5240'
@@ -92,12 +93,18 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   }, [isPublicPage, isKiosk, router])
 
   const handleSignOut = async () => {
-    try { sessionStorage.removeItem('aria-staff-home') } catch { /* private mode */ }
-    // TEAM-2 — what was kept for opening with no signal is this person's own: it goes when they sign out, so the next person on this phone never sees it.
-    try { for (const k of await caches.keys()) if (k.startsWith('staff-')) await caches.delete(k); localStorage.removeItem('aria-staff-checks'); localStorage.removeItem('aria-staff-goal') } catch { /* no cache storage */ }
+    // TEAM-2 — what was kept for opening with no signal goes too (clearKept).
+    await clearKept()
     if (supabase) await supabase.auth.signOut()
     router.replace('/staff/login')
   }
+  // TEAM-8 S3 — switched off, or signed out everywhere from another phone. Only this phone's login is dropped here; the server has already refused it.
+  const leave = async () => {
+    await clearKept()
+    try { if (supabase) await supabase.auth.signOut({ scope: 'local' }) } catch { /* already gone */ }
+    router.replace('/staff/login')
+  }
+  useStillIn(!isPublicPage && !isKiosk && !checking, () => void leave())
 
   if (!isPublicPage && !isKiosk && checking) {
     return (
@@ -122,6 +129,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
             Sign out
           </button>
         )}
+        {pathname === '/staff/portal/more' && <SignOutAll leave={() => void leave()} />}
       </main>
       <BottomNav />
     </div>

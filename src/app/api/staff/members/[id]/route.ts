@@ -4,6 +4,7 @@ import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { setAppAccess } from '@/lib/staff/app-access'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents, followRate } from '@/lib/staff/pay-rates'
 import { logAuditEvent } from '@/lib/audit'
@@ -124,6 +125,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       const logged = await logAuditEvent(supabaseAdmin, { businessId: bid, userId: user.id, action: 'team.pay_changed', resourceType: 'staff_member', resourceId: params.id, request: req, metadata: { staff_name: `${old.first_name ?? ''} ${old.last_name ?? ''}`.trim(), what: moved } })
       if (logged.error) return NextResponse.json({ error: 'This could not be recorded, so nothing was changed. Try again.' }, { status: 500 })
     }
+  }
+
+  // TEAM-8 S3 — switching the staff app off here does everything the switch on their page does.
+  if (update.portal_enabled === false) {
+    const off = await setAppAccess(bid, params.id, false)
+    if (!off.ok) return NextResponse.json({ error: off.error }, { status: off.status })
   }
 
   const { data, error } = await supabase.from('staff_members').update(update).eq('id', params.id).select('*').single()
