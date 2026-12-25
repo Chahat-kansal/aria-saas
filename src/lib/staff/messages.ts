@@ -38,7 +38,7 @@ export async function getMessagesForBusiness(
   limit = 50,
 ): Promise<unknown[]> {
   const supabase = createServerSupabaseClient()
-  const { data } = await supabase.from('staff_messages')
+  const { data, error } = await supabase.from('staff_messages')
     .select(`
       id, subject, body, is_broadcast, recipient_id, sender_id, held_reason, read_at, created_at,
       sender:sender_id(first_name, last_name, color),
@@ -48,6 +48,7 @@ export async function getMessagesForBusiness(
     .or(notNotice)
     .order('created_at', { ascending: false })
     .limit(limit)
+  if (error) throw new Error('staff_messages read failed: ' + error.message)
   // TEAM-2 — staff can now write to each other. Those are between them: the owner's screens list messages to everyone and to or from the owner.
   // Without these two answers we cannot tell the owner's messages from private ones, so say it failed rather than show a short list.
   const { data: biz, error: bizError } = await supabase.from('businesses').select('user_id').eq('id', businessId).maybeSingle()
@@ -93,6 +94,17 @@ export async function getInbox(businessId: string, staffId: string, limit = 50):
     for (const r of (reads ?? []) as Array<{ message_id: string; read_at: string }>) mine.set(r.message_id, r.read_at)
   }
   return rows.map(({ sender_id, held_reason: _held, ...m }) => ({ ...m, read_at: m.is_broadcast ? (sender_id === staffId ? m.created_at : mine.get(m.id) ?? null) : m.read_at }))
+}
+
+/**
+ * TEAM-8 S2 — the message this person may answer: sent to them, or to everyone, and still there. null for anything else, so the answer never says
+ * whether a private message between other people exists. A notice is not a message and has nobody to answer.
+ */
+export async function messageToAnswer(businessId: string, staffId: string, messageId: string): Promise<{ sender_id: string | null; subject: string | null } | null> {
+  const { data, error } = await supabaseAdmin.from('staff_messages').select('id, sender_id, recipient_id, is_broadcast, subject, thread_id, held_reason').eq('id', messageId).eq('business_id', businessId).maybeSingle()
+  if (error) throw new Error('staff_messages read failed: ' + error.message)
+  const m = data as { sender_id: string | null; recipient_id: string | null; is_broadcast: boolean; subject: string | null; thread_id: string | null; held_reason: string | null } | null
+  return m && (m.is_broadcast || m.recipient_id === staffId) && m.held_reason !== REMOVED && !(NOTICE_THREADS as readonly string[]).includes(m.thread_id ?? '') ? { sender_id: m.sender_id, subject: m.subject } : null
 }
 
 export async function markRead(businessId: string, staffId: string, messageId: string): Promise<{ error?: string; status?: number }> {

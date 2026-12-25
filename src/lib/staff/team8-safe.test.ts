@@ -10,6 +10,10 @@ vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, 
 vi.mock('./notices-store', () => ({ syncNotices: async () => ({}), noticeNow: async () => undefined }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: async () => null }))
 import { reset, rowsOf, state } from './team3-fake-db'
+import { NOTICE_THREADS } from './notices'
+import { POST as REPLY } from '@/app/api/staff/portal/messages/route'
+import { GET as MAIL } from '@/app/api/staff/messages/route'
+import { PATCH as OPENED } from '@/app/api/staff/messages/[id]/route'
 import { POST as ACCEPT } from '@/app/api/staff/portal/accept-invite/route'
 
 type J = Record<string, any>
@@ -54,5 +58,25 @@ describe('S1 — accepting an invite', () => {
     state.fail = (t, op) => (t === 'staff_invites' && op === 'update' ? 'connection lost' : null); expect((await call(ACCEPT)).status).toBe(500); expect(of(SAM).portal_enabled).toBe(false)
     state.fail = t => (t === 'staff_invites' ? 'connection lost' : null); expect((await call(ACCEPT)).status).toBe(500)
     state.fail = null; expect((await call(ACCEPT)).status).toBe(200)
+  })
+})
+
+describe('S2 — answering a message', () => {
+  const say = (x: J) => { const r = { id: uid(60 + rowsOf('staff_messages').length), business_id: 'b1', sender_id: OWN, recipient_id: null, subject: 'Pay', body: 'x', is_broadcast: false, thread_id: null, held_reason: null, read_at: null, created_at: '2026-12-20T00:00:00Z', ...x }; rowsOf('staff_messages').push(r); return r.id as string }
+  const reply = (id: string) => call(REPLY, 'POST', { reply_to_id: id, body: 'ok' })
+  it('theirs, or one to everyone: yes, and it goes to the sender', async () => {
+    as('u-sam'); for (const id of [say({ recipient_id: SAM }), say({ is_broadcast: true })]) { expect((await reply(id)).status).toBe(200); expect(rowsOf('staff_messages').at(-1)).toMatchObject({ sender_id: SAM, recipient_id: OWN, subject: 'Re: Pay' }) }
+  })
+  it('a colleague’s, another business’s, a removed one or a notice: not found, nothing written, and its subject is not given away', async () => {
+    as('u-sam'); const ids = [say({ recipient_id: MIA, subject: 'About Mia' }), say({ recipient_id: SAM, business_id: 'b2' }), say({ recipient_id: SAM, held_reason: 'removed' }), say({ recipient_id: SAM, thread_id: NOTICE_THREADS[0] }), uid(99)], n = rowsOf('staff_messages').length
+    for (const id of ids) { const r = await reply(id); expect(r.status).toBe(404); expect(JSON.stringify(r.body)).not.toContain('Mia') }
+    expect(rowsOf('staff_messages')).toHaveLength(n)
+  })
+  it('the owner’s mail is the owner’s: every other login is refused by the route itself', async () => {
+    const id = say({ sender_id: SAM, recipient_id: OWN }), other = say({ sender_id: SAM, recipient_id: MIA }); of(SAM).custom_fields = { hr: { permissions: ['edit_roster', 'approve_leave', 'approve_timesheets', 'see_pay_rates', 'run_pay'] } }
+    for (const u of ['u-sam', 'u-mia', 'u-stranger']) { as(u); expect((await call(MAIL, 'GET')).status).toBeGreaterThanOrEqual(400); expect((await call(OPENED, 'PATCH', {}, { id })).status).toBeGreaterThanOrEqual(400) }
+    expect(rowsOf('staff_messages')[0].read_at).toBeNull()
+    as('u-owner'); expect((await call(MAIL, 'GET')).body).toMatchObject({ messages: [{ id }], reach: { people: 2 } })
+    await call(OPENED, 'PATCH', {}, { id: other }); expect(rowsOf('staff_messages')[1].read_at).toBeNull(); await call(OPENED, 'PATCH', {}, { id }); expect(rowsOf('staff_messages')[0].read_at).toBeTruthy()
   })
 })
