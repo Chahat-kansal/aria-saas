@@ -26,6 +26,7 @@ import { readLook, type Look } from '@/lib/staff/schedule-look'
 import ShiftPanel from '@/components/staff/ShiftPanel'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
 import { carryOver, othersChanged, sameWeek } from '@/lib/staff/schedule-moves'
+import type { Opening } from '@/lib/staff/scheduler'
 import { Timecard } from '@/components/staff/Timecard'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
@@ -89,7 +90,7 @@ export default function RosterPage() {
   // TEAM-7 — counts every edit and save, so a read that set off before one of them never puts the older week back.
   const turn = useRef(0)
   /** The week just before and just after Aria last built it. */
-  const built = useRef<{ was: ShiftEntry[]; now: ShiftEntry[] | null } | null>(null), store = useRef<(list: ShiftEntry[]) => Promise<boolean>>(async () => false)
+  const built = useRef<{ was: ShiftEntry[]; now: ShiftEntry[] | null; /** The open shifts that go with each. */ openWas?: Opening[]; openNow?: Opening[] } | null>(null), store = useRef<(list: ShiftEntry[]) => Promise<boolean>>(async () => false)
   // TEAM-6 — every edit is a step that can be taken back, until the week is read again. `savedAs` is the week as last saved: undone back to it, there is nothing to save.
   const [steps, setSteps] = useState<{ back: ShiftEntry[][]; on: ShiftEntry[][] }>({ back: [], on: [] }), savedAs = useRef<ShiftEntry[] | null>(null), forget = () => setSteps({ back: [], on: [] })
   const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; turn.current++; dirty.current = true; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
@@ -98,15 +99,17 @@ export default function RosterPage() {
   const heard = (sent: ShiftEntry[], saved: ShiftEntry[]) => {
     if (!othersChanged(sent, saved)) return
     const was = new Map<ShiftEntry[], ShiftEntry[]>(), on = (l: ShiftEntry[]) => { if (!was.has(l)) was.set(l, carryOver(sent, l, saved)); return was.get(l)! }
-    if (built.current) built.current = { was: on(built.current.was), now: built.current.now && on(built.current.now) }
+    if (built.current) built.current = { ...built.current, was: on(built.current.was), now: built.current.now && on(built.current.now) }
     setSteps(v => ({ back: v.back.map(on), on: v.on.map(on) }))
   }
+  /** Makes the open shifts Aria's build left exactly these. null = it could not be done, and that has been said. */
+  const openings = useRef<(list: Opening[]) => Promise<{ made: number; before: Opening[] } | null>>(async () => null)
   const jump = useCallback((from: 'back' | 'on') => {
     const to = steps[from][steps[from].length - 1]; if (!to) return
     const here = shiftsNow.current, other = from === 'back' ? 'on' : 'back'
     setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); turn.current++; shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
     // A build was stored as it landed, so taking it back, or bringing it back, is stored too. Every other step waits for Save draft.
-    const b = built.current; if (b && from === 'back' && to === b.was) { b.now = here; void store.current(to) } else if (b && from === 'on' && to === b.now) { b.was = here; void store.current(to) }
+    const b = built.current; if (b && from === 'back' && to === b.was) { b.now = here; void store.current(to); if (b.openWas) void openings.current(b.openWas) } else if (b && from === 'on' && to === b.now) { b.was = here; void store.current(to); if (b.openNow) void openings.current(b.openNow) }
   }, [steps])
   const undo = steps.back.length && !isGenerating ? () => jump('back') : null, redo = steps.on.length && !isGenerating ? () => jump('on') : null
   useEffect(() => {
@@ -317,6 +320,11 @@ export default function RosterPage() {
   }
 
   store.current = saveList
+  openings.current = async list => {
+    const r = await saveFetch('/api/staff/open-shifts/build', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, outlet_id: site, openings: list }) }).catch(() => null)
+    if (!r?.ok) { showToast('The shifts are right, but the open shifts for the hours still short could not be changed.'); return null }
+    return await r.json() as { made: number; before: Opening[] }
+  }
   const handleSave = () => saveList(shifts)
 
   /** Throw away saved changes staff have not seen, or take a published week back from them. Both read the week again. */
@@ -396,7 +404,7 @@ export default function RosterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, outlet_id: site, ...o }),
       })
-      const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[]; error?: string } & Partial<DraftExtras>
+      const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[]; openings?: Opening[]; error?: string } & Partial<DraftExtras>
       if (res.ok) setExtras({ holidays: data.holidays ?? [], forecast: data.forecast ?? [] })
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
@@ -415,7 +423,11 @@ export default function RosterPage() {
             body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site, base: savedAs.current ?? undefined }),
           })
           const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean }
-          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); heard(data.shifts, saved.shifts); turn.current++; savedAs.current = saved.shifts; shiftsNow.current = saved.shifts; setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
+          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); heard(data.shifts, saved.shifts); turn.current++; savedAs.current = saved.shifts; shiftsNow.current = saved.shifts; setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY)
+            // TEAM-7 — every hour nobody could cover goes up as an open shift, once the build itself is safely stored.
+            const up = await openings.current(data.openings ?? [])
+            if (up) { if (built.current) { built.current.openWas = up.before; built.current.openNow = data.openings ?? [] } if (up.made) showToast(`Aria drafted ${data.shifts.length} shifts, and put up ${up.made} open ${up.made === 1 ? 'shift' : 'shifts'} for the hours nobody could cover. Staff see them once you publish.`) }
+          }
           else { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
         } catch { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
       } else {
@@ -503,7 +515,7 @@ export default function RosterPage() {
       {conflicts.length > 0 && <div className="py-2" style={{ marginBottom: 8 }}>{conflicts.map((c, i) => <p key={i} className="text-sm" style={{ color: 'var(--team-bad, #F6A5A0)', margin: '2px 0' }}>{c}</p>)}</div>}
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
       {shifts.length > 0 ? <>
-        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} listed={drawn} onChecked={onChecked} />
+        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} line={line} listed={drawn} onChecked={onChecked} />
         <a href={printHref} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print {seen.published ? 'what staff can see' : 'the saved roster'} for the wall →</a>
       </> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>No shifts on this week yet, so there is nothing to check.</p>}
     </> },

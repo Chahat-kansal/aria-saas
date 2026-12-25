@@ -152,7 +152,7 @@ export interface Facts {
   /** The Mondays whose whole week was read. A week only half in view is never called "changed". */
   weeks: string[]
   shifts: Array<{ id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; published: boolean; source: 'roster' | 'added'; absent?: unknown; declined_at?: string | null; decline_reason?: string | null }>
-  open: Array<{ id: string; start_time: string; end_time: string; role: string | null }>
+  open: Array<{ id: string; start_time: string; end_time: string; role: string | null; /** Made by Aria's build of the week. */ built?: boolean }>
   requests: ShiftRequest[]
   free: FreeCheck
   /** Why this person can't ask for this open shift (skill, certificate). null = they can. */
@@ -193,8 +193,13 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     const d = rosterDraft(w, mine.filter(s => mondayOf(s.start_time.slice(0, 10)) === w), prevRoster.get(w) ?? null, nowWall)
     if (d) out.push(d)
   }
-  for (const o of f.open) {
-    if (!future(o.start_time) || whyNotFree(me, o.start_time, o.end_time, f.free) || f.unfit?.(me, o)) continue
+  const canTake = f.open.filter(o => future(o.start_time) && !whyNotFree(me, o.start_time, o.end_time, f.free) && !f.unfit?.(me, o))
+  // TEAM-7 — a week Aria built can leave many hours to fill. They are one notice a week, not one for each shift.
+  const lots = new Map<string, typeof canTake>()
+  for (const o of canTake.filter(o => o.built)) { const w = mondayOf(o.start_time.slice(0, 10)); lots.set(w, [...(lots.get(w) ?? []), o]) }
+  for (const [w, l] of lots) if (l.length > 1) out.push({ key: `open|week|${w}`, kind: 'open', about: l.map(o => o.start_time).sort()[0], body: `${l.length} shifts you could take are open in the week of ${Number(w.slice(8, 10))}/${Number(w.slice(5, 7))}. Tap to see them and ask.` })
+  for (const o of canTake) {
+    if (o.built && lots.get(mondayOf(o.start_time.slice(0, 10)))!.length > 1) continue
     out.push({ key: `open|${o.id}`, kind: 'open', about: o.start_time, body: `A shift is open: ${shiftWords({ shift_id: o.id, week_start: '', start: o.start_time, end: o.end_time, role: o.role })}${o.role ? ', ' + o.role : ''}. Tap to ask for it.` })
   }
   for (const r of f.requests) {

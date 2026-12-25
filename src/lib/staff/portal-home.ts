@@ -89,7 +89,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     const to = addDaysYmd(from, 6), mine = checked.sheets.filter(s => s.date >= from && s.date <= to && s.hours !== null)
     return { from, to, hours: +mine.reduce((t, s) => t + (s.hours ?? 0), 0).toFixed(2), pay_cents: mine.some(s => s.pay_cents === null) ? null : mine.reduce((t, s) => t + (s.pay_cents ?? 0), 0), shifts: mine.length, waiting: mine.filter(s => !s.approved).length }
   }
-  const free = wide.days.open.filter(o => future(o.start_time) && !whyNotFree(me, o.start_time, o.end_time, wide))
+  const free = wide.days.open.filter(o => !o.unseen && future(o.start_time) && !whyNotFree(me, o.start_time, o.end_time, wide))
   // A missing figure must not take the whole home page down with it.
   const adds = await payFor(bid, me, free.map(o => ({ id: o.id, start: o.start_time, end: o.end_time, break_minutes: o.break_minutes, role: o.role })))
     .catch((e: unknown) => { console.error('[portal-home] open shifts not priced:', (e as Error).message); return new Map<string, number | null>() })

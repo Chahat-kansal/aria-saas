@@ -11,6 +11,7 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { localWallClock } from './award-pay'
 import { dowOf, type AutoRoster, type Build } from './auto-roster'
 import { buildOf, changeAuto, loadAuto, withBuild } from './auto-roster-store'
+import { setBuildOpenings } from './build-openings'
 import { checkWeek } from './roster-check-load'
 import { publishWeek } from './roster-publish'
 import { readWeek, saveWeek } from './roster-store'
@@ -43,8 +44,10 @@ async function build(bid: string, a: AutoRoster, today: string, tz: string, now:
       if (!d.shifts.length) { said.push(where + d.reasoning); continue }
       const s = await saveWeek(supabaseAdmin, { businessId: bid, weekStart: week, timezone: tz, shifts: d.shifts, totalHours: d.total_hours, totalCostCents: d.total_cost_cents, status: 'draft', outletId: d.outlet_id, replace: around, by: { user_id: null, name: 'Aria, by itself' }, extra: { generated_by_agent: true, aria_reasoning: d.reasoning } })
       if (!s.ok) { said.push(where + ('exists' in s ? 'the week already had shifts on it, so it was left as it is.' : 'it could not be saved. Press Draft with Aria on the roster.')); if ('error' in s) console.error('[auto-roster] save:', s.error); continue }
+      let opened = 0
+      try { opened = (await setBuildOpenings(bid, d.outlet_id, week, d.openings)).made } catch (e) { console.error('[auto-roster] open shifts:', e instanceof Error ? e.message : String(e)) }
       await changeAuto(bid, x => withBuild(x, buildOf(d, 'auto', now.toISOString(), s.roster.updated_at)))
-      said.push(`${where}${say(d.shifts.length, 'shift')} drafted${d.gaps.length ? `, ${say(d.gaps.length, 'gap')} left for you` : ', nothing left short'}.`)
+      said.push(`${where}${say(d.shifts.length, 'shift')} drafted${d.gaps.length ? `, ${say(d.gaps.length, 'gap')} left for you${opened ? `, up as ${say(opened, 'open shift')}` : ''}` : ', nothing left short'}.`)
     } catch (e) {
       if (!(e instanceof RosterDraftError)) console.error('[auto-roster]', e instanceof Error ? e.message : String(e))
       said.push(where + (e instanceof RosterDraftError ? e.message : 'it could not be built. Press Draft with Aria on the roster.'))

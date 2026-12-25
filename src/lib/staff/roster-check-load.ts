@@ -16,6 +16,7 @@ import { currentDocs, loadStaffDocs } from './staff-docs'
 import { mustDo } from './must-do'
 import type { TeamRules } from './team-rules'
 import { partOf } from './time-off'
+import { keepsOff } from './work-papers'
 
 export async function checkWeek(bid: string, weekStart: string, shifts: unknown[], site: string | null) {
   const week = mondayOf(weekStart), ctx = await loadAwardContext(bid), tz = ctx.timezone as string, today = venueToday(tz)
@@ -39,7 +40,7 @@ export async function checkWeek(bid: string, weekStart: string, shifts: unknown[
   const published = !!stored.row && (stored.row.published === true || stored.row.status === 'published')
   const breaches = checkRoster({
     weekStart: week, today, awards: ctx.awards, published,
-    people: staff.map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), employment_type: p.employment_type, date_of_birth: p.date_of_birth, lapsed: lapsed.filter(d => d.staff_id === p.id).map(d => ({ name: d.name, expiry: d.expiry! })), unfinished: untrained.get(p.id) })),
+    people: staff.map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), employment_type: p.employment_type, date_of_birth: p.date_of_birth, lapsed: lapsed.filter(d => d.staff_id === p.id).map(d => ({ name: d.name, expiry: d.expiry!, blocks: keepsOff(d) })), unfinished: untrained.get(p.id) })),
     shifts: draft.map(s => asCheck(s, extra.get(s.id))), near: [...before.shifts, ...after.shifts].filter(s => !s.absent).map(s => asCheck(s)), elsewhere,
     leave: ((leaveQ.data ?? []) as Array<{ staff_id: string; start_date: string; end_date: string; notes: string | null }>).map(l => ({ ...l, part: partOf(l) })),
     cover: { rules, can: (id, role) => !!skills.get(id)?.includes(role.trim().toLowerCase()), skip: Array.from({ length: 7 }, (_, i) => addDaysYmd(week, i)).filter(d => isAuPublicHoliday(d, ctx.state) === true) },
@@ -48,4 +49,4 @@ export async function checkWeek(bid: string, weekStart: string, shifts: unknown[
 }
 
 /** The breaches an owner has said must never go out. Empty when no stop is switched on. */
-export const stopped = (breaches: Breach[], r: Pick<TeamRules, 'block_lapsed' | 'block_rest' | 'block_over_38' | 'block_training'>): Breach[] => breaches.filter(b => (b.kind === 'certificate' && r.block_lapsed) || (b.kind === 'training' && r.block_training) || (b.kind === 'rest' && r.block_rest) || (b.kind === 'week_hours' && r.block_over_38))
+export const stopped = (breaches: Breach[], r: Pick<TeamRules, 'block_lapsed' | 'block_rest' | 'block_over_38' | 'block_training'>): Breach[] => breaches.filter(b => (b.kind === 'certificate' && b.level === 'breach' && r.block_lapsed) || (b.kind === 'training' && r.block_training) || (b.kind === 'rest' && r.block_rest) || (b.kind === 'week_hours' && r.block_over_38))

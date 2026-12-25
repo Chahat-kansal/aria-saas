@@ -1,3 +1,4 @@
+import { loadCoverHours } from './cover-rules'
 import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -38,8 +39,7 @@ export async function runWorkforceInsights(businessId: string): Promise<void> {
     allRows(supabase.from('pos_timesheets')
       .select('staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents')
       .eq('business_id', businessId).gte('clock_in', since).not('clock_out', 'is', null).order('id')),
-    supabase.from('pos_staffing_rules')
-      .select('min_staff, day_of_week, hour_of_day').eq('business_id', businessId),
+    loadCoverHours(businessId).then(data => ({ data })),   // the whole shop's rules: one area's are not a shop minimum
   ])
 
   const weekRevenue = (salesQ.data ?? [])

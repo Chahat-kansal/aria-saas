@@ -15,15 +15,15 @@ export async function generateRosterDraft(
   weekStart: string,
   outletId: string | null,
   options: Omit<DraftOptions, 'outletId'> = {},
-): Promise<{ shifts: ShiftEntry[]; reasoning: string; cost_cents: number; conflicts: string[]; holidays: DraftWeek['holidays']; forecast: Array<{ date: string; day: string; predicted_revenue: number | null; recommended_staff: number }>; gaps: DraftWeek['gaps'] }> {
+): Promise<{ shifts: ShiftEntry[]; reasoning: string; cost_cents: number; conflicts: string[]; holidays: DraftWeek['holidays']; forecast: Array<{ date: string; day: string; predicted_revenue: number | null; recommended_staff: number }>; gaps: DraftWeek['gaps']; openings: DraftWeek['openings'] }> {
   try {
     const d = await draftRosterWeek(businessId, weekStart, { ...options, outletId })
     // TEAM-5 — what it drafted and what it could not fill, kept beside the week. The draft is good without it, so a failure is only logged.
     if (d.shifts.length) try { await changeAuto(businessId, a => withBuild(a, buildOf(d, 'asked', new Date().toISOString(), null))) } catch (e) { console.error('[rostering-agent] build not recorded:', e instanceof Error ? e.message : String(e)) }
-    return { gaps: d.gaps, shifts: d.shifts, reasoning: d.reasoning, cost_cents: d.total_cost_cents, conflicts: d.warnings, holidays: d.holidays, forecast: d.days.map(x => ({ date: x.date, day: x.weekday, predicted_revenue: x.predicted_revenue, recommended_staff: x.recommended_staff })) }
+    return { gaps: d.gaps, openings: d.openings, shifts: d.shifts, reasoning: d.reasoning, cost_cents: d.total_cost_cents, conflicts: d.warnings, holidays: d.holidays, forecast: d.days.map(x => ({ date: x.date, day: x.weekday, predicted_revenue: x.predicted_revenue, recommended_staff: x.recommended_staff })) }
   } catch (e) {
     // What the owner can fix (no staff, a week that is over) comes back as words; anything else is a real failure.
-    if (e instanceof RosterDraftError) return { shifts: [], reasoning: e.message, cost_cents: 0, conflicts: [], holidays: [], forecast: [], gaps: [] }
+    if (e instanceof RosterDraftError) return { shifts: [], reasoning: e.message, cost_cents: 0, conflicts: [], holidays: [], forecast: [], gaps: [], openings: [] }
     throw e
   }
 }

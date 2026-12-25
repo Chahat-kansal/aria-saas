@@ -1,7 +1,7 @@
 'use client'
 /** TEAM-7 — what the drawer shows about the week on screen: what is wrong and one tap to it, who can come, each day's hours and wages, and the shape of the week. */
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { clock, dayName, dayShort, fixesFor, hourCells, hoursShown, minuteOf, onIn, paidHours, shortStretches, timesOf, type Fix } from '@/lib/staff/dayline'
+import { clock, dayName, dayShort, fixesFor, hourCells, hoursShown, minuteOf, onIn, areaNeed, paidHours, shortStretches, timesOf, type Fix } from '@/lib/staff/dayline'
 import type { DayLineData, LineCandidate } from '@/lib/staff/dayline-load'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import type { PricedDay } from '@/lib/staff/roster-price'
@@ -67,12 +67,12 @@ export function ShapeTab({ days, shifts, data, areas, on }: { days: string[]; sh
   if (!on) return null
   const box: React.CSSProperties = { display: 'inline-block', width: 34, padding: '3px 0', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }, name: React.CSSProperties = { display: 'inline-block', width: 168, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }
   return <div style={{ fontSize: 13, color: T.text, whiteSpace: 'nowrap', overflowX: 'auto' }}>
-    <p style={{ margin: '0 0 6px', color: T.muted, whiteSpace: 'normal' }}>People on each hour. Amber is short: people on, then people needed. Press a day to see each area. What one area needs is not recorded, so only the whole shop is compared.</p>
+    <p style={{ margin: '0 0 6px', color: T.muted, whiteSpace: 'normal' }}>People on each hour. Amber is short: people on, then people needed. Press a day to see each area. {data.needs.some(n => n.areas?.length) ? 'An area with no rule of its own is not compared: what it needs is unknown.' : 'What one area needs is not recorded, so only the whole shop is compared.'}</p>
     <div aria-hidden style={{ color: T.muted }}><span style={name} />{hours.map(h => <span key={h} style={box}>{clock(h * 60).replace(/ ([ap])m/, '$1').replace('noon', '12p').replace('midnight', '12a')}</span>)}</div>
     {all.map(({ d, c }) => <Fragment key={d}>
       <div style={{ borderTop: '1px solid ' + T.line }}><button type="button" className="m-tap-ok" aria-expanded={d === day} onClick={() => setPick(d)} style={{ ...name, background: 'none', border: 'none', color: 'inherit', font: 'inherit', fontWeight: 700, textAlign: 'left', cursor: 'pointer', padding: '3px 0', minHeight: 0 }}>{d === day ? '▾' : '▸'} {dayShort(d)}</button>
         {c.map(x => <span key={x.hour} data-testid="roster-shape-hour" data-day={d} data-hour={x.hour} data-area="all" data-needed={x.need ?? 'unknown'} data-rostered={x.on} title={`${dayShort(d)}, ${clock(x.hour * 60)}: ${x.on} on, ${x.need === null ? 'needed is not known' : `${x.need} needed`}`} style={{ ...box, fontWeight: 600, ...(x.short ? { background: 'var(--team-warn, #A3420F)', color: 'var(--team-on-accent, #fff)' } : x.on ? { background: 'var(--team-accent-soft, rgba(127,184,151,.18))' } : { color: T.muted }) }}>{x.on}{x.short ? `/${x.need}` : ''}</span>)}</div>
-      <div hidden={d !== day}>{by.map(({ a, s }) => <div key={a.id}><span style={{ ...name, paddingLeft: 14, boxSizing: 'border-box', color: T.muted }}>{a.name}</span>{hours.map(h => { const n = onIn(d, h, s); return <span key={h} data-testid="roster-shape-hour" data-day={d} data-hour={h} data-area={a.id} data-needed="unknown" data-rostered={n} style={{ ...box, color: n ? T.text : 'var(--team-quiet, rgba(232,237,231,.45))' }}>{n}</span> })}</div>)}</div>
+      <div hidden={d !== day}>{by.map(({ a, s }) => <div key={a.id}><span style={{ ...name, paddingLeft: 14, boxSizing: 'border-box', color: T.muted }}>{a.name}</span>{hours.map(h => { const n = onIn(d, h, s), need = areaNeed(data.needs.find(x => x.date === d), a.id, h), low = need !== null && n < need; return <span key={h} data-testid="roster-shape-hour" data-day={d} data-hour={h} data-area={a.id} data-needed={need ?? 'unknown'} data-rostered={n} title={`${a.name}, ${clock(h * 60)}: ${n} on, ${need === null ? 'needed is not known' : `${need} needed`}`} style={{ ...box, ...(low ? { background: 'var(--team-warn, #A3420F)', fontWeight: 600 } : {}), color: low ? 'var(--team-on-accent, #fff)' : n ? T.text : 'var(--team-quiet, rgba(232,237,231,.45))' }}>{low ? `${n}/${need}` : n}</span> })}</div>)}</div>
     </Fragment>)}
   </div>
 }

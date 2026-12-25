@@ -3,6 +3,7 @@
  * passes a business and (for staff) a person it has already proved. Each write says what it expects to find, so two taps or
  * two people cannot both win.
  */
+import { keepsOff } from './work-papers'
 import type { WeekShift } from './week-hours'
 import { effectiveRules } from './award-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -39,7 +40,7 @@ async function ownerStops(businessId: string, from: string, to: string, tz: stri
   const r = await loadTeamRules(businessId), out: { lapsed?: Map<string, string>; untrained?: Map<string, string[]>; week?: TeamDays['shifts'] } = {}
   if (r.block_lapsed) {
     out.lapsed = new Map()
-    for (const d of currentDocs(await loadStaffDocs(businessId))) if (d.expiry && d.expiry < (out.lapsed.get(d.staff_id) ?? '9999')) out.lapsed.set(d.staff_id, d.expiry)
+    for (const d of currentDocs(await loadStaffDocs(businessId))) if (d.expiry && keepsOff(d) && d.expiry < (out.lapsed.get(d.staff_id) ?? '9999')) out.lapsed.set(d.staff_id, d.expiry)
   }
   if (r.block_training) out.untrained = await mustDo(businessId)
   // Hours are counted Monday to Sunday, so the whole of each week in view is needed, not only the days asked for.
@@ -67,7 +68,7 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
   let target: string | null = null
   if (ask.kind === 'claim') {
     const o = pic.days.open.find(x => x.id === ask.shift_id)
-    if (!o || !inFuture(o.start_time, pic.timezone)) return no('That open shift has gone.', 404)
+    if (!o || o.unseen || !inFuture(o.start_time, pic.timezone)) return no('That open shift has gone.', 404)
     if (open.some(r => r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id && r.requester_id === staffId)) return no('You have already asked for this shift.')
     const why = whyNotFree(staffId, o.start_time, o.end_time, pic, [], o.break_minutes)
     if (why) return no(`You can't take this one: ${why}.`)
