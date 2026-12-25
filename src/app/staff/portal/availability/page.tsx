@@ -1,5 +1,7 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { LoadFailed } from '@/components/staff-app/LoadFailed'
+import { readOr, timedFetch } from '@/lib/staff/timed-fetch'
 import WantsCard from './WantsCard'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -90,42 +92,46 @@ export default function StaffAvailabilityPage() {
   const failed = async (r: Response) => { const j = await r.json().catch(() => ({})) as { error?: string }; showToast(r.status < 500 && j.error ? j.error : 'That did not save. Try again.') }
   const removeOneOff = async (id: string) => {
     setRemoving(id)
-    const r = await fetch('/api/staff/portal/availability', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null)
-    if (r?.ok) { showToast('Removed'); load() } else if (r) await failed(r); else showToast('No connection. Try again.')
+    const r = await timedFetch('/api/staff/portal/availability', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
+    if (r.ok) { showToast('Removed'); void load() } else await failed(r)
     setRemoving('')
   }
 
-  // ── load() — PRESERVED EXACTLY ──────────────────────────────────────────
-  const load = useCallback(() => {
-    fetch('/api/staff/portal/availability').then(r => r.json()).then((j: { availability?: Availability[]; asks?: boolean; week?: 'waiting' | 'declined' | null }) => {
-      setAsks(!!j.asks); setWeek(j.week ?? null)
-      const avail = j.availability ?? []
-      setAvailability(avail)
-      const days = new Set<number>()
-      const config: Record<number, { from: string; until: string; reason: string }> = {}
-      for (const a of avail) {
-        if (a.is_recurring && a.day_of_week != null) {
-          days.add(a.day_of_week)
-          config[a.day_of_week] = {
-            from: a.unavailable_from ?? '',
-            until: a.unavailable_until ?? '',
-            reason: a.reason ?? '',
-          }
+  // TEAM-8 — a failed read used to draw every day as free, and Save then wiped the stored week. Now it says so, nothing can be saved, and a save
+  // names the stored rows this screen was showing so the server can refuse to remove anything else.
+  const [loadFailed, setLoadFailed] = useState(false), seen = useRef<string[]>([]), touched = useRef<Set<number>>(new Set())
+  const load = useCallback(async () => {
+    const j = await readOr<{ availability: Availability[]; asks?: boolean; week?: 'waiting' | 'declined' | null; seen?: string[] }>('/api/staff/portal/availability')
+    if (!j || !Array.isArray(j.availability)) { setLoadFailed(true); setLoading(false); return }
+    seen.current = j.seen ?? j.availability.filter(a => a.is_recurring).map(a => a.id); touched.current = new Set(); setLoadFailed(false)
+    setAsks(!!j.asks); setWeek(j.week ?? null)
+    const avail = j.availability
+    setAvailability(avail)
+    const days = new Set<number>()
+    const config: Record<number, { from: string; until: string; reason: string }> = {}
+    for (const a of avail) {
+      if (a.is_recurring && a.day_of_week != null) {
+        days.add(a.day_of_week)
+        config[a.day_of_week] = {
+          from: a.unavailable_from ?? '',
+          until: a.unavailable_until ?? '',
+          reason: a.reason ?? '',
         }
       }
-      setRecurringDays(days)
-      setRecurringConfig(config)
-      setLoading(false)
-    }).catch(() => setLoading(false))
+    }
+    setRecurringDays(days)
+    setRecurringConfig(config)
+    setLoading(false)
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
 
   // ── showToast() — PRESERVED EXACTLY ─────────────────────────────────────
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3000) }
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), Math.max(3000, msg.length * 60)) }
 
   // ── toggleDay() — PRESERVED EXACTLY ─────────────────────────────────────
   const toggleDay = (dow: number) => {
+    touched.current.add(dow)
     setRecurringDays(prev => {
       const next = new Set(prev)
       if (next.has(dow)) next.delete(dow)
@@ -143,13 +149,13 @@ export default function StaffAvailabilityPage() {
       unavailable_until: recurringConfig[dow]?.until || '23:59',
       reason: recurringConfig[dow]?.reason || '',
     }))
-    const r = await fetch('/api/staff/portal/availability', {
+    const r = await timedFetch('/api/staff/portal/availability', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ replace_recurring: true, recurring }),
+      body: JSON.stringify({ replace_recurring: true, recurring, seen: seen.current, untouched: [...recurringDays].filter(d => !touched.current.has(d)) }),
     })
     if (r.ok) { const j = await r.json().catch(() => ({})) as { lands_on?: string[]; waiting?: boolean }; setLandsOn(j.lands_on ?? []); showToast(j.waiting ? 'Sent to your manager to agree' : 'Recurring availability saved'); load() }
-    else await failed(r)
+    else { await failed(r); if (r.status === 409) void load() }   // changed somewhere else: show what is stored now
     setSaving(false)
   }
 
@@ -157,7 +163,7 @@ export default function StaffAvailabilityPage() {
   const saveOneOff = async () => {
     if (!oneOff.specific_date) { showToast('Please select a date'); return }
     setSavingOneOff(true)
-    const r = await fetch('/api/staff/portal/availability', {
+    const r = await timedFetch('/api/staff/portal/availability', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -193,6 +199,8 @@ export default function StaffAvailabilityPage() {
       </div>
     </div>
   )
+
+  if (loadFailed) return <LoadFailed title="My Availability" what="your days" again={load} />
 
   return (
     <div>
@@ -275,7 +283,7 @@ export default function StaffAvailabilityPage() {
                         </label>
                         {/* onChange PRESERVED EXACTLY */}
                         <input type="time" value={cfg.from}
-                          onChange={e => setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, from: e.target.value, until: c[dow]?.until ?? '', reason: c[dow]?.reason ?? '' } }))}
+                          onChange={e => { touched.current.add(dow); setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, from: e.target.value, until: c[dow]?.until ?? '', reason: c[dow]?.reason ?? '' } })) }}
                           className="w-full rounded-lg outline-none"
                           style={{ ...INP, padding: '7px 10px', fontSize: 13 }}
                         />
@@ -286,7 +294,7 @@ export default function StaffAvailabilityPage() {
                         </label>
                         {/* onChange PRESERVED EXACTLY */}
                         <input type="time" value={cfg.until}
-                          onChange={e => setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, until: e.target.value, from: c[dow]?.from ?? '', reason: c[dow]?.reason ?? '' } }))}
+                          onChange={e => { touched.current.add(dow); setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, until: e.target.value, from: c[dow]?.from ?? '', reason: c[dow]?.reason ?? '' } })) }}
                           className="w-full rounded-lg outline-none"
                           style={{ ...INP, padding: '7px 10px', fontSize: 13 }}
                         />
@@ -294,7 +302,7 @@ export default function StaffAvailabilityPage() {
                       <div className="col-span-2">
                         {/* onChange PRESERVED EXACTLY */}
                         <input type="text" value={cfg.reason} placeholder="Reason (optional)"
-                          onChange={e => setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, reason: e.target.value, from: c[dow]?.from ?? '', until: c[dow]?.until ?? '' } }))}
+                          onChange={e => { touched.current.add(dow); setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, reason: e.target.value, from: c[dow]?.from ?? '', until: c[dow]?.until ?? '' } })) }}
                           className="w-full rounded-lg outline-none"
                           style={{ ...INP, padding: '7px 10px', fontSize: 13 }}
                         />

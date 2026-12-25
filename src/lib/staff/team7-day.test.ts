@@ -132,7 +132,8 @@ describe('through the real routes', () => {
   })
 
   describe('a "can’t work", before and after the database can hold a request', () => {
-    const week = (...d: number[]) => send(POSTmine, { replace_recurring: true, recurring: d.map(day_of_week => ({ day_of_week, unavailable_from: '00:00', unavailable_until: '23:59' })) }), counts = async () => (await loadAbsences('b1', D, D)).unavailable.map(u => u.day_of_week ?? u.specific_date)
+    // TEAM-8 — a save names the stored rows it was showing, as the app now does.
+    const week = async (...d: number[]) => send(POSTmine, { seen: (await get(GETmine)).body.seen, replace_recurring: true, recurring: d.map(day_of_week => ({ day_of_week, unavailable_from: '00:00', unavailable_until: '23:59' })) }), counts = async () => (await loadAbsences('b1', D, D)).unavailable.map(u => u.day_of_week ?? u.specific_date)
     // ddl-pack/26 went to production on 26 Dec 2026. `plain` is the table before it: the code still answers for both.
     const plain = COLUMNS.staff_availability.filter(c => !['status', 'decided_by', 'decided_at'].includes(c)), request = () => { COLUMNS.staff_availability = [...plain, 'status', 'decided_by', 'decided_at']; forgetAvailability(); for (const r of rowsOf('staff_availability')) r.status = 'approved' }
     beforeEach(() => { COLUMNS.staff_availability = [...plain]; forgetAvailability(); state.user = { id: 'u-mia' }; rowsOf('staff_availability').push({ id: uid(80), business_id: 'b1', staff_member_id: MIA, day_of_week: 2, specific_date: null, is_recurring: true, unavailable_from: null, unavailable_until: null, reason: null }); return () => { COLUMNS.staff_availability = [...plain]; forgetAvailability() } })

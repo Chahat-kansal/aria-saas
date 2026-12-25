@@ -1,3 +1,4 @@
+import { signedOut } from './app-access'
 import { partTimes } from './shift-parts'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -30,12 +31,14 @@ export async function resolvePortalIdentity(): Promise<PortalIdentity | null> {
   if (!user) return null
 
   const { data: sm } = await supabase.from('staff_members')
-    .select('id,business_id,first_name,last_name,preferred_name,position,employment_type,color,pay_type,portal_enabled')
+    .select('id,business_id,first_name,last_name,preferred_name,position,employment_type,color,pay_type,portal_enabled,custom_fields')
     .eq('user_id', user.id)
     .eq('status', 'active')
     .maybeSingle()
 
   if (!sm || !sm.portal_enabled) return null
+  // TEAM-8 S3 — a login from before they were signed out everywhere (a lost phone) is not them.
+  if (await signedOut((sm as { custom_fields?: unknown }).custom_fields, () => supabase)) return null
 
   return {
     staff_member_id: String(sm.id),

@@ -1,3 +1,4 @@
+import { APP_WORKER_SCOPES } from '@/lib/app-workers'
 import { ASK_APPEARANCE_BOOT } from '@/lib/aria/ask-appearance'
 import type { Metadata, Viewport } from 'next';
 import { Cormorant, Outfit, JetBrains_Mono, Fraunces } from 'next/font/google';
@@ -129,15 +130,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 (function(){
   try {
     var GUARD_KEY = 'aria_chunk_recover';
+    var KEEP_WORKERS = ${JSON.stringify(APP_WORKER_SCOPES)}; // lib/app-workers.ts: the staff app, the owner app, the till, stock and community
     function purgeSW(){
       try {
         if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
           navigator.serviceWorker.getRegistrations().then(function(regs){
             for (var i = 0; i < regs.length; i++) {
-              var scope = regs[i].scope || '';
-              if (scope.indexOf('/community/') === -1 && scope.indexOf('/inventory/') === -1 && scope.indexOf('/pos/terminal') === -1) {
-                regs[i].unregister();
-              }
+              var path = (regs[i].scope || '').replace(/^[a-z]+:\\/\\/[^/]+/i, ''), keep = false;
+              for (var k = 0; k < KEEP_WORKERS.length; k++) if (path.indexOf(KEEP_WORKERS[k]) === 0) keep = true;
+              if (!keep) regs[i].unregister();
             }
           });
         }

@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import { LoadFailed } from '@/components/staff-app/LoadFailed'
+import { readOr, timedFetch } from '@/lib/staff/timed-fetch'
 
 interface LeaveRequest {
   id: string; leave_type: string; start_date: string
@@ -73,31 +75,31 @@ export default function StaffLeavePage() {
   const [error,      setError]      = useState('')
   const [form,       setForm]       = useState({ leave_type: 'annual', start_date: '', end_date: '', notes: '' })
 
-  // ── load() — PRESERVED EXACTLY ───────────────────────────────────────────
-  const load = useCallback(() => {
-    fetch('/api/staff/portal/leave').then(r => r.json()).then((j: { leave?: LeaveRequest[]; balances?: Balance[] }) => {
-      setLeave(j.leave ?? [])
-      setBalances(j.balances ?? [])
-      setLoading(false)
-    }).catch(() => setLoading(false))
+  // TEAM-8 — a failed read used to say "No leave requests yet".
+  const [loadFailed, setLoadFailed] = useState(false)
+  const load = useCallback(async () => {
+    const j = await readOr<{ leave?: LeaveRequest[]; balances?: Balance[] }>('/api/staff/portal/leave')
+    setLoadFailed(!j?.leave)
+    if (j?.leave) { setLeave(j.leave); setBalances(j.balances ?? []) }
+    setLoading(false)
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
 
   // ── submit() — PRESERVED EXACTLY ─────────────────────────────────────────
   const submit = async () => {
     if (!form.start_date || !form.end_date) { setError('Please select dates'); return }
     setSubmitting(true); setError('')
-    const r = await fetch('/api/staff/portal/leave', {
+    const r = await timedFetch('/api/staff/portal/leave', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(form),
     })
-    const j = await r.json() as { error?: string }
+    const j = await r.json().catch(() => ({})) as { error?: string }
     if (r.ok) {
       setShowForm(false)
       setForm({ leave_type: 'annual', start_date: '', end_date: '', notes: '' })
-      load()
+      void load()
     } else {
       setError(j.error ?? 'Failed to submit')
     }
@@ -156,7 +158,7 @@ export default function StaffLeavePage() {
       </div>
 
       {/* ── Leave balances ────────────────────────────────────────────────── */}
-      {balances.length > 0 ? (
+      {loadFailed ? <div style={{ marginBottom: 22 }}><LoadFailed what="your leave" again={load} /></div> : balances.length > 0 ? (
         <div style={{
           background: CARD, borderRadius: 18, boxShadow: SHADOW,
           padding: '15px 16px', border: '1px solid ' + LINE, marginBottom: 22,
@@ -302,14 +304,14 @@ export default function StaffLeavePage() {
       )}
 
       {/* ── Leave history ─────────────────────────────────────────────────── */}
-      <div style={{
+      {!loadFailed && <div style={{
         fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase',
         color: MUTED, margin: '0 4px 10px', fontWeight: 600,
       }}>
         Leave history
-      </div>
+      </div>}
 
-      {leave.length === 0 ? (
+      {loadFailed ? null : leave.length === 0 ? (
         <div style={{
           background: CARD, borderRadius: 20, boxShadow: SHADOW,
           border: '1px solid ' + LINE, padding: '40px 24px', textAlign: 'center',

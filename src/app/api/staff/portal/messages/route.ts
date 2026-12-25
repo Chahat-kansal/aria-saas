@@ -4,8 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
-import { getInbox, markRead, getActiveAnnouncements, sendStaffMessage, HANDOVER } from '@/lib/staff/messages'
-import { supabaseAdmin } from '@/lib/supabase-admin'
+import { getInbox, markRead, getActiveAnnouncements, messageToAnswer, sendStaffMessage, HANDOVER } from '@/lib/staff/messages'
 import { z } from 'zod'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
 
@@ -61,13 +60,8 @@ async function _POST(req: Request) {
   }
   if (!reply_to_id || !text) return NextResponse.json({ error: 'reply_to_id and body required' }, { status: 400 })
 
-  // Look up the original message — scoped to this staff member's business (no cross-business).
-  const { data: orig, error: origErr } = await supabaseAdmin.from('staff_messages')
-    .select('id, sender_id, subject, is_broadcast')
-    .eq('id', reply_to_id)
-    .eq('business_id', identity.business_id)
-    .maybeSingle()
-  if (origErr) return NextResponse.json({ error: origErr.message }, { status: 500 })
+  // TEAM-8 S2 — only a message that was sent to them, or to everyone. It used to check the business and nothing else.
+  const orig = await messageToAnswer(identity.business_id, identity.staff_member_id, String(reply_to_id))
   if (!orig) return NextResponse.json({ error: 'Message not found' }, { status: 404 })
   // A one-way message with no sender (pure announcement-style broadcast) can't be replied to.
   if (!orig.sender_id) return NextResponse.json({ error: 'This message is one-way and cannot be replied to' }, { status: 400 })

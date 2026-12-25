@@ -7,6 +7,8 @@
 // (manual — a visible crash gets the same aggressive cleanup, not just a
 // soft state reset, since a soft reset can't fix a genuinely stale chunk).
 
+import { isAppWorker } from './app-workers'
+
 const RELOAD_GUARD_KEY = 'aria_chunk_recover'
 
 /** True for the two error shapes a stale/deleted webpack chunk produces —
@@ -20,7 +22,7 @@ export function isChunkLoadError(err: unknown): boolean {
   return name === 'ChunkLoadError' || /Loading chunk [\w.-]+ failed/i.test(message) || /Loading CSS chunk [\w.-]+ failed/i.test(message)
 }
 
-/** Unregisters every service worker for this origin, deletes every Cache
+/** Unregisters every service worker the app did not register itself, deletes every Cache
  *  Storage entry, and reloads once. Guarded by a sessionStorage flag so a
  *  page that's STILL broken after reload (a real bug, not a stale cache)
  *  can never loop — it just leaves the visitor on the (now themed, not
@@ -36,7 +38,8 @@ export async function purgeAndReload(): Promise<void> {
   try {
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations()
-      await Promise.all(regs.map(r => r.unregister()))
+      // TEAM-8 — the app's own workers stay: removing one also ends that phone's notices. The caches are still emptied below, so the reload fetches fresh code.
+      await Promise.all(regs.filter(r => !isAppWorker(r.scope)).map(r => r.unregister()))
     }
   } catch { /* best-effort */ }
 

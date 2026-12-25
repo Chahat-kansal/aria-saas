@@ -35,6 +35,20 @@ export function checkRecurring(raw: Array<Record<string, unknown>>): { ok: true;
   return { ok: true, rows }
 }
 
+interface WeekRow { id: string; day_of_week: number | null; unavailable_from?: string | null; unavailable_until?: string | null; reason?: string | null }
+export const REOPEN = 'Your saved days could not be checked against this screen, so nothing was changed. Close the app, open it again and try once more.'
+export const MOVED = 'Your saved days have changed since you opened this. Nothing was saved. Look at the latest and try again.'
+/**
+ * TEAM-8 — may this save replace the stored week? A page whose read failed shows every day as free, and saving it wiped the week. So a save says
+ * which stored rows it was showing (`seen`), and nothing it did not show is ever removed. A phone still running the old app says nothing: it may
+ * add days, and it is told to reopen for anything that would drop or change one.
+ */
+export function mayReplaceWeek(stored: WeekRow[], next: Array<Omit<WeekRow, 'id'>>, seen: string[] | null): { ok: true } | { ok: false; error: string } {
+  if (seen) return stored.every(r => seen.includes(r.id)) ? { ok: true } : { ok: false, error: MOVED }
+  const at = (t: string | null | undefined, whole: string) => (t ? t.slice(0, 5) : whole), same = (a: Omit<WeekRow, 'id'>, b: Omit<WeekRow, 'id'>) => a.day_of_week === b.day_of_week && at(a.unavailable_from, '00:00') === at(b.unavailable_from, '00:00') && at(a.unavailable_until, '23:59') === at(b.unavailable_until, '23:59') && (a.reason ?? '').trim() === (b.reason ?? '').trim()
+  return stored.every(r => next.some(n => same(r, n))) ? { ok: true } : { ok: false, error: REOPEN }
+}
+
 const day = (naive: string) => new Date(naive.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 /** The person's own published shifts still ahead that the new entries land on, in words. */
 export function shiftsHit(rows: AvailabilityRow[], mine: Array<{ start_time: string; end_time: string; declined_at?: string | null }>, nowWall: string): string[] {

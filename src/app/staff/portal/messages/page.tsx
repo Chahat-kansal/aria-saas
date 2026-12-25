@@ -1,6 +1,8 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { Notices } from '@/components/staff-app/Notices'
+import { LoadFailed } from '@/components/staff-app/LoadFailed'
+import { readOr, timedFetch } from '@/lib/staff/timed-fetch'
 
 interface Message {
   id: string
@@ -101,13 +103,12 @@ export default function StaffMessagesPage() {
   const [sending,   setSending]   = useState(false)
   const [replyMsg,  setReplyMsg]  = useState('')
 
+  // TEAM-8 — a failed read used to say "No messages yet". What is already on screen stays there.
+  const [loadFailed, setLoadFailed] = useState(false)
   const load = useCallback(async () => {
-    try {
-      const r = await fetch('/api/staff/portal/messages')
-      const j = await r.json() as { messages?: Message[]; announcements?: Announcement[] }
-      setMessages(j.messages ?? [])
-      setAnnouncements(j.announcements ?? [])
-    } catch { /* keep previous state */ }
+    const j = await readOr<{ messages?: Message[]; announcements?: Announcement[] }>('/api/staff/portal/messages')
+    setLoadFailed(!j?.messages)
+    if (j?.messages) { setMessages(j.messages); setAnnouncements(j.announcements ?? []) }
     setLoading(false)
   }, [])
 
@@ -118,10 +119,10 @@ export default function StaffMessagesPage() {
     setSelected(m); setReplyText(''); setReplyMsg('')
     if (!m.read_at) {
       setMessages(prev => prev.map(x => x.id === m.id ? { ...x, read_at: new Date().toISOString() } : x))
-      fetch('/api/staff/portal/messages', {
+      void timedFetch('/api/staff/portal/messages', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message_id: m.id }),
-      }).catch(() => {})
+      })
     }
   }
 
@@ -129,7 +130,7 @@ export default function StaffMessagesPage() {
     if (!selected || !replyText.trim()) return
     setSending(true); setReplyMsg('')
     try {
-      const r = await fetch('/api/staff/portal/messages', {
+      const r = await timedFetch('/api/staff/portal/messages', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reply_to_id: selected.id, body: replyText.trim() }),
       })
@@ -158,6 +159,8 @@ export default function StaffMessagesPage() {
   // ── Derived state — PRESERVED EXACTLY ────────────────────────────────────
   const hasContent = announcements.length > 0 || messages.length > 0
   const unreadCount = messages.filter(m => !m.read_at).length
+
+  if (loadFailed && !hasContent) return <LoadFailed title="Inbox" what="your messages" again={load} />
 
   // ── Empty state ───────────────────────────────────────────────────────────
   if (!hasContent) return (

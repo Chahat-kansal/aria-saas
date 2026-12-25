@@ -11,6 +11,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getBid } from '@/lib/auth/get-bid'
 import { logAuditEvent } from '@/lib/audit'
+import { signedOut } from './app-access'
 import { PERMISSION_WORDS, readHr, type Permission } from './person-hr'
 
 export type TeamActor =
@@ -46,7 +47,7 @@ async function staffActor(userId: string): Promise<TeamActor | null> {
   const { data: sm, error: smErr } = await supabaseAdmin.from('staff_members').select('id,business_id,first_name,last_name,custom_fields,status,portal_enabled').eq('user_id', userId).in('status', ['active', 'probation']).limit(1).maybeSingle()
   if (smErr) throw new Error('staff_members read failed: ' + smErr.message)
   const m = sm as { id: string; business_id: string | null; first_name: string; last_name: string; custom_fields: unknown; portal_enabled: boolean | null } | null
-  if (!m?.business_id || !m.portal_enabled) return null
+  if (!m?.business_id || !m.portal_enabled || await signedOut(m.custom_fields, createServerSupabaseClient)) return null   // TEAM-8 S3 — a lost phone
   return { kind: 'manager', userId, businessId: m.business_id, staffId: m.id, name: `${m.first_name} ${m.last_name}`.trim(), permissions: readHr(m.custom_fields).permissions }
 }
 

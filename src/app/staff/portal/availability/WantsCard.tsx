@@ -2,17 +2,18 @@
 /** TEAM-2 — "Hours I would like": a range and about how many shifts a week. A wish the roster tries for, said as that. */
 import { useEffect, useState } from 'react'
 import { sameWants, wantsWords, type WantsPair } from '@/lib/staff/hours-wanted'
+import { timedFetch } from '@/lib/staff/timed-fetch'
 
 const INK = '#1d2a24', MUTED = '#5c6e65', LINE = '#e6ece8'
 export default function WantsCard() {
   const [d, setD] = useState<WantsPair | null>(null), [f, setF] = useState({ min: '', max: '', shifts: '' }), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ ok: boolean; t: string } | null>(null)
-  const load = () => fetch('/api/staff/portal/wants').then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then((j: WantsPair) => { setD(j); setF({ min: String(j.person?.min ?? ''), max: String(j.person?.max ?? ''), shifts: String(j.person?.shifts ?? '') }) }).catch(() => setSaid({ ok: false, t: 'The hours you want could not be loaded.' }))
+  const load = () => timedFetch('/api/staff/portal/wants').then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then((j: WantsPair) => { setD(j); setF({ min: String(j.person?.min ?? ''), max: String(j.person?.max ?? ''), shifts: String(j.person?.shifts ?? '') }) }).catch(() => setSaid({ ok: false, t: 'The hours you want could not be loaded.' }))
   useEffect(() => { void load() }, [])
   const save = async () => {
     setBusy(true); setSaid(null)
-    const r = await fetch('/api/staff/portal/wants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) }).catch(() => null), j = r ? await r.json().catch(() => ({})) as { error?: string } : {}
-    setBusy(false); setSaid(r?.ok ? { ok: true, t: 'Saved. Your manager can see it.' } : { ok: false, t: !r ? 'No connection. Try again.' : r.status < 500 && j.error ? j.error : 'That did not save. Try again.' })
-    if (r?.ok) void load()
+    const r = await timedFetch('/api/staff/portal/wants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) }), j = await r.json().catch(() => ({})) as { error?: string }
+    setBusy(false); setSaid(r.ok ? { ok: true, t: 'Saved. Your manager can see it.' } : { ok: false, t: r.status < 500 && j.error ? j.error : 'That did not save. Try again.' })
+    if (r.ok) void load()
   }
   return (
     <section aria-label="Hours I would like" style={{ background: '#fff', borderRadius: 14, border: '1px solid ' + LINE, padding: 16, marginBottom: 22, color: INK }}>

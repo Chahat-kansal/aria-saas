@@ -1,5 +1,6 @@
 'use client'
 import { useEffect } from 'react'
+import { isAppWorker } from '@/lib/app-workers'
 import { installChunkErrorSelfHeal } from '@/lib/chunk-recovery'
 
 // BLANK-SCREEN-FIX-1 — P0: returning visitors got a blank page because the
@@ -18,16 +19,16 @@ import { installChunkErrorSelfHeal } from '@/lib/chunk-recovery'
 // for the rare case a SW is already controlling the very first navigation
 // before this component's JS gets a chance to run).
 //
-// community-sw.js (/community/) and inventory-sw.js (/inventory/) are
-// untouched — different, tightly-scoped registrations serving a real
-// purpose (push notifications, offline inventory shell), unrelated to this
-// incident (SW scope is a hard browser boundary; neither can affect '/').
+// The app's own workers (lib/app-workers.ts: the staff app, the owner app, the till,
+// stock and community) are untouched — tightly-scoped registrations serving a real
+// purpose (opening with no signal, phone notices), unrelated to this incident (SW
+// scope is a hard browser boundary; none can affect '/').
 export default function PWARegister() {
   useEffect(() => {
     installChunkErrorSelfHeal()
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
     navigator.serviceWorker.getRegistrations()
-      .then(regs => Promise.all(regs.filter(r => !r.scope.includes('/community/') && !r.scope.includes('/inventory/') && !r.scope.includes('/pos/terminal')).map(r => r.unregister())))
+      .then(regs => Promise.all(regs.filter(r => !isAppWorker(r.scope)).map(r => r.unregister())))
       .catch(() => {})
     if ('caches' in window) {
       caches.keys()

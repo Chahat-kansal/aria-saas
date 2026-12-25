@@ -9,6 +9,7 @@ import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
 import { useStepUp } from '@/components/security/useStepUp'
 import { formatAuDate } from '@/lib/date-au'
+import { AppAccess } from '@/components/staff/AppAccess'
 import { StaffPapers } from '@/components/staff/StaffPapers'
 import { AwardSettingsCard } from '@/components/staff/AwardSettingsCard'
 import { PayItemsCard } from '@/components/staff/PayItemsCard'
@@ -204,7 +205,8 @@ export default function StaffProfilePage() {
 
   const displayName = member.preferred_name ?? `${member.first_name} ${member.last_name}`
   const hasPortal = !!(member.portal_enabled && member.user_id)
-  const invitePending = !!(member.invite_sent_at && !member.portal_enabled && (member.work_email || member.personal_email))
+  const switchedOff = !!(member.user_id && !member.portal_enabled)   // TEAM-8 S3 — they have a login, and it is off
+  const invitePending = !!(!switchedOff && member.invite_sent_at && !member.portal_enabled && (member.work_email || member.personal_email))
   const canInvite = !hasPortal && !invitePending && !!(member.work_email || member.personal_email)
 
   const inp = (k: keyof MemberDetail, type = 'text', placeholder = '') => (
@@ -306,6 +308,8 @@ export default function StaffProfilePage() {
 
       {inviteMsg && <p className="text-sm" style={{ color: inviteMsg.startsWith('Invite') ? 'var(--team-accent, #7FB897)' : 'var(--team-bad, #ef4444)' }}>{inviteMsg}</p>}
       {loginLinkMsg && <p className="text-sm" style={{ color: loginLinkMsg.startsWith('Login link') ? 'var(--team-accent, #7FB897)' : 'var(--team-bad, #ef4444)' }}>{loginLinkMsg}</p>}
+
+      {(hasPortal || switchedOff) && <AppAccess staffId={params.id} name={member.first_name} on={hasPortal} onChanged={() => void load()} />}
 
       {/* Visa expiry alert banner */}
       {(() => {
