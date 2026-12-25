@@ -12,6 +12,7 @@ import { ownerRoute } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isLiveRun, keysOf } from '@/lib/staff/payroll-once'
+import { release } from '@/lib/staff/payroll-claim'
 
 async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const g = await ownerRoute()
@@ -35,6 +36,8 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
     .eq('id', params.id).eq('business_id', bid).eq('status', status).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!done || done.length === 0) return NextResponse.json({ error: 'This pay run changed while you were cancelling it. Look at it again.' }, { status: 409 })
+  // An approval that stopped half-way could have left its marks on. A cancelled run holds nothing.
+  for (const t of ['pos_timesheets', 'pay_corrections'] as const) { const why = await release(t, bid, params.id); if (why) return NextResponse.json({ error: `Cancelled, but its hours could not be let go: ${why}` }, { status: 500 }) }
   return NextResponse.json({ ok: true, status: 'cancelled', freed })
 }
 

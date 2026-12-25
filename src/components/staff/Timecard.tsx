@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { addDaysYmd } from '@/lib/date-au'
-import { hoursWords, LEAVE_WORDS, LINE_WORDS, lineTestType, money, type CardDay, type CardLine, type CardSheet, type Timecard as Card } from '@/lib/staff/timesheet-card'
+import { hoursWords, LEAVE_WORDS, LINE_WORDS, money, type CardDay, type CardLine, type CardSheet, type Timecard as Card } from '@/lib/staff/timesheet-card'
 
 const C = { card: 'var(--bg-surface, #16211b)', raised: 'var(--bg-elevated, #1A2620)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.12))', deep: '#2D5240', amber: '#F2C078', green: '#9AD0B2' }
 const btn = (main = false): CSSProperties => ({ minHeight: 36, padding: '0 12px', borderRadius: 8, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', whiteSpace: 'nowrap' })
@@ -24,7 +24,7 @@ const known = (v: number | null | undefined, hidden: boolean) => (v == null ? (h
 function PayLine({ l, day, seesPay, wide }: { l: CardLine; day?: string; seesPay: boolean; wide?: boolean }) {
   const name = l.type === 'leave' ? 'Leave' : LINE_WORDS[l.type] ?? l.type
   return (
-    <span data-testid="pay-line" data-type={lineTestType(l.type)} {...(day ? { 'data-day': day } : {})} data-hours={known(l.hours, false)} data-rate-cents={known(l.pay_rate_cents, !seesPay)} data-cents={known(l.pay_cents, !seesPay)} title={l.reason}
+    <span data-testid="pay-line" data-type={l.type} {...(day ? { 'data-day': day } : {})} data-hours={known(l.hours, false)} data-rate-cents={known(l.pay_rate_cents, !seesPay)} data-cents={known(l.pay_cents, !seesPay)} title={l.reason}
       className={wide ? 'tc-line tc-line-wide' : 'tc-line'}>
       <b style={{ fontWeight: 600 }}>{name}</b> {hrs(l.hours)}{seesPay ? (l.pay_cents != null ? ` · ${money(l.pay_cents)}` : l.type === 'leave' ? '' : ' · pay unknown') : ''}
       {seesPay && wide && l.pay_rate_cents != null ? <span style={{ color: C.muted }}> at {money(Math.round(l.pay_rate_cents))} an hour</span> : null}
@@ -33,19 +33,19 @@ function PayLine({ l, day, seesPay, wide }: { l: CardLine; day?: string; seesPay
   )
 }
 
-export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashboard/staff/timesheets' }: { staffId: string; week: string; /** The page this card sits on: its address keeps the person and the week. */ base?: string }) {
+export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashboard/staff/timecard' }: { staffId: string; week: string; /** The page this card sits on: its address keeps the person and the week. */ base?: string }) {
   const [staffId, setStaffId] = useState(firstStaff), [week, setWeek] = useState(firstWeek)
   const [d, setD] = useState<Card | null>(null), [failed, setFailed] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState('')
-  const [edit, setEdit] = useState<{ day: string; sheet: string | 'new' } | null>(null), [leaveDay, setLeaveDay] = useState<string | null>(null)
+  const [edit, setEdit] = useState<{ day: string; sheet: string | 'new' } | null>(null), [leaveDay, setLeaveDay] = useState<string | null>(null), [fixDay, setFixDay] = useState<string | null>(null), [fixNo, setFixNo] = useState('')
   const read = useReader(), want = useRef(''); want.current = staffId + week
   const load = useCallback(async () => {
     const key = staffId + week
     try { const j = await read<Card>(`/api/staff/timesheets/timecard?week_start=${week}&staff=${staffId}`, { quiet: true }); if (want.current === key) { setD(j); setFailed('') } }
     catch (e) { if (want.current === key) setFailed(e instanceof Error && e.message ? e.message : 'The timecard could not be loaded.') }
   }, [staffId, week, read])
-  useEffect(() => { setD(null); setEdit(null); setLeaveDay(null); void load() }, [load])
+  useEffect(() => { setD(null); setEdit(null); setLeaveDay(null); setFixDay(null); setFixNo(''); void load() }, [load])
   // The address always says who and which week, so a link to here, or back from the roster, lands on the same card.
-  const go = (nextStaff: string, nextWeek: string) => { setStaffId(nextStaff); setWeek(nextWeek); setSaid(''); window.history.replaceState(null, '', `${base}?week=${nextWeek}&person=${nextStaff}`) }
+  const go = (nextStaff: string, nextWeek: string) => { setStaffId(nextStaff); setWeek(nextWeek); setSaid(''); window.history.replaceState(null, '', `${base}?staff=${nextStaff}&week=${nextWeek}`) }
 
   const send = async (key: string, url: string, method: string, body: unknown, ok: string) => {
     setBusy(key); setSaid('')
@@ -56,18 +56,30 @@ export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashbo
     return r.ok
   }
 
-  if (failed) return <section data-testid="timecard-failed" style={{ background: C.card, borderRadius: 12, padding: 16, color: C.text, fontSize: 15 }}>{failed} <button type="button" style={btn()} onClick={() => void load()}>Try again</button> <a href={`${base}?week=${week}`} style={btn()}>Back to the week</a></section>
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setFixDay(null); setFixNo('') } }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [])
+  const list = '/dashboard/staff/timesheets'
+  /** A correction to a closed day. The server's own refusal is shown beside the form, so what was typed stays. */
+  const correct = async (day: string, body: Record<string, unknown>) => {
+    setBusy(day); setSaid(''); setFixNo('')
+    const r = await saveFetch('/api/staff/timesheets/corrections', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, staff_member_id: staffId, date: day }) })
+    const j = await r.clone().json().catch(() => null) as { error?: string } | null
+    if (r.ok) { setSaid('Correction saved. It goes into the next pay run.'); setFixDay(null); await load() } else setFixNo(j?.error ?? `That was not saved (${r.status}).`)
+    setBusy('')
+  }
+
+  if (failed) return <section data-testid="timecard-failed" style={{ background: C.card, borderRadius: 12, padding: 16, color: C.text, fontSize: 15 }}>{failed} <button type="button" style={btn()} onClick={() => void load()}>Try again</button> <a href={`${list}?week=${week}`} style={btn()}>Back to the week</a></section>
   if (!d) return <section style={{ background: C.card, borderRadius: 12, padding: 16, color: C.muted, fontSize: 15 }}>Loading the timecard…</section>
   const seesPay = d.sees_pay, to = d.to
 
   return (
-    <section data-testid="timecard" data-staff-id={d.staff.id} data-from={d.from} data-to={d.to} aria-label={`Timecard for ${d.staff.name}`} className="tc" style={{ color: C.text }}>
+    <section data-testid="timecard" data-staff-id={d.staff.id} data-from={d.from} data-to={d.to} {...(d.locked ? { 'data-locked': 'true' } : {})} {...(d.confirmed ? { 'data-confirmed': 'true' } : {})} aria-label={`Timecard for ${d.staff.name}`} className="tc" style={{ color: C.text }}>
       <style>{CSS}</style>
       <header className="tc-head">
         <div style={{ minWidth: 0 }}>
-          <a className="tc-noprint" href={`${base}?week=${week}`} style={{ color: C.green, fontSize: 14 }}>← Everyone this week</a>
+          <a className="tc-noprint" href={`${list}?week=${week}`} style={{ color: C.green, fontSize: 14 }}>← Everyone this week</a>
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0, lineHeight: 1.2 }}>{d.staff.name} <span style={{ fontSize: 14, fontWeight: 400, color: C.muted }}>{[d.staff.position, d.staff.employment_type?.replace('_', ' ')].filter(Boolean).join(', ')}</span></h1>
           <div style={{ fontSize: 14, color: C.muted }}>Week of {longDay(d.from)} to {longDay(to)}{d.roster_published ? '' : ' · no roster was published for this week'}</div>
+          {(d.locked || d.confirmed || d.state === 'approved') && <div data-testid="timecard-status" style={{ fontSize: 14, color: C.green }}>{[d.confirmed ? `Confirmed by ${d.staff.name.split(' ')[0]}` : '', d.state === 'approved' ? 'Approved' : '', d.locked ? 'Closed and locked: a fix is a correction, paid in the next pay run' : '', d.paid ? 'Paid' : ''].filter(Boolean).join(' · ')}</div>}
         </div>
         <div className="tc-tools tc-noprint">
           <button type="button" data-testid="timecard-prev" disabled={!d.prev} title={d.prev ? d.prev.name : 'This is the first person'} style={btn()} onClick={() => d.prev && go(d.prev.id, week)}>‹ {d.prev ? d.prev.name.split(' ')[0] : 'First'}</button>
@@ -88,6 +100,7 @@ export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashbo
         <div className="tc-row tc-labels" role="row">{['Day', 'Rostered', 'In', 'Out', 'Break', 'Total', 'Pay by type', ''].map(h => <span key={h} role="columnheader">{h}</span>)}</div>
         {d.days.map(day => <Day key={day.day} day={day} seesPay={seesPay} busy={busy}
           editing={edit?.day === day.day ? edit.sheet : null} leaving={leaveDay === day.day}
+          locked={!!d.locked || d.paid} canCorrect={!!d.is_owner} correcting={fixDay === day.day} refusedWords={fixDay === day.day ? fixNo : ''} onCorrect={open => { setFixNo(''); setFixDay(open ? day.day : null) }} onSaveCorrection={body => correct(day.day, body)}
           onEdit={sheet => { setLeaveDay(null); setEdit(sheet ? { day: day.day, sheet } : null) }} onLeave={open => { setEdit(null); setLeaveDay(open ? day.day : null) }}
           onSaveTimes={(sheet, body) => send(day.day, sheet === 'new' ? '/api/staff/timesheets' : `/api/staff/timesheets/${sheet}`, sheet === 'new' ? 'POST' : 'PATCH', sheet === 'new' ? { ...body, staff_member_id: d.staff.id, notes: body.reason } : body, 'Times saved.')}
           onSaveLeave={body => send(day.day, '/api/staff/leave', 'POST', { ...body, staff_id: d.staff.id, staff_name: d.staff.name }, 'Leave added.')} />)}
@@ -97,26 +110,28 @@ export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashbo
         <div className="tc-box">
           <h2>This week by pay type</h2>
           {d.totals.length === 0 ? <p className="tc-none">No hours or leave this week.</p> : <div className="tc-totals">{d.totals.map((l, i) => <PayLine key={l.type + i} l={l} seesPay={seesPay} wide />)}</div>}
-          <p style={{ margin: '6px 0 0', fontSize: 14 }}><b>{hoursWords(d.total_hours)} worked</b> ({d.total_hours} h){seesPay ? (d.pay_cents != null ? <> · <b>{money(d.pay_cents)}</b> for the hours</> : d.state === 'none' ? '' : ' · pay unknown for at least one day') : ' · you are not shown pay'}</p>
+          <p data-testid="timecard-week-total" data-hours={d.total_hours.toFixed(2)} style={{ margin: '6px 0 0', fontSize: 14 }}><b>{hoursWords(d.total_hours)} worked</b> ({d.total_hours} h){seesPay ? (d.pay_cents != null ? <> · <b>{money(d.pay_cents)}</b> for the hours</> : d.state === 'none' ? '' : ' · pay unknown for at least one day') : ' · you are not shown pay'}</p>
         </div>
         <div className="tc-box">
           <h2>Leave balances</h2>
           {d.balances.length === 0 ? <p className="tc-none">No balance has been set for this person (Leave, Balances).</p> : d.balances.map(b => (
-            <p key={b.leave_type} data-testid="timecard-balance" data-leave-type={b.leave_type} data-hours={b.hours == null ? 'unknown' : b.hours} style={{ margin: '0 0 4px', fontSize: 14 }}>
+            <p key={b.leave_type} data-testid="timecard-balance" data-leave-type={b.leave_type} data-days={+b.days.toFixed(2)} data-hours={b.hours == null ? 'unknown' : b.hours} style={{ margin: '0 0 4px', fontSize: 14 }}>
               <b>{LEAVE_WORDS[b.leave_type] ?? b.leave_type}</b>: {+b.days.toFixed(2)} days{b.hours != null ? ` (${b.hours} h)` : ' (hours unknown: their usual day length is not set)'}
             </p>
           ))}
         </div>
         <div className="tc-box tc-history">
           <h2>Every change</h2>
-          {d.history.length === 0 ? <p className="tc-none">Nothing on this week has been changed after the clock.</p> : d.history.map((h, i) => <p key={i} data-testid="timecard-history-row" style={{ margin: '0 0 4px', fontSize: 14, lineHeight: 1.4 }}><span style={{ color: C.muted }}>{dayName(h.day)}:</span> {h.text}</p>)}
+          {d.corrections.map(c => <p key={c.id} data-testid="correction-row" data-day={c.day} data-old={c.old} data-new={c.now} style={{ margin: '0 0 4px', fontSize: 14, lineHeight: 1.4 }}><span style={{ color: C.amber }}>Correction, {dayName(c.day)}:</span> {c.text}{seesPay && c.pay_cents != null ? ` Difference in pay: ${c.pay_cents < 0 ? '−' : ''}${money(Math.abs(c.pay_cents))}.` : ''}</p>)}
+          {d.history.length === 0 && d.corrections.length > 0 ? null : d.history.length === 0 ? <p className="tc-none">Nothing on this week has been changed after the clock.</p> : d.history.map((h, i) => <p key={i} data-testid="timecard-history-row" style={{ margin: '0 0 4px', fontSize: 14, lineHeight: 1.4 }}><span style={{ color: C.muted }}>{dayName(h.day)}:</span> {h.text}</p>)}
         </div>
       </div>
     </section>
   )
 }
 
-function Day({ day, seesPay, busy, editing, leaving, onEdit, onLeave, onSaveTimes, onSaveLeave }: {
+function Day({ day, seesPay, busy, editing, leaving, locked, canCorrect, correcting, refusedWords, onCorrect, onSaveCorrection, onEdit, onLeave, onSaveTimes, onSaveLeave }: {
+  locked: boolean; canCorrect: boolean; correcting: boolean; refusedWords: string; onCorrect: (open: boolean) => void; onSaveCorrection: (body: Record<string, unknown>) => Promise<void>
   day: CardDay; seesPay: boolean; busy: string; editing: string | null; leaving: boolean
   onEdit: (sheet: string | null) => void; onLeave: (open: boolean) => void
   onSaveTimes: (sheet: string, body: Record<string, unknown>) => Promise<boolean>; onSaveLeave: (body: Record<string, unknown>) => Promise<boolean>
@@ -136,18 +151,20 @@ function Day({ day, seesPay, busy, editing, leaving, onEdit, onLeave, onSaveTime
         {cell('In', each('timecard-in', s => s.in, s => s.in))}
         {cell('Out', each('timecard-out', s => s.out ?? '', s => s.out ?? (s.running ? 'still working' : 'no clock-out')))}
         {cell('Break', each('timecard-break', s => String(s.break_min), s => `${s.break_min} min`))}
-        {cell('Total', <span data-testid="timecard-total" data-value={day.total_hours}>{day.sheets.length ? `${hoursWords(day.total_hours)} (${day.total_hours} h)` : day.leave.length ? '' : <span className="tc-none">none</span>}</span>)}
+        {cell('Total', <span data-testid="timecard-total" data-value={day.total_hours.toFixed(2)}>{day.sheets.length ? `${hoursWords(day.total_hours)} (${day.total_hours} h)` : day.leave.length ? '' : <span className="tc-none">none</span>}</span>)}
         {cell('Pay by type', <span className="tc-lines">
           {day.lines.map((l, i) => <PayLine key={l.type + i} l={l} day={day.day} seesPay={seesPay} />)}
           {day.sheets.flatMap(s => s.issues).slice(0, 2).map((t, i) => <span key={'i' + i} className="tc-issue">{t}</span>)}
           {!day.lines.length && !day.sheets.length && !day.leave.length && <span className="tc-none">nothing</span>}
         </span>)}
         <span role="cell" className="tc-acts tc-noprint">
-          <button type="button" data-testid="timecard-edit" data-day={day.day} style={btn()} aria-expanded={!!editing} onClick={() => onEdit(editing ? null : (target?.id ?? (first ? first.id : 'new')))}>{day.sheets.length ? 'Fix' : 'Add'}</button>
-          <button type="button" data-testid="timecard-add-leave" data-day={day.day} style={btn()} aria-expanded={leaving} onClick={() => onLeave(!leaving)}>Leave</button>
+          {locked && canCorrect && <button type="button" data-testid="timecard-correct" data-day={day.day} style={btn()} aria-expanded={correcting} onClick={() => onCorrect(true)}>Correct</button>}
+          {!locked && <><button type="button" data-testid="timecard-edit" data-day={day.day} style={btn()} aria-expanded={!!editing} onClick={() => onEdit(editing ? null : (target?.id ?? (first ? first.id : 'new')))}>{day.sheets.length ? 'Fix' : 'Add'}</button>
+          <button type="button" data-testid="timecard-add-leave" data-day={day.day} style={btn()} aria-expanded={leaving} onClick={() => onLeave(!leaving)}>Leave</button></>}
         </span>
       </div>
       {editing && <TimesForm day={day} sheetId={editing} busy={busy === day.day} onPick={onEdit} onCancel={() => onEdit(null)} onSave={onSaveTimes} />}
+      {correcting && <CorrectForm day={day} busy={busy === day.day} refusedWords={refusedWords} onCancel={() => onCorrect(false)} onSave={onSaveCorrection} />}
       {leaving && <LeaveForm day={day.day} busy={busy === day.day} onCancel={() => onLeave(false)} onSave={onSaveLeave} />}
     </>
   )
@@ -177,6 +194,31 @@ function TimesForm({ day, sheetId, busy, onPick, onCancel, onSave }: { day: Card
         <button type="button" style={btn()} onClick={onCancel}>Cancel</button>
         {s && <button type="button" style={btn()} onClick={() => onPick('new')}>Add another entry instead</button>}
         {!why.trim() && <span style={{ fontSize: 14, color: C.muted }}>Say why before saving.</span>}
+      </div>
+    </div>
+  )
+}
+
+/** Job 9 — a fix to a closed day. The closed times stay as they are; this sits beside them and is paid in the next pay run. The server refuses one with no reason. */
+function CorrectForm({ day, busy, refusedWords, onCancel, onSave }: { day: CardDay; busy: boolean; refusedWords: string; onCancel: () => void; onSave: (body: Record<string, unknown>) => Promise<void> }) {
+  const [sheet, setSheet] = useState(day.sheets[0]?.id ?? ''), s = day.sheets.find(x => x.id === sheet) ?? null
+  const [from, setFrom] = useState(s?.in ?? day.rostered[0]?.start ?? ''), [to, setTo] = useState(s?.out ?? day.rostered[0]?.end ?? ''), [brk, setBrk] = useState(String(s?.break_min ?? 0)), [why, setWhy] = useState('')
+  const pick = (id: string) => { const x = day.sheets.find(q => q.id === id); setSheet(id); if (x) { setFrom(x.in); setTo(x.out ?? ''); setBrk(String(x.break_min)) } }
+  return (
+    <div className="tc-form">
+      <b style={{ fontSize: 14 }}>{s ? `Correct the ${s.in} to ${s.out} entry on ${dayName(day.day)}` : `Add missed hours for ${dayName(day.day)}`}</b>
+      <div className="tc-form-fields">
+        {day.sheets.length > 1 && <label>Which entry<select value={sheet} onChange={e => pick(e.target.value)} style={field}>{day.sheets.map(x => <option key={x.id} value={x.id} style={{ color: '#111' }}>{x.in} to {x.out}</option>)}</select></label>}
+        <label>Start<input data-testid="correction-in" type="time" value={from} onChange={e => setFrom(e.target.value)} style={field} /></label>
+        <label>Finish<input data-testid="correction-out" type="time" value={to} onChange={e => setTo(e.target.value)} style={field} /></label>
+        <label>Break, minutes<input data-testid="correction-break" inputMode="numeric" value={brk} onChange={e => setBrk(e.target.value.replace(/\D/g, ''))} style={field} /></label>
+        <label className="tc-form-why">Why (always kept)<input data-testid="correction-reason" value={why} onChange={e => setWhy(e.target.value)} placeholder="For example: stayed back to cover the close" style={field} /></label>
+      </div>
+      {refusedWords && <p data-testid="correction-refused" role="alert" style={{ margin: 0, fontSize: 14, color: C.amber }}>{refusedWords}</p>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" data-testid="correction-save" disabled={busy} style={btn(true)} onClick={() => void onSave({ timesheet_id: s?.id ?? null, in: from, out: to, break_minutes: Number(brk) || 0, reason: why })}>{busy ? 'Saving…' : 'Save correction'}</button>
+        <button type="button" style={btn()} onClick={onCancel}>Cancel</button>
+        <span style={{ fontSize: 14, color: C.muted }}>The closed times stay as they are. The difference goes into the next pay run.</span>
       </div>
     </div>
   )
@@ -220,7 +262,9 @@ const CSS = `
 .tc-issue{color:${C.amber};white-space:normal;flex-basis:100%;font-size:13px}
 .tc-acts{display:flex;gap:6px;justify-content:flex-end}
 .tc-form{background:${C.raised};padding:10px 12px;display:grid;gap:8px;border-top:1px solid ${C.line}}
-.tc-form-fields{display:grid;grid-template-columns:120px 120px 140px minmax(0,1fr);gap:8px}
+.tc-form-fields{display:flex;flex-wrap:wrap;gap:8px}
+.tc-form-fields label{flex:0 0 130px}
+.tc-form-fields .tc-form-why{flex:1 1 220px}
 .tc-form-fields label{font-size:13px;color:${C.muted}}
 .tc-under{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.2fr);gap:10px;margin-top:8px}
 .tc-box{background:${C.card};border-radius:10px;padding:8px 12px;min-width:0}
@@ -236,7 +280,8 @@ const CSS = `
   .tc-line{white-space:normal;display:block}
   .tc-acts{justify-content:flex-start;margin-top:6px}
   .tc-acts button,.tc-tools button,.tc-tools a{min-height:44px!important}
-  .tc-form-fields,.tc-under{grid-template-columns:minmax(0,1fr)}
+  .tc-under{grid-template-columns:minmax(0,1fr)}
+  .tc-form-fields label,.tc-form-fields .tc-form-why{flex:1 1 100%}
   .tc-totals,.tc-history{max-height:none}
   .tc-tools{justify-content:flex-start}
 }

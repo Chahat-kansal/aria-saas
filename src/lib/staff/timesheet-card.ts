@@ -46,6 +46,16 @@ export interface Timecard {
   pay_cents: number | null
   balances: CardBalance[]
   history: Array<{ day: string; text: string }>
+  /** Job 9 — the closed pay period over this week, or null while it is open. */
+  locked: { from: string; to: string; closed_at: string | null } | null
+  /** Job 8 — the person said "these hours are right" for every timesheet of the week. */
+  confirmed: boolean
+  /** Every timesheet of the week is paid in an approved pay run. */
+  paid: boolean
+  /** Job 9 — fixes made after closing: old and new time, words, and the difference in pay. */
+  corrections: Array<{ id: string; day: string; old: string; now: string; text: string; pay_cents: number | null }>
+  /** Job 9 — the owner is asking: only the owner makes corrections. */
+  is_owner?: boolean
   prev: { id: string; name: string } | null
   next: { id: string; name: string } | null
   /** False for a manager the owner has not let see pay: every dollar figure is blank, hours are not. */
@@ -59,8 +69,6 @@ export interface Timecard {
 
 export const LEAVE_WORDS: Record<string, string> = { annual: 'Annual leave', sick: 'Sick and carer\u2019s leave', personal: 'Sick and carer\u2019s leave', compassionate: 'Compassionate leave', unpaid: 'Unpaid leave', long_service: 'Long service leave', parental: 'Parental leave', other: 'Other leave' }
 export const LINE_WORDS: Record<string, string> = { ordinary: 'Ordinary', evening: 'Evening', early_morning: 'Early morning', saturday: 'Saturday', sunday: 'Sunday', public_holiday: 'Public holiday', overtime: 'Overtime', minimum_shift: 'Minimum shift top-up', missed_meal: 'Missed meal break', leave: 'Leave' }
-/** The name a pay line carries in `data-type` (scripts/team-bars/CONTRACT.md): the type with hyphens. */
-export const lineTestType = (type: string) => type.replace(/_/g, '-')
 const ORDER = ['ordinary', 'evening', 'early_morning', 'saturday', 'sunday', 'public_holiday', 'overtime', 'minimum_shift', 'missed_meal', 'leave']
 
 /** Lines of the same type and rate become one: hours and dollars added. A blank (unknown) dollar figure on any part leaves the sum blank. */

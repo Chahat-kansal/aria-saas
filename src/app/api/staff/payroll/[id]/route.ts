@@ -48,18 +48,19 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: result.status ?? 500 })
 
   // Lock all timesheets included in this run
-  // TEAM-7 — THE TRUTH ABOUT THIS STEP: it locks nothing. It sets approved = true on timesheets that had to be approved
-  // already to be in the run. No column says "paid" or "locked", and nothing stops a timesheet being edited afterwards.
-  // POST /api/staff/payroll/approve does not even do this. A real lock needs schema (docs/aria/ddl-pack/24_team7_pay.sql).
-  // What stops hours being paid twice is the check in src/lib/staff/payroll-once.ts, not this update.
+  // TEAM-7 job 9 — this is a real lock now. payroll_run_id says which approved run paid a timesheet, and every route that
+  // changes, removes or adds a timesheet refuses one that has it (payroll-periods.ts lockedWhy). The approval above has already
+  // set it from the run's own copy, whichever button was used; this sets it from payroll_line_items too, so the two cannot
+  // differ. It used to write approved, approved_by and approved_at again: that locked nothing, and put the pay approver's name
+  // over the person who had approved the hours.
   const { data: lines, error: linesErr } = await supabase.from('payroll_line_items')
     .select('timesheet_ids').eq('payroll_run_id', params.id)
   if (linesErr) return NextResponse.json({ error: `Payroll approved, but timesheets were not locked: ${linesErr.message}` }, { status: 500 })
   const allIds = (lines ?? []).flatMap(l => (l.timesheet_ids as string[]) ?? [])
   if (allIds.length > 0) {
     const { error: lockErr } = await supabaseAdmin.from('pos_timesheets')
-      .update({ status: 'approved', approved: true, approved_by: user.id, approved_at: now })
-      .in('id', allIds)
+      .update({ payroll_run_id: params.id })
+      .in('id', allIds).eq('business_id', bid)
     if (lockErr) return NextResponse.json({ error: `Payroll approved, but timesheets were not locked: ${lockErr.message}` }, { status: 500 })
   }
 

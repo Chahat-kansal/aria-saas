@@ -217,7 +217,7 @@ export default function TimesheetsPage() {
           {Object.entries(byStaff).map(([name, data]) => (
             <div key={name} style={{ background: C.card, borderRadius: 14, overflow: 'hidden' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto auto', gap: 16, alignItems: 'center', padding: '12px 16px', background: 'rgba(127,184,151,0.06)', borderBottom: `1px solid ${C.border}` }}>
-                <span style={{ fontWeight: 700, fontSize: 14 }}>{name}{data.sheets[0]?.staff_member_id && <a href={`/dashboard/staff/timesheets?week=${weekStart}&person=${data.sheets[0].staff_member_id}`} style={{ marginLeft: 10, fontWeight: 600, fontSize: 14, color: C.green, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Timecard</a>}</span>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>{name}{data.sheets[0]?.staff_member_id && <a href={`/dashboard/staff/timecard?staff=${data.sheets[0].staff_member_id}&week=${weekStart}`} style={{ marginLeft: 10, fontWeight: 600, fontSize: 14, color: C.green, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Timecard</a>}</span>
                 <span style={{ fontSize: 12, color: C.green }}>{fmtHours(data.hours)}</span>
                 <span style={{ fontSize: 12, color: C.muted }}>${(data.pay / 100).toFixed(2)}</span>
                 {data.hours > 38 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: 'rgba(239,68,68,0.15)', color: C.red }}>⚠ {fmtHours(data.hours - 38)} OT</span>}
