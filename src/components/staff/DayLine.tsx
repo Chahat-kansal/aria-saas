@@ -53,7 +53,7 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
 
   // ── Dragging (820px and wider): a mouse or pen picks a bar up at once; a finger holds for a moment, so scrolling still works. ──
   const stillRef = useRef(still); stillRef.current = still
-  const swipeRef = useRef({ x: 0, y: 0 }), swipe = swipeRef.current, box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), hold = useRef<Held | null>(null), used = useRef(false), shownCols = still ? [] : view.cols, left = NAME + shownCols.reduce((t, c) => t + COLS[c].wide, 0), full = NAME + view.cols.reduce((t, c) => t + COLS[c].wide, 0), px = zoom === 'week' && view.close ? 40 : Math.max(zoom === 'day' ? 26 : 8, (room - full - 4) / drawn.length / (r.to - r.from)), dayW = (r.to - r.from) * px
+  const swipeRef = useRef({ x: 0, y: 0 }), swipe = swipeRef.current, box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), hold = useRef<Held | null>(null), used = useRef(false), shownCols = editing ? [] : view.cols, left = NAME + shownCols.reduce((t, c) => t + COLS[c].wide, 0), full = NAME + view.cols.reduce((t, c) => t + COLS[c].wide, 0), px = zoom === 'week' && view.close ? 40 : Math.max(zoom === 'day' ? 26 : 8, (room - (still ? full : left) - 4) / drawn.length / (r.to - r.from)), dayW = (r.to - r.from) * px
   useEffect(() => { const el = box.current; if (!el) return; const f = () => { if (!stillRef.current) setRoom(el.clientWidth) }; f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [wide, still])
   const grab = (s: ShiftEntry, grip: boolean) => (e: RPointer<HTMLElement>) => {
     if (e.button !== 0 || heldFast(s)) return

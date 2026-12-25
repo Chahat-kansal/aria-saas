@@ -5,7 +5,7 @@
  * Every change is an edit to the page's own draft, saved and published with its own buttons.
  */
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { addDays, at as atMinute, dayName, dayShort, freeCheck, minuteOf, timesOf, weekHours } from '@/lib/staff/dayline'
+import { addDays, at as atMinute, dayName, dayShort, freeCheck, hoursShown, minuteOf, timesOf, weekHours } from '@/lib/staff/dayline'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
 import { clickSpan, freeAround, newLine, toShift, usualBreak, usualLength, usualShifts, type Usual } from '@/lib/staff/shift-line'
 import { whyNotFree } from '@/lib/staff/who-is-free'
@@ -32,7 +32,7 @@ export default function Schedule({ data, week, days, site, venue, shifts, breach
   onChange: (next: ShiftEntry[], said?: string) => void; /** The same shift with a cost worked out later. Not an edit, so not a step to undo. */ onPatch: (id: string, patch: Partial<ShiftEntry>) => void; onReload: (what: 'wants' | 'roster') => void
   /** Open another week. The page asks first when there are changes that are not saved; false = they stayed. */ onWeek: (monday: string) => boolean; onSaid: (words: string) => void
 }) {
-  const [on, setOn] = useState<OpenSheet | null>(null), [edit, setEdit] = useState<{ id: string; who?: boolean } | null>(null), [live, setLive] = useState<ShiftEntry | null>(null), [spot, setSpot] = useState<(Spot & { area: string | null }) | null>(null), [last, setLast] = useState<Usual | null>(null), [wide, setWide] = useState(true), [zoom, setZoom] = useState<Zoom>('week'), [view, setView] = useState<View>(VIEW), [pick, setPick] = useState<Pick3>(EVERYONE), [sheet, setSheet] = useState<'view' | 'open' | null>(null)
+  const [on, setOn] = useState<OpenSheet | null>(null), [edit, setEdit] = useState<{ id: string; who?: boolean; /** Just put down. */ fresh?: boolean } | null>(null), [live, setLive] = useState<ShiftEntry | null>(null), [spot, setSpot] = useState<(Spot & { area: string | null }) | null>(null), [last, setLast] = useState<Usual | null>(null), [wide, setWide] = useState(true), [zoom, setZoom] = useState<Zoom>('week'), [view, setView] = useState<View>(VIEW), [pick, setPick] = useState<Pick3>(EVERYONE), [sheet, setSheet] = useState<'view' | 'open' | null>(null)
   const [day, setDay] = useState(days.includes(data.today) ? data.today : days[0]), [ready, setReady] = useState(false)
   useEffect(() => {
     const m = window.matchMedia(`(min-width:${WIDE}px)`), f = () => setWide(m.matches); f(); m.addEventListener('change', f)
@@ -75,7 +75,7 @@ export default function Schedule({ data, week, days, site, venue, shifts, breach
     const a = known.find(x => x.id === (area || pick.area)), l = newLine(d, from, to, brk), s = toShift({ ...l, parts: l.parts.map(x => (x.kind === 'work' ? { ...x, area_id: a?.id ?? null, area_name: a?.name ?? null } : x)) }, { id: crypto.randomUUID(), staff_member_id: p.id, staff_name: p.name, staff_color: p.color || '#7FB897', outlet_id: site, area_id: null, area_name: null, role: p.job === 'No job set' ? null : p.job, start_time: `${d}T00:00:00`, end_time: `${d}T01:00:00`, break_minutes: 0, hours: 0, cost_cents: 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' })
     onChange([...shifts, s], `${p.first}, ${dayName(d)}, ${timesOf(s)}.`); settle([s]); setSpot(null)
     const u: Usual = { start: s.start_time.slice(11, 16), end: s.end_time.slice(11, 16), break_minutes: s.break_minutes, times: 1 }; setLast(u); try { localStorage.setItem(LAST, JSON.stringify(u)) } catch { /* not kept */ }
-    if (open) setEdit({ id: s.id }); else close()
+    if (open) setEdit({ id: s.id, fresh: true }); else close()
   }
   const place = (staffId: string, d: string, minute: number, area: string | null, open = true) => {
     const p = data.people.find(x => x.id === staffId), free = freeAround(staffId, d, minute, shifts, data.check), length = usualLength([...shifts, ...templates]) ?? Math.max(60 * (data.check.shortest_hours ?? 0), 360), span = free && clickSpan(minute, length, free)
@@ -102,7 +102,7 @@ export default function Schedule({ data, week, days, site, venue, shifts, breach
       {filters.length > 0 && <p role="status" style={{ fontSize: 14.5, margin: '0 0 8px' }}>Showing {filters.join(', ')} only{hidden ? `, ${hidden} ${hidden === 1 ? 'person' : 'people'} hidden` : ''}. <button type="button" style={{ ...plain, minHeight: 44, textDecoration: 'underline' }} onClick={() => setPick(EVERYONE)}>Show everyone</button></p>}
       {wide && zoom === 'day' && <div role="tablist" aria-label="Day" style={{ display: 'flex', gap: 4, marginBottom: 8 }}>{days.map(d => <button key={d} type="button" role="tab" aria-selected={d === day} onClick={() => setDay(d)} style={{ ...btn(d === day), flex: 1 }}>{dayName(d).slice(0, 3)} {Number(d.slice(8, 10))}</button>)}</div>}
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}><div style={{ flex: 1, minWidth: 0 }}>
-      {!overview ? <DayLine data={lined} zoom={zoom === 'day' ? 'day' : 'week'} days={days} day={day} onDay={setDay} rows={rows} nobody={[]} view={{ ...view, cols }} onSort={sort} site={site} venue={venue} shifts={onRows} breaches={breaches} dirty={tools.dirty} still={wide && !!editing} editing={editing?.id ?? null} onSheet={openSheet} onChange={onChange} onPlace={(id, d, m, a) => place(id, d, m, a)} onDraw={(id, d, a, z, area) => put(id, d, a, z, usualBreak(z - a, shifts, award), area, true)} onReload={onReload} />
+      {!overview ? <DayLine data={lined} zoom={zoom === 'day' ? 'day' : 'week'} days={days} day={day} onDay={setDay} rows={rows} nobody={[]} view={{ ...view, cols }} onSort={sort} site={site} venue={venue} shifts={onRows} breaches={breaches} dirty={tools.dirty} still={wide && !!editing && zoom === 'week'} editing={editing?.id ?? null} onSheet={openSheet} onChange={onChange} onPlace={(id, d, m, a) => place(id, d, m, a)} onDraw={(id, d, a, z, area) => put(id, d, a, z, usualBreak(z - a, shifts, award), area, true)} onReload={onReload} />
         : zoom === 'weeks' && !span.data ? span.error ? <p role="alert" style={{ fontSize: 15 }}>The four weeks could not be loaded. <button type="button" style={btn()} onClick={() => void span.reload()}>Try again</button></p> : <div aria-busy="true" style={{ height: 260, borderRadius: 14, background: L.bg }} />
           : <div style={{ background: L.bg, borderRadius: 14, border: '1px solid ' + L.line, padding: 10 }}>
             {zoom === 'weeks' && <p style={{ fontSize: 14, color: L.muted, margin: '0 0 6px' }}>{dayShort(week)} to {dayShort(until)}. Tap a day to open it. “Out” means your staff can see that week.</p>}
@@ -111,7 +111,7 @@ export default function Schedule({ data, week, days, site, venue, shifts, breach
               onShift={s => { const mine = shifts.find(x => x.id === s.id); if (mine) openSheet({ k: 'shift', id: mine.id }); else go(s.start_time.slice(0, 10)) }} onEmpty={(id, d, at, area) => { if (d < week || d > addDays(week, 6)) { go(d); return } setSpot({ staff: id, first: data.people.find(p => p.id === id)?.first ?? '', day: d, ...at, area }) }} onPerson={id => openSheet({ k: 'person', id })} />
           </div>}
       </div>
-      {editing && <ShiftPanel key={editing.id} shift={editing} wide={wide} start={edit?.who ? 'who' : undefined} data={lined} shifts={shifts} breaches={breaches} week={days} site={site} areas={areas} usual={usual} tools={tools} undo={past.undo} onLive={setLive} onChange={onChange} onSettle={settle} onEveryWeek={people.find(p => p.id === editing.staff_member_id)?.gone ? null : () => openSheet({ k: 'pattern', id: editing.staff_member_id })} onClose={close} />}
+      {editing && <ShiftPanel key={editing.id} shift={editing} wide={wide} start={edit?.who ? 'who' : undefined} fresh={edit?.fresh} shop={hoursShown([editing.start_time.slice(0, 10)], shifts.filter(s => s.id !== editing.id), data.needs)} data={lined} shifts={shifts} breaches={breaches} week={days} site={site} areas={areas} usual={usual} tools={tools} undo={past.undo} onLive={setLive} onChange={onChange} onSettle={settle} onEveryWeek={people.find(p => p.id === editing.staff_member_id)?.gone ? null : () => openSheet({ k: 'pattern', id: editing.staff_member_id })} onClose={close} />}
       </div>
       {spot && <QuickAdd at={spot} usual={usual} why={chipWhy} onClose={() => setSpot(null)} onPick={u => { const c = chip(spot, u); put(spot.staff, spot.day, c.from, c.to, u.break_minutes, spot.area, false) }} onDraw={() => { const s = spot; setSpot(null); from(s.staff, s.day, s.area) }} />}
       {empty.map(a => <p key={a.name} style={{ fontSize: 14.5, margin: '8px 0 0' }}><b>{a.name}:</b> nobody {a.days.length === shown.length && shown.length > 1 ? 'all week' : `on ${a.days.map(d => dayName(d)).join(', ').replace(/, ([^,]*)$/, ' and $1')}`}.</p>)}

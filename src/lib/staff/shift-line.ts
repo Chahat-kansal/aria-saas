@@ -95,7 +95,9 @@ export function usualShifts(from: Array<Pick<ShiftEntry, 'start_time' | 'end_tim
   for (const s of from) { const start = s.start_time.slice(11, 16), end = s.end_time.slice(11, 16), k = start + end + (Number(s.break_minutes) || 0), u = n.get(k); if (!start || !end || start === end) continue; if (u) u.times++; else n.set(k, { start, end, break_minutes: Number(s.break_minutes) || 0, times: 1 }) }
   // The same times with a different break are one chip: the break used most.
   const best = new Map<string, Usual>(); for (const u of [...n.values()].sort((a, b) => b.times - a.times)) { const k = u.start + u.end, b = best.get(k); if (b) b.times += u.times; else best.set(k, { ...u }) }
-  return [...best.values()].sort((a, b) => b.times - a.times || a.start.localeCompare(b.start) || a.end.localeCompare(b.end)).slice(0, most)
+  // Once is not usual. With nothing used twice, what there is.
+  const twice = [...best.values()].filter(u => u.times > 1)
+  return (twice.length ? twice : [...best.values()]).sort((a, b) => b.times - a.times || a.start.localeCompare(b.start) || a.end.localeCompare(b.end)).slice(0, most)
 }
 const long = (u: { start: string; end: string }) => { const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); return (m(u.end) - m(u.start) + 1440) % 1440 }
 /** How long a shift usually is here: the middle one, to the quarter hour. null = there are none to go by. */

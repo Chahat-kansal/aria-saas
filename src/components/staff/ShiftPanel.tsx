@@ -29,8 +29,8 @@ const hm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0'
 const keyOf = (s: ShiftEntry) => JSON.stringify([s.id, s.start_time, s.end_time, s.break_minutes, s.break_at ?? null, s.parts ?? null, s.area_id ?? null])
 const warn = { ...para, color: L.text, paddingLeft: 10, borderLeft: '3px solid ' + L.amber, margin: '6px 0' } as const, small = { ...btn(), minHeight: 44, padding: '0 12px' } as const
 type Pane = 'copy' | 'swap' | 'absent' | null
-export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, site, areas, usual, tools, start, undo, onLive, onChange, onSettle, onEveryWeek, onClose }: {
-  shift: ShiftEntry; wide: boolean; data: DayLineData; shifts: ShiftEntry[]; breaches: RuleBreach[]; week: string[]; site: string | null; areas: Array<{ id: string; name: string }>; usual: Usual[]; tools: RosterTools; start?: 'who'; undo: (() => void) | null
+export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, site, areas, usual, tools, start, fresh: isNew, shop, undo, onLive, onChange, onSettle, onEveryWeek, onClose }: {
+  shift: ShiftEntry; wide: boolean; data: DayLineData; shifts: ShiftEntry[]; breaches: RuleBreach[]; week: string[]; site: string | null; areas: Array<{ id: string; name: string }>; usual: Usual[]; tools: RosterTools; start?: 'who'; /** Just put down: it has no cost to compare with. */ fresh?: boolean; /** The hours the schedule is drawing for this day. */ shop: Hours; undo: (() => void) | null
   /** The shift as it is under the finger, for the ghost on its row. null = nothing is moving. */ onLive: (s: ShiftEntry | null) => void
   onChange: (next: ShiftEntry[], said?: string) => void; /** These just changed: work out what they cost now. */ onSettle: (xs: ShiftEntry[]) => void; onEveryWeek: (() => void) | null; onClose: () => void
 }) {
@@ -38,7 +38,7 @@ export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, 
   const first0 = useRef(shift), mine = useRef(keyOf(shift)), [cost, setCost] = useState<{ was: number | null; now: number | null } | null>(null), box = useRef<HTMLDivElement>(null)
   useEffect(() => { const k = keyOf(shift); if (k === mine.current) return; mine.current = k; setLine(lineOf(shift)); setPicked(null) }, [shift])
   const spare = spareBreak(shift), l = live ?? line, day = l.day, now = useMemo(() => (live ? toShift(live, shift, spare) : shift), [live, shift, spare]), person = data.people.find(p => p.id === shift.staff_member_id), first = person?.first ?? shift.staff_name.split(' ')[0]
-  const need = data.needs.find(x => x.date === day), shop = need?.hours?.length ? { from: Math.max(0, need.hours[0].hour - 1), to: Math.min(24, need.hours[need.hours.length - 1].hour + 2) } : { from: 6, to: 20 }, hs = hours ?? hoursFor(line, shop)
+  const need = data.needs.find(x => x.date === day), hs = hours ?? hoursFor(line, shop)
   const others = shifts.filter(s => s.id !== shift.id), all = [...others.filter(s => s.staff_member_id === shift.staff_member_id), ...data.check.near.filter(s => s.staff_member_id === shift.staff_member_id)]
   const ground = {
     cant: cantWork(data.check.unavailable, shift.staff_member_id, day), others: all.map(s => ({ from: minuteOf(day, s.start_time), to: minuteOf(day, s.end_time) })).filter(o => o.to > hs.from * 60 && o.from < hs.to * 60),
@@ -73,7 +73,7 @@ export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, 
   const jobs = [...new Set([shift.role, person?.job, ...data.people.map(p => p.job)].filter((j): j is string => !!j && j !== 'No job set' && j !== 'Not on your team list now'))]
   const area = (id: string) => keep({ ...line, parts: line.parts.map((p, i) => (p.kind === 'work' && (picked ? i === pi : true) ? { ...p, area_id: id || null, area_name: rooms.find(a => a.id === id)?.name ?? null } : p)) })
   const over = day < data.today, afterHours = person ? +(weekHours(person.id, day, [...others, ...data.check.near]) + paidHours(now)).toFixed(1) : null, brk = l.parts.filter(p => p.kind === 'break').reduce((t, p) => t + p.min, 0) + spare
-  const money = data.pay && cost ? (cost.now === null ? 'cost unknown, no pay rate on file' : `${usd(cost.now)}${cost.was !== null && cost.was !== cost.now ? `, ${costWords(cost.was, cost.now)}` : ''}`) : data.pay ? 'working out the cost' : ''
+  const money = data.pay && cost ? (cost.now === null ? 'cost unknown, no pay rate on file' : `${usd(cost.now)}${!isNew && cost.was !== null && cost.was !== cost.now ? `, ${costWords(cost.was, cost.now)}` : ''}`) : data.pay ? 'working out the cost' : ''
   const tool = (t: string, f: () => void, off = false) => <button type="button" disabled={off || busy} style={{ ...btn(), minHeight: 46, opacity: off || busy ? .45 : 1 }} onClick={f}>{t}</button>
 
   const body: ReactNode = <>
@@ -138,12 +138,12 @@ export default function ShiftPanel({ shift, wide, data, shifts, breaches, week, 
     {!fast && <button type="button" aria-label="The day before" disabled={!before} style={{ ...btn(), width: 44, padding: 0, opacity: before ? 1 : .35 }} onClick={() => before && fresh({ ...before, cost_cents: 0, confirmed_by_staff: false })}>‹</button>}
     <h2 style={{ flex: 1, minWidth: 0, fontSize: 17, fontWeight: 700, margin: 0, textAlign: fast ? 'left' : 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</h2>
     {!fast && <button type="button" aria-label="The day after" disabled={!after} style={{ ...btn(), width: 44, padding: 0, opacity: after ? 1 : .35 }} onClick={() => after && fresh({ ...after, cost_cents: 0, confirmed_by_staff: false })}>›</button>}
-    {!wide && undo && <button type="button" style={{ ...btn(), padding: '0 12px' }} onClick={undo}>Undo</button>}
+    {undo && <button type="button" style={{ ...btn(), padding: '0 12px' }} onClick={undo}>Undo</button>}
     <button type="button" style={{ ...btn(true), padding: '0 16px' }} onClick={onClose}>Done</button>
   </div>
   return <>
     {!wide && <div aria-hidden onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 1150 }} />}
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal={!wide} aria-label={title} data-shift-panel style={{ background: '#16211b', color: L.text, outline: 'none', overflowY: 'auto', overscrollBehavior: 'contain', fontSize: 15, boxSizing: 'border-box', ...(wide ? { width: 372, flexShrink: 0, position: 'sticky', top: 8, alignSelf: 'flex-start', maxHeight: 'calc(100vh - 84px)', borderRadius: 14, border: '1px solid ' + L.line, padding: '0 14px 16px' } : { position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1160, height: '62dvh', borderRadius: '18px 18px 0 0', borderTop: '1px solid ' + L.line, boxShadow: '0 -12px 40px rgba(0,0,0,.55)', padding: '0 14px calc(18px + env(safe-area-inset-bottom))' }) }}>{head}{body}</div>
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal={!wide} aria-label={title} data-shift-panel style={{ background: '#16211b', color: L.text, outline: 'none', overflowY: 'auto', overscrollBehavior: 'contain', fontSize: 15, boxSizing: 'border-box', ...(wide ? { width: 388, flexShrink: 0, zIndex: 1160, position: 'sticky', top: 8, alignSelf: 'flex-start', maxHeight: 'calc(100vh - 84px)', borderRadius: 14, border: '1px solid ' + L.line, padding: '0 14px 16px' } : { position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1160, height: '62dvh', borderRadius: '18px 18px 0 0', borderTop: '1px solid ' + L.line, boxShadow: '0 -12px 40px rgba(0,0,0,.55)', padding: '0 14px calc(18px + env(safe-area-inset-bottom))' }) }}>{head}{body}</div>
     {pane && <OwnerSheet title={`${pane === 'copy' ? 'Copy' : pane === 'swap' ? 'Swap' : 'Mark absent'}: ${title}`} onClose={() => setPane(null)}>
       {pane === 'copy' && <CopyPane s={shift} data={data} shifts={shifts} week={week} site={site} tools={tools} onBack={() => setPane(null)} onDone={() => { setPane(null); onClose() }} onDraft={xs => { onChange([...shifts, ...xs], `${xs.length} ${xs.length === 1 ? 'copy is' : 'copies are'} on your draft.`); onSettle(xs) }} />}
       {pane === 'swap' && <SwapPane s={shift} data={data} shifts={shifts} onBack={() => setPane(null)} onSwap={(next, ids) => { onClose(); onChange(next, 'Swapped on your draft.'); onSettle(next.filter(x => ids.includes(x.id))) }} />}

@@ -42,7 +42,7 @@ describe('putting one down', () => {
   it('a click never lands outside it: moved first, cut only when it must be', () => { expect(clickSpan(600, 240, { from: 480, to: 840 })).toEqual({ from: 600, to: 840 }); expect(clickSpan(720, 240, { from: 480, to: 840 })).toEqual({ from: 600, to: 840 }); expect(clickSpan(720, 600, { from: 480, to: 840 })).toEqual({ from: 480, to: 840 }); expect(clickSpan(500, 240, { from: 480, to: 530 })).toBeNull(); expect(clickSpan(1430, 360, { from: 0, to: 2880 })!.from).toBe(1410) })
   it('usual shifts, length and break come from the shop’s own, never made up', () => {
     const own = [sh('07:00', '15:00', { break_minutes: 30 }), sh('07:00', '15:00', { break_minutes: 30 }), sh('07:00', '15:00'), sh('10:00', '16:00', { break_minutes: 30 })]
-    expect(usualShifts(own)).toEqual([{ start: '07:00', end: '15:00', break_minutes: 30, times: 3 }, { start: '10:00', end: '16:00', break_minutes: 30, times: 1 }]); expect(usualShifts([])).toEqual([]); expect(usualLength(own)).toBe(480); expect(usualLength([])).toBeNull()
+    expect(usualShifts(own)).toEqual([{ start: '07:00', end: '15:00', break_minutes: 30, times: 3 }]); expect(usualShifts(own.slice(2)).map(u => u.start)).toEqual(['07:00', '10:00']); expect(usualShifts([])).toEqual([]); expect(usualLength(own)).toBe(480); expect(usualLength([])).toBeNull()
     expect(usualBreak(480, own, () => 99)).toBe(30); expect(usualBreak(180, own, () => 0)).toBe(0); expect(usualBreak(600, [], h => (h > 5 ? 30 : 0))).toBe(30); expect(usualBreak(45, [], () => 30)).toBe(0)
   })
 })

@@ -82,12 +82,12 @@ export default function RosterPage() {
   const dirty = useRef(false); dirty.current = isDirty
   // TEAM-6 — every edit is a step that can be taken back, until the week is read again. `savedAs` is the week as last saved: undone back to it, there is nothing to save.
   const [steps, setSteps] = useState<{ back: ShiftEntry[][]; on: ShiftEntry[][] }>({ back: [], on: [] }), savedAs = useRef<ShiftEntry[] | null>(null), forget = () => setSteps({ back: [], on: [] })
-  const edit = useCallback((next: ShiftEntry[]) => { setSteps(v => ({ back: [...v.back, shiftsNow.current].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
+  const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
   const patchShift = useCallback((id: string, patch: Partial<ShiftEntry>) => { const next = shiftsNow.current.map(x => (x.id === id ? { ...x, ...patch } : x)); if (savedAs.current === shiftsNow.current) savedAs.current = next; shiftsNow.current = next; setShifts(next) }, [])
   const jump = useCallback((from: 'back' | 'on') => {
     const to = steps[from][steps[from].length - 1]; if (!to) return
     const here = shiftsNow.current, other = from === 'back' ? 'on' : 'back'
-    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current)
+    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
   }, [steps])
   const undo = steps.back.length ? () => jump('back') : null, redo = steps.on.length ? () => jump('on') : null
   useEffect(() => {
@@ -614,7 +614,7 @@ export default function RosterPage() {
       {history && <HistorySheet week={weekStart} site={site} onClose={() => setHistory(false)} />}
 
       {/* When the schedule's own read failed, the plain grid opens the same shift line, with only what this page knows. */}
-      {lineFailed && plainShift && <ShiftPanel key={plainShift.id} shift={plainShift} wide={false} data={plainData} shifts={shifts} breaches={breaches} week={weekDays} site={site} areas={areas} usual={usualShifts([...shifts, ...usualFrom], 5)} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} undo={undo} onLive={() => undefined} onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onSettle={() => undefined} onEveryWeek={null} onClose={() => setPlainId(null)} />}
+      {lineFailed && plainShift && <ShiftPanel key={plainShift.id} shift={plainShift} wide={false} data={plainData} shifts={shifts} breaches={breaches} week={weekDays} site={site} areas={areas} usual={usualShifts([...shifts, ...usualFrom], 5)} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} shop={{ from: 6, to: 20 }} undo={undo} onLive={() => undefined} onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onSettle={() => undefined} onEveryWeek={null} onClose={() => setPlainId(null)} />}
 
       {/* Toast */}
       {toast && (
