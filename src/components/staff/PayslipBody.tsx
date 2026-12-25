@@ -9,6 +9,15 @@ export default function PayslipBody({ p, fundNote }: { p: Payslip; /** What to s
     <p style={{ fontSize: 14.5, margin: '0 0 6px', lineHeight: 1.5 }}>{p.employer.name || 'Employer name not recorded'}{p.employer.abn ? ` · ABN ${p.employer.abn}` : ''}<br />{p.employee}</p>
     {p.ordinary.hours > 0 && <Row a={`${p.ordinary.hours} hours at ${money(p.ordinary.rate_cents)}`} b={money(p.ordinary.cents)} />}
     {p.penalties_cents > 0 && <Row a="Penalty rates, overtime and loadings" b={money(p.penalties_cents)} />}
+    {/* TEAM-7 — the same pay for the hours, split by type. It is the working of the lines above, not more money, so it sits apart from the amounts column. */}
+    {(p.pay_lines ?? []).length > 0 && <div style={{ margin: '2px 0 8px', padding: '8px 10px', background: '#F4F7F5', borderRadius: 8 }}>
+      <p style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>How the hours were paid</p>
+      {(p.pay_lines ?? []).map((l, i) => <div key={l.label + i} style={{ padding: '4px 0', borderTop: i ? '1px solid ' + T.line : 'none' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 14.5 }}><span>{l.label}{l.detail ? `: ${l.detail}` : ''}</span><span style={{ whiteSpace: 'nowrap' }}>{money(l.cents)}</span></div>
+        <p style={{ fontSize: 14, color: T.muted, margin: '2px 0 0', lineHeight: 1.4 }}>{l.reason}</p>
+      </div>)}
+      <p style={{ fontSize: 14, color: T.muted, margin: '6px 0 0' }}>These lines add up to the pay for the hours above. They are not extra pay.</p>
+    </div>}
     {p.leave.map((l, i) => <Row key={l.label + i} a={`${l.label}, ${l.hours} hours`} b={money(l.cents)} />)}
     {p.allowances.map((a, i) => <Row key={a.label + i} a={a.label} b={money(a.cents)} />)}
     <Row a="Gross pay" b={money(p.gross_cents)} bold />

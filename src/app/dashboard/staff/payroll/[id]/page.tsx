@@ -16,10 +16,18 @@ interface PayrollRun {
   total_net_estimate_cents: number
   staff_count: number
   approved_at: string | null
+  /** What was left out of this run, in words (hours already in another run). */
+  notes?: string | null
+  /** The run's own copy of each person's line, with the pay split by type when the run kept one. */
+  line_items?: Array<{ staff_member_id: string | null; staff_name: string; pay_lines?: PayLineRow[] }>
 }
+
+/** TEAM-7 (bar 24) — one type of pay on a person's line: hours, rate, dollars and why. */
+interface PayLineRow { type: string; label: string; hours: number; rate_cents: number; cents: number; reason: string; multiplier: number | null; casual_loading_cents: number | null }
 
 interface LineItem {
   id: string
+  staff_member_id?: string | null
   staff_name: string
   position: string
   employment_type: string
@@ -40,9 +48,11 @@ export default function PayrollRunPage() {
   const [lines, setLines] = useState<LineItem[]>([])
   const [loading, setLoading] = useState(true)
   const [approving, setApproving] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
   const [toast, setToast] = useState('')
 
-  const showToast = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3000) }
+  const showToast = (m: string) => { setToast(m); setTimeout(() => setToast(''), 6000) }
 
   const read = useReader()
   const load = useCallback(() => {
@@ -70,6 +80,26 @@ export default function PayrollRunPage() {
     }
   }
 
+  // TEAM-7 — cancel a run that is not approved, so its hours can go in a new one. Asks first and says what it lets go of.
+  const timesheetCount = (run?.line_items ?? []).reduce((n, l) => n + (((l as { timesheet_ids?: string[] }).timesheet_ids ?? []).length), 0)
+  const cancel = async () => {
+    if (!run) return
+    if (!confirm(`Cancel this pay run for ${formatAuDate(run.period_start) || run.period_start} to ${formatAuDate(run.period_end) || run.period_end}?\n\nNobody is paid from a cancelled pay run. Its ${timesheetCount} timesheet${timesheetCount === 1 ? '' : 's'}, and any leave, allowances and deductions on it, go back to "not paid yet", so you can make the pay run again.\n\nA cancelled pay run cannot be brought back.`)) return
+    setCancelling(true)
+    const r = await saveFetch(`/api/staff/payroll/${id}/cancel`, { inline: true, method: 'POST' })
+    setCancelling(false)
+    const j = await r.json().catch(() => null) as { error?: string; freed?: { timesheets: number; leave_days: number; pay_items: number } } | null
+    if (!r.ok) { alert(j?.error ?? `The pay run was not cancelled (${r.status}).`); return }
+    const f = j?.freed
+    showToast(f ? `Pay run cancelled. ${f.timesheets} timesheet${f.timesheets === 1 ? '' : 's'}${f.leave_days ? `, ${f.leave_days} day${f.leave_days === 1 ? '' : 's'} of leave` : ''}${f.pay_items ? `, ${f.pay_items} regular allowance${f.pay_items === 1 ? '' : 's'} or deduction${f.pay_items === 1 ? '' : 's'}` : ''} can go in a new pay run.` : 'Pay run cancelled.')
+    setRun(prev => prev ? { ...prev, status: 'cancelled' } : prev)
+  }
+  const splitOf = (l: LineItem): PayLineRow[] | null => {
+    const mine = (run?.line_items ?? []).find(x => (l.staff_member_id && x.staff_member_id === l.staff_member_id) || (!l.staff_member_id && x.staff_name === l.staff_name))
+    return mine?.pay_lines?.length ? mine.pay_lines : null
+  }
+  const anySplit = lines.some(l => splitOf(l))
+
   if (loading) return <div className="p-6 text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Loading…</div>
   if (!run) return <div className="p-6 text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Payroll run not found.</div>
 
@@ -90,6 +120,13 @@ export default function PayrollRunPage() {
             style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-secondary, #A8B5A8)' }}>
             Xero CSV ↓
           </a>
+          {run.status === 'draft' && (
+            <button onClick={cancel} disabled={cancelling || approving}
+              className="px-3 py-1.5 text-sm rounded hover:opacity-80 disabled:opacity-50"
+              style={{ minHeight: 44, background: 'transparent', border: '1px solid rgba(248,113,113,0.5)', color: '#FCA5A5' }}>
+              {cancelling ? 'Cancelling…' : 'Cancel this pay run'}
+            </button>
+          )}
           {run.status === 'draft' && (
             <button onClick={approve} disabled={approving}
               className="px-4 py-1.5 text-sm rounded font-medium text-white disabled:opacity-50"
@@ -114,6 +151,17 @@ export default function PayrollRunPage() {
         ))}
       </div>
 
+      {run.status === 'cancelled' && (
+        <p className="text-sm rounded-lg p-3" style={{ background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.3)' }}>
+          This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.
+        </p>
+      )}
+      {run.notes && (
+        <p className="text-sm rounded-lg p-3" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
+          {run.notes}
+        </p>
+      )}
+
       {run.status === 'approved' && run.approved_at && (
         <p className="text-xs text-emerald-400">
           Approved {new Date(run.approved_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -131,9 +179,18 @@ export default function PayrollRunPage() {
             </tr>
           </thead>
           <tbody>
-            {lines.map(l => (
+            {lines.map(l => { const split = splitOf(l); return [
               <tr key={l.id} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
-                <td className="px-4 py-3 font-medium">{l.staff_name}</td>
+                <td className="px-4 py-3 font-medium">
+                  {l.staff_name}
+                  {/* TEAM-7 (bar 24) — open a person to see their pay for the hours split by type. */}
+                  {split && (
+                    <button onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}
+                      className="block text-sm hover:underline" style={{ color: '#7FB897', minHeight: 44 }}>
+                      {open === l.id ? 'Hide pay by type' : 'Show pay by type'}
+                    </button>
+                  )}
+                </td>
                 <td className="px-4 py-3" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{l.position}</td>
                 <td className="px-4 py-3">{Number(l.hours_worked).toFixed(1)}h</td>
                 <td className="px-4 py-3">{dollar(l.hourly_rate_cents)}</td>
@@ -142,11 +199,46 @@ export default function PayrollRunPage() {
                   {dollar(l.super_cents)} ({Number(l.superannuation_rate).toFixed(1)}%)
                 </td>
                 <td className="px-4 py-3">{dollar(l.net_estimate_cents)}</td>
-              </tr>
-            ))}
+              </tr>,
+              split && open === l.id && (
+                <tr key={l.id + '-split'} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))', background: 'var(--bg-elevated, #1A2620)' }}>
+                  <td colSpan={7} className="px-4 py-3">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr>{['Type of pay', 'Hours', 'Rate an hour', 'Amount', 'Why'].map(h => <th key={h} className="text-left py-1 pr-3 text-xs uppercase tracking-wide font-medium" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{h}</th>)}</tr>
+                      </thead>
+                      <tbody>
+                        {split.map((p, i) => (
+                          <tr key={i} style={{ borderTop: '1px solid var(--divider, rgba(232,237,231,0.06))', verticalAlign: 'top' }}>
+                            <td className="py-2 pr-3 font-medium" style={{ whiteSpace: 'nowrap' }}>{p.label}</td>
+                            <td className="py-2 pr-3" style={{ whiteSpace: 'nowrap' }}>{p.hours > 0 ? `${(Number(p.hours) || 0).toFixed(2)} h` : ''}</td>
+                            <td className="py-2 pr-3" style={{ whiteSpace: 'nowrap' }}>{p.hours > 0 ? dollar(p.rate_cents) : ''}{p.hours > 0 && p.multiplier == null && p.type !== 'timesheet_higher' ? ' (award rate unknown)' : ''}</td>
+                            <td className="py-2 pr-3 font-medium" style={{ whiteSpace: 'nowrap' }}>{dollar(p.cents)}</td>
+                            <td className="py-2" style={{ color: 'var(--text-secondary, #A8B5A8)', lineHeight: 1.45 }}>
+                              {p.reason}{p.casual_loading_cents != null ? ` Casual loading inside this line: ${dollar(p.casual_loading_cents)}.` : ''}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr style={{ borderTop: '1px solid var(--divider, rgba(232,237,231,0.12))' }}>
+                          <td className="py-2 pr-3 font-medium" colSpan={3}>Pay for the hours (before allowances and leave)</td>
+                          <td className="py-2 pr-3 font-medium">{dollar(split.reduce((s, p) => s + (Number(p.cents) || 0), 0))}</td>
+                          <td className="py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>The lines above add up to this, to the cent.</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              ),
+            ] })}
           </tbody>
         </table>
       </div>
+
+      {lines.length > 0 && !anySplit && (
+        <p className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
+          This pay run was made before Aria kept each person&apos;s pay split by type, so there is no split to show for it.
+        </p>
+      )}
 
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg px-4 py-2 text-sm shadow-lg z-50"

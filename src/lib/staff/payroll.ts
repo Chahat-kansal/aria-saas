@@ -3,7 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
-import { localWallClock, priceShiftPay, type PayFlag } from './award-pay'
+import { localWallClock, priceShiftPay, type PayFlag, type PayLine } from './award-pay'
+import { mergePayLines, type RunPayLine } from './payroll-lines'
 import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayWindow } from './schedule-week'
@@ -52,6 +53,12 @@ export interface PayrollLineItem {
   early_pay_cents?: number
   /** Sentences for the owner: what was not paid or not taken, and why. */
   pay_notes?: string[]
+  /**
+   * TEAM-7 (bar 24) — the wages for the hours, split by type of pay (ordinary, evening, Saturday, Sunday, public holiday,
+   * overtime, …), each with hours, rate and why. They add up to the wages for the hours to the cent (wages_cents when
+   * there are allowances or leave, else gross_pay_cents). A run made before this has none (payroll-lines.ts).
+   */
+  pay_lines?: RunPayLine[]
 }
 
 // PAY-TAX-1 — tax and super come from pay-tax.ts (the ATO's own schedule). What stood here had brackets years out of date.
@@ -102,6 +109,7 @@ export function applyPenaltyRates(
     // for 66 historical timesheets already carried an hours-based OT bump — by the weekend loading,
     // so the two compounded; and it paid NO overtime at all on rows without the bump.
     let enginePay = 0
+    const shiftLines: PayLine[][] = []
     const seen = visits(staffShifts)
     for (const shift of staffShifts) {
       if (!shift.clock_out) continue
@@ -116,8 +124,11 @@ export function applyPenaltyRates(
         paidHours: shift.hours_worked != null ? Number(shift.hours_worked) : undefined,
         rateCents: rate, employmentType: line.employment_type, awards: ctx.awards, state: ctx.state,
         timezone: tz, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, seen.get(shift)), missedMeal: x.missedMeal,
+        // award-rules.ts personFloor writes this sentence only when it could prove a junior rate applies.
+        juniorWords: x.notes.find(n => n.startsWith('Junior rate:')) ?? null,
       })
       enginePay += pay.cents
+      shiftLines.push(pay.lines)
       for (const f of pay.flags) flags.add(f)
       for (const d of pay.unknown_dates) unknownDates.add(d)
     }
@@ -133,6 +144,9 @@ export function applyPenaltyRates(
     const out: PayrollLineItem = { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
     if (unknownDates.size) out.holiday_unknown_dates = [...unknownDates].sort()
     if (flags.size) out.pay_flags = [...flags]
+    // TEAM-7 — the same wages, split by type. Added beside the figures above; none of them is changed by it.
+    const payLines = mergePayLines(shiftLines, newGross)
+    if (payLines.length) out.pay_lines = payLines
     return out
   })
 }
