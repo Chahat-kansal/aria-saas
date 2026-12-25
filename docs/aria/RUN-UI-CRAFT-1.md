@@ -58,3 +58,7 @@ Docket (default), Counter and Tiles, chosen in POS Settings > Till design or in 
 - **Proof:** `terminal-replay.mjs --base=origin/main --variant=terminal-next --design=<docket|counter|tiles> [--wide]`: 63 + 62 scenarios, all as the current till, in each design.
 - **Light and dark** can be picked beside the designs (same switch as the side menu's). Every till screen and pop-up was measured for readable text in both. Pop-ups shared with the current till write dark colours by hand; `till-next.css` corrects them on the trial till only, so on the current till several are still hard to read in light mode.
 - **Terminal opens what the device chose** (`terminal/layout.tsx`): the current till, whose page is untouched, until a design is picked in settings; then the new one at the same address. "Current till" in settings, or "Back to the current till" in All tools, goes back.
+
+## The Register screen as a shop (25 Dec 2026)
+
+A device that picked a till design (Docket, Counter, Tiles) sees `/pos` as the shop: lit with "Open" on the door while the register is open, dark and "Closed" when it is not. The current till keeps the old screen, unchanged. `src/app/pos/page.tsx` still does all the work; the new screen is handed the same figures and the same actions. No new request, no new figure. The session total is on the chalkboard and the reorder count is on the crate. Checked against a stand-in store, not the live one.
