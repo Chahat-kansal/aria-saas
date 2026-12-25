@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { askNew, onNew } from '@/components/staff-app/new-count'
 import { listenForInstall, OfflineStrip } from '@/components/staff-app/Install'
 
 const DEEP  = '#2D5240'
@@ -30,10 +31,15 @@ function BottomNav() {
     { href: '/staff/portal/more', label: 'More', icon: 'more' },
   ]
   const here = pathname === '/staff/portal/chat' ? '/staff/portal/messages' : pathname.startsWith('/staff/payslip') ? '/staff/portal/wallet' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
-  // TEAM-2 — a dot on Inbox when there is something unopened. Read from the home answer already kept on this phone: no extra request.
+  // TEAM-8 — the same number Home and the inbox give. It was added up from a copy kept on the phone, so it stayed behind, and read 0 on the inbox itself.
   const [fresh, setFresh] = useState(0)
+  useEffect(() => onNew(setFresh), [])
   useEffect(() => {
-    try { const j = JSON.parse(sessionStorage.getItem('aria-staff-home') ?? '{}') as { unread?: number; alerts_new?: number }; setFresh(pathname === '/staff/portal/messages' ? 0 : (j.unread ?? 0) + (j.alerts_new ?? 0)) } catch { setFresh(0) }
+    // Home says it with its own answer. Everywhere else, ask: on opening a page, and on coming back to the app.
+    if (pathname !== '/staff/portal') void askNew()
+    const back = () => { if (document.visibilityState === 'visible' && pathname !== '/staff/portal') void askNew() }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
   }, [pathname])
   return (
     <nav className="staff-tabs" aria-label="Staff app" style={{

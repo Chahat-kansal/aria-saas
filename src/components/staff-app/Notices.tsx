@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { askNew } from './new-count'
 import { Btn, Card, Note, send, T, Title } from './ui'
 
 interface NoticeView { id: string; kind: string; title: string; body: string; url: string; at: string; read: boolean; urgent: boolean }
@@ -27,7 +28,7 @@ export function Notices() {
   const router = useRouter()
   const [d, setD] = useState<Data | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<string | null>(null), [all, setAll] = useState(false)
   const load = useCallback(async () => {
-    try { const r = await fetch(URL); if (r.ok) setD(await r.json() as Data) } catch { /* the inbox below still shows */ }
+    try { const r = await fetch(URL); if (r.ok) { setD(await r.json() as Data); void askNew() } } catch { /* the inbox below still shows */ }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -37,10 +38,10 @@ export function Notices() {
   if (!d) return null
 
   const open = async (n: NoticeView) => {
-    if (!n.read) { setD({ ...d, notices: d.notices.map(x => (x.id === n.id ? { ...x, read: true } : x)), unread: Math.max(0, d.unread - 1) }); void send(URL, 'PATCH', { ids: [n.id] }) }
+    if (!n.read) { setD({ ...d, notices: d.notices.map(x => (x.id === n.id ? { ...x, read: true } : x)), unread: Math.max(0, d.unread - 1) }); void send(URL, 'PATCH', { ids: [n.id] }).then(askNew) }
     router.push(n.url)
   }
-  const readAll = async () => { setBusy('all'); const r = await send(URL, 'PATCH', { all: true }); setBusy(''); if (r.ok) setD({ ...d, unread: 0, notices: d.notices.map(n => ({ ...n, read: true })) }); else setErr(r.error) }
+  const readAll = async () => { setBusy('all'); const r = await send(URL, 'PATCH', { all: true }); setBusy(''); if (r.ok) void askNew(); if (r.ok) setD({ ...d, unread: 0, notices: d.notices.map(n => ({ ...n, read: true })) }); else setErr(r.error) }
   const canBuzz = !!d.push.key && typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
   const on = !!here && d.push.devices.includes(here)
   const turnOn = async () => {

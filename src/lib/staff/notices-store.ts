@@ -14,6 +14,7 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from './roster-shape'
 import { mondayOf, venueToday } from './schedule-week'
 import { loadPicture, loadRequests } from './shift-requests-store'
+import { stageOf } from './shift-requests'
 import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
 import { LONGEST_SHIFT_HOURS } from './time-clock'
 import { loadStandings, onCall, whyNotQualified } from './open-rules-store'
@@ -60,7 +61,11 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
   const team: Person[] = staff.map(p => ({ id: p.id, first: p.preferred_name || p.first_name, last: p.last_name ?? '', user_id: p.user_id, login: !!p.user_id && p.portal_enabled === true && p.status === 'active', mode: quietModeOf(p.custom_fields), on_call: onCall(p.custom_fields) }))
   const sheets = (sheetQ.data ?? []) as Array<{ id: string; staff_member_id: string | null; clock_in: string; clock_out: string | null; allowances: unknown }>
   const active = new Set(staff.filter(p => p.status === 'active').map(p => p.id))
+  // Offers made to everyone go to those who could take them, by the same rule as the list in the app.
+  const offered = requests.filter(r => stageOf(r) === 'colleague' && !r.target_id && shiftInstant(r.detail.shift.start, pic.timezone).getTime() > now.getTime())
+  const fit = new Map(offered.length ? await Promise.all([...new Set(offered.map(r => r.detail.shift.week_start))].map(async w => [w, await (await import('./swap-fit')).loadSwapFit(businessId, w)] as const)) : [])
   return {
+    fits: (id, r) => !fit.get(r.detail.shift.week_start)?.why(id, r.detail.shift),
     now, tz: pic.timezone, today: pic.today, weeks: Array.from({ length: WEEKS_AHEAD }, (_, i) => addDaysYmd(monday, i * 7)),
     shifts: pic.days.shifts, open: pic.days.open.filter(o => !o.unseen), requests, free: pic, unfit: (id, s) => whyNotQualified(settings.open_rules, standings.get(id), s),
     leave: ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; approved_at: string | null; created_at: string; notes: string | null }>)
@@ -95,7 +100,9 @@ const why = (b: Buzz, d: Draft) => (b.why === 'urgent' ? `urgent: ${d.urgent ?? 
 export function planRows(businessId: string, f: StoredFacts, existing: Array<Pick<Row, 'recipient_id' | 'subject' | 'created_at' | 'thread_id'>>): NewRow[] {
   const have = new Set(existing.map(r => `${r.recipient_id ?? 'owner'}|${r.subject}`)), firstRun = existing.length === 0, nowIso = f.now.toISOString(), t = f.now.getTime(), out: NewRow[] = []
   const add = (to: string | null, sender: string, d: Draft, b: Buzz, thread: string) => {
-    const k = `${to ?? 'owner'}|${d.key}`
+    let k = `${to ?? 'owner'}|${d.key}`
+    // TEAM-8 — a week put back to how it once was is news too. Its key was taken by the first time, so the person was never told.
+    if (have.has(k) && d.kind === 'roster') { d = { ...d, key: `${d.key}|${existing.filter(r => r.recipient_id === to && r.subject.startsWith(d.key.split('|').slice(0, 2).join('|') + '|')).length}` }; k = `${to}|${d.key}` }
     if (have.has(k)) return
     have.add(k)
     out.push({ business_id: businessId, sender_id: sender, recipient_id: to, subject: d.key, body: d.body, is_broadcast: false, thread_id: thread, scheduled_for: firstRun ? nowIso : b.at, sent_at: firstRun ? nowIso : null, held_reason: firstRun ? null : b.held, override_reason: firstRun ? null : why(b, d) })

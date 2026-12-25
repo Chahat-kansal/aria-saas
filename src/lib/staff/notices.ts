@@ -37,7 +37,7 @@ export const TITLE: Record<NoticeKind, string> = {
   paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', todo: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check', o_recipe: 'A recipe to sign off',
 }
 export const LINK: Record<NoticeKind, string> = {
-  roster: '/staff/portal/schedule', open: '/staff/portal', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
+  roster: '/staff/portal/schedule', open: '/staff/portal#open-shifts', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
   paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', todo: '/staff/portal/handbook', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup', o_recipe: '/staff/papers',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
@@ -58,7 +58,7 @@ export const day = (ymd: string) => { const d = new Date(ymd.slice(0, 10) + 'T12
 const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t }
 
 // ── The roster, as one line per week per person ─────────────────────────────────────────────────────────────────────────
-export interface MyShift { start_time: string; end_time: string }
+export interface MyShift { start_time: string; end_time: string; /** Where it was before the last change, when it is the same shift moved. */ moved_from?: { start: string; end: string } | null }
 const part = (s: MyShift) => `${s.start_time.slice(0, 16)}-${s.end_time.slice(11, 16)}`
 const sayPart = (p: string) => `${day(p)} ${p.slice(11, 16)}–${p.slice(17)}`
 export const rosterSig = (shifts: MyShift[]) => shifts.map(part).sort().join(',')
@@ -70,7 +70,8 @@ export const rosterSig = (shifts: MyShift[]) => shifts.map(part).sort().join(','
  */
 export function rosterDraft(week: string, shifts: MyShift[], prevKey: string | null, nowWall: string): Draft | null {
   const sig = rosterSig(shifts), key = `roster|${week}|${sig}`
-  if (key === prevKey) return null
+  // Only the shifts are compared: a key may carry a number after them (planRows), for a week that went back to how it was.
+  if (prevKey !== null && (prevKey.split('|')[2] ?? '') === sig) return null
   const ahead = (p: string) => p.slice(0, 16) > nowWall.slice(0, 16)
   const cur = sig ? sig.split(',') : []
   if (prevKey === null) {
@@ -82,10 +83,12 @@ export function rosterDraft(week: string, shifts: MyShift[], prevKey: string | n
   let added = cur.filter(p => !old.includes(p) && ahead(p)), gone = old.filter(p => !cur.includes(p) && ahead(p))
   if (!added.length && !gone.length) return null
   const lines: string[] = []
+  // TEAM-8 — a shift moved to another day is one change with an old and a new time, not one taken off and another put on.
+  const cameFrom = (a: string) => { const m = shifts.find(s => part(s) === a)?.moved_from; return m ? part({ start_time: m.start, end_time: m.end }) : null }
   for (const g of [...gone]) {
-    const to = added.find(a => a.slice(0, 10) === g.slice(0, 10))
+    const to = added.find(a => cameFrom(a) === g) ?? added.find(a => a.slice(0, 10) === g.slice(0, 10) && cameFrom(a) === null) ?? added.find(a => a.slice(0, 10) === g.slice(0, 10))
     if (!to) continue
-    lines.push(`${day(g)} moved from ${g.slice(11, 16)}–${g.slice(17)} to ${to.slice(11, 16)}–${to.slice(17)}.`)
+    lines.push(to.slice(0, 10) === g.slice(0, 10) ? `${day(g)} moved from ${g.slice(11, 16)}–${g.slice(17)} to ${to.slice(11, 16)}–${to.slice(17)}.` : `${sayPart(g)} moved to ${sayPart(to)}.`)
     added = added.filter(a => a !== to); gone = gone.filter(x => x !== g)
   }
   if (added.length) lines.push(`Added: ${added.map(sayPart).join(', ')}.`)
@@ -157,6 +160,8 @@ export interface Facts {
   free: FreeCheck
   /** Why this person can't ask for this open shift (skill, certificate). null = they can. */
   unfit?: (staffId: string, shift: { id: string; start_time: string }) => string | null
+  /** TEAM-8 — could this person take the shift a colleague offered to everyone (swap-fit.ts)? Absent = being free is enough. */
+  fits?: (staffId: string, r: ShiftRequest) => boolean
   leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string }>
   /** Certificates that are close to their expiry date or past it (the newest of each kind only). */
   /** TEAM-3 — handbook pages to read and papers the owner asked for (handbook.ts), already worded. */
@@ -204,7 +209,7 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
   }
   for (const r of f.requests) {
     const s = r.detail.shift
-    if (stageOf(r) === 'colleague' && r.requester_id !== me && future(s.start) && (r.target_id === me || (!r.target_id && !whyNotFree(me, s.start, s.end, f.free)))) {
+    if (stageOf(r) === 'colleague' && r.requester_id !== me && future(s.start) && (r.target_id === me || (!r.target_id && (f.fits ? f.fits(me, r) : !whyNotFree(me, s.start, s.end, f.free))))) {
       const who = first(r.requester_id)
       const body = r.detail.kind === 'swap' && r.detail.theirs ? `${who} wants to swap: their ${shiftWords(s)} for your ${shiftWords(r.detail.theirs)}.`
         : r.target_id ? `${who} is asking you to take their shift ${shiftWords(s)}.` : `${who} can't do ${shiftWords(s)} and is offering it. Tap if you can take it.`

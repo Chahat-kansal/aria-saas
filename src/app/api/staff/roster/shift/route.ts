@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { validateBody } from '@/lib/api/validate'
 import { addToDrafts, setAbsent } from '@/lib/staff/shift-actions'
+import { syncNotices } from '@/lib/staff/notices-store'
 import { checkSite } from '@/lib/staff/sites'
 import { deny, isOwn, logTeamUse, OWN_RECORD, OWNER_ONLY, routeGate } from '@/lib/staff/team-actor'
 
@@ -32,6 +33,8 @@ async function _POST(req: Request) {
   { const refused = await logTeamUse(g.actor, 'edit_roster', b.action === 'absent' ? 'Marked someone absent on the roster' : b.action === 'back' ? 'Undid an absence on the roster' : 'Copied shifts onto later weeks', { type: 'pos_rosters' }); if (refused) return refused }
   if (b.action === 'later') return NextResponse.json(await addToDrafts(g.bid, b.shifts, site, by))
   const r = await setAbsent(g.bid, b.week_start, b.shift_id, b.staff_id, b.action === 'absent' ? b.reason : null, by, b.action === 'absent' && b.open === true)
-  return r.ok ? NextResponse.json(r) : bad(r)
+  if (!r.ok) return bad(r)
+  try { await syncNotices(g.bid) } catch (e) { console.error('[roster/shift] notice sync failed:', e instanceof Error ? e.message : String(e)) }   // TEAM-8 — whoever it touches is told now, not at the next sweep
+  return NextResponse.json(r)
 }
 export const POST = withErrorCapture('staff/roster/shift', _POST)
