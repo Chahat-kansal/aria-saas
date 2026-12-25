@@ -17,6 +17,7 @@ const DOTTED = /(?:^|[\s(“"'])\.([a-z][a-z0-9]{0,7})\b/gi
 
 const DESIGN = /\b(logo|brand ?mark|icon set|app icon|favicon|business cards?|brochure|leaflet|pamphlet|booklet|infographic|labels?|stickers?|packaging|box design|dieline|certificates?|gift (card|voucher)s?|vouchers?|coupons?|loyalty cards?|stamp cards?|invitations?|invites?|greeting cards?|banner|coasters?|floor ?plan|seating plan|wire ?frame|mock ?up|landing page|web ?page|web ?site|home ?page|email template|email signature|newsletter|pattern|wallpaper|t-?shirt|uniform|tote|calendar|timetable|planner page|colou?ring page|word ?search|crossword|bingo|qr code|barcodes?|diagram|flow ?chart|org chart|mind ?map|gantt|timeline graphic|map graphic|price tags?|shelf (tags?|talkers?|labels?)|name (badges?|tags?)|table numbers?|3d model|cookie cutter|cake topper|stencil|cutting (file|template)|plan drawing|technical drawing|e-?book|magazine|zine|comic|storyboard|font|typeface|jingle|sound effect|ring ?tone|game|quiz page|screen ?saver|letterhead|envelope|invoice template|receipt template|form template|fillable form)\b/i
 const STYLE = /\b(style|themed?|look(s|ing)? like|inspired|vintage|retro|neon|minimal(ist)?|art deco|modern|rustic|playful|elegant|luxur(y|ious)|bold colou?rs?|hand[- ]?drawn|chalkboard|japanese|italian|christmas|easter|halloween|custom design|from scratch|unique|creative|foil|die[- ]?cut|bleed|crop marks)\b/i
+const PRINT_SHOP = /\b(foil|emboss(ed)?|die[- ]?cut|bleed|crop marks|cmyk|vector)\b/i
 /** A picture of something real is image generation, not a drawn design. */
 const PHOTO = /\b(photo|photograph|photorealistic|picture of|image of|painting)\b/i
 const CONVERT = /\b(convert|turn|change|transform|save|export)\b[^.?!]{0,80}\b(in ?to|to|as)\b\s+(?:an?\s+)?\.?([a-z0-9]{2,8})\b/i
@@ -42,8 +43,8 @@ export function detectWorkshop(message: string, template: boolean, files: readon
   const ext = namedExtension(m)
   if (files.length && CONVERT.test(m)) return { ext: ext ?? CONVERT.exec(m)?.[3]?.toLowerCase() ?? null, convert: true, reason: 'convert' }
   if (ext && !TEMPLATE_EXT.has(ext)) return { ext, convert: false, reason: 'format:' + ext }
-  // A menu or poster with a look of its own asked for is designed from scratch, not poured into a template.
-  if (template) return STYLE.test(m) ? { ext, convert: false, reason: 'design:own-look' } : null
+  // DESIGN-ROUTER-1 — every page is designed from scratch now, whatever look is asked for. Only a print shop's own extras need this maker.
+  if (template) return PRINT_SHOP.test(m) ? { ext, convert: false, reason: 'design:print-shop' } : null
   if (PHOTO.test(m)) return null
   const d = DESIGN.exec(m)
   if (d && /\b(make|create|build|design|draw|generate|produce|need|want|do|write|code|put together|prepare|draft)\b/i.test(m)) return { ext, convert: false, reason: 'design:' + d[1].toLowerCase() }
