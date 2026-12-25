@@ -58,4 +58,4 @@ New: a job can be picked for a shift. The old form always used the person's own 
 - Not smooth enough yet on a big team: the whole schedule redraws as you drag in the panel. That is part F. Drawing on a row moves only the new bar.
 
 ## Gates
-GATES
+Parts A and B: tsc 0 errors, vitest 7,946 of 7,946, build exit 0, eslint and canon rail clean.
