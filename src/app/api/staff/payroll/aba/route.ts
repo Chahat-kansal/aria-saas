@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { abaBusinessAccountProblem, abaLinesProblem, generateABA, type AbaBusiness } from '@/lib/staff/payroll'
+import { bankForFile } from '@/lib/staff/business-bank'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueToday } from '@/lib/staff/schedule-week'
 
@@ -28,18 +29,15 @@ export async function GET(req: Request) {
 
   // FIX-MONEY-1 P4 — this selected businesses.bank_bsb / bank_account, columns that do not exist:
   // the read errored (unchecked), biz fell back to { name: 'Business' }, and the header was written
-  // with the fake account 000-000 / 000000000. No business bank account is stored anywhere yet
-  // (PARKED: DDL), so the file is refused with a clear message instead of carrying a fake account.
+  // with the fake account 000-000 / 000000000. TEAM-7 — the account comes from business_bank_details; until
+  // ddl-pack/25_business_bank.sql is applied, or the owner has filled it in, the file is refused with a clear message.
   const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses')
     .select('name, abn').eq('id', run.business_id).maybeSingle()
   if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 })
   const business: AbaBusiness & { name: string } = {
     name: String(biz?.name ?? 'Business'),
     abn: biz?.abn ? String(biz.abn) : undefined,
-    bank_bsb: null,
-    bank_account: null,
-    bank_code: null,
-    bank_apca_user_id: null,
+    ...await bankForFile(String(run.business_id)),
   }
   const lines = (run.line_items ?? []) as Parameters<typeof generateABA>[0]
   // TEAM-7 — a draft or cancelled run has not claimed its hours, so paying from it could pay them twice.

@@ -4,6 +4,8 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { EarlyPayPanel } from '@/components/staff/EarlyPayPanel'
+import { BusinessBank } from '@/components/staff/BusinessBank'
+import { leaveLines } from '@/lib/staff/payroll-lines'
 import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
@@ -32,7 +34,7 @@ interface PayrollRun {
 
 export default function PayrollPage() {
   // AUTH-HARDEN-1 P3 — changing bank details asks the owner to confirm it's them.
-  const { stepUpFetch, sheet: stepUpSheet } = useStepUp('Changing where this person\'s pay goes — confirm it\'s you.')
+  const { stepUpFetch, sheet: stepUpSheet } = useStepUp('Changing a bank account — confirm it\'s you.')
   const [runs, setRuns] = useState<PayrollRun[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -314,7 +316,7 @@ export default function PayrollPage() {
                                   <p style={{ fontWeight: 600, fontSize: 13 }}>{l.staff_name}</p>
                                   <p style={{ fontSize: 11, color: C.muted }}>{l.position} · {l.pay_frequency}</p>
                                 </td>
-                                <td style={{ padding: '8px 10px' }}>{l.hours_worked?.toFixed(1)}h</td>
+                                <td style={{ padding: '8px 10px' }}>{l.hours_worked?.toFixed(1)}h{leaveLines((l as { leave_items?: Parameters<typeof leaveLines>[0] }).leave_items).map((x, n) => <span key={n} style={{ display: 'block', fontSize: 14, color: C.muted }}>{x.label}: {x.hours} h, {$(x.cents)}</span>)}</td>
                                 <td style={{ padding: '8px 10px', color: C.green, fontWeight: 600 }}>{$(l.gross_pay_cents)}</td>
                                 <td style={{ padding: '8px 10px', color: C.amber }}>{$(l.tax_withheld_cents)}</td>
                                 <td style={{ padding: '8px 10px', color: C.blue }}>{$(l.super_cents)}</td>
@@ -410,6 +412,7 @@ export default function PayrollPage() {
       {/* SETTINGS TAB - Staff bank details */}
       {tab === 'settings' && (
         <div>
+          <BusinessBank send={stepUpFetch} />
           <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>Add bank details for each staff member to enable ABA file generation for direct bank payments. Tax-free threshold affects withholding calculation.</p>
           {staffList.length === 0 ? (
             <p style={{ color: C.muted, fontSize: 14 }}>No active staff found. Add staff in Team settings first.</p>

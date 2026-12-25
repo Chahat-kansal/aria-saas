@@ -13,7 +13,8 @@ import { scheduleWeek, type ScheduleInput } from './scheduler'
 import { usualNights } from './usual-nights'
 import { keepsOff, paperKind } from './work-papers'
 
-const WAS = [...COLUMNS.pos_staffing_rules], apply = () => { COLUMNS.pos_staffing_rules = [...WAS, 'area_id'] }
+// ddl-pack/27 went to production on 26 Dec 2026, so the list has area_id. WAS is the table before it: the code still answers for both.
+const WAS = COLUMNS.pos_staffing_rules.filter(c => c !== 'area_id'), apply = () => { COLUMNS.pos_staffing_rules = [...WAS, 'area_id'] }
 beforeEach(() => { COLUMNS.pos_staffing_rules = [...WAS]; reset({ pos_staffing_rules: [] }) })
 const rule = (min: number, from = 9, to = 11) => ({ days: [1], from, to, min, role: null })
 describe('people needed by area, on file', () => {

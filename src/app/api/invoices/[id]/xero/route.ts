@@ -4,7 +4,10 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { logAuditEvent } from '@/lib/audit'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+
+const SENT = 'invoice.sent_to_xero' as const
 
 async function refreshXeroToken(refreshToken: string): Promise<{ access_token: string; refresh_token: string } | null> {
   const clientId = process.env.XERO_CLIENT_ID
@@ -37,6 +40,12 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
     .eq('id', inv.business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (!biz.xero_connected_at || !biz.xero_refresh_token) return NextResponse.json({ error: 'Xero not connected' }, { status: 400 })
+
+  // The Xero id used to be written to a column invoices does not have, so nothing was kept and pressing the button again made a
+  // second invoice in Xero. If the look fails, nothing is sent: a double invoice is worse than trying again.
+  const { data: sent, error: sentErr } = await supabaseAdmin.from('audit_logs').select('created_at').eq('business_id', biz.id).eq('action', SENT).eq('resource_id', params.id).limit(1)
+  if (sentErr) return NextResponse.json({ error: 'Aria could not check whether this invoice is already in Xero, so it was not sent. Try again.' }, { status: 503 })
+  if (sent?.length) return NextResponse.json({ error: `This invoice went to Xero on ${String(sent[0].created_at).slice(0, 10).split('-').reverse().join('/')}. Change it there.` }, { status: 409 })
 
   const tokens = await refreshXeroToken(biz.xero_refresh_token as string)
   if (!tokens) return NextResponse.json({ error: 'Xero token refresh failed' }, { status: 502 })
@@ -86,17 +95,9 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const xeroData = await xeroRes.json()
   const xeroInvId = xeroData?.Invoices?.[0]?.InvoiceID as string | undefined
 
-  let saved = !xeroInvId
-  if (xeroInvId) {
-    // PARKED: invoices.xero_invoice_id does not exist yet (ddl-pack/23). Until it does, sending twice makes two in Xero,
-    // so the reply says the link was not kept.
-    const { error: linkErr } = await supabaseAdmin.from('invoices').update({
-      xero_invoice_id: xeroInvId,
-      updated_at: new Date().toISOString(),
-    }).eq('id', params.id)
-    if (linkErr) console.error('[invoices/xero] sent, link not saved:', linkErr.message)
-    saved = !linkErr
-  }
+  // Kept in audit_logs, the record sentBefore() reads. If it could not be kept, the reply says so.
+  let saved = false
+  if (xeroInvId) saved = !(await logAuditEvent(supabaseAdmin, { businessId: biz.id, userId: user.id, action: SENT, resourceType: 'invoice', resourceId: params.id, metadata: { xero_invoice_id: xeroInvId } })).error
 
   return NextResponse.json({ ok: true, xero_invoice_id: xeroInvId, ...(saved ? {} : { warning: 'Sent to Xero, but Aria could not record it. Do not send it again.' }) })
 }

@@ -591,7 +591,7 @@ function payLines(segs: Seg[], totalCents: number, missedLine: { hours: number; 
       ? `the award's rate for this time is UNKNOWN (Aria could not verify it), so it is paid at no less than ${UNKNOWN_CELL_FLOOR_MULTIPLIER} times the ordinary rate. Check it`
       : `${pctWords(r.multiplier!)} of the minimum rate${r.flat ? ` plus $${(r.flat / 100).toFixed(2)} an hour` : ''}${casual && r.type !== 'overtime' ? ', which includes the 25% casual loading' : ''}`
     const extra = [
-      r.ot?.cause === 'week' && !r.ot.limit?.agreed ? `Counted week by week: the award lets a shop average ${ORDINARY_WEEK_HOURS} hours over a roster cycle of up to 4 weeks, and no cycle is on record for this shop.` : '',
+      r.ot?.cause === 'week' && !r.ot.limit?.agreed ? `Counted week by week. The award can let a shop average ${ORDINARY_WEEK_HOURS} hours over up to 4 weeks, but Aria has no roster like that on record for this shop.` : '',
       r.ot?.cause === 'week' && r.ot.limit?.agreed ? `If they agreed in writing to the extra hours before the shift ended, those are ordinary hours, up to ${ORDINARY_WEEK_HOURS} a week: Aria has no record of that. Check this line.` : '',
       r.weekUnverified ? `UNVERIFIED: these hours are past ${ORDINARY_WEEK_HOURS} in the week. Aria could not read this award’s rule on weekly overtime, so none is added. Check this line.` : '',
       r.ot?.ownRateHigher ? 'The rate for the time of day is paid because it is higher than the overtime rate.' : '',

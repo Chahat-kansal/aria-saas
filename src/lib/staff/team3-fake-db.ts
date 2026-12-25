@@ -16,6 +16,7 @@ export const COLUMNS: Record<string, string[]> = {
   pay_periods: ['id', 'business_id', 'outlet_id', 'period_start', 'period_end', 'status', 'closed_by', 'closed_at', 'created_at', 'updated_at'],
   timesheet_edits: ['id', 'business_id', 'timesheet_id', 'staff_member_id', 'field', 'old_value', 'new_value', 'reason', 'edited_by', 'edited_by_name', 'edited_at'],
   pay_corrections: ['id', 'business_id', 'staff_member_id', 'staff_name', 'pay_period_id', 'timesheet_id', 'old_cents', 'new_cents', 'reason', 'created_by', 'created_at', 'paid_in_run_id'],
+  business_bank_details: ['business_id', 'bsb', 'account_number', 'account_name', 'bank_code', 'apca_user_id', 'account_last3', 'updated_by', 'updated_at'],
   payroll_line_items: ['id', 'payroll_run_id', 'business_id', 'staff_member_id', 'staff_name', 'position', 'employment_type', 'pay_frequency', 'hours_worked', 'hourly_rate_cents', 'gross_pay_cents', 'superannuation_rate', 'super_cents', 'tax_withheld_cents', 'net_estimate_cents', 'timesheet_ids', 'notes', 'created_at', 'pay_lines'],
   staff_pay_rates: ['id', 'business_id', 'staff_member_id', 'rate_type', 'hourly_rate_cents', 'applies_to_days', 'applies_from_time', 'applies_until_time', 'effective_from', 'effective_until', 'notes', 'created_at', 'updated_at'],
   payroll_runs: ['id', 'business_id', 'period_start', 'period_end', 'status', 'pay_frequency', 'total_gross_cents', 'total_super_cents', 'total_net_estimate_cents', 'staff_count', 'approved_by', 'approved_at', 'notes', 'created_by', 'created_at', 'updated_at', 'total_tax_cents', 'aba_generated_at', 'stp_lodged_at', 'line_items'],
@@ -28,7 +29,7 @@ export const COLUMNS: Record<string, string[]> = {
   training_courses: ['id', 'business_id', 'title', 'description', 'tier', 'role_tags', 'is_mandatory', 'pass_mark', 'cert_skill_id', 'est_minutes', 'expires_months', 'status', 'created_by', 'created_at', 'updated_at'],
   training_lessons: ['id', 'course_id', 'business_id', 'sort_order', 'type', 'title', 'content', 'url', 'recipe_id', 'game_round', 'duration_seconds', 'created_at'],
   training_enrolments: ['id', 'business_id', 'course_id', 'staff_member_id', 'assigned_at', 'due_at', 'status', 'progress_pct', 'score', 'completed_at', 'certified'],
-  pos_staffing_rules: ['id', 'business_id', 'outlet_id', 'day_of_week', 'hour_of_day', 'min_staff', 'required_role'],
+  pos_staffing_rules: ['id', 'business_id', 'outlet_id', 'day_of_week', 'hour_of_day', 'min_staff', 'required_role', 'area_id'],
   staff_areas: ['id', 'business_id', 'outlet_id', 'name', 'description', 'color', 'sort_order', 'is_active', 'created_at'],
   staff_skills: ['id', 'business_id', 'name', 'description', 'color', 'sort_order', 'created_at'],
   staff_member_skills: ['staff_member_id', 'skill_id', 'certified_at'],
@@ -75,8 +76,8 @@ export const UNIQUE: Record<string, string[][]> = {
 const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
-export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
+export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], /** Every column a call named, as "table op column", whether it is there or not. */ touched: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
+export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.touched = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
 export const rowsOf = (table: string) => (state.t[table] ??= [])
 
 function bad(table: string, p: Row, existing: Row[], self?: Row): string | null {
@@ -105,6 +106,7 @@ export function from(table: string) {
   const run = (): { data: Row[] | null; error: { message: string; code?: string } | null } => {
     const rows = rowsOf(table)
     state.log.push({ table, op, payload })
+    if (op !== 'select') for (const p of payload) for (const k of Object.keys(p)) state.touched.push(`${table} ${op} ${k}`)
     const forced = state.fail?.(table, op, payload)
     if (forced) return { data: null, error: { message: forced } }
     if (missing) return { data: null, error: { message: missing, code: '42703' } }
@@ -130,12 +132,13 @@ export function from(table: string) {
     return { data: hit.slice(skip, skip + max).map(r => ({ ...r })), error: null }
   }
   const q: Record<string, unknown> = {}
-  q.select = (list?: unknown) => { missing = badRead(table, list); return q }
+  q.select = (list?: unknown) => { if (typeof list === 'string') for (const c of list.split(',')) state.touched.push(`${table} select ${c.trim()}`); missing = badRead(table, list) ?? missing; return q }
   q.order = (k: string, o?: { ascending?: boolean }) => { orders.push({ k, asc: o?.ascending !== false }); return q }
   q.limit = (n: number) => { max = n; return q }
   q.range = (a: number, b: number) => { skip = a; max = b - a + 1; return q }
   // A JSON path the way PostgREST writes it: config->>key compares as text.
-  q.eq = (k: string, v: unknown) => { const [col, key] = k.split('->>'); tests.push(key ? r => { const x = (r[col] as Row | null)?.[key]; return x != null && String(x) === v } : r => r[k] === v); return q }
+  // A filter on a column that is not there refuses the call, as the live one does (42703).
+  q.eq = (k: string, v: unknown) => { state.touched.push(`${table} eq ${k}`); const [col, key] = k.split('->>'); missing ??= badRead(table, col); tests.push(key ? r => { const x = (r[col] as Row | null)?.[key]; return x != null && String(x) === v } : r => r[k] === v); return q }
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }
   q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
   q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }

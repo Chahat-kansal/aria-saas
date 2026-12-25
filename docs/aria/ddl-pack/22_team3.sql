@@ -2,7 +2,8 @@
 -- items 1 to 5 needs it to work. Each block says what stays switched off until it is applied.
 -- Read against production on 23 Dec 2026: none of these columns exists today.
 
--- 1. The business's own bank account, for the bank (ABA) file. Parity row 158.
+-- 1. DO NOT APPLY THIS ITEM: replaced by 25_business_bank.sql, which the code now uses (26 Dec 2026).
+--    The business's own bank account, for the bank (ABA) file. Parity row 158.
 --    Until applied: the bank file refuses to generate (payroll.ts abaBusinessAccountProblem), and early pay is paid by the
 --    owner from their own banking and ticked "paid". Write path to build after: an owner-only settings form with step-up.
 alter table public.businesses

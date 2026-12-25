@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel'
@@ -765,8 +766,10 @@ export default function SuppliersPage() {
             <div className="flex gap-2">
               <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)' }}>Cancel</button>
               <button onClick={async () => {
-                await fetch('/api/warehouse/suppliers/' + selectedSupplierId, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business?.id }) })
-                setShowDeleteConfirm(false); setSelectedSupplierId(null); setActiveTab('overview'); load()
+                const done = await saveFetch('/api/warehouse/suppliers/' + selectedSupplierId, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business?.id }) })
+                setShowDeleteConfirm(false)
+                if (!done.ok) return   // still there: saveFetch has said why
+                setSelectedSupplierId(null); setActiveTab('overview'); load()
               }} className="flex-1 py-2 rounded-xl text-sm font-medium" style={{ background: 'rgba(239,68,68,0.2)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}>
                 Delete
               </button>

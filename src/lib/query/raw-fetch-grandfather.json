@@ -163,7 +163,7 @@
 "src/app/dashboard/warehouse/returns/page.tsx":1,
 "src/app/dashboard/warehouse/serials/page.tsx":2,
 "src/app/dashboard/warehouse/stock/page.tsx":2,
-"src/app/dashboard/warehouse/suppliers/page.tsx":10,
+"src/app/dashboard/warehouse/suppliers/page.tsx":9,
 "src/app/dashboard/warehouse/transfers/page.tsx":4,
 "src/app/dashboard/warehouse/uom/page.tsx":4,
 "src/app/dashboard/warehouse/valuation/page.tsx":1,

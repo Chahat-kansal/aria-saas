@@ -13,7 +13,7 @@ let has: boolean | null = null, asked = 0
 /** Is there somewhere to keep a request? Yes is remembered; no is asked again after a minute, so applying the change needs no restart. */
 export async function availabilityIsAsked(now = Date.now()): Promise<boolean> {
   if (has || (has === false && now - asked < 60_000)) return has!
-  const { error } = await supabaseAdmin.from('staff_availability').select('status').limit(1)
+  const { error } = await supabaseAdmin.from('staff_availability').select('id').eq('status', 'pending').limit(1)
   if (error && (error as { code?: string }).code !== '42703') throw new Error('staff_availability read failed: ' + error.message)
   asked = now; has = !error
   return has

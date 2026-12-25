@@ -18,6 +18,7 @@ import { GET as GETcover, POST as POSTcover } from '@/app/api/staff/cover/route'
 import { POST as POSTshift } from '@/app/api/staff/roster/shift/route'
 import { PATCH as PATCHleave } from '@/app/api/staff/leave/[id]/route'
 import { POST as POSThome } from '@/app/api/staff/whos-in/home/route'
+import { POST as POSTowner } from '@/app/api/staff/availability/route'
 import { PATCH as PATCHavail } from '@/app/api/staff/availability/[id]/route'
 import { GET as GETmine, POST as POSTmine } from '@/app/api/staff/portal/availability/route'
 import { forgetAvailability } from './availability-requests'
@@ -138,6 +139,31 @@ describe('through the real routes', () => {
       const one = await send(POSTmine, { specific_date: '2027-02-09' }); expect(one.status).toBe(201); expect(one.body.waiting).toBe(false); expect(await counts()).toEqual([2, '2027-02-09'])
       expect((await get(GETmine)).body).toMatchObject({ asks: false, week: null }); state.user = { id: 'u-owner' }; const i = (await get(GETrequests)).body; expect(i.availability_asks).toBe(false); expect(i.rows.some((r: J) => r.kind === 'availability')).toBe(false)
       expect((await send(PATCHavail, { status: 'approved' }, uid(80))).status).toBe(404)
+    })
+    it('today, to the letter: the row saved has only the columns there are, and the staff app is shown the same rows it always was', async () => {
+      state.may_delete = ['staff_availability']; const old = ['business_id', 'created_at', 'day_of_week', 'id', 'is_recurring', 'reason', 'staff_member_id', 'unavailable_from', 'unavailable_until']
+      expect((await week(3, 4)).body).toEqual({ ok: true, waiting: false, lands_on: [] }); expect(await counts()).toEqual([3, 4])   // the new week replaces the old at once
+      for (const r of rowsOf('staff_availability')) expect(Object.keys(r).sort()).toEqual(old)
+      const d = await send(POSTmine, { specific_date: '2027-02-09', unavailable_from: '09:00', unavailable_until: '12:00', reason: 'Dentist' }); expect(d.status).toBe(201)
+      expect(Object.keys(rowsOf('staff_availability')[2]).sort()).toEqual([...old.filter(k => k !== 'day_of_week'), 'specific_date'].sort())
+      const shown = (await get(GETmine)).body; expect(shown.week).toBeNull(); expect(shown.asks).toBe(false); expect([...shown.availability].sort((a: J, b: J) => String(a.id).localeCompare(b.id))).toEqual([...rowsOf('staff_availability')].sort((a, b) => String(a.id).localeCompare(String(b.id))))
+    })
+    // scripts/db-shape/known.json lists six uses of columns file 26 adds. This is what makes that safe: every route that touches this table, run against
+    // the database as it is, names none of them but the one question "is the column there?", whose answer (42703) is handled. With the columns, all six run.
+    it('without the columns nothing names them except the question itself; with them every listed use runs', async () => {
+      const NEW = ['insert status', 'eq status', 'update status', 'update decided_by', 'update decided_at'], named = () => [...new Set(state.touched.filter(t => /^staff_availability \w+ (status|decided_by|decided_at)$/.test(t)).map(t => t.replace('staff_availability ', '')))].sort()
+      const every = async () => {
+        state.may_delete = ['staff_availability']; state.touched = []; const codes: number[] = []; let ask = uid(80)
+        for (const yes of ['declined', 'approved']) {
+          state.user = { id: 'u-mia' }; codes.push((await get(GETmine)).status, (await send(POSTmine, { specific_date: yes === 'approved' ? '2027-02-09' : '2027-02-16' })).status, (await week(3, 4)).status)
+          state.user = { id: 'u-owner' }; const i = await get(GETrequests); codes.push(i.status); ask = i.body.rows.find((r: J) => r.kind === 'availability' && r.words.includes('every week'))?.id ?? ask
+          codes.push((await send(PATCHavail, { status: yes }, ask)).status)
+          codes.push((await send(POSTowner, { staff_member_id: MIA, day_of_week: 5, available: false })).status, (await send(POSTowner, { staff_member_id: MIA, specific_date: '2027-02-23' })).status)
+        }
+        await counts(); return codes
+      }
+      expect(await every()).toEqual([200, 201, 200, 200, 404, 200, 200, 200, 200, 200, 200, 404, 200, 200].map((c, n) => (n === 8 ? 201 : c))); expect(named()).toEqual(['eq status'])   // the question is a filter now, so it needs one entry on the known list, not two
+      request(); state.touched = []; const after = await every(); expect(after.every(c => c < 300)).toBe(true); expect(named()).toEqual([...NEW].sort())
     })
     it('once it can: it waits, does not count, and a yes brings it in', async () => {
       request(); expect((await send(POSTmine, { specific_date: '2027-02-09' })).body.waiting).toBe(true); expect(await counts()).toEqual([2])

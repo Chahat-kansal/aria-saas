@@ -20,7 +20,7 @@ export const OVERRIDES = {
   user_active_business: { count: 1, row: { user_id: USER, business_id: BIZ } },
   announcements: { count: 0 },
   // TEAM-7 pay tables: empty, or made-up rows would be closed pay periods and corrections nobody made.
-  pay_periods: { count: 0 }, timesheet_edits: { count: 0 }, pay_corrections: { count: 0 }, sales_plans: { count: 0 },
+  business_bank_details: { count: 0 }, pay_periods: { count: 0 }, timesheet_edits: { count: 0 }, pay_corrections: { count: 0 }, sales_plans: { count: 0 },
   aria_marketing_drafts: { row: i => ({ channels: ['community'], status: i % 2 ? 'proposed' : 'posted', post_type: 'update' }) },
   profiles: { count: 1, row: { id: USER } },
   pos_settings: { count: 1 }, pos_online_settings: { count: 1 }, // one row per business, as the database insists
