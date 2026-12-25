@@ -35,7 +35,9 @@ for (const size of Object.keys(SIZES).filter(s => !only || s === only)) {
   await then('04-roster-leave-sheet', () => menu(id('roster-person-name'), 'leave'), ['Leave for']); await esc()
   await then('05-roster-repeating-sheet', () => menu(id('roster-person-name'), 'repeating'), ['repeating weeks']); await esc()
   await then('06-roster-columns-sheet', async () => { if (phone && !(await id('roster-columns').isVisible())) await p.locator('[aria-label="More"], [title="More"]').first().click(); await id('roster-columns').click() }); await esc()
-  for (const [i, tab] of ['problems', 'who-can-come', 'hours-wages', 'shape'].entries()) await then(`0${7}${'abcd'[i]}-roster-drawer-${tab}`, () => p.locator(sel('roster-drawer-tab', { tab })).first().click())
+  // On a phone there is no strip: the same cards are further down the page.
+  if (phone) await then('07-roster-cards-below', () => p.evaluate(() => { const m = [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY))[0] ?? document.scrollingElement; m.scrollTop = m.scrollHeight }))
+  else for (const [i, tab] of ['problems', 'who-can-come', 'hours-wages', 'shape'].entries()) await then(`0${7}${'abcd'[i]}-roster-drawer-${tab}`, () => p.locator(sel('roster-drawer-tab', { tab })).first().click())
   for (const [name, view, wait] of [['08-roster-by-area', 'area', []], ['09-roster-day', 'day', []], ['10-roster-four-weeks', 'weeks', []]]) { await page(name + '-start', roster, ['Al Reyes'], false); notes.pop(); await then(name, async () => { const b = p.locator(sel('roster-view', { view })).first(); if (!(await b.isVisible())) await p.locator('[aria-label="More"], [title="More"]').first().click(); await b.click(); await p.waitForTimeout(1500) }, wait) }
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('aria.roster.look', JSON.stringify({ look: 'dark', roomy: false })) })
   await page('11-roster-dark', roster, ['Al Reyes'], false)
@@ -46,7 +48,7 @@ for (const size of Object.keys(SIZES).filter(s => !only || s === only)) {
   await page('15-timesheets', '/dashboard/staff/timesheets?week=' + L, ['Zara Haddad'])
   await then('16-timesheets-fix', () => p.locator(sel('exceptions-row', { 'staff-id': zara.id })).locator(sel('exception-fix')).first().click(), ['Why'])
   await page('17-timecard', `/dashboard/staff/timecard?staff=${mei.id}&week=${L}`, ['Mei Tanaka'])
-  await page('18-leave', '/dashboard/staff/leave', ['Sione'])
+  await page('18-leave', '/dashboard/staff/leave', ['Anneliese'])
   await page('19-people', '/dashboard/staff/people', ['Al Reyes'])
   await page('20-person', `/dashboard/staff/${mei.id}`, ['Mei Tanaka'])
   await then('21-person-edit', () => p.getByRole('button', { name: 'Edit', exact: true }).first().click())
