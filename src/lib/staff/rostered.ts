@@ -8,7 +8,7 @@ import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { toAESTEnd, toAESTStart } from '@/lib/date-au'
 import type { ShiftEntry } from './roster'
-import { naiveWall, removedShifts, toShift, usableShifts, type AvailabilityRow, type RemovedShift } from './roster-shape'
+import { availabilityCounts, naiveWall, removedShifts, toShift, usableShifts, type AvailabilityRow, type RemovedShift } from './roster-shape'
 import { mondayOf } from './schedule-week'
 import { partOf, type Window } from './time-off'
 
@@ -61,12 +61,12 @@ export async function loadTeamDays(businessId: string, from: string, to: string,
 export async function loadAbsences(businessId: string, from: string, to: string): Promise<{ leave: LeaveSpan[]; unavailable: AvailabilityRow[] }> {
   const [leaveQ, availQ] = await Promise.all([
     supabaseAdmin.from('staff_leave').select('id,staff_id,start_date,end_date,leave_type,status,notes').eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', to).gte('end_date', from),
-    supabaseAdmin.from('staff_availability').select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until').eq('business_id', businessId),
+    supabaseAdmin.from('staff_availability').select('*').eq('business_id', businessId),
   ])
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
   if (availQ.error) throw new Error('staff_availability read failed: ' + availQ.error.message)
   // The old accrual job stored a credit as a one-day approved leave row; nobody is away on those days.
-  return { leave: ((leaveQ.data ?? []) as Array<LeaveSpan & { notes?: string | null }>).filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => { const part = partOf(l); return part ? { ...l, part } : l }), unavailable: (availQ.data ?? []) as AvailabilityRow[] }
+  return { leave: ((leaveQ.data ?? []) as Array<LeaveSpan & { notes?: string | null }>).filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => { const part = partOf(l); return part ? { ...l, part } : l }), unavailable: ((availQ.data ?? []) as AvailabilityRow[]).filter(availabilityCounts) }
 }
 
 /** The published shift a clock-in belongs to: same person, nearest start, no more than 6 hours away. */

@@ -13,6 +13,7 @@ const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg
 const INP: React.CSSProperties = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 14, width: '100%', outline: 'none' }
 
 interface LeaveRequest {
+  /** They have a mobile on file, so approving texts them. */ texts?: boolean
   id: string; staff_id: string; staff_name?: string; leave_type: string
   start_date: string; end_date: string; days_taken: number; status: string
   notes: string | null; created_at: string; approved_at?: string | null
@@ -202,7 +203,7 @@ export default function LeavePage() {
                       </div>
                       {req.status === 'pending' && (
                         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                          <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Approve</button>
+                          <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600 }}>{req.texts ? 'Approve and text them' : 'Approve'}</button>
                           <button onClick={() => action(req.id,'declined')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: 'var(--team-bad-soft, rgba(239,68,68,0.1))', color: C.red, border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}>Decline</button>
                         </div>
                       )}

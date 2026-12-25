@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * TEAM-7 — running the day: who is in now, someone calls in sick, and the one requests inbox.
  * MUTATIONS (each turns the named test red): drop the absent check in whosIn; call a break "in"; leave putLeaveOnRoster out of the leave route;
- * show a manager their own request; give a casual with no balance a null.
+ * show a manager their own request; give a casual with no balance a null;
+ * let a waiting "can't work" count; keep the old week after a yes; leave the sick person's shift whole; open the rest from the shift's start.
  */
 vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('./team3-fake-db')).fakeDb }))
 vi.mock('@/lib/supabase-server', async () => { const { fakeDb } = await import('./team3-fake-db'); return { createServerSupabaseClient: () => fakeDb } })
@@ -10,13 +11,17 @@ vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async 
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f }))
 vi.mock('./notices-store', () => ({ syncNotices: async () => ({}) }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: async () => null }))
-import { reset, rowsOf, state } from './team3-fake-db'
+import { COLUMNS, reset, rowsOf, state } from './team3-fake-db'
 import { GET as GETin } from '@/app/api/staff/whos-in/route'
 import { GET as GETrequests } from '@/app/api/staff/requests/route'
 import { GET as GETcover, POST as POSTcover } from '@/app/api/staff/cover/route'
 import { POST as POSTshift } from '@/app/api/staff/roster/shift/route'
 import { PATCH as PATCHleave } from '@/app/api/staff/leave/[id]/route'
-import { shiftForClockIn } from './rostered'
+import { POST as POSThome } from '@/app/api/staff/whos-in/home/route'
+import { PATCH as PATCHavail } from '@/app/api/staff/availability/[id]/route'
+import { GET as GETmine, POST as POSTmine } from '@/app/api/staff/portal/availability/route'
+import { forgetAvailability } from './availability-requests'
+import { loadAbsences, shiftForClockIn } from './rostered'
 import { balanceFor } from './requests-inbox'
 import { byArea, draftFor, whosIn, type InSheet, type InShift } from './whos-in'
 
@@ -100,6 +105,53 @@ describe('through the real routes', () => {
     state.user = { id: 'u-mia' }
     const m = (await get(GETrequests)).body; expect(m.rows.map((r: J) => r.id)).toEqual([uid(70)])
     expect((await get(GETin)).body.phones).toBeNull()        // numbers are the owner's
+  })
+  const onClock = (at: string, allowances: unknown = []) => rowsOf('pos_timesheets').push({ id: uid(50), business_id: 'b1', staff_member_id: ANA, staff_name: 'Ana Lee', clock_in: at, clock_out: null, break_minutes: 0, pay_rate_cents: 3000, allowances, status: 'active', approved: false, updated_at: at })
+  it('home sick: clocked out at the real time, the shift ends then, the rest is open, nothing on leave unless asked', async () => {
+    vi.setSystemTime(new Date('2027-02-01T00:40:00Z')) // 11:40 am
+    onClock('2027-01-31T22:02:00Z'); expect((await get(GETin)).body.rows.find((r: J) => r.id === ANA)).toMatchObject({ state: 'in', on: { minutes: 158 }, today: [{ cant: false }] })
+    const r = await send(POSThome, { staff_id: ANA, shift_id: 's1', week_start: D, record: false }); expect(r.status).toBe(200); expect(r.body).toMatchObject({ out: '11:40', open: 1, missed: [], recorded: false })
+    expect(rowsOf('pos_timesheets')[0].clock_out).toBe('2027-02-01T00:40:00.000Z'); expect(rowsOf('staff_leave').filter(l => l.leave_type === 'sick')).toHaveLength(0)
+    expect(roster().find(s => s.id === 's1')).toMatchObject({ start_time: D + 'T09:00:00', end_time: D + 'T11:40:00' })
+    expect(rowsOf('staff_shifts')).toMatchObject([{ status: 'open', start_time: '2027-02-01T00:40:00.000Z', end_time: '2027-02-01T04:00:00.000Z' }])
+    expect((await get(GETin)).body.rows.find((r: J) => r.id === ANA)).toMatchObject({ state: 'done', on: null }); expect((await send(POSThome, { staff_id: ANA, shift_id: 's1', week_start: D })).status).toBe(409)
+  })
+  it('home sick with the time off recorded, on a break, and a shift past midnight', async () => {
+    vi.setSystemTime(new Date('2027-02-01T00:40:00Z')); onClock('2027-01-31T22:02:00Z', [{ type: 'break', start: '2027-02-01T00:30:00Z', end: null }])
+    expect((await send(POSThome, { staff_id: ANA, shift_id: 's1', week_start: D, record: true })).body).toMatchObject({ recorded: true, missed: [] }); expect(rowsOf('pos_timesheets')[0].break_minutes).toBe(10)
+    expect(rowsOf('staff_leave').find(l => l.leave_type === 'sick')).toMatchObject({ staff_id: ANA, start_date: D, notes: 'Part day 11:40 to 15:00. Went home sick' })
+    rowsOf('pos_timesheets').length = 0; rowsOf('staff_shifts').length = 0; (rowsOf('pos_rosters')[0].shifts as J[]).push(saved('n1', ANA, D, { start_time: D + 'T21:00:00', end_time: '2027-02-02T05:00:00' })); vi.setSystemTime(new Date('2027-02-01T12:30:00Z')) // 11:30 pm
+    onClock('2027-02-01T10:00:00Z'); const n = (await send(POSThome, { staff_id: ANA, shift_id: 'n1', week_start: D, record: true })).body; expect(n.recorded).toBe(false); expect(n.missed[0]).toContain('past midnight')
+    expect(roster().find(s => s.id === 'n1')!.end_time).toBe(D + 'T23:30:00'); expect(rowsOf('staff_shifts')).toMatchObject([{ start_time: '2027-02-01T12:30:00.000Z', end_time: '2027-02-01T18:00:00.000Z' }])
+  })
+  it('who is in keeps what the older cards alone showed: drafts, people off the list, names with no record', async () => {
+    (rowsOf('pos_rosters')[0].shifts as J[]).push(saved('z', uid(99), D, { staff_name: 'Old Hand' })); rowsOf('pos_timesheets').push({ id: uid(51), business_id: 'b1', staff_member_id: null, staff_name: 'Temp', clock_in: '2027-01-31T22:00:00Z', clock_out: null, allowances: [] })
+    const b = (await get(GETin)).body; expect(b.others).toMatchObject([{ name: 'Old Hand', start: D + 'T09:00:00' }]); expect(b.unlinked).toMatchObject([{ name: 'Temp', minutes: 25 }]); expect(b.draft).toBe(false)
+    Object.assign(rowsOf('pos_rosters')[0], { published: false, status: 'draft' }); const c = (await get(GETin)).body; expect(c.draft).toBe(true); expect(c.drafted.length).toBe(3)
+  })
+
+  describe('a "can’t work", before and after the database can hold a request', () => {
+    const week = (...d: number[]) => send(POSTmine, { replace_recurring: true, recurring: d.map(day_of_week => ({ day_of_week, unavailable_from: '00:00', unavailable_until: '23:59' })) }), counts = async () => (await loadAbsences('b1', D, D)).unavailable.map(u => u.day_of_week ?? u.specific_date)
+    const plain = [...COLUMNS.staff_availability], request = () => { COLUMNS.staff_availability = [...plain, 'status', 'decided_by', 'decided_at']; forgetAvailability(); for (const r of rowsOf('staff_availability')) r.status = 'approved' }
+    beforeEach(() => { COLUMNS.staff_availability = [...plain]; forgetAvailability(); state.user = { id: 'u-mia' }; rowsOf('staff_availability').push({ id: uid(80), business_id: 'b1', staff_member_id: MIA, day_of_week: 2, specific_date: null, is_recurring: true, unavailable_from: null, unavailable_until: null, reason: null }); return () => { COLUMNS.staff_availability = [...plain]; forgetAvailability() } })
+    it('today: it counts at once and nothing waits', async () => {
+      const one = await send(POSTmine, { specific_date: '2027-02-09' }); expect(one.status).toBe(201); expect(one.body.waiting).toBe(false); expect(await counts()).toEqual([2, '2027-02-09'])
+      expect((await get(GETmine)).body).toMatchObject({ asks: false, week: null }); state.user = { id: 'u-owner' }; const i = (await get(GETrequests)).body; expect(i.availability_asks).toBe(false); expect(i.rows.some((r: J) => r.kind === 'availability')).toBe(false)
+      expect((await send(PATCHavail, { status: 'approved' }, uid(80))).status).toBe(404)
+    })
+    it('once it can: it waits, does not count, and a yes brings it in', async () => {
+      request(); expect((await send(POSTmine, { specific_date: '2027-02-09' })).body.waiting).toBe(true); expect(await counts()).toEqual([2])
+      state.user = { id: 'u-owner' }; const i = (await get(GETrequests)).body, a = i.rows.find((r: J) => r.kind === 'availability'); expect(a).toMatchObject({ staff_id: MIA, name: 'Mia Lee', shifts: 0 }); expect(a.words).toContain('can’t work Tue')
+      expect((await send(PATCHavail, { status: 'approved' }, a.id)).status).toBe(200); expect(await counts()).toEqual([2, '2027-02-09']); expect((await send(PATCHavail, { status: 'declined' }, a.id)).status).toBe(409)
+    })
+    it('a repeating week is one request: yes replaces the old week, no leaves it, and becoming freer needs nobody', async () => {
+      request(); state.may_delete = ['staff_availability']; const r = await week(3, 4)
+      expect(r.status).toBe(200); expect(await counts()).toEqual([2]); expect((await get(GETmine)).body).toMatchObject({ week: 'waiting', availability: [{ day_of_week: 3 }, { day_of_week: 4 }] })
+      state.user = { id: 'u-owner' }; const find = async () => (await get(GETrequests)).body.rows.filter((x: J) => x.kind === 'availability'), a = await find(); expect(a).toHaveLength(1); expect(a[0].words).toBe('can’t work every week on Wednesday, Thursday')
+      expect((await send(PATCHavail, { status: 'declined' }, a[0].id)).status).toBe(200); expect(await counts()).toEqual([2]); state.user = { id: 'u-mia' }; expect((await get(GETmine)).body).toMatchObject({ week: 'declined', availability: [{ day_of_week: 2 }] })
+      await week(5); state.user = { id: 'u-owner' }; expect((await send(PATCHavail, { status: 'approved' }, (await find())[0].id)).status).toBe(200); expect(await counts()).toEqual([5])
+      state.user = { id: 'u-mia' }; expect((await week()).body.waiting).toBe(false); expect(await counts()).toEqual([])
+    })
   })
 })
 

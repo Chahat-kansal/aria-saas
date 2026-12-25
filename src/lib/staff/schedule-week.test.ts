@@ -69,7 +69,9 @@ describe('the Staff page uses the venue-week helpers, not local-midnight-as-UTC'
   })
   // TEAM-4 — the Staff page's own roster and timesheet tabs are gone; the pages they duplicated are held to the same rule.
   it('today, the roster page and the timesheets page read their week from schedule-week', () => {
-    expect(page).toContain('week_start=${venueMonday(tz)}')
+    // TEAM-7 — Today's roster is read by the server for "Who is in now"; what the page itself still reads is the venue's day.
+    expect(page).toContain('venueDayWindow(day, day, tz)')
+    expect(readFileSync(join(process.cwd(), 'src/lib/staff/whos-in-load.ts'), 'utf8')).toContain('venueToday(tz, now)')
     expect(readFileSync(join(process.cwd(), 'src/app/dashboard/staff/roster/page.tsx'), 'utf8')).toContain('weekDatesFrom(weekStart)')
     expect(readFileSync(join(process.cwd(), 'src/app/dashboard/staff/timesheets/page.tsx'), 'utf8')).toContain('venueMonday')
   })

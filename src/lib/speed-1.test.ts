@@ -170,7 +170,7 @@ describe('SPEED-1 — the browser asks once', () => {
   it('the sidebar and the clock widgets read through the one cache', () => {
     const side = src('components/dashboard/Sidebar.tsx')
     expect(side.match(/useRead</g)).toHaveLength(4)
-    expect(src('app/dashboard/staff/page.tsx').match(/useTodaySheets\(bid\)/g)).toHaveLength(2)
+    expect(src('app/dashboard/staff/page.tsx').match(/useTodaySheets\(bid\)/g)).toHaveLength(1)   // TEAM-7: the other widget became "Who is in now"
   })
   it('the dashboard shell reads the user once while loading', () => {
     const s = src('components/providers/BusinessProvider.tsx')

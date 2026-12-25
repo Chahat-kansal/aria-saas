@@ -23,7 +23,7 @@ export const offDuring = (l: { start_date: string; end_date: string; part?: Wind
 
 const ms = (t: string) => Date.parse(t.slice(0, 16) + ':00Z'), naive = (t: number) => new Date(t).toISOString().slice(0, 16) + ':00'
 /** The stretch of a shift between two moments, with the parts that fall inside it. null = too short to be a shift. */
-function cut(s: ShiftEntry, from: number, to: number): ShiftEntry | null {
+export function cutShift(s: ShiftEntry, from: number, to: number): ShiftEntry | null {
   let at = ms(s.start_time)
   const { parts, untimed } = partsOf(s), kept: ShiftPart[] = []
   for (const p of parts) { const a = Math.max(at, from), b = Math.min(at + p.min * 60_000, to); if (b > a) kept.push({ ...p, min: (b - a) / 60_000 }); at += p.min * 60_000 }
@@ -46,7 +46,7 @@ export function applyTimeOff(shifts: ShiftEntry[], off: TimeOff, published: bool
   for (const s of shifts) {
     if (s.staff_member_id !== off.staff_id || s.absent || !offDuring({ start_date: off.from, end_date: off.to, part: off.part }, s.start_time, s.end_time) || (!off.part && s.start_time.slice(0, 10) < off.from)) { out.shifts.push(s); continue }
     const a = off.part ? ms(`${off.from}T${off.part.from}`) : -Infinity, b = off.part ? ms(`${off.from}T${off.part.to}`) : Infinity
-    const before = a > ms(s.start_time) ? cut(s, ms(s.start_time), a) : null, after = b < ms(s.end_time) ? cut(s, b, ms(s.end_time)) : null
+    const before = a > ms(s.start_time) ? cutShift(s, ms(s.start_time), a) : null, after = b < ms(s.end_time) ? cutShift(s, b, ms(s.end_time)) : null
     if (!before && !after) { const gone = { ...s, absent: { reason: 'On leave', at: off.at, by: off.by, leave_id: off.leave_id }, declined_at: off.at, decline_reason: 'On leave', confirmed_by_staff: false }; out.shifts.push(gone); out.empty.push(gone); continue }
     const told = { confirmed_by_staff: false, answered_at: null, moved_from: published ? { start: s.start_time, end: s.end_time, at: off.at } : s.moved_from ?? null }
     const kept: ShiftEntry[] = [before && { ...before, ...told }, after && { ...after, ...told, ...(before ? { id: newId(), told: null, moved_from: null, tasks: [] } : {}) }].flatMap(x => (x ? [x as ShiftEntry] : []))

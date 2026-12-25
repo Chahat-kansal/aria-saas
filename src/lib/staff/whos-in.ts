@@ -18,11 +18,14 @@ export interface InRow {
   late_minutes: number | null
   area: string | null
   shift: { id: string; week_start: string; start: string; end: string; /** On the saved roster, so it can be covered or marked. */ roster: boolean; started: boolean } | null
+  /** Clocked in at, and minutes since. null = not on the clock. */ on: { since: string; minutes: number } | null
+  /** Every shift they have today, with their own "can't". */ today: Array<{ start: string; end: string; cant: boolean }>
 }
 
 const ms = (wall: string) => Date.parse(wall.slice(0, 16) + ':00Z'), gap = (a: string, b: string) => Math.round((ms(b) - ms(a)) / 60_000)
 /** 9 am, 1:30 pm. */
 export const clock12 = (wall: string) => { const h = Number(wall.slice(11, 13)), m = wall.slice(14, 16); return `${h % 12 || 12}${m === '00' ? '' : ':' + m} ${h < 12 ? 'am' : 'pm'}` }
+export const forWords = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ''}`)
 export const lateWords = (n: number) => (n < 60 ? `${n} min late` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ''} late`)
 /** Where someone on this shift is meant to be at this minute: a shift can change area part-way. */
 export function areaAt(s: InShift, now: string): string | null {
@@ -35,9 +38,12 @@ export function whosIn(i: { now: string; people: InPerson[]; shifts: InShift[]; 
   const { now } = i, today = now.slice(0, 10)
   return i.people.map((p): InRow => {
     const near = i.shifts.filter(s => s.staff_member_id === p.id).sort((a, b) => a.start_time.localeCompare(b.start_time)), sheets = i.sheets.filter(s => s.staff_member_id === p.id).sort((a, b) => a.in.localeCompare(b.in))
+    // Today's shifts, and last night's while it is still running.
+    const mine = near.filter(s => s.start_time.slice(0, 10) === today || (s.start_time.slice(0, 10) < today && ms(s.end_time) > ms(now)))
     const row = (state: InState, group: Group, words: string, s: InShift | null, late: number | null = null): InRow => ({
       id: p.id, name: p.name, first: p.first, state, group, words, late_minutes: late, area: (s && areaAt(s, now)) || p.department,
       shift: s && { id: s.id, week_start: s.week_start, start: s.start_time, end: s.end_time, roster: s.source === 'roster', started: ms(s.start_time) <= ms(now) },
+      on: on ? { since: on.in, minutes: gap(on.in, now) } : null, today: mine.map(x => ({ start: x.start_time, end: x.end_time, cant: !!x.declined_at && !x.absent })),
     })
     const on = sheets.filter(s => s.state === 'working' || s.state === 'on_break').pop()
     if (on) {
@@ -45,8 +51,6 @@ export function whosIn(i: { now: string; people: InPerson[]; shifts: InShift[]; 
       if (on.state === 'on_break') return row('on-break', 'break', `Break since ${clock12(on.break_since ?? on.in)}${tail}`, s, late > 0 ? late : null)
       return late > GRACE_MIN ? row('late', 'late', `In ${clock12(on.in)}${tail}`, s, late) : row('in', 'in', `In ${clock12(on.in)}${tail}${s ? '' : ', no shift'}`, s, late > 0 ? late : null)
     }
-    // Today's shifts, and last night's while it is still running.
-    const mine = near.filter(s => s.start_time.slice(0, 10) === today || (s.start_time.slice(0, 10) < today && ms(s.end_time) > ms(now)))
     const clocked = new Set(sheets.map(c => i.match(near, p.id, c.in)?.id)), open = mine.filter(s => !s.absent && !s.declined_at && !clocked.has(s.id))
       // "Finished" is only ever a real clock-out. A shift that is over with no clock record is its own state: nothing says it was worked or missed.
     const due = open.find(s => ms(s.start_time) <= ms(now) && ms(s.end_time) > ms(now))

@@ -13,7 +13,7 @@ import { OwnerSheet } from './NeedsYou'
 const day = (s: string) => new Date(s + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const small: CSSProperties = { display: 'block', fontSize: 14, color: C.muted, lineHeight: 1.45 }
 const usd = (c: number) => '$' + (Math.abs(c) / 100).toFixed(0)
-const KIND = { leave: 'Leave', swap: 'Swap', 'open-shift': 'Open shift' } as const
+const KIND = { leave: 'Leave', availability: 'Can’t work', swap: 'Swap', 'open-shift': 'Open shift' } as const
 
 export function RequestsButton({ style }: { style: CSSProperties }) {
   const q = useRead<Inbox>('/api/staff/requests', { what: 'the requests waiting', quiet: true, every: 60_000 }), [open, setOpen] = useState(false), close = useCallback(() => setOpen(false), []), n = q.data?.count
@@ -29,12 +29,12 @@ function RequestsInbox({ q, failed, reload, onClose }: { q: Inbox | null; failed
   const [busy, setBusy] = useState(''), [said, setSaid] = useState('')
   const answer = async (r: InboxRow, yes: boolean) => {
     setBusy(r.id); setSaid('')
-    const url = r.kind === 'leave' ? `/api/staff/leave/${r.id}` : `/api/staff/swap/${r.id}`
+    const url = r.kind === 'leave' ? `/api/staff/leave/${r.id}` : r.kind === 'availability' ? `/api/staff/availability/${r.id}` : `/api/staff/swap/${r.id}`
     const a = await saveFetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: yes ? 'approved' : 'declined' }) })
     if (a.ok) {
       const j = await a.clone().json().catch(() => ({})) as { published?: boolean | null; roster?: { empty: number; changed: number; missed: string[] } | null }
       const hit = j.roster ? j.roster.empty + j.roster.changed : 0, draft = j.published === false ? ' That week is still a draft, so staff see it when you publish.' : ''
-      setSaid(!yes ? 'Declined. The roster stays as it was.' : r.kind === 'leave' ? `Approved. ${hit ? `${r.name} is off ${hit === 1 ? 'the shift' : `${hit} shifts`} in that time, so ${hit === 1 ? 'it needs' : 'they need'} cover.` : 'No shifts needed changing.'}${j.roster?.missed.length ? ` Not changed: ${j.roster.missed.join(' ')}` : ''}` : `Approved. The roster is updated.${draft}`)
+      setSaid(!yes ? 'Declined. The roster stays as it was.' : r.kind === 'leave' ? `Approved. ${hit ? `${r.name} is off ${hit === 1 ? 'the shift' : `${hit} shifts`} in that time, so ${hit === 1 ? 'it needs' : 'they need'} cover.` : 'No shifts needed changing.'}${j.roster?.missed.length ? ` Not changed: ${j.roster.missed.join(' ')}` : ''}` : r.kind === 'availability' ? `Approved. The roster now shows ${r.name} can’t work then.${r.shifts ? ` ${r.shifts === 1 ? 'The shift' : `The ${r.shifts} shifts`} they already have then ${r.shifts === 1 ? 'is' : 'are'} still on it.` : ''}` : `Approved. The roster is updated.${draft}`)
     }
     await reload(); setBusy('')
   }
@@ -50,16 +50,19 @@ function RequestsInbox({ q, failed, reload, onClose }: { q: Inbox | null; failed
         <span data-testid="request-balance" data-days={r.balance.days ?? 'unknown'} style={small}>{r.balance.words}</span>
         <span data-testid="request-others-off" data-count={r.others.length} style={{ ...small, ...(r.others.length ? { color: C.text } : {}) }}>{r.others.length ? `Also off then: ${r.others.join(', ')}` : 'Nobody else is off then'}</span>
         <span style={small}>{r.shifts ? `${r.shifts} rostered ${r.shifts === 1 ? 'shift' : 'shifts'} would need cover` : 'No rostered shifts in that time'}</span>
+      </> : r.kind === 'availability' ? <>
+        <span style={{ fontSize: 15.5, lineHeight: 1.45 }}><b>{r.name}</b> {r.words}</span>{r.note && <span style={small}>“{r.note}”</span>}
+        <span style={small}>{r.shifts ? `Already rostered on ${r.shifts} ${r.shifts === 1 ? 'shift' : 'shifts'} then in the next four weeks. A yes does not take them off.` : 'No rostered shifts then in the next four weeks'}</span>
       </> : <>
         <span style={{ fontSize: 15.5, lineHeight: 1.45 }}>{r.words}</span>{r.message && <span style={small}>“{r.message}”</span>}
         <span style={small}>{r.passed ? 'This shift has already started, so it is too late to approve.' : r.cost_cents === null ? 'Cost unknown: a pay rate is missing' : r.kind === 'open-shift' ? `Costs ${usd(r.cost_cents)}` : Math.abs(r.cost_cents) < 50 ? 'Costs the same' : r.cost_cents > 0 ? `Costs ${usd(r.cost_cents)} more` : `Saves ${usd(r.cost_cents)}`}</span>
       </>}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        {!(r.kind !== 'leave' && r.passed) && <button type="button" data-testid="request-approve" disabled={!!busy} style={{ ...btn(true), flex: 1 }} onClick={() => void answer(r, true)}>{busy === r.id ? 'Saving…' : 'Approve'}</button>}
+        {!('passed' in r && r.passed) && <button type="button" data-testid="request-approve" disabled={!!busy} style={{ ...btn(true), flex: 1 }} onClick={() => void answer(r, true)}>{busy === r.id ? 'Saving…' : r.kind === 'leave' && r.texts ? 'Approve and text them' : 'Approve'}</button>}
         <button type="button" data-testid="request-decline" disabled={!!busy} style={{ ...btn(), flex: 1 }} onClick={() => void answer(r, false)}>Decline</button>
       </div></li>)}</ul>
     {!!q?.with_colleague && <p style={para}>{q.with_colleague} more {q.with_colleague === 1 ? 'is' : 'are'} waiting for a colleague to say yes first.</p>}
-    {q?.rows.some(r => r.kind === 'leave') && <p style={para}>Approving leave texts them that it is approved. Declining does not, so tell them yourself.</p>}
-    <p style={para}>When staff change the days they can’t work, it saves straight away and shows on the roster. It is not a request, so it is not listed here.</p>
+    {q?.rows.some(r => r.kind === 'leave') && <p style={para}>Declining leave does not text them, so tell them yourself.</p>}
+    {q?.availability_asks === false && <p style={para}>When staff change the days they can’t work, it saves straight away and shows on the roster. It is not a request, so it is not listed here.</p>}
   </div></OwnerSheet>
 }

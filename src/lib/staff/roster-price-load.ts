@@ -155,7 +155,7 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
       .select('id,first_name,last_name,staff_member_skills(staff_skills(name))')
       .eq('business_id', businessId).eq('status', 'active').limit(100),
     supabaseAdmin.from('staff_availability')
-      .select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until')
+      .select('*')
       .eq('business_id', businessId),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)

@@ -277,19 +277,21 @@ describe('one question, one request', () => {
     await k.open(k.React.createElement(k.X.Sidebar, { key: 1 }), k.React.createElement(k.X.Sidebar, { key: 2 }))
     for (const u of ['badge-counts', 'business-health-quick', 'inbox?filter=unread', 'features/disabled']) expect(k.asked(u), u).toBe(1)
   })
-  it('clocking in: both clock widgets ask once between them, and both show it at once', async () => {
+  // TEAM-7 — the ON SHIFT strip became "Who is in now", which has its own address: after a clock-in it must read again by itself.
+  it('clocking in: the clock box and who is in ask once each, and both show it at once', async () => {
     const on: Array<{ id: string; staff_name: string; clock_in: string; clock_out: null; total_minutes: null; approved: false; status: string }> = []
     const k = await start(`export { default as Staff } from '@/app/dashboard/staff/page'`, c => {
       if (c.url === '/api/pos/timesheets' && c.method === 'POST') { on.push({ id: 't1', staff_name: 'Sam Lee', clock_in: new Date().toISOString(), clock_out: null, total_minutes: null, approved: false, status: 'open' }); return { body: { ok: true } } }
       if (c.url.startsWith('/api/pos/timesheets')) return { body: { sessions: on } }
       if (c.url.startsWith('/api/staff/members')) return { body: { members: [{ id: 'm1', first_name: 'Sam', last_name: 'Lee', status: 'active' }] } }
       if (c.url.startsWith('/api/staff/attention')) return { status: 500, body: { error: 'x' } }
+      if (c.url === '/api/staff/whos-in') return { body: { at: '10:00', today: '2026-12-26', areas: [], phones: {}, draft: false, drafted: [], others: [], unlinked: [], rows: [{ id: 'm1', name: 'Sam Lee', first: 'Sam', area: null, late_minutes: null, shift: null, today: [], ...(on.length ? { state: 'in', group: 'in', words: 'In 10 am, no shift', on: { since: '2026-12-26T10:00', minutes: 0 } } : { state: 'not-today', group: 'off', words: 'Not on today', on: null }) }] } }
       return { body: {} }
     })
-    await k.open(k.React.createElement(k.X.Staff)); expect(k.text()).toContain('No staff currently clocked in')
+    await k.open(k.React.createElement(k.X.Staff)); expect(k.text()).toContain('Nobody is clocked in')
     const day = k.calls.filter(c => c.method === 'GET' && c.url.startsWith('/api/pos/timesheets')).map(c => c.url)
     expect(new Set(day).size).toBe(day.length)   // no address asked for twice while opening
     await k.set(k.dom.window.document.querySelector('[aria-label="Who is clocking in"]'), 'Sam Lee'); await k.press('Clock in')
-    expect(k.text()).not.toContain('No staff currently clocked in'); expect(k.text()).toContain('CLOCKED IN')
+    expect(k.text()).not.toContain('Nobody is clocked in'); expect(k.text()).toContain('In 10 am'); expect(k.text()).toContain('CLOCKED IN')
   })
 })
