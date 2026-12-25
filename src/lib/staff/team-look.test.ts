@@ -1,0 +1,91 @@
+// TEAM-7 — the whole Team section wears one look. A colour typed straight into a page would stay dark on light paper (or light on dark), so every word
+// and every ground goes through a name, with the old dark colour as its fallback: color: 'var(--text-primary, #E8EDE7)'.
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { keptLook, LOOKS, ownInk, teamCss, teamVars, tint } from './schedule-look'
+
+const ROOTS = ['src/app/dashboard/staff', 'src/components/staff']
+const walk = (d: string): string[] => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.tsx$/.test(n) && !/\.test\./.test(n) ? [p.replace(/\\/g, '/')] : [] })
+const files = ROOTS.flatMap(walk)
+
+/** White paper in both looks, on purpose: a printed payslip, the box a signature is drawn in, the public job pages. Also used where no look is set. */
+const PAPER = ['src/components/staff/PayslipBody.tsx', 'src/components/staff/SignaturePad.tsx', 'src/components/staff/public-ui.tsx']
+/** Being changed by somebody else on 25 Dec 2026. THIS LIST MAY ONLY SHRINK: take a file off when it is done; never add one. */
+const NOT_YET = [
+  'src/app/dashboard/staff/page.tsx',
+  'src/app/dashboard/staff/payroll/[id]/page.tsx',
+  'src/app/dashboard/staff/payroll/page.tsx',
+  'src/app/dashboard/staff/reports/page.tsx',
+  'src/app/dashboard/staff/roster/page.tsx',
+  'src/app/dashboard/staff/timecard/page.tsx',
+  'src/app/dashboard/staff/timesheets/page.tsx',
+  'src/components/staff/DayLine.tsx',
+  'src/components/staff/DayLineSheets.tsx',
+  'src/components/staff/PhoneDay.tsx',
+  'src/components/staff/RosterBar.tsx',
+  'src/components/staff/RosterStrip.tsx',
+  'src/components/staff/Schedule.tsx',
+  'src/components/staff/Timecard.tsx',
+  'src/components/staff/TimesheetExport.tsx',
+  'src/components/staff/TimesheetReview.tsx',
+  'src/components/staff/TimesheetTable.tsx',
+  'src/components/staff/WeekGrid.tsx',
+  'src/components/staff/grid-bits.tsx',
+]
+const MOST = 19
+
+/** Lines, shadows and tick boxes are free: they are seen on both. Words, grounds and anything with no name in front of it are not. */
+const FREE = /^(border\w*|outline\w*|boxShadow|textShadow|accentColor|stroke)$/
+/** Colours a person is given and that are saved with them. They are data, not the look. */
+const DATA = /const (AVATAR_)?COLORS = \[|staff_color: |start_date: '', color: /
+function stripVars(l: string): string {
+  let out = l
+  for (let i = out.indexOf('var(--'); i >= 0; i = out.indexOf('var(--')) { let d = 0, j = i + 3; do { if (out[j] === '(') d++; if (out[j] === ')') d--; j++ } while (d > 0 && j < out.length); out = out.slice(0, i) + 'NAMED' + out.slice(j) }
+  return out
+}
+export function hardColours(src: string): string[] {
+  return src.split('\n').flatMap((raw, n) => {
+    if (/^\s*(\/\/|\*|\/\*)/.test(raw) || DATA.test(raw)) return []
+    const l = stripVars(raw).replace(/\/\*.*?\*\//g, ''), bad: string[] = []
+    for (const m of l.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)) {
+      const key = [...l.slice(0, m.index).matchAll(/\b([a-zA-Z]+)\s*[:=]\s*(?=[^=:])/g)].pop()?.[1] ?? ''
+      if (/^rgba\(0, ?0, ?0/.test(m[0]) || FREE.test(key) || /(\d(\.5)?px (solid|dashed|dotted|double) |0 0 \d+px )$/.test(l.slice(0, m.index)) || /gradient\($|gradient\(\d+deg, $/.test(l.slice(0, m.index)) && m[0].startsWith('rgba(127,127,127')) continue
+      bad.push(`${n + 1}: ${m[0]}`)
+    }
+    for (const m of l.matchAll(/\b(?:text|bg)-(?:white|black|(?:gray|zinc|slate|stone|neutral|red|orange|green|emerald|teal|cyan|sky|amber|yellow|lime|blue|indigo|violet|purple|pink|rose)-\d+)\b/g)) bad.push(`${n + 1}: ${m[0]}`)
+    return bad
+  })
+}
+
+describe('no Team page types a colour in', () => {
+  for (const f of files) if (!PAPER.includes(f) && !NOT_YET.includes(f)) it(f.replace(/^src\//, ''), () => { expect(hardColours(readFileSync(f, 'utf8'))).toEqual([]) })
+  it('the list of files still to do only shrinks', () => { expect(NOT_YET.length).toBeLessThanOrEqual(MOST); expect(new Set(NOT_YET).size).toBe(NOT_YET.length) })
+  it('the scan sees what it is for, and lets a named colour by', () => {
+    expect(hardColours("<p style={{ color: '#E8EDE7' }}>")).toHaveLength(1)
+    expect(hardColours("<p style={{ background: on ? 'rgba(255,255,255,0.05)' : 'var(--team-up, rgba(1,2,3,.4))' }}>")).toHaveLength(1)
+    expect(hardColours('<p className="text-white bg-red-500/20">')).toHaveLength(2)
+    expect(hardColours("<p style={{ color: 'var(--text-primary, #E8EDE7)', border: '1px solid rgba(255,255,255,.28)' }}>")).toEqual([])
+  })
+  it('a name of the section always has the old colour beside it: dark sets none of them', () => {
+    const bare = files.filter(f => !NOT_YET.includes(f)).flatMap(f => (readFileSync(f, 'utf8').match(/var\(--team-[a-z-]+\s*\)/g) ?? []).map(x => `${f} ${x}`)); expect(bare).toEqual([])
+  })
+  it('every name used is one the look sets', () => {
+    const known = new Set(Object.keys(teamVars(LOOKS.board))), used = files.flatMap(f => readFileSync(f, 'utf8').match(/--team-[a-z-]+/g) ?? []); expect([...new Set(used)].filter(x => !known.has(x))).toEqual([])
+  })
+})
+
+describe('the switch', () => {
+  const kept = new Map<string, string>()
+  beforeEach(() => { kept.clear(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null }) })
+  it('light unless the owner chose the dark roster; a broken value is light', () => {
+    expect(keptLook()).toBe('board'); kept.set('aria.roster.look', '{"look":"dark","roomy":true}'); expect(keptLook()).toBe('dark')
+    for (const x of ['{', 'null', '"dark"', '{"look":"board"}']) { kept.set('aria.roster.look', x); expect(keptLook()).toBe('board') }
+  })
+  it('dark sets nothing, so it is what it was', () => { expect(teamCss()).not.toContain('"dark"') })
+  it('the names stay inside the section: never on the page, the menu or the floating buttons', () => {
+    const css = teamCss(); expect(css).not.toMatch(/:root|(^|[,}])\s*(html|body)\s*[{,]/); expect(css).toContain('body:has([data-team-look="board"])>.team-sheet')
+  })
+  it('the section is wrapped once, menu and page together', () => { expect(readFileSync('src/app/dashboard/staff/layout.tsx', 'utf8')).toContain('<TeamLook><TeamNav />{children}</TeamLook>') })
+  it('a tint works for a name, and own colours stay as picked on dark', () => { expect(tint('var(--x, #fff)', 20)).toBe('color-mix(in srgb, var(--x, #fff) 20%, transparent)'); expect(ownInk('#abc')).toContain('var(--team-own, 100%)') })
+})

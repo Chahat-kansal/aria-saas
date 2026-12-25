@@ -14,7 +14,7 @@ export default function RosterByArea({ shifts, days, areas, onEdit }: { shifts: 
       {!on.length && <p style={{ fontSize: 14.5, color: C.muted, margin: '6px 0' }}>Nobody rostered.</p>}
       {[...named, { id: '', name: 'No area picked' }].map(a => { const here = on.filter(s => (s.area_id ?? '') === a.id).sort((x, y) => x.start_time.localeCompare(y.start_time)); return here.length ? <div key={a.id || 'none'} style={{ marginTop: 6 }}>
         <span style={{ fontSize: 14, color: C.muted }}>{a.name}</span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>{here.map(s => <button key={s.id} type="button" onClick={() => onEdit(s)} style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'transparent', color: C.text, fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer' }}>{s.staff_name} {s.start_time.slice(11, 16)}–{s.end_time.slice(11, 16)}</button>)}</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>{here.map(s => <button key={s.id} type="button" onClick={() => onEdit(s)} style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: 'transparent', color: C.text, fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer' }}>{s.staff_name} {s.start_time.slice(11, 16)}–{s.end_time.slice(11, 16)}</button>)}</div>
       </div> : on.length && a.id ? <p key={a.id} style={{ fontSize: 14, color: C.muted, margin: '6px 0 0' }}>{a.name}: nobody</p> : null })}
     </section> })}
   </div>

@@ -13,9 +13,9 @@ interface Leave { id: string; staff_id: string; name: string; leave_type: string
 interface Blackout { id: string; from: string; to: string; reason: string }
 interface Data { today: string; from: string; to: string; leave: Leave[]; blackouts: Blackout[]; holidays: Array<{ date: string; name: string }>; can_edit_blackouts: boolean }
 
-const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', green: '#2E7D5B', amber: '#B7791F', red: '#C0392B' }
-const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
-const btn: React.CSSProperties = { minHeight: 44, minWidth: 44, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'transparent', color: C.text, fontSize: 15, fontFamily: 'inherit', cursor: 'pointer', padding: '0 14px' }
+const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', green: 'var(--team-ok, #2E7D5B)', amber: 'var(--team-warn, #B7791F)', red: 'var(--team-bad, #C0392B)' }
+const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
+const btn: React.CSSProperties = { minHeight: 44, minWidth: 44, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: 'transparent', color: C.text, fontSize: 15, fontFamily: 'inherit', cursor: 'pointer', padding: '0 14px' }
 const pad = (n: number) => String(n).padStart(2, '0')
 const monthName = (ym: string) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1)).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const shiftMonth = (ym: string, n: number) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}` }
@@ -61,7 +61,7 @@ export function LeaveCalendar({ today }: { today: string }) {
           const label = `${formatAuDate(date)}${ok ? `, ${ok} away` : ''}${ask ? `, ${ask} asking` : ''}${bl ? ', blocked out' : ''}${hol ? `, ${hol.name}` : ''}`
           return (
             <button key={date} type="button" aria-label={label} aria-pressed={day === date} onClick={() => setDay(day === date ? null : date)}
-              style={{ minHeight: 48, borderRadius: 8, padding: '4px 2px', cursor: 'pointer', fontFamily: 'inherit', color: C.text, background: bl ? 'rgba(192,57,43,.14)' : C.card, border: `1.5px solid ${day === date ? 'var(--text-primary, #E8EDE7)' : date === d.today ? 'rgba(127,184,151,.6)' : C.line}` }}>
+              style={{ minHeight: 48, borderRadius: 8, padding: '4px 2px', cursor: 'pointer', fontFamily: 'inherit', color: C.text, background: bl ? 'var(--team-bad-soft, rgba(192,57,43,.14))' : C.card, border: `1.5px solid ${day === date ? 'var(--text-primary, #E8EDE7)' : date === d.today ? 'var(--team-accent, rgba(127,184,151,.6))' : C.line}` }}>
               <span style={{ display: 'block', fontSize: 14, fontWeight: date === d.today ? 700 : 400 }}>{Number(date.slice(8))}{hol ? '*' : ''}</span>
               <span style={{ display: 'flex', justifyContent: 'center', gap: 3, minHeight: 12, fontSize: 11, fontWeight: 700 }}>
                 {ok > 0 && <span style={{ color: C.green }}>{ok}</span>}{ask > 0 && <span style={{ color: C.amber }}>{ask}?</span>}
@@ -106,7 +106,7 @@ export function LeaveCalendar({ today }: { today: string }) {
           <label style={{ fontSize: 14, color: C.muted }}>First day<input type="date" value={b.from} onChange={e => setB(v => ({ ...v, from: e.target.value, to: v.to || e.target.value }))} style={{ ...field, marginTop: 5 }} /></label>
           <label style={{ fontSize: 14, color: C.muted }}>Last day<input type="date" value={b.to} min={b.from} onChange={e => setB(v => ({ ...v, to: e.target.value }))} style={{ ...field, marginTop: 5 }} /></label>
           <label style={{ fontSize: 14, color: C.muted }}>Why (staff do not see this)<input value={b.reason} maxLength={120} onChange={e => setB(v => ({ ...v, reason: e.target.value }))} placeholder="Christmas week" style={{ ...field, marginTop: 5 }} /></label>
-          <button type="button" disabled={!b.from || !b.to || busy} onClick={() => void edit({ action: 'add_blackout', ...b })} style={{ minHeight: 46, borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', opacity: !b.from || !b.to || busy ? 0.55 : 1 }}>{busy ? 'Saving…' : 'Block these dates'}</button>
+          <button type="button" disabled={!b.from || !b.to || busy} onClick={() => void edit({ action: 'add_blackout', ...b })} style={{ minHeight: 46, borderRadius: 10, border: 'none', background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #fff)', fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', opacity: !b.from || !b.to || busy ? 0.55 : 1 }}>{busy ? 'Saving…' : 'Block these dates'}</button>
         </div>
       )}
     </div>

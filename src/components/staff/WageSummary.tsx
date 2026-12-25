@@ -10,9 +10,9 @@ const muted = 'var(--text-secondary, #A8B5A8)'
 export default function WageSummary({ summary, weekDays, days }: { summary: RosterSummary; weekDays: string[]; /** null = not priced for this person, or not yet. */ days: PricedDay[] | null }) {
   const people = Object.keys(summary.by_staff).length
   return (
-    <section aria-label="The week by day" style={{ borderRadius: 12, padding: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+    <section aria-label="The week by day" style={{ borderRadius: 12, padding: 14, background: 'var(--team-up, rgba(255,255,255,0.04))', border: '1px solid var(--team-rule, rgba(255,255,255,0.08))' }}>
       <p style={{ margin: 0, fontSize: 15 }}><b>{summary.total_hours.toFixed(1)} hours</b> <span style={{ color: muted }}>across {people} {people === 1 ? 'person' : 'people'}</span></p>
-      {summary.conflicts.map((c, i) => <p key={i} style={{ margin: '6px 0 0', fontSize: 14, color: '#F6A5A0' }}>{c.staff_name}: {c.shift1} overlaps {c.shift2}</p>)}
+      {summary.conflicts.map((c, i) => <p key={i} style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--team-bad, #F6A5A0)' }}>{c.staff_name}: {c.shift1} overlaps {c.shift2}</p>)}
       <div style={{ overflowX: 'auto', marginTop: 10 }}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(74px, 1fr))', gap: 6, fontSize: 14, textAlign: 'center', lineHeight: 1.45 }}>
         {weekDays.map(day => {
           const d = summary.by_day[day], p = days?.find(x => x.date === day)

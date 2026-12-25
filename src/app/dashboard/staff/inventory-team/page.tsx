@@ -7,10 +7,10 @@ const ROLES = ['staff', 'cashier', 'manager', 'owner'] as const
 type Role = (typeof ROLES)[number]
 
 const ROLE_BADGE: Record<string, { bg: string; col: string }> = {
-  owner:   { bg: 'rgba(139,92,246,0.18)', col: '#a78bfa' },
-  manager: { bg: 'rgba(45,82,64,0.45)',   col: '#7FB897'  },
-  cashier: { bg: 'rgba(16,185,129,0.15)', col: '#34d399'  },
-  staff:   { bg: 'rgba(255,255,255,0.08)',col: 'rgba(255,255,255,0.55)' },
+  owner:   { bg: 'var(--team-accent-soft, rgba(139,92,246,0.18))', col: 'var(--team-accent, #a78bfa)' },
+  manager: { bg: 'var(--team-accent-soft, rgba(45,82,64,0.45))',   col: 'var(--team-accent, #7FB897)'  },
+  cashier: { bg: 'var(--team-accent-soft, rgba(16,185,129,0.15))', col: 'var(--team-ok, #34d399)'  },
+  staff:   { bg: 'var(--team-up, rgba(255,255,255,0.08))',col: 'var(--team-quiet, rgba(255,255,255,0.55))' },
 }
 
 const AVATAR_COLORS = ['#2D5240','#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899']
@@ -29,13 +29,15 @@ interface InvStaff {
   created_at: string | null
 }
 
-const G   = '#7FB897'
-const GD  = '#2D5240'
-const DIV = 'rgba(232,237,231,0.08)'
-const BGS = '#0E1812'
-const BGE = '#1A2620'
-const TP  = '#E8EDE7'
-const TS  = 'rgba(232,237,231,0.5)'
+const G   = 'var(--team-accent, #7FB897)'
+const GD  = 'var(--team-accent, #2D5240)'
+const DIV = 'var(--divider, rgba(232,237,231,0.08))'
+const BGS = 'var(--team-card, #0E1812)'
+const BGE = 'var(--team-up, #1A2620)'
+const TP  = 'var(--text-primary, #E8EDE7)'
+const TS  = 'var(--team-quiet, rgba(232,237,231,0.5))'
+// Words on a filled green button.
+const ON  = 'var(--team-on-accent, #7FB897)'
 
 function ini(name: string) {
   return name.split(' ').map(w => w[0] ?? '').join('').toUpperCase().slice(0, 2)
@@ -211,8 +213,8 @@ export default function InventoryTeamPage() {
           onClick={() => setShowAdd(v => !v)}
           style={{
             padding: '9px 18px', borderRadius: 9,
-            background: showAdd ? 'rgba(127,184,151,0.12)' : GD,
-            color: G, fontSize: 13, fontWeight: 700,
+            background: showAdd ? 'var(--team-accent-soft, rgba(127,184,151,0.12))' : GD,
+            color: showAdd ? G : ON, fontSize: 13, fontWeight: 700,
             border: '1px solid ' + (showAdd ? G : 'transparent'),
             cursor: 'pointer', flexShrink: 0,
           }}
@@ -224,7 +226,7 @@ export default function InventoryTeamPage() {
       {/* Toast */}
       {toast && (
         <div style={{
-          background: 'rgba(45,82,64,0.25)', border: '1px solid rgba(127,184,151,0.35)',
+          background: 'var(--team-accent-soft, rgba(45,82,64,0.25))', border: '1px solid var(--team-line, rgba(127,184,151,0.35))',
           borderRadius: 10, padding: '10px 16px', fontSize: 13, color: G, marginBottom: 16,
         }}>
           {toast}
@@ -233,7 +235,7 @@ export default function InventoryTeamPage() {
 
       {/* Add staff form */}
       {showAdd && (
-        <div style={{ border: '1px solid rgba(127,184,151,0.28)', borderRadius: 12, padding: 20, marginBottom: 20, background: BGS }}>
+        <div style={{ border: '1px solid var(--team-line, rgba(127,184,151,0.28))', borderRadius: 12, padding: 20, marginBottom: 20, background: BGS }}>
           <div style={{ fontSize: 14, fontWeight: 600, color: G, marginBottom: 14 }}>New inventory staff member</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>
             <div>
@@ -302,8 +304,8 @@ export default function InventoryTeamPage() {
               disabled={adding || !addName.trim()}
               style={{
                 padding: '9px 22px', borderRadius: 8,
-                background: addName.trim() ? GD : 'rgba(45,82,64,0.3)',
-                color: G, fontSize: 13, fontWeight: 700, border: 'none',
+                background: addName.trim() ? GD : 'var(--team-accent-soft, rgba(45,82,64,0.3))',
+                color: addName.trim() ? ON : G, fontSize: 13, fontWeight: 700, border: 'none',
                 cursor: addName.trim() && !adding ? 'pointer' : 'not-allowed',
                 opacity: addName.trim() ? 1 : 0.5,
               }}
@@ -317,9 +319,9 @@ export default function InventoryTeamPage() {
       {loading ? (
         <p style={{ color: TS, fontSize: 13, padding: '20px 0' }}>Loading…</p>
       ) : loadError ? (
-        <div role="alert" style={{ padding: '16px 18px', background: 'rgba(239,68,68,0.08)', borderRadius: 12, border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 13, color: '#fca5a5', flex: 1, minWidth: 200 }}>Couldn’t load your team: {loadError}</div>
-          <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid ' + DIV, background: GD, color: G, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+        <div role="alert" style={{ padding: '16px 18px', background: 'var(--team-bad-soft, rgba(239,68,68,0.08))', borderRadius: 12, border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 13, color: 'var(--team-bad, #fca5a5)', flex: 1, minWidth: 200 }}>Couldn’t load your team: {loadError}</div>
+          <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid ' + DIV, background: GD, color: ON, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       ) : staff.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '40px 24px', background: BGE, borderRadius: 12, border: '1px solid ' + DIV }}>
@@ -342,7 +344,7 @@ export default function InventoryTeamPage() {
                   <div key={s.id} style={{ border: '1px solid ' + DIV, borderRadius: 12, overflow: 'hidden', marginBottom: 8, background: BGE }}>
                     {/* Main row */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', flexWrap: 'wrap' }}>
-                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: 'var(--team-on-accent, #fff)', flexShrink: 0 }}>
                         {ini(s.name)}
                       </div>
                       <div style={{ flex: 1, minWidth: 120 }}>
@@ -353,26 +355,26 @@ export default function InventoryTeamPage() {
                           </span>
                           {pin
                             ? <span style={{ fontSize: 11, color: G, fontWeight: 600 }}>PIN set</span>
-                            : <span style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>No PIN — can't log in</span>
+                            : <span style={{ fontSize: 11, color: 'var(--team-bad, #ef4444)', fontWeight: 600 }}>No PIN — can't log in</span>
                           }
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
                         <button
                           onClick={() => { setPinOpen(isPinOpen ? null : s.id); setPinVal(''); setRoleOpen(null) }}
-                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid ' + (isPinOpen ? G : 'rgba(127,184,151,0.3)'), background: isPinOpen ? 'rgba(127,184,151,0.12)' : 'transparent', color: G, cursor: 'pointer', fontWeight: 600 }}
+                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid ' + (isPinOpen ? G : 'var(--team-line, rgba(127,184,151,0.3))'), background: isPinOpen ? 'var(--team-accent-soft, rgba(127,184,151,0.12))' : 'transparent', color: G, cursor: 'pointer', fontWeight: 600 }}
                         >
                           {pin ? 'Change PIN' : 'Set PIN'}
                         </button>
                         <button
                           onClick={() => { setRoleOpen(isRoleOpen ? null : s.id); setRoleVal(s.role as Role); setPinOpen(null) }}
-                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid ' + (isRoleOpen ? G : DIV), background: isRoleOpen ? 'rgba(127,184,151,0.12)' : 'transparent', color: isRoleOpen ? G : TS, cursor: 'pointer', fontWeight: 600 }}
+                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid ' + (isRoleOpen ? G : DIV), background: isRoleOpen ? 'var(--team-accent-soft, rgba(127,184,151,0.12))' : 'transparent', color: isRoleOpen ? G : TS, cursor: 'pointer', fontWeight: 600 }}
                         >
                           Role
                         </button>
                         <button
                           onClick={() => toggleActive(s)}
-                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#F87171', cursor: 'pointer', fontWeight: 600 }}
+                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: 'var(--team-bad, #F87171)', cursor: 'pointer', fontWeight: 600 }}
                         >
                           Deactivate
                         </button>
@@ -394,20 +396,20 @@ export default function InventoryTeamPage() {
                             onChange={e => setPinVal(e.target.value.replace(/\D/g, '').slice(0, 4))}
                             placeholder="••••"
                             autoFocus
-                            style={{ width: 96, padding: '9px 12px', borderRadius: 8, background: BGE, border: '1px solid rgba(127,184,151,0.35)', color: TP, fontSize: 22, letterSpacing: 6, fontFamily: 'monospace' }}
+                            style={{ width: 96, padding: '9px 12px', borderRadius: 8, background: BGE, border: '1px solid var(--team-line, rgba(127,184,151,0.35))', color: TP, fontSize: 22, letterSpacing: 6, fontFamily: 'monospace' }}
                           />
                         </div>
                         <button
                           onClick={() => savePin(s.id)}
                           disabled={pinBusy || pinVal.length !== 4}
-                          style={{ padding: '9px 18px', borderRadius: 8, background: pinVal.length === 4 ? GD : 'rgba(45,82,64,0.25)', color: G, fontSize: 13, fontWeight: 700, border: 'none', cursor: pinVal.length === 4 ? 'pointer' : 'not-allowed', opacity: pinVal.length === 4 ? 1 : 0.5 }}
+                          style={{ padding: '9px 18px', borderRadius: 8, background: pinVal.length === 4 ? GD : 'var(--team-accent-soft, rgba(45,82,64,0.25))', color: pinVal.length === 4 ? ON : G, fontSize: 13, fontWeight: 700, border: 'none', cursor: pinVal.length === 4 ? 'pointer' : 'not-allowed', opacity: pinVal.length === 4 ? 1 : 0.5 }}
                         >
                           {pinBusy ? 'Saving…' : 'Save PIN'}
                         </button>
                         {pin && (
                           <button
                             onClick={() => removePin(s.id)}
-                            style={{ padding: '9px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.08)', color: '#F87171', fontSize: 13, fontWeight: 600, border: '1px solid rgba(239,68,68,0.25)', cursor: 'pointer' }}
+                            style={{ padding: '9px 14px', borderRadius: 8, background: 'var(--team-bad-soft, rgba(239,68,68,0.08))', color: 'var(--team-bad, #F87171)', fontSize: 13, fontWeight: 600, border: '1px solid rgba(239,68,68,0.25)', cursor: 'pointer' }}
                           >
                             Remove PIN
                           </button>
@@ -431,7 +433,7 @@ export default function InventoryTeamPage() {
                           <select
                             value={roleVal}
                             onChange={e => setRoleVal(e.target.value as Role)}
-                            style={{ padding: '9px 12px', borderRadius: 8, background: BGE, border: '1px solid rgba(127,184,151,0.35)', color: TP, fontSize: 13 }}
+                            style={{ padding: '9px 12px', borderRadius: 8, background: BGE, border: '1px solid var(--team-line, rgba(127,184,151,0.35))', color: TP, fontSize: 13 }}
                           >
                             {ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
                           </select>
@@ -439,7 +441,7 @@ export default function InventoryTeamPage() {
                         <button
                           onClick={() => saveRole(s.id)}
                           disabled={roleBusy}
-                          style={{ padding: '9px 18px', borderRadius: 8, background: GD, color: G, fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer', opacity: roleBusy ? 0.6 : 1 }}
+                          style={{ padding: '9px 18px', borderRadius: 8, background: GD, color: ON, fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer', opacity: roleBusy ? 0.6 : 1 }}
                         >
                           {roleBusy ? 'Saving…' : 'Save role'}
                         </button>
@@ -467,9 +469,9 @@ export default function InventoryTeamPage() {
                 const pin = hasPin(s)
                 const rb  = ROLE_BADGE[s.role] ?? ROLE_BADGE.staff
                 return (
-                  <div key={s.id} style={{ border: '1px solid ' + DIV, borderRadius: 12, marginBottom: 8, background: 'rgba(255,255,255,0.02)' }}>
+                  <div key={s.id} style={{ border: '1px solid ' + DIV, borderRadius: 12, marginBottom: 8, background: 'var(--team-card, rgba(255,255,255,0.02))' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', opacity: 0.6, flexWrap: 'wrap' }}>
-                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+                      <div style={{ width: 38, height: 38, borderRadius: '50%', background: s.color ?? GD, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, color: 'var(--team-on-accent, #fff)', flexShrink: 0 }}>
                         {ini(s.name)}
                       </div>
                       <div style={{ flex: 1, minWidth: 120 }}>
@@ -480,14 +482,14 @@ export default function InventoryTeamPage() {
                           </span>
                           {pin
                             ? <span style={{ fontSize: 11, color: G, fontWeight: 600 }}>PIN set</span>
-                            : <span style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>No PIN</span>
+                            : <span style={{ fontSize: 11, color: 'var(--team-bad, #ef4444)', fontWeight: 600 }}>No PIN</span>
                           }
                           <span style={{ fontSize: 11, color: TS }}>Inactive</span>
                         </div>
                       </div>
                       <button
                         onClick={() => toggleActive(s)}
-                        style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: G, cursor: 'pointer', fontWeight: 600, flexShrink: 0, opacity: 1 }}
+                        style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid var(--team-line, rgba(127,184,151,0.3))', background: 'transparent', color: G, cursor: 'pointer', fontWeight: 600, flexShrink: 0, opacity: 1 }}
                       >
                         Reactivate
                       </button>

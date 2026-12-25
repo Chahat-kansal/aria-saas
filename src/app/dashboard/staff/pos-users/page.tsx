@@ -18,10 +18,10 @@ type PosUser = {
 }
 
 const ROLE_COLOR: Record<string, string> = {
-  owner: 'bg-purple-500/20 text-purple-300',
-  manager: 'bg-blue-500/20 text-blue-300',
-  supervisor: 'bg-indigo-500/20 text-indigo-300',
-  cashier: 'bg-emerald-500/20 text-emerald-300',
+  owner: 'bg-[var(--team-accent-soft,rgba(168,85,247,0.2))] text-[color:var(--team-accent,#d8b4fe)]',
+  manager: 'bg-[var(--team-up,rgba(59,130,246,0.2))] text-[color:var(--team-accent,#93c5fd)]',
+  supervisor: 'bg-[var(--team-up,rgba(99,102,241,0.2))] text-[color:var(--team-accent,#a5b4fc)]',
+  cashier: 'bg-[var(--team-accent-soft,rgba(16,185,129,0.2))] text-[color:var(--team-ok,#6ee7b7)]',
 }
 
 export default function PosUsersPage() {
@@ -108,7 +108,7 @@ export default function PosUsersPage() {
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
           Manage granular permissions and manager PIN overrides for each POS staff member.
         </p>
-        <p className="text-sm mt-1"><a href="/pos/settings/users" style={{ color: '#7FB897', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Add or remove a till login</a></p>
+        <p className="text-sm mt-1"><a href="/pos/settings/users" style={{ color: 'var(--team-accent, #7FB897)', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Add or remove a till login</a></p>
       </header>
 
       {loading ? (
@@ -130,8 +130,8 @@ export default function PosUsersPage() {
                   style={{ background: 'var(--bg-elevated, #1A2620)' }}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-medium"
-                      style={{ background: '#2D5240' }}>
+                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-[color:var(--team-on-accent,#fff)] text-sm font-medium"
+                      style={{ background: 'var(--team-accent, #2D5240)' }}>
                       {u.name[0]?.toUpperCase()}
                     </div>
                     <div>
@@ -142,7 +142,7 @@ export default function PosUsersPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`text-xs px-2 py-0.5 rounded capitalize ${ROLE_COLOR[u.role] ?? 'bg-white/10 text-white/60'}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded capitalize ${ROLE_COLOR[u.role] ?? 'bg-[var(--team-up,rgba(255,255,255,0.1))] text-[color:var(--team-quiet,rgba(255,255,255,0.6))]'}`}>
                       {u.role}
                     </span>
                     <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>{isExpanded ? '▲' : '▼'}</span>
@@ -157,13 +157,13 @@ export default function PosUsersPage() {
                       <button
                         onClick={() => applyRoleDefaults(u)}
                         className="text-xs px-3 py-1.5 rounded-lg"
-                        style={{ background: 'rgba(45,82,64,0.3)', border: '1px solid rgba(127,184,151,0.3)', color: '#7FB897' }}
+                        style={{ background: 'var(--team-accent-soft, rgba(45,82,64,0.3))', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--team-accent, #7FB897)' }}
                       >
                         Apply {u.role} defaults
                       </button>
                       <div className="flex items-center gap-3">
                         {saveMsg[u.id] && (
-                          <span className="text-xs" style={{ color: saveMsg[u.id] === 'Saved' ? '#7FB897' : '#ef4444' }}>
+                          <span className="text-xs" style={{ color: saveMsg[u.id] === 'Saved' ? 'var(--team-accent, #7FB897)' : 'var(--team-bad, #ef4444)' }}>
                             {saveMsg[u.id]}
                           </span>
                         )}
@@ -171,7 +171,7 @@ export default function PosUsersPage() {
                           onClick={() => save(u)}
                           disabled={saving === u.id}
                           className="text-xs px-4 py-1.5 rounded-lg font-medium disabled:opacity-50"
-                          style={{ background: '#2D5240', color: '#9AD0B2' }}
+                          style={{ background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #9AD0B2)' }}
                         >
                           {saving === u.id ? 'Saving…' : 'Save permissions'}
                         </button>
@@ -192,7 +192,7 @@ export default function PosUsersPage() {
                           }))}
                           placeholder="4–6 digits"
                           className="w-32 px-3 py-1.5 rounded-lg text-sm"
-                          style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary)' }}
+                          style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary)' }}
                         />
                         <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Used to approve override actions at the POS terminal</span>
                       </div>
@@ -210,9 +210,9 @@ export default function PosUsersPage() {
                             </span>
                             <button
                               onClick={() => setPermFlag(u.id, key, !enabled)}
-                              className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${enabled ? 'bg-[#2D5240]' : 'bg-white/10'}`}
+                              className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${enabled ? 'bg-[var(--team-accent,#2D5240)]' : 'bg-[var(--team-track,rgba(255,255,255,0.1))]'}`}
                             >
-                              <span className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform bg-white ${enabled ? 'left-4' : 'left-0.5'}`} />
+                              <span className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform bg-[var(--team-on-accent,#fff)] ${enabled ? 'left-4' : 'left-0.5'}`} />
                             </button>
                           </label>
                         )

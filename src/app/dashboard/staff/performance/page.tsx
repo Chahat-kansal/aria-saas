@@ -8,14 +8,14 @@ import { btn } from '@/components/staff/hr-ui'
 import { formatAuDate } from '@/lib/date-au'
 import type { Performance } from '@/lib/staff/performance'
 
-const G = '#7FB897'
-const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
+const G = 'var(--team-accent, #7FB897)'
+const card: React.CSSProperties = { background: 'var(--team-card, rgba(255,255,255,0.03))', border: '1px solid var(--team-rule, rgba(255,255,255,0.06))', borderRadius: 10, padding: 16 }
 
 const COLORS = ['#2D5240','#3F7D5F','#8A6A2F','#9A4F45','#4A6572','#5E7A3A']
 const ini = (n: string) => n.split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2)
 const avatarBg = (n: string) => COLORS[(n.charCodeAt(0) ?? 0) % COLORS.length]
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
-  return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{ini(name)}</div>
+  return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: 'var(--team-on-accent, #fff)', flexShrink: 0 }}>{ini(name)}</div>
 }
 
 const PERIODS = [7, 30, 90] as const
@@ -37,7 +37,7 @@ function PerformanceTab() {
             <span style={{ fontSize: 15, width: 22, textAlign: 'center', color: muted }}>{i + 1}</span><Avatar name={r.name} size={34} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 4, fontSize: 15 }}><b style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{r.name}</b><b>{r.per_hour_cents === null ? 'no hourly figure' : `${usd(r.per_hour_cents)} an hour`}</b></div>
-              <div style={{ height: 4, background: 'rgba(127,127,127,0.18)', borderRadius: 2, marginBottom: 4 }}><div style={{ height: 4, width: `${Math.round(((r.per_hour_cents ?? 0) / best) * 100)}%`, background: G, borderRadius: 2 }} /></div>
+              <div style={{ height: 4, background: 'var(--team-line, rgba(127,127,127,0.18))', borderRadius: 2, marginBottom: 4 }}><div style={{ height: 4, width: `${Math.round(((r.per_hour_cents ?? 0) / best) * 100)}%`, background: G, borderRadius: 2 }} /></div>
               <p style={{ fontSize: 14, color: muted, margin: 0 }}>{r.count ? `${usd(r.sales_cents)} from ${r.count} ${r.count === 1 ? 'sale' : 'sales'}, ${usd(r.sales_cents / r.count)} each` : 'no sales under this name'}. {r.hours ? `${r.hours.toFixed(1)} hours worked` : 'No hours on the clock under this name'}.</p>
             </div>
           </div>
@@ -52,7 +52,7 @@ export default function PerformancePage() {
   const { business } = useBusinessContext()
   const bid = business?.id ?? ''
   return (
-    <div className="m-pad" style={{ padding: 24, maxWidth: 1000, color: '#e8ede7' }}>
+    <div className="m-pad" style={{ padding: 24, maxWidth: 1000, color: 'var(--text-primary, #e8ede7)' }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 14px' }}>Performance</h1>
       {bid && <PerformanceTab key={bid} />}
       {bid && <div style={{ marginTop: 16 }}><JoinCreditPanel key={bid} /></div>}

@@ -15,7 +15,7 @@ export default function TeamNav() {
   const path = usePathname() ?? '', [open, setOpen] = useState(false)
   useEffect(() => { setOpen(false) }, [path])
   const more = MORE.flatMap(g => g[1]).find(x => at(path, x[0]))
-  const tab = (on: boolean): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 10, border: 'none', whiteSpace: 'nowrap', flexShrink: 0, fontSize: 15, fontWeight: on ? 700 : 500, fontFamily: 'inherit', textDecoration: 'none', cursor: 'pointer', background: on ? 'rgba(127,184,151,0.16)' : 'transparent', color: on ? 'var(--text-primary, #E8EDE7)' : 'var(--text-secondary, #A8B5A8)' })
+  const tab = (on: boolean): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 10, border: 'none', whiteSpace: 'nowrap', flexShrink: 0, fontSize: 15, fontWeight: on ? 700 : 500, fontFamily: 'inherit', textDecoration: 'none', cursor: 'pointer', background: on ? 'var(--team-accent-soft, rgba(127,184,151,0.16))' : 'transparent', color: on ? 'var(--text-primary, #E8EDE7)' : 'var(--text-secondary, #A8B5A8)' })
   return (
     <nav aria-label="Team" className="team-nav" style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.08))', padding: '8px 12px' }}>
       <style>{'.team-nav-row{display:flex;gap:4px;flex-wrap:wrap}@media (max-width:640px){.team-nav-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.team-nav-row>*{justify-content:center;padding:0 4px!important;font-size:14px!important}}@media print{.team-nav{display:none}}'}</style>

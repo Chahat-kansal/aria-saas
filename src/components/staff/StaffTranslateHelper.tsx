@@ -41,23 +41,23 @@ export default function StaffTranslateHelper({ text, staffMemberId, onUse }: {
       <div className="flex gap-2 flex-wrap items-center">
         <DictateInto value={text} onChange={onUse} label="Say the message" />
         <select aria-label="Translate into" value={language} onChange={e => setLanguage(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={field}>
-          <option value="" style={{ background: '#1a2420' }}>{staffMemberId ? 'Their saved language' : 'Choose a language…'}</option>
-          {VOICE_LANGUAGES.filter(l => l.code !== 'en-AU').map(l => <option key={l.code} value={l.code} style={{ background: '#1a2420' }}>{l.label}</option>)}
+          <option value="" style={{ background: 'var(--team-field, #1a2420)' }}>{staffMemberId ? 'Their saved language' : 'Choose a language…'}</option>
+          {VOICE_LANGUAGES.filter(l => l.code !== 'en-AU').map(l => <option key={l.code} value={l.code} style={{ background: 'var(--team-field, #1a2420)' }}>{l.label}</option>)}
         </select>
-        <button type="button" onClick={run} disabled={busy} className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ ...field, color: '#7FB897' }}>
+        <button type="button" onClick={run} disabled={busy} className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ ...field, color: 'var(--team-accent, #7FB897)' }}>
           {busy ? 'Translating…' : '🌐 Translate for staff'}
         </button>
       </div>
-      {note && <p role="status" className="text-xs" style={{ color: '#f3b8a8' }}>{note}</p>}
+      {note && <p role="status" className="text-xs" style={{ color: 'var(--team-bad, #f3b8a8)' }}>{note}</p>}
       {result && (
-        <div className="rounded-lg p-3 text-sm space-y-2" style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.25)' }}>
+        <div className="rounded-lg p-3 text-sm space-y-2" style={{ background: 'var(--team-accent-soft, rgba(127,184,151,0.08))', border: '1px solid var(--team-line, rgba(127,184,151,0.25))' }}>
           <div className="text-xs" style={{ opacity: 0.7 }}>{result.label} — check it reads right before you send. Nothing has been sent.</div>
           <div style={{ whiteSpace: 'pre-wrap' }} lang={result.language}>{result.translation}</div>
           {/* GAPS-1 (M5) — say it aloud to them, in their language. */}
-          <button type="button" className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ ...field, color: '#7FB897', marginRight: 8 }}
+          <button type="button" className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ ...field, color: 'var(--team-accent, #7FB897)', marginRight: 8 }}
             onClick={async () => { setNote(null); if (!(await speakIn(result.translation, result.language))) setNote('This phone has no ' + result.label + ' voice. Add one in its speech settings, or connect a voice in Settings.') }}>🔊 Say it</button>
           <button type="button" onClick={() => { onUse(text.trimEnd() + '\n\n— ' + result.label + ' —\n' + result.translation); setResult(null) }}
-            className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ ...field, color: '#7FB897' }}>Add to message</button>
+            className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ ...field, color: 'var(--team-accent, #7FB897)' }}>Add to message</button>
         </div>
       )}
     </div>

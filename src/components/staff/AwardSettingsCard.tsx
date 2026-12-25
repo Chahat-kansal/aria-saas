@@ -11,7 +11,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 interface Award { kind: string; name: string; url: string; current_to: string; levels: Array<{ id: string; label: string; hourly: number }>; chosen: string | null; floor: number | null; junior_liquor_rule: boolean }
 interface Data { first_name: string; award_classification: string | null; date_of_birth_set: boolean; age: number | null; hr: { serves_alcohol: boolean | null }; awards: Award[]; award_confirmed: boolean; notes: string[] }
 const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))' }
-const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', marginTop: 5 }
+const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: 'var(--bg-elevated)', color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', marginTop: 5 }
 
 export function AwardSettingsCard({ staffId }: { staffId: string }) {
   const [d, setD] = useState<Data | null | 'failed'>(null), [busy, setBusy] = useState(false)

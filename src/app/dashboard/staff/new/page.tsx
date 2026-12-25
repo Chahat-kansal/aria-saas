@@ -45,7 +45,7 @@ export default function NewStaffMemberPage() {
   return (
     <div className="p-6 max-w-2xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       <header>
-        <Link href="/dashboard/staff" className="text-xs hover:underline mb-2 block" style={{ color: '#7FB897' }}>
+        <Link href="/dashboard/staff" className="text-xs hover:underline mb-2 block" style={{ color: 'var(--team-accent, #7FB897)' }}>
           ← Back to staff
         </Link>
         <h1 className="text-2xl font-medium">Add staff member</h1>
@@ -80,10 +80,10 @@ export default function NewStaffMemberPage() {
             <select value={form.employment_type} onChange={e => set('employment_type', e.target.value)}
               className="w-full px-3 py-2 rounded-lg text-sm"
               style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }}>
-              <option value="full_time" style={{ background: '#1a2420', color: '#e8ede7' }}>Full-time</option>
-              <option value="part_time" style={{ background: '#1a2420', color: '#e8ede7' }}>Part-time</option>
-              <option value="casual" style={{ background: '#1a2420', color: '#e8ede7' }}>Casual</option>
-              <option value="contractor" style={{ background: '#1a2420', color: '#e8ede7' }}>Contractor</option>
+              <option value="full_time" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>Full-time</option>
+              <option value="part_time" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>Part-time</option>
+              <option value="casual" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>Casual</option>
+              <option value="contractor" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>Contractor</option>
             </select>
           </div>
           <div>
@@ -123,8 +123,8 @@ export default function NewStaffMemberPage() {
             <select value={form.pay_type} onChange={e => set('pay_type', e.target.value)}
               className="w-full px-3 py-2 rounded-lg text-sm"
               style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }}>
-              <option value="hourly" style={{ background: '#1a2420', color: '#e8ede7' }}>Hourly</option>
-              <option value="salary" style={{ background: '#1a2420', color: '#e8ede7' }}>Salary</option>
+              <option value="hourly" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>Hourly</option>
+              <option value="salary" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>Salary</option>
             </select>
           </div>
           <div>
@@ -155,17 +155,17 @@ export default function NewStaffMemberPage() {
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-[color:var(--team-bad,#f87171)]">{error}</p>}
 
       <div className="flex gap-3">
         <button data-tour="invite_staff" onClick={save} disabled={saving}
           className="px-6 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
-          style={{ background: '#2D5240', color: '#9AD0B2' }}>
+          style={{ background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #9AD0B2)' }}>
           {saving ? 'Saving…' : 'Add staff member'}
         </button>
         <Link href="/dashboard/staff"
           className="px-6 py-2.5 rounded-xl text-sm"
-          style={{ background: 'rgba(255,255,255,0.04)', color: 'var(--text-secondary, #A8B5A8)' }}>
+          style={{ background: 'var(--team-up, rgba(255,255,255,0.04))', color: 'var(--text-secondary, #A8B5A8)' }}>
           Cancel
         </Link>
       </div>

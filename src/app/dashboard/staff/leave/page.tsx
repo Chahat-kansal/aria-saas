@@ -7,8 +7,9 @@ import { LeaveBalances } from '@/components/staff/LeaveBalances'
 import { LeaveCalendar } from '@/components/staff/LeaveCalendar'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
+import { tint } from '@/lib/staff/schedule-look'
 
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider, rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b' }
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', green: 'var(--team-accent, #7FB897)', darkGreen: 'var(--team-accent, #2D5240)', border: 'var(--divider, rgba(232,237,231,0.08))', red: 'var(--team-bad, #ef4444)', amber: 'var(--team-warn, #f59e0b)' }
 const INP: React.CSSProperties = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 14, width: '100%', outline: 'none' }
 
 interface LeaveRequest {
@@ -21,9 +22,9 @@ interface LeaveRequest {
 const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sick leave', personal: 'Personal leave', parental: 'Parental leave', unpaid: 'Unpaid leave', other: 'Other' }
 
 function statusColor(s: string) {
-  if (s === 'approved') return { bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }
-  if (s === 'declined') return { bg: 'rgba(239,68,68,0.15)', color: '#F87171' }
-  return { bg: 'rgba(245,158,11,0.15)', color: '#f59e0b' }
+  if (s === 'approved') return { bg: 'var(--team-accent-soft, rgba(34,197,94,0.15))', color: 'var(--team-ok, #22c55e)' }
+  if (s === 'declined') return { bg: 'var(--team-bad-soft, rgba(239,68,68,0.15))', color: 'var(--team-bad, #F87171)' }
+  return { bg: 'var(--team-warn-soft, rgba(245,158,11,0.15))', color: 'var(--team-warn, #f59e0b)' }
 }
 
 function daysBetween(start: string, end: string) {
@@ -101,7 +102,7 @@ export default function LeavePage() {
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Leave management</h1>
           <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{pending.length} pending · {approvedThisMonth} approved this month</p>
         </div>
-        <button onClick={() => setShowForm(v => !v)} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 8, padding: '8px 16px', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
+        <button onClick={() => setShowForm(v => !v)} style={{ background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', borderRadius: 8, padding: '8px 16px', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
           + New request
         </button>
       </div>
@@ -112,7 +113,7 @@ export default function LeavePage() {
           { label: 'Pending', value: pending.length, color: C.amber },
           { label: 'Approved this month', value: approvedThisMonth, color: C.green },
           { label: 'Total days taken (year)', value: leave.filter(l=>l.status==='approved').reduce((s,l)=>s+l.days_taken,0), color: C.text },
-          { label: 'Staff on leave today', value: leave.filter(l => l.status==='approved' && l.start_date <= todayStr && l.end_date >= todayStr).length, color: '#60a5fa' },
+          { label: 'Staff on leave today', value: leave.filter(l => l.status==='approved' && l.start_date <= todayStr && l.end_date >= todayStr).length, color: 'var(--team-accent, #60a5fa)' },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '14px 16px' }}>
             <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color }}>{value}</p>
@@ -124,7 +125,7 @@ export default function LeavePage() {
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
         {(['requests','balances','calendar'] as const).map(t => (
-          <button key={t} onClick={() => { setTab(t); if (t === 'requests' && tab !== 'requests') void load() /* a date blocked, or a balance set, on another tab changes the warnings here */ }} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
+          <button key={t} onClick={() => { setTab(t); if (t === 'requests' && tab !== 'requests') void load() /* a date blocked, or a balance set, on another tab changes the warnings here */ }} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? 'var(--team-on-accent, #9AD0B2)' : C.muted }}>
             {t.charAt(0).toUpperCase()+t.slice(1)}
           </button>
         ))}
@@ -132,20 +133,20 @@ export default function LeavePage() {
 
       {/* New request form */}
       {showForm && (
-        <div style={{ background: 'rgba(45,82,64,0.1)', border: '1px solid rgba(45,82,64,0.3)', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+        <div style={{ background: 'var(--team-accent-soft, rgba(45,82,64,0.1))', border: '1px solid var(--team-line, rgba(45,82,64,0.3))', borderRadius: 12, padding: 16, marginBottom: 16 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: C.green, marginBottom: 12 }}>New leave request</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Staff member</label>
               <select value={form.staff_id} onChange={e => setForm(p=>({...p,staff_id:e.target.value}))} style={INP}>
-                <option value="" style={{background:'#1a2420'}}>Select staff…</option>
-                {staffList.map(s => <option key={s.id} value={s.id} style={{background:'#1a2420'}}>{s.first_name} {s.last_name} ({s.employment_type})</option>)}
+                <option value="" style={{background:'var(--team-field, #1a2420)'}}>Select staff…</option>
+                {staffList.map(s => <option key={s.id} value={s.id} style={{background:'var(--team-field, #1a2420)'}}>{s.first_name} {s.last_name} ({s.employment_type})</option>)}
               </select>
             </div>
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Leave type</label>
               <select value={form.leave_type} onChange={e => setForm(p=>({...p,leave_type:e.target.value}))} style={INP}>
-                {Object.entries(LEAVE_TYPES).map(([k,v]) => <option key={k} value={k} style={{background:'#1a2420'}}>{v}</option>)}
+                {Object.entries(LEAVE_TYPES).map(([k,v]) => <option key={k} value={k} style={{background:'var(--team-field, #1a2420)'}}>{v}</option>)}
               </select>
             </div>
             <div>
@@ -164,7 +165,7 @@ export default function LeavePage() {
             <input value={form.notes} onChange={e => setForm(p=>({...p,notes:e.target.value}))} placeholder="Reason for leave…" style={INP} />
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button onClick={submit} disabled={!form.staff_id||!form.start_date||!form.end_date} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 8, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontSize: 13, opacity: !form.staff_id ? 0.5 : 1 }}>Submit</button>
+            <button onClick={submit} disabled={!form.staff_id||!form.start_date||!form.end_date} style={{ background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', borderRadius: 8, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontSize: 13, opacity: !form.staff_id ? 0.5 : 1 }}>Submit</button>
             <button onClick={() => setShowForm(false)} style={{ background: 'transparent', color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 16px', cursor: 'pointer', fontSize: 13 }}>Cancel</button>
           </div>
         </div>
@@ -175,7 +176,7 @@ export default function LeavePage() {
         <>
           <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
             {['pending','approved','declined','all'].map(s => (
-              <button key={s} onClick={() => setFilter(s)} style={{ padding: '5px 14px', borderRadius: 20, border: `1px solid ${filter===s?C.green+'44':C.border}`, background: filter===s?'rgba(127,184,151,0.1)':'transparent', color: filter===s?C.green:C.muted, fontSize: 12, cursor: 'pointer', fontWeight: filter===s?600:400, textTransform: 'capitalize' }}>{s}</button>
+              <button key={s} onClick={() => setFilter(s)} style={{ padding: '5px 14px', borderRadius: 20, border: `1px solid ${filter===s?tint(C.green, 26.7):C.border}`, background: filter===s?'var(--team-accent-soft, rgba(127,184,151,0.1))':'transparent', color: filter===s?C.green:C.muted, fontSize: 12, cursor: 'pointer', fontWeight: filter===s?600:400, textTransform: 'capitalize' }}>{s}</button>
             ))}
           </div>
           {loading ? <p style={{ color: C.muted, fontSize: 14 }}>Loading…</p> : leave.length === 0 ? (
@@ -201,8 +202,8 @@ export default function LeavePage() {
                       </div>
                       {req.status === 'pending' && (
                         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                          <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Approve</button>
-                          <button onClick={() => action(req.id,'declined')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.1)', color: C.red, border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}>Decline</button>
+                          <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Approve</button>
+                          <button onClick={() => action(req.id,'declined')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: 'var(--team-bad-soft, rgba(239,68,68,0.1))', color: C.red, border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}>Decline</button>
                         </div>
                       )}
                     </div>
