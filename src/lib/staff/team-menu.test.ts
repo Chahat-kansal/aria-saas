@@ -10,7 +10,7 @@ describe('TEAM-4 one team menu', () => {
   })
   // TEAM-5 — Announcements opens Messages, and the two login pages are reached from the one list of logins on People.
   // TEAM-7 — a person's timecard is opened from their name on Timesheets (and from the roster), never on its own.
-  const ELSEWHERE = ['/announcements', '/pos-users', '/inventory-team', '/timecard']
+  const ELSEWHERE = ['/announcements', '/pos-users', '/inventory-team', '/timecard', '/plan' /* opened from the roster's Hours and wages card; the menus were not to be touched */]
   it('no team page is left out of the menu', () => {
     const pages = readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && !['[id]', 'new'].includes(d.name) && existsSync(`${root}/${d.name}/page.tsx`)).map(d => '/' + d.name)
     expect(pages.filter(p => !links.includes(p) && !ELSEWHERE.includes(p))).toEqual([])
@@ -20,6 +20,7 @@ describe('TEAM-4 one team menu', () => {
     for (const p of ['/pos-users', '/inventory-team']) expect(l).toContain(`href="/dashboard/staff${p}"`)
     expect(readFileSync(`${root}/timesheets/page.tsx`, 'utf8')).toContain('/dashboard/staff/timecard?staff=')
     expect(readFileSync(`${root}/people/page.tsx`, 'utf8')).toContain('<Logins />')
+    expect(readFileSync('src/components/staff/SalesPlanDrawer.tsx', 'utf8')).toContain('href={`/dashboard/staff/plan?week=${week}`}'); expect(readFileSync(`${root}/roster/page.tsx`, 'utf8')).toContain('<SalesPlanDrawer ')
     expect(readFileSync(`${root}/announcements/page.tsx`, 'utf8')).toContain("redirect('/dashboard/staff/messages?to=pin')")
   })
   it('the Staff page has one roster, leave and timesheet: the pages, not copies', () => {

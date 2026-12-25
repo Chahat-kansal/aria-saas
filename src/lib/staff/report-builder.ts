@@ -10,12 +10,22 @@ import { mondayOf } from './schedule-week'
 export type FieldType = 'text' | 'date' | 'number' | 'hours' | 'money' | 'percent'
 /** `sum` and `avg` say what happens to the column when rows are grouped. A `derived` column is worked out after adding up. */
 export interface Field { id: string; label: string; type: FieldType; agg?: 'sum' | 'avg'; /** What an empty cell means, when it does not mean a missing record. */ none?: string; derived?: [top: string, bottom: string] | ['minus', string, string] }
-export type DatasetId = 'shifts' | 'attendance' | 'weeks' | 'hours' | 'leave' | 'papers' | 'people' | 'jobs' | 'contacts'
+export type DatasetId = 'roster' | 'week' | 'day' | 'agreed' | 'rules' | 'short' | 'away' | 'edits' | 'shifts' | 'attendance' | 'weeks' | 'hours' | 'leave' | 'papers' | 'people' | 'jobs' | 'contacts'
 export interface Dataset { id: DatasetId; label: string; what: string; dated: boolean; fields: Field[] }
 const who: Field[] = [{ id: 'person', label: 'Person', type: 'text' }, { id: 'position', label: 'Job', type: 'text' }, { id: 'kind', label: 'Employment', type: 'text' }]
 const when: Field[] = [{ id: 'date', label: 'Date', type: 'date' }, { id: 'weekday', label: 'Day', type: 'text' }]
 
+const text = (id: string, label: string, none?: string): Field => ({ id, label, type: 'text', ...(none ? { none } : {}) })
 export const DATASETS: Dataset[] = [
+  // TEAM-7 (bar 30) — the roster as it is saved, the rules it breaks, who is away, and what was changed on a timecard.
+  { id: 'week', label: 'The week’s roster', what: 'One row for each person and week, a column for each day.', dated: true, fields: [{ id: 'week', label: 'Week of', type: 'date' }, ...who, ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => text(d.toLowerCase(), d, 'off')), { id: 'hours', label: 'Hours', type: 'hours', agg: 'sum' }] },
+  { id: 'day', label: 'The day’s team', what: 'One row for each person on the team, for each day, working or not.', dated: true, fields: [...when, ...who, text('shift', 'Shift', 'not on'), text('break', 'Break', 'none'), text('area', 'Area', 'not said'), text('state', 'Note'), text('phone', 'Phone'), { id: 'hours', label: 'Hours', type: 'hours', agg: 'sum' }] },
+  { id: 'roster', label: 'Rostered shifts', what: 'One row for each shift on the roster, drafts too.', dated: true, fields: [...when, ...who, text('start', 'Start'), text('finish', 'Finish'), { id: 'break_min', label: 'Break, min', type: 'number', agg: 'sum' }, { id: 'hours', label: 'Hours', type: 'hours', agg: 'sum' }, text('area', 'Area', 'not said'), text('state', 'Staff can see it'), { id: 'count', label: 'Shifts', type: 'number', agg: 'sum' }] },
+  { id: 'agreed', label: 'Agreed against rostered hours', what: 'One row for each person and week.', dated: true, fields: [{ id: 'week', label: 'Week of', type: 'date' }, ...who, { id: 'agreed', label: 'Agreed hours', type: 'hours', agg: 'sum' }, { id: 'rostered', label: 'Rostered hours', type: 'hours', agg: 'sum' }, { id: 'difference', label: 'Difference', type: 'hours', derived: ['minus', 'rostered', 'agreed'] }, { id: 'shifts', label: 'Shifts', type: 'number', agg: 'sum' }] },
+  { id: 'rules', label: 'Roster rules broken', what: 'One row for each thing the roster check finds, in its own words.', dated: true, fields: [...when, text('person', 'Person', 'the whole team'), text('rule', 'Rule'), text('level', 'How sure'), text('words', 'What is wrong'), { id: 'count', label: 'Found', type: 'number', agg: 'sum' }] },
+  { id: 'short', label: 'Shifts under the award’s shortest', what: 'One row for each rostered shift shorter than the award lets that person be called in for.', dated: true, fields: [...when, ...who, text('start', 'Start'), text('finish', 'Finish'), { id: 'hours', label: 'Hours', type: 'hours', agg: 'sum' }, text('words', 'What the award says'), { id: 'count', label: 'Shifts', type: 'number', agg: 'sum' }] },
+  { id: 'away', label: 'Who is away, day by day', what: 'One row for each day someone is on leave or has asked for it.', dated: true, fields: [...when, text('off', 'On leave', 'nobody'), text('asked', 'Asked, not answered', 'nobody'), { id: 'people', label: 'People', type: 'number' }] },
+  { id: 'edits', label: 'Changes to timecards', what: 'One row for each change made after the clock, in the words kept with it.', dated: true, fields: [...when, ...who, text('words', 'What was changed, by whom and why'), { id: 'count', label: 'Changes', type: 'number', agg: 'sum' }] },
   { id: 'shifts', label: 'Shifts worked', what: 'One row for each time someone clocked on.', dated: true, fields: [...when, ...who, { id: 'outlet', label: 'Site', type: 'text' }, { id: 'outlet_how', label: 'How the site is known', type: 'text' }, { id: 'start', label: 'Start', type: 'text' }, { id: 'finish', label: 'Finish', type: 'text' }, { id: 'planned', label: 'Rostered', type: 'text' }, { id: 'hours', label: 'Hours', type: 'hours', agg: 'sum' }, { id: 'wages', label: 'Wages', type: 'money', agg: 'sum' }, { id: 'late_min', label: 'Minutes late', type: 'number', agg: 'avg' }, { id: 'approved', label: 'Approved', type: 'text' }, { id: 'look', label: 'To look at', type: 'text' }, { id: 'count', label: 'Shifts', type: 'number', agg: 'sum' }] },
   { id: 'attendance', label: 'Rostered shifts and what happened', what: 'One row for each published shift that has finished.', dated: true, fields: [...when, ...who, { id: 'planned', label: 'Rostered', type: 'text' }, { id: 'outcome', label: 'What happened', type: 'text' }, { id: 'late_min', label: 'Minutes late', type: 'number', agg: 'avg' }, { id: 'rostered', label: 'Rostered shifts', type: 'number', agg: 'sum' }, { id: 'worked', label: 'Worked', type: 'number', agg: 'sum' }, { id: 'late', label: 'Late by more than 5 min', type: 'number', agg: 'sum' }, { id: 'no_clock', label: 'No clock-in', type: 'number', agg: 'sum' }, { id: 'worked_pct', label: 'Worked, %', type: 'percent', derived: ['worked', 'rostered'] }] },
   { id: 'weeks', label: 'Weeks: roster against worked', what: 'One row for each person and week.', dated: true, fields: [{ id: 'week', label: 'Week of', type: 'date' }, ...who, { id: 'rostered_hours', label: 'Rostered hours', type: 'hours', agg: 'sum' }, { id: 'worked_hours', label: 'Worked hours', type: 'hours', agg: 'sum' }, { id: 'difference', label: 'Difference', type: 'hours', derived: ['minus', 'worked_hours', 'rostered_hours'] }, { id: 'over_38', label: 'Hours past 38', type: 'hours', agg: 'sum' }, { id: 'days', label: 'Days worked', type: 'number', agg: 'sum' }, { id: 'wages', label: 'Wages', type: 'money', agg: 'sum' }] },
@@ -28,8 +38,8 @@ export const DATASETS: Dataset[] = [
 ]
 export const datasetOf = (id: string): Dataset | undefined => DATASETS.find(d => d.id === id)
 
-export type PeriodKind = 'this_week' | 'last_week' | 'last_4_weeks' | 'last_month' | 'last_90_days' | 'custom'
-export const PERIODS: Record<PeriodKind, string> = { this_week: 'This week so far', last_week: 'Last week', last_4_weeks: 'Last 4 full weeks', last_month: 'Last month', last_90_days: 'Last 90 days', custom: 'Dates I pick' }
+export type PeriodKind = 'today' | 'tomorrow' | 'full_week' | 'next_week' | 'next_8_weeks' | 'this_week' | 'last_week' | 'last_4_weeks' | 'last_month' | 'last_90_days' | 'custom'
+export const PERIODS: Record<PeriodKind, string> = { today: 'Today', tomorrow: 'Tomorrow', full_week: 'This week, Monday to Sunday', next_week: 'Next week', next_8_weeks: 'The next 8 weeks', this_week: 'This week so far', last_week: 'Last week', last_4_weeks: 'Last 4 full weeks', last_month: 'Last month', last_90_days: 'Last 90 days', custom: 'Dates I pick' }
 export const MAX_DAYS = 92
 export const OPS = { is: 'is', not: 'is not', has: 'contains', more: 'is more than', less: 'is less than', known: 'is on record', unknown: 'is not on record' } as const
 export type Op = keyof typeof OPS
@@ -41,6 +51,11 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/
 /** The dates a report covers, or a sentence to refuse. */
 export function periodDates(p: ReportDef['period'], today: string): { from: string; to: string } | string {
   const monday = mondayOf(today)
+  if (p.kind === 'today') return { from: today, to: today }
+  if (p.kind === 'tomorrow') return { from: addDaysYmd(today, 1), to: addDaysYmd(today, 1) }
+  if (p.kind === 'full_week') return { from: monday, to: addDaysYmd(monday, 6) }
+  if (p.kind === 'next_week') return { from: addDaysYmd(monday, 7), to: addDaysYmd(monday, 13) }
+  if (p.kind === 'next_8_weeks') return { from: today, to: addDaysYmd(today, 55) }
   if (p.kind === 'this_week') return { from: monday, to: today }
   if (p.kind === 'last_week') return { from: addDaysYmd(monday, -7), to: addDaysYmd(monday, -1) }
   if (p.kind === 'last_4_weeks') return { from: addDaysYmd(monday, -28), to: addDaysYmd(monday, -1) }
@@ -131,6 +146,15 @@ export function toCsv(r: Result): string {
 
 const ready = (id: string, name: string, dataset: DatasetId, fields: string[], x: Partial<ReportDef> = {}): SavedReport => ({ id, name, def: { dataset, fields, filters: [], group_by: null, sort: null, period: { kind: 'last_4_weeks' }, ...x } })
 export const READY: SavedReport[] = [
+  // TEAM-7 (bar 30) — the eight a manager prints or files every week. `EVERY_WEEK` keeps them together at the top of the page.
+  ready('weekly-roster', 'Weekly roster', 'week', ['person', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun', 'hours'], { period: { kind: 'full_week' }, sort: { field: 'person', desc: false } }),
+  ready('daily-team-sheet', 'Daily team sheet', 'day', ['person', 'position', 'shift', 'break', 'area', 'state', 'hours'], { period: { kind: 'today' }, sort: { field: 'shift', desc: false } }),
+  ready('agreed-vs-rostered', 'Agreed against rostered hours', 'agreed', ['person', 'kind', 'agreed', 'rostered', 'difference', 'shifts'], { period: { kind: 'full_week' }, sort: { field: 'person', desc: false } }),
+  ready('rule-breaches', 'Rule breaches', 'rules', ['date', 'person', 'rule', 'level', 'words'], { period: { kind: 'full_week' }, sort: { field: 'date', desc: false } }),
+  ready('short-shifts', 'Short shifts', 'short', ['date', 'person', 'start', 'finish', 'hours', 'words'], { period: { kind: 'full_week' }, sort: { field: 'date', desc: false } }),
+  ready('leave-calendar', 'Leave calendar', 'away', ['date', 'weekday', 'off', 'asked', 'people'], { period: { kind: 'next_8_weeks' }, sort: { field: 'date', desc: false } }),
+  ready('unapproved-hours', 'Hours not approved yet', 'shifts', ['date', 'person', 'start', 'finish', 'planned', 'hours', 'wages', 'look'], { filters: [{ field: 'approved', op: 'is', value: 'No' }], sort: { field: 'date', desc: false } }),
+  ready('timecard-edits', 'Timecard changes', 'edits', ['date', 'person', 'words'], { sort: { field: 'date', desc: true } }),
   ready('attendance', 'Attendance and lateness', 'attendance', ['rostered', 'worked', 'no_clock', 'late', 'late_min', 'worked_pct'], { group_by: 'person' }),
   ready('labour-hour', 'Wages against sales by hour', 'hours', ['sales', 'wages', 'staff_hours', 'wage_pct'], { group_by: 'hour' }),
   ready('overtime', 'Weeks past 38 hours', 'weeks', ['week', 'person', 'worked_hours', 'over_38', 'days'], { filters: [{ field: 'over_38', op: 'more', value: '0' }], sort: { field: 'week', desc: true } }),
@@ -142,3 +166,4 @@ export const READY: SavedReport[] = [
   ready('contacts', 'Emergency contacts', 'contacts', ['person', 'mobile', 'contact', 'relation', 'phone'], { sort: { field: 'person', desc: false } }),
   ready('actual', 'Roster against hours worked', 'weeks', ['rostered_hours', 'worked_hours', 'difference', 'wages'], { group_by: 'person' }),
 ]
+export const EVERY_WEEK = READY.slice(0, 8).map(r => r.id)

@@ -17,6 +17,11 @@ import { loadCheckedDays } from './timesheet-check-load'
 import type { Checked } from './timesheet-check'
 import type { RosteredShift } from './rostered'
 import { ymdDiffDays } from '@/lib/date-au'
+import { readHr } from './person-hr'
+import { checkWeek } from './roster-check-load'
+import type { BreachKind } from './roster-check'
+import { readWeek } from './roster-store'
+import { loadAbsences, type LeaveSpan } from './rostered'
 import { periodDates, WEEKDAYS, type ReportDef, type Row } from './report-builder'
 
 const KIND: Record<string, string> = { full_time: 'Full-time', part_time: 'Part-time', casual: 'Casual', contractor: 'Contractor', volunteer: 'Volunteer' }
@@ -25,6 +30,72 @@ const LATE = 5
 export interface ReportData { rows: Row[]; notes: string[]; period: { from: string; to: string } | null }
 
 const about = (p: Person | undefined, fallback: string | null = null) => ({ person: p?.name ?? fallback, position: p?.position ?? null, kind: p?.employment_type ? KIND[p.employment_type] ?? p.employment_type : null })
+
+const RULE: Record<BreachKind, string> = { rest: 'Rest between shifts', min_shift: 'Shortest shift', day_hours: 'Hours in a day', week_hours: 'Hours in a week', meal_break: 'Meal break', on_leave: 'On leave', certificate: 'Certificate', training: 'Training', under_18: 'Under 18', short_notice: 'Short notice', two_places: 'Two places at once', cover: 'Cover', break_time: 'Break time', not_checked: 'Could not be checked' }
+const LEAVE: Record<string, string> = { annual: 'annual leave', sick: 'sick leave', personal: 'personal leave', parental: 'parental leave', long_service: 'long service leave', unpaid: 'unpaid leave', compassionate: 'compassionate leave', other: 'leave' }
+const leaveWord = (t: string) => LEAVE[t] ?? t.replace(/_/g, ' '), hm = (iso: string) => iso.slice(11, 16), each = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to; d = addDaysYmd(d, 1)) out.push(d); return out }
+const onLeave = (leave: LeaveSpan[], id: string, d: string) => leave.find(l => l.staff_id === id && l.status === 'approved' && l.start_date <= d && l.end_date >= d)
+const partWords = (l: LeaveSpan) => leaveWord(l.leave_type) + (l.part ? ` ${l.part.from} to ${l.part.to}` : '')
+
+/** TEAM-7 (bar 30) — the reports read off the roster and the leave book. The roster is as it is saved: a change waiting to be published is not in it. */
+async function planned(bid: string, set: 'roster' | 'week' | 'day' | 'agreed' | 'rules' | 'short' | 'away', from: string, to: string, tz: string, team: Person[], notes: string[]): Promise<Row[]> {
+  const by = new Map(team.map(p => [p.id, p])), here = team.filter(working), name = (id: string) => by.get(id)?.name ?? 'Someone who has left'
+  if (set === 'away') {
+    const { leave } = await loadAbsences(bid, from, to), words = (ls: LeaveSpan[]) => ls.map(l => `${name(l.staff_id)} (${partWords(l)})`).sort().join(', ') || null
+    const rows = each(from, to).flatMap(d => { const on = leave.filter(l => l.start_date <= d && l.end_date >= d), yes = on.filter(l => l.status === 'approved'), ask = on.filter(l => l.status === 'pending'); return on.length ? [{ date: d, weekday: weekday(d), off: words(yes), asked: words(ask), people: new Set(on.map(l => l.staff_id)).size }] : [] })
+    notes.push('Days with nobody away are left out.')
+    return rows
+  }
+  if (set === 'rules' || set === 'short') {
+    const sites = await loadSites(bid), out: Row[] = []
+    for (let w = mondayOf(from); w <= to; w = addDaysYmd(w, 7)) for (const site of sites.length ? sites.map(s => s.id) : [null]) {
+      const r = await readWeek(supabaseAdmin, bid, w, tz, site)
+      if (!r.shifts.length) continue
+      const shift = new Map(r.shifts.map(s => [s.id, s]))
+      for (const b of (await checkWeek(bid, w, r.shifts, site)).breaches) {
+        if (b.date < from || b.date > to || (set === 'short' && b.kind !== 'min_shift')) continue
+        const s = b.shift_id ? shift.get(b.shift_id) : undefined, p = b.staff_member_id ? by.get(b.staff_member_id) : undefined
+        out.push({ date: b.date, weekday: weekday(b.date), ...about(p, b.staff_member_id ? s?.staff_name ?? null : null), rule: RULE[b.kind], level: b.level === 'breach' ? 'Broken' : 'Worth a look', words: b.text, start: s ? hm(s.start_time) : null, finish: s ? hm(s.end_time) : null, hours: s?.hours ?? null, count: 1 })
+      }
+    }
+    if (set === 'short') notes.push('Short means under the shortest shift the award allows for that person. Full-time people have no such rule.')
+    return out
+  }
+  const days = await loadTeamDays(bid, from, to, tz), shifts = days.shifts.filter(s => !s.absent), draft = shifts.filter(s => !s.published).length
+  if (draft) notes.push(`${draft} of these ${draft === 1 ? 'shifts is' : 'shifts are'} on a draft that staff cannot see yet.`)
+  if (set === 'roster') return shifts.map(s => ({ date: s.start_time.slice(0, 10), weekday: weekday(s.start_time.slice(0, 10)), ...about(by.get(s.staff_member_id), s.staff_name), start: hm(s.start_time), finish: hm(s.end_time), break_min: s.break_minutes, hours: s.hours, area: s.area_name, state: s.published ? 'Yes' : 'No, a draft', count: 1 }))
+  // Everyone on the team is on these, working or not, and anyone else who is still on the roster.
+  const crew = [...here, ...[...new Set(shifts.map(s => s.staff_member_id))].filter(id => !here.some(p => p.id === id)).map(id => ({ ...(by.get(id) ?? { employment_type: null, position: null }), id, name: by.get(id)?.name ?? shifts.find(s => s.staff_member_id === id)!.staff_name }) as Person)]
+  const mine = new Map<string, RosteredShift[]>(); for (const s of shifts) { const k = s.staff_member_id + s.start_time.slice(0, 10); mine.set(k, [...(mine.get(k) ?? []), s]) }
+  const sum = (ss: RosteredShift[]) => +ss.reduce((t, s) => t + s.hours, 0).toFixed(2), times = (ss: RosteredShift[]) => ss.map(s => `${hm(s.start_time)}-${hm(s.end_time)}`).join(', ')
+  if (set === 'agreed') {
+    const { data, error } = await supabaseAdmin.from('staff_members').select('id,employment_type,custom_fields').eq('business_id', bid)
+    if (error) throw new Error('staff_members read failed: ' + error.message)
+    // Casual people have no agreed hours. A full-timer's 38 is only used when it is on their file.
+    const agreed = new Map(((data ?? []) as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).map(m => [m.id, m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours])), none = here.filter(p => p.employment_type !== 'casual' && !agreed.get(p.id))
+    if (none.length) notes.push(`No agreed hours on file for ${none.map(p => p.name).join(', ')}.`)
+    if (here.some(p => p.employment_type === 'casual')) notes.push('Casual people have no agreed hours, so there is no difference to show for them.')
+    const out: Row[] = []
+    for (let w = mondayOf(from); w <= to; w = addDaysYmd(w, 7)) for (const p of crew) { const ss = shifts.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) >= w && s.start_time.slice(0, 10) <= addDaysYmd(w, 6)); out.push({ week: w, ...about(p), agreed: agreed.get(p.id) || null, rostered: sum(ss), shifts: ss.length }) }
+    if (from !== mondayOf(from) || to !== addDaysYmd(mondayOf(to), 6)) notes.push('These dates cut a week short, so agreed hours for it are more than the days shown.')
+    return out
+  }
+  const { leave } = await loadAbsences(bid, from, to)
+  if (set === 'week') {
+    const out: Row[] = []
+    for (let w = mondayOf(from); w <= to; w = addDaysYmd(w, 7)) {
+      for (const p of crew) { const week = each(w, addDaysYmd(w, 6)), got = week.map(d => mine.get(p.id + d) ?? []); out.push({ week: w, ...about(p), ...Object.fromEntries(week.map((d, i) => { const l = onLeave(leave, p.id, d); return [weekday(d).slice(0, 3).toLowerCase(), [times(got[i]), l ? partWords(l) : ''].filter(Boolean).join(', ') || null] })), hours: sum(got.flat()) }) }
+      const open = days.open.filter(o => o.date >= w && o.date <= addDaysYmd(w, 6))
+      if (open.length) notes.push(`${open.length} open ${open.length === 1 ? 'shift' : 'shifts'} still to fill: ${open.map(o => `${weekday(o.date).slice(0, 3)} ${hm(o.start_time)}-${hm(o.end_time)}`).join(', ')}.`)
+    }
+    return out
+  }
+  const { data: phones, error: phoneErr } = await supabaseAdmin.from('staff_members').select('id,mobile').eq('business_id', bid)
+  if (phoneErr) throw new Error('staff_members read failed: ' + phoneErr.message)
+  const phone = new Map(((phones ?? []) as Array<{ id: string; mobile: string | null }>).map(p => [p.id, p.mobile || null]))
+  for (const o of days.open) notes.push(`Open shift still to fill: ${weekday(o.date)} ${hm(o.start_time)}-${hm(o.end_time)}${o.role ? `, ${o.role}` : ''}.`)
+  return each(from, to).flatMap(d => crew.map(p => { const ss = mine.get(p.id + d) ?? [], l = onLeave(leave, p.id, d); return { date: d, weekday: weekday(d), ...about(p), shift: times(ss) || null, break: ss.map(s => (s.break_minutes ? `${s.break_minutes} min${s.break_at ? ' at ' + (s.break_at.includes('T') ? hm(s.break_at) : s.break_at.slice(0, 5)) : ''}` : '')).filter(Boolean).join(', ') || (ss.length ? null : ''), area: ss.length ? [...new Set(ss.map(s => s.area_name).filter(Boolean))].join(', ') || null : '', state: l ? partWords(l)[0].toUpperCase() + partWords(l).slice(1) : '', phone: phone.get(p.id) ?? null, hours: sum(ss) } }))
+}
 
 /** Two weeks at a time: loadCheckedDays reads at most 1,000 timesheets in one go. */
 async function days(bid: string, from: string, to: string, now: Date): Promise<{ sheets: Checked[]; shifts: RosteredShift[] }> {
@@ -37,19 +108,26 @@ async function days(bid: string, from: string, to: string, now: Date): Promise<{
   }
   return { sheets, shifts: [...shifts.values()] }
 }
-/** Completed sales by venue date and hour, in cents. Same rule as revenue-snapshot.ts (status 'completed', every page read). */
-async function salesByHour(bid: string, from: string, to: string, tz: string): Promise<Map<string, number>> {
-  const w = venueDayWindow(from, to, tz), out = new Map<string, number>()
+/** Every completed sale between two venue dates. Same rule as revenue-snapshot.ts (status 'completed', every page read, a failed page throws). TEAM-7: one read for the reports and the sales plan; `outletId` = that site's sales, and any with no site on them. */
+export async function completedSales(bid: string, from: string, to: string, tz: string, outletId: string | null = null): Promise<Array<{ created_at: string; total_amount: number | string | null }>> {
+  const w = venueDayWindow(from, to, tz), out: Array<{ created_at: string; total_amount: number | string | null }> = []
   for (let last = ''; ;) {
     let q = supabaseAdmin.from('pos_sales').select('id,total_amount,created_at').eq('business_id', bid).eq('status', 'completed').gte('created_at', w.from).lte('created_at', w.to)
+    if (outletId) q = q.or(`outlet_id.eq.${outletId},outlet_id.is.null`)
     if (last) q = q.gt('id', last)
     const { data, error } = await q.order('id').limit(REVENUE_PAGE_SIZE)
     if (error) throw new Error('pos_sales read failed: ' + error.message)
     const rows = (data ?? []) as Array<{ id: string; total_amount: number | string | null; created_at: string }>
-    for (const r of rows) { const k = localWallClock(r.created_at, tz).slice(0, 13); out.set(k, (out.get(k) ?? 0) + Math.round(Number(r.total_amount ?? 0) * 100)) }
+    out.push(...rows)
     if (rows.length < REVENUE_PAGE_SIZE) return out
     last = rows[rows.length - 1].id
   }
+}
+/** Completed sales by venue date and hour, in cents. */
+async function salesByHour(bid: string, from: string, to: string, tz: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  for (const r of await completedSales(bid, from, to, tz)) { const k = localWallClock(r.created_at, tz).slice(0, 13); out.set(k, (out.get(k) ?? 0) + Math.round(Number(r.total_amount ?? 0) * 100)) }
+  return out
 }
 /** A shift's hours and wages shared over the clock hours it touched, by the minute. */
 export function spread(date: string, from: string, to: string, hours: number, cents: number | null): Array<{ key: string; hours: number; cents: number | null }> {
@@ -99,6 +177,11 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
   if (typeof period === 'string') return { error: period }
   const { from, to } = period
 
+  if (['roster', 'week', 'day', 'agreed', 'rules', 'short', 'away'].includes(def.dataset)) {
+    if (def.dataset === 'day' && ymdDiffDays(from, to) > 6) return { error: 'Pick 7 days or fewer for this one.' }
+    return { period, notes, rows: await planned(bid, def.dataset as Parameters<typeof planned>[1], from, to, tz, team, notes) }
+  }
+
   if (def.dataset === 'people') {
     const files = (await loadPeople(bid)).people, months = (a: string, b: string) => +(ymdDiffDays(a, b) / 30.4375).toFixed(1)
     const gone = team.filter(p => p.status === 'terminated' && !p.end_date), noStart = team.filter(p => working(p) && !p.start_date)
@@ -124,6 +207,8 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
 
   const { sheets, shifts } = await days(bid, from, to, now), done = sheets.filter(s => s.hours !== null), running = sheets.length - done.length
   const noRate = done.filter(s => s.pay_cents === null).length
+  // The words are the timecard's own history lines, so the report and the timecard cannot tell two stories.
+  if (def.dataset === 'edits') return { period, notes: ['Dates are the day that was worked. Each line says when it was changed.'], rows: sheets.flatMap(s => (s.history ?? []).map(words => ({ date: s.date, weekday: weekday(s.date), ...about(by.get(s.staff_member_id ?? ''), s.name), words, count: 1 }))) }
   if (running) notes.push(`${running} ${running === 1 ? 'timesheet has' : 'timesheets have'} no finish time, so the hours and wages are not counted.`)
   if (noRate && def.dataset !== 'attendance') notes.push(`${noRate} ${noRate === 1 ? 'shift has' : 'shifts have'} no pay rate on file. Those wages are not on record, not zero.`)
 
