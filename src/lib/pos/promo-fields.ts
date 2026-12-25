@@ -24,3 +24,20 @@ export const PROMO_FIELDS = [
   // 10°C", the form saves happily, and the rule simply never persists.
   'trigger_type', 'trigger_config',
 ] as const
+
+/**
+ * FIX-NINE-1 — turns the forms' words for "applies to" into the three the database accepts (all | category | product).
+ * 'order' and 'item' were refused by the database, so those promotions never saved. A promotion for one category, item or
+ * group with none chosen is refused here: the till would otherwise take the discount off the whole order.
+ */
+export function promoScope(body: Record<string, unknown>): { applies_to?: string; error?: string } {
+  const has = (one: string, many?: string) => !!body[one] || (!!many && Array.isArray(body[many]) && (body[many] as unknown[]).length > 0)
+  switch (body.applies_to) {
+    case undefined: case null: return {}
+    case 'order': case 'all': return { applies_to: 'all' }
+    case 'category': return has('category_id') ? { applies_to: 'category' } : { error: 'Choose the category this promotion is for.' }
+    case 'item': case 'product': return has('product_id', 'product_ids') ? { applies_to: 'product' } : { error: 'Choose the item this promotion is for.' }
+    case 'customer_group': return has('customer_group_id') ? { applies_to: 'all' } : { error: 'Choose the customer group this promotion is for.' }
+    default: return { applies_to: String(body.applies_to) }
+  }
+}

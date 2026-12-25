@@ -4,6 +4,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { fromTypedTime, venueDay } from '@/lib/ui/venue-time'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { ProductPick, usePickables } from '@/components/promotions/ProductPick'
 
 const C = { bg: 'transparent', card: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.06)', text: '#e8ede7', muted: 'rgba(255,255,255,0.55)', green: '#7FB897', dark: '#2D5240', amber: '#f59e0b', red: '#ef4444' }
 const tabBtn = (a: boolean): React.CSSProperties => ({ padding: '6px 16px', borderRadius: 7, border: '1px solid ' + (a ? 'rgba(127,184,151,0.4)' : C.border), background: a ? 'rgba(127,184,151,0.1)' : 'transparent', color: a ? C.green : C.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
@@ -28,7 +29,8 @@ function StatusBadge({ active }: { active: boolean }) {
 function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
   const [promos, setPromos] = useState<Promo[]>([])
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ name: '', promotion_type: 'percent_off' as PromoType, applies_to: 'all', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false })
+  const { products, categories } = usePickables(showForm)
+  const [form, setForm] = useState({ name: '', promotion_type: 'percent_off' as PromoType, applies_to: 'all', category_id: '', product_id: '', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false })
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(() => {
@@ -39,10 +41,10 @@ function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
   const save = async () => {
     if (!form.name.trim()) return
     setSaving(true)
-    const r = await saveFetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, starts_at: fromTypedTime(form.starts_at, tz), ends_at: fromTypedTime(form.ends_at, tz), discount_percent: form.discount_percent ? Number(form.discount_percent) : null, discount_amount: form.discount_amount ? Number(form.discount_amount) : null, max_total_uses: form.max_total_uses ? Number(form.max_total_uses) : null, requires_code: form.requires_code.trim() || null, active: true }) })
+    const r = await saveFetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, category_id: form.category_id || null, product_id: form.product_id || null, starts_at: fromTypedTime(form.starts_at, tz), ends_at: fromTypedTime(form.ends_at, tz), discount_percent: form.discount_percent ? Number(form.discount_percent) : null, discount_amount: form.discount_amount ? Number(form.discount_amount) : null, max_total_uses: form.max_total_uses ? Number(form.max_total_uses) : null, requires_code: form.requires_code.trim() || null, active: true }) })
     setSaving(false)
     if (!r.ok) return
-    setShowForm(false); setForm({ name: '', promotion_type: 'percent_off', applies_to: 'all', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false }); load()
+    setShowForm(false); setForm({ name: '', promotion_type: 'percent_off', applies_to: 'all', category_id: '', product_id: '', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false }); load()
   }
   const toggle = async (p: Promo) => { if (!(await saveFetch('/api/pos/promotions?id=' + p.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !p.active }) })).ok) return load() }
   const del = async (id: string) => { if (!confirm('Delete this promotion?')) return; if (!(await saveFetch('/api/pos/promotions?id=' + id, { method: 'DELETE' })).ok) return load() }
@@ -65,10 +67,12 @@ function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
               </select>
             </div>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Applies to</label>
-              <select style={{ ...inp, width: '100%', background: '#1a2420' }} value={form.applies_to} onChange={e => setForm({ ...form, applies_to: e.target.value })}>
+              <select style={{ ...inp, width: '100%', background: '#1a2420' }} value={form.applies_to} onChange={e => setForm({ ...form, applies_to: e.target.value, category_id: '', product_id: '' })}>
                 {['all', 'category', 'product', 'customer_group'].map(v => <option key={v} value={v} style={{ background: '#1a2420' }}>{v}</option>)}
               </select>
             </div>
+            {form.applies_to === 'category' && <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Which category</label><ProductPick label="Which category" list={categories} value={form.category_id} onPick={id => setForm({ ...form, category_id: id })} style={{ ...inp, width: '100%' }} /></div>}
+            {form.applies_to === 'product' && <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Which item</label><ProductPick label="Which item" list={products} value={form.product_id} onPick={id => setForm({ ...form, product_id: id })} style={{ ...inp, width: '100%' }} /></div>}
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Discount %</label><input style={{ ...inp, width: '100%' }} type="number" value={form.discount_percent} onChange={e => setForm({ ...form, discount_percent: e.target.value })} placeholder="e.g. 20" /></div>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Discount $ (fixed)</label><input style={{ ...inp, width: '100%' }} type="number" value={form.discount_amount} onChange={e => setForm({ ...form, discount_amount: e.target.value })} placeholder="e.g. 5.00" /></div>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Code (optional)</label><input style={{ ...inp, width: '100%' }} value={form.requires_code} onChange={e => setForm({ ...form, requires_code: e.target.value })} placeholder="SUMMER20" /></div>
@@ -203,6 +207,7 @@ function PriceListsTab({ bid }: { bid: string }) {
 
 function ScheduledTab({ bid }: { bid: string }) {
   const [changes, setChanges] = useState<ScheduledChange[]>([])
+  const { products } = usePickables()
   const [form, setForm] = useState({ product_id: '', new_price: '', effective_date: '', reason: '' })
   const [saving, setSaving] = useState(false)
 
@@ -225,7 +230,7 @@ function ScheduledTab({ bid }: { bid: string }) {
       <div style={{ ...card, marginBottom: 16 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.green, marginBottom: 10 }}>Schedule a price change</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Product ID</label><input style={inp} value={form.product_id} onChange={e => setForm({ ...form, product_id: e.target.value })} placeholder="UUID" /></div>
+          <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Product</label><ProductPick label="Product" list={products} value={form.product_id} onPick={id => setForm({ ...form, product_id: id })} style={{ ...inp, width: 200 }} /></div>
           <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>New price ($)</label><input style={{ ...inp, width: 90 }} type="number" value={form.new_price} onChange={e => setForm({ ...form, new_price: e.target.value })} placeholder="9.99" /></div>
           <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Effective date</label><input style={inp} type="date" value={form.effective_date} onChange={e => setForm({ ...form, effective_date: e.target.value })} /></div>
           <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Reason</label><input style={{ ...inp, width: 200 }} value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} placeholder="e.g. Cost increase Jan 2027" /></div>
@@ -255,6 +260,7 @@ function ScheduledTab({ bid }: { bid: string }) {
 
 function TimedPricingTab({ bid }: { bid: string }) {
   const [rules, setRules] = useState<TimedPrice[]>([])
+  const { products } = usePickables()
   const [form, setForm] = useState({ product_id: '', discount_pct: '', start_time: '16:00', end_time: '18:00', days: [1, 2, 3, 4, 5] as number[], label: '' })
   const [saving, setSaving] = useState(false)
 
@@ -287,7 +293,7 @@ function TimedPricingTab({ bid }: { bid: string }) {
       <div style={{ ...card, marginBottom: 16 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.green, marginBottom: 10 }}>Add timed price rule</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Product ID</label><input style={inp} value={form.product_id} onChange={e => setForm({ ...form, product_id: e.target.value })} placeholder="UUID" /></div>
+          <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Product</label><ProductPick label="Product" list={products} value={form.product_id} onPick={id => setForm({ ...form, product_id: id })} style={{ ...inp, width: 200 }} /></div>
           <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Discount %</label><input style={{ ...inp, width: 70 }} type="number" value={form.discount_pct} onChange={e => setForm({ ...form, discount_pct: e.target.value })} placeholder="20" /></div>
           <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Start (HH:MM)</label><input style={{ ...inp, width: 80 }} value={form.start_time} onChange={e => setForm({ ...form, start_time: e.target.value })} /></div>
           <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>End (HH:MM)</label><input style={{ ...inp, width: 80 }} value={form.end_time} onChange={e => setForm({ ...form, end_time: e.target.value })} /></div>

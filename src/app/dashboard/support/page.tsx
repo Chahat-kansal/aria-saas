@@ -26,7 +26,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 const PRIORITY_COLORS: Record<string, string> = {
-  urgent: '#ef4444',
+  critical: '#ef4444',
   high: '#f97316',
   normal: '#6b7280',
   low: 'rgba(255,255,255,0.5)',
@@ -58,8 +58,9 @@ export default function SupportPage() {
 
   async function updateTicket(id: string, updates: Partial<Ticket>) {
     setSaving(true)
-    await supabase.from('support_tickets').update(updates).eq('id', id)
+    const { error } = await supabase.from('support_tickets').update(updates).eq('id', id)
     setSaving(false)
+    if (error) { console.error('[support] not saved:', error.message); alert('That was not saved. Please try again.'); return }
     load()
     if (selected?.id === id) setSelected(prev => prev ? { ...prev, ...updates } : null)
   }
@@ -187,7 +188,7 @@ export default function SupportPage() {
             {/* Priority */}
             <div className="flex gap-3 items-center">
               <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>Priority:</p>
-              {(['urgent','high','normal','low'] as const).map(p => (
+              {(['critical','high','normal','low'] as const).map(p => (
                 <button
                   key={p}
                   onClick={() => updateTicket(selected.id, { priority: p })}
@@ -199,7 +200,7 @@ export default function SupportPage() {
                     border: `1px solid ${selected.priority === p ? `${PRIORITY_COLORS[p]}44` : 'rgba(255,255,255,0.08)'}`,
                   }}
                 >
-                  {p}
+                  {p === 'critical' ? 'urgent' : p /* the table's word is critical */}
                 </button>
               ))}
             </div>

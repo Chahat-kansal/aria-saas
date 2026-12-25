@@ -57,12 +57,14 @@ async function _POST(req: Request) {
   const saleIds = [...new Set(coSales.map(s => s.sale_id))];
 
   // Find other products purchased in those same sales
-  const { data: coItems } = await supabase
+  // FIX-NINE-1 — ids go in the list bare: quoted with ' they are not valid uuids and the database refused the whole read.
+  const { data: coItems, error: coErr } = await supabase
     .from('pos_sale_items')
     .select('product_id, quantity')
     .in('sale_id', saleIds)
-    .not('product_id', 'in', `(${cart_item_ids.map(id => `'${id}'`).join(',')})`)
+    .not('product_id', 'in', `(${cart_item_ids.join(',')})`)
     .limit(500);
+  if (coErr) return NextResponse.json({ error: coErr.message }, { status: 500 });
 
   // Count frequency
   const freq: Record<string, number> = {};

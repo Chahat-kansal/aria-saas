@@ -5,6 +5,8 @@ import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
+import { bornOn } from '@/lib/loyalty/birthday-today'
+import { aestDateParts } from '@/lib/loyalty/lifecycle'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -24,17 +26,16 @@ async function _POST(req: Request) {
   const { data: config } = await supabaseAdmin.from('pos_loyalty_config').select('birthday_reward_text, points_per_dollar').eq('business_id', business_id).maybeSingle()
   if (!config?.birthday_reward_text) return NextResponse.json({ ok: true, sent: 0, message: 'No birthday reward configured' })
 
-  const today = new Date()
-  const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-
-  const { data: customers } = await allRows(supabaseAdmin
+  // FIX-NINE-1 — birthday is a date column: a LIKE filter is refused by the database, so nobody was ever found.
+  const { data: members, error: readErr } = await allRows(supabaseAdmin
     .from('pos_customers')
-    .select('id, name, phone, points_balance, loyalty_points')
+    .select('id, name, phone, birthday, points_balance, loyalty_points')
     .eq('business_id', business_id)
     .eq('marketing_consent', true)
     .not('birthday', 'is', null)
-    .not('phone', 'is', null)
-    .like('birthday', `%-${mmdd}`).order('id'))
+    .not('phone', 'is', null).order('id'))
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
+  const customers = bornOn(members ?? [], aestDateParts().mmdd)
 
   let sent = 0
   const results: Array<{ name: string; ok: boolean; error?: string }> = []

@@ -10,9 +10,10 @@ import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 import { z } from 'zod'
 import { validateOptionalBody, zFlag } from '@/lib/api/validate'
 import { findCustomerSales } from '@/app/api/aria/customer-intel/intel'
+import { posCustomerUpdate } from '@/lib/pos/customer-update'
 
 // M21 — an edit to one customer record. Only the listed keys are ever written; anything else
-// the page sends (marketing_consent, …) is ignored exactly as before.
+// the page sends is ignored. marketing_consent is written for till customers (FIX-NINE-1).
 const CustomerPatchBody = z.object({
   name: z.string().nullish(),
   email: z.string().nullish(),
@@ -25,6 +26,7 @@ const CustomerPatchBody = z.object({
   notes: z.string().nullish(),
   archived: zFlag.nullish(),
   customer_segment: z.string().nullish(),
+  marketing_consent: zFlag.nullish(),
 }).passthrough()
 
 type Params = { params: { id: string } }
@@ -96,13 +98,35 @@ async function _GET(req: Request, { params }: Params) {
   })
 }
 
+// FIX-NINE-1 — the Customers page lists till customers (pos_customers), but a save looked only in `customers`, so every
+// tag, note and marketing change came back "Not found".
+async function patchTillCustomer(req: Request, supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, id: string) {
+  const { data: pos, error: posErr } = await supabaseAdmin.from('pos_customers').select('id, business_id').eq('id', id).is('deleted_at', null).maybeSingle()
+  if (posErr) return NextResponse.json({ error: posErr.message }, { status: 500 })
+  if (!pos) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const { data: own, error: ownErr } = await supabase.from('businesses').select('id').eq('id', pos.business_id as string).eq('user_id', userId).maybeSingle()
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 })
+  if (!own) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  const parsed = await validateOptionalBody(req, CustomerPatchBody)
+  if ('error' in parsed) return parsed.error
+  const update = posCustomerUpdate(parsed.data as Record<string, unknown>, own.id as string)
+  if (!update) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
+  const { data, error } = await supabaseAdmin.from('pos_customers').update(update).eq('id', id).eq('business_id', own.id as string).select('*').single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  void markBriefingStale(own.id as string)
+  return NextResponse.json({ customer: { ...data, source: 'pos', read_only: true, last_visit: data.last_visit_at ?? data.last_visit ?? null,
+    rfm_scores: { r: data.rfm_recency_score, f: data.rfm_frequency_score, m: data.rfm_monetary_score } } })
+}
+
 async function _PATCH(req: Request, { params }: Params) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: customer } = await supabaseAdmin.from('customers').select('id, business_id').eq('id', params.id).maybeSingle()
-  if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const { data: customer, error: readErr } = await supabaseAdmin.from('customers').select('id, business_id').eq('id', params.id).maybeSingle()
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
+  if (!customer) return patchTillCustomer(req, supabase, user.id, params.id)
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', customer.business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })

@@ -1,3 +1,4 @@
+import { normalizeDecisionPriority } from '@/lib/decisions/priority'
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { persistMemories } from '../memory/extract'
@@ -41,7 +42,7 @@ export async function onActionApproved(actionId: string, businessId: string): Pr
     description: (a.recommendation as string | null)?.slice(0, 500) ?? null,
     status: 'approved',
     outcome: 'pending',
-    priority: (a.priority as string | null) ?? null,
+    priority: normalizeDecisionPriority(a.priority as string | null), // the table takes urgent | important | routine only
     category: a.category as string | null,
     reasoning: (a.reason as string | null)?.slice(0, 500) ?? null,
     confidence: confNum,
@@ -271,7 +272,7 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
       status: 'approved',
       outcome: 'pending',
       category: aa.category as string | null,
-      priority: aa.priority as string | null,
+      priority: normalizeDecisionPriority(aa.priority as string | null),
       confidence: confNum,
       estimated_impact: (aa.expected_impact as string | null) ?? null,
       approved_at: now.toISOString(),

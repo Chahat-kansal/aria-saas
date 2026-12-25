@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 import { allRows } from '@/lib/pos/read-all'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
@@ -36,11 +37,13 @@ async function _POST(req: Request) {
       .eq('id', business_id).eq('user_id', user.id).maybeSingle()
     if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-    // 1-hour cache
+    // 1-hour cache. The table is closed to signed-in users, so only the server reads and writes it; the key carries the
+    // business checked above, so one business can never be handed another's figures.
     const cacheFloor = new Date(Date.now() - 3600000).toISOString()
-    const { data: cached } = await supabase.from('external_data_cache')
-      .select('data').eq('cache_key', `product_insights:${product_id}`)
+    const { data: cached, error: cacheReadErr } = await supabaseAdmin.from('external_data_cache')
+      .select('data').eq('cache_key', `product_insights:${business_id}:${product_id}`)
       .gte('cached_at', cacheFloor).maybeSingle()
+    if (cacheReadErr) console.error('[product-insights] cache not read:', cacheReadErr.message)
     if (cached?.data) return NextResponse.json(cached.data)
 
     const from12m = new Date(Date.now() - 365 * 86400000).toISOString().split('T')[0]
@@ -151,8 +154,8 @@ Give 3 specific insights and 1 recommended action. Format:
     }
 
     // Cache result
-    const { error: cacheErr } = await supabase.from('external_data_cache').upsert({
-      cache_key: `product_insights:${product_id}`,
+    const { error: cacheErr } = await supabaseAdmin.from('external_data_cache').upsert({
+      cache_key: `product_insights:${business_id}:${product_id}`,
       data: result,
       source: 'aria_product_insights', // source and expires_at are NOT NULL; without them nothing was cached
       expires_at: new Date(Date.now() + 3600000).toISOString(),

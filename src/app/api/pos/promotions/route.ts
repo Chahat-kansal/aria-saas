@@ -5,7 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
-import { PROMO_FIELDS } from '@/lib/pos/promo-fields'
+import { PROMO_FIELDS, promoScope } from '@/lib/pos/promo-fields'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 
@@ -84,7 +84,9 @@ async function _POST(req: Request) {
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
   try {
     const body = await req.json();
-    const payload = normPromoPayload(body as Record<string, unknown>, bid)
+    const scope = promoScope(body as Record<string, unknown>)
+    if (scope.error) return NextResponse.json({ error: scope.error }, { status: 400 })
+    const payload = normPromoPayload(scope.applies_to ? { ...(body as Record<string, unknown>), applies_to: scope.applies_to } : body as Record<string, unknown>, bid)
     const { data, error } = await supabase.from('pos_promotions').insert(payload).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ promotion: data });

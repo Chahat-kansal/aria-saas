@@ -8,6 +8,8 @@ import { verifyCronAuth } from '@/lib/auth/cron'
 import { withCronRetry } from '@/lib/api/retry'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { trackCron } from '@/app/api/cron/_lib/track-cron'
+import { bornOn } from '@/lib/loyalty/birthday-today'
+import { aestDateParts } from '@/lib/loyalty/lifecycle'
 
 async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
@@ -22,20 +24,25 @@ async function _GET(req: Request) {
 
   try {
     const today = new Date()
-    const mm = String(today.getMonth() + 1).padStart(2, '0')
-    const dd = String(today.getDate()).padStart(2, '0')
 
     // Birthday automation — customers with birthday today who have marketing consent
-    const { data: birthdayCustomers } = await allRows(supabaseAdmin
+    // FIX-NINE-1 — birthday is a date column, so the old LIKE filter was refused by the database every night. Matched in code.
+    const { data: withBirthday, error: bdayErr } = await allRows(supabaseAdmin
       .from('pos_customers')
       .select('id,name,phone,email,business_id,birthday')
       .eq('marketing_consent', true)
       .not('phone', 'is', null)
-      .filter('birthday', 'like', `%-${mm}-${dd}`).order('id'))
+      .not('birthday', 'is', null).order('id'))
+    if (bdayErr) console.error('[marketing-automations] birthdays not read:', bdayErr.message)
+    // A business with loyalty birthday rewards on already sends its own message (cron/loyalty-birthday): no second one.
+    const { data: rewarded, error: cfgErr } = await supabaseAdmin.from('pos_loyalty_config').select('business_id').eq('birthday_enabled', true).neq('program_type', 'off')
+    if (cfgErr) console.error('[marketing-automations] loyalty settings not read, no birthday drafts today:', cfgErr.message)
+    const hasOwn = new Set((rewarded ?? []).map(r => r.business_id as string))
+    const birthdayCustomers = cfgErr ? [] : bornOn((withBirthday ?? []) as Array<Record<string, unknown>>, aestDateParts(today).mmdd).filter(c => !hasOwn.has(c.business_id as string))
 
     const yearStart = `${today.getFullYear()}-01-01`
 
-    for (const customer of birthdayCustomers ?? []) {
+    for (const customer of birthdayCustomers) {
       const c = customer as Record<string, unknown>
 
       // Idempotency: skip if a birthday campaign was already sent for this customer this year

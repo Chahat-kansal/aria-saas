@@ -20,7 +20,8 @@ export async function GET(req: NextRequest) {
 
   const clientKey = process.env.TIKTOK_CLIENT_KEY;
   if (!clientKey) {
-    return NextResponse.json({ error: 'TikTok not configured' }, { status: 500 });
+    // This address is opened as a page, so an answer in JSON was shown to the owner as raw code.
+    return NextResponse.redirect(new URL('/dashboard/social?error=' + encodeURIComponent('TikTok is not set up on Aria yet'), req.url));
   }
 
   // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — was an UNSIGNED base64 JSON {business_id,user_id} that the

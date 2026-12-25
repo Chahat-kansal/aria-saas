@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
+import { ProductPick, usePickables } from '@/components/promotions/ProductPick'
 
 interface Promo {
   id: string; name: string; promotion_type: string; applies_to: string | null
@@ -25,7 +26,7 @@ const TYPES = [
   { key: 'free_item',    label: 'Free Item',     desc: 'Get a specific item free' },
 ]
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
-const SCOPE_OPTS = ['order','category','item']
+const SCOPE_OPTS = [['all','Order'],['category','Category'],['product','Item']] as const // the words pos_promotions accepts
 
 const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px solid var(--divider)', borderRadius: 8, padding: '7px 10px', fontSize: 12, color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none', width: '100%', boxSizing: 'border-box' }
 
@@ -34,7 +35,7 @@ function TypeBadge({ t }: { t: string }) {
   return <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 99, fontWeight: 700, background: `${colors[t] ?? '#94A3B8'}18`, color: colors[t] ?? '#94A3B8', border: `1px solid ${colors[t] ?? '#94A3B8'}30` }}>{TYPES.find(x => x.key === t)?.label ?? t}</span>
 }
 
-const BLANK: Partial<Promo> = { promotion_type: 'percent_off', applies_to: 'order', active_days: [1,2,3,4,5], active_hour_start: 0, active_hour_end: 23 }
+const BLANK: Partial<Promo> = { promotion_type: 'percent_off', applies_to: 'all', active_days: [1,2,3,4,5], active_hour_start: 0, active_hour_end: 23 }
 
 export default function PromotionsPage() {
   const [promos,   setPromos]   = useState<Promo[]>([])
@@ -43,6 +44,7 @@ export default function PromotionsPage() {
   const [form,     setForm]     = useState<Partial<Promo>>(BLANK)
   const [saving,   setSaving]   = useState(false)
   const [error,    setError]    = useState('')
+  const { products, categories } = usePickables(showForm)
 
   async function load() {
     setLoading(true)
@@ -65,8 +67,13 @@ export default function PromotionsPage() {
 
   async function save() {
     if (!form.name?.trim() || !form.promotion_type) return
+    const missing = form.promotion_type === 'free_item' && !form.product_id ? 'Choose the item that is free.'
+      : form.promotion_type === 'combo' && (form.product_ids ?? []).length < 2 ? 'Choose at least two items for the combo.'
+      : form.promotion_type === 'combo' && !form.bundle_price ? 'Enter the combo price.' : ''
+    if (missing) { setError(missing); return }
     setSaving(true); setError('')
-    const payload = { ...form, active: true, active_days: form.active_days ?? [1,2,3,4,5,6,7] }
+    // A combo or free item names its own items; "applies to" is not used for them.
+    const payload = { ...form, ...(form.promotion_type === 'combo' || form.promotion_type === 'free_item' ? { applies_to: 'product' } : {}), active: true, active_days: form.active_days ?? [1,2,3,4,5,6,7] }
     const res = await fetch('/api/pos/promotions', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -77,7 +84,7 @@ export default function PromotionsPage() {
   }
 
   function setupHappyHour() {
-    setForm({ promotion_type: 'happy_hour', name: 'Happy Hour', applies_to: 'category', active_days: [1,2,3,4,5], active_hour_start: 15, active_hour_end: 17, discount_percent: 20 })
+    setForm({ promotion_type: 'happy_hour', name: 'Happy Hour', applies_to: 'all', active_days: [1,2,3,4,5], active_hour_start: 15, active_hour_end: 17, discount_percent: 20 })
     setShowForm(true)
   }
 
@@ -128,10 +135,36 @@ export default function PromotionsPage() {
             </div>
             <div>
               <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Applies to</label>
-              <select style={{ ...inp, background: 'var(--bg-base)', cursor: 'pointer' }} value={form.applies_to ?? 'order'} onChange={e => setForm(f => ({ ...f, applies_to: e.target.value }))}>
-                {SCOPE_OPTS.map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
+              <select style={{ ...inp, background: 'var(--bg-base)', cursor: 'pointer' }} value={form.applies_to ?? 'all'} onChange={e => setForm(f => ({ ...f, applies_to: e.target.value, category_id: null, product_id: null }))}>
+                {SCOPE_OPTS.map(([k, word]) => <option key={k} value={k}>{word}</option>)}
               </select>
             </div>
+            {form.applies_to === 'category' && t !== 'free_item' && t !== 'combo' && (
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Which category *</label>
+                <ProductPick label="Which category" list={categories} value={form.category_id} onPick={id => setForm(f => ({ ...f, category_id: id || null }))} style={inp} />
+              </div>
+            )}
+            {(t === 'free_item' || (form.applies_to === 'product' && t !== 'combo')) && (
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>{t === 'free_item' ? 'Which item is free *' : 'Which item *'}</label>
+                <ProductPick label="Which item" list={products} value={form.product_id} onPick={id => setForm(f => ({ ...f, product_id: id || null }))} style={inp} />
+              </div>
+            )}
+            {t === 'combo' && (
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Items in the combo * (two or more)</label>
+                <ProductPick label="Add an item to the combo" list={products.filter(p => !(form.product_ids ?? []).includes(p.id))} value={null} onPick={id => { if (id) setForm(f => ({ ...f, product_ids: [...(f.product_ids ?? []), id] })) }} style={inp} />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {(form.product_ids ?? []).map(id => (
+                    <button key={id} type="button" aria-label={`Remove ${products.find(p => p.id === id)?.name ?? 'item'}`} onClick={() => setForm(f => ({ ...f, product_ids: (f.product_ids ?? []).filter(x => x !== id) }))}
+                      style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid var(--divider)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>
+                      {products.find(p => p.id === id)?.name ?? 'Item'} ×
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Type-specific fields */}
