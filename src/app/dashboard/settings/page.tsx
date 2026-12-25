@@ -3,6 +3,7 @@ import { useFill, useRead } from '@/lib/query/use-read'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
+import LookPicker from '@/components/dashboard/next/LookPicker'
 import { useStepUp } from '@/components/security/useStepUp'
 import { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'
 import ConnectVoiceCard from '@/components/voice/ConnectVoiceCard'
@@ -193,6 +194,7 @@ export default function DashboardSettingsPage() {
           now prefixed "e.g." and drawn faint and italic, the way an example should look. */}
       <style>{'.aria-settings-root input::placeholder, .aria-settings-root textarea::placeholder { color: rgba(255,255,255,0.28); font-style: italic; opacity: 1; }'}</style>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 24px' }}>Settings</h1>
+      <LookPicker />
       {stepUpSheet}
 
       {/* Tab bar */}
