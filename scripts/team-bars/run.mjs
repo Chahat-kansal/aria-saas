@@ -85,6 +85,8 @@ async function judge(bar, size, file) {
     const was = failedNames(clean)
     flipped = [...failedNames(bent)].filter(n => !was.has(n) && clean.asserts.some(a => a.name === n))
     if (bent.crashed && !clean.crashed) flipped.push('the check stopped: ' + bent.crashed)
+    // The clean run found every name; broken, one is gone after the break was made. That is the break showing. (It was missed: the runner's own fault.)
+    if (bent.not_built && bent.sabotaged && !clean.not_built) flipped.push(bent.not_built.replace('not built: ', 'gone once broken: '))
   }
   const mustGoRed = !bent ? 'not run' : !bent.sabotaged ? 'CHECK BROKEN: it has no deliberate break' : flipped.length ? `went red as it must (${bent.sabotaged}): ${flipped.length} thing${flipped.length === 1 ? '' : 's'} turned red` : failedNames(clean).size ? `not proven yet: with it broken (${bent.sabotaged}) nothing more turned red, because the clean run was already red there` : `CHECK BROKEN: it did not go red when broken (${bent.sabotaged})`
   if (bent && !flipped.length) why.push(mustGoRed)
