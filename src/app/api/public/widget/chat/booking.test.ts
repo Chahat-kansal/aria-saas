@@ -14,9 +14,11 @@ const ask = async () => {
   return res.json() as Promise<{ reply: string; booking_created: boolean }>
 }
 
+// A day still to come, whenever this runs: a fixed date failed for good once it had passed (25 Dec 2026, 10 am).
+const ahead = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
 beforeEach(() => {
   h.texts = []; h.decisions = 0
-  h.reply = 'You are booked for Friday at 10!\n```json\n{"booking_confirmed": true, "visitor_name": "Mia", "visitor_phone": "0400000000", "booking_date": "2026-12-25", "booking_time": "10:00"}\n```'
+  h.reply = `You are booked for Friday at 10!\n\`\`\`json\n{"booking_confirmed": true, "visitor_name": "Mia", "visitor_phone": "0400000000", "booking_date": "${ahead()}", "booking_time": "10:00"}\n\`\`\``
   h.db = schemaDb({
     widget_configs: [{ id: 'w', business_id: 'A', chat_token: 't', enabled: true, appointments_enabled: true, faqs: [] }],
     businesses: [{ id: 'A', name: 'Sip', user_id: 'u', slug: 'sip', phone: '03 9111 1111' }],
