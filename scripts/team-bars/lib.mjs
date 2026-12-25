@@ -53,7 +53,7 @@ export const sel = (name, a = {}) => `[data-testid="${name}"]` + Object.entries(
 /** The element by its contract name, or NotBuilt. `inside` = a locator or the page. */
 export async function must(inside, name, a = {}, wait = 6000) {
   const l = inside.locator(sel(name, a))
-  try { await l.first().waitFor({ state: 'attached', timeout: wait }) } catch { throw new NotBuilt(sel(name, a).replace(/\[data-testid="([^"]+)"\]/, '$1')) }
+  try { await l.first().waitFor({ state: 'attached', timeout: wait }) } catch { throw new NotBuilt(name + Object.entries(a).filter(([, v]) => String(v).length <= 12).map(([k, v]) => `[data-${k}="${v}"]`).join('')) } // long ids are left out of the message
   return l
 }
 export const count = (inside, name, a = {}) => inside.locator(sel(name, a)).count()
