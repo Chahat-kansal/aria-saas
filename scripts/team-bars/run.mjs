@@ -1,0 +1,142 @@
+// TEAM-7 — the scoreboard: the 30 bars in bars.mjs, each measured on the 35-person pretend shop, at laptop and phone size.
+//   SHOP=big bash scripts/phone-pass/start.sh                      (the real app against the pretend database; never a real one)
+//   node scripts/team-bars/run.mjs [--bar N] [--size laptop|phone] [--break] [--md docs/aria/TEAM-SCOREBOARD.md] [--shots <dir>] [--base …] [--fake …]
+//
+// A bar with no file in scripts/team-bars/checks/ is NOT WRITTEN, and that counts as red.
+// What the runner holds every check to, whatever the check itself says:
+//   1. The pretend database is put back to the seed, and there must be 35 active staff, before the check starts.
+//   2. A check must judge stored data at least once AND words on the screen after a reload at least once. `shown` refuses to run before `reload`.
+//   3. A pass condition of the bar that the check does not cover counts as red (`todo`): a bar cannot go green on half its conditions.
+//   4. Every check runs a second time with one thing deliberately broken (`sabotage`). That run must turn red at least one thing the clean run
+//      had green. A check that stays the same when broken is itself reported as CHECK BROKEN, which is red.
+// --break prints the broken run in full. Exit code: 0 only if every bar asked for is green.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BARS, SHOP } from './bars.mjs'
+import { browser, database, SIZES } from './lib.mjs'
+
+const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }, has = k => process.argv.includes('--' + k)
+const BASE = opt('base', 'http://127.0.0.1:3199'), FAKE = opt('fake', 'http://127.0.0.1:54399'), only = opt('bar', ''), onlySize = opt('size', ''), md = opt('md', ''), shots = opt('shots', '')
+const here = p => fileURLToPath(new URL(p, import.meta.url)), db = database(FAKE)
+if (onlySize && !SIZES[onlySize]) { console.log('--size is laptop or phone'); process.exit(2) }
+if (shots) mkdirSync(shots, { recursive: true })
+
+class Stop extends Error {}
+// A browser call still in the air when its page closes must not end the whole scoreboard.
+process.on('unhandledRejection', e => console.log('    (ignored after a page closed: ' + String(e?.message ?? e).split('\n')[0].slice(0, 120) + ')'))
+/** One run of one check at one size. Returns what it judged; never throws. */
+async function runOnce(bar, size, file, broken) {
+  const out = { asserts: [], todos: [], notes: [], measured: '', sabotaged: null, crashed: null, could_not_start: null }
+  try {
+    await db.reset()
+    const key = await db.shop()
+    if (key.shop !== 'big') throw new Stop('the harness is running the small cafe, not the 35-person shop (start it with SHOP=big)')
+    const staff = await db.rows('staff_members', '&status=eq.active')
+    if (staff.length !== SHOP.people) throw new Stop(`${staff.length} active staff at the start, not ${SHOP.people}`)
+    const session = await db.session(), opened = []
+    let reloaded = false
+    const add = (kind, name, ok, got, want) => { out.asserts.push({ kind, name, ok: !!ok, got: got === undefined ? '' : String(got), want: want === undefined ? '' : String(want) }); return !!ok }
+    const t = {
+      bar, size, viewport: SIZES[size], key, staff, db, BASE, FAKE, broken,
+      open: async (as = size) => { const w = await browser(BASE, FAKE, as, session); opened.push(w); return w },
+      /** Judged from the pretend database. */
+      stored: (name, ok, got, want) => add('stored', name, ok, got, want),
+      /** A fresh load of the page, so what is judged next is what was really saved and really drawn. */
+      reload: async (w, ready) => { await w.p.reload({ waitUntil: 'domcontentloaded', timeout: 240000 }); if (ready) await ready(); reloaded = true },
+      /** Judged from the words on the screen. Only after a reload. */
+      shown: (name, ok, got, want) => { if (!reloaded) throw new Error(`"${name}" was judged from the screen before any reload`); return add('shown', name, ok, got, want) },
+      /** A pass condition of this bar that this check does not cover yet. Red. */
+      todo: condition => out.todos.push(condition),
+      note: words => out.notes.push(words),
+      measured: words => { out.measured = words },
+      /** The one deliberate break. Runs only in the broken run; the words say what was broken. */
+      sabotage: async (words, f) => { if (!broken) return false; out.sabotaged = words; await f(); return true },
+      shot: async (w, name) => { if (shots) await w.p.screenshot({ path: `${shots}/bar-${String(bar.id).padStart(2, '0')}-${size}-${broken ? 'broken-' : ''}${name}.png` }).catch(() => {}) },
+    }
+    try { await (await import(pathToFileURL(file).href)).default(t) } finally { for (const w of opened) await w.close() }
+  } catch (e) {
+    if (e instanceof Stop) out.could_not_start = e.message; else out.crashed = String(e?.message ?? e).split('\n')[0].slice(0, 300)
+  }
+  return out
+}
+
+const failedNames = r => new Set(r.asserts.filter(a => !a.ok).map(a => a.name))
+/** The verdict for one bar at one size: the clean run, then the broken run, then the rules above. */
+async function judge(bar, size, file) {
+  const clean = await runOnce(bar, size, file, false)
+  const why = []
+  if (clean.could_not_start) why.push('could not start: ' + clean.could_not_start)
+  if (clean.crashed) why.push('the check stopped: ' + clean.crashed)
+  for (const a of clean.asserts) if (!a.ok) why.push(`${a.name}: ${a.got}${a.want ? ` (needs ${a.want})` : ''}`)
+  if (!clean.could_not_start && !clean.asserts.some(a => a.kind === 'stored')) why.push('the check judged no stored data')
+  if (!clean.could_not_start && !clean.asserts.some(a => a.kind === 'shown')) why.push('the check judged nothing on the screen after a reload')
+  for (const c of clean.todos) why.push('no check yet for: ' + c)
+  let bent = null, flipped = []
+  if (!clean.could_not_start) {
+    bent = await runOnce(bar, size, file, true)
+    const was = failedNames(clean)
+    flipped = [...failedNames(bent)].filter(n => !was.has(n) && clean.asserts.some(a => a.name === n))
+    if (bent.crashed && !clean.crashed) flipped.push('the check stopped: ' + bent.crashed)
+  }
+  const mustGoRed = !bent ? 'not run' : !bent.sabotaged ? 'CHECK BROKEN: it has no deliberate break' : flipped.length ? `went red as it must (${bent.sabotaged}): ${flipped.length} thing${flipped.length === 1 ? '' : 's'} turned red` : `CHECK BROKEN: it did not go red when broken (${bent.sabotaged})`
+  if (bent && !flipped.length) why.push(mustGoRed)
+  return { size, status: why.length ? 'RED' : 'GREEN', why, clean, bent, mustGoRed, flipped }
+}
+
+const wanted = BARS.filter(b => !only || String(b.id) === String(only))
+if (!wanted.length) { console.log('No bar ' + only); process.exit(2) }
+const results = []
+for (const bar of wanted) {
+  const file = here(`./checks/bar-${String(bar.id).padStart(2, '0')}.mjs`)
+  if (!existsSync(file)) { results.push({ bar, status: 'NOT WRITTEN', sizes: [] }); console.log(`bar ${bar.id}  NOT WRITTEN`); continue }
+  const sizes = []
+  for (const size of bar.sizes.filter(s => !onlySize || s === onlySize)) {
+    const r = await judge(bar, size, file); sizes.push(r)
+    console.log(`bar ${bar.id}  ${size}  ${r.status}  ${r.clean.measured}`)
+    for (const a of r.clean.asserts) console.log(`    ${a.ok ? 'ok ' : 'RED'} [${a.kind}] ${a.name}${a.got ? ': ' + a.got : ''}${!a.ok && a.want ? ` (needs ${a.want})` : ''}`)
+    for (const c of r.clean.todos) console.log(`    RED [no check yet] ${c}`)
+    for (const n of r.clean.notes) console.log(`    note: ${n}`)
+    if (r.clean.crashed) console.log('    RED the check stopped: ' + r.clean.crashed)
+    if (r.clean.could_not_start) console.log('    RED could not start: ' + r.clean.could_not_start)
+    console.log('    must go red: ' + r.mustGoRed)
+    if (has('break') && r.bent) for (const a of r.bent.asserts) console.log(`      broken run: ${a.ok ? 'ok ' : 'RED'} ${a.name}${a.got ? ': ' + a.got : ''}`)
+  }
+  if (!sizes.length) { console.log(`bar ${bar.id}  is not judged at ${onlySize} size`); continue }
+  results.push({ bar, status: sizes.every(s => s.status === 'GREEN') ? 'GREEN' : 'RED', sizes })
+}
+
+const count = s => results.filter(r => r.status === s).length
+console.log(`\n${results.length} bars: ${count('GREEN')} green, ${count('RED')} red, ${count('NOT WRITTEN')} not written`)
+
+if (md) {
+  if (only || onlySize) { console.log('The scoreboard file is only written from a full run (no --bar, no --size).'); process.exit(2) }
+  const key = await db.shop().catch(() => ({})), git = (() => { try { return execSync('git rev-parse --short HEAD', { cwd: here('.') }).toString().trim() } catch { return 'unknown' } })()
+  const cell = s => String(s).replace(/\|/g, '/').replace(/\n/g, ' ')
+  const line = r => r.status === 'NOT WRITTEN' ? 'no check written yet' : r.sizes.map(s => `${s.size}: ${s.clean.measured || (s.clean.crashed ? 'the check stopped' : 'nothing measured')}`).join('. ')
+  const L = []
+  L.push('# Team scoreboard', '')
+  L.push(`Written by \`node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md\` from a real run. Do not edit by hand: run it again.`, '')
+  L.push(`- Run on ${key.today ?? 'unknown'} (venue day), code at commit \`${git}\`, against the 35-person pretend shop (\`SHOP=big\`, week of ${key.week_start ?? 'unknown'}). No real database was touched.`)
+  L.push('- The app ran on the development server, which is slower than the built app. Every time below is from that server.')
+  L.push('- GREEN needs every pass condition of the bar proved at every size it is judged at, from stored data and from the screen after a reload, and the check must go red when one thing is deliberately broken. NOT WRITTEN counts as red.')
+  L.push('', `**${count('GREEN')} green, ${count('RED')} red, ${count('NOT WRITTEN')} not written, of ${results.length}.**`, '')
+  L.push('| Bar | Result | Measured | What it is |', '|---|---|---|---|')
+  for (const r of results) L.push(`| ${r.bar.id} | ${r.status} | ${cell(line(r))} | ${cell(r.bar.words.split('. ')[0].replace(/\.$/, ''))} |`)
+  L.push('', '## What is behind each written check', '')
+  for (const r of results.filter(x => x.status !== 'NOT WRITTEN')) {
+    L.push(`### Bar ${r.bar.id}: ${r.status}`, '', r.bar.words, '')
+    for (const s of r.sizes) {
+      L.push(`**${s.size} (${SIZES[s.size].width}x${SIZES[s.size].height}): ${s.status}.** ${s.clean.measured}`, '')
+      for (const a of s.clean.asserts) L.push(`- ${a.ok ? 'ok' : 'RED'}, ${a.kind === 'stored' ? 'stored data' : 'on screen after a reload'}: ${a.name}${a.got ? `: ${a.got}` : ''}${!a.ok && a.want ? ` (needs ${a.want})` : ''}`)
+      for (const c of s.clean.todos) L.push(`- RED, no check yet: ${c}`)
+      if (s.clean.crashed) L.push('- RED, the check stopped: ' + s.clean.crashed)
+      if (s.clean.could_not_start) L.push('- RED, could not start: ' + s.clean.could_not_start)
+      for (const n of s.clean.notes) L.push(`- note: ${n}`)
+      L.push(`- must go red: ${s.mustGoRed}`, '')
+    }
+  }
+  writeFileSync(md, L.join('\n') + '\n')
+  console.log('wrote ' + md)
+}
+process.exit(results.every(r => r.status === 'GREEN') ? 0 : 1)
