@@ -72,7 +72,7 @@ describe('hours past 38 in the week', () => {
   it('says why, and that it was counted week by week because no roster cycle is on record', () => {
     const r = ot(shift(12, '08:00', '10:00', wk(five76)).lines)[0].reason
     expect(r).toMatch(/^Overtime on a Saturday \(past 38 hours in the week\), at the rate for the first 3 hours of overtime: 150%/)
-    expect(r).toContain('Counted week by week: the award lets a shop average 38 hours over a roster cycle of up to 4 weeks, and no cycle is on record for this shop.')
+    expect(r).toContain('Counted week by week. The award can let a shop average 38 hours over up to 4 weeks, but Aria has no roster like that on record for this shop.')
   })
   it('time paid but not worked does not push anyone past the week’s hours', () => {
     const p = shift(12, '08:00', '10:00', wk(done([7, 8], [8, 8], [9, 8], [10, 8], [11, 4])), { employmentType: 'casual', minEngagementHours: 3 })

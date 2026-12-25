@@ -1,16 +1,16 @@
 'use client'
 /** TEAM-7 job 8 — on the staff member's own phone: "these hours are right" for one week. */
 import { useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
 
 export function ConfirmWeek({ week, confirmed, onDone }: { week: string; confirmed: boolean; onDone: () => void }) {
   const [busy, setBusy] = useState(false), [no, setNo] = useState('')
   const send = async () => {
     setBusy(true); setNo('')
-    try {
-      const r = await fetch('/api/staff/portal/timesheets/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week }) })
-      const j = await r.json().catch(() => null) as { error?: string } | null
-      if (r.ok) onDone(); else setNo(j?.error ?? 'That did not go through. Please try again.')
-    } catch { setNo('That did not go through. Check your connection and try again.') }
+    // saveFetch never throws: a dropped connection comes back as a failed answer with its own words.
+    const r = await saveFetch('/api/staff/portal/timesheets/confirm', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week }) })
+    const j = await r.json().catch(() => null) as { error?: string } | null
+    if (r.ok) onDone(); else setNo(j?.error ?? 'That did not go through. Please try again.')
     setBusy(false)
   }
   return (

@@ -3,6 +3,7 @@ import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate } from '@/lib/date-au'
 import { PayRunExtras } from '@/components/staff/PayRunExtras'
+import { leaveLines } from '@/lib/staff/payroll-lines'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 
@@ -19,7 +20,7 @@ interface PayrollRun {
   /** What was left out of this run, in words (hours already in another run). */
   notes?: string | null
   /** The run's own copy of each person's line, with the pay split by type when the run kept one. */
-  line_items?: Array<{ staff_member_id: string | null; staff_name: string; pay_lines?: PayLineRow[]; correction_items?: Array<{ id: string; label: string; cents: number }> }>
+  line_items?: Array<{ staff_member_id: string | null; staff_name: string; pay_lines?: PayLineRow[]; leave_items?: Parameters<typeof leaveLines>[0]; correction_items?: Array<{ id: string; label: string; cents: number }> }>
 }
 
 /** TEAM-7 (bar 24) — one type of pay on a person's line: hours, rate, dollars and why. */
@@ -195,7 +196,10 @@ export default function PayrollRunPage() {
                   )}
                 </td>
                 <td className="px-4 py-3" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{l.position}</td>
-                <td className="px-4 py-3">{Number(l.hours_worked).toFixed(1)}h</td>
+                <td className="px-4 py-3">{Number(l.hours_worked).toFixed(1)}h
+                  {/* Bar 8 — paid leave is its own type, beside the hours worked and never inside them. */}
+                  {leaveLines(ownLine(l)?.leave_items).map((x, i) => <span key={i} title={x.reason} data-testid="pay-line" data-type="leave" data-hours={x.hours} data-rate-cents={x.rate_cents} data-cents={x.cents} className="block text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{x.label}: {x.hours} h at {dollar(x.rate_cents)} = {dollar(x.cents)}</span>)}
+                </td>
                 <td className="px-4 py-3">{dollar(l.hourly_rate_cents)}</td>
                 <td className="px-4 py-3 font-medium">{dollar(l.gross_pay_cents)}</td>
                 <td className="px-4 py-3" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>

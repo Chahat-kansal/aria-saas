@@ -1,6 +1,12 @@
 {
  "left": [
   {
+   "file": "src/lib/staff/business-bank.ts",
+   "fault": "business_bank_details from TABLE missing",
+   "since": "2026-12-26",
+   "why": "docs/aria/ddl-pack/25_business_bank.sql is not applied. The form says it is not switched on yet and the bank file refuses."
+  },
+  {
    "file": "src/app/api/account/security/sessions/route.ts",
    "fault": "aria_list_user_sessions rpc FUNCTION missing",
    "since": "2026-12-24",
