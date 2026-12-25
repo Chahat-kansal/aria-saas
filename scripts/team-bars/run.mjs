@@ -103,7 +103,8 @@ function keep(r) {
   writeFileSync(save, JSON.stringify(kept, null, 1))
 }
 const wanted = BARS.filter(b => !only || String(only).split(',').includes(String(b.id))) // --bar 4 or --bar 4,5,6
-if (!wanted.length) { console.log('No bar ' + only); process.exit(2) }
+if (has('board-only')) wanted.length = 0 // --board-only --save <file> --md <file>: only write the board from what is kept
+else if (!wanted.length) { console.log('No bar ' + only); process.exit(2) }
 const results = []
 for (const bar of wanted) {
   const file = here(`./checks/bar-${String(bar.id).padStart(2, '0')}.mjs`)
