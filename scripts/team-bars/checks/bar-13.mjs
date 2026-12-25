@@ -7,7 +7,8 @@ export default async function (t) {
   t.stored('this week has 3 open shifts stored', open.length === 3, `${open.length}`, '3')
   await t.sabotage('the 3 stored open shifts are marked filled after they were counted', async () => { for (const o of open) await db.patch('staff_shifts', `id=eq.${o.id}`, { status: 'filled' }) })
   // People on, hour by hour, for one area on Saturday, from the stored week (a shift with parts counts in the area of each part's hours).
-  const onAt = (area, hour) => shifts.filter(s => !s.absent && s.area_id === area && !s.parts && s.start_time <= `${sat}T${String(hour).padStart(2, '0')}:00:00` && s.end_time >= `${sat}T${String(hour + 1).padStart(2, '0')}:00:00`.replace('T24', 'T23:59')).length
+  const at = naive => Date.parse(naive.slice(0, 16) + ':00Z'), hourStart = h => at(`${sat}T00:00`) + h * 3600000
+  const onAt = (area, hour) => shifts.filter(s => !s.absent && s.area_id === area && !s.parts && at(s.start_time) <= hourStart(hour) && at(s.end_time) >= hourStart(hour + 1)).length
   const w = await t.open(), p = w.p
   await openRoster(w, W, 'person')
   await t.reload(w, async () => { await must(p, 'roster-grid', {}, 240000); await p.waitForTimeout(2000) })
@@ -27,8 +28,8 @@ export default async function (t) {
   // ── while editing: add one shift, nothing saved, and the hour it covers goes up by one ──
   const ines = person(t.staff, 'Ines'), area = ines.department ? areas.find(a => a.name === ines.department) : areas[2], before = Number(cells.find(x => x.area === area.id && x.hour === 13)?.rostered)
   await (await must((await must(p, 'roster-cell', { 'staff-id': ines.id, day: sat })).first(), 'roster-add')).first().click()
-  const box = (await must(p, 'roster-type-shift')).first(); await box.fill('12-4p'); const at = Date.now(); await box.press('Enter')
-  const went = await p.waitForFunction(([s, n]) => Number(document.querySelector(s)?.getAttribute('data-rostered')) === n + 1, [sel('roster-shape-hour', { day: sat, hour: 13, area: area.id }), before], { timeout: 5000, polling: 50 }).then(() => Date.now() - at, () => null)
+  const box = (await must(p, 'roster-type-shift')).first(); await box.fill('12-4p'); const t0 = Date.now(); await box.press('Enter')
+  const went = await p.waitForFunction(([s, n]) => Number(document.querySelector(s)?.getAttribute('data-rostered')) === n + 1, [sel('roster-shape-hour', { day: sat, hour: 13, area: area.id }), before], { timeout: 5000, polling: 50 }).then(() => Date.now() - t0, () => null)
   t.shown('while editing, the hour a new shift covers goes up by one in its area without saving', went !== null, went === null ? `stayed at ${before}` : `${before} to ${before + 1} in ${ms(went)}`, 'up by one')
   t.measured(`open row ${above && ids.length === 3 ? 'right' : 'wrong'}; rostered per hour by area right for ${right} of ${tried}; needed known for ${known} of ${tried}; live while editing: ${went === null ? 'no' : 'yes, ' + ms(went)}`)
 }

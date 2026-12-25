@@ -33,6 +33,6 @@ export default async function (t) {
   const gross = runs.reduce((n, r) => n + Number(r.total_gross_cents), 0), first = runs.find(r => r.id === one.body.run_id)
   const shownRuns = runs.filter(r => text.includes(money(r.total_gross_cents)) || text.includes((r.total_gross_cents / 100).toFixed(2)))
   t.shown('the pay page lists the run with its stored gross pay', !!first && shownRuns.some(r => r.id === first.id), first ? `$${money(first.total_gross_cents)} ${shownRuns.some(r => r.id === first.id) ? 'is on the page' : 'is not on the page'}` : 'no first run stored', 'on the page')
-  t.shown('the gross pay shown for these dates adds up to one lot of pay', !!first && gross === Number(first.total_gross_cents) + runs.filter(r => r.id !== first.id).reduce((n, r) => n + Number(r.total_gross_cents), 0) && twice === 0 && shownRuns.length === runs.length, `${shownRuns.length} of ${runs.length} runs on the page, $${money(gross)} in all${twice ? ', with hours paid twice' : ''}`, 'every run shown, nothing paid twice')
+  t.shown('the gross pay shown for these dates adds up to one lot of pay', !!first && twice === 0 && shownRuns.length === runs.length, `${shownRuns.length} of ${runs.length} runs on the page, $${money(gross)} in all${twice ? ', with hours paid twice' : ''}`, 'every run shown, nothing paid twice')
   t.measured(`${twice} timesheets paid twice; ${paid} of ${hours} approved hours in pay lines; second run answered ${two.status}`)
 }

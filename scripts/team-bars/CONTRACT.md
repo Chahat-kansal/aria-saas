@@ -68,6 +68,7 @@ Rules for every name
 | `exceptions-row` | ONE row per person with something wrong in the week | `data-staff-id` |
 | `exception-flag` | each flag in that row, in plain words with its amount | `data-kind` = `missed-clock-out` `late-in` `early-out` `long-break` `extra-time` `never-clocked-in` `no-roster` `short-break` `missed-break` `overlap` `no-rate`; `data-date`; `data-minutes` where it has an amount |
 | `exception-fix` | the button that fixes that flag (a missed clock-out: this click, then at most one more) | `data-kind` |
+| `exception-fix-confirm` | the one further click, if the fix needs one (the finish time is already filled in with the rostered finish) | |
 | `exception-open-timecard` | from the row to that person's timecard | |
 | `timecard` | one person's week on one screen | `data-staff-id`, `data-from`, `data-to`; `data-locked="true"` once the period is closed; `data-confirmed="true"` once the person confirmed |
 | `timecard-day` | each of the 7 days | `data-day` |

@@ -278,6 +278,7 @@ export const overrides = {
   pos_outlets: { count: 1, row: { id: OUTLET, name: 'Main', is_default: true, is_active: true, active: true, timezone: TZ } },
   business_hours: { count: 7, row: i => ({ day_of_week: i, open_time: '06:00:00', close_time: '22:00:00', is_closed: false }) },
   pos_staff: { count: 6, row: i => ({ name: TEAM[i].name, is_active: true }) },
+  payroll_runs: { count: 0 }, payroll_line_items: { count: 0 }, // nobody has been paid yet: a made-up pay run would already hold made-up hours
   training_certificates: { count: 0 }, shift_swaps: { count: 0 }, staff_pay_rates: { count: 0 }, pos_staffing_rules: { count: 0 }, pos_roster_templates: { count: 0 }, agent_settings: { count: 0 },
 }
 

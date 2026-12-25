@@ -1,5 +1,3 @@
-// NOT IN THE SCOREBOARD YET (25 Dec 2026). Run once at phone size: every stored-data line passed and the deliberate break went red. Not run at
-// laptop size, and the "Every shift" page step below has never been run. To finish: move this file to ../checks/ and run `run.mjs --bar 17`.
 // Bar 17 — clock in and out with breaks. The real time is kept to the minute.
 // The person is the one staff login the pretend shop has (the first person). Each tap is timed by this script's own clock; what is stored
 // and what is shown afterwards must be those real minutes, not rounded ones. The run takes about three minutes because it waits real minutes.
