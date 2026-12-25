@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { LeaveBalances } from '@/components/staff/LeaveBalances'
 import { LeaveCalendar } from '@/components/staff/LeaveCalendar'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { leaveCounts, leaveShown } from '@/lib/staff/leave-counts'
 import { venueToday } from '@/lib/staff/schedule-week'
 import { tint } from '@/lib/staff/schedule-look'
 
@@ -51,7 +52,7 @@ export default function LeavePage() {
   const read = useReader()
   const load = useCallback(async () => {
     const [leaveData, membersData] = await Promise.all([
-      read<{ leave?: LeaveRequest[] }>(`/api/staff/leave?status=${filter}`, { what: 'leave requests' }).catch(() => null),
+      read<{ leave?: LeaveRequest[] }>('/api/staff/leave?status=all', { what: 'leave requests' }).catch(() => null),
       read<{ members?: typeof staffList; business_id?: string }>('/api/staff/members?status=active', { what: 'your team' }).catch(() => null),
     ])
     // Not read is not "none": what was there stays, and the failure is said.
@@ -64,9 +65,8 @@ export default function LeavePage() {
       setWarn(Object.fromEntries((j.leave ?? []).map(l => [l.id, l.warnings ?? []])))
     } catch { /* the requests still show; only the warnings are missing */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- staffList is only named for its type
-  }, [filter, read])
+  }, [read])
 
-  useEffect(() => { setLoading(true); setLeave([]) }, [filter])
   useEffect(() => { void load() }, [load])
   useOnDataChanged(() => void load())
 
@@ -86,13 +86,13 @@ export default function LeavePage() {
     load()
   }
 
-  const pending = leave.filter(l => l.status === 'pending')
+  // TEAM-7 — every request is read once; the filter only picks which of them the list shows, so the figures above it do not change with it.
+  const shown = leaveShown(leave, filter)
   // FIX-ROUND-6 P2 — today, this month and every calendar cell are VENUE calendar dates. The cells
   // were `new Date(y, m, i + 1).toISOString()` — the UTC date of local midnight, so on an AU device
   // each cell looked up the PREVIOUS day's leave, and "today" was the UTC date until 10-11 am.
   const todayStr = venueToday(venueTz)
-  const monthPrefix = todayStr.slice(0, 7)
-  const approvedThisMonth = leave.filter(l => l.status === 'approved' && l.start_date >= monthPrefix).length
+  const counts = leaveCounts(leave, todayStr)
 
 
   return (
@@ -101,7 +101,7 @@ export default function LeavePage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Leave management</h1>
-          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{pending.length} pending · {approvedThisMonth} approved this month</p>
+          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{counts.pending} pending · {counts.approvedThisMonth} approved this month</p>
         </div>
         <button onClick={() => setShowForm(v => !v)} style={{ background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', borderRadius: 8, padding: '8px 16px', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
           + New request
@@ -111,10 +111,10 @@ export default function LeavePage() {
       {/* Stats */}
       <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
         {[
-          { label: 'Pending', value: pending.length, color: C.amber },
-          { label: 'Approved this month', value: approvedThisMonth, color: C.green },
-          { label: 'Total days taken (year)', value: leave.filter(l=>l.status==='approved').reduce((s,l)=>s+l.days_taken,0), color: C.text },
-          { label: 'Staff on leave today', value: leave.filter(l => l.status==='approved' && l.start_date <= todayStr && l.end_date >= todayStr).length, color: 'var(--team-accent, #60a5fa)' },
+          { label: 'Pending', value: counts.pending, color: C.amber },
+          { label: 'Approved this month', value: counts.approvedThisMonth, color: C.green },
+          { label: 'Total days taken (year)', value: counts.daysThisYear, color: C.text },
+          { label: 'Staff on leave today', value: counts.awayToday, color: 'var(--team-accent, #60a5fa)' },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '14px 16px' }}>
             <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color }}>{value}</p>
@@ -180,11 +180,11 @@ export default function LeavePage() {
               <button key={s} onClick={() => setFilter(s)} style={{ padding: '5px 14px', borderRadius: 20, border: `1px solid ${filter===s?tint(C.green, 26.7):C.border}`, background: filter===s?'var(--team-accent-soft, rgba(127,184,151,0.1))':'transparent', color: filter===s?C.green:C.muted, fontSize: 12, cursor: 'pointer', fontWeight: filter===s?600:400, textTransform: 'capitalize' }}>{s}</button>
             ))}
           </div>
-          {loading ? <p style={{ color: C.muted, fontSize: 14 }}>Loading…</p> : leave.length === 0 ? (
+          {loading ? <p style={{ color: C.muted, fontSize: 14 }}>Loading…</p> : shown.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px 0', color: C.muted }}>No {filter} leave requests.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {leave.map(req => {
+              {shown.map(req => {
                 const sc = statusColor(req.status)
                 const sm = req.staff_members
                 const name = req.staff_name ?? (sm ? `${sm.first_name} ${sm.last_name}` : 'Staff member')

@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { keptLook, LOOKS, ownInk, teamCss, teamVars, tint } from './schedule-look'
+import { FAB_ROOM, keptLook, leavesRoom, LOOKS, ownInk, roomCss, teamCss, teamVars, tint } from './schedule-look'
 
 const ROOTS = ['src/app/dashboard/staff', 'src/components/staff']
 const walk = (d: string): string[] => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.tsx$/.test(n) && !/\.test\./.test(n) ? [p.replace(/\\/g, '/')] : [] })
@@ -82,4 +82,15 @@ describe('the switch', () => {
   })
   it('the section is wrapped once, menu and page together', () => { expect(readFileSync('src/app/dashboard/staff/layout.tsx', 'utf8')).toContain('<TeamLook><TeamNav />{children}</TeamLook>') })
   it('a tint works for a name, and own colours stay as picked on dark', () => { expect(tint('var(--x, #fff)', 20)).toBe('color-mix(in srgb, var(--x, #fff) 20%, transparent)'); expect(ownInk('#abc')).toContain('var(--team-own, 100%)') })
+})
+
+describe('nothing to press sits under the floating buttons', () => {
+  it('the room is as wide as the buttons, by their own numbers', () => {
+    const size = (f: string) => { const t = readFileSync(f, 'utf8'); const n = (k: string) => Number(new RegExp(`${k}: (\\d+)`).exec(t.slice(t.indexOf("position: 'fixed'")))![1]); return n('right') + n('width') }
+    const need = Math.max(size('src/components/AriaFloatingButton.tsx'), size('src/components/aria/AriaBrainPanel.tsx')); expect(need).toBeGreaterThan(60); expect(FAB_ROOM + 16).toBeGreaterThanOrEqual(need)
+  })
+  it('every Team page but the roster, which leaves its own; not on a phone, and the menu keeps its width', () => {
+    for (const p of ['', '/timecard', '/timesheets', '/leave', '/payroll/x']) expect(leavesRoom('/dashboard/staff' + p)).toBe(true)
+    expect(leavesRoom('/dashboard/staff/roster')).toBe(false); expect(roomCss()).toMatch(/^@media \(min-width:641px\)/); expect(roomCss()).toContain('.team-nav{margin-right:-')
+  })
 })

@@ -139,7 +139,7 @@ export default function PayrollRunPage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
           { label: 'Total gross', value: dollar(run.total_gross_cents) },
           { label: 'Superannuation', value: dollar(run.total_super_cents) },
@@ -148,7 +148,7 @@ export default function PayrollRunPage() {
           <div key={c.label} className="rounded-lg p-4"
             style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
             <div className="text-xs mb-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{c.label}</div>
-            <div className="text-xl font-medium">{c.value}</div>
+            <div className="text-xl font-medium" style={{ whiteSpace: 'nowrap' }}>{c.value}</div>
           </div>
         ))}
       </div>

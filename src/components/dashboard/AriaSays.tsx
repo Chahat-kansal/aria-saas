@@ -29,10 +29,11 @@ export function invalidateAriaInsight(businessId: string | null | undefined, pag
   } catch (e) { console.error('[non-fatal]', e) }
 }
 
+// TEAM-7 — the names are set only inside the Team section, which is light; everywhere else the colour beside each one is used, as before.
 const COLORS: Record<Priority, { bg: string; border: string; text: string; dim: string }> = {
-  critical: { bg: 'rgba(239,68,68,0.06)', border: 'rgba(239,68,68,0.25)', text: '#F87171', dim: 'rgba(248,113,113,0.9)' },
-  warning:  { bg: 'rgba(245,158,11,0.06)', border: 'rgba(245,158,11,0.25)', text: '#F59E0B', dim: 'rgba(245,158,11,0.9)' },
-  info:     { bg: 'rgba(127,184,151,0.06)', border: 'rgba(127,184,151,0.25)', text: '#7FB897', dim: 'rgba(127,184,151,0.9)' },
+  critical: { bg: 'rgba(239,68,68,0.06)', border: 'rgba(239,68,68,0.25)', text: 'var(--team-bad, #F87171)', dim: 'var(--team-bad, rgba(248,113,113,0.9))' },
+  warning:  { bg: 'rgba(245,158,11,0.06)', border: 'rgba(245,158,11,0.25)', text: 'var(--team-warn, #F59E0B)', dim: 'var(--team-warn, rgba(245,158,11,0.9))' },
+  info:     { bg: 'rgba(127,184,151,0.06)', border: 'rgba(127,184,151,0.25)', text: 'var(--team-accent, #7FB897)', dim: 'var(--team-quiet, rgba(127,184,151,0.9))' },
 }
 
 interface Props {
@@ -169,9 +170,9 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 10, fontWeight: 700, color: c.text, textTransform: 'uppercase', letterSpacing: '0.08em', margin: 0 }}>Aria says</p>
         {loading ? (
-          <div style={{ marginTop: 6, height: 14, width: '70%', background: 'rgba(255,255,255,0.06)', borderRadius: 4, animation: 'aria-shimmer 1.4s linear infinite', backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.04) 100%)', backgroundSize: '200% 100%' }} />
+          <div style={{ marginTop: 6, height: 14, width: '70%', background: 'var(--team-up, rgba(255,255,255,0.06))', borderRadius: 4, animation: 'aria-shimmer 1.4s linear infinite', backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.04) 0%, var(--team-rule, rgba(255,255,255,0.12)) 50%, rgba(255,255,255,0.04) 100%)', backgroundSize: '200% 100%' }} />
         ) : result?.insight ? (
-          <p style={{ fontSize: 13, lineHeight: 1.55, color: 'rgba(255,255,255,0.92)', margin: '4px 0 0' }}>{stripMarkdownToPlainText(result.insight)}</p>
+          <p style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--team-ink, rgba(255,255,255,0.92))', margin: '4px 0 0' }}>{stripMarkdownToPlainText(result.insight)}</p>
         ) : (
           <div>
             <p style={{ fontSize: 12, color: c.dim, margin: '4px 0 0', fontStyle: 'italic' }}>{emptyMsg}</p>
