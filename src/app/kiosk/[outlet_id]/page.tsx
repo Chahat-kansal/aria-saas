@@ -1,4 +1,5 @@
 'use client'
+import ShopImage from '@/components/ui/ShopImage'
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import { ItemLetter } from '@/components/public/ItemPicture'
@@ -173,7 +174,7 @@ export default function KioskPage() {
               <button key={p.id} onClick={() => addToCart(p)} disabled={p.sold_out}
                 style={{ opacity: p.sold_out ? 0.5 : 1, background: '#fff', borderRadius: 16, overflow: 'hidden', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', fontFamily: 'inherit' }}>
                 {p.image_url
-                  ? <img src={p.image_url} alt={p.name} loading="lazy" style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
+                  ? <ShopImage src={p.image_url} shown={320} alt={p.name} loading="lazy" style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
                   : <div style={{ width: '100%', height: 140, overflow: 'hidden' }}><ItemLetter name={p.name} size={60} /></div>}
                 <div style={{ padding: '12px 14px' }}>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>{p.name}</div>

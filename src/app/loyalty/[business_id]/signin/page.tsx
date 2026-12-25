@@ -1,4 +1,5 @@
 'use client'
+import ShopImage from '@/components/ui/ShopImage'
 import { nextConsent } from '@/lib/loyalty/next-consent'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
@@ -479,7 +480,7 @@ export default function LoyaltySignInPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {offers.map(o => (
                 <div key={o.id} style={{ border: BORDER, borderRadius: 14, overflow: 'hidden', background: SURFACE }}>
-                  {o.image_url && <img src={o.image_url} alt="" style={{ width: '100%', height: 130, objectFit: 'cover', display: 'block' }} />}
+                  {o.image_url && <ShopImage src={o.image_url} shown={375} alt="" style={{ width: '100%', height: 130, objectFit: 'cover', display: 'block' }} />}
                   <div style={{ padding: 14 }}>
                     <p style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>{o.title}</p>
                     {o.description && <p style={{ fontSize: 14, color: INK_SOFT, margin: '6px 0 0', lineHeight: 1.5 }}>{o.description}</p>}

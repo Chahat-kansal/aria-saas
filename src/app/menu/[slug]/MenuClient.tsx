@@ -1,4 +1,5 @@
 'use client'
+import ShopImage from '@/components/ui/ShopImage'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect, useRef } from 'react'
 import QRCode from 'qrcode'
@@ -702,8 +703,8 @@ export default function MenuClient({
                 {/* Image with lime glow */}
                 <div style={{ width: 110, height: 110, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                   {heroProduct.image_url ? (
-                    <img
-                      src={heroProduct.image_url}
+                    <ShopImage
+                      src={heroProduct.image_url} shown={128}
                       alt={heroProduct.name}
                       style={{ width: 110, height: 110, objectFit: 'contain', filter: 'drop-shadow(0 0 18px rgba(217,245,78,0.5))' }}
                     />
@@ -862,7 +863,7 @@ export default function MenuClient({
             {/* Product image card */}
             <div style={{ margin: '16px 16px 0', background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
               {productModal.image_url ? (
-                <img src={productModal.image_url} alt="" style={{ maxHeight: 200, maxWidth: '90%', objectFit: 'contain' }} />
+                <ShopImage src={productModal.image_url} shown={320} alt="" style={{ maxHeight: 200, maxWidth: '90%', objectFit: 'contain' }} />
               ) : (
                 <ItemLetter name={productModal.name} size={96} />
               )}
@@ -977,7 +978,7 @@ export default function MenuClient({
                 <div key={idx} style={{ background: WHITE, borderRadius: 20, boxShadow: CARD_SHADOW, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div style={{ width: 72, height: 72, borderRadius: 14, background: CANVAS, flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid ' + BORDER }}>
                     {item.product.image_url
-                      ? <img src={item.product.image_url} style={{ width: '100%', height: '100%', objectFit: 'contain' }} alt="" />
+                      ? <ShopImage src={item.product.image_url} shown={64} style={{ width: '100%', height: '100%', objectFit: 'contain' }} alt="" />
                       : <ItemLetter name={item.product.name} size={30} />
                     }
                   </div>
@@ -1271,7 +1272,7 @@ function ProductCard({
       {/* Image area */}
       <div style={{ height: 110, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: '12px 8px 0', background: CANVAS }}>
         {p.image_url ? (
-          <img src={p.image_url} alt={p.name} loading="lazy" style={{ maxHeight: 100, maxWidth: '100%', objectFit: 'contain', display: 'block' }} />
+          <ShopImage src={p.image_url} shown={128} alt={p.name} loading="lazy" style={{ maxHeight: 100, maxWidth: '100%', objectFit: 'contain', display: 'block' }} />
         ) : (
           <span style={{ width: '100%', height: '100%', borderRadius: 16, overflow: 'hidden' }}><ItemLetter name={p.name} size={44} /></span>
         )}

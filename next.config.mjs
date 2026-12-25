@@ -113,6 +113,9 @@ const nextConfig = {
     ignoreDuringBuilds: false,
   },
   images: {
+    // FAST-1 — our own public pictures, shown at the size they are needed (src/lib/ui/small-image.ts). Kept 7 days before a new copy is made.
+    remotePatterns: [{ protocol: 'https', hostname: 'nxfzippunqvqsvkmwtjv.supabase.co', pathname: '/storage/v1/object/public/**' }],
+    minimumCacheTTL: 604800,
     domains: [
       'lh3.googleusercontent.com',
       'avatars.githubusercontent.com',

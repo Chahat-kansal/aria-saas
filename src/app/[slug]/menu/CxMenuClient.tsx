@@ -1,4 +1,5 @@
 'use client'
+import ShopImage from '@/components/ui/ShopImage'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
@@ -90,7 +91,7 @@ function ProductRow({ product, slug, onAddCart }: {
         {/* EXTERNAL-1 — an <img> loads as it comes near the screen; as a background every photo loaded at once
             (74 items, about 13 MB, on a phone). Same crop. */}
         {product.image_url
-          ? <img src={product.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          ? <ShopImage src={product.image_url} shown={88} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           : <ItemLetter name={product.name} dark size={40} />}
       </a>
 

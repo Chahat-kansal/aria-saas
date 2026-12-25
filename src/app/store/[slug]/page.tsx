@@ -1,4 +1,5 @@
 'use client'
+import ShopImage from '@/components/ui/ShopImage'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import { ItemLetter } from '@/components/public/ItemPicture'
@@ -149,7 +150,7 @@ export default function StorefrontPage() {
                 <div key={p.id} style={{ background: '#fff', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 1px 3px rgba(0,0,0,.05)', opacity: p.sold_out ? 0.55 : 1 }}>
                   {/* The owner's photos were fetched and never shown. */}
                   <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', flexShrink: 0 }}>
-                    {p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <ItemLetter name={p.name} size={34} />}
+                    {p.image_url ? <ShopImage src={p.image_url} shown={64} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <ItemLetter name={p.name} size={34} />}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 15, lineHeight: 1.3 }}>{p.name}</div>

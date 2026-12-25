@@ -1,4 +1,5 @@
 'use client'
+import ShopImage from '@/components/ui/ShopImage'
 import { businessType } from '@/lib/industry/business-type'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams } from 'next/navigation'
@@ -476,7 +477,7 @@ export default function KioskClient() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10, marginTop: 10 }}>
                   {m.cards.map(c => (
                     <div key={c.id} style={{ background: C.cardHi, border: '1px solid ' + C.border, borderRadius: 12, padding: 12, opacity: c.sold_out ? 0.55 : 1 }}>
-                      {c.image_url && <img src={c.image_url} alt={c.name} style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 8, marginBottom: 8 }} />}
+                      {c.image_url && <ShopImage src={c.image_url} shown={240} alt={c.name} style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 8, marginBottom: 8 }} />}
                       <p style={{ fontSize: 14, fontWeight: 600, margin: 0, color: C.text }}>{c.name}</p>
                       {c.price != null && <p style={{ fontSize: 13, color: C.green, margin: '4px 0 0', fontWeight: 700 }}>A${c.price.toFixed(2)}</p>}
                       {c.sold_out && <p style={{ fontSize: 13, fontWeight: 700, color: C.text, margin: '4px 0 0' }}>Sold out</p>}

@@ -1,5 +1,6 @@
 'use client'
 
+import ShopImage from '@/components/ui/ShopImage'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useRef, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
@@ -134,7 +135,7 @@ export function SearchClient({ slug, products }: {
                     width: 68, height: 68, flexShrink: 0, borderRadius: 12, overflow: 'hidden', background: '#f0ede8',
                   }}>
                     {!product.image_url && <ItemLetter name={product.name} size={30} />}
-                    {product.image_url && <img src={product.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                    {product.image_url && <ShopImage src={product.image_url} shown={68} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
                   </div>
 
                   <div style={{ flex: 1, minWidth: 0 }}>
