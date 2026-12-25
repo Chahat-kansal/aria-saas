@@ -28,7 +28,9 @@ export async function browser(BASE, FAKE, size, session) {
   await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'), url: BASE }])
   await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
   const p = await c.newPage(); p.setDefaultTimeout(60000)
-  await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async x => { await x.click() })
+  // Aria's morning brief opens over the page at its own moment. Its button can lie under the round Aria button or an open panel, and a mouse click
+  // on it then waits for ever and holds up everything else, so it is pressed directly.
+  await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async x => { await x.evaluate(e => e.click()).catch(() => {}) }, { noWaitAfter: true })
   return { b, c, p, go: path => p.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 240000 }), close: () => b.close().catch(() => {}) }
 }
 
