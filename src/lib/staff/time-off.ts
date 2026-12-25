@@ -49,7 +49,7 @@ export function applyTimeOff(shifts: ShiftEntry[], off: TimeOff, published: bool
     const before = a > ms(s.start_time) ? cut(s, ms(s.start_time), a) : null, after = b < ms(s.end_time) ? cut(s, b, ms(s.end_time)) : null
     if (!before && !after) { const gone = { ...s, absent: { reason: 'On leave', at: off.at, by: off.by, leave_id: off.leave_id }, declined_at: off.at, decline_reason: 'On leave', confirmed_by_staff: false }; out.shifts.push(gone); out.empty.push(gone); continue }
     const told = { confirmed_by_staff: false, answered_at: null, moved_from: published ? { start: s.start_time, end: s.end_time, at: off.at } : s.moved_from ?? null }
-    const kept = [before && { ...before, ...told }, after && { ...after, ...told, ...(before ? { id: newId(), told: null, moved_from: null, tasks: [] } : {}) }].filter((x): x is ShiftEntry => !!x)
+    const kept: ShiftEntry[] = [before && { ...before, ...told }, after && { ...after, ...told, ...(before ? { id: newId(), told: null, moved_from: null, tasks: [] } : {}) }].flatMap(x => (x ? [x as ShiftEntry] : []))
     out.shifts.push(...kept); out.changed.push(...kept)
   }
   return out

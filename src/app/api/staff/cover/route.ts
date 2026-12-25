@@ -55,7 +55,7 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: off.error }, { status: off.status })
   }
   // The owner may have changes waiting on this week with their own copy of the shift: it goes from there too, or publishing would bring it back.
-  try { const p = await loadPending(bid, g.outlet_id, g.week_start); if (p?.shifts.some(s => s.id === id)) await savePending(bid, g.outlet_id, g.week_start, { ...p, shifts: p.shifts.filter(s => s.id !== id) }) } catch (e) { console.error('[staff/cover] the waiting copy still has the shift:', e instanceof Error ? e.message : String(e)) }
+  try { const p = await loadPending(bid, off.outlet_id, g.week_start); if (p?.shifts.some(s => s.id === id)) await savePending(bid, off.outlet_id, g.week_start, { ...p, shifts: p.shifts.filter(s => s.id !== id) }) } catch (e) { console.error('[staff/cover] the waiting copy still has the shift:', e instanceof Error ? e.message : String(e)) }
   return NextResponse.json({ ok: true, open_id: made.ids[0] })
 }
 

@@ -143,7 +143,7 @@ export async function readWorkingWeek(db: SupabaseClient, businessId: string, we
 }
 
 export type WeekEdit = (shifts: ShiftEntry[], published: boolean) => Promise<ShiftEntry[] | { error: string }> | ShiftEntry[] | { error: string }
-export type EditWeekResult = { ok: true; shifts: ShiftEntry[]; published: boolean } | { ok: false; error: string; status: number }
+export type EditWeekResult = { ok: true; shifts: ShiftEntry[]; published: boolean; /** The site the week belongs to. */ outlet_id: string | null } | { ok: false; error: string; status: number }
 
 /**
  * TEAM-1 — change a saved week in place (an answer, an approved swap, a filled gap) without disturbing anything else in it.
@@ -167,7 +167,7 @@ export async function editWeek(db: SupabaseClient, businessId: string, weekStart
     if (writeError) return { ok: false, error: writeError.message, status: 500 }
     if ((saved as unknown[] | null)?.length) {
       await recordChanges({ businessId, rosterId: row.id, week: row.week_start, before, after: next, published: isPublished(row), wasPublished: isPublished(row), by })
-      return { ok: true, shifts: next, published: isPublished(row) }
+      return { ok: true, shifts: next, published: isPublished(row), outlet_id: row.outlet_id ?? null }
     }
   }
   return { ok: false, error: 'The roster changed while this was being saved. Please try again.', status: 409 }

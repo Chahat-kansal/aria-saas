@@ -82,7 +82,7 @@ export function PatternSheet({ p, week, today, shifts, site, tools, onClose }: {
           <button type="button" style={btn()} aria-label={`Remove ${DAYS[s.day]}`} onClick={() => setF(v => ({ ...v, shifts: v.shifts.filter((_, j) => j !== i) }))}>Remove</button>
           <label style={{ ...lab, marginTop: 0 }}>Start<input type="time" value={s.start} onChange={e => edit(i, { start: e.target.value })} style={field} /></label>
           <label style={{ ...lab, marginTop: 0 }}>Finish<input type="time" value={s.end} onChange={e => edit(i, { end: e.target.value })} style={field} /></label>
-          <label style={{ ...lab, marginTop: 0 }}>Break, min<input inputMode="numeric" value={s.break_minutes} onChange={e => edit(i, { break_minutes: Number(e.target.value.replace(/\D/g, '')) || 0 })} style={field} /></label>
+          <label style={{ ...lab, marginTop: 0 }}>Break<input inputMode="numeric" aria-label="Break, minutes" value={s.break_minutes} onChange={e => edit(i, { break_minutes: Number(e.target.value.replace(/\D/g, '')) || 0 })} style={field} /></label>
         </div>)}
         <button type="button" style={{ ...btn(), marginTop: 6 }} onClick={() => setF(v => { const used = v.shifts.filter(s => s.week === k).map(s => s.day), d = [0, 1, 2, 3, 4, 5, 6].find(x => !used.includes(x)) ?? 0; return { ...v, shifts: [...v.shifts, { week: k, day: d, start: '09:00', end: '15:00', break_minutes: 30, area_id: null, area_name: null, role: null }] } })}>Add a day</button>
       </section>)}

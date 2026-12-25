@@ -120,7 +120,7 @@ describe('on the saved roster', () => {
     expect(live(W).find(s => s.id === 'a')!.absent).toBeTruthy()
   })
   it('a shift moved to open shifts does not come back from changes that were waiting', async () => {
-    await call(POSTweek, { week_start: W, status: 'draft', shifts: live(W).map(s => (s.id === 'a' ? { ...s, notes: 'Keys' } : s)) }); expect((await call(POSTcover, { shift_id: 'a', action: 'open' })).status).toBe(200)
+    await call(POSTweek, { week_start: W, status: 'draft', shifts: live(W).map(s => (s.id === 'a' ? { ...s, notes: 'Keys' } : s)) }); for (const s of at(W)!.shifts as J[]) s.outlet_id = null; expect((await call(POSTcover, { shift_id: 'a', action: 'open' })).status).toBe(200)
     const r = await (GETdraft as unknown as (r: Request) => Promise<Response>)(new Request(`http://t/x?week_start=${W}`)), j = await r.json() as J; expect(j.shifts.map((s: J) => s.id).sort()).toEqual(['b', 'c']); expect(rowsOf('staff_shifts')).toHaveLength(1)
   })
 })
