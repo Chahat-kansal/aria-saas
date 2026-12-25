@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { hidePay, logTeamUse, routeGate } from '@/lib/staff/team-actor'
+import { hidePay, logTeamUse, routeGate, may } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import { skippedNote, usableShifts } from '@/lib/staff/roster-shape'
@@ -29,6 +29,9 @@ const RosterBody = z.object({
   /** TEAM-5 — true with status draft = take a published week back from staff. Otherwise it keeps showing and the changes wait. */
   hide: z.boolean().nullish(),
 }).passthrough()
+
+/** TEAM-5 — the reason on a shift can say who costs less, so it goes only to someone who may see pay. */
+const hideWhy = <T extends { why?: string | null }>(ok: boolean, xs: T[]): T[] => (ok ? xs : xs.map(({ why: _w, ...s }) => s as T))
 
 async function _GET(req: Request) {
   // TEAM-3 — the owner as before, or a staff member the owner has let edit the roster. Wage costs are blanked without "see pay rates".
@@ -58,7 +61,7 @@ async function _GET(req: Request) {
   }
   return NextResponse.json(hidePay(actor, {
     ...where, published: week.published, waiting: week.waiting,
-    roster: { ...week.row, shifts: week.shifts }, shifts: week.shifts, summary: summariseRoster(week.shifts, { timezone }),
+    roster: { ...week.row, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts), summary: summariseRoster(week.shifts, { timezone }),
     skipped: week.skipped, skipped_note: skippedNote(week.skipped),
   }))
 }
@@ -100,7 +103,7 @@ async function _POST(req: Request) {
       ? NextResponse.json({ error: existsMessage(saved.exists), code: 'roster_exists', exists: saved.exists }, { status: 409 })
       : NextResponse.json({ error: saved.error }, { status: 500 })
   }
-  return NextResponse.json(hidePay(actor, { roster: saved.roster, shifts, summary, waiting: saved.waiting === true }))
+  return NextResponse.json(hidePay(actor, { roster: may(actor, 'see_pay_rates') ? saved.roster : { ...saved.roster, shifts: hideWhy(false, usableShifts(saved.roster.shifts, timezone).shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), shifts), summary, waiting: saved.waiting === true }))
 }
 
 /** TEAM-5 — drop the changes waiting on a published week. What staff see does not change. */

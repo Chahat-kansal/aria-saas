@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { syncNotices } from '@/lib/staff/notices-store'
+import { runAutoRosters } from '@/lib/staff/auto-roster-run'
 import { tellOwnerLate, venuesWantingLateAlerts } from '@/lib/staff/late-alert'
 
 /**
@@ -30,10 +31,13 @@ async function _GET(req: Request) {
   // TEAM-3 — owners who asked to be told when someone has not clocked in. Off for everyone until they switch it on.
   let late = 0
   try { for (const id of await venuesWantingLateAlerts()) try { late += await tellOwnerLate(id) } catch (e) { errors.push(`late ${id}: ${(e as Error).message}`) } } catch (e) { errors.push('late: ' + (e as Error).message) }
+  // TEAM-5 — rosters that build themselves, for owners who switched that on. Off for everyone until then.
+  let rosters = { built: 0, published: 0 }
+  try { const r = await runAutoRosters(); rosters = { built: r.built, published: r.published }; errors.push(...r.errors.map(x => 'roster ' + x)) } catch (e) { errors.push('roster: ' + (e as Error).message) }
   const { error: logErr } = await supabaseAdmin.from('cron_logs').insert({ job_name: 'staff-notices', started_at: started, finished_at: new Date().toISOString(), businesses_processed: venues.length, status: errors.length === venues.length && venues.length ? 'failed' : 'completed', errors: errors.length })
   if (logErr) console.error('[staff-notices] cron_logs insert refused:', logErr.message)
   if (errors.length) console.error('[staff-notices]', errors.join(' | '))
-  return NextResponse.json({ venues: venues.length, created, released, pushed, late, errors: errors.length })
+  return NextResponse.json({ venues: venues.length, created, released, pushed, late, rosters, errors: errors.length })
 }
 
 export const GET = _GET

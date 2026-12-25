@@ -3,6 +3,7 @@ import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
 import { addDaysYmd } from '@/lib/date-au';
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
 import { mondayOf, venueToday } from '@/lib/staff/schedule-week';
+import { loadAuto } from '@/lib/staff/auto-roster-store';
 import { draftRosterWeek, RosterDraftError } from '@/lib/staff/scheduler-load';
 import { readWeek, saveWeek } from '@/lib/staff/roster-store';
 
@@ -31,6 +32,8 @@ export class ScheduleAgent extends BaseAgent {
     if (!settings.enabled) return done();
 
     try {
+      // TEAM-5 — once the owner has picked a day for the roster to build itself, that is the only one that drafts. Two would race for the week.
+      if ((await loadAuto(business_id)).on) return done();
       const timezone = await resolveBusinessTimezone(business_id);
       const weekStart = addDaysYmd(mondayOf(venueToday(timezone)), 7);
       const now = await readWeek(this.supabase, business_id, weekStart, timezone);

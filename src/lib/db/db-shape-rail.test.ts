@@ -139,5 +139,5 @@ describe('a read of a growing table is never cut short in silence', () => {
     expect(Object.entries(by).filter(([f, k]) => k > (allowed[f]?.reads ?? 0)).map(([f, k]) => `${f}: ${k}, allowed ${allowed[f]?.reads ?? 0}`)).toEqual([])
     expect(Object.keys(allowed).filter(f => !by[f])).toEqual([])
     expect(Object.values(allowed).filter(a => a.why.length < 15)).toEqual([])
-  })
+  }, 60_000) // reads every source file: 5 seconds is not enough on a busy machine
 })

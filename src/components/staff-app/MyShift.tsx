@@ -32,6 +32,7 @@ export function MyShift({ s, today, mates, onDone, big, asked }: { s: OwnShift; 
         {mates?.length ? <span style={{ display: 'block', color: T.muted }}>With {mates.join(', ')}</span> : null}
         {s.notes ? <span style={{ display: 'block', marginTop: 4 }}>{s.notes}</span> : null}
       </div>
+      {s.by_aria && <p style={{ margin: '8px 0 0', fontSize: 14, color: T.muted, lineHeight: 1.45 }}>{s.by_aria === 'auto' ? 'Aria, the roster software, made and published this week.' : 'Aria, the roster software, drafted this. Your manager published it.'} <a href={`/staff/portal/chat?about=${encodeURIComponent(`my shift on ${dayWords(s.start_time)}, ${hm(s.start_time)} to ${hm(s.end_time)}`)}`} style={{ color: T.deep, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Ask someone about it</a></p>}
       {s.moved_from && <Note tone="warn">This moved. It was {dayWords(s.moved_from.start)} {hm(s.moved_from.start)}–{hm(s.moved_from.end)}.</Note>}
       {s.tasks.length > 0 && (
         <div style={{ marginTop: 12 }}>

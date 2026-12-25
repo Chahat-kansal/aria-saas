@@ -11,6 +11,7 @@ import { dayName, dayShort, fixesFor, landing, move, paidHours, retime, timesOf,
 import type { DayLineData, LineCandidate, LinePerson } from '@/lib/staff/dayline-load'
 import { hoursAgainst, isUnder, wantsWords } from '@/lib/staff/hours-wanted'
 import type { ShiftEntry } from '@/lib/staff/roster'
+import { whyOf } from '@/lib/staff/auto-roster'
 import { btn, field, lab, para, row, send } from './hr-ui'
 import { OwnerSheet } from './NeedsYou'
 import type { RuleBreach } from './RosterRuleCheck'
@@ -72,6 +73,7 @@ export function ShiftSheet({ shift, data, shifts, breaches, week, site, start, o
     <button type="button" style={{ ...btn(), width: '100%' }} onClick={() => setGive(false)}>Back</button>
   </OwnerSheet>
   return <OwnerSheet title={`${first}, ${dayShort(day)}`} onClose={onClose}>
+    {whyOf(s) && <p data-why style={{ ...para, marginTop: 6 }}><b style={{ color: L.text }}>Why Aria put it here:</b> {whyOf(s)}</p>}
     <p style={{ fontSize: 20, fontWeight: 700, margin: '6px 0 2px' }} aria-live="polite">{timesOf(s)}</p>
     <p style={{ ...para, marginTop: 0 }}>{[`${paidHours(s)} paid hours`, s.break_minutes ? `${s.break_minutes} minute break${s.break_at ? '' : ', no time set'}` : 'no break', s.area_name || s.role, cost && data.pay ? (changed ? costWords(cost.was, cost.now) : cost.now === null ? 'cost unknown, no pay rate on file' : `costs ${usd(cost.now)}`) : ''].filter(Boolean).map(cap).join('. ')}.
       {who && <> The week: {hoursAgainst(+(weekHours(who.id, day, [...shifts.filter(x => x.id !== s.id), ...data.check.near]) + paidHours(s)).toFixed(1), who.wants)}.</>}</p>

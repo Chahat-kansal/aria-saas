@@ -30,11 +30,7 @@ export default function PrintPage() {
         // Fetch the document data based on type
         let data: Record<string, unknown> = {}
 
-        if (type === 'payslip') {
-          const r = await fetch(`/api/staff/payroll/run?id=${id}`)
-          const d = await r.json()
-          data = { run: d.run, lines: d.run?.line_items ?? [] }
-        } else if (type === 'sales_report') {
+        if (type === 'sales_report') {
           const r = await fetch(`/api/pos/reports?business_id=${business_id}&date=${id}`)
           const d = await r.json()
           data = d

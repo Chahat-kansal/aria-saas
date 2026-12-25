@@ -4,7 +4,10 @@
  * checks may take such a rule from.
  *
  * Every figure was read from the award text on awards.fairwork.gov.au (Fast Food: library.fairwork.gov.au) on 23 Dec 2026,
- * clause beside it. null = not found in the text read, so the rule is NOT checked and the screen says so. Where more than
+ * clause beside it. Roster-change notice was read again on 25 Dec 2026 and is unchanged: 7 days, or sooner if both agree. Retail (MA000004,
+ * amendments to 10 Dec 2025): cl. 10.10(a) part-time pattern, 7 days in writing, 48 hours in an emergency; cl. 15.9(e) lasting change, 7 days in
+ * writing, 14 in all if they disagree. Restaurant (MA000119, to 27 Aug 2024): cl. 15.3(d). Hospitality (MA000009, to 27 Aug 2024): cl. 15.5(d)
+ * and 15.6(a). null = not found in the text read, so the rule is NOT checked and the screen says so. Where more than
  * one award may cover the business, a check uses the strictest of them and says the award is not confirmed.
  *
  * NOT IN HERE, AND SAID ON SCREEN: under-18 and school-age working hours (state and territory law, not read); split shifts;

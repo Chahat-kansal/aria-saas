@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { finishDay } from '@/lib/staff/roster-shape'
+import { whyOf } from '@/lib/staff/auto-roster'
 
 interface StaffOption { id: string; first_name: string; last_name: string; color: string; position: string }
 interface AreaOption { id: string; name: string }
@@ -28,6 +29,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
   const [notes, setNotes] = useState(initialShift?.notes ?? '')
   const [jobs, setJobs] = useState((initialShift?.tasks ?? []).filter(t => !t.list).map(t => t.title).join('\n'))
 
+  const why = initialShift?.staff_member_id && initialShift.start_time && initialShift.end_time ? whyOf(initialShift as ShiftEntry) : null
   const endDay = finishDay(day, startTime, endTime)
   const startMs = new Date(`${day}T${startTime}`).getTime()
   const endMs = new Date(`${endDay}T${endTime}`).getTime()
@@ -70,6 +72,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
           <button onClick={onClose} className="text-sm" style={{ color: 'rgba(255,255,255,0.55)' }}>✕</button>
         </div>
 
+        {why && <p data-why style={{ margin: 0, padding: '10px 12px', borderRadius: 10, background: 'rgba(127,184,151,0.1)', color: '#CFE3D6', fontSize: 14, lineHeight: 1.5 }}><b>Why Aria put it here:</b> {why}</p>}
         <div className="space-y-3">
           <div>
             <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.5)' }}>Staff member</label>

@@ -3,6 +3,7 @@
 import type { CSSProperties, PointerEvent as RPointer } from 'react'
 import { clock, minuteOf, timesOf } from '@/lib/staff/dayline'
 import type { ShiftEntry } from '@/lib/staff/roster'
+import { partTimes } from '@/lib/staff/shift-parts'
 
 export const L = { bg: 'var(--bg-surface, #13201a)', up: 'var(--bg-elevated, #1b2a23)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(127,127,127,.22))', amber: '#D9822B', bar: '#2D5240' }
 export const usd = (c: number) => '$' + (Math.abs(c) / 100).toFixed(2)
@@ -23,18 +24,25 @@ export function HourMarks({ r, every }: { r: { from: number; to: number }; every
 /** Hour lines behind a row. */
 export const lines = (r: { from: number; to: number }): CSSProperties => ({ backgroundImage: `linear-gradient(to right, ${L.line} 1px, transparent 1px)`, backgroundSize: `${100 / (r.to - r.from)}% 100%` })
 
+/** "7 to 3" in the least room, for a narrow bar or a 4-week cell. */
+export const tight = (s: { start_time: string; end_time: string }) => [s.start_time, s.end_time].map(t => { const h = Number(t.slice(11, 13)), m = t.slice(14, 16); return `${h % 12 || 12}${m === '00' ? '' : ':' + m}` })
+export function LockMark() { return <svg aria-hidden width="13" height="14" viewBox="0 0 13 14" style={{ flexShrink: 0, marginRight: 4 }}><rect x="1" y="6" width="11" height="8" rx="2" fill="currentColor" /><path d="M3.5 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg> }
+
 export function Bar({ s, day, r, bad, words, ghost, held, onTap, onDown, onGrip }: {
-  s: ShiftEntry; day: string; r: { from: number; to: number }; bad: boolean; words: boolean; ghost?: boolean; held?: boolean
+  s: ShiftEntry; day: string; r: { from: number; to: number }; bad: boolean; /** full = "7 am to 3 pm", tight = "7-3", false = no room. */ words: 'full' | 'tight' | false; ghost?: boolean; held?: boolean
   onTap?: () => void; onDown?: (e: RPointer<HTMLElement>) => void; onGrip?: (e: RPointer<HTMLElement>) => void
 }) {
   const a = minuteOf(day, s.start_time), b = minuteOf(day, s.end_time), long = b - a, brk = Number(s.break_minutes) || 0
+  const gone = !!s.absent, said = gone ? 'absent' : s.declined_at ? 'said they can’t' : s.confirmed_by_staff ? 'confirmed' : '', cuts = s.parts?.length ? partTimes(s).filter(p => p.from > a) : []
   const timed = brk > 0 && s.break_at ? minuteOf(day, `${day}T${s.break_at}`) + (minuteOf(day, `${day}T${s.break_at}`) < a ? 1440 : 0) : null, ba = brk > 0 ? timed ?? a + (long - brk) / 2 : null
-  const label = `${s.staff_name}, ${timesOf(s)}${brk ? `, ${brk} minute break${timed === null ? ', no time set' : ` at ${clock(timed)}`}` : ''}${bad ? ', needs a look' : ''}`
+  const label = `${s.staff_name}, ${timesOf(s)}${brk ? `, ${brk} minute break${timed === null ? ', no time set' : ` at ${clock(timed)}`}` : ''}${s.locked ? ', locked' : ''}${said ? ', ' + said : ''}${bad ? ', needs a look' : ''}`
   return (
     <button type="button" data-shift={s.id} aria-label={label} title={label} onClick={e => { e.stopPropagation(); onTap?.() }} onPointerDown={onDown} onContextMenu={e => e.preventDefault()}
-      style={{ ...plain, position: 'absolute', top: 4, bottom: 4, ...place(a, b, r), minWidth: 14, background: L.bar, color: '#fff', borderRadius: 9, overflow: 'hidden', fontSize: 14, fontWeight: 600, border: bad ? '2px solid ' + L.amber : `1px solid rgba(255,255,255,.28)`, borderLeft: bad ? undefined : `5px solid ${s.staff_color || '#7FB897'}`, opacity: ghost ? .4 : 1, boxShadow: held ? '0 6px 18px rgba(0,0,0,.45)' : undefined, zIndex: held ? 6 : 2, cursor: onDown ? 'grab' : 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}>
-      {ba !== null && <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${((ba - a) / long) * 100}%`, width: `${(brk / long) * 100}%`, minWidth: 5, background: timed === null ? 'repeating-linear-gradient(0deg, rgba(255,255,255,.75) 0 3px, transparent 3px 7px)' : L.bg, ...(timed === null ? { width: 3, minWidth: 3 } : {}) }} />}
-      {words && <span style={{ position: 'absolute', left: 6, top: 0, bottom: 0, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', textShadow: '0 0 4px #1c3328, 0 0 4px #1c3328', pointerEvents: 'none' }}>{timesOf(s)}</span>}
+      style={{ ...plain, position: 'absolute', top: 4, bottom: 4, ...place(a, b, r), minWidth: 14, background: gone ? L.up : L.bar, color: gone ? L.text : '#fff', borderRadius: 9, overflow: 'hidden', fontSize: 14, fontWeight: 600, border: gone ? '1.5px dashed ' + L.amber : bad || s.declined_at ? '2px solid ' + L.amber : `1px solid rgba(255,255,255,.28)`, borderLeft: bad || gone || s.declined_at ? undefined : `5px solid ${s.staff_color || '#7FB897'}`, opacity: ghost ? .4 : 1, boxShadow: held ? '0 6px 18px rgba(0,0,0,.45)' : undefined, zIndex: held ? 6 : 2, cursor: onDown ? 'grab' : 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as CSSProperties}>
+      {/* TEAM-5 — a shift in parts: each break a gap, each change of area a line. */}
+      {cuts.map(p => p.kind === 'break' ? <span key={p.from} aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${((p.from - a) / long) * 100}%`, width: `${(p.min / long) * 100}%`, minWidth: 4, background: L.bg }} /> : <span key={p.from} aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${((p.from - a) / long) * 100}%`, borderLeft: '2px dotted rgba(255,255,255,.8)' }} />)}
+      {ba !== null && !cuts.length && !gone && <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${((ba - a) / long) * 100}%`, width: `${(brk / long) * 100}%`, minWidth: 5, background: timed === null ? 'repeating-linear-gradient(0deg, rgba(255,255,255,.75) 0 3px, transparent 3px 7px)' : L.bg, ...(timed === null ? { width: 3, minWidth: 3 } : {}) }} />}
+      {words && <span style={{ position: 'absolute', left: words === 'tight' ? 3 : 6, top: 0, bottom: 0, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', textShadow: gone ? undefined : '0 0 4px #1c3328, 0 0 4px #1c3328', pointerEvents: 'none' }}>{s.locked && <LockMark />}{gone ? 'Absent' : s.declined_at ? words === 'full' ? 'Can’t do it' : 'Can’t' : `${s.confirmed_by_staff && words === 'full' ? '✓ ' : ''}${words === 'tight' ? tight(s).join('-') : timesOf(s)}`}</span>}
       {onGrip && <span aria-hidden data-grip onPointerDown={onGrip} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 16, cursor: 'ew-resize', borderRight: '4px double rgba(255,255,255,.7)' }} />}
     </button>
   )
