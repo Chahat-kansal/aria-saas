@@ -93,7 +93,7 @@ The worker stays `/staff-sw.js` with scope `/staff/`. `/api/staff/portal/schedul
 | `shift-cant` | First tap |
 | `cant-reason` | Ready reasons, `data-reason`. Second tap: **sends it** |
 | `shift-offer`, `shift-swap` | Open the lists |
-| `cover-person` | One per person who can take it. `data-staff-id`. Only people who are free, hold the skill and certificates the job needs, and break no rule. For a swap also `data-shift-id` |
+| `cover-person` | One per person who can take it. `data-staff-id`. Only people who are free, hold the skill the job needs (where a skill has the same name as the shift's job, only people who hold it or have that job), have no certificate that has run out, and break no rule. For a swap also `data-shift-id` |
 | `request-waiting` | `data-request-id`, `data-on` = `colleague` or `manager`. Says who by name. Gone when settled |
 
 **Bar 11.** Home and Shifts.

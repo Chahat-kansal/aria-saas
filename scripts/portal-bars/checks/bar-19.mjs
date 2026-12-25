@@ -1,0 +1,25 @@
+// Bar 19 — my details, certificates and languages.
+import { addDays, attrs, go, has, must, PAGES, phone, publishAhead, reload, sel, taps } from '../lib.mjs'
+
+const SIX = ['home', 'schedule', 'hours', 'leave', 'inbox', 'wallet'], LANGS = ['zh', 'vi', 'hi', 'ne']
+export default async function (t) {
+  const { db, key, me, call } = t, my = async () => (await db.rows('staff_members', `&id=eq.${me.id}`))[0]; await publishAhead(t, 1)
+  const w = await phone(t), p = w.p; await go(w, PAGES.details); await (await must(p, 'my-mobile')).first().fill('0400 111 222'); await (await must(p, 'details-save')).first().click(); await p.waitForTimeout(1800)
+  await t.sabotage('the stored mobile is put back', () => db.patch('staff_members', `id=eq.${me.id}`, { mobile: me.mobile }))
+  t.stored('contact details save at once', String((await my()).mobile).replace(/\D/g, '').endsWith('400111222'), 'the new number ' + (String((await my()).mobile).includes('111') ? 'is stored' : 'is not stored'), 'stored')
+  // Bank: made-up numbers that belong to nobody, through the page's own route, so what is judged is that it waits.
+  const was = JSON.stringify(await my()), bank = await call('POST', '/api/staff/portal/me', { do: 'bank', bsb: '000-000', account_number: '000000000', account_name: 'Test Person' }); await go(w, PAGES.details); await reload(t, w)
+  const same = JSON.stringify(await my()).includes('000000000') && !was.includes('000000000') ? 'changed at once' : 'not changed'; t.note(`the bank change answered ${bank.status}`)
+  t.shown('a bank change waits for the owner, and says so', same === 'not changed' && (await has(p, 'money-waiting')) > 0, `${same}; ${(await has(p, 'money-waiting')) ? 'says it waits' : 'nothing on the page'}`, 'waits')
+  // ── a certificate ──
+  const tap = taps(), had = (await db.rows('staff_documents', `&staff_id=eq.${me.id}`)).length; await go(w, PAGES.certificates); await tap.press((await must(p, 'cert-add')).first()); await (await must(p, 'cert-type')).first().selectOption({ index: 1 }); await (await must(p, 'cert-expiry')).first().fill(addDays(key.today, 25))
+  tap.n++; await p.locator(sel('cert-photo')).first().setInputFiles({ name: 'cert.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }); await tap.press((await must(p, 'cert-save')).first()); await p.waitForTimeout(2500)
+  const docs = await db.rows('staff_documents', `&staff_id=eq.${me.id}`); t.stored('a certificate photo is added in 4 taps or fewer', docs.length === had + 1 && tap.n <= 4, `${docs.length - had} added, ${tap.n} taps`, '1 added, 4 taps')
+  await reload(t, w); const warn = await attrs(p, 'cert-warning'); t.shown('a certificate that ends within 30 days has a warning', warn.some(x => +x.days === 25 && /25/.test(x.words)), warn.map(x => x.words.slice(0, 60)).join('; ') || 'no warning', '25 days')
+  // ── languages: the English words of each page, then none of them left. What people typed, names, areas and jobs carry translate="no". ──
+  const wordsOf = () => p.evaluate(() => { const out = [], tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = tw.nextNode())) { const e = n.parentElement; if (!e || e.closest('[translate="no"],script,style,noscript') || !e.getClientRects().length) continue; const s = n.textContent.replace(/\s+/g, ' ').trim(); if (/[A-Za-z]{3}/.test(s)) out.push(s) } for (const e of document.querySelectorAll('[aria-label],[placeholder],[title]')) if (!e.closest('[translate="no"]')) for (const a of ['aria-label', 'placeholder', 'title']) { const v = e.getAttribute(a); if (v && /[A-Za-z]{3}/.test(v)) out.push(v) } return out })
+  await go(w, PAGES.more); const pick = (await must(p, 'language')).first(), can = await pick.locator('option').evaluateAll(o => o.map(x => x.value)), english = {}; for (const x of SIX) { await go(w, PAGES[x]); english[x] = new Set(await wordsOf()) }
+  const left = []; for (const l of LANGS.filter(x => can.includes(x))) { await go(w, PAGES.more); await p.locator(sel('language')).first().selectOption(l); await p.waitForTimeout(1500); for (const x of SIX) { await go(w, PAGES[x]); const still = (await wordsOf()).filter(s => english[x].has(s) || /\b(the|your|you|and|this|week|hours|shift|leave|today|from|with)\b/i.test(s)), lang = await p.evaluate(() => document.documentElement.lang); if (still.length || !lang.startsWith(l)) left.push(`${l} ${x}: ${still.length ? `"${still[0].slice(0, 40)}" and ${still.length - 1} more` : `html lang is ${lang}`}`) } }
+  t.shown('five languages are offered', ['en', ...LANGS].every(l => can.includes(l)), can.join(', '), 'en, zh, vi, hi, ne'); t.shown('the main 6 pages have no English left in the other four', !left.length && LANGS.every(l => can.includes(l)), left.length ? `${left.length} of ${LANGS.length * 6}: ${left.slice(0, 3).join('; ')}` : 'none left', 'none')
+  t.measured(`${tap.n} taps for a certificate; ${can.length} languages; ${left.length} pages with English left`)
+}

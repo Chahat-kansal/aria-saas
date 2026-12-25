@@ -19,9 +19,11 @@ export async function before({ db, key, staff, BASE, FAKE, session }) {
   const asOwner = async f => { await db.patch('businesses', `id=eq.${biz.id}`, { user_id: owner }); try { return await f() } finally { await db.patch('businesses', `id=eq.${biz.id}`, { user_id: NOBODY }) } }
   /** The manager's own route, as the manager. Anything but a yes stops the check: it was only setting the scene. */
   const boss = (method, path, body) => asOwner(async () => { const r = await call(method, path, body); if (r.status >= 300) throw new Error(`the manager's ${method} ${path.split('?')[0]} answered ${r.status}: ${r.text.slice(0, 140)}`); return r.body })
+  /** The login becomes a colleague's for a moment, to answer or look as them. */
+  const as = async (person, f) => { await db.patch('staff_members', `id=eq.${me.id}`, { user_id: null, portal_enabled: false }); await db.patch('staff_members', `id=eq.${person.id}`, { user_id: me.user_id, portal_enabled: true }); try { return await f() } finally { await db.patch('staff_members', `id=eq.${person.id}`, { user_id: null, portal_enabled: false }); await db.patch('staff_members', `id=eq.${me.id}`, { user_id: me.user_id, portal_enabled: true }) } }
   const secondSession = async n => (await fetch(`${FAKE}/__session?n=${n}`)).json()
   const mine = async table => (await db.rows(table)).filter(r => [r.staff_member_id, r.staff_id, r.recipient_id, r.sender_id, r.requester_id].includes(me.id))
-  return { me, others: staff.filter(s => s.id !== me.id), biz, owner, call, asOwner, boss, secondSession, mine, cookieOf }
+  return { me, others: staff.filter(s => s.id !== me.id), biz, owner, call, asOwner, boss, as, secondSession, mine, cookieOf }
 }
 
 /** Opens a page and waits until it has stopped loading. */
