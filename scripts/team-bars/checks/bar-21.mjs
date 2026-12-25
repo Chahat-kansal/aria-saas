@@ -1,7 +1,8 @@
 // Bar 21 — exceptions: one row per person with plain-word flags and amounts, including people rostered who never clocked in.
 // A missed clock-out is fixed in 2 clicks.
-// Written so far: how many of the 12 problems seeded into last week are shown, each against the right person and day, in plain words with
-// its amount. The seed's answer key (GET /__shop) says who they are; the screen is the manager's Timesheets page for that week.
+// First, on today's screen: how many of the 12 problems seeded into last week are shown, each against the right person and day, in plain words
+// with its amount, and whether a missed clock-out is fixed in 2 clicks. Then, by the names in CONTRACT.md: one row per person with amounts. The seed's answer key (GET /__shop) says who they are; the screen is the manager's Timesheets page for that week.
+import { must, sel } from '../lib.mjs'
 const span = m => { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? [`${h}h ${r}m`, `${h} h ${r} min`, `${h} hour${h > 1 ? 's' : ''} ${r} min`, `${h}:${String(r).padStart(2, '0')}`, `${m} min`] : [`${h}h`, `${h} hour`, `${m} min`]) : [`${m} min`, `${m} minute`, `${m}m`] }
 const WORDS = {
   missed_clock_out: /never clocked out|did(n.t| not) clock out|no clock.?out|missed (the |a )?clock.?out|forgot to clock out/i,
@@ -42,7 +43,7 @@ export default async function (t) {
   // ── on the screen: every listed item under "to look at", then each seeded problem looked for among them ──
   const items = await check().locator('li').evaluateAll(l => l.map(x => x.innerText.replace(/\s+/g, ' ').trim()))
   const heading = (await check().locator('h2').innerText()).replace(/\s+/g, ' ')
-  let shown = 0; const used = new Set(), kinds = {}
+  let shown = 0, shownCount = 0, missedKinds = []; const used = new Set(), kinds = {}
   for (const x of problems) {
     const [wd, dom] = dayWords(x.date), amount = x.minutes ? span(x.minutes) : null
     const hit = items.findIndex(i => i.includes(x.name) && i.includes(wd) && new RegExp(`\\b${dom}\\b`).test(i) && WORDS[x.kind].test(i) && (!amount || amount.some(a => i.includes(a))))
@@ -52,9 +53,37 @@ export default async function (t) {
   }
   const strangers = items.filter((_, i) => !used.has(i))
   t.shown('nothing is flagged that was not seeded', strangers.length === 0, strangers.length ? `${strangers.length} more: ${strangers.map(s => s.slice(0, 70)).join(' / ')}` : 'no others', 'no others')
-  t.todo('one row per person, with the amounts')
-  t.todo('a missed clock-out is fixed in 2 clicks')
-  const missed = Object.entries(kinds).filter(([, n]) => n === 0).map(([k]) => KIND[k])
+  shownCount = shown; missedKinds = Object.entries(kinds).filter(([, n]) => n === 0).map(([k]) => KIND[k])
+  t.measured(`${shown} of 12 seeded problems shown${missedKinds.length ? ` (none shown for: ${missedKinds.join(', ')})` : ''}`)
+
+  // ── a missed clock-out is fixed in 2 clicks: the fix button on Zara's line, then at most one more ──
+  const zara = problems.find(x => x.kind === 'missed_clock_out'), byName = sel('exceptions-row', { 'staff-id': zara.staff_member_id })
+  let clicks = 0
+  if (await p.locator(byName).count()) {
+    await (await must(p.locator(byName).first(), 'exception-fix', { kind: 'missed-clock-out' })).first().click(); clicks++
+    await p.waitForTimeout(600)
+    if (!(await db.rows('pos_timesheets', `&id=eq.${zara.sheet_id}`))[0]?.clock_out) { await (await must(p, 'exception-fix-confirm')).first().click(); clicks++ }
+  } else {
+    // Today's screen, before the names in CONTRACT.md exist: the button on that person's line, then the save button of the small form it opens.
+    const li = check().locator('li').filter({ hasText: zara.name }).first()
+    if (await li.count()) { await li.getByRole('button', { name: /finish time|fix/i }).first().click().then(() => clicks++, () => {}); await p.waitForTimeout(500); await li.getByRole('button', { name: /^save/i }).first().click({ timeout: 5000 }).then(() => clicks++, () => {}) }
+  }
+  await p.waitForTimeout(2000)
+  const fixed = (await db.rows('pos_timesheets', `&id=eq.${zara.sheet_id}`))[0]
+  t.stored(`a missed clock-out is fixed in 2 clicks: ${zara.name}'s record has a finish time stored`, !!fixed?.clock_out && clicks <= 2 && Date.parse(fixed.clock_out) > Date.parse(fixed.clock_in), fixed?.clock_out ? `finish stored as ${new Date(fixed.clock_out).toLocaleTimeString('en-GB', { timeZone: key.timezone, hour: '2-digit', minute: '2-digit' })} after ${clicks} clicks` : `no finish stored after ${clicks} clicks`, 'a finish time, 2 clicks or fewer')
+  await t.reload(w, ready)
+  const still = (await check().locator('li, ' + sel('exceptions-row')).evaluateAll((l, n) => l.map(x => x.innerText.replace(/\s+/g, ' ')).filter(x => x.includes(n)), zara.name)).some(x => WORDS.missed_clock_out.test(x))
+  t.shown(`after a reload ${zara.name} is no longer flagged for a missed clock-out`, !!fixed?.clock_out && !still, still ? 'still flagged' : fixed?.clock_out ? 'not flagged' : 'never fixed', 'not flagged')
+
+  // ── one row per person, with the amounts (the names in CONTRACT.md) ──
+  const rows = await (await must(p, 'exceptions-row')).evaluateAll(r => r.map(x => ({ id: x.getAttribute('data-staff-id'), flags: [...x.querySelectorAll('[data-testid="exception-flag"]')].map(f => ({ kind: f.getAttribute('data-kind'), minutes: f.getAttribute('data-minutes'), date: f.getAttribute('data-date') })) })))
+  const ids = rows.map(r => r.id), people = [...new Set(problems.map(x => x.staff_member_id))]
+  t.shown('one row per person: nobody has two rows, and every seeded person has one', new Set(ids).size === ids.length && people.filter(id => id !== zara.staff_member_id).every(id => ids.includes(id)), `${ids.length} rows for ${new Set(ids).size} people; ${people.filter(id => ids.includes(id)).length} of ${people.length} seeded people have a row`, 'one each')
+  const KINDS = { missed_clock_out: 'missed-clock-out', late_in: 'late-in', early_out: 'early-out', long_break: 'long-break', extra_time: 'extra-time', never_clocked_in: 'never-clocked-in', no_roster: 'no-roster' }
+  const withAmount = problems.filter(x => x.minutes), rightAmount = withAmount.filter(x => rows.find(r => r.id === x.staff_member_id)?.flags.some(f => f.kind === KINDS[x.kind] && f.date === x.date && Number(f.minutes) === x.minutes)).length
+  t.shown('each flag carries its amount in minutes', rightAmount === withAmount.length, `${rightAmount} of ${withAmount.length}`, `${withAmount.length} of ${withAmount.length}`)
+  const noShow = problems.find(x => x.kind === 'never_clocked_in')
+  t.shown('the person rostered who never clocked in has a row saying so', !!rows.find(r => r.id === noShow.staff_member_id)?.flags.some(f => f.kind === 'never-clocked-in'), rows.find(r => r.id === noShow.staff_member_id) ? 'has a row' : 'no row', 'a row with that flag')
   t.note(`The page heading reads "${heading}".`)
-  t.measured(`${shown} of 12 seeded problems shown${missed.length ? ` (none shown for: ${missed.join(', ')})` : ''}`)
+  t.measured(`${shownCount} of 12 seeded problems shown${missedKinds.length ? ` (none shown for: ${missedKinds.join(', ')})` : ''}; missed clock-out fixed in ${clicks} clicks: ${fixed?.clock_out ? 'yes' : 'no'}; one row per person with amounts: ${rightAmount} of ${withAmount.length}`)
 }

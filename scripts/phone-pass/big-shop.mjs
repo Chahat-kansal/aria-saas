@@ -263,6 +263,8 @@ export function bigShop(now = Date.now()) {
     leave_approved: leave.filter(l => l.status === 'approved').length, leave_waiting: leave.filter(l => l.status === 'pending').length, availability_people: new Set(cant.map(c => c.staff_member_id)).size,
     // null = the app's holiday table could not be read from here; [] = it has no public holiday in this week.
     public_holidays_this_week: hol ? hol.filter(h => h.date >= week && h.date <= addDays(week, 6)) : null,
+    // Days in the clock weeks that the app pays as a public holiday, so a check can look for that pay.
+    public_holidays_in_clock_weeks: hol ? hol.filter(h => h.date >= addDays(week, -WEEKS_BACK * 7) && h.date < today) : null,
     timesheets: sheets.length, timesheets_last_week: sheets.filter(s => s.clock_in >= iso(instant(last, '00:00')) && s.clock_in < iso(instant(week, '00:00'))).length, clock_weeks: WEEKS_BACK,
     sales_rows: sales.length, sales_from: addDays(week, -WEEKS_BACK * 7), sales_to: addDays(today, -1),
     problems: PROBLEMS.map(({ who: _w, ...x }) => x),
@@ -278,6 +280,7 @@ export const overrides = {
   pos_outlets: { count: 1, row: { id: OUTLET, name: 'Main', is_default: true, is_active: true, active: true, timezone: TZ } },
   business_hours: { count: 7, row: i => ({ day_of_week: i, open_time: '06:00:00', close_time: '22:00:00', is_closed: false }) },
   pos_staff: { count: 6, row: i => ({ name: TEAM[i].name, is_active: true }) },
+  payroll_runs: { count: 0 }, payroll_line_items: { count: 0 }, // nobody has been paid yet: a made-up pay run would already hold made-up hours
   training_certificates: { count: 0 }, shift_swaps: { count: 0 }, staff_pay_rates: { count: 0 }, pos_staffing_rules: { count: 0 }, pos_roster_templates: { count: 0 }, agent_settings: { count: 0 },
 }
 
