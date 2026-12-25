@@ -6,7 +6,7 @@ import { addDays, cantWork, minuteOf, timesOf, type DayNeed, type LineShift } fr
 import type { DayLineData } from './dayline-load'
 
 /** Heights and widths of the laptop week, in one place so the page, the grid and the test agree. */
-export const GRID = { bar: 44, head: 28, compact: 26, roomy: 44, strip: 32, name: 140, /** A day is never narrower than this, so a chip always has room for its times. */ day: 124 } as const
+export const GRID = { bar: 44, head: 28, compact: 26, roomy: 44, strip: 32, name: 132, /** A day is never narrower than this, so a chip always has room for its times. All seven fit at 1366 with the app's menu open. */ day: 101, /** Kept clear on the right for the app's two round buttons; the usual shifts stand above them. */ rail: 78 } as const
 /** How many people rows fit in a roster area of this height, with the open-shifts row drawn. */
 export const rowsThatFit = (areaHeight: number, rowHeight: number) => Math.max(0, Math.floor((areaHeight - GRID.bar - GRID.head - GRID.strip - rowHeight) / rowHeight))
 
@@ -29,18 +29,28 @@ export function chipWords(s: Pick<LineShift, 'start_time' | 'end_time'>, width: 
   return { time, extra: extra && wordWidth(time, size) + 6 + wordWidth(extra, size) <= width ? extra : null }
 }
 
-export type CellState = { kind: 'leave'; word: string; asked: boolean } | { kind: 'cant'; word: string } | { kind: 'part'; word: string } | { kind: 'free' }
+/** What one person's day is before any shift is on it. Leave and "can't work" are kept apart, because a day can be both. null = no such thing that day. */
+export interface CellState { leave: { word: string; asked: boolean; /** Only some hours. */ part: boolean } | null; cant: { word: string; whole: boolean } | null }
 const hm = (m: number) => { const h = Math.floor(m / 60) % 24, r = m % 60; return `${h % 12 || 12}${r ? ':' + String(r).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}` }
-/** What one person's day is before any shift is on it. Whole-day leave wins, then a whole day they can't work, then part of a day. */
 export function cellState(staffId: string, day: string, away: DayLineData['away'], unavailable: DayLineData['check']['unavailable']): CellState {
-  const off = away.filter(a => a.staff_id === staffId && day >= a.from && day <= a.to && !a.part).sort((a, b) => Number(a.asked) - Number(b.asked))[0]
-  if (off) return { kind: 'leave', word: off.asked ? 'Asked off' : off.word === 'Away sick' ? 'Sick' : 'Leave', asked: off.asked }
-  const cant = cantWork(unavailable, staffId, day)
-  if (cant.some(c => c.from <= 0 && c.to >= 1440)) return { kind: 'cant', word: 'Can’t work' }
-  const bit = away.find(a => a.staff_id === staffId && day === a.from && a.part)
-  if (bit?.part) return { kind: 'part', word: `${bit.asked ? 'Asked off' : 'Leave'} ${hm(minuteOf(day, `${day}T${bit.part.from}`))}-${hm(minuteOf(day, `${day}T${bit.part.to}`))}` }
-  if (cant.length) return { kind: 'part', word: `Not ${cant.map(c => `${hm(c.from)}-${hm(c.to)}`).join(', ')}` }
-  return { kind: 'free' }
+  const mine = away.filter(a => a.staff_id === staffId && day >= a.from && day <= a.to), off = mine.filter(a => !a.part).sort((a, b) => Number(a.asked) - Number(b.asked))[0], bit = mine.filter(a => a.part && day === a.from)[0]
+  const spans = cantWork(unavailable, staffId, day), whole = spans.some(c => c.from <= 0 && c.to >= 1440)
+  return {
+    leave: off ? { word: off.asked ? 'Asked for leave' : off.word === 'Away sick' ? 'Sick leave' : 'Leave', asked: off.asked, part: false }
+      : bit?.part ? { word: `${bit.asked ? 'Asked leave' : 'Leave'} ${hm(minuteOf(day, `${day}T${bit.part.from}`))}-${hm(minuteOf(day, `${day}T${bit.part.to}`))}`, asked: bit.asked, part: true } : null,
+    cant: whole ? { word: 'Can’t work', whole: true } : spans.length ? { word: `Not ${spans.map(c => `${hm(c.from)}-${hm(c.to)}`).join(', ')}`, whole: false } : null,
+  }
+}
+export const FREE: CellState = { leave: null, cant: null }
+
+/** A problem in one short word, for the mark on a chip. The check's own sentence is read out and shown on hover. */
+export const RULE_WORD: Record<string, string> = { rest: 'Rest', min_shift: 'Short', day_hours: 'Long day', week_hours: 'Overtime', meal_break: 'Break', on_leave: 'Leave', certificate: 'Expired', training: 'Training', short_notice: 'Notice', two_places: 'Clash', break_time: 'Break' }
+/** The days between two cells of one row, either way round. */
+export const daysBetween = (days: string[], a: string, b: string): string[] => { const i = days.indexOf(a), j = days.indexOf(b); return i < 0 || j < 0 ? [] : days.slice(Math.min(i, j), Math.max(i, j) + 1) }
+/** The area a person is mostly in, from the shifts on screen: where a new shift for them goes unless another is picked. null = not known. */
+export function usualArea(staffId: string, shifts: Array<{ staff_member_id: string; area_id?: string | null }>): string | null {
+  const n = new Map<string, number>(); for (const s of shifts) if (s.staff_member_id === staffId && s.area_id) n.set(s.area_id, (n.get(s.area_id) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
 /** The public holiday a day is, when the day line says so. Its sentence starts with the name ("Christmas Day. Aria does not know…"). */
@@ -62,11 +72,12 @@ export function stripCounts(i: { week: string; shifts: Array<{ id: string }>; op
   }
 }
 
-/** "21 to 27 Dec", "29 Dec to 4 Jan". */
-export function weekWords(monday: string): string {
-  const day = (ymd: string, month: boolean) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', ...(month ? { month: 'short' } : {}), timeZone: 'UTC' }), end = addDays(monday, 6)
-  return `${day(monday, monday.slice(0, 7) !== end.slice(0, 7))} to ${day(end, true)}`
+/** "21 to 27 Dec", "29 Dec to 4 Jan", "Fri 25 Dec" for one day. */
+export function rangeWords(from: string, to: string): string {
+  const say = (ymd: string, o: Intl.DateTimeFormatOptions) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-AU', { ...o, timeZone: 'UTC' }).replace(',', '')
+  return from === to ? say(from, { weekday: 'short', day: 'numeric', month: 'short' }) : `${say(from, { day: 'numeric', ...(from.slice(0, 7) !== to.slice(0, 7) ? { month: 'short' } : {}) })} to ${say(to, { day: 'numeric', month: 'short' })}`
 }
+export const weekWords = (monday: string): string => rangeWords(monday, addDays(monday, 6))
 /** The one status button: what it says, and what a press does. Saving comes first, because nothing unsaved can be published safely by accident. */
 export function statusOf(i: { dirty: boolean; published: boolean; waiting: boolean; saved: boolean; count: number; saving: boolean; publishing: boolean }): { label: string; does: 'save' | 'publish' | 'none'; said: string } {
   const said = (i.published ? (i.waiting ? 'Published. You have saved changes your staff can’t see yet. Publish to show them.' : 'Published. Your staff can see this week.') : i.saved ? 'Draft. Your staff can’t see this week yet.' : 'Draft. Nothing is saved for this week yet.') + (i.dirty ? ' You have changes that are not saved.' : '')

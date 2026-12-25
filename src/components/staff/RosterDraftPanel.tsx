@@ -58,7 +58,7 @@ export function WhatWillBeUsed({ weekStart, refresh }: { weekStart: string; refr
   )
 }
 
-export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, onDraft, onUseOlder }: { weekStart: string; hasShifts: boolean; busy: boolean; extras: DraftExtras | null; onDraft: (o: { min_cover: number; open_holidays: string[] }) => void; onUseOlder: (shifts: ShiftEntry[]) => void }) {
+export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, warn, onDraft, onUseOlder }: { /** TEAM-7 — what the draft would take the place of, said over the button instead of in the browser's own box. */ warn?: string | null; weekStart: string; hasShifts: boolean; busy: boolean; extras: DraftExtras | null; onDraft: (o: { min_cover: number; open_holidays: string[] }) => void; onUseOlder: (shifts: ShiftEntry[]) => void }) {
   const [minCover, setMinCover] = useState(2), [open, setOpen] = useState<string[]>([]), [refresh, setRefresh] = useState(0)
   const [older, setOlder] = useState<ShiftEntry[]>([]), read = useReader()
   // Back from Settings with new hours: check again.
@@ -83,12 +83,13 @@ export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, o
     <div style={{ display: 'grid', gap: 12, maxWidth: 820 }}>
       <div style={card}>
         <WhatWillBeUsed weekStart={weekStart} refresh={refresh} />
+        {warn && <p role="note" style={{ fontSize: 14.5, lineHeight: 1.45, margin: '0 0 10px', paddingLeft: 10, borderLeft: '3px solid #D9822B' }}>{warn}</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           <label style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 8 }}>At least
             <select value={minCover} onChange={e => setMinCover(Number(e.target.value))} aria-label="Fewest people on at once" style={{ minHeight: 44, minWidth: 64, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'inherit', fontSize: 16, padding: '0 8px' }}>
               {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}
             </select>on at once</label>
-          <button type="button" disabled={busy} style={{ ...big(true), opacity: busy ? 0.6 : 1 }} onClick={() => onDraft({ min_cover: minCover, open_holidays: open })}>{busy ? 'Working it out…' : hasShifts ? 'Draft this week again' : 'Draft this week'}</button>
+          <button type="button" data-testid="roster-auto-confirm" disabled={busy} style={{ ...big(true), opacity: busy ? 0.6 : 1 }} onClick={() => onDraft({ min_cover: minCover, open_holidays: open })}>{busy ? 'Working it out…' : hasShifts ? 'Draft this week again' : 'Draft this week'}</button>
         </div>
         {ask.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>{ask.map(h => <button key={h.date} type="button" disabled={busy} style={big()} onClick={() => { const next = [...open, h.date]; setOpen(next); onDraft({ min_cover: minCover, open_holidays: next }) }}>We&apos;re open on {h.name}</button>)}</div>}
         {older.length > 0 && !hasShifts && <p style={{ fontSize: 14, margin: '12px 0 0' }}>There is an older draft for this week with {older.length} shifts. <button type="button" style={big()} onClick={() => onUseOlder(older)}>Put it on the roster</button></p>}

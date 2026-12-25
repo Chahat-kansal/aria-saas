@@ -11,7 +11,7 @@ export interface RuleBreach { kind: string; level: 'breach' | 'check'; staff_mem
 interface Data { breaches: RuleBreach[]; budget?: { cents: number; cost_cents: number; missing: number } | null; target: { pct: number | null; text: string; over: boolean | null } | null; target_pct: number | null; pay_notes: string[]; rules: { confirmed: boolean; names: string; read_on: string; sources: Array<{ name: string; url: string; current_to: string }> } }
 const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))' }
 
-export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked }: { outletId?: string | null; weekStart: string; shifts: unknown[]; onChecked?: (breaches: RuleBreach[]) => void }) {
+export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked, listed }: { outletId?: string | null; weekStart: string; shifts: unknown[]; onChecked?: (breaches: RuleBreach[], targetPct: number | null) => void; /** TEAM-7 — the sentences are listed above this card already, each with its button. */ listed?: boolean }) {
   const [d, setD] = useState<Data | null>(null), [failed, setFailed] = useState(false), [target, setTarget] = useState(''), [more, setMore] = useState(false), [tick, setTick] = useState(0)
   const cb = useRef(onChecked); cb.current = onChecked
   const body = JSON.stringify({ week_start: weekStart, shifts, outlet_id: outletId ?? null })
@@ -23,9 +23,9 @@ export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked
     const t = setTimeout(async () => {
       try {
         const j = await read<Data>('/api/staff/roster/check', { body: JSON.parse(body), quiet: true })
-        if (live) { setD(j); setFailed(false); cb.current?.(j.breaches.filter(b => b.kind !== 'not_checked')) }
+        if (live) { setD(j); setFailed(false); cb.current?.(j.breaches.filter(b => b.kind !== 'not_checked'), j.target_pct) }
       } catch { if (live) setFailed(true) }
-    }, 700)
+    }, 120)   // TEAM-7 — was 700. The alert has to be on the chip within a second of the edit; a newer edit still cancels an older check.
     return () => { live = false; clearTimeout(t) }
   }, [body, tick, read])
   const saveTarget = async () => {
@@ -38,7 +38,7 @@ export default function RosterRuleCheck({ weekStart, shifts, outletId, onChecked
   return (
     <section aria-label="Award and fatigue check" style={{ background: C.card, border: '1px solid ' + C.line, borderRadius: 14, padding: 14, color: C.text }}>
       <b style={{ fontSize: 15 }}>{real.length ? `${real.length} ${real.length === 1 ? 'thing' : 'things'} to look at before you publish` : 'Nothing breaks the award rules Aria can check'}</b>
-      {real.map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '8px 0 0', paddingLeft: 10, borderLeft: `3px solid ${b.level === 'breach' ? '#D9822B' : 'rgba(127,127,127,.5)'}` }}>{b.text}</p>)}
+      {!listed && real.map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '8px 0 0', paddingLeft: 10, borderLeft: `3px solid ${b.level === 'breach' ? '#D9822B' : 'rgba(127,127,127,.5)'}` }}>{b.text}</p>)}
       {d.budget && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '12px 0 0', color: d.budget.cost_cents > d.budget.cents ? '#D9822B' : C.text }}>{d.budget.cost_cents > d.budget.cents ? `$${((d.budget.cost_cents - d.budget.cents) / 100).toFixed(2)} over this site’s weekly budget of $${(d.budget.cents / 100).toFixed(2)}.` : `$${((d.budget.cents - d.budget.cost_cents) / 100).toFixed(2)} left of this site’s weekly budget of $${(d.budget.cents / 100).toFixed(2)}.`}{d.budget.missing ? ` ${d.budget.missing} ${d.budget.missing === 1 ? 'shift has' : 'shifts have'} no pay rate, so it may cost more.` : ''}</p>}
       {d.target && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '12px 0 0', color: d.target.over ? '#D9822B' : C.text }}>{d.target.text}</p>}
       {d.target && <div style={{ display: 'flex', gap: 8, alignItems: 'end', marginTop: 8, flexWrap: 'wrap' }}>
