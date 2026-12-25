@@ -143,18 +143,21 @@ const EX_CSS = `
 .ex-full{opacity:.85}
 .ex-lab{display:none;font-style:normal;color:var(--text-secondary, #A8B5A8)}
 .ex-pay{text-align:right}
-.ex-acts{display:flex;gap:4px;justify-content:flex-end;overflow:visible!important}
+.ex-line>.ex-acts{display:flex;gap:4px;justify-content:flex-end;overflow:visible!important}
 .ex-acts button,.ex-acts a{min-height:26px!important;padding:0 8px!important;font-size:13px!important;border-radius:7px!important;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block!important;line-height:24px}
 .ex-more{margin:0;padding:4px 4px 8px;font-size:13.5px;line-height:1.45}
 @media (max-width:980px){
-  .ex-head{display:none}
   .ex-line{display:block;padding:12px 0;min-height:0}
+  /* The sort stays on a phone, as a row of words that wraps. It is an .ex-line too, so both names are needed to be stronger than the line above. */
+  .ex-line.ex-head{display:flex;flex-wrap:wrap;gap:0 18px;position:static;padding:0;align-items:center}
+  .ex-line.ex-head>span{display:none}
+  .ex-head button{min-height:44px;font-size:13px}
   .ex-line>span{display:block;white-space:normal;margin:2px 0}
   .ex-name{font-size:15px}
   .ex-again{visibility:visible}
   .ex-lab{display:inline}
   .ex-pay{text-align:left}
-  .ex-acts{justify-content:flex-start;flex-wrap:wrap;gap:8px;margin-top:8px!important}
+  .ex-line>.ex-acts{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
   .ex-acts button,.ex-acts a{min-height:44px!important;padding:0 14px!important;font-size:14px!important;border-radius:10px!important;max-width:none;line-height:42px}
   .ex-search{max-width:none;min-height:44px!important;font-size:16px!important}
 }

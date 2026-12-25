@@ -121,10 +121,12 @@ export default function TimesheetsPage() {
   return (
     <div className="m-pad" style={{ padding: '12px 24px 24px', maxWidth: 1180, color: C.text, fontFamily: 'Inter, sans-serif' }}>
       {/* Header. TEAM-7 — the title and the week share one line, and the check comes first, so a laptop shows the people to look at without scrolling. */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 10 }}>
+      {/* On a phone the title, the week and the button each take their own line: side by side the button sat on the week's arrow. */}
+      <style>{'@media (max-width:640px){.ts-head>div{flex:1 1 100%!important}.ts-head .ts-week{width:100%}.ts-head .ts-week>span{flex:1;min-width:0!important}}'}</style>
+      <div className="ts-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Timesheets</h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="ts-week" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={prevWeek} style={{ ...INP, padding: '4px 10px', cursor: 'pointer' }}>‹</button>
             <span style={{ fontSize: 13, fontWeight: 500, minWidth: 180, textAlign: 'center' }}>
               {new Date(weekStart + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – {weekEnd}
