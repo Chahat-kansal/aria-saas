@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
 
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, texts: [] as string[], decisions: 0, reply: '' }))
@@ -14,7 +14,10 @@ const ask = async () => {
   return res.json() as Promise<{ reply: string; booking_created: boolean }>
 }
 
+// The visitor asks for Friday 25 December. The clock is held on the Wednesday before, or this test fails for ever after that Friday.
+afterEach(() => { vi.useRealTimers() })
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T00:00:00Z') })
   h.texts = []; h.decisions = 0
   h.reply = 'You are booked for Friday at 10!\n```json\n{"booking_confirmed": true, "visitor_name": "Mia", "visitor_phone": "0400000000", "booking_date": "2026-12-25", "booking_time": "10:00"}\n```'
   h.db = schemaDb({
