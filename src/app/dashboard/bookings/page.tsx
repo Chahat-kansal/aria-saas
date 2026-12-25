@@ -547,7 +547,7 @@ export default function BookingsPage() {
       {/* AVAILABILITY TAB */}
       {tab === 'availability' && (
         <div>
-          <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>Set your business hours. Customers can only book during available windows.</p>
+          <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>Set your business hours. Customers can only book during available windows, and never outside your shop&apos;s opening hours.</p>
           <div style={{ background: C.card, borderRadius: 14, padding: 20, border: '1px solid ' + C.border, marginBottom: 16 }}>
             {availability.map((a, i) => (
               <div key={a.day_of_week} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
