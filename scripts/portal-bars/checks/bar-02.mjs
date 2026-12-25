@@ -15,7 +15,7 @@ export default async function (t) {
   await db.patch('staff_members', `id=eq.${me.id}`, { portal_enabled: true })
 
   // ── the owner's switch ──
-  const w = await phone(t), p = w.p, tap = taps(), path = `/dashboard/staff/${me.id}`
+  const w = await phone(t, { session: t.bossSession }), p = w.p, tap = taps(), path = `/dashboard/staff/${me.id}`
   await asOwner(async () => {
     await go(w, path, 1500); const b = (await must(p, 'login-off', {}, 15000)).first(); if ((await b.getAttribute('data-state')) !== 'on') throw new Error('login-off does not say the login is on')
     await tap.press(b); await tap.press((await must(p, 'login-off-confirm')).first()); await p.waitForTimeout(2500)

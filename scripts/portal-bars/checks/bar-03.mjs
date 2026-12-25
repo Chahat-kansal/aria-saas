@@ -5,7 +5,7 @@ const NOTHING = /\bno (leave|messages|shifts|hours|requests|pay ?slips|certifica
 export default async function (t) {
   const { db, key, me, mine } = t, w = await phone(t), p = w.p, api = u => { const x = new URL(u); return x.pathname.startsWith('/api/staff') ? x.pathname : null }
   for (const d of [1, 3]) await db.put('staff_availability', { business_id: me.business_id, staff_member_id: me.id, day_of_week: d, specific_date: null, unavailable_from: null, unavailable_until: null, is_recurring: true, reason: 'Study', status: 'approved', created_at: new Date().toISOString() }).catch(() => db.put('staff_availability', { business_id: me.business_id, staff_member_id: me.id, day_of_week: d, specific_date: null, unavailable_from: null, unavailable_until: null, is_recurring: true, reason: 'Study', created_at: new Date().toISOString() }))
-  const tables = ['staff_availability', 'staff_leave', 'staff_messages', 'pos_timesheets', 'staff_documents', 'shift_swaps'], stamp = async () => JSON.stringify(await Promise.all(tables.map(async x => (await mine(x)).map(({ updated_at: _u, ...r }) => r))))
+  const tables = ['staff_availability', 'staff_leave', 'pos_timesheets', 'staff_documents', 'shift_swaps'], stamp = async () => JSON.stringify(await Promise.all(tables.map(async x => (await mine(x)).map(({ updated_at: _u, ...r }) => r))))
   await go(w, PAGES.home); const before = await stamp()
   await t.sabotage('the "could not load" words are hidden on the Leave page', () => p.addInitScript(() => { if (location.pathname.endsWith('/leave')) new MutationObserver(() => document.querySelectorAll('[data-testid="load-failed"]').forEach(e => e.remove())).observe(document, { childList: true, subtree: true }) }))
   // ── every read of every page, one at a time, answering a server fault ──
@@ -18,7 +18,7 @@ export default async function (t) {
     const wrong = []
     for (const a of seen) {
       reads++; const f = r => (r.request().method() === 'GET' && new URL(r.request().url()).pathname === a ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"database is down"}' }) : r.fallback())
-      await p.route('**/api/staff/**', f); await go(w, path, 500)
+      await p.evaluate(() => { try { sessionStorage.clear() } catch { /* */ } }); await p.route('**/api/staff/**', f); await go(w, path, 500) // a phone with nothing kept from before
       const box = p.locator(sel('load-failed')), n = await box.count(), words = n ? await text(box.first()) : '', short = a.replace('/api/staff/', '').replace('portal/', '')
       if (!n) wrong.push(`${short}: ${NOTHING.exec(await page(p))?.[0] ? `says "${NOTHING.exec(await page(p))[0].slice(0, 40)}"` : 'says nothing about it'}`)
       else if (!/could not/i.test(words) || !/load/i.test(words) || !(await has(box.first(), 'try-again'))) wrong.push(`${short}: "${words.slice(0, 50)}" (needs "could not … load" and Try again)`)

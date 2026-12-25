@@ -16,7 +16,7 @@ export default async function (t) {
   t.shown('the one-off reads "from 5 pm", not "all day"', five2(o?.words), o ? `"${o.words.slice(0, 70)}"` : 'not listed', 'from 5 pm')
   // ── the manager's roster, once they have said yes ──
   if ('status' in (rows[0] ?? {})) await db.patch('staff_availability', `staff_member_id=eq.${me.id}`, { status: 'approved' })
-  await asOwner(async () => { const L = await t.open('laptop'), q = L.p; await L.go(`/dashboard/staff/roster?week=${N}`); await must(q, 'roster-grid', {}, 60000); await q.waitForTimeout(2500)
+  await asOwner(async () => { const L = await phone(t, { session: t.bossSession, size: 'laptop' }), q = L.p; await go(L, `/dashboard/staff/roster?week=${N}`); await must(q, 'roster-grid', {}, 60000); await q.waitForTimeout(2500)
     const cell = async d => q.locator(sel('roster-cell', { 'staff-id': me.id, day: d })).first().evaluate(c => ({ a: c.getAttribute('data-availability'), words: [c.innerText, c.title, ...[...c.querySelectorAll('[aria-label],[title]')].map(x => (x.getAttribute('aria-label') ?? '') + ' ' + (x.getAttribute('title') ?? ''))].join(' ').replace(/\s+/g, ' ') })).catch(() => null)
     const s = await cell(addDays(N, 6)), d = await cell(one); t.shown('the manager\'s roster paints both as part of the day, with the time', [s, d].every(c => c?.a === 'part' && timeWords('17:00').test(c.words)), `Sunday: ${s?.a} "${s?.words.slice(0, 50)}"; the date: ${d?.a} "${d?.words.slice(0, 50)}"`, 'part, 5 pm') })
   t.measured(`usual week ${a.n} taps, one-off ${b.n} taps; shown ${five2(sun?.words) && five2(o?.words) ? 'as stored' : 'wrongly'}`)

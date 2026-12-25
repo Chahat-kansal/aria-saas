@@ -4,7 +4,7 @@ import { addDays, attrs, go, must, PAGES, phone, publishAhead, reload, sel, time
 export default async function (t) {
   const { db, key, me, boss, call } = t, N = addDays(key.week_start, 7), row = async () => (await db.rows('pos_rosters', `&week_start=eq.${N}`))[0], now = new Date().toISOString()
   await db.patch('staff_messages', `business_id=eq.${me.business_id}`, { read_at: now }); await publishAhead(t, 1); await db.patch('pos_rosters', `week_start=eq.${N}`, { published: false, status: 'draft', published_at: null, shifts: (await row()).shifts.map(({ told: _t, ...s }) => s) })
-  const publish = shifts => boss('POST', '/api/staff/roster/publish', { week_start: N, shifts }), at = Date.now()
+  const publish = async shifts => boss('POST', '/api/staff/roster/publish', { week_start: N, shifts, base: (await row()).shifts }), at = Date.now()
   await call('GET', '/api/staff/portal/notices') // whatever was already waiting is made first
   await publish((await row()).shifts); await call('GET', '/api/staff/portal/notices')
   const mine = (await row()).shifts.filter(s => s.staff_member_id === me.id), [mv, rm] = mine, to = mv.start_time.slice(0, 11) + '09:45:00'

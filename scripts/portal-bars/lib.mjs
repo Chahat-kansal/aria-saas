@@ -4,26 +4,27 @@ import { fileURLToPath } from 'node:url'
 import { addDays, browser, must, NotBuilt, sel } from '../team-bars/lib.mjs'
 export { addDays, instantOf, maybe, ms, must, NotBuilt, person, sel, timeWords, venueHm, venueYmd, weekShifts } from '../team-bars/lib.mjs'
 
-/** Someone else owns the business: the pretend login is staff only. */
-const NOBODY = '99999999-9999-4999-8999-999999999999'
+/** The manager is another person with their own login (the pretend sign-in server's second one). The ordinary login is staff only. */
+const MANAGER = '99999999-9999-4999-8999-999999999999'
 export const PAGES = { home: '/staff/portal', schedule: '/staff/portal/schedule', hours: '/staff/portal/timesheets', wallet: '/staff/portal/wallet', inbox: '/staff/portal/messages', chat: '/staff/portal/chat', more: '/staff/portal/more', details: '/staff/portal/details', ask: '/staff/portal/ask', papers: '/staff/portal/papers', recipes: '/staff/portal/recipes', leave: '/staff/portal/leave', availability: '/staff/portal/availability', certificates: '/staff/portal/documents', handbook: '/staff/portal/handbook', checkins: '/staff/portal/checkins', training: '/staff/portal/training', loyalty: '/staff/portal/loyalty', payslips: '/staff/payslips', manage: '/staff/manage' }
 const cookieOf = s => 'sb-127-auth-token=base64-' + Buffer.from(JSON.stringify(s)).toString('base64url')
 
 /** Runs before every check: who I am, that I am not the owner, and the ways to call the app as me and as the manager. */
 export async function before({ db, key, staff, BASE, FAKE, session }) {
-  const me = staff.find(s => s.portal_enabled), biz = (await db.rows('businesses')).find(b => b.id === me.business_id), owner = biz.user_id
-  await db.patch('businesses', `id=eq.${biz.id}`, { user_id: NOBODY })
+  const me = staff.find(s => s.portal_enabled), biz = (await db.rows('businesses')).find(b => b.id === me.business_id)
+  await db.patch('businesses', `id=eq.${biz.id}`, { user_id: MANAGER }); const bossSession = await (await fetch(FAKE + '/__session?as=manager')).json(); let acting = null
   if ((await db.rows('businesses')).some(b => b.user_id === me.user_id)) throw new Error('the login still owns the business: every answer would be the owner\'s')
   /** One call to the app with the login's cookie. `text` is the whole answer as sent. */
-  const call = async (method, path, body, o = {}) => { const form = body instanceof FormData, r = await fetch(BASE + path, { method, redirect: 'manual', headers: { cookie: cookieOf(o.session ?? session), origin: BASE, ...(body && !form ? { 'content-type': 'application/json' } : {}) }, body: body === undefined ? undefined : form ? body : JSON.stringify(body) }); const buf = Buffer.from(await r.arrayBuffer()), text = buf.toString('utf8'); let j = null; try { j = JSON.parse(text) } catch { /* not json */ } return { status: r.status, body: j ?? {}, text, bytes: buf, type: r.headers.get('content-type') ?? '' } }
-  const asOwner = async f => { await db.patch('businesses', `id=eq.${biz.id}`, { user_id: owner }); try { return await f() } finally { await db.patch('businesses', `id=eq.${biz.id}`, { user_id: NOBODY }) } }
+  const call = async (method, path, body, o = {}) => { const form = body instanceof FormData, r = await fetch(BASE + path, { method, redirect: 'manual', headers: { cookie: cookieOf(o.session ?? acting ?? session), origin: BASE, ...(body && !form ? { 'content-type': 'application/json' } : {}) }, body: body === undefined ? undefined : form ? body : JSON.stringify(body) }); const buf = Buffer.from(await r.arrayBuffer()), text = buf.toString('utf8'); let j = null; try { j = JSON.parse(text) } catch { /* not json */ } return { status: r.status, body: j ?? {}, text, bytes: buf, type: r.headers.get('content-type') ?? '' } }
+/** Calls made inside `f` are the manager's. A page of the manager's is opened with { session: t.bossSession }. */
+  const asOwner = async f => { acting = bossSession; try { return await f() } finally { acting = null } }
   /** The manager's own route, as the manager. Anything but a yes stops the check: it was only setting the scene. */
   const boss = (method, path, body) => asOwner(async () => { const r = await call(method, path, body); if (r.status >= 300) throw new Error(`the manager's ${method} ${path.split('?')[0]} answered ${r.status}: ${r.text.slice(0, 140)}`); return r.body })
   /** The login becomes a colleague's for a moment, to answer or look as them. */
   const as = async (person, f) => { await db.patch('staff_members', `id=eq.${me.id}`, { user_id: null, portal_enabled: false }); await db.patch('staff_members', `id=eq.${person.id}`, { user_id: me.user_id, portal_enabled: true }); try { return await f() } finally { await db.patch('staff_members', `id=eq.${person.id}`, { user_id: null, portal_enabled: false }); await db.patch('staff_members', `id=eq.${me.id}`, { user_id: me.user_id, portal_enabled: true }) } }
   const secondSession = async n => (await fetch(`${FAKE}/__session?n=${n}`)).json()
   const mine = async table => (await db.rows(table)).filter(r => [r.staff_member_id, r.staff_id, r.recipient_id, r.sender_id, r.requester_id].includes(me.id))
-  return { me, others: staff.filter(s => s.id !== me.id), biz, owner, call, asOwner, boss, as, secondSession, mine, cookieOf }
+  return { me, others: staff.filter(s => s.id !== me.id), biz, call, asOwner, bossSession, boss, as, secondSession, mine, cookieOf }
 }
 
 /** Opens a page and waits until it has stopped loading. */
@@ -33,7 +34,7 @@ export async function go(w, path, wait = 700) {
 export const settle = async (p, wait = 700) => { await p.waitForFunction(() => !document.querySelector('.animate-spin,.animate-pulse,[aria-busy="true"]') && document.body.innerText.trim().length > 20, null, { timeout: 25000, polling: 100 }).catch(() => {}); await p.waitForTimeout(wait) }
 /** t.open with the address kept, so `go` can be used; `workers` lets the app's own background worker run. */
 export async function phone(t, o = {}) {
-  const w = await browser(t.BASE, t.FAKE, 'phone', o.session ?? t.session, o); w.base = t.BASE; w.errors = []; w.p.on('pageerror', e => w.errors.push(String(e?.message ?? e).split('\n')[0].slice(0, 220))); t.opened.push(w); w.p.setDefaultTimeout(15000); return w
+  const w = await browser(t.BASE, t.FAKE, o.size ?? 'phone', o.session ?? t.session, o); w.base = t.BASE; w.errors = []; w.p.on('pageerror', e => w.errors.push(String(e?.message ?? e).split('\n')[0].slice(0, 220))); t.opened.push(w); w.p.setDefaultTimeout(15000); return w
 }
 export const reload = (t, w, wait = 700) => t.reload(w, () => settle(w.p, wait))
 export const text = async l => ((await l.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim()
