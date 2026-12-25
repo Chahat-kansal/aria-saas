@@ -33,7 +33,7 @@ import { runDedicated, dedicatedVersionData, type DedicatedKind } from './dedica
 import { loadBrandKit, type BrandKit } from './design/brand-kit'
 import { viewportFor, freezeReelHtml } from './design/sizes'
 import { writeSpec, critiquePage, writeSourceHtml, writeDesign, patchDesign, type ModelSpend } from './writer'
-import { applyPatch, bindDesign, FREE_LAYOUTS, fromRecords, isFreeDesignOn, ownerFigures, pageSize, pickDirections, swapInSpec, swapWords, wantsNewLook } from './design/free'
+import { applyPatch, bindDesign, designCatalogue, FREE_LAYOUTS, fromRecords, isFreeDesignOn, ownerFigures, pageSize, pickDirections, swapInSpec, swapWords, wantsNewLook } from './design/free'
 import { buildDocx, buildPptx, buildXlsx, buildCsv } from './export/office'
 import { bindModelHtml, isSandboxEnabled, renderBoundHtmlInSandbox } from './sandbox-path'
 import {
@@ -95,7 +95,9 @@ async function defaultRenderInProcess(html: string, layout: ArtifactLayout, view
   const { renderHtmlInProcess } = await import('@/lib/aria/deliverable-pdf')
   const wide = layout === 'deck' ? 1280 : layout === 'dashboard' ? 1123 : 794
   // PARITY-7 P1 — a sized poster/menu/reel prints and screenshots at its own canvas.
-  if (view) return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: view.width, height: view.height }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: Math.max(view.tall ?? view.height, 400) })
+  // A card or voucher is a small page: its picture is taken larger, or it would be too coarse to use.
+  const sharp = view && (view.tall ?? view.height) <= 900 && view.width <= 800 ? (view.width < 450 ? 4 : 2) : 1
+  if (view) return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: view.width, height: view.height, ...(sharp > 1 ? { deviceScaleFactor: sharp } : {}) }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: Math.max(view.tall ?? view.height, 400) })
   return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: wide, height: 1123 }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: layout === 'deck' ? 2200 : 3400 })
 }
 
@@ -234,7 +236,7 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
         else if (next) spec = swapInSpec(spec, input.swap.find, input.swap.text).spec
       }
       if (!next && !why) {
-        const r = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: kept.html, instruction: input.editInstruction ?? '', catalogue }, spend)
+        const r = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: kept.html, instruction: input.editInstruction ?? '', catalogue: designCatalogue(ledger) }, spend)
         const done = r.patch ? applyPatch(kept.html, r.patch) : null
         if (done?.applied) next = done.html
         else why = r.error ?? 'the change did not match anything on the page'
@@ -243,16 +245,19 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
     } else if (kept) { await print(kept.html); lookOk = true } else {
       const recent = await (deps.recentLooks ?? recentLooks)(input.businessId).catch(e => { console.error('[artifacts/engine] recent looks:', (e as Error).message); return [] as string[] })
       const seen = [...(input.baseDesign?.look ? [input.baseDesign.look] : []), ...recent.filter(r => r !== input.baseDesign?.look)]
-      const d = await (deps.writeDesign ?? writeDesign)({ businessId: input.businessId, request: input.request, spec, catalogue, brand, directions: pickDirections(seen, parseInt(artifactId.replace(/\D/g, '').slice(0, 9) || '7', 10) + seen.length), recent: seen, instruction: input.editInstruction ?? null }, spend)
+      const seed = parseInt(artifactId.replace(/\D/g, '').slice(0, 9) || '7', 10) + seen.length
+      const brief = { businessId: input.businessId, request: input.request, spec, catalogue: designCatalogue(ledger), brand, directions: pickDirections(seen, seed), recent: seen, instruction: input.editInstruction ?? null }
+      const d = await (deps.writeDesign ?? writeDesign)(brief, spend)
       if (d.html) {
         designSource = d.html
         await print(d.html)
         // Look once, fix once with a small patch, look again. The whole page is never written twice.
+        let lastProblems: string[] = []
         for (let round = 0; round < 2 && png; round++) {
           const seenPage = await (deps.critiquePage ?? critiquePage)({ businessId: input.businessId, png, layout: spec!.layout, title: spec!.title }, spend)
           lookRounds++
           if (!seenPage.checked) { lookOk = null; break }
-          lookOk = seenPage.ok
+          lookOk = seenPage.ok; lastProblems = seenPage.issues
           // The whole run has 300 s; a late fix would lose the page that is already good enough to hand over.
           if (seenPage.ok || round === 1 || Date.now() - began > 200_000) break
           const fix = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: designSource!, instruction: seenPage.issues.map(x => '- ' + x).join('\n'), problems: true }, spend)
@@ -260,6 +265,15 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
           if (!fixed?.applied) break
           designSource = fixed.html
           await print(fixed.html)
+        }
+        // The cheap designer's page still looks wrong after its fix: Claude draws it once, if there is time to.
+        if (lookOk === false && d.by === 'cheap' && Date.now() - began < 140_000) {
+          const first = { source: designSource!, html, pdf, png, issues: roundIssues, spec, look }
+          const again = await (deps.writeDesign ?? writeDesign)({ ...brief, strong: true, problems: lastProblems }, spend)
+          if (again.html) {
+            await print(again.html)
+            if (pdf || !first.pdf) { designSource = again.html; lookOk = null } else { designSource = first.source; html = first.html; pdf = first.pdf; png = first.png; roundIssues = first.issues; spec = first.spec; look = first.look }
+          }
         }
       } else usedSandboxFallback = 'the free-form designer failed: ' + (d.error ?? '').slice(0, 100)
     }

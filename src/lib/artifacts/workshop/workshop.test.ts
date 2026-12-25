@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { runInCodeSandbox, type RunnerJob, type RunnerResult } from '@/lib/ai/code-runner'
-import { detectArtifactRequest } from '../kinds'
+import { detectArtifactRequest, detectArtifactSize } from '../kinds'
 import { detectWorkshop, workshopTitle } from './intent'
 import { opensAs, readableText, safeOutputName } from './files'
 import { changeWorkshop, checkFiles, openAnyFile, previewPage, runWorkshop, type WorkshopDeps } from './run'
@@ -18,7 +18,14 @@ describe('which asks go to the any-file maker', () => {
     ['can you make a vcard for my cafe', 'vcard'], ['write a python script that renames my photos', 'python'], ['make an epub of our recipes', 'epub'],
     ['generate a .geojson of my delivery zone', 'geojson'], ['give me a wav jingle for the phone', 'wav'], ['make a .xyz file of this', 'xyz'],
   ])('%s', (m, ext) => expect(ask(m)?.ext).toBe(ext))
-  it.each(['design a logo for my coffee cart', 'make business cards for me and Amit', 'create a gift voucher', 'design jar labels for our chilli oil', 'build me a landing page for catering', 'draw a floor plan with 12 tables', 'make a chalkboard style menu', 'create a flyer mockup'])('design: %s', m => expect(ask(m)).not.toBeNull())
+  it.each(['design a logo for my coffee cart', 'design jar labels for our chilli oil', 'build me a landing page for catering', 'draw a floor plan with 12 tables', 'make a die-cut menu with crop marks', 'create a flyer mockup'])('design: %s', m => expect(ask(m)).not.toBeNull())
+  // DESIGN-ROUTER-1 — printed paper goods moved to the page designer (a fraction of the cost), at their own size.
+  it.each([['make business cards for me and Amit', 'card'], ['create a gift voucher', 'voucher'], ['design a loyalty card', 'card'], ['make a chalkboard style menu', undefined], ['make a certificate for my barista', 'a4_wide']])('%s goes to the page designer', (m, size) => {
+    expect(ask(m)).toBeNull()
+    const r = detectArtifactRequest(m)
+    expect(r).not.toBeNull()
+    if (size) expect(detectArtifactSize(m)).toBe(size)
+  })
   it('converts and edits what is attached', () => {
     expect(ask('convert this to svg', ['a.png'])).toMatchObject({ convert: true, ext: 'svg' })
     expect(ask('turn this into a word doc', ['scan.pdf'])).toMatchObject({ convert: true })
@@ -26,7 +33,7 @@ describe('which asks go to the any-file maker', () => {
   })
   it.each(['how do I make a logo?', 'what is a dxf file', 'make me a menu', 'write a letter to my landlord', 'export my sales to excel', 'who is my best customer', 'how much did I make today?', 'draft next week\'s roster', 'should I make a website?', 'do I need a business card'])('left alone: %s', m => expect(ask(m)).toBeNull())
   it('a background job for a file goes to the workshop; the roster-and-order job goes to its own makers', () => {
-    expect(planJob('Design a loyalty card for the shop').maker).toBe('workshop')
+    expect(planJob('Design a logo for the shop').maker).toBe('workshop')
     expect(planJob("Draft next week's roster and order")).toEqual({ maker: 'skills', slugs: ['order', 'roster'] })
   })
   it('names it in the owner’s words', () => {

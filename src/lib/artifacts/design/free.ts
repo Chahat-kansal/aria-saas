@@ -239,6 +239,24 @@ export function bindDesign(html: string, spec: ArtifactSpec, ledger: ArtifactLed
   return { html: '<!DOCTYPE html>' + $.html(root), look, custom, fonts }
 }
 
+/** What the designer is told about the records: names, shapes and lengths. Never an amount, and never a row. Pure. */
+export function designCatalogue(ledger: ArtifactLedger): string {
+  const lines = ['FIGURES (data-fig):']
+  for (const f of Object.values(ledger.figures)) lines.push('- ' + f.key + ' — ' + f.label + (f.value === null ? ' (not known: prints "unknown")' : f.unit === 'AUD' ? ' ($)' : f.unit === 'percent' ? ' (%)' : ''))
+  lines.push('', 'TABLES (data-each, data-table):')
+  for (const t of Object.values(ledger.tables)) {
+    lines.push('- ' + t.key + ' — ' + t.label + ' · ' + t.rows.length + ' rows')
+    for (const c of t.columns) {
+      const have = t.rows.filter(r => r[c.key] !== null && r[c.key] !== undefined && r[c.key] !== '')
+      if (have.length) lines.push('    ' + c.key + ' (' + c.unit + ')' + (have.length < t.rows.length ? ', filled in on ' + have.length : '') + (c.unit === 'text' ? ', longest ' + Math.max(...have.map(r => String(r[c.key]).length)) + ' characters' : ''))
+    }
+    if (t.columns.some(c => c.key === 'category')) { const n = new Map<string, number>(); for (const r of t.rows) n.set(String(r.category ?? ''), (n.get(String(r.category ?? '')) ?? 0) + 1); lines.push('    rows per category: ' + [...n].map(([k, v]) => (k || '(no category: data-where="category=")') + ' ' + v).join(', ')) }
+    const shots = t.rows.filter(r => r.photo).length
+    if (shots) lines.push('    data-photo: ' + shots + ' of ' + t.rows.length + ' rows have a photo')
+  }
+  return lines.join('\n')
+}
+
 /* ── changes ──────────────────────────────────────────────────────────────────────────────────── */
 
 const squash = (s: string) => s.replace(/\s+/g, '')

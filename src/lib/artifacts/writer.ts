@@ -10,7 +10,9 @@ import { callModel } from '@/lib/ai/gateway'
 import type { ArtifactKind, ArtifactLayout, ArtifactSpec } from './types'
 import { ARTIFACT_SIZE_KEYS, SPEC_LAYOUTS } from './types'
 import { normaliseSpec } from './spec'
-import { FONTS, pageSize, readPatch, type DesignPatch } from './design/free'
+import { applyPatch, FONTS, pageSize, readPatch, type DesignPatch } from './design/free'
+import { callDesigner } from '@/lib/aria/providers/openrouter'
+import { parseLLMJsonOr } from '@/lib/ai-json'
 import type { BrandKit } from './design/brand-kit'
 
 export interface ModelSpend { cost_cents: number; calls: number }
@@ -74,12 +76,15 @@ export async function writeSpec(p: {
   if (p.prior) parts.push('', 'CURRENT SPEC (edit this; keep everything the owner did not ask to change):', JSON.stringify(p.prior))
   if (p.editInstruction) parts.push('', 'OWNER\'S CHANGE REQUEST: ' + p.editInstruction)
   if (p.critique && p.critique.length) parts.push('', 'A REVIEWER LOOKED AT THE RENDERED PAGE AND FOUND THESE LAYOUT PROBLEMS — fix them in the spec (shorter text, fewer blocks per slide, different layout/density, split a table):', ...p.critique.map(c => '- ' + c))
-  const res = await callModel<Record<string, unknown>>({
-    businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model: 'sonnet',
-    systemPrompt: SYSTEM, userPrompt: parts.join('\n'), maxTokens: 6000, timeoutMs: 90_000,
+  // DESIGN-ROUTER-1 — Haiku 5.5 plans (it thinks first, so it has more room); Sonnet when its plan is no use.
+  const plan = (model: 'mind' | 'sonnet') => callModel<Record<string, unknown>>({
+    businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model,
+    systemPrompt: SYSTEM, userPrompt: parts.join('\n'), maxTokens: model === 'mind' ? 14_000 : 6000, timeoutMs: model === 'mind' ? 45_000 : 90_000,
     requestSummary: 'artifact/spec' + (p.editInstruction ? '/edit' : p.critique ? '/fix' : ''),
   }, {})
+  let res = await plan('mind')
   spend.cost_cents += res.cost_cents; spend.calls += 1
+  if (!res.ok || res.outcome === 'truncated_mid_structure' || !res.data || !Object.keys(res.data).length) { res = await plan('sonnet'); spend.cost_cents += res.cost_cents; spend.calls += 1 }
   if (!res.ok) return { spec: null, error: res.error_message ?? 'the writer model did not answer' }
   if (res.outcome === 'truncated_mid_structure') return { spec: null, error: 'the writer ran out of room before finishing the spec' }
   const data = res.data
@@ -92,13 +97,13 @@ Return JSON only: {"ok": true|false, "issues": ["short, specific, fixable proble
 
 export async function critiquePage(p: { businessId: string; png: Buffer; layout: ArtifactLayout; title: string }, spend: ModelSpend): Promise<{ ok: boolean; issues: string[]; checked: boolean }> {
   const res = await callModel<{ ok?: boolean; issues?: unknown[] }>({
-    businessId: p.businessId, agentKey: 'artifact_critic', role: 'judge', model: 'haiku',
+    businessId: p.businessId, agentKey: 'artifact_critic', role: 'judge', model: 'mind',
     systemPrompt: CRITIC_SYSTEM,
     userPrompt: [
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: p.png.toString('base64') } },
       { type: 'text', text: 'Layout: ' + p.layout + '. Title: ' + p.title + '. Review the page.' },
     ],
-    maxTokens: 500, timeoutMs: 45_000, requestSummary: 'artifact/critique',
+    maxTokens: 5000, timeoutMs: 45_000, requestSummary: 'artifact/critique',
   }, {})
   spend.cost_cents += res.cost_cents; spend.calls += 1
   if (!res.ok || !res.data) return { ok: true, issues: [], checked: false }
@@ -158,22 +163,42 @@ Return only the HTML document, from <!DOCTYPE html> to </html>.`
 
 const asHtml = (raw: string) => (/<!DOCTYPE html[\s\S]*<\/html>/i.exec(raw) ?? /<html[\s\S]*<\/html>/i.exec(raw))?.[0] ?? null
 
-export async function writeDesign(p: { businessId: string; request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; recent: readonly string[]; instruction?: string | null }, spend: ModelSpend): Promise<{ html: string | null; error: string | null }> {
-  const b = p.brand
-  const res = await callModel({
-    businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model: 'maker', systemPrompt: FREE_SYSTEM,
-    userPrompt: ['THE OWNER ASKED FOR: ' + p.request, p.instruction ? 'AND NOW SAYS: ' + p.instruction : '', 'SIZE: ' + pageSize(p.spec).words + '.',
-      'BRAND: ' + (b?.name ?? 'no name set') + (b?.accent ? ' · colour ' + b.accent : '') + (b?.font ? ' · font ' + b.font : '') + (b?.logoUrl ? ' · has a logo' : ' · no logo') + '. Let the brand colour appear; it need not rule.',
-      'STARTING POINTS:\n' + p.directions.map(d => '- ' + d.id + ': ' + d.idea).join('\n'),
-      p.recent.length ? 'THEIR LAST FILES LOOKED LIKE THIS, so go somewhere else: ' + p.recent.join(' | ') : '',
-      'PLAN:\n' + JSON.stringify({ ...p.spec, theme: undefined }), 'RECORDS:\n' + p.catalogue].filter(Boolean).join('\n\n'),
-    maxTokens: 20_000, timeoutMs: 150_000, requestSummary: 'artifact/design',
-  })
+/** The cheap designer first; Claude only when it is not connected, fails, or sends something unusable. */
+async function draw<T>(p: { businessId: string; system: string; user: string; maxTokens: number; cheapMs: number; strongMs: number; summary: string; json?: boolean; strong?: boolean; read: (raw: string) => T | null }, spend: ModelSpend): Promise<{ value: T | null; error: string | null; by: 'cheap' | 'strong' }> {
+  let why: string | null = null
+  if (!p.strong) {
+    const c = await callDesigner({ businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', system: p.system, user: p.user, maxTokens: p.maxTokens, timeoutMs: p.cheapMs, summary: p.summary, json: p.json })
+    if (c.model) { spend.cost_cents += c.cost_cents; spend.calls += 1 }
+    const value = c.ok ? p.read(c.raw) : null
+    if (value !== null) return { value, error: null, by: 'cheap' }
+    why = c.error ?? 'it was not usable'
+    if (c.model) console.error('[artifacts/writer] ' + p.summary + ': ' + c.model + ' did not deliver, using Claude:', why)
+  }
+  const res = await callModel({ businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model: 'maker', systemPrompt: p.system, userPrompt: p.user, maxTokens: p.maxTokens, timeoutMs: p.strongMs, requestSummary: p.summary })
   spend.cost_cents += res.cost_cents; spend.calls += 1
-  if (!res.ok || !res.raw) return { html: null, error: res.error_message ?? 'the designer did not answer' }
-  const html = asHtml(res.raw)
-  return html ? { html, error: null } : { html: null, error: 'the designer did not finish the page' }
+  if (!res.ok || !res.raw) return { value: null, error: res.error_message ?? 'the designer did not answer', by: 'strong' }
+  const value = p.read(res.raw)
+  return { value, error: value === null ? 'the designer did not finish' : null, by: 'strong' }
 }
+
+export async function writeDesign(p: { businessId: string; request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; recent: readonly string[]; instruction?: string | null; /** Skip the cheap designer: its page did not pass. */ strong?: boolean; problems?: readonly string[] }, spend: ModelSpend): Promise<{ html: string | null; error: string | null; by?: 'cheap' | 'strong' }> {
+  const r = await draw({
+    businessId: p.businessId, system: FREE_SYSTEM, user: designBrief(p), maxTokens: 20_000, cheapMs: 90_000, strongMs: 130_000, summary: 'artifact/design', strong: p.strong, read: asHtml,
+  }, spend)
+  return { html: r.value, error: r.error, by: r.by }
+}
+
+/** Everything the designer is told. It names figures; it never carries their amounts. */
+export function designBrief(p: { request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; recent: readonly string[]; instruction?: string | null; problems?: readonly string[] }): string {
+  const b = p.brand
+  return ['THE OWNER ASKED FOR: ' + p.request, p.instruction ? 'AND NOW SAYS: ' + p.instruction : '', 'SIZE: ' + pageSize(p.spec).words + '.',
+    'BRAND: ' + (b?.name ?? 'no name set') + (b?.accent ? ' · colour ' + b.accent : '') + (b?.font ? ' · font ' + b.font : '') + (b?.logoUrl ? ' · has a logo' : ' · no logo') + '. Let the brand colour appear; it need not rule.',
+    'STARTING POINTS:\n' + p.directions.map(d => '- ' + d.id + ': ' + d.idea).join('\n'),
+    p.recent.length ? 'THEIR LAST FILES LOOKED LIKE THIS, so go somewhere else: ' + p.recent.join(' | ') : '',
+    p.problems?.length ? 'AN EARLIER ATTEMPT WAS REJECTED FOR: ' + p.problems.join('; ') + '. Do not repeat it.' : '',
+    'PLAN:\n' + JSON.stringify({ ...p.spec, theme: undefined }), 'RECORDS:\n' + p.catalogue].filter(Boolean).join('\n\n')
+}
+export const DESIGN_SYSTEM_PROMPT = () => FREE_SYSTEM
 
 const PATCH_SYSTEM = `You change a finished HTML page exactly as asked and touch nothing else. Return JSON only: {"edits":[{"find":"an exact, unique piece of the page source","replace":"what goes there instead"}],"css":"rules added at the end of the page, if styling is all that is needed"}.
 - "find" must be copied character for character from the source, long enough to appear once, short enough to be cheap.
@@ -183,13 +208,11 @@ const PATCH_SYSTEM = `You change a finished HTML page exactly as asked and touch
 
 /** A small change to a finished page: what to replace, not the page again. */
 export async function patchDesign(p: { businessId: string; html: string; instruction: string; catalogue?: string; problems?: boolean }, spend: ModelSpend): Promise<{ patch: DesignPatch | null; error: string | null }> {
-  const res = await callModel<Record<string, unknown>>({
-    businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model: 'maker', systemPrompt: PATCH_SYSTEM,
-    userPrompt: (p.problems ? 'SOMEONE LOOKED AT THE PRINTED PAGE AND SAW THESE PROBLEMS. FIX THEM:\n' : 'THE OWNER WANTS THIS CHANGED:\n') + p.instruction + '\n\nPAGE SOURCE:\n' + p.html.slice(0, 90_000) + (p.catalogue ? '\n\nRECORDS:\n' + p.catalogue : ''),
-    maxTokens: 8000, timeoutMs: p.problems ? 60_000 : 90_000, requestSummary: 'artifact/design-' + (p.problems ? 'fix' : 'change'),
-  }, {})
-  spend.cost_cents += res.cost_cents; spend.calls += 1
-  if (!res.ok || !res.data) return { patch: null, error: res.error_message ?? 'the designer did not answer' }
-  const patch = readPatch(res.data)
-  return patch.edits.length || patch.css.trim() ? { patch, error: null } : { patch: null, error: 'the designer found nothing to change' }
+  const r = await draw({
+    businessId: p.businessId, system: PATCH_SYSTEM, json: true, maxTokens: 8000, cheapMs: 45_000, strongMs: p.problems ? 60_000 : 90_000, summary: 'artifact/design-' + (p.problems ? 'fix' : 'change'),
+    user: (p.problems ? 'SOMEONE LOOKED AT THE PRINTED PAGE AND SAW THESE PROBLEMS. FIX THEM:\n' : 'THE OWNER WANTS THIS CHANGED:\n') + p.instruction + '\n\nPAGE SOURCE:\n' + p.html.slice(0, 90_000) + (p.catalogue ? '\n\nRECORDS:\n' + p.catalogue : ''),
+    // A patch that would land nowhere is not an answer: Claude gets the job instead.
+    read: raw => { const d = readPatch(parseLLMJsonOr<Record<string, unknown>>(raw, {}, 'artifacts/patch')); return (d.edits.length || d.css.trim()) && applyPatch(p.html, d).applied > 0 ? d : null },
+  }, spend)
+  return { patch: r.value, error: r.value ? null : r.error ?? 'the designer found nothing to change' }
 }

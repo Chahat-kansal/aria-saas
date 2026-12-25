@@ -1,6 +1,6 @@
 // FREE-DESIGN-1 — a page the model designed is cleaned, filled from the records by code, and changed in place.
 import { describe, expect, it, vi } from 'vitest'
-import { applyPatch, bindDesign, cleanCss, DIRECTIONS, fontLink, fromRecords, pageSize, pickDirections, readPatch, swapInSpec, swapWords, wantsNewLook } from './free'
+import { applyPatch, bindDesign, cleanCss, designCatalogue, DIRECTIONS, fontLink, fromRecords, pageSize, pickDirections, readPatch, swapInSpec, swapWords, wantsNewLook } from './free'
 import { LEDGER } from '../artifacts.test'
 import { createArtifact, editArtifact, refreshArtifact, type EngineDeps } from '../engine'
 import { resolvePalette } from './tokens'
@@ -138,5 +138,21 @@ describe('the whole way through', () => {
   it('one look, one small fix, one more look: the page is never written twice', async () => {
     const r = rig({ critiquePage: vi.fn(async () => ({ ok: false, issues: ['cut off'], checked: true })) }); await make(r.deps)
     expect(r.deps.critiquePage).toHaveBeenCalledTimes(2); expect(r.deps.patchDesign).toHaveBeenCalledTimes(1); expect(r.deps.writeDesign).toHaveBeenCalledTimes(1)
+  })
+  it('when the cheap designer\'s page still looks wrong after its fix, Claude draws it, once, knowing why (DESIGN-ROUTER-1)', async () => {
+    const writeDesign = vi.fn(async (p: { strong?: boolean }) => ({ html: p.strong ? PAGE.replace('Our week', 'Drawn again') : PAGE, error: null, by: (p.strong ? 'strong' : 'cheap') as 'strong' | 'cheap' }))
+    const r = rig({ writeDesign: writeDesign as never, critiquePage: vi.fn(async () => ({ ok: false, issues: ['cut off'], checked: true })) }), o = await make(r.deps)
+    expect(writeDesign).toHaveBeenCalledTimes(2)
+    expect(writeDesign.mock.calls[1]![0]).toMatchObject({ strong: true, problems: ['cut off'] })
+    expect(o.html).toContain('Drawn again')
+  })
+})
+
+describe('what the outside designer is told (DESIGN-ROUTER-1)', () => {
+  it('names every figure and table, and carries no amount and no product row', () => {
+    const c = designCatalogue(LEDGER)
+    expect(c).toContain('revenue_7d'); expect(c).toContain('price_list'); expect(c).toContain('rows per category')
+    expect(c).not.toMatch(/4,?446|Banana bread|6\.50?/)
+    for (const f of Object.values(LEDGER.figures)) if (typeof f.value === 'number' && Math.abs(f.value) >= 100) expect(c).not.toContain(String(f.value))
   })
 })

@@ -18,6 +18,8 @@ export interface ArtifactAsk { kind: ArtifactKind; layout: ArtifactLayout; reaso
 const LEAD_RE = /^\s*(please\s+)?(can|could|would|will)\s+(you|u|aria)\b|^\s*(please\s+)?(aria,?\s+)?(make|create|build|design|draft|write|produce|generate|prepare|put together|whip up|mock up|turn|do|redo|update)\b|\b(i|we)\s+(need|want|would like|'d like)\b|\b(get|give|make)\s+(me|us)\b|\bplease\s+(make|create|build|design|draft|write|produce|generate|prepare)\b/i
 const HOWTO_RE = /^\s*(how\s+(do|can|should|would)\s+(i|we)|how\s+to|what('s| is)\s+the\s+best\s+way\s+to|where\s+(do|can)\s+i)\b/i
 
+export const PAPER_RE = /\b(gift (card|voucher|certificate)s?|vouchers?|coupons?|certificates?|loyalty cards?|stamp cards?|business cards?|invitations?|invites?|greeting cards?|thank[- ]?you cards?|table numbers?|price tags?|infographic|leaflet)\b/i
+
 const NOUNS: Array<{ re: RegExp; kind: ArtifactKind; layout: ArtifactLayout; reason: string }> = [
   // PARITY-7 P3 (C7) — a plan board / whiteboard. Only with a board word: a bare "plan …" stays with the planner.
   { re: BOARD_RE, kind: 'other', layout: 'board', reason: 'board' },
@@ -35,6 +37,8 @@ const NOUNS: Array<{ re: RegExp; kind: ArtifactKind; layout: ArtifactLayout; rea
   { re: /\b((printable|print|a3|a4|pdf)\s+(poster|flyer|sign|notice)|(poster|flyer|sign|notice)\s+(to print|as a pdf|for print|in a3|in a4|pdf))\b/i, kind: 'image', layout: 'poster', reason: 'printable poster' },
   // PARITY-7 P1 — signage: an A-frame, a table talker, a shop/window/counter sign is a laid-out page.
   { re: /\b(a[- ]?frame( sign| board)?|sandwich board|footpath sign|table talker|table tent|tent card|shop sign|window sign|counter sign|specials sign)\b/i, kind: 'image', layout: 'poster', reason: 'signage' },
+  // DESIGN-ROUTER-1 — printed paper goods are pages too: the page designer draws them, at their own size.
+  { re: PAPER_RE, kind: 'image', layout: 'poster', reason: 'paper goods' },
   { re: /\b(letter|cover letter|sop|standard operating procedure|procedure|handbook|policy|memo|proposal|training (guide|doc|sheet)|checklist|job description|position description)\b/i, kind: 'document', layout: 'letter', reason: 'letter/SOP' },
   { re: /\b(one[- ]?pager|one page summary|fact ?sheet)\b/i, kind: 'document', layout: 'one_pager', reason: 'one-pager' },
   { re: /\b(word doc(ument)?|docx|\.docx|ms word)\b/i, kind: 'document', layout: 'report', reason: 'word document' },
@@ -100,6 +104,12 @@ const SIZE_WORDS: Array<{ re: RegExp; size: ArtifactSize }> = [
   { re: /\b(facebook|fb)\s+(post|feed|image)\b/i, size: 'fb_post' },
   { re: /\ba3\b/i, size: 'a3' },
   { re: /\ba4\b/i, size: 'a4' },
+  // Last: the usual size of the thing itself, when no size was named.
+  { re: /\b(vouchers?|coupons?|gift (card|certificate)s?)\b/i, size: 'voucher' },
+  { re: /\b(loyalty|stamp|business) cards?\b|\bprice tags?\b/i, size: 'card' },
+  { re: /\bcertificates?\b/i, size: 'a4_wide' },
+  { re: /\b(invitations?|invites?|greeting cards?|thank[- ]?you cards?|table numbers?|leaflet)\b/i, size: 'table_talker' },
+  { re: /\binfographic\b/i, size: 'a4' },
 ]
 
 /** The print/platform size the owner named, if any. Pure. */
