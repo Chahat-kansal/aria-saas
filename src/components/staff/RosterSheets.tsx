@@ -60,21 +60,25 @@ export function PatternSheet({ p, week, today, shifts, site, tools, onClose }: {
   const post = async (body: Record<string, unknown>) => { setBusy(true); const r = await send('/api/staff/roster/pattern', 'POST', body); setBusy(false); return r }
   const save = async () => { if (tools.dirty && !(await tools.save())) return; const r = await post({ action: 'save', staff_id: p.id, weeks_ahead: 4, pattern: { ...f, end: f.end || null, outlet_id: site, shifts: f.shifts.filter(s => s.week < f.weeks) } }); if (r) setReport(r as unknown as Report) }
   const clear = async () => { if (!confirm(`Take away ${p.first}’s pattern? Its shifts come off weeks nobody has been shown. Shifts you changed yourself stay.`)) return; if (tools.dirty && !(await tools.save())) return; if (await post({ action: 'clear', staff_id: p.id })) { tools.reload(`${p.first} has no repeating pattern now.`); onClose() } }
+  /** TEAM-7 — the weeks ahead filled again from the pattern as it was saved. Weeks filled once are left alone, so a shift taken off stays off. */
+  const fill = async () => { if (tools.dirty && !(await tools.save())) return; const r = await post({ action: 'fill', staff_id: p.id, weeks_ahead: 5 }); if (r) setReport(r as unknown as Report) }
+  const fillButton = <button type="button" data-testid="pattern-fill" disabled={busy} style={{ ...btn(), width: '100%', marginTop: 8 }} onClick={() => void fill()}>{busy ? 'Filling…' : 'Fill the weeks ahead now'}</button>
   if (report) return <OwnerSheet title={`${p.first}’s pattern is saved`} onClose={() => { tools.reload('The pattern is on the drafts.'); onClose() }}>
     {report.weeks.map(w => <p key={w.week} style={w.left || w.skipped.length ? alert14 : para}><b style={{ color: L.text }}>{dayShort(w.week)}:</b> {w.left ?? `${s_(w.added, 'shift')} added${w.taken_off ? `, ${w.taken_off} old ${w.taken_off === 1 ? 'one' : 'ones'} taken off` : ''}.`}{w.skipped.map(x => ` ${dayName(x.day)} was left out: ${x.why}.`).join('')}</p>)}
-    {!report.weeks.length && <p style={para}>It starts later than the weeks Aria can fill now.</p>}
-    <p style={para}>These are drafts. Staff see them when you publish each week.</p>
+    {!report.weeks.length && <p style={para}>Every week ahead is filled already, or it starts later than the weeks Aria can fill now.</p>}
+    <p style={para}>These are drafts. Staff see them when you publish each week. A shift you take off stays off.</p>
+    {fillButton}
     <button type="button" style={full} onClick={() => { tools.reload('The pattern is on the drafts.'); onClose() }}>Done</button>
   </OwnerSheet>
-  return <OwnerSheet title={`${p.first}’s repeating weeks`} onClose={onClose}>
+  return <OwnerSheet title={`${p.first}’s repeating weeks`} onClose={onClose}><div data-testid="pattern-form">
     {got === null ? <p style={para} role="status">Getting their pattern…</p> : got === 'failed' ? <p style={para} role="alert">Their pattern could not be loaded. Close this and try again.</p> : <>
       <p style={para}>The same shifts, over and over. Saving fills the next 4 weeks of drafts. A week staff can already see is never touched, and a shift you change yourself stays changed.</p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <label style={{ ...lab, gridColumn: '1 / -1' }}>It repeats every<select value={f.weeks} onChange={e => setF(v => ({ ...v, weeks: Number(e.target.value) }))} style={field}>{[1, 2, 3, 4].map(k => <option key={k} value={k}>{k === 1 ? 'week' : `${k} weeks`}</option>)}</select></label>
+        <label style={{ ...lab, gridColumn: '1 / -1' }}>It repeats every<select data-testid="pattern-weeks" value={f.weeks} onChange={e => setF(v => ({ ...v, weeks: Number(e.target.value) }))} style={field}>{[1, 2, 3, 4].map(k => <option key={k} value={k}>{k === 1 ? 'week' : `${k} weeks`}</option>)}</select></label>
         <label style={lab}>Starts<input type="date" value={f.start} onChange={e => setF(v => ({ ...v, start: e.target.value }))} style={field} /></label>
         <label style={lab}>Ends (optional)<input type="date" min={f.start} value={f.end} onChange={e => setF(v => ({ ...v, end: e.target.value }))} style={field} /></label>
       </div>
-      {mine.length > 0 && <div style={row}><button type="button" style={btn()} onClick={useThis}>Use {p.first}’s shifts from this week</button></div>}
+      {mine.length > 0 && <div style={row}><button type="button" data-testid="pattern-from-week" style={btn()} onClick={useThis}>Use {p.first}’s shifts from this week</button></div>}
       {Array.from({ length: f.weeks }, (_, k) => <section key={k} aria-label={`Week ${k + 1}`} style={{ marginTop: 12 }}>
         {f.weeks > 1 && <h3 style={{ fontSize: 15.5, margin: '0 0 4px' }}>Week {k + 1}</h3>}
         {f.shifts.map((s, i) => ({ s, i })).filter(x => x.s.week === k).sort((a, b) => a.s.day - b.s.day).map(({ s, i }) => <div key={i} data-pattern-shift style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, alignItems: 'end', padding: '8px 0', borderTop: '1px solid ' + L.line }}>
@@ -86,11 +90,12 @@ export function PatternSheet({ p, week, today, shifts, site, tools, onClose }: {
         </div>)}
         <button type="button" style={{ ...btn(), marginTop: 6 }} onClick={() => setF(v => { const used = v.shifts.filter(s => s.week === k).map(s => s.day), d = [0, 1, 2, 3, 4, 5, 6].find(x => !used.includes(x)) ?? 0; return { ...v, shifts: [...v.shifts, { week: k, day: d, start: '09:00', end: '15:00', break_minutes: 30, area_id: null, area_name: null, role: null }] } })}>Add a day</button>
       </section>)}
-      <button type="button" disabled={busy || !f.start || !f.shifts.some(s => s.week < f.weeks)} style={{ ...full, opacity: busy || !f.start || !f.shifts.some(s => s.week < f.weeks) ? .5 : 1 }} onClick={() => void save()}>{busy ? 'Saving…' : 'Save and fill the next 4 weeks'}</button>
+      <button type="button" data-testid="pattern-save" disabled={busy || !f.start || !f.shifts.some(s => s.week < f.weeks)} style={{ ...full, opacity: busy || !f.start || !f.shifts.some(s => s.week < f.weeks) ? .5 : 1 }} onClick={() => void save()}>{busy ? 'Saving…' : 'Save and fill the next 4 weeks'}</button>
+      {got.pattern && fillButton}
       {got.pattern && <button type="button" disabled={busy} style={{ ...btn(), width: '100%', marginTop: 8 }} onClick={() => void clear()}>Take the pattern away</button>}
       {got.owner && <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid ' + L.line }}><Switch on={got.auto} disabled={busy} label="Keep everyone’s patterns filled by itself" help="Each day Aria fills drafts 4 weeks ahead for every pattern you have set. Off, you press save here again. It never publishes." flip={v => void post({ action: 'auto', on: v }).then(r => { if (r) setGot({ ...got, auto: v }) })} /></div>}
     </>}
-  </OwnerSheet>
+  </div></OwnerSheet>
 }
 
 export function HistorySheet({ week, site, onClose }: { week: string; site: string | null; onClose: () => void }) {
@@ -101,5 +106,21 @@ export function HistorySheet({ week, site, onClose }: { week: string; site: stri
       : d.map((e, i) => <div key={i} style={{ padding: '10px 0', borderTop: '1px solid ' + L.line }}><b style={{ fontSize: 15 }}>{e.by}</b><span style={{ display: 'block', fontSize: 14, color: L.muted }}>{new Date(e.at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
         <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14.5, lineHeight: 1.5 }}>{e.changes.map((c, j) => <li key={j}>{[c.day ? dayShort(c.day) : '', c.staff].filter(Boolean).join(', ')}{c.staff ? ': ' : ''}{c.what}</li>)}{e.more > 0 && <li>and {e.more} more</li>}</ul></div>)}
     <p style={para}>Changes you save to a week staff can already see are listed when you publish them.</p>
+  </OwnerSheet>
+}
+
+const WEEKDAYS: Array<[number, string]> = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']]
+type FreeDay = { kind: string; from: string; to: string; more: boolean }
+/** TEAM-7 — the days and times someone can't work, week in, week out. The owner's own screen for what staff can also set in their app. */
+export function AvailabilitySheet({ p, rows, today, onSaved, onClose }: { p: LinePerson; rows: Array<{ staff_member_id: string; day_of_week?: number | null; specific_date?: string | null; unavailable_from?: string | null; unavailable_until?: string | null }>; today: string; onSaved: () => void; onClose: () => void }) {
+  const mine = rows.filter(r => r.staff_member_id === p.id), dates = mine.filter(r => r.specific_date && r.specific_date >= today).sort((a, b) => a.specific_date!.localeCompare(b.specific_date!))
+  const [busy, setBusy] = useState<number | null>(null), [f, setF] = useState<Record<number, FreeDay>>(() => Object.fromEntries(WEEKDAYS.map(([d]) => { const r = mine.filter(x => !x.specific_date && x.day_of_week === d), a = r[0]?.unavailable_from?.slice(0, 5), z = r[0]?.unavailable_until?.slice(0, 5), all = (!a && !z) || (a === '00:00' && !!z?.startsWith('23:59')); return [d, { kind: !r.length ? 'free' : all ? 'none' : 'part', from: a ?? '09:00', to: z ?? '12:00', more: r.length > 1 }] })))
+  const save = async (d: number, n: FreeDay) => { const was = f[d]; setF(v => ({ ...v, [d]: n })); if (n.kind === 'part' && !(n.from < n.to)) return; setBusy(d); const r = await send('/api/staff/availability', 'POST', { staff_member_id: p.id, day_of_week: d, available: n.kind === 'free', start_time: n.kind === 'part' ? n.from : null, end_time: n.kind === 'part' ? n.to : null }); setBusy(null); if (r) { setF(v => ({ ...v, [d]: { ...n, more: false } })); onSaved() } else setF(v => ({ ...v, [d]: was })) }
+  return <OwnerSheet title={`When ${p.first} can work`} onClose={onClose}>
+    <p style={para}>Each change is saved as you make it. Shifts already on the roster stay, and a clash is marked.</p>
+    {WEEKDAYS.map(([d, t]) => { const x = f[d]; return <div key={d} style={{ padding: '8px 0', borderTop: '1px solid ' + L.line }}><label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 15 }}>{t}<select disabled={busy !== null} value={x.kind} onChange={e => void save(d, { ...x, kind: e.target.value })} style={{ ...field, width: 190, marginTop: 0 }}><option value="free">Can work</option><option value="none">Can’t work</option><option value="part">Can’t work part of it</option></select></label>
+      {x.kind === 'part' && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><label style={lab}>Can’t work from<input type="time" value={x.from} onChange={e => setF(v => ({ ...v, [d]: { ...x, from: e.target.value } }))} onBlur={() => void save(d, x)} style={field} /></label><label style={lab}>Until<input type="time" value={x.to} onChange={e => setF(v => ({ ...v, [d]: { ...x, to: e.target.value } }))} onBlur={() => void save(d, x)} style={field} /></label></div>}
+      {x.more && <p style={alert14}>They have more than one stretch on {t}s. A change here replaces them all.</p>}</div> })}
+    {dates.length > 0 && <><h3 style={{ fontSize: 15.5, margin: '14px 0 4px' }}>Only on these dates</h3>{dates.map((r, i) => <p key={i} style={para}>{dayShort(r.specific_date!)}: can’t work{r.unavailable_from ? ` ${r.unavailable_from.slice(0, 5)} to ${r.unavailable_until?.slice(0, 5)}` : ''}.</p>)}</>}
   </OwnerSheet>
 }

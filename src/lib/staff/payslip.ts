@@ -57,7 +57,8 @@ export function buildPayslip(run: { id: string; period_start: string; period_end
     ordinary: { rate_cents: line.hourly_rate_cents, hours: line.hours_worked, cents: ordinary }, penalties_cents: Math.max(0, wages - ordinary),
     casual_note: line.employment_type === 'casual' ? 'The hourly rate includes casual loading.' : null,
     pay_lines: (line.pay_lines ?? []).map(l => ({ label: l.label, detail: payLineWords(l), cents: l.cents, reason: l.reason })),
-    allowances: (line.allowance_items ?? []).map(a => ({ label: a.label, cents: a.cents })),
+    // A correction to an earlier week is its own line, so the slip still adds up to the gross.
+    allowances: [...(line.allowance_items ?? []).map(a => ({ label: a.label, cents: a.cents })), ...(line.correction_items ?? []).map(c => ({ label: c.label, cents: c.cents }))],
     leave: (line.leave_items ?? []).map(l => ({ label: LEAVE[l.leave_type] ?? l.leave_type, hours: l.hours, cents: l.cents })),
     deductions: (line.deduction_items ?? []).map(d => ({ label: d.label, cents: d.cents, paid_to: d.paid_to })),
     early_pay: (line.early_pay ?? []).map(e => ({ label: `Early pay you already received on ${au(e.paid_on)}`, cents: e.cents })),

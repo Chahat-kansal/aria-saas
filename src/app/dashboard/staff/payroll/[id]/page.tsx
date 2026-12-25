@@ -19,7 +19,7 @@ interface PayrollRun {
   /** What was left out of this run, in words (hours already in another run). */
   notes?: string | null
   /** The run's own copy of each person's line, with the pay split by type when the run kept one. */
-  line_items?: Array<{ staff_member_id: string | null; staff_name: string; pay_lines?: PayLineRow[] }>
+  line_items?: Array<{ staff_member_id: string | null; staff_name: string; pay_lines?: PayLineRow[]; correction_items?: Array<{ id: string; label: string; cents: number }> }>
 }
 
 /** TEAM-7 (bar 24) — one type of pay on a person's line: hours, rate, dollars and why. */
@@ -94,6 +94,7 @@ export default function PayrollRunPage() {
     showToast(f ? `Pay run cancelled. ${f.timesheets} timesheet${f.timesheets === 1 ? '' : 's'}${f.leave_days ? `, ${f.leave_days} day${f.leave_days === 1 ? '' : 's'} of leave` : ''}${f.pay_items ? `, ${f.pay_items} regular allowance${f.pay_items === 1 ? '' : 's'} or deduction${f.pay_items === 1 ? '' : 's'}` : ''} can go in a new pay run.` : 'Pay run cancelled.')
     setRun(prev => prev ? { ...prev, status: 'cancelled' } : prev)
   }
+  const ownLine = (l: LineItem) => (run?.line_items ?? []).find(x => (l.staff_member_id && x.staff_member_id === l.staff_member_id) || (!l.staff_member_id && x.staff_name === l.staff_name))
   const splitOf = (l: LineItem): PayLineRow[] | null => {
     const mine = (run?.line_items ?? []).find(x => (l.staff_member_id && x.staff_member_id === l.staff_member_id) || (!l.staff_member_id && x.staff_name === l.staff_name))
     return mine?.pay_lines?.length ? mine.pay_lines : null
@@ -157,7 +158,7 @@ export default function PayrollRunPage() {
         </p>
       )}
       {run.notes && (
-        <p className="text-sm rounded-lg p-3" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
+        <p data-testid="pay-run-left-out" data-count={/^(\d+) timesheet/.exec(run.notes)?.[1] ?? 'unknown'} className="text-sm rounded-lg p-3" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
           {run.notes}
         </p>
       )}
@@ -180,9 +181,11 @@ export default function PayrollRunPage() {
           </thead>
           <tbody>
             {lines.map(l => { const split = splitOf(l); return [
-              <tr key={l.id} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
+              <tr key={l.id} data-testid="pay-run-row" data-staff-id={l.staff_member_id ?? 'unknown'} data-hours={(Number(l.hours_worked) || 0).toFixed(2)} data-cents={Number(l.gross_pay_cents) || 0} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
                 <td className="px-4 py-3 font-medium">
                   {l.staff_name}
+                  {/* Job 9 — a fix to a closed week, paid here. */}
+                  {(ownLine(l)?.correction_items ?? []).map(c => <span key={c.id} className="block text-sm font-normal" style={{ color: '#F2C078', maxWidth: 320 }}>{c.label} ({dollar(c.cents)})</span>)}
                   {/* TEAM-7 (bar 24) — open a person to see their pay for the hours split by type. */}
                   {split && (
                     <button onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}

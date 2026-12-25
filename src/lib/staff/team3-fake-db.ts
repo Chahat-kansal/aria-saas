@@ -11,7 +11,12 @@ export const COLUMNS: Record<string, string[]> = {
   staff_leave: ['id', 'business_id', 'staff_id', 'leave_type', 'start_date', 'end_date', 'days_taken', 'status', 'notes', 'created_at', 'swap_with_staff_id', 'swap_shift_date', 'swap_type', 'approved_by', 'approved_at', 'return_date', 'staff_name'],
   agent_settings: ['business_id', 'agent_type', 'enabled', 'auto_approve_below_cents', 'config', 'updated_at', 'council_priority', 'mode', 'halo'],
   audit_logs: ['id', 'business_id', 'user_id', 'action', 'resource_type', 'resource_id', 'ip_address', 'user_agent', 'metadata', 'created_at'],
-  pos_timesheets: ['id', 'business_id', 'staff_id', 'staff_name', 'clock_in', 'clock_out', 'break_minutes', 'pay_rate_cents', 'notes', 'created_at', 'staff_member_id', 'outlet_id', 'shift_id', 'total_pay_cents', 'status', 'approved', 'approved_by', 'approved_at', 'updated_at', 'break_type', 'is_overtime', 'overtime_cents', 'allowances', 'hours_worked'],
+  pos_timesheets: ['id', 'business_id', 'staff_id', 'staff_name', 'clock_in', 'clock_out', 'break_minutes', 'pay_rate_cents', 'notes', 'created_at', 'staff_member_id', 'outlet_id', 'shift_id', 'total_pay_cents', 'status', 'approved', 'approved_by', 'approved_at', 'updated_at', 'break_type', 'is_overtime', 'overtime_cents', 'allowances', 'hours_worked', 'payroll_run_id', 'pay_period_id', 'staff_confirmed_at'],
+  // Read from production 25 Dec 2026, after the TEAM-7 pay migration.
+  pay_periods: ['id', 'business_id', 'outlet_id', 'period_start', 'period_end', 'status', 'closed_by', 'closed_at', 'created_at', 'updated_at'],
+  timesheet_edits: ['id', 'business_id', 'timesheet_id', 'staff_member_id', 'field', 'old_value', 'new_value', 'reason', 'edited_by', 'edited_by_name', 'edited_at'],
+  pay_corrections: ['id', 'business_id', 'staff_member_id', 'staff_name', 'pay_period_id', 'timesheet_id', 'old_cents', 'new_cents', 'reason', 'created_by', 'created_at', 'paid_in_run_id'],
+  payroll_line_items: ['id', 'payroll_run_id', 'business_id', 'staff_member_id', 'staff_name', 'position', 'employment_type', 'pay_frequency', 'hours_worked', 'hourly_rate_cents', 'gross_pay_cents', 'superannuation_rate', 'super_cents', 'tax_withheld_cents', 'net_estimate_cents', 'timesheet_ids', 'notes', 'created_at', 'pay_lines'],
   staff_pay_rates: ['id', 'business_id', 'staff_member_id', 'rate_type', 'hourly_rate_cents', 'applies_to_days', 'applies_from_time', 'applies_until_time', 'effective_from', 'effective_until', 'notes', 'created_at', 'updated_at'],
   payroll_runs: ['id', 'business_id', 'period_start', 'period_end', 'status', 'pay_frequency', 'total_gross_cents', 'total_super_cents', 'total_net_estimate_cents', 'staff_count', 'approved_by', 'approved_at', 'notes', 'created_by', 'created_at', 'updated_at', 'total_tax_cents', 'aba_generated_at', 'stp_lodged_at', 'line_items'],
   staff_documents: ['id', 'business_id', 'staff_id', 'document_type', 'document_name', 'file_url', 'file_size', 'expiry_date', 'notes', 'uploaded_at', 'is_verified', 'verified_by', 'verified_at'],
@@ -48,6 +53,7 @@ export const CHECKS: Record<string, Record<string, unknown[]>> = {
   staff_leave: { status: ['pending', 'approved', 'rejected', 'cancelled'], leave_type: ['annual', 'sick', 'personal', 'parental', 'long_service', 'unpaid', 'compassionate', 'other', 'accrual'] },
   staff_members: { employment_type: ['full_time', 'part_time', 'casual', 'contractor', 'volunteer'], status: ['active', 'on_leave', 'terminated', 'probation'], pay_type: ['hourly', 'salary', 'daily', 'contractor'], pay_frequency: ['weekly', 'fortnightly', 'monthly'] },
   pos_timesheets: { break_type: ['paid', 'unpaid'] },
+  pay_periods: { status: ['open', 'closed'] },
   pos_promotions: { applies_to: ['all', 'category', 'product'], discount_type: ['percentage', 'fixed', 'bogo', 'bundle'], type: ['percentage', 'fixed', 'bogo', 'multibuy'] },
   product_performance_scores: { performance_tier: ['star', 'plowhouse', 'puzzle', 'dog', 'normal'] },   // the live CHECK spells it "plowhouse"
   super_obligations: { status: ['pending', 'paid', 'overdue'] },
@@ -60,6 +66,7 @@ export const UNIQUE: Record<string, string[][]> = {
   labour_demand_forecast: [['business_id', 'forecast_date', 'hour_of_day']],
   super_obligations: [['business_id', 'staff_member_id', 'period_start'], ['business_id', 'period_start']],
   pos_rosters: [['business_id', 'outlet_id', 'week_start']],
+  pay_periods: [['business_id', 'period_start']],   // live: business, outlet (empty counted as one value), start
   staff_skills: [['business_id', 'name']],
   staff_areas: [['business_id', 'name']],
   staff_member_skills: [['staff_member_id', 'skill_id']],

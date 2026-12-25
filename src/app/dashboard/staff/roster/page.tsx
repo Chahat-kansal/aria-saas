@@ -12,6 +12,8 @@ import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
 import Schedule from '@/components/staff/Schedule'
 import { HistorySheet } from '@/components/staff/RosterSheets'
+import { OwnerSheet } from '@/components/staff/NeedsYou'
+import { btn } from '@/components/staff/hr-ui'
 import { awayWord } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import AriaBuilt from '@/components/staff/AriaBuilt'
@@ -107,7 +109,9 @@ export default function RosterPage() {
   const isOwner = line?.owner === true
   // The full member list is the owner's. A manager who may edit the roster gets names and jobs from Day line, so the shift form and grid are not empty.
   useEffect(() => { if (line && !line.owner) setStaff(prev => (prev.length ? prev : line.people.map(p => ({ id: p.id, first_name: p.name.split(' ')[0], last_name: p.name.split(' ').slice(1).join(' '), position: p.job, color: p.color ?? '#6366f1', employment_type: '' })))) }, [line, staff.length])
-  const [breaches, setBreaches] = useState<RuleBreach[]>([])
+  const [breaches, setBreaches] = useState<RuleBreach[]>([]), [targetPct, setTargetPct] = useState<number | null>(null), [asking, setAsking] = useState(false), onChecked = useCallback((b: RuleBreach[], pct: number | null) => { setBreaches(b); setTargetPct(pct) }, [])
+  // TEAM-7 — sent here from a timecard: that person's row is brought into sight. Undone when another week opens is not needed; it is only a ring.
+  const [focus, setFocus] = useState<string | null>(null); useEffect(() => { const q = new URLSearchParams(window.location.search); setFocus(q.get('person') ?? q.get('staff')) }, [])
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
   const priceBaseline = useRef<{ week: string; shifts: ShiftEntry[]; shown_at: string } | null>(null)
@@ -328,10 +332,9 @@ export default function RosterPage() {
     showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
   }
 
+  // TEAM-3 — each breach is said before publishing; the owner decides. TEAM-7 — said on the page, in a sheet, not in the browser's own box.
   const handlePublish = async () => {
-    // TEAM-3 — each breach is said before publishing; the owner decides.
-    const warn = breaches.length ? `${breaches.length} ${breaches.length === 1 ? 'thing' : 'things'} to look at first:\n${breaches.slice(0, 6).map(b => '• ' + b.text).join('\n')}${breaches.length > 6 ? `\n• and ${breaches.length - 6} more, listed under the cost card` : ''}\n\n` : ''
-    if (!confirm(`${warn}Publish this roster${warn ? ' anyway' : ''}? Anyone whose shift is new or changed is told by email and SMS.`)) return
+    setAsking(false)
     setIsPublishing(true)
     try {
       const res = await saveFetch('/api/staff/roster/publish', {
@@ -356,7 +359,7 @@ export default function RosterPage() {
     // A draft is saved over the week, so never over one that could not be read.
     if (loadFailed) { showToast('This week could not be loaded, so nothing was drafted. Reload the page first.'); return }
     // ROSTER-ONE — the draft is saved straight away, so ask before it takes the place of what is here.
-    if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft?${shifts.some(s => s.locked || s.absent || s.pattern) ? ' Locked shifts, repeating weeks and anyone marked absent stay as they are.' : ''}${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''}`)) return
+    // TEAM-7 — the asking is on the draft panel now, over its own button (`warn`), and one Undo takes the whole draft back.
     // A lock or a repeating shift set just now has to be saved for the draft to work around it.
     if (isDirty && shifts.some(s => s.locked || s.pattern) && !(await handleSave())) return
     setIsGenerating(true)
@@ -372,7 +375,7 @@ export default function RosterPage() {
       if (res.ok) setExtras({ holidays: data.holidays ?? [], forecast: data.forecast ?? [] })
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
-        forget(); setShifts(data.shifts)
+        { const was = shiftsNow.current, next = data.shifts; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next) }
         priceBaseline.current = null // a fresh AI draft is not an owner edit of the priced one
         setAiReasoning(data.reasoning ?? null)
         setConflicts(data.conflicts ?? [])
@@ -461,12 +464,13 @@ export default function RosterPage() {
     { label: 'Dark roster', hint: 'The roster in the app’s dark colours', on: look === 'dark', run: () => looks(look === 'dark' ? 'board' : 'dark', roomy) },
   ]
   const barBase: BarBase = {
-    look: wide ? look : 'dark' /* a phone still has the dark day list under it; its own look is step 7 */, weekStart, thisWeek: getMondayOfWeek(new Date(), venueTz), onWeek: openWeek, sites, site, onSite: id => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(id) },
-    known: !loading && !loadFailed, status: { dirty: isDirty, published: seen.published, waiting: seen.waiting, saved: seen.saved, count: shifts.length, saving: isSaving, publishing: isPublishing }, onSave: () => void handleSave(), onPublish: () => void handlePublish(),
+    look, phone: !wide, weekStart, thisWeek: getMondayOfWeek(new Date(), venueTz), onWeek: openWeek, sites, site, onSite: id => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(id) },
+    known: !loading && !loadFailed, status: { dirty: isDirty, published: seen.published, waiting: seen.waiting, saved: seen.saved, count: shifts.length, saving: isSaving, publishing: isPublishing }, onSave: () => void handleSave(), onPublish: () => setAsking(true),
     drafting: isGenerating, draftOpen: drafting, onDraft: () => setDrafting(v => !v),
     copy: { onLastWeek: () => void handleCopyLastWeek(), templates: templates.map(t => ({ id: t.id, name: t.name, count: (t.shifts ?? []).length })), onLoad: id => { const t = templates.find(x => x.id === id); if (t) loadTemplate(t) }, onDelete: id => { const t = templates.find(x => x.id === id); if (t) void deleteTemplate(t) }, name: templateName, setName: setTemplateName, onSaveAs: () => void saveTemplate(), canSave: !!templateName.trim() && shifts.length > 0 },
     more: moreItems,
   }
+  const drawn = !loadFailed && !lineFailed && !loading && !!line && line.week === weekStart
   // The cards that stood in a column under the schedule. On a laptop they are in the drawer over the strip; on a phone they are in the page as before.
   const tabs: DrawerTab[] = [
     { id: 'bad', label: 'Problems', n: breaches.length + conflicts.length, body: <>
@@ -474,7 +478,7 @@ export default function RosterPage() {
       {conflicts.length > 0 && <div className="py-2" style={{ marginBottom: 8 }}>{conflicts.map((c, i) => <p key={i} className="text-sm" style={{ color: '#F6A5A0', margin: '2px 0' }}>{c}</p>)}</div>}
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
       {shifts.length > 0 ? <>
-        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} onChecked={setBreaches} />
+        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} listed={drawn} onChecked={onChecked} />
         <a href={printHref} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print {seen.published ? 'what staff can see' : 'the saved roster'} for the wall →</a>
       </> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>No shifts on this week yet, so there is nothing to check.</p>}
     </> },
@@ -524,9 +528,8 @@ export default function RosterPage() {
     { id: 'aria', label: 'Aria', body: !loading && !loadFailed && shifts.length > 0 ? <AriaBuilt week={weekStart} site={site} published={seen.published} /> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>Nothing built by Aria on this week yet. The star in the tool row drafts one.</p> },
   ]
   const money = { hours: loading || loadFailed ? null : summary.total_hours, wages: !line?.pay ? null : !shifts.length ? '$0 wages' : !pricedDays ? 'wages being worked out' : pricedDays.some(d => d.shift_count > 0 && d.cost_cents === null) ? 'wages unknown' : `$${Math.round(pricedDays.reduce((t, d) => t + (d.cost_cents ?? 0), 0) / 100).toLocaleString('en-AU')} wages` }
-  const slot = drafting ? <div data-draft-panel className="px-3 md:px-4 py-3" style={wide ? { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 25, maxHeight: '75%', overflow: 'auto', background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 16px 40px rgba(0,0,0,.45)' } : undefined}><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} onDraft={o => void handleAIDraft(o)}
+  const slot = drafting ? <div data-draft-panel className="px-3 md:px-4 py-3" style={wide ? { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 25, maxHeight: '75%', overflow: 'auto', background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 16px 40px rgba(0,0,0,.45)' } : undefined}><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} warn={shifts.length > 0 ? `This takes the place of the ${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'} on this week.${shifts.some(s => s.locked || s.absent || s.pattern) ? ' Locked shifts, repeating weeks and anyone marked absent stay as they are.' : ''}${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''} One Undo brings it all back.` : null} onDraft={o => void handleAIDraft(o)}
         onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; edit(next); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div> : null
-  const drawn = !loadFailed && !lineFailed && !loading && !!line && line.week === weekStart
 
   return (
     <div ref={root} data-roster-page className="flex flex-col" style={{ background: '#0d0d14', color: '#e5e7eb', ...(wide ? { height: fill ?? '100%', overflow: 'hidden' } : { minHeight: '100%' }) }}>
@@ -552,7 +555,7 @@ export default function RosterPage() {
       {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
       <div style={wide ? { position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : { position: 'relative' }}>
         {drawn ? <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
-          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy}
+          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy} saved={savedAs.current} priced={pricedDays} targetPct={targetPct} bid={(business as unknown as { id?: string } | null)?.id ?? null} focus={focus}
           onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onPatch={patchShift} templates={usualFrom} past={{ undo, redo }} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />
         : <>
           <RosterBar base={barBase} />
@@ -581,6 +584,11 @@ export default function RosterPage() {
         </>}
       </div>
 
+      {asking && <OwnerSheet title={seen.published ? 'Publish the changes?' : `Publish ${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'}?`} onClose={() => setAsking(false)}>
+        {breaches.length > 0 && <><p style={{ fontSize: 15, fontWeight: 600, margin: '8px 0 4px' }}>{breaches.length} {breaches.length === 1 ? 'thing' : 'things'} to look at first</p>{breaches.slice(0, 6).map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.45, margin: '6px 0', paddingLeft: 10, borderLeft: '3px solid #D9822B' }}>{b.text}</p>)}{breaches.length > 6 && <p style={{ fontSize: 14.5, margin: '6px 0' }}>And {breaches.length - 6} more, in Problems.</p>}</>}
+        <p style={{ fontSize: 15, lineHeight: 1.5 }}>Anyone whose shift is new or changed is told by email and SMS.</p>
+        <div style={{ display: 'flex', gap: 8 }}><button type="button" onClick={() => setAsking(false)} style={{ ...btn(), flex: 1, minHeight: 48 }}>Not yet</button><button type="button" data-testid="publish-confirm" onClick={() => void handlePublish()} style={{ ...btn(true), flex: 1, minHeight: 48 }}>{breaches.length ? 'Publish anyway' : 'Publish'}</button></div>
+      </OwnerSheet>}
       {history && <HistorySheet week={weekStart} site={site} onClose={() => setHistory(false)} />}
 
       {/* When the schedule's own read failed, the plain grid opens the same shift line, with only what this page knows. */}

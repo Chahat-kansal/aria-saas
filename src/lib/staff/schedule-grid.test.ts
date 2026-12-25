@@ -4,8 +4,9 @@ import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { cellState, chipTimes, chipWords, GRID, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
+import { cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
+import { inOneArea, moved, stamped } from './schedule-moves'
 import { diffOf, diffWords, scheduleRows, VIEW, EVERYONE, COLS } from './schedule-rows'
 import type { LinePerson } from './dayline-load'
 
@@ -38,13 +39,15 @@ describe('what a chip says', () => {
 describe('what a day is before a shift is on it', () => {
   const away = [{ staff_id: 'a', from: '2026-12-22', to: '2026-12-23', word: 'On leave', asked: false }, { staff_id: 'b', from: '2026-12-22', to: '2026-12-22', word: 'On leave', asked: true }, { staff_id: 'c', from: '2026-12-22', to: '2026-12-22', word: 'On leave', asked: false, part: { from: '09:00', to: '13:00' } }]
   const cant = [{ staff_member_id: 'd', day_of_week: 2, available: false, specific_date: null, unavailable_from: null, unavailable_until: null }, { staff_member_id: 'e', day_of_week: 2, available: false, specific_date: null, unavailable_from: '15:00', unavailable_until: '23:59' }] as never
-  it('leave, asked for leave, part of a day, can’t work, and free are each their own', () => {
-    expect(cellState('a', '2026-12-22', away, cant)).toEqual({ kind: 'leave', word: 'Leave', asked: false })
-    expect(cellState('b', '2026-12-22', away, cant)).toEqual({ kind: 'leave', word: 'Asked off', asked: true })
-    expect(cellState('c', '2026-12-22', away, cant)).toEqual({ kind: 'part', word: 'Leave 9a-1p' })
-    expect(cellState('d', '2026-12-22', away, cant)).toEqual({ kind: 'cant', word: 'Can’t work' })
-    expect(cellState('e', '2026-12-22', away, cant)).toEqual({ kind: 'part', word: 'Not 3p-12a' })
-    expect(cellState('a', '2026-12-24', away, cant)).toEqual({ kind: 'free' })
+  // TEAM-7 (4) — was one kind per day. A day can be leave AND a day they can't work (bar 5 looks for both), so the two are kept apart now.
+  it('leave, asked for leave, part of a day, can’t work, and free are each their own, and a day can be two of them', () => {
+    expect(cellState('a', '2026-12-22', away, cant)).toEqual({ leave: { word: 'Leave', asked: false, part: false }, cant: null })
+    expect(cellState('b', '2026-12-22', away, cant).leave).toEqual({ word: 'Asked for leave', asked: true, part: false })
+    expect(cellState('c', '2026-12-22', away, cant).leave).toEqual({ word: 'Leave 9a-1p', asked: false, part: true })
+    expect(cellState('d', '2026-12-22', away, cant)).toEqual({ leave: null, cant: { word: 'Can’t work', whole: true } })
+    expect(cellState('e', '2026-12-22', away, cant).cant).toEqual({ word: 'Not 3p-12a', whole: false })
+    expect(cellState('a', '2026-12-24', away, cant)).toEqual({ leave: null, cant: null })
+    expect(cellState('d', '2026-12-22', [{ ...away[0], staff_id: 'd' }], cant)).toMatchObject({ leave: { word: 'Leave' }, cant: { whole: true } })
   })
   it('a public holiday is named from the day line; a closed day is not a holiday', () => {
     expect(holidayOf({ date: 'x', hours: null, why: null, closed: 'Christmas Day. Aria does not know if you are opening.' })).toBe('Christmas Day')
@@ -54,6 +57,15 @@ describe('what a day is before a shift is on it', () => {
   })
 })
 
+describe('seven days fit at 1366', () => {
+  // The roster area is 1,146px wide with the app's menu open. A scroll bar takes up to 16.
+  it('name, four columns, seven days and the clear strip on the right add up to less', () => { const left = GRID.name + VIEW.cols.reduce((t, c) => t + COLS[c].slim, 0); expect(left + 7 * GRID.day + GRID.rail).toBeLessThanOrEqual(1146 - 16) })
+})
+describe('small helpers', () => {
+  const days = ['a', 'b', 'c', 'd']
+  it('days between two cells, either way', () => { expect(daysBetween(days, 'b', 'd')).toEqual(['b', 'c', 'd']); expect(daysBetween(days, 'd', 'b')).toEqual(['b', 'c', 'd']); expect(daysBetween(days, 'b', 'b')).toEqual(['b']); expect(daysBetween(days, 'b', 'x')).toEqual([]) })
+  it('a person’s usual area is the one they are in most', () => { const s = (a: string | null) => ({ staff_member_id: 'p', area_id: a }); expect(usualArea('p', [s('x'), s('y'), s('y'), s(null)])).toBe('y'); expect(usualArea('q', [s('x')])).toBeNull() })
+})
 describe('the strip and the one status button', () => {
   const base = { week: '2026-12-21', shifts: [{ id: '1' }, { id: '2' }], open: [{ id: 'o', start: '2026-12-22T10:00:00', end: '2026-12-22T16:00:00', role: null, asked: 0 }, { id: 'p', start: '2026-12-29T10:00:00', end: '2026-12-29T16:00:00', role: null, asked: 0 }], away: [{ staff_id: 'a', from: '2026-12-20', to: '2026-12-22', word: 'On leave', asked: false }, { staff_id: 'a', from: '2026-12-26', to: '2026-12-26', word: 'On leave', asked: false }, { staff_id: 'b', from: '2026-12-22', to: '2026-12-22', word: 'On leave', asked: true }], breaches: [{ shift_id: '1', staff_member_id: 'a' }], shortStretches: 3 }
   it('counts this week only, and people on leave once', () => { expect(stripCounts({ ...base, published: false, waiting: false, dirty: false })).toEqual({ open: 1, unseen: 2, bad: 1, leave: 1, short: 3 }) })
@@ -112,7 +124,7 @@ describe('the week grid, drawn with 35 people', () => {
   const people: LinePerson[] = Array.from({ length: 35 }, (_, i) => ({ id: 'p' + i, name: `Person${i} Longsurname${i}`, first: 'Person' + i, job: 'Crew', color: null, agreed: i % 3 ? 38 : null, type: null, wants: null, they_said: null, elsewhere_hours: 0 }))
   const shifts = people.flatMap((p, i) => [0, 1, 2, 3].map(n => ({ id: `s${i}-${n}`, staff_member_id: p.id, staff_name: p.name, staff_color: '#7FB897', outlet_id: null, area_id: i % 2 ? 'a1' : null, area_name: i % 2 ? 'Deli' : null, role: 'Crew', start_time: `${days[n]}T07:00:00`, end_time: `${days[n]}T16:00:00`, break_minutes: 30, hours: 8.5, cost_cents: 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled', locked: i === 0 && n === 0 })))
   const data = { week: W, today: days[4], timezone: 'Australia/Melbourne', owner: true, pay: false, people, away: [{ staff_id: 'p1', from: days[5], to: days[6], word: 'On leave', asked: false }], open: [{ id: 'o1', start: `${days[1]}T10:00:00`, end: `${days[1]}T16:00:00`, role: null, asked: 2 }], needs: [{ date: days[4], hours: null, why: null, closed: 'Christmas Day. Aria does not know if you are opening.' }], check: { near: [], unavailable: [{ staff_member_id: 'p2', day_of_week: 0, available: false, specific_date: null, unavailable_from: null, unavailable_until: null }], leave: [], rest_hours: null, max_week_hours: null, shortest_hours: null } }
-  const props = (x: Record<string, unknown> = {}) => ({ data, days, rows: scheduleRows({ people, week: W, shifts, shown: days, view: VIEW, pick: EVERYONE, areas: [{ id: 'a1', name: 'Deli' }] }).rows, view: VIEW, cols: VIEW.cols, onSort: () => {}, shifts, breaches: [{ kind: 'rest', level: 'breach', staff_member_id: 'p3', shift_id: 's3-1', date: days[1], text: 'Less than 10 hours off.' }], editing: null, roomy: false, look: 'board', areas: [{ id: 'a1', name: 'Deli' }], onShift: () => {}, onEmpty: () => {}, onPerson: () => {}, onDay: () => {}, onOpen: () => {}, onAddOpen: () => {}, ...x })
+  const props = (x: Record<string, unknown> = {}) => ({ data, days, rows: scheduleRows({ people, week: W, shifts, shown: days, view: VIEW, pick: EVERYONE, areas: [{ id: 'a1', name: 'Deli' }] }).rows, view: VIEW, cols: VIEW.cols, onSort: () => {}, shifts, breaches: [{ kind: 'rest', level: 'breach', staff_member_id: 'p3', shift_id: 's3-1', date: days[1], text: 'Less than 10 hours off.' }], editing: null, roomy: false, look: 'board', areas: [{ id: 'a1', name: 'Deli' }], onShift: () => {}, onEmpty: () => {}, onPerson: () => {}, onDay: () => {}, onOpen: () => {}, onAddOpen: () => {}, usual: [{ start: '07:00', end: '16:00', break_minutes: 30, times: 9 }], brush: null, picked: new Set(['p4', 'p5']), focus: null, onTick: () => {}, onTickAll: () => {}, onCover: () => {}, onPeek: () => {}, onMove: () => {}, onPlace: () => {}, onBrush: () => {}, onUsual: () => {}, onMenu: () => {}, ...x })
   it('every person is a 26px row with name, hours, agreed, difference and area; open shifts are the first row; nothing is undefined', async () => {
     const html = await draw('src/components/staff/WeekGrid.tsx', props())
     expect(html.match(/data-testid="roster-person-row"/g)).toHaveLength(35)
@@ -130,8 +142,9 @@ describe('the week grid, drawn with 35 people', () => {
   it('a cell says what the day is in words, not colour alone: leave, can’t work, today, a holiday, a lock, a problem, an open shift', async () => {
     const html = await draw('src/components/staff/WeekGrid.tsx', props())
     expect(html).toContain('data-leave="approved"'); expect(html).toContain('>Leave<'); expect(html).toContain('data-availability="cannot"'); expect(html).toContain('>Can’t work<'); expect(html).toContain('data-availability="can"')
-    expect(html).toContain('Christmas Day, today'); expect(html).toContain('data-holiday="Christmas Day"'); expect(html).toContain('data-locked="true"'); expect(html).toContain('data-alerts="1"'); expect(html).toContain('1 to fix: Less than 10 hours off.'); expect(html).toContain('>Open<'); expect(html).toContain('2 asked')
-    expect(html).toContain('>7 am to 4 pm<')
+    expect(html).toContain('Christmas Day, today'); expect(html).toContain('data-holiday="Christmas Day"'); expect(html).toContain('data-locked="true"'); expect(html).toContain('data-alerts="1"'); expect(html).toMatch(/data-testid="shift-alert" data-shift-id="s3-1" data-rule="rest"[^>]*>Less than 10 hours off\.</); expect(html).toContain('>Open<'); expect(html).toContain('2 asked')
+    expect(html).toContain('>7 am to 4 pm<'); expect(html, 'a lock is a word too').toContain(' Locked<')
+    expect(html, 'each shift offers who can come').toMatch(/data-testid="shift-cover-button"/); expect(html.match(/data-testid="roster-select" data-staff-id="p\d+" aria-pressed="true"/g)).toHaveLength(2); expect(html).toContain('Usual shift, 7 am to 4 pm')
   })
   it('roomy rows are 44px, the owner’s choice', async () => { expect((await draw('src/components/staff/WeekGrid.tsx', props({ roomy: true }))).match(/class="wg-row" style="display:flex;height:44px/g)).toHaveLength(35) })
 })
@@ -139,11 +152,11 @@ describe('the week grid, drawn with 35 people', () => {
 describe('nothing the old header and the column under the schedule could do was lost', () => {
   const src = (f: string) => readFileSync(f, 'utf8'), page = src('src/app/dashboard/staff/roster/page.tsx'), bar = src('src/components/staff/RosterBar.tsx'), sch = src('src/components/staff/Schedule.tsx'), strip = src('src/components/staff/RosterStrip.tsx')
   it.each<[string, () => boolean]>([
-    ['week before, week after, any date, this week', () => ['roster-week-prev', 'roster-week-next', 'roster-date-apply', "id: 'this-week'"].every(x => bar.includes(x))],
+    ['week before, week after, any date, this week', () => ['roster-week-prev', 'roster-week-next', 'roster-date-apply', "['this-week', 'This'", 'data-preset="custom"'].every(x => bar.includes(x))],
     ['site picker, asking before unsaved changes are left', () => bar.includes('aria-label="Site"') && page.includes("onSite: id => { if (isDirty && !confirm(")],
     ['copy last week; load, delete and save a template', () => ['onLastWeek', 'p.copy.onLoad(t.id)', 'p.copy.onDelete(t.id)', 'Save week as template'].every(x => bar.includes(x)) && ['handleCopyLastWeek()', 'loadTemplate(t)', 'deleteTemplate(t)', 'saveTemplate()'].every(x => page.includes(x))],
     ['draft with Aria', () => bar.includes('aria-label="Draft with Aria"') && page.includes('<RosterDraftPanel')],
-    ['save draft and publish, from one button and its menu', () => bar.includes('roster-status-button') && bar.includes("label: 'Save draft'") && page.includes('onSave: () => void handleSave()') && page.includes('onPublish: () => void handlePublish()')],
+    ['save draft and publish, from one button and its menu', () => bar.includes('roster-status-button') && bar.includes("label: 'Save draft'") && page.includes('onSave: () => void handleSave()') && page.includes('onPublish: () => setAsking(true)') && page.includes('data-testid="publish-confirm" onClick={() => void handlePublish()}')],
     ['the status sentence is still said', () => bar.includes('role="status"') && bar.includes('{st.said}')],
     ['rules, break times, drop changes, take back, who changed it, clear, print', () => ["label: 'Roster rules'", "label: 'Plan break times'", "label: 'Drop my changes'", "label: 'Take it back from staff'", "label: 'Who changed it'", "label: 'Clear the week'", 'for the wall`, href: printHref'].every(x => page.includes(x))],
     ['day, week, 4 weeks, what to show, open shift, undo, redo', () => ["['day', 'Day'", "['weeks', '4 weeks'", 'roster-columns', 'roster-undo', 'roster-redo'].every(x => bar.includes(x)) && sch.includes("label: '+ Open shift'") && sch.includes('OwnerSheet title="What to show"')],
@@ -151,4 +164,28 @@ describe('nothing the old header and the column under the schedule could do was 
     ['every card under the schedule is in the drawer, and stays mounted while it is shut', () => ['<RosterRuleCheck', '<WageSummary', '<RosterPriceCard', '<WeekOutlook', '<RosterTyped', '<AriaBuilt', 'Staff availability'].every(x => page.includes(x)) && strip.includes("display: tab === t.id ? 'block' : 'none'")],
     ['the load warning, Aria’s reasoning and the toast are still on the page', () => ['{loadNote && (', '{aiReasoning && (', '{toast && ('].every(x => page.includes(x))],
   ])('%s', (_n, ok) => { expect(ok()).toBe(true) })
+})
+
+describe('moving, copying and pasting', () => {
+  const s0 = { id: 's', staff_member_id: 'ana', staff_name: 'Ana', staff_color: '#111', outlet_id: null, area_id: 'x', area_name: 'X', role: 'Crew', start_time: '2026-12-21T21:00:00', end_time: '2026-12-22T05:00:00', break_minutes: 30, hours: 7.5, cost_cents: 900, notes: null, ai_generated: false, confirmed_by_staff: true, status: 'published', told: '2026-12-21T21:00:00|2026-12-22T05:00:00', locked: false } as never
+  const o = (x = {}) => { let n = 0; return { copy: false, area: null, areas: [{ id: 'y', name: 'Y' }], newId: () => `n${++n}`, ...x } }, ana = { id: 'ana', name: 'Ana' }, ben = { id: 'ben', name: 'Ben' }
+  it('a night shift moved a day keeps its length and what they were told, and has to be confirmed again', () => { expect(moved(s0, ana, '2026-12-23', o())).toMatchObject({ id: 's', start_time: '2026-12-23T21:00:00', end_time: '2026-12-24T05:00:00', told: '2026-12-21T21:00:00|2026-12-22T05:00:00', confirmed_by_staff: false, area_id: 'x' }) })
+  it('given to someone else by dragging, it is theirs, unconfirmed, and nobody has been told', () => { expect(moved(s0, ben, '2026-12-23', o())).toMatchObject({ id: 's', staff_member_id: 'ben', staff_name: 'Ben', told: null, confirmed_by_staff: false }) })
+  it('a copy is a new shift and starts clean', () => { expect(moved(s0, ben, '2026-12-23', o({ copy: true }))).toMatchObject({ id: 'n1', staff_member_id: 'ben', told: null }) })
+  it('dropped in another area’s band it takes that area; in none, it has none', () => { expect(moved(s0, ana, '2026-12-23', o({ area: 'y' }))).toMatchObject({ area_id: 'y', area_name: 'Y' }); expect(moved(s0, ana, '2026-12-23', o({ area: '' }))).toMatchObject({ area_id: null, area_name: null }) })
+  it('one drag over four days is four copies, never on top of the one copied', () => { const r = stamped({ s: s0, cut: false }, ana, ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'], o()); expect(r.map(x => x.start_time.slice(0, 10))).toEqual(['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']); expect(new Set(r.map(x => x.id)).size).toBe(4) })
+  it('a cut shift goes to one place, as itself', () => { const r = stamped({ s: s0, cut: true }, ben, ['2026-12-22', '2026-12-23'], o()); expect(r.map(x => [x.id, x.start_time.slice(0, 10)])).toEqual([['s', '2026-12-22']]) })
+  it('an area’s people count only the part of a shift worked there, and a break between two parts of it', () => {
+    const p = { ...(s0 as object), start_time: '2026-12-21T09:00:00', end_time: '2026-12-21T17:00:00', parts: [{ kind: 'work', min: 120, area_id: 'x', area_name: 'X' }, { kind: 'break', min: 30 }, { kind: 'work', min: 90, area_id: 'x', area_name: 'X' }, { kind: 'work', min: 240, area_id: 'y', area_name: 'Y' }], break_minutes: 30 } as never
+    expect(inOneArea([p], 'x').map(q => [q.start_time.slice(11, 16), q.end_time.slice(11, 16)])).toEqual([['09:00', '11:00'], ['11:00', '11:30'], ['11:30', '13:00']]); expect(inOneArea([p], 'y').map(q => q.start_time.slice(11, 16))).toEqual(['13:00'])
+  })
+})
+describe('the right-click menus have every item, and the alerts are the check publishing uses', () => {
+  const src = (f: string) => readFileSync(f, 'utf8'), sch = src('src/components/staff/Schedule.tsx'), page = src('src/app/dashboard/staff/roster/page.tsx'), rule = src('src/components/staff/RosterRuleCheck.tsx')
+  it.each(['edit', 'copy', 'cut', 'paste', 'give', 'find-cover', 'break', 'leave', 'unassign', 'lock', 'comment', 'take-off', 'add', 'usual', 'cant-work', 'restore', 'repeating', 'availability', 'leave-balance', 'week-outline', 'call'])('%s', id => { expect(sch).toContain(`id: '${id}'`) })
+  it('one check: the chips, the drawer and the publish sheet all read what /roster/check answered, and the route publishing asks is the same rules', () => {
+    expect(rule).toContain("'/api/staff/roster/check'"); expect(page).toContain('onChecked={onChecked}'); expect(page).toContain('breaches={breaches}'); expect(page).toContain('breaches.slice(0, 6)'); expect(page.match(/setBreaches\(/g)).toHaveLength(1)
+    expect(src('src/app/api/staff/roster/check/route.ts')).toContain('checkWeek('); expect(src('src/lib/staff/roster-publish.ts')).toContain('checkWeek(')
+  })
+  it('the check runs well inside a second of the edit', () => { expect(Number(/\}, (\d+)\)   \/\/ TEAM-7/.exec(rule)?.[1])).toBeLessThanOrEqual(150) })
 })
