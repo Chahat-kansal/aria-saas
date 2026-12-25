@@ -40,11 +40,11 @@ async function runOnce(bar, size, file, broken) {
     const add = (kind, name, ok, got, want) => { out.asserts.push({ kind, name, ok: !!ok, got: got === undefined ? '' : String(got), want: want === undefined ? '' : String(want) }); return !!ok }
     const t = {
       bar, size, viewport: SIZES[size], key, staff, db, BASE, FAKE, broken,
-      open: async (as = size) => { const w = await browser(BASE, FAKE, as, session); opened.push(w); return w },
+      open: async (as = size) => { const w = await browser(BASE, FAKE, as, session); w.errors = []; w.p.on('pageerror', e => w.errors.push(String(e?.message ?? e).split('\n')[0].slice(0, 220))); opened.push(w); return w },
       /** Judged from the pretend database. */
       stored: (name, ok, got, want) => add('stored', name, ok, got, want),
       /** A fresh load of the page, so what is judged next is what was really saved and really drawn. */
-      reload: async (w, ready) => { await w.p.reload({ waitUntil: 'domcontentloaded', timeout: 240000 }); if (ready) await ready(); reloaded = true },
+      reload: async (w, ready) => { await w.p.reload({ waitUntil: 'domcontentloaded', timeout: 240000 }); if (ready) try { await ready() } catch (e) { throw e instanceof NotBuilt ? new Error(`after a reload the page did not come back: ${e.testid} was there before and is not now`) : e }; reloaded = true },
       /** Judged from the words on the screen. Only after a reload. */
       shown: (name, ok, got, want) => { if (!reloaded) throw new Error(`"${name}" was judged from the screen before any reload`); return add('shown', name, ok, got, want) },
       /** A pass condition of this bar that this check does not cover yet. Red. */
@@ -55,7 +55,11 @@ async function runOnce(bar, size, file, broken) {
       sabotage: async (words, f) => { if (!broken) return false; out.sabotaged = words; await f(); return true },
       shot: async (w, name) => { if (shots) await w.p.screenshot({ path: `${shots}/bar-${String(bar.id).padStart(2, '0')}-${size}-${broken ? 'broken-' : ''}${name}.png` }).catch(() => {}) },
     }
-    try { await (await import(pathToFileURL(file).href)).default(t) } finally { for (const w of opened) await w.close() }
+    try { await (await import(pathToFileURL(file).href)).default(t) } catch (e) {
+      // Whatever stopped the check: what the screen showed at that moment, and any error the page itself threw. Kept as a picture and in words.
+      for (const w of opened) { await t.shot(w, 'stopped'); const words = (await w.p.evaluate(() => (document.querySelector('main') ?? document.body).innerText).catch(() => '')).replace(/\s+/g, ' ').trim(); out.notes.push(`When it stopped, ${w.p.url().replace(BASE, '')} showed: "${words.slice(0, 220)}"${w.errors.length ? `. Page errors: ${[...new Set(w.errors)].slice(0, 3).join(' | ')}` : ''}`) }
+      throw e
+    } finally { for (const w of opened) await w.close() }
   } catch (e) {
     if (e instanceof Stop) out.could_not_start = e.message; else if (e instanceof NotBuilt) out.not_built = e.message; else out.crashed = String(e?.message ?? e).split('\n')[0].slice(0, 300)
   }
@@ -115,6 +119,7 @@ for (const bar of wanted) {
     if (r.clean.not_built) console.log('    RED ' + r.clean.not_built)
     if (r.clean.could_not_start) console.log('    RED could not start: ' + r.clean.could_not_start)
     console.log('    must go red: ' + r.mustGoRed)
+    if (r.bent?.crashed) for (const n of r.bent.notes.slice(-1)) console.log('      broken run: ' + n)
     if (has('break') && r.bent) for (const a of r.bent.asserts) console.log(`      broken run: ${a.ok ? 'ok ' : 'RED'} ${a.name}${a.got ? ': ' + a.got : ''}`)
   }
   if (!sizes.length) { console.log(`bar ${bar.id}  is not judged at ${onlySize} size`); continue }

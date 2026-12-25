@@ -55,6 +55,7 @@ export class NotBuilt extends Error { constructor(name) { super(`not built: ${na
 export const sel = (name, a = {}) => `[data-testid="${name}"]` + Object.entries(a).map(([k, v]) => `[data-${k}="${v}"]`).join('')
 /** The element by its contract name, or NotBuilt. `inside` = a locator or the page. */
 export async function must(inside, name, a = {}, wait = 6000) {
+  wait = Math.min(wait, 60000) // a page that has not drawn its main thing in a minute is not going to
   const l = inside.locator(sel(name, a))
   try { await l.first().waitFor({ state: 'attached', timeout: wait }) } catch { throw new NotBuilt(name + Object.entries(a).filter(([, v]) => String(v).length <= 12).map(([k, v]) => `[data-${k}="${v}"]`).join('')) } // long ids are left out of the message
   return l
