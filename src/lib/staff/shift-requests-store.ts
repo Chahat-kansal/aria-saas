@@ -3,6 +3,7 @@
  * passes a business and (for staff) a person it has already proved. Each write says what it expects to find, so two taps or
  * two people cannot both win.
  */
+import type { WeekShift } from './week-hours'
 import { effectiveRules } from './award-rules'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
@@ -158,7 +159,8 @@ const FRESH = { answered_at: null, declined_at: null, decline_reason: null, abse
 /** TEAM-5 — the name on the week's history for a swap, a claimed shift or cover, however it was approved. */
 const COVER = { user_id: null, name: 'Swap or cover' }
 export const totalsFor = (tz: string) => (s: ShiftEntry[]) => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } }
-export const reprice = async (businessId: string, s: ShiftEntry) => (await hydrateShiftCosts([s], businessId, supabaseAdmin))[0]
+/** `week` = the rest of the week it is in, so overtime past the week's hours is in its cost. */
+export const reprice = async (businessId: string, s: ShiftEntry, week: WeekShift[]) => (await hydrateShiftCosts([s], businessId, supabaseAdmin, week))[0]
 
 /** Put someone on a rostered shift. `agreed` = they asked for it themselves, so it does not need confirming again. */
 export async function reassignShift(businessId: string, weekStart: string, shiftId: string, toStaffId: string, opts: { from?: string; agreed: boolean; force?: boolean }): Promise<Done<{ published: boolean; name: string }>> {
@@ -172,7 +174,7 @@ export async function reassignShift(businessId: string, weekStart: string, shift
     if (!s || (opts.from && s.staff_member_id !== opts.from)) return { error: 'That shift has changed since this was asked.' }
     const why = whyNotFree(to.id, s.start_time, s.end_time, pic, [shiftId], s.break_minutes)
     if (why) return { error: `${to.name} ${why.startsWith('on ') || why.startsWith('already') ? 'is ' : ''}${why}.` }
-    const moved = await reprice(businessId, { ...s, ...FRESH, staff_member_id: to.id, staff_name: to.name, staff_color: to.color, confirmed_by_staff: opts.agreed, answered_at: opts.agreed ? at : null })
+    const moved = await reprice(businessId, { ...s, ...FRESH, staff_member_id: to.id, staff_name: to.name, staff_color: to.color, confirmed_by_staff: opts.agreed, answered_at: opts.agreed ? at : null }, shifts)
     return shifts.map(x => (x === s ? moved : x))
   }, totalsFor(pic.timezone), COVER)
   return r.ok ? { ok: true, published: r.published, name: to.name } : r
@@ -189,8 +191,8 @@ async function exchange(businessId: string, r: ShiftRequest): Promise<Done<{ pub
     const why = whyNotFree(a.id, other.start_time, other.end_time, pic, both, other.break_minutes) ?? whyNotFree(b.id, mine.start_time, mine.end_time, pic, both, mine.break_minutes)
     if (why) return { error: `This swap no longer works: one of them ${why}.` }
     const [x, y] = await Promise.all([
-      reprice(businessId, { ...mine, ...FRESH, staff_member_id: b.id, staff_name: b.name, staff_color: b.color, confirmed_by_staff: true, answered_at: at }),
-      reprice(businessId, { ...other, ...FRESH, staff_member_id: a.id, staff_name: a.name, staff_color: a.color, confirmed_by_staff: true, answered_at: at }),
+      reprice(businessId, { ...mine, ...FRESH, staff_member_id: b.id, staff_name: b.name, staff_color: b.color, confirmed_by_staff: true, answered_at: at }, shifts.filter(s => s !== other)),
+      reprice(businessId, { ...other, ...FRESH, staff_member_id: a.id, staff_name: a.name, staff_color: a.color, confirmed_by_staff: true, answered_at: at }, shifts.filter(s => s !== mine)),
     ])
     return shifts.map(s => (s === mine ? x : s === other ? y : s))
   }, totalsFor(pic.timezone), COVER)
@@ -219,7 +221,7 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
     const shift = await reprice(businessId, {
       id: openId, staff_member_id: to.id, staff_name: to.name, staff_color: to.color, outlet_id: week.outletId, area_id: null, area_name: null, role: o.role ?? to.position,
       start_time: o.start_time, end_time: o.end_time, break_minutes: o.break_minutes, hours: 0, cost_cents: 0, notes: o.notes, ai_generated: false, confirmed_by_staff: agreed, answered_at: agreed ? at : null, status: 'scheduled',
-    })
+    }, week.shifts)
     if (week.shifts.length) {
       const r = await editWeek(supabaseAdmin, businessId, mondayOf(o.date), tz, week.shifts[0].id, s => [...s, shift], totalsFor(tz), COVER)
       return r.ok ? { ok: true, published: r.published, name: to.name } : r

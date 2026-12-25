@@ -18,7 +18,8 @@ import { runAutoRosters } from './auto-roster-run'
 import { ownShifts } from './portal'
 import { scheduleWeek, type ScheduleInput } from './scheduler'
 import { GET, POST } from '@/app/api/staff/roster/auto/route'
-import { GET as roster } from '@/app/api/staff/roster/route'
+import { GET as roster, POST as saveRoster } from '@/app/api/staff/roster/route'
+import { hydrateShiftCosts, type ShiftEntry } from './roster'
 import { loginWords } from '@/components/staff/login-words'
 
 type J = Record<string, any>
@@ -179,4 +180,38 @@ describe('TEAM-7 — a short week: when no day is left to add, the shifts alread
     const r = plan({ staff: ['ana', 'ben', 'cas'].map(i => person(i)), hours: hours('07:00', '19:00', [0, 2, 3, 4, 5, 6]) as never, minCover: 1, steady: { contract: { ana: 5.25 }, last: [last('ana', '2027-01-25', '09:00', '14:00')] } })
     expect(total(r, 'ana')).toBe(5)
   })
+})
+
+describe('TEAM-7 — a certificate that has run out', () => {
+  const late = { staff_id: 'ana', name: 'First aid certificate', expiry: '2027-01-20' }
+  it('the person is left off, by name and with the reason, and their hours go to someone else', () => {
+    const r = plan({ lapsed: [late] }), said = r.warnings.join(' ')
+    expect(total(r, 'ana')).toBe(0); expect(r.shifts.length).toBeGreaterThan(4)
+    expect(said).toContain('Ana Lee was left off: their First aid certificate ran out on Wed 20 Jan. You can still put them on yourself. The roster will flag it.'); expect(said).not.toContain('Ana Lee has no shifts')
+  })
+  it('running out in the middle of the week, they work up to and on that day, not after', () => {
+    const r = plan({ lapsed: [{ ...late, expiry: '2027-02-03' }], steady: { contract: { ana: 30 } } }), days = r.shifts.filter(s => s.staff_member_id === 'ana').map(s => s.start_time.slice(0, 10))
+    expect(days).toContain('2027-02-03'); expect(days.every(d => d <= '2027-02-03')).toBe(true); expect(r.warnings.join(' ')).toContain('Ana Lee was left off from Thu 4 Feb: their First aid certificate runs out on Wed 3 Feb')
+  })
+  it('a shift the owner put them on by hand stays, and a renewed certificate counts', async () => {
+    const paper = (id: string, expiry: string) => ({ id, business_id: 'b1', staff_id: uid(1), document_type: 'first_aid', document_name: 'First aid certificate', file_url: null, expiry_date: expiry, is_verified: true, uploaded_at: '2026-01-01T00:00:00Z' })
+    const lock = { id: 'lock', staff_member_id: uid(1), staff_name: 'Ana', start_time: WEEK + 'T09:00:00', end_time: WEEK + 'T15:00:00', break_minutes: 0, locked: true }, mine = () => (week()!.shifts as J[]).filter(x => x.staff_member_id === uid(1))
+    const start = (docs: J[]) => { rowsOf('staff_documents').splice(0); rowsOf('staff_documents').push(...docs); rowsOf('agent_settings').splice(0); rowsOf('pos_rosters').splice(0); rowsOf('pos_rosters').push({ id: uid(9), business_id: 'b1', outlet_id: 'o1', week_start: WEEK, status: 'draft', published: false, updated_at: 'x', shifts: [lock] }); set({}) }
+    start([paper('d1', '2026-11-26')]); await runAutoRosters(TUE); expect(mine().map(x => x.id)).toEqual(['lock'])
+    start([paper('d1', '2026-11-26'), paper('d2', '2028-11-26')]); await runAutoRosters(TUE); expect(mine().length).toBeGreaterThan(1)
+  })
+})
+it('TEAM-7 — a locked shift is byte for byte the same after a build, and the week’s total still counts it at today’s price', async () => {
+  // Stored without a cost, with fields in its own order and one the app does not know.
+  const lock = { locked: true, id: 'lock', end_time: '2027-02-02T15:00:00', staff_member_id: uid(2), staff_name: 'Ben', extra: 'kept', start_time: '2027-02-02T09:00:00', break_minutes: 0, cost_cents: 0 }, was = JSON.stringify(lock)
+  rowsOf('pos_rosters').push({ id: uid(9), business_id: 'b1', outlet_id: 'o1', week_start: WEEK, status: 'draft', published: false, updated_at: 'x', shifts: [lock] }); set({}); await runAutoRosters(TUE)
+  const now = week()!.shifts as J[]; expect(now.length).toBeGreaterThan(4); expect(JSON.stringify(now.find(x => x.id === 'lock'))).toBe(was)
+})
+
+it('TEAM-7 — saving a roster stores the overtime past 38 hours in the week’s cost, and the page is told the same total', async () => {
+  Object.assign(rowsOf('staff_members')[0], { employment_type: 'full_time' })
+  const six = ['01', '02', '03', '04', '05', '06'].map(d => ({ id: 's' + d, staff_member_id: uid(1), staff_name: 'Ana Lee', start_time: `2027-02-${d}T09:00:00`, end_time: `2027-02-${d}T17:30:00`, break_minutes: 30, status: 'scheduled' })) as unknown as ShiftEntry[]
+  const r = await call(saveRoster, '', { week_start: WEEK, shifts: six, status: 'draft', base: [] }), sum = (l: ShiftEntry[]) => l.reduce((t, s) => t + s.cost_cents, 0)
+  const alone = sum(await hydrateShiftCosts(six, 'b1')), asWeek = sum(await hydrateShiftCosts(six, 'b1', undefined, six))
+  expect(r.status).toBe(200); expect(asWeek).toBeGreaterThan(alone); expect(r.j.summary.total_cost_cents).toBe(asWeek); expect(week()!.total_cost_cents).toBe(asWeek)
 })

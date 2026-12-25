@@ -143,6 +143,17 @@ export function mergeWeek(base: ShiftEntry[], now: ShiftEntry[], mine: ShiftEntr
 const laterThan = (was: string | null | undefined) => { const t = Date.now(), w = was ? Date.parse(was) : NaN; return new Date(Number.isFinite(w) && w >= t ? w + 1 : t).toISOString() }
 const SAVE_RACE = 'The roster changed while this was being saved. Please try again.'
 
+const own = (s: ShiftEntry) => JSON.stringify([s.staff_member_id, s.start_time.slice(0, 16), s.end_time.slice(0, 16), Number(s.break_minutes) || 0, s.break_at ?? null, s.outlet_id ?? null, s.area_id ?? null, s.role ?? null, s.notes ?? null, s.tasks?.length ? s.tasks : null, s.parts?.length ? s.parts : null, s.absent ?? null, s.pattern ?? null, !!s.locked])
+/**
+ * TEAM-7 — a locked shift nobody touched goes back exactly as it is stored. Three things used to rewrite it on every save of the week, a build
+ * included: it was priced again, its fields were tidied, and empty answer fields were added. The week's total is still worked out from today's
+ * prices, so if a rate has changed since, the total is right and only the cost kept on the locked shift itself is the older one.
+ */
+export function lockedAsStored(stored: unknown, next: ShiftEntry[], timezone: string | null): ShiftEntry[] {
+  const was = new Map((Array.isArray(stored) ? stored : []).flatMap(r => { const s = (r as { locked?: unknown } | null)?.locked === true ? usableShifts([r], timezone).shifts[0] : undefined; return s ? [[s.id, { raw: r as ShiftEntry, s }] as const] : [] }))
+  return was.size ? next.map(s => { const w = was.get(s.id); return w && own(w.s) === own(s) ? w.raw : s }) : next
+}
+
 /** Draft or published, always in the ShiftEntry shape, always under a Monday, always with an outlet. */
 export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<SaveWeekResult> {
   const weekStart = mondayOf(i.weekStart)
@@ -179,12 +190,12 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
   const sums = merged && i.totals ? i.totals(shifts) : { total_hours: i.totalHours, total_cost_cents: i.totalCostCents }
   // TEAM-5 — a draft saved over a published week used to hide the week from the whole team. It waits beside it until it is published.
   if (!published && now.published && now.row && !i.hide) {
-    try { await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts, at, by: i.by?.name ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
+    try { await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts: lockedAsStored(now.row.shifts, shifts, i.timezone), at, by: i.by?.name ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
     return { ok: true, roster: { ...now.row, shifts }, waiting: true, ...(merged ? { merged } : {}) }
   }
   // TEAM-1 — a browser sends back the week as it was when the page opened. Confirmations, declines and ticked jobs that
   // arrived since then live only in the stored row, so they are read from there, never from the request.
-  const carried = carryAnswers(now.shifts, shifts, { wasPublished: now.published, at }).map(i.stamp ?? (s => s))
+  const answered = carryAnswers(now.shifts, shifts, { wasPublished: now.published, at }).map(i.stamp ?? (s => s)), carried = published || now.published ? answered : lockedAsStored(now.row?.shifts, answered, i.timezone)
   const gone = tombstones(now.shifts, carried, { wasPublished: now.published, at }, removedShifts(now.row?.shifts))
   const values = {
     business_id: i.businessId, week_start: weekStart, shifts: [...carried, ...gone],
@@ -228,6 +239,12 @@ export async function readWorkingWeek(db: SupabaseClient, businessId: string, we
   if (!now.published) return { ...now, waiting: null }
   const p = await loadPending(businessId, now.outletId, mondayOf(weekStart))
   return p ? { ...now, shifts: withPending(now.shifts, p), waiting: { at: p.at, by: p.by } } : { ...now, waiting: null }
+}
+
+/** A locked shift keeps the cost it was stored with, so the week's wages come from the total worked out when it was saved, not from adding the shifts up. */
+export function lockedTotals<T extends { total_cost_cents: number }>(sums: T, week: { shifts: ShiftEntry[]; row: RosterRow | null; waiting?: unknown }): T {
+  const total = week.row?.total_cost_cents
+  return !week.waiting && typeof total === 'number' && week.shifts.some(s => s.locked) ? { ...sums, total_cost_cents: total } : sums
 }
 
 export type WeekEdit = (shifts: ShiftEntry[], published: boolean) => Promise<ShiftEntry[] | { error: string }> | ShiftEntry[] | { error: string }

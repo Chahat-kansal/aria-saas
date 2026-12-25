@@ -35,14 +35,14 @@ async function _POST(req: Request) {
   let target: ReturnType<typeof targetLine> | null = null, cost: { cents: number; missing: number } | null = null
   const payNotes = new Set<string>()
   if (may(actor, 'see_pay_rates')) {
-    const inputs = await loadRosterPriceInputs(bid, draft, today)
+    const inputs = await loadRosterPriceInputs(bid, draft, today, siteId)
     const priced = priceRoster(draft, inputs.forecast, inputs.rates, inputs.history, inputs.ctx, inputs.employment, x => {
       const pp = persons[x.staff_member_id]
       if (!pp) return undefined
       const f = personFloor(pp, ctx.awards, shiftWallClock(x.start_time, ctx).slice(0, 10))
       f.notes.forEach(n => payNotes.add(n))
       return f.floor
-    })
+    }, inputs.week)
     cost = { cents: priced.totals.cost_cents ?? priced.totals.known_cost_cents, missing: priced.totals.unknown_rate_shifts }
     target = targetLine(rules.labour_target_pct, priced.totals.cost_cents ?? (priced.totals.known_cost_cents > 0 ? priced.totals.known_cost_cents : null), priced.totals.forecast_sales, priced.totals.unknown_rate_shifts)
   }

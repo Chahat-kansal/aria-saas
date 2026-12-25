@@ -238,7 +238,7 @@ export async function runNextWeekRoster(ctx: SkillRunContext): Promise<SkillRunO
   })
   // The award-safe pricing every roster screen uses (FIX-MONEY-1 P8 / FIX-ROSTER-TZ): never a new rate table.
   const { hydrateShiftCosts, summariseRoster } = await import('@/lib/staff/roster')
-  const priced = await hydrateShiftCosts(moved, ctx.businessId)
+  const priced = await hydrateShiftCosts(moved, ctx.businessId, undefined, moved)
   const summary = summariseRoster(priced, { timezone: ctx.tz })
   const unpricedShifts = priced.filter(s => !(s.cost_cents > 0)).length
   const flagged = priced.filter(s => (s.pay_flags ?? []).length > 0 || s.holiday_unknown).length

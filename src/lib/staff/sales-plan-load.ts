@@ -24,7 +24,7 @@ export function tillForecast(p: SalesPattern, date: string): number | null {
 /** The week's wages by day at award rates, from the function that prices a roster when it is saved (the same engine and rates as the cost card). null = someone that day has no pay rate on file. */
 async function wagesByDay(bid: string, shifts: ShiftEntry[]): Promise<Map<string, number | null>> {
   const out = new Map<string, number | null>()
-  for (const s of await hydrateShiftCosts(shifts.filter(x => !x.absent), bid, supabaseAdmin, true)) {
+  for (const s of await hydrateShiftCosts(shifts.filter(x => !x.absent), bid, supabaseAdmin, shifts, true)) {
     const d = s.start_time.slice(0, 10), was = out.get(d)
     out.set(d, was === null || !(s.cost_cents > 0) ? null : (was ?? 0) + s.cost_cents)
   }

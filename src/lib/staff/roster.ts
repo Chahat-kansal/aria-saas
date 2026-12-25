@@ -4,6 +4,7 @@ import { loadRateBook, resolveHourlyRateCents } from './pay-rates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardDayType, type AwardKind } from './award-rates'
 import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-public-holidays'
+import { weekBefore, type WeekShift } from './week-hours'
 import { awardCandidatesFor, localWallClock, priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from './roster-shape'
@@ -228,6 +229,9 @@ export async function hydrateShiftCosts(
   /** ROSTER-ONE — the client for the rate reads. Omitted = the caller's session (unchanged). A cron has no
    *  session, so the scheduler passes the admin client; every read filters on businessId. */
   db?: Parameters<typeof resolveHourlyRateCents>[5],
+  /** TEAM-7 — everything these people are on in the week, so hours past 38 (or past what a part-timer agreed) cost overtime, as the pay run pays
+   *  them. Left out = each shift stands alone, which is right only for comparing one shift with another. */
+  week?: WeekShift[],
   /** TEAM-7 — read everyone's rates once, first (loadRateBook), instead of twice a shift. Needs `db`. */
   once = false,
 ): Promise<ShiftEntry[]> {
@@ -250,6 +254,7 @@ export async function hydrateShiftCosts(
       employmentType: employment[s.staff_member_id] ?? null, awards: ctx.awards, state: ctx.state,
       timezone: ctx.timezone ?? null,
       floor: persons[s.staff_member_id] ? personFloor(persons[s.staff_member_id], ctx.awards, shiftWallClock(s.start_time, ctx).slice(0, 10)).floor : undefined,
+      week: week ? weekBefore(s, week, ctx.timezone ?? null, { employment_type: employment[s.staff_member_id] ?? null, week_hours: persons[s.staff_member_id]?.week_hours }) : null,
     })
     const cost_cents = baseRateCents > 0 ? pay.cents : 0
     const entry: ShiftEntry = { ...s, hours, cost_cents }

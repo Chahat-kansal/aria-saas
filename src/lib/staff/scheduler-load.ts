@@ -2,6 +2,7 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
+import { currentDocs, loadStaffDocs } from './staff-docs'
 import { allRows } from '@/lib/pos/read-all'
 import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
 import { mealLimitHours, planBreaks } from './break-plan'
@@ -177,7 +178,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   const keep = thisWeek.shifts.filter(s => s.start_time.slice(0, 10) < fromDate || s.locked || s.absent || untouched(s, s.staff_member_id))
   const cfg = ((settingsQ.data as { config?: Record<string, unknown> } | null)?.config ?? {}) as { minimum_staff?: number; target_revenue_per_staff_hour?: number }
 
-  const eff = effectiveRules(ctx.awards), [teamRules, auto] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId)])
+  const eff = effectiveRules(ctx.awards), [teamRules, auto, docs] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId), loadStaffDocs(businessId)])
   // TEAM-5 — what the owner usually changes is only read when they said to use it.
   // Agreed hours on a person's file count too; a number typed for the auto-built week wins. Casual people have none.
   const onFile = Object.fromEntries(((staffQ.data ?? []) as unknown as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).flatMap(m => { const h = m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours; return h && h > 0 && h <= 38 ? [[m.id, h]] : [] }))
@@ -205,6 +206,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
+    lapsed: currentDocs(docs).flatMap(d => (d.expiry && d.expiry.slice(0, 10) < weekEnd ? [{ staff_id: d.staff_id, name: d.name, expiry: d.expiry }] : [])),
     works: auto.works, noticed: habits, steady: { contract: { ...onFile, ...auto.contract }, ...(auto.same_days ? { last: before.shifts } : {}) },
     // TEAM-3 — the award's limits (award-rules.ts, the strictest of the awards that may cover the business) and the owner's wage target.
     limits: {
@@ -222,7 +224,7 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
   const plan = scheduleWeek(input)
 
   // TEAM-3 — each break gets a planned time, clear of the others. The owner can move or clear it.
-  const priced = planBreaks(await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin), input.rules ?? [], mealLimitHours(input.awards.map(k => AWARD_RULES[k].breaks.max_without_meal_hours)))
+  const priced = planBreaks(await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin, [...keep, ...plan.shifts, ...(input.away ?? []).filter(s => (s as { published?: boolean }).published === true).map((s, i) => ({ ...s, id: `away-${i}` }))]), input.rules ?? [], mealLimitHours(input.awards.map(k => AWARD_RULES[k].breaks.max_without_meal_hours)))
   const shifts = usableShifts([...keep, ...priced], tz).shifts
   const unknown = shifts.filter(s => !s.absent && !(s.cost_cents > 0)).length
   const warnings = [...plan.warnings]

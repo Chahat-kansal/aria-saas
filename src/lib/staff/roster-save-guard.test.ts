@@ -19,7 +19,7 @@ vi.mock('@/lib/clicksend', () => ({ sendSMS: async (_to: string, m: string) => {
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 vi.mock('@/lib/staff/notices-store', () => ({ syncNotices: async () => undefined }))
 
-import { editWeek, mergeWeek, readWeek, readWorkingWeek, saveWeek, type SaveWeekInput } from './roster-store'
+import { editWeek, lockedAsStored, lockedTotals, mergeWeek, readWeek, readWorkingWeek, saveWeek, type SaveWeekInput } from './roster-store'
 import { publishWeek } from './roster-publish'
 import { applyAnswer } from './shift-answers'
 import { loadPending } from './roster-pending'
@@ -270,4 +270,25 @@ describe('mergeWeek', () => {
 
 describe('readWeek is unchanged by a refused save', () => {
   it('reads the stored week', async () => { expect(ids((await readWeek(db(), B, WEEK, TZ, null)).shifts)).toEqual(['s1', 's2']) })
+})
+
+describe('TEAM-7 — a locked shift goes back exactly as stored', () => {
+  const raw = { locked: true, id: 'k', end_time: `${WED}T17:00:00`, staff_member_id: 'uma', staff_name: 'Uma', start_time: `${WED}T09:00:00`, break_minutes: 30, cost_cents: 0, odd: 1 }
+  const lay = () => { row().shifts = [...(row().shifts as unknown[]), raw]; row().status = 'draft' }
+  const kept = () => JSON.stringify((row().shifts as Array<{ id: string }>).find(x => x.id === 'k'))
+  it('saving the week with a new price on it, and shifts added round it, does not change a byte', async () => {
+    lay(); const page = await open()
+    expect((await save([...page.map(s => ({ ...s, cost_cents: 9999, hours: 7.5, pay_flags: ['overtime_unverified'] as never })), shift('n', 'vik', THU)], page, 'Ana', { totalCostCents: 4444 })).ok).toBe(true)
+    expect(kept()).toBe(JSON.stringify(raw)); expect(ids(stored())).toContain('n'); expect(row().total_cost_cents).toBe(4444)
+  })
+  it.each([['unlocked', { locked: false }], ['moved', { start_time: `${WED}T10:00:00` }], ['given away', { staff_member_id: 'vik' }], ['noted', { notes: 'Bring keys' }], ['given a break time', { break_at: '12:00' }]])('%s by the owner, the change is saved', (_n, o) => {
+    const s = { ...usableShifts([raw], TZ).shifts[0], ...o }; expect(lockedAsStored([raw], [s], TZ)[0]).toBe(s)
+  })
+  it('a shift that is not locked is saved as it was sent', () => { const free = { ...raw, locked: false }, s = usableShifts([free], TZ).shifts[0]; expect(lockedAsStored([free], [s], TZ)[0]).toBe(s) })
+  it('the week’s wages on screen are the total worked out at the save, not the older cost on the locked shift', () => {
+    const shifts = usableShifts([raw], TZ).shifts, week = { shifts, row: { total_cost_cents: 4444 } as never }
+    expect(lockedTotals({ total_cost_cents: 0 }, week).total_cost_cents).toBe(4444)
+    expect(lockedTotals({ total_cost_cents: 7 }, { ...week, waiting: {} }).total_cost_cents).toBe(7)
+    expect(lockedTotals({ total_cost_cents: 7 }, { ...week, shifts: shifts.map(s => ({ ...s, locked: false })) }).total_cost_cents).toBe(7)
+  })
 })

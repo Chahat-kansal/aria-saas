@@ -41,7 +41,7 @@ export async function fillPattern(businessId: string, staffId: string, p: Patter
     const [pic, away] = await Promise.all([loadPicture(businessId, week, addDaysYmd(week, 6), o.now), shiftsElsewhere(businessId, week, tz, p.outlet_id)])
     const near = [...pic.days.shifts, ...away.filter(a => !pic.days.shifts.some(s => s.id === a.id))]
     const line: FillReport['weeks'][number] = { week, added: 0, taken_off: 0, skipped: [], left: null }
-    const wanted = o.clearing ? [] : await Promise.all(shiftsIn(p, week, who, randomUUID).map(s => reprice(businessId, s)))
+    const wanted = o.clearing ? [] : await (async () => { const all = shiftsIn(p, week, who, randomUUID), other = near.filter(n => !all.some(s => s.staff_member_id === n.staff_member_id && s.start_time.slice(0, 16) === n.start_time.slice(0, 16))); return Promise.all(all.map(s => reprice(businessId, s, [...other, ...all]))) })()
     const r = await changeDraft(supabaseAdmin, businessId, week, tz, p.outlet_id, shifts => {
       const f = fillWeek(shifts, wanted, staffId, week === thisWeek ? addDaysYmd(today, 1) : today, { ...pic, shifts: near })
       line.added = f.added.length; line.taken_off = f.taken_off; line.skipped = f.skipped

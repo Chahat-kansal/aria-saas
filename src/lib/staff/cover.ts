@@ -13,6 +13,7 @@ import { shiftInstant } from './roster-shape'
 import { mondayOf } from './schedule-week'
 import { loadPicture, type TeamPicture } from './shift-requests-store'
 import { whyNotFree, type FreeCheck } from './who-is-free'
+import type { WeekShift } from './week-hours'
 
 export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** TEAM-7 — agreed hours a week. null = not recorded (or casual). */ agreed?: number | null; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean; /** TEAM-2 — the hours a week they want, and whether this shift would take them past it. */ wants?: Wants | null; past_wants?: boolean }
 export interface Gap { id: string; kind: 'shift' | 'open'; week_start: string; start: string; end: string; break_minutes: number; role: string | null; /** TEAM-3 — the site it is at. */ outlet_id?: string | null; from: { id: string; name: string; reason: string | null; cost_cents: number | null } | null }
@@ -25,11 +26,11 @@ export function findGap(pic: TeamPicture, id: string): Gap | null {
 }
 
 /** What this shift costs with this person on it. null = no pay rate on file. */
-export async function costFor(businessId: string, g: Pick<Gap, 'id' | 'start' | 'end' | 'break_minutes' | 'role'>, staffIds: string[]): Promise<Map<string, number | null>> {
+export async function costFor(businessId: string, g: Pick<Gap, 'id' | 'start' | 'end' | 'break_minutes' | 'role'>, staffIds: string[], /** What everyone is on that week: someone near 38 hours costs overtime for it. */ week?: WeekShift[]): Promise<Map<string, number | null>> {
   const priced = await hydrateShiftCosts(staffIds.map(id => ({
     id: g.id, staff_member_id: id, staff_name: '', staff_color: '', outlet_id: null, area_id: null, area_name: null, role: g.role, start_time: g.start, end_time: g.end,
     break_minutes: g.break_minutes, hours: 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' as const,
-  })), businessId, supabaseAdmin)
+  })), businessId, supabaseAdmin, week)
   return new Map(priced.map((s: ShiftEntry) => [s.staff_member_id, s.pay_flags?.includes('rate_unknown') || s.cost_cents <= 0 ? null : s.cost_cents]))
 }
 
@@ -68,7 +69,7 @@ export async function candidatesFor(businessId: string, g: Gap, pic: Pick<TeamPi
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const team = ((data ?? []) as unknown as Array<Record<string, unknown>>).filter(m => m.id !== g.from?.id)
   // The person who was on is priced the same way as everyone else, so "costs more" compares like with like.
-  const cost = await costFor(businessId, g, [...team.map(m => String(m.id)), ...(g.from ? [g.from.id] : [])])
+  const cost = await costFor(businessId, g, [...team.map(m => String(m.id)), ...(g.from ? [g.from.id] : [])], pic.days.shifts)
   if (g.from) g.from.cost_cents = cost.get(g.from.id) ?? null
   const long = (Date.parse(g.end.slice(0, 16) + 'Z') - Date.parse(g.start.slice(0, 16) + 'Z')) / 3600_000 - g.break_minutes / 60
   const want = (g.role ?? '').trim().toLowerCase()

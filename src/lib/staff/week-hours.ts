@@ -30,3 +30,16 @@ export function weekSoFar<T extends Rec>(records: T[], timezone: string | null, 
   }
   return out
 }
+
+/** A rostered shift, as far as the week's hours go. */
+export interface WeekShift { id: string; staff_member_id: string; start_time: string; end_time: string; break_minutes?: number | null; absent?: unknown }
+/**
+ * TEAM-7 — the same question for a roster: what this person is down for earlier in the week than this shift. `all` is everything known for the
+ * week, the shift itself or an older copy of it included. A shift someone is marked absent from is not worked, so it does not count.
+ * It goes through weekSoFar, the pay run's own count, so the roster and the pay run cannot disagree about when overtime starts.
+ */
+export function weekBefore(s: WeekShift, all: WeekShift[], timezone: string | null, who: { employment_type: string | null; week_hours?: number | null } | null | undefined): WeekSoFar | null {
+  if (!s.staff_member_id || s.absent) return null
+  const rec = (x: WeekShift) => ({ staff_member_id: x.staff_member_id, clock_in: x.start_time, clock_out: x.end_time, break_minutes: x.break_minutes }), mine = rec(s)
+  return weekSoFar([...all.filter(x => x.staff_member_id === s.staff_member_id && x.id !== s.id && !x.absent).map(rec), mine], timezone, () => who).get(mine) ?? null
+}
