@@ -202,3 +202,8 @@ describe('a week edited while its save was on the way', () => {
   })
   it('drops an untouched shift that the save says has gone', () => { expect(carryOver([a, b], [a, b, c], [a]).map(x => x.id)).toEqual(['1', '3']) })
 })
+
+it('counting one area leaves out plain shifts in another area, and shifts with no area', () => {
+  const s = (id: string, area_id: string | null) => ({ id, area_id, staff_member_id: 'a', start_time: '2026-12-28T06:00:00', end_time: '2026-12-28T12:00:00' }) as unknown as ShiftEntry
+  expect(inOneArea([s('1', 'x'), s('2', 'y'), s('3', null)], 'x')).toHaveLength(1)
+})
