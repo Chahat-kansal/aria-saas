@@ -29,7 +29,9 @@ export async function GET(req: Request) {
       try {
         const result = await Promise.race([
           runCouncilSession(bizId),
-          new Promise<null>((_, rej) => setTimeout(() => rej(new Error('timeout')), 30000)),
+          // Was 30 s for the whole session, less than the agents plus the chair's own 22 s plan. Shops run side by
+          // side, so 100 s here stays inside h20's 300 s.
+          new Promise<null>((_, rej) => setTimeout(() => rej(new Error('timeout')), 100_000)),
         ])
         if (result && result.session) {
           sessionsCreated++
