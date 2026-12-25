@@ -9,7 +9,7 @@ import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type Mo
 import { at, dayName, dayShort, freeCheck, minuteOf, timesOf } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import { fitFor } from '@/lib/staff/fit-words'
-import { holdPress } from '@/lib/staff/hold'
+import { holdPress, ownPress } from '@/lib/staff/hold'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { intoSight, cellState, chipTimes, chipWords, daysBetween, openFit, GRID, holidayOf, initials, RULE_WORD, wordWidth, type CellState } from '@/lib/staff/schedule-grid'
 import { hatchOf, LOOKS, stripeOf, type Colours, type Look } from '@/lib/staff/schedule-look'
@@ -167,7 +167,7 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
     const up = (ev: PointerEvent) => { if (ev.pointerId !== id) return; const was = live, held = touch && (ready || ev.timeStamp - at0 >= LIFT_MS) && !live, c = was ? cellUnder(ev.clientX, ev.clientY) : null; end()
       // The click that follows a finger comes a moment after it lifts: the next press clears this, or half a second does. It used to be cleared first, and the panel opened over the menu.
       setTimeout(() => { used.current = false }, touch ? 500 : 0)
-      if (held && hand.k === 'shift') { used.current = true; now.current.onMenu({ k: 'shift', id: hand.s.id }, { x: x0, y: y0 }); return }
+      if (held && hand.k === 'shift') { ownPress(); now.current.onMenu({ k: 'shift', id: hand.s.id }, { x: x0, y: y0 }); return }
       if (!was || !c) return
       if (hand.k === 'usual') { now.current.onPlace(hand.u, c.dataset.staffId!, c.dataset.day!, areaOf(c)); return }
       if (copy || c.dataset.staffId !== hand.s.staff_member_id || c.dataset.day !== hand.s.start_time.slice(0, 10) || (areaOf(c) !== null && !inArea(hand.s, areaOf(c)!))) now.current.onMove(hand.s.id, c.dataset.staffId!, c.dataset.day!, copy, areaOf(c)) }
@@ -193,7 +193,7 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
     else if (e.pointerType === 'touch') { const n = t.closest<HTMLElement>('[data-testid="roster-person-name"]'); if (n) press(e, { k: 'person', id: n.closest<HTMLElement>('[data-person]')!.dataset.person! }); else if (cell && cell.dataset.staffId !== 'open') press(e, { k: 'empty', staff: cell.dataset.staffId!, day: cell.dataset.day!, area: areaOf(cell) }) }
   }
   /** Press and hold on a phone or tablet: the same menu as a right click. */
-  const press = (e: RPointer<HTMLElement>, m: MenuFor) => { const x = e.clientX, y = e.clientY; holdPress({ x, y, at: e.timeStamp }, () => { used.current = true; now.current.onMenu(m, { x, y }) }) }
+  const press = (e: RPointer<HTMLElement>, m: MenuFor) => { const x = e.clientX, y = e.clientY; holdPress({ x, y, at: e.timeStamp }, () => { now.current.onMenu(m, { x, y }) }) }
   const menu = (e: RMouse<HTMLDivElement>) => {
     const t = e.target as HTMLElement, chip = t.closest<HTMLElement>('.wg-chip'), cell = t.closest<HTMLElement>('[data-testid="roster-cell"]'), row = t.closest<HTMLElement>('[data-person]'), p = { x: e.clientX, y: e.clientY }
     if (chip && chip.dataset.staffId === 'open') { e.preventDefault(); onOpen(chip.dataset.shiftId!) } else if (chip) { e.preventDefault(); onMenu({ k: 'shift', id: chip.dataset.shiftId! }, p) } else if (cell && cell.dataset.staffId !== 'open') { e.preventDefault(); onMenu({ k: 'empty', staff: cell.dataset.staffId!, day: cell.dataset.day!, area: areaOf(cell) }, p) } else if (row) { e.preventDefault(); onMenu({ k: 'person', id: row.dataset.person! }, p) }
