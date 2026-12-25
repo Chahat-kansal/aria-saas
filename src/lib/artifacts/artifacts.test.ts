@@ -266,7 +266,7 @@ function fakeDeps(over: Partial<EngineDeps> = {}) {
     writeSpec: vi.fn(async () => ({ spec: { ...REPORT, blocks: [{ type: 'kpis', figures: ['revenue_7d'] }, { type: 'paragraph', text: 'Takings {{fig:revenue_7d}}.' }] } as ArtifactSpec, error: null })),
     critiquePage: vi.fn(async () => ({ ok: true, issues: [], checked: true })),
     renderInProcess: vi.fn(async () => ({ pdf: Buffer.from('%PDF-1.7 fake'), png: Buffer.from([0x89, 0x50, 0x4e, 0x47]) })),
-    sandboxEnabled: () => false,
+    sandboxEnabled: () => false, freeDesign: () => false,
     persistLedger: vi.fn(async () => 'stored' as const),
     // PARITY-7 P1 — the brand kit reader is faked here so the engine tests never touch the database.
     loadBrandKit: vi.fn(async () => ({ name: 'Sip Café', logoUrl: null, logoEmoji: null, accent: null, font: null, sources: [] })),

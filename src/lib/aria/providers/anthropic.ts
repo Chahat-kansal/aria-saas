@@ -27,6 +27,8 @@ const MODEL_IDS = {
   opus:   OPUS_MODEL_ID,
   // MIND-1 — the one model that answers a real Ask question. See src/lib/ai/model-rules.ts resolveMindModelId.
   mind:   resolveMindModelId(),
+  // FREE-DESIGN-1 — draws documents: the newer Sonnet, and a third cheaper than 4.6.
+  maker:  'claude-sonnet-5-5',
 } as const
 
 interface CallParams {
@@ -360,7 +362,8 @@ export async function callAnthropic<T = Record<string, unknown>>(
           cache_control: { type: 'ephemeral' } as any,
         }],
         messages: [{ role: 'user', content: userContent }],
-      }), { signal: ac.signal })),
+      // FREE-DESIGN-1 — the client gives up at 35 s whatever the caller asked for, so a caller that allows longer says so here.
+      }), { signal: ac.signal, ...(timeoutMs > 35_000 ? { timeout: timeoutMs } : {}) })),
       hardTimeout,
     ])
     clearTimeout(hardTimerId)

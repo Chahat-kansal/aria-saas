@@ -146,6 +146,13 @@ export async function updateHead(businessId: string, artifactId: string, patch: 
   if (error) throw new Error('Could not update the artifact: ' + error.message)
 }
 
+/** FREE-DESIGN-1 — what this business's last few files looked like, newest first, so the next one goes elsewhere. */
+export async function recentLooks(businessId: string, db: Db = supabaseAdmin): Promise<string[]> {
+  const { data, error } = await db.from('aria_task_outputs').select('data_snapshot').eq('business_id', businessId).not('data_snapshot->>design', 'is', null).order('created_at', { ascending: false }).limit(6)
+  if (error) throw new Error('Could not read earlier designs: ' + error.message)
+  return ((data ?? []) as { data_snapshot: { design?: string } | null }[]).map(r => r.data_snapshot?.design ?? '').filter(Boolean)
+}
+
 /**
  * A 60-second signed URL for one file of one version. The caller has ALREADY resolved the signed-in
  * owner's business; the version is re-read under that business, so another business's ids are a 404.

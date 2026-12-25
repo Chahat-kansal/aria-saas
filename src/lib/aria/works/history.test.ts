@@ -123,7 +123,10 @@ describe('M11B phase 5 · no parallel store, and one renderer for a plan', () =>
   const c = code(AX)
 
   it('history reuses the ?c= thread mechanism and the conversation link', () => {
-    expect(c).toContain('void loadPlansFor(restored.id)')
+    // FREE-DESIGN-1 — the jobs wait for the shop's id instead of re-running the whole reopening when it arrives.
+    expect(c).toContain('setPlansFor(restored.id)')
+    expect(c).toMatch(/if \(!plansFor \|\| !ctx\?\.businessId\) return; setPlansFor\(null\); void loadPlansFor\(plansFor\)/)
+    expect(c).toMatch(/restoredRef\.current = true\s+const id = readThreadId/)
     expect(c).toContain('conversation_id=')
     expect(c).toContain("fetch('/api/aria/works/plans?business_id=")
   })

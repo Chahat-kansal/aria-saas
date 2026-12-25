@@ -46,6 +46,14 @@ export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark', hi
   const [status, setStatus] = useState('')
 
   async function downloadPdf() {
+    // The tab is opened by the tap itself: phones block one opened later, after the file is ready.
+    const tab = window.open('', '_blank')
+    if (deliverable.artifact) {
+      // The card's own current PDF, not a second print of it.
+      const url = '/api/aria/artifacts/' + encodeURIComponent(deliverable.id) + '/download?format=pdf'
+      if (tab) tab.location.href = url; else window.location.href = url
+      return
+    }
     setPdfLoading(true)
     setStatus('')
     try {
@@ -55,9 +63,9 @@ export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark', hi
         body: JSON.stringify({ outputId: deliverable.id }),
       })
       const data = await res.json() as { pdf_url?: string; error?: string }
-      if (data.pdf_url) { window.open(data.pdf_url, '_blank'); setStatus('PDF ready') }
-      else setStatus(data.error ?? 'PDF export failed')
-    } catch (e) { setStatus((e as Error).message) }
+      if (data.pdf_url) { if (tab) tab.location.href = data.pdf_url; else window.location.href = data.pdf_url; setStatus('PDF ready') }
+      else { tab?.close(); setStatus(data.error ?? 'PDF export failed') }
+    } catch (e) { tab?.close(); setStatus((e as Error).message) }
     finally { setPdfLoading(false) }
   }
 
@@ -125,11 +133,12 @@ export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark', hi
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <button className={btnBase} style={view === 'chart' ? btnActiveStyle : btnStyle} onClick={() => setView('chart')}>
+        {/* FREE-DESIGN-1 — under a file card there is no chart view to go back to, so this button did nothing there. */}
+        {!hidePreview && <button className={btnBase} style={view === 'chart' ? btnActiveStyle : btnStyle} onClick={() => setView('chart')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><rect x="3" y="3" width="18" height="18" rx="2"/><path strokeLinecap="round" d="M7 16l4-4 4 4"/></svg>
           Chart
-        </button>
-        <button className={btnBase} style={view === 'summary' ? btnActiveStyle : btnStyle} onClick={() => setView('summary')}>
+        </button>}
+        <button className={btnBase} style={view === 'summary' ? btnActiveStyle : btnStyle} aria-pressed={view === 'summary'} onClick={() => setView(v => (hidePreview && v === 'summary' ? 'chart' : 'summary'))}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><path strokeLinecap="round" d="M4 6h16M4 10h16M4 14h10"/></svg>
           Summary
         </button>

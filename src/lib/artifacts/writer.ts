@@ -10,6 +10,8 @@ import { callModel } from '@/lib/ai/gateway'
 import type { ArtifactKind, ArtifactLayout, ArtifactSpec } from './types'
 import { ARTIFACT_SIZE_KEYS, SPEC_LAYOUTS } from './types'
 import { normaliseSpec } from './spec'
+import { FONTS, pageSize, readPatch, type DesignPatch } from './design/free'
+import type { BrandKit } from './design/brand-kit'
 
 export interface ModelSpend { cost_cents: number; calls: number }
 
@@ -124,4 +126,70 @@ export async function writeSourceHtml(p: { businessId: string; spec: ArtifactSpe
   if (res.outcome === 'ok_at_ceiling' || res.outcome === 'truncated_mid_structure') return { html: null, error: 'the designer ran out of room before finishing the page' }
   const m = /<!DOCTYPE html[\s\S]*<\/html>/i.exec(res.raw) ?? /<html[\s\S]*<\/html>/i.exec(res.raw)
   return m ? { html: m[0], error: null } : { html: null, error: 'the designer did not return an HTML document' }
+}
+
+/* ── FREE-DESIGN-1 — the page itself, designed from nothing ───────────────────────────────────── */
+
+const FREE_SYSTEM = `You are the art director and designer for an Australian small business. You design ONE finished document as a single HTML page with its own CSS. It is printed to PDF and read on a phone. Nobody will recognise it as a template, because it is not one: composition, type, colour and ornament are all yours, chosen for this business, this document and this reader.
+
+HOW TO WORK
+- Decide the look first. You are given a few starting points; take the one that suits the document, push it, and make it specific to this shop. If the owner asked for a look, theirs wins. Then every element obeys it.
+- Avoid the generic report: a coloured cover band with a circle in the corner, a row of identical rounded cards, a left-border callout, italic serif headlines on cream, small grey capitals over everything. If yours starts to look like that, change it.
+- Use the page. Real scale contrast, a composition that is not just a stack, at least one drawn element made for this document (inline SVG or CSS: a cup, a crate, a map line, a big numeral, a pattern). No clip-art, no emoji as decoration, no known brand or character.
+- Every page must look finished: nothing cut off, no overlap, no near-empty page, no heading left alone at the foot of a page (use break-inside: avoid on items and break-after: avoid on headings). Body text at least 10.5pt, text contrast at least 4.5 to 1.
+- Lead with what the reader needs. Plain Australian English. No filler and no text about the document itself.
+
+THE PAGE
+- Put these on <html>: data-look (the starting point's id plus three or four words), data-paper, data-ink, data-primary, data-accent (hex colours you use; charts and the Word file follow them), data-fonts (up to three names, headline face first).
+- Fonts you may name: ${FONTS.join(', ')}. They are loaded for you. Load nothing else: no links, scripts, web images or @import. Pictures you draw are inline SVG.
+- Do not write @page rules. The page runs to its edges on the left, right and at the top of page one, so give your own side padding (at least 40px). Later pages get a 13mm band of the paper colour above and below, so nothing needs repeating there. Do not set a height on the whole document; fixed px or mm sizes elsewhere, no vh or vw.
+
+REAL FIGURES AND RECORDS — leave markers; code fills them from the owner's records:
+- <b data-fig="KEY"></b> prints one figure, already formatted with its $ or %.
+- <article data-each="TABLE" data-where="category=Coffee" data-limit="12"> … </article> repeats that element for each row. Inside it: <span data-col="product"></span> prints a column, <i data-bar="revenue"></i> gets a width in per cent of the largest row, <span data-index></span> the position, <img data-photo> the item's own photo (price_list only; it disappears when there is none, so the item must still look right). Prefer this over tables for menus, catalogues and rankings.
+- <table data-table="TABLE" data-columns="product,price" data-where="…" data-limit="…"></table> is filled with thead and tbody; number cells have class "n". Style table, th and td.
+- <div data-chart="0" data-w="640" data-h="260"></div> draws the plan's chart of that number, in your colours.
+- <span data-logo></span> the shop's logo, <time data-date></time> today's date.
+Never write out rows, names, prices or totals from the records yourself: use the markers, and cover EVERY category or row the owner asked for. A dollar amount or percentage you type yourself is printed as "unknown", unless the owner typed it. Say nothing about allergies or diets; the allergens column prints itself with data-col="allergens".
+
+The PLAN is the content someone already checked. Use its facts and order of importance; you may rewrite its words, drop weak parts and choose better markers. Keep the source compact (well under 500 lines): CSS classes and markers, not repetition.
+
+Return only the HTML document, from <!DOCTYPE html> to </html>.`
+
+const asHtml = (raw: string) => (/<!DOCTYPE html[\s\S]*<\/html>/i.exec(raw) ?? /<html[\s\S]*<\/html>/i.exec(raw))?.[0] ?? null
+
+export async function writeDesign(p: { businessId: string; request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; recent: readonly string[]; instruction?: string | null }, spend: ModelSpend): Promise<{ html: string | null; error: string | null }> {
+  const b = p.brand
+  const res = await callModel({
+    businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model: 'maker', systemPrompt: FREE_SYSTEM,
+    userPrompt: ['THE OWNER ASKED FOR: ' + p.request, p.instruction ? 'AND NOW SAYS: ' + p.instruction : '', 'SIZE: ' + pageSize(p.spec).words + '.',
+      'BRAND: ' + (b?.name ?? 'no name set') + (b?.accent ? ' · colour ' + b.accent : '') + (b?.font ? ' · font ' + b.font : '') + (b?.logoUrl ? ' · has a logo' : ' · no logo') + '. Let the brand colour appear; it need not rule.',
+      'STARTING POINTS:\n' + p.directions.map(d => '- ' + d.id + ': ' + d.idea).join('\n'),
+      p.recent.length ? 'THEIR LAST FILES LOOKED LIKE THIS, so go somewhere else: ' + p.recent.join(' | ') : '',
+      'PLAN:\n' + JSON.stringify({ ...p.spec, theme: undefined }), 'RECORDS:\n' + p.catalogue].filter(Boolean).join('\n\n'),
+    maxTokens: 20_000, timeoutMs: 150_000, requestSummary: 'artifact/design',
+  })
+  spend.cost_cents += res.cost_cents; spend.calls += 1
+  if (!res.ok || !res.raw) return { html: null, error: res.error_message ?? 'the designer did not answer' }
+  const html = asHtml(res.raw)
+  return html ? { html, error: null } : { html: null, error: 'the designer did not finish the page' }
+}
+
+const PATCH_SYSTEM = `You change a finished HTML page exactly as asked and touch nothing else. Return JSON only: {"edits":[{"find":"an exact, unique piece of the page source","replace":"what goes there instead"}],"css":"rules added at the end of the page, if styling is all that is needed"}.
+- "find" must be copied character for character from the source, long enough to appear once, short enough to be cheap.
+- Prefer css for looks (size, colour, spacing) and edits for words and structure. Return only what the change needs.
+- Markers such as data-fig, data-each, data-col, data-table, data-chart and data-photo are filled in with the owner's records afterwards: keep them, and use the same markers for any new figure (keys are listed). A dollar amount or percentage you type is printed as "unknown" unless the owner typed it.
+- No scripts, links or web images.`
+
+/** A small change to a finished page: what to replace, not the page again. */
+export async function patchDesign(p: { businessId: string; html: string; instruction: string; catalogue?: string; problems?: boolean }, spend: ModelSpend): Promise<{ patch: DesignPatch | null; error: string | null }> {
+  const res = await callModel<Record<string, unknown>>({
+    businessId: p.businessId, agentKey: 'artifact_writer', role: 'document', model: 'maker', systemPrompt: PATCH_SYSTEM,
+    userPrompt: (p.problems ? 'SOMEONE LOOKED AT THE PRINTED PAGE AND SAW THESE PROBLEMS. FIX THEM:\n' : 'THE OWNER WANTS THIS CHANGED:\n') + p.instruction + '\n\nPAGE SOURCE:\n' + p.html.slice(0, 90_000) + (p.catalogue ? '\n\nRECORDS:\n' + p.catalogue : ''),
+    maxTokens: 8000, timeoutMs: p.problems ? 60_000 : 90_000, requestSummary: 'artifact/design-' + (p.problems ? 'fix' : 'change'),
+  }, {})
+  spend.cost_cents += res.cost_cents; spend.calls += 1
+  if (!res.ok || !res.data) return { patch: null, error: res.error_message ?? 'the designer did not answer' }
+  const patch = readPatch(res.data)
+  return patch.edits.length || patch.css.trim() ? { patch, error: null } : { patch: null, error: 'the designer found nothing to change' }
 }
