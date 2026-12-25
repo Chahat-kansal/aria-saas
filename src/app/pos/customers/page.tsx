@@ -5,10 +5,13 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { useShopView } from '@/components/pos/shop/use-shop-view'
 import ViewButton from '@/components/pos/shop/ViewButton'
+import CustomerTools from '@/components/pos/CustomerTools'
+import { useReader } from '@/lib/query/use-read'
 import CardBox from '@/components/pos/shop/CardBox'
 
-interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spend?: number | null; visit_count?: number | null; last_visit?: string | null; group_name?: string | null; created_at: string; }
+interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spend?: number | null; visit_count?: number | null; last_visit?: string | null; group_name?: string | null; created_at: string; group_id?: string | null; customer_group_id?: string | null; price_list_id?: string | null }
 interface Group { id: string; name: string; }
+interface PriceList { id: string; name: string; customer_group_ids?: string[] | null }
 
 function Sparkline({ values }: { values: number[] }) {
   if (!values || values.filter(v => v > 0).length < 2) {
@@ -24,6 +27,19 @@ function Sparkline({ values }: { values: number[] }) {
   )
 }
 
+/** The list comes 200 at a time. It used to stop at the first 50. */
+async function everyone(): Promise<{ customers: Customer[] }> {
+  const all: Customer[] = []
+  for (let offset = 0; offset < 20_000; offset += 200) {
+    const d = await fetch(`/api/pos/customers?limit=200&offset=${offset}`).then(r => r.json()).catch(() => null) as { customers?: Array<Customer & { total_spent?: number | null }> } | null
+    const page = d?.customers ?? []
+    // The till adds spend up in total_spent; the older total_spend is empty for most people.
+    all.push(...page.map(c => ({ ...c, total_spend: Number(c.total_spent ?? c.total_spend ?? 0) })))
+    if (page.length < 200) break
+  }
+  return { customers: all }
+}
+
 export default function CustomersPage() {
   const [box, setView, shop] = useShopView('customers')
   const router = useRouter()
@@ -32,19 +48,23 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [selectedGroup, setSelectedGroup] = useState('')
+  const [priceLists, setPriceLists] = useState<PriceList[]>([]), [selectedList, setSelectedList] = useState(''), read = useReader()
   const [performances, setPerformances] = useState<Record<string, number[]>>({})
   const [businessId, setBusinessId] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [cRes, gRes] = await Promise.all([
-      fetch('/api/pos/customers').then(r => r.json()).catch(() => ({ customers: [] })),
+    const [cRes, gRes, lRes] = await Promise.all([
+      everyone(),
       fetch('/api/pos/customer-groups').then(r => r.json()).catch(() => ({ groups: [] })),
+      read<{ price_lists?: PriceList[] }>('/api/pos/price-lists', { what: 'your price lists', quiet: true }).catch(() => null),
     ])
-    setCustomers(cRes.customers || [])
+    const named = new Map<string, string>((gRes.groups || []).map((g: Group) => [g.id, g.name]))
+    setCustomers(cRes.customers.map(c => ({ ...c, group_name: c.group_name ?? named.get(c.group_id ?? c.customer_group_id ?? '') ?? null })))
     setGroups(gRes.groups || [])
+    setPriceLists(lRes?.price_lists ?? [])
     setLoading(false)
-  }, [])
+  }, [read])
 
   useEffect(() => {
     try {
@@ -66,8 +86,12 @@ export default function CustomersPage() {
   const filtered = customers.filter(c => {
     if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !(c.email || '').toLowerCase().includes(search.toLowerCase()) && !(c.phone || '').includes(search)) return false
     if (selectedGroup && c.group_name !== selectedGroup) return false
+    // On a price list by themselves, or through their group.
+    if (selectedList && c.price_list_id !== selectedList && !(priceLists.find(l => l.id === selectedList)?.customer_group_ids ?? []).includes(c.group_id ?? c.customer_group_id ?? '-')) return false
     return true
   })
+
+  const tool = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, spent: Number(c.total_spend) || 0, visits: c.visit_count ?? 0, points: c.loyalty_points ?? 0, group: c.group_name ?? null })
 
   // Blue header is branded — stays in both modes
   const hdr: React.CSSProperties = { padding: '11px 14px', background: '#006AFF', color: 'white', fontWeight: 700, fontSize: 13, textAlign: 'left', whiteSpace: 'nowrap' }
@@ -95,11 +119,7 @@ export default function CustomersPage() {
             style={{ padding: '8px 18px', borderRadius: 6, border: 'none', background: '#006AFF', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Mark e="👤 " as={Plus} />Add Customer
           </button>
-          {['↑ Export', '↓ Import', '⊗ Merge'].map(label => (
-            <button key={label} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--shadow-sm)' }}>
-              {label}
-            </button>
-          ))}
+          <CustomerTools all={customers.map(tool)} shown={filtered.map(tool)} onDone={() => void load()} />
           <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginLeft: 4 }}>{filtered.length} Results</span>
         </div>
       </div>
@@ -122,8 +142,9 @@ export default function CustomersPage() {
         </div>
         <div>
           <label style={lblS}>Price List</label>
-          <select style={{ ...inS, cursor: 'pointer' }}>
+          <select value={selectedList} onChange={e => setSelectedList(e.target.value)} style={{ ...inS, cursor: 'pointer' }}>
             <option value="">Select...</option>
+            {priceLists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </div>
       </div>

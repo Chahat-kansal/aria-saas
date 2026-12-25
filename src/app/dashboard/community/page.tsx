@@ -505,7 +505,7 @@ export default function CommunityOwnerPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {filtered.map(p => {
             const tMeta = TYPE_META[p.post_type] ?? TYPE_META.update
-            const sMeta = STATUS_META[p.status]
+            const sMeta = STATUS_META[p.status] ?? { ...Object.values(STATUS_META)[0], label: String(p.status ?? 'Unknown') }
             const expiresLabel = fmtExpiresIn(p.expires_at)
             const isExpired = p.is_expired
             const firstMedia = p.media_urls?.[0]

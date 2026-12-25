@@ -66,7 +66,7 @@ export default function AuditChecksPage() {
     const last5 = audits.slice(0, 5)
     if (last5.length < 3) return [] as string[]
     const counts: Record<string, number> = {}
-    for (const a of last5) for (const r of a.results ?? []) if (!r.passed && r.required) counts[r.name] = (counts[r.name] ?? 0) + 1
+    for (const a of last5) for (const r of Array.isArray(a.results) ? a.results : []) if (!r.passed && r.required) counts[r.name] = (counts[r.name] ?? 0) + 1
     return Object.entries(counts).filter(([, c]) => c >= 3).map(([name]) => name)
   })()
 
@@ -113,7 +113,7 @@ export default function AuditChecksPage() {
             <div className="m-order-first" style={{ background: S.surface, border: '1px solid ' + S.border, borderRadius: 16, padding: 20, height: 'fit-content', position: 'sticky', top: 24 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}><h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Detail</h2><button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: S.dim, fontSize: 18, lineHeight: 1, padding: 0 }}>×</button></div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {selected.results.map((r, i) => (
+                {(Array.isArray(selected.results) ? selected.results : []).map((r, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <span style={{ fontSize: 14, color: r.passed ? S.green : (r.required ? '#EF4444' : '#F59E0B') }}>{r.passed ? '✓' : '✗'}</span>
                     <div style={{ flex: 1 }}><p style={{ fontSize: 13, margin: 0, color: r.passed ? '#e8ede7' : (r.required ? '#fca5a5' : '#FCD34D') }}>{r.name}</p>{r.note && <p style={{ fontSize: 11, color: S.muted, margin: '2px 0 0' }}>{r.note}</p>}</div>

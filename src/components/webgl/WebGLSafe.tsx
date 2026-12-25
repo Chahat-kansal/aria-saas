@@ -34,7 +34,7 @@ export function AriaOrbFallback() {
           animation: 'ariaOrbBreath 3.2s ease-in-out infinite',
         }}
       />
-      <style>{`@keyframes ariaOrbBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}@media (prefers-reduced-motion: reduce){[aria-label="Aria"]>div{animation:none!important}}`}</style>
+      <style dangerouslySetInnerHTML={{ __html: `@keyframes ariaOrbBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}@media (prefers-reduced-motion: reduce){[aria-label="Aria"]>div{animation:none!important}}` }} />
     </div>
   )
 }

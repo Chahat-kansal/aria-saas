@@ -84,3 +84,17 @@ Known, from before and not changed: Export, Import and Merge on the customers pa
 Check: `scripts/ui/shop-parity.mjs` opens every POS page in both looks. All on a pretend store.
 
 Tools on these pages: Hallmark's checker and Unslop's list of signs were run after the pages were drawn. Emoji icons became line icons (`Mark.tsx`, shop look only), the palette became tokens, spacing went onto a 4 px grid, presses are felt, and empty pages carry a Hairline figure. 21st was not used: no key is set. Hallmark still counts 84 colour literals, mostly note, coin and drawing colours and the light values.
+
+## 26 Dec 2026: what was broken, and the external links (design left alone, founder's call)
+
+Picture 4 (customer pages) and the external apps in picture 5 are NOT to be redesigned: "they are great already just check for errors". `scripts/phone-pass/external-links.mjs` opens all of them (104 pages, signed in, as a visitor, and read-only against the live site) and lists crashes, failed calls, dead links and missing pictures.
+
+- POS customers: spend read a column the route never sent, so everyone showed $0.00; the list stopped at 50; Export, Import and Merge had no handlers; the price-list and group filters matched nobody. All work, through the dashboard's own import and merge routes.
+- Online store: took a product with required options without asking. It now asks. A basket saved before this with a missing choice drops that line.
+- Item page: a missing choice was explained off the screen; a group asking for more choices than it has could never be added.
+- Limit on `/api/public`: 30 a minute was shared by everyone on the shop's own internet, screens included. Reading is 100, each pickup screen counts on its own, saving stays at 30.
+- Owner chat: `>` inside a `<style>` child made React throw the server's page away. Same fix on five siblings.
+- Order page: "Ready in any moment", and "~15 min" for ever on an old order.
+- Four dashboard pages fell over on a value they did not know.
+
+Not changed, for the founder: Sip's booking hours (from 7:00) start before its opening hours (9:00), they are two separate settings; "Open Drawer" on /pos/close and "Settings" on a connected integration have no handler; a merge keeps the higher points and spend, it does not add them.
