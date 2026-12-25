@@ -92,3 +92,25 @@ All seven steps are built. Bar results from real runs are in the table at the en
 - A quick mouse click on a menu item could do nothing.
 - The arrow beside Publish was cut off at 1366px.
 
+- When Week opened beside the shift panel, the shift just drawn slid under the day headings and could not be dragged (bar 6).
+- A shift that leave had turned into an open shift was still drawn on the person's row (bar 8).
+- The week builder could add shifts but not lengthen them, so in a week with public holidays people stayed 5 hours short of their contract (bar 11).
+
+## Bars, from real runs only
+"Before" means the run was made before the last fixes, so it does not prove them. The joined run decides.
+
+| Bar | Last result | What changed since |
+|---|---|---|
+| 3, 5, 7, 12, 14 | Green, joined branch | |
+| 4, 9, 10 | Green, check builder's run | |
+| 6 laptop | Red (moved, but one row off) | Scroll and edge-scroll fixed. Not run again. |
+| 6 phone | Green on this branch, red on the joined branch, which had older code | |
+| 8 | Red, two conditions | Chip on the row fixed, not run again. Leave missing from the pay line is in the pay code. |
+| 11 | Red, four conditions | Undo and short hours fixed, not run again. See below for the other two. |
+| 13 | Red: need per area is not recorded | Needs `pos_staffing_rules.area_id`. |
+| 15 | Red, early run on older code | Publish sheet built since. Not run again. |
+| 23 | Not run on this code | Way back and side by side built. |
+
+Parked, bar 11: a person whose first-aid certificate has run out is still rostered and flagged. Leaving them off is the owner's decision. The locked shift differs from what was stored before the build; the likely cause is the save filling in its cost, not confirmed.
+
+Gates at the last code commit: tsc 0, 329 test files and 4,683 tests green, lint clean on the changed files. No production build was made of this last code. Not pushed.
