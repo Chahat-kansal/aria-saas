@@ -1,4 +1,5 @@
 'use client'
+import { nextConsent } from '@/lib/loyalty/next-consent'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
@@ -531,7 +532,7 @@ export default function LoyaltySignInPage() {
         </div>
       )
       const toggle = (label: string, key: 'marketing_consent' | 'email_consent' | 'sms_consent') => (
-        <button type="button" onClick={() => setAcct(a => a ? { ...a, [key]: !a[key] } : a)}
+        <button type="button" onClick={() => setAcct(a => a ? { ...a, ...nextConsent(a, key) } : a)}
           style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontFamily: FONT, fontSize: 14, cursor: 'pointer' }}>
           <span style={{ width: 38, height: 22, borderRadius: 999, background: acct?.[key] ? ACCENT : '#ddd', padding: 2, flexShrink: 0, transition: 'background 150ms' }}>
             <span style={{ display: 'block', width: 18, height: 18, borderRadius: '50%', background: INK, transform: acct?.[key] ? 'translateX(16px)' : 'translateX(0)', transition: 'transform 150ms' }} />

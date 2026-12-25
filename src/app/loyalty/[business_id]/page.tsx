@@ -16,6 +16,7 @@ export default function LoyaltyEnrolPage() {
   const [biz, setBiz] = useState<{ name: string; slug?: string | null } | null>(null)
   const [config, setConfig] = useState<Config | null>(null)
   const [form, setForm] = useState({ name: '', email: '', phone: '', birthday: '' })
+  const [offersOk, setOffersOk] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
@@ -42,7 +43,7 @@ export default function LoyaltyEnrolPage() {
     if (!form.name || !form.phone) { setError('Name and phone are required'); return }
     setSubmitting(true); setError('')
     const r = await fetch(`/api/public/loyalty/${bid}/enrol`, { // a dropped connection left the button on "…" for good
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, turnstile_token: turnstileToken }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, offers_ok: offersOk, business_id: bid, turnstile_token: turnstileToken }),
     }).catch(() => null)
     const d = await r?.json().catch(() => null) ?? { error: 'We could not reach the server. Please try again.' }
     if (d.error) setError(d.error); else setDone(true)
@@ -166,10 +167,14 @@ export default function LoyaltyEnrolPage() {
                 <input id={'join-' + key} autoComplete={key === 'phone' ? 'tel' : key === 'birthday' ? 'bday' : key} type={type} value={(form as Record<string, string>)[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} placeholder={placeholder} style={inp} />
               </div>
             ))}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, fontSize: 14.5, lineHeight: 1.45, color: INK, cursor: 'pointer' }}>
+              <input type="checkbox" checked={offersOk} onChange={e => setOffersOk(e.target.checked)} style={{ width: 22, height: 22, flexShrink: 0, accentColor: INK }} />
+              <span>Send me offers from {biz.name} by text and email. I can stop any time.</span>
+            </label>
             {error && <p style={{ color: '#b42318', fontSize: 13 }}>{error}</p>}
             <TurnstileWidget onToken={setTurnstileToken} theme="light" />
             <button onClick={submit} disabled={submitting} style={{ height: 48, borderRadius: 12, border: BORDER, background: ACCENT, color: INK, fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: FONT, opacity: submitting ? 0.6 : 1 }}>{submitting ? 'Joining…' : 'Join loyalty programme →'}</button>
-            <p style={{ fontSize: 12, color: INK_SOFT, textAlign: 'center', lineHeight: 1.4 }}>By joining you agree to receive SMS updates from {biz.name}. Reply STOP to opt out anytime.</p>
+            <p style={{ fontSize: 12, color: INK_SOFT, textAlign: 'center', lineHeight: 1.4 }}>You can join and earn rewards without getting offers.</p>
           </div>
         )}
       </div>

@@ -79,8 +79,8 @@ export async function linkOrCreateMembership(
     business_id: businessId, name: displayName, loyalty_identity_id: identityId,
     email: email || null, phone: phone || null,
     ...encryptCustomerPII(pii, businessId),
-    marketing_consent: true, email_consent: !!email, sms_consent: !!phone, consent_captured_at: new Date().toISOString(),
-    consent_source: 'online', source: 'loyalty_network',
+    // CONSENT-2 (founder, 25 Dec 2026): signing in or ordering is not agreeing to marketing. They switch it on in their account.
+    marketing_consent: false, email_consent: false, sms_consent: false, source: 'loyalty_network',
     points_balance: 0, stamps_count: 0, loyalty_points: 0,
   }).select('id').single(), 'pos_customers insert')
   await assignMembersGroup(created!.id as string, businessId)
