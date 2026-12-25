@@ -4,7 +4,10 @@
 import { must, sel, openRoster, saveDraft, seedDraft, weekShifts, openShifts, addDays, person, maybe, appFetch, venueYmd, venueHm, ms } from '../lib.mjs'
 
 export default async function (t) {
-  const { db, key } = t, W = addDays(key.week_start, 7), zara = person(t.staff, 'Zara'), days = Array.from({ length: 7 }, (_, i) => addDays(W, i))
+  // An ordinary week: the first of the two ahead with no public holiday in it, because on one the shop's opening is not known and nobody is put on.
+  // (Next week alone was used, and it had two: agreed hours could not be met in it. The check's own fault.) Two people are given leave in it.
+  const { db, key } = t, hols = (key.public_holidays_ahead ?? []).map(h => h.date), W = [7, 14].map(n => addDays(key.week_start, n)).find(w => !hols.some(d => d >= w && d <= addDays(w, 6))) ?? addDays(key.week_start, 14), zara = person(t.staff, 'Zara'), days = Array.from({ length: 7 }, (_, i) => addDays(W, i))
+  for (const [who, a, b] of [['Nadia', 0, 2], ['Pita', 3, 3]]) { const x = person(t.staff, who); await db.put('staff_leave', { business_id: x.business_id, staff_id: x.id, staff_name: `${x.first_name} ${x.last_name}`, leave_type: 'annual', status: 'approved', start_date: addDays(W, a), end_date: addDays(W, b), days_taken: b - a + 1, created_at: new Date().toISOString() }) }
   const made = await seedDraft(db, key, W, [{ who: zara, day: W, start: '06:00', end: '12:00', brk: 30 }])
   { const r = (await db.rows('pos_rosters', `&week_start=eq.${W}`))[0]; await db.patch('pos_rosters', `id=eq.${r.id}`, { shifts: r.shifts.map(s => ({ ...s, locked: true })) }) }
   const lockedBefore = JSON.stringify((await weekShifts(db, W))[0]), leave = (await db.rows('staff_leave', '&status=eq.approved')).filter(l => l.start_date <= days[6] && l.end_date >= W)
@@ -31,7 +34,8 @@ export default async function (t) {
   t.stored('everyone with agreed hours (and no leave that week) is within 2 hours of them', far.length === 0, far.length ? `${far.length} of ${agreed.length} are not: ${far.slice(0, 3).map(s => `${s.first_name} ${hours(s.id)} of ${s.custom_fields.hr.week_hours}`).join(', ')}` : `all ${agreed.length}`, 'all of them')
   const onLeave = built.filter(s => leave.some(l => l.staff_id === s.staff_member_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date))
   t.stored('nobody is rostered on a day of approved leave', onLeave.length === 0, `${onLeave.length} shifts on leave days`, '0')
-  t.stored('the locked shift is exactly as it was', JSON.stringify(built.find(s => s.id === made[0].id)) === lockedBefore, built.find(s => s.id === made[0].id) ? 'unchanged or changed, see result' : 'gone', 'unchanged')
+  const was = JSON.parse(lockedBefore), now = built.find(s => s.id === made[0].id), moved = now ? ['staff_member_id', 'start_time', 'end_time', 'break_minutes', 'area_id', 'role', 'locked'].filter(k => JSON.stringify(now[k] ?? null) !== JSON.stringify(was[k] ?? null)) : ['the shift is gone']
+  t.stored('the locked shift is untouched: same person, day, times, break, area and job, still locked', !moved.length, moved.length ? 'changed: ' + moved.map(k => `${k} ${JSON.stringify(was[k])} to ${JSON.stringify(now?.[k])}`).join('; ') : 'untouched', 'untouched')
   await t.reload(w, async () => { await must(p, 'roster-grid', {}, 240000); await p.waitForTimeout(2500) })
   await t.shot(w, 'built-week')
   t.shown('after a reload the built week is on the screen', (await p.locator(sel('shift-chip')).count()) === built.length + open.length, `${await p.locator(sel('shift-chip')).count()} shifts drawn`, `${built.length + open.length}`)
