@@ -107,7 +107,7 @@ export async function siteWeek(bid: string, weekStart: string, now = new Date())
   const out = new Map<string, SiteWeek>(sites.map(s => [s.id, line(s.id, s.name)])), none = line(null, 'No site on record')
   for (const r of (rosterQ.data ?? []) as Array<{ outlet_id: string; shifts: unknown; published: boolean | null; status: string | null }>) {
     const t = out.get(r.outlet_id); if (!t) continue
-    const { shifts } = usableShifts(r.shifts, tz)
+    const shifts = usableShifts(r.shifts, tz).shifts.filter(s => !s.absent)
     if (shifts.length) t.published = r.published === true || r.status === 'published'
     for (const s of shifts) { t.rostered_hours += s.hours; if (s.cost_cents > 0 && !s.pay_flags?.includes('rate_unknown')) t.rostered_cents += s.cost_cents; else t.rostered_unknown++ }
   }

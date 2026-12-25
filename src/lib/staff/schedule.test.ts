@@ -66,11 +66,11 @@ it('four weeks drawn: a tap on this week edits, on another opens it; leave, open
 })
 
 describe('nothing the three views could do was lost', () => {
-  const src = (f: string) => readFileSync(f, 'utf8'), sch = src('src/components/staff/Schedule.tsx'), line = src('src/components/staff/DayLine.tsx'), weeks = src('src/components/staff/WeeksView.tsx'), page = src('src/app/dashboard/staff/roster/page.tsx'), sheets = src('src/components/staff/DayLineSheets.tsx')
+  const src = (f: string) => readFileSync(f, 'utf8'), sch = src('src/components/staff/Schedule.tsx'), line = src('src/components/staff/DayLine.tsx'), weeks = src('src/components/staff/WeeksView.tsx'), page = src('src/app/dashboard/staff/roster/page.tsx'), sheets = src('src/components/staff/DayLineSheets.tsx'), host = src('src/components/staff/ScheduleSheets.tsx')
   it.each<[string, () => boolean]>([
     ['add a shift by tapping an empty day', () => line.includes('onAdd(p.id, d)') && weeks.includes('onEmpty(x.p.id, d)')],
-    ['open a shift, change everything on it', () => line.includes('onEdit(sheetShift)') && sch.includes('onEdit(mine)')],
-    ['take a shift off', () => sheets.includes('Take it off') && line.includes("onChange(shifts.filter(x => x.id !== sheetShift.id)")],
+    ['open a shift, change everything on it', () => host.includes('onEdit(shift)') && sheets.includes("tool('Edit everything', onMore)") && line.includes("onSheet({ k: 'shift', id: s.id })") && sch.includes("setOn({ k: 'shift', id: mine.id })")],
+    ['take a shift off', () => sheets.includes('Take it off') && sheets.includes('onChange(shifts.filter(x => x.id !== shift.id)')],
     ['give it to someone, move it, drag it', () => sheets.includes('Give it to someone') && line.includes('onDown: grab(s, false)')],
     ['see leave, times they can’t work, and what they answered', () => ['away.word', 'cantWork(', 'declined_at'].every(x => (line + src('src/components/staff/dayline-bits.tsx')).includes(x))],
     ['see what a shift costs', () => sheets.includes('costs ${usd') && weeks.includes('usd(s.cost_cents)')],
@@ -79,7 +79,7 @@ describe('nothing the three views could do was lost', () => {
     ['wide hours through the whole week', () => sch.includes('Wide hours in the week')],
     ['short stretches and who is free', () => line.includes('<ShortSheet')],
     ['fill an open shift, and now make one', () => line.includes('<CoverSheet') && sch.includes('<OpenShiftSheet')],
-    ['hours someone wants, and calling them', () => line.includes('<PersonSheet')],
+    ['hours someone wants, and calling them', () => host.includes('<PersonSheet') && line.includes("onSheet({ k: 'person'") && sch.includes('onPerson={')],
     ['the plain grid when the rest cannot be read', () => page.includes('<RosterGrid') && page.includes('{lineFailed && !loading && !loadFailed')],
   ])('%s', (_n, ok) => { expect(ok()).toBe(true) })
   it('changing week asks before it loses unsaved changes', () => { expect(page).toContain('onPrevWeek={() => openWeek('); expect(page).toContain('onNextWeek={() => openWeek('); expect(page).toContain("if (dirty.current && !confirm(") })

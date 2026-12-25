@@ -6,13 +6,14 @@
  * Pure and client-safe.
  */
 import type { ShiftEntry } from './roster'
+import { offDuring, type Window } from './time-off'
 import { clashesWithAvailability, unavailableWindow, type AvailabilityRow } from './roster-shape'
 
 export const REST_HOURS = 10
 
 export interface FreeCheck {
   shifts: Array<Pick<ShiftEntry, 'id' | 'staff_member_id' | 'start_time' | 'end_time'> & { break_minutes?: number }>
-  leave: Array<{ staff_id: string; start_date: string; end_date: string; status: string }>
+  leave: Array<{ staff_id: string; start_date: string; end_date: string; status: string; /** TEAM-5 — the hours, when it is only part of a day. */ part?: Window | null }>
   unavailable: AvailabilityRow[]
   /** TEAM-3 — hours off between shifts the award asks for (award-rules.ts). Omitted = REST_HOURS. */
   rest_hours?: number | null
@@ -26,8 +27,9 @@ const ms = (naive: string) => Date.parse(naive.slice(0, 16) + ':00Z')
 
 /** null = free. `ignore` holds shift ids being given away in the same move (a swap). */
 export function whyNotFree(staffId: string, start: string, end: string, c: FreeCheck, ignore: string[] = [], brk = 0): string | null {
-  const day = start.slice(0, 10), lastDay = end.slice(0, 10)
-  const away = c.leave.find(l => l.staff_id === staffId && l.start_date <= lastDay && l.end_date >= day)
+  const day = start.slice(0, 10)
+  const away = c.leave.find(l => l.staff_id === staffId && offDuring(l, start, end))
+  if (away?.part) return `${away.status === 'approved' ? 'on leave' : 'has asked for leave'} ${away.part.from} to ${away.part.to}`
   if (away) return away.status === 'approved' ? 'on leave that day' : 'has asked for leave that day'
   const cant = c.unavailable.find(r => r.staff_member_id === staffId && clashesWithAvailability(r, start, end))
   if (cant) { const w = unavailableWindow(cant); return w ? `can't work ${w} that day` : "can't work that day" }

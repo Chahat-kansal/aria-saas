@@ -132,7 +132,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   return {
     built,
     today, timezone: tz,
-    cant_work: coming.filter(s => s.declined_at && s.source === 'roster' && instant(s.start_time) > t).map(s => ({ shift_id: s.id, name: s.staff_name, reason: s.decline_reason ?? null, start: s.start_time, end: s.end_time, role: s.role })),
+    cant_work: coming.filter(s => s.declined_at && !(s.absent && pic.days.open.some(o => o.start_time.slice(0, 16) === s.start_time.slice(0, 16) && o.end_time.slice(0, 16) === s.end_time.slice(0, 16))) && s.source === 'roster' && instant(s.start_time) > t).map(s => ({ shift_id: s.id, name: s.staff_name, reason: s.decline_reason ?? null, start: s.start_time, end: s.end_time, role: s.role })),
     requests: ready.slice(0, 20).map((r, i) => ({ id: r.id, words: requestWords(r, name), message: r.detail.message, cost_change_cents: costs[i].change, cost_known: costs[i].known })),
     with_colleague: requests.filter(r => stageOf(r) === 'colleague' && instant(r.detail.shift.start) > t).length,
     open: pic.days.open.filter(o => instant(o.start_time) > t).map(o => ({ id: o.id, start: o.start_time, end: o.end_time, role: o.role, asked: ready.filter(r => r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id).length })),

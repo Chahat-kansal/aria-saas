@@ -1,3 +1,4 @@
+import { partTimes } from './shift-parts'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { jobsOn, type JobList } from './job-lists'
@@ -51,6 +52,7 @@ export async function resolvePortalIdentity(): Promise<PortalIdentity | null> {
   }
 }
 
+const hhmm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 export interface OwnShift {
   week_start: string
   start_time: string
@@ -68,6 +70,10 @@ export interface OwnShift {
   break_at?: string | null
   declined_at: string | null
   decline_reason: string | null
+  /** TEAM-5 — the manager marked them off this one. Absent = no. */
+  marked_off?: boolean
+  /** TEAM-5 — the shift in parts, with the area of each. Absent = one stretch. */
+  parts?: Array<{ kind: 'work' | 'break'; from: string; to: string; area: string | null }>
   moved_from: { start: string; end: string; at: string } | null
   tasks: ShiftTask[]
   /** TEAM-5 — Aria drafted this shift; 'auto' = and published the week without a person. Absent = a person put it there. */
@@ -97,5 +103,7 @@ export function ownShifts(team: Pick<TeamDays, 'shifts'>, staffMemberId: string,
     week_start: s.week_start, start_time: s.start_time, end_time: s.end_time, hours: s.hours, role: s.role, area_name: s.area_name, ...(s.outlet_id && sites[s.outlet_id] ? { site_name: sites[s.outlet_id] } : {}),
     confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id, notes: s.notes, break_minutes: s.break_minutes, break_at: s.break_at ?? null, declined_at: s.declined_at ?? null,
     decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.source === 'roster' ? jobsOn(s, sameDay(s.start_time), lists) : s.tasks ?? [], can_answer: s.source === 'roster', ...(s.ai_generated ? { by_aria: s.auto_published ? 'auto' as const : 'checked' as const } : {}),
+    ...(s.absent ? { marked_off: true } : {}),
+    ...(s.parts ? { parts: partTimes(s).map(p => ({ kind: p.kind, from: hhmm(p.from), to: hhmm(p.to), area: p.area_name ?? null })) } : {}),
   }))
 }

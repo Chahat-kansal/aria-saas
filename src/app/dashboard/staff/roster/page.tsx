@@ -11,6 +11,7 @@ import { clashesWithAvailability, finishDay, moveShiftTime, naiveWall, shiftWeek
 import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
 import Schedule from '@/components/staff/Schedule'
+import { HistorySheet } from '@/components/staff/RosterSheets'
 import { awayWord, paidHours } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import AriaBuilt from '@/components/staff/AriaBuilt'
@@ -71,7 +72,7 @@ export default function RosterPage() {
   const [showTemplates, setShowTemplates] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useState(false), [history, setHistory] = useState(false)
   const [loadNote, setLoadNote] = useState<string | null>(null), [loadFailed, setLoadFailed] = useState(false)
   const [line, setLine] = useState<DayLineData | null>(null), [lineFailed, setLineFailed] = useState(false)
   // M23 — read through the one cache: after a save on any screen this page reads again, and hours changed in Settings are
@@ -179,7 +180,7 @@ export default function RosterPage() {
     // Client-side summary approximation (server will recompute on save)
     const byDay: RosterSummary['by_day'] = {}
     const byStaff: RosterSummary['by_staff'] = {}
-    for (const s of shifts) {
+    for (const s of shifts.filter(x => !x.absent)) {
       const day = s.start_time.slice(0, 10)
       if (!byDay[day]) byDay[day] = { hours: 0, cost_cents: 0, shift_count: 0 }
       byDay[day].hours += s.hours
@@ -190,8 +191,8 @@ export default function RosterPage() {
       byStaff[s.staff_member_id].cost_cents += s.cost_cents
     }
     setSummary({
-      total_hours: +shifts.reduce((s, x) => s + x.hours, 0).toFixed(2),
-      total_cost_cents: shifts.reduce((s, x) => s + x.cost_cents, 0),
+      total_hours: +shifts.filter(x => !x.absent).reduce((s, x) => s + x.hours, 0).toFixed(2),
+      total_cost_cents: shifts.filter(x => !x.absent).reduce((s, x) => s + x.cost_cents, 0),
       by_day: byDay,
       by_staff: byStaff,
       conflicts: [],
@@ -203,6 +204,7 @@ export default function RosterPage() {
 
   const detectConflicts = useCallback((shiftList: ShiftEntry[]) => {
     const issues: string[] = []
+    shiftList = shiftList.filter(s => !s.absent)
     shiftList.forEach(a => {
       shiftList.forEach(b => {
         if (a.id === b.id || a.staff_member_id !== b.staff_member_id) return
@@ -228,8 +230,10 @@ export default function RosterPage() {
   }, [availability, leave, isOwner])
 
   const handleShiftSave = (newShift: Omit<ShiftEntry, 'cost_cents' | 'hours'>) => {
-    const withDefaults: ShiftEntry = { ...newShift, hours: paidHours(newShift), cost_cents: 0 }
     setShifts(prev => {
+      // The form does not show the lock or the parts: the lock stays, and so do the parts while the times, break and area are as they were.
+      const was = prev.find(s => s.id === newShift.id), sameCut = !!was && (['start_time', 'end_time', 'break_minutes', 'break_at', 'area_id'] as const).every(k => (was[k] ?? null) === (newShift[k] ?? null))
+      const withDefaults: ShiftEntry = { ...newShift, hours: paidHours(newShift), cost_cents: 0, ...(was?.locked ? { locked: true } : {}), ...(was?.parts && sameCut ? { parts: was.parts } : {}), ...(was?.pattern ? { pattern: was.pattern } : {}) }
       const existing = prev.findIndex(s => s.id === newShift.id)
       const updated = existing >= 0 ? prev.map((s, i) => i === existing ? withDefaults : s) : [...prev, withDefaults]
       detectConflicts(updated)
@@ -244,7 +248,9 @@ export default function RosterPage() {
     setIsDirty(true)
   }
 
-  const handleSave = async () => {
+  /** False = it did not save, and the reason is on screen. */
+  const handleSave = async (): Promise<boolean> => {
+    let done = false
     setIsSaving(true)
     try {
       const res = await saveFetch('/api/staff/roster', {
@@ -254,14 +260,16 @@ export default function RosterPage() {
         body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site }),
       })
       const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string }
-      if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return }
+      if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return false }
       if (data.shifts) { setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
       setIsDirty(false)
       setSeen(v => ({ ...v, saved: true, waiting: data.waiting === true }))
       showToast(data.waiting ? 'Saved. Staff still see the week as you published it. Publish to show them the changes.' : 'Roster saved as draft')
+      done = true
     } catch { showToast('Save failed — try again') }
     setIsSaving(false)
+    return done
   }
 
   /** Throw away saved changes staff have not seen, or take a published week back from them. Both read the week again. */
@@ -296,7 +304,7 @@ export default function RosterPage() {
       const dayOffset = shiftWeekday(s.start_time)
       const idx = dayOffset === 0 ? 6 : dayOffset - 1
       const targetDate = weekDays[idx] ?? weekDays[0]
-      return { ...s, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${finishDay(targetDate, s.start_time.slice(11, 16), s.end_time.slice(11, 16))}T${s.end_time.slice(11, 16)}:00` }
+      return { ...s, locked: false, absent: null, pattern: null, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${finishDay(targetDate, s.start_time.slice(11, 16), s.end_time.slice(11, 16))}T${s.end_time.slice(11, 16)}:00` }
     })
     setShifts(mapped); setIsDirty(true); detectConflicts(mapped)
     setShowTemplates(false); showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
@@ -329,7 +337,9 @@ export default function RosterPage() {
     // A draft is saved over the week, so never over one that could not be read.
     if (loadFailed) { showToast('This week could not be loaded, so nothing was drafted. Reload the page first.'); return }
     // ROSTER-ONE — the draft is saved straight away, so ask before it takes the place of what is here.
-    if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft?${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''}`)) return
+    if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft?${shifts.some(s => s.locked || s.absent || s.pattern) ? ' Locked shifts, repeating weeks and anyone marked absent stay as they are.' : ''}${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''}`)) return
+    // A lock or a repeating shift set just now has to be saved for the draft to work around it.
+    if (isDirty && shifts.some(s => s.locked || s.pattern) && !(await handleSave())) return
     setIsGenerating(true)
     setAiReasoning(null)
     try {
@@ -398,6 +408,7 @@ export default function RosterPage() {
         ai_generated: false,
         confirmed_by_staff: false,
         status: 'scheduled' as const,
+        locked: false, absent: null, pattern: null, declined_at: null, decline_reason: null,
       }))
       setShifts(copied)
       setIsDirty(true)
@@ -424,6 +435,7 @@ export default function RosterPage() {
           {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
           {seen.waiting && <button type="button" onClick={() => void dropChanges()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Drop my changes</button>}
           {seen.published && <button type="button" onClick={() => void takeBack()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Take it back from staff</button>}
+          {seen.saved && <button type="button" onClick={() => setHistory(true)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Who changed it</button>}
           {shifts.length > 0 && <button type="button" onClick={handleClear} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Clear the week</button>}
         </div>
         <RosterToolbar
@@ -432,7 +444,7 @@ export default function RosterPage() {
           onNextWeek={() => openWeek(addWeeks(weekStart, 1))}
           onCopyLastWeek={handleCopyLastWeek}
           onAIDraft={() => setDrafting(v => !v)}
-          onSave={handleSave}
+          onSave={() => void handleSave()}
           onPublish={handlePublish}
           isDirty={isDirty}
           isGenerating={isGenerating}
@@ -449,7 +461,7 @@ export default function RosterPage() {
 
       {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
       {!loadFailed && !lineFailed && <div className="px-3 md:px-6 py-3 flex-shrink-0">
-        {loading || !line || line.week !== weekStart ? <div aria-busy="true" aria-label="Loading the schedule" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} dirty={isDirty} areas={areas} published={seen.published}
+        {loading || !line || line.week !== weekStart ? <div aria-busy="true" aria-label="Loading the schedule" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
           onChange={(next, said) => { setShifts(next); setIsDirty(true); detectConflicts(next); if (said) showToast(said) }} onEdit={handleShiftEdit} onAdd={handleCellClick} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />}
       </div>}
 
@@ -583,6 +595,8 @@ export default function RosterPage() {
             timezone={venueTz}
           />
       </div>}
+
+      {history && <HistorySheet week={weekStart} site={site} onClose={() => setHistory(false)} />}
 
       {/* Shift modal */}
       {modal && (

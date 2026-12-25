@@ -80,6 +80,8 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
     const mine = pic.days.shifts.find(s => s.id === ask.shift_id && s.staff_member_id === staffId && s.published && s.source === 'roster')
     if (!mine || !inFuture(mine.start_time, pic.timezone)) return no('That shift is not on your roster any more.', 404)
     if (open.some(r => r.requester_id === staffId && r.detail.shift.shift_id === mine.id && r.detail.kind !== 'claim')) return no('You have already asked someone about this shift.')
+    if (mine.locked) return no('Your manager has locked this shift. Talk to them about it.')
+    if (mine.absent) return no('Your manager has already marked you off this shift.')
     detail.shift = refOf(mine)
     target = ask.target_id || null
     if (target === staffId) return no('Pick someone else.', 400)
@@ -145,16 +147,18 @@ export async function answerRequest(businessId: string, staffId: string, id: str
   return done ? { ok: true, went_through: true } : { ok: true }
 }
 
-async function person(businessId: string, id: string): Promise<{ id: string; name: string; color: string; position: string | null } | null> {
+export async function person(businessId: string, id: string): Promise<{ id: string; name: string; color: string; position: string | null } | null> {
   const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,color,position').eq('id', id).eq('business_id', businessId).eq('status', 'active').maybeSingle()
   if (error) throw new Error('staff_members read failed: ' + error.message)
   if (!data) return null
   const m = data as { id: string; first_name: string; last_name: string; color: string | null; position: string | null }
   return { id: m.id, name: `${m.first_name} ${m.last_name}`.trim(), color: m.color ?? '#2D5240', position: m.position }
 }
-const FRESH = { answered_at: null, declined_at: null, decline_reason: null, moved_from: null, told: null } as const
-const totalsFor = (tz: string) => (s: ShiftEntry[]) => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } }
-const reprice = async (businessId: string, s: ShiftEntry) => (await hydrateShiftCosts([s], businessId, supabaseAdmin))[0]
+const FRESH = { answered_at: null, declined_at: null, decline_reason: null, absent: null, locked: false, moved_from: null, told: null } as const
+/** TEAM-5 — the name on the week's history for a swap, a claimed shift or cover, however it was approved. */
+const COVER = { user_id: null, name: 'Swap or cover' }
+export const totalsFor = (tz: string) => (s: ShiftEntry[]) => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } }
+export const reprice = async (businessId: string, s: ShiftEntry) => (await hydrateShiftCosts([s], businessId, supabaseAdmin))[0]
 
 /** Put someone on a rostered shift. `agreed` = they asked for it themselves, so it does not need confirming again. */
 export async function reassignShift(businessId: string, weekStart: string, shiftId: string, toStaffId: string, opts: { from?: string; agreed: boolean; force?: boolean }): Promise<Done<{ published: boolean; name: string }>> {
@@ -170,7 +174,7 @@ export async function reassignShift(businessId: string, weekStart: string, shift
     if (why) return { error: `${to.name} ${why.startsWith('on ') || why.startsWith('already') ? 'is ' : ''}${why}.` }
     const moved = await reprice(businessId, { ...s, ...FRESH, staff_member_id: to.id, staff_name: to.name, staff_color: to.color, confirmed_by_staff: opts.agreed, answered_at: opts.agreed ? at : null })
     return shifts.map(x => (x === s ? moved : x))
-  }, totalsFor(pic.timezone))
+  }, totalsFor(pic.timezone), COVER)
   return r.ok ? { ok: true, published: r.published, name: to.name } : r
 }
 
@@ -189,7 +193,7 @@ async function exchange(businessId: string, r: ShiftRequest): Promise<Done<{ pub
       reprice(businessId, { ...other, ...FRESH, staff_member_id: a.id, staff_name: a.name, staff_color: a.color, confirmed_by_staff: true, answered_at: at }),
     ])
     return shifts.map(s => (s === mine ? x : s === other ? y : s))
-  }, totalsFor(pic.timezone))
+  }, totalsFor(pic.timezone), COVER)
   return res.ok ? { ok: true, published: res.published } : res
 }
 
@@ -217,11 +221,11 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
       start_time: o.start_time, end_time: o.end_time, break_minutes: o.break_minutes, hours: 0, cost_cents: 0, notes: o.notes, ai_generated: false, confirmed_by_staff: agreed, answered_at: agreed ? at : null, status: 'scheduled',
     })
     if (week.shifts.length) {
-      const r = await editWeek(supabaseAdmin, businessId, mondayOf(o.date), tz, week.shifts[0].id, s => [...s, shift], totalsFor(tz))
+      const r = await editWeek(supabaseAdmin, businessId, mondayOf(o.date), tz, week.shifts[0].id, s => [...s, shift], totalsFor(tz), COVER)
       return r.ok ? { ok: true, published: r.published, name: to.name } : r
     }
     const t = totalsFor(tz)([shift])
-    const s = await saveWeek(supabaseAdmin, { businessId, weekStart: o.date, timezone: tz, shifts: [shift], outletId: o.outlet_id, totalHours: t.total_hours, totalCostCents: t.total_cost_cents, status: 'draft', replace: true })
+    const s = await saveWeek(supabaseAdmin, { businessId, weekStart: o.date, timezone: tz, shifts: [shift], outletId: o.outlet_id, totalHours: t.total_hours, totalCostCents: t.total_cost_cents, status: 'draft', replace: true, by: COVER })
     return s.ok ? { ok: true, published: false, name: to.name } : no('error' in s ? s.error : 'The roster could not be saved.', 500)
   }
   const res = await put().catch((e: unknown) => no(e instanceof Error ? e.message : 'The roster could not be saved.', 500))

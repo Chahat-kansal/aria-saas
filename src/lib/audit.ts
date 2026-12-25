@@ -48,6 +48,8 @@ export type AuditAction =
   | 'team.hiring'
   | 'team.roster_rules_changed'
   | 'team.auto_roster_changed'
+  // TEAM-5 — a week's roster changed: one line per change, and who made it (roster-history.ts).
+  | 'team.roster_changed'
   | 'team.swap_by_rule'
   | 'team.staff_imported'
   | 'team.paused'

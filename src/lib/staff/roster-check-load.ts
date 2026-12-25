@@ -15,15 +15,16 @@ import { shiftsElsewhere } from './sites'
 import { currentDocs, loadStaffDocs } from './staff-docs'
 import { mustDo } from './must-do'
 import type { TeamRules } from './team-rules'
+import { partOf } from './time-off'
 
 export async function checkWeek(bid: string, weekStart: string, shifts: unknown[], site: string | null) {
   const week = mondayOf(weekStart), ctx = await loadAwardContext(bid), tz = ctx.timezone as string, today = venueToday(tz)
-  const draft = toDraftShifts(shifts), extra = new Map((shifts as Array<Record<string, unknown>>).map(s => [String(s?.id ?? ''), { told: (s?.told as string | null | undefined) ?? null, break_at: (s?.break_at as string | null | undefined) ?? null }]))
+  const off = new Set((shifts as Array<{ id?: unknown; absent?: unknown }>).filter(s => s?.absent).map(s => String(s.id))), draft = toDraftShifts(shifts).filter(s => !off.has(s.id)), extra = new Map((shifts as Array<Record<string, unknown>>).map(s => [String(s?.id ?? ''), { told: (s?.told as string | null | undefined) ?? null, break_at: (s?.break_at as string | null | undefined) ?? null }]))
   const [untrained, staffQ, docs, leaveQ, stored, before, after] = await Promise.all([
     mustDo(bid),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,employment_type,date_of_birth,position,staff_member_skills(staff_skills(name))').eq('business_id', bid).in('id', [...new Set(draft.map(s => s.staff_member_id)), '00000000-0000-0000-0000-000000000000']),
     loadStaffDocs(bid),
-    supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date').eq('business_id', bid).eq('status', 'approved').lte('start_date', addDaysYmd(week, 6)).gte('end_date', week),
+    supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,notes').eq('business_id', bid).eq('status', 'approved').lte('start_date', addDaysYmd(week, 6)).gte('end_date', week),
     readWeek(supabaseAdmin, bid, week, tz, site), readWeek(supabaseAdmin, bid, addDaysYmd(week, -7), tz, site), readWeek(supabaseAdmin, bid, addDaysYmd(week, 7), tz, site),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
@@ -39,8 +40,8 @@ export async function checkWeek(bid: string, weekStart: string, shifts: unknown[
   const breaches = checkRoster({
     weekStart: week, today, awards: ctx.awards, published,
     people: staff.map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), employment_type: p.employment_type, date_of_birth: p.date_of_birth, lapsed: lapsed.filter(d => d.staff_id === p.id).map(d => ({ name: d.name, expiry: d.expiry! })), unfinished: untrained.get(p.id) })),
-    shifts: draft.map(s => asCheck(s, extra.get(s.id))), near: [...before.shifts, ...after.shifts].map(s => asCheck(s)), elsewhere,
-    leave: (leaveQ.data ?? []) as Array<{ staff_id: string; start_date: string; end_date: string }>,
+    shifts: draft.map(s => asCheck(s, extra.get(s.id))), near: [...before.shifts, ...after.shifts].filter(s => !s.absent).map(s => asCheck(s)), elsewhere,
+    leave: ((leaveQ.data ?? []) as Array<{ staff_id: string; start_date: string; end_date: string; notes: string | null }>).map(l => ({ ...l, part: partOf(l) })),
     cover: { rules, can: (id, role) => !!skills.get(id)?.includes(role.trim().toLowerCase()), skip: Array.from({ length: 7 }, (_, i) => addDaysYmd(week, i)).filter(d => isAuPublicHoliday(d, ctx.state) === true) },
   })
   return { week, ctx, today, draft, published, siteId, breaches }

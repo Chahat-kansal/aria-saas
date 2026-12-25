@@ -13,6 +13,7 @@
  */
 import type { ShiftEntry } from './roster'
 import { localWallClock } from './award-pay'
+import { readParts } from './shift-parts'
 import { addDaysYmd, toAESTHourStart } from '@/lib/date-au'
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d/
@@ -87,6 +88,9 @@ export function toShift(raw: unknown, index = 0, timezone?: string | null): Shif
     ai_generated: r.ai_generated === true,
     confirmed_by_staff: r.confirmed_by_staff === true,
     status: r.status === 'published' ? 'published' : 'scheduled',
+    // TEAM-5 — only when they are there, so a shift without them reads back exactly as it was stored.
+    ...('parts' in r ? { parts: readParts(r.parts, (Date.parse(end.slice(0, 16) + ':00Z') - Date.parse(start.slice(0, 16) + ':00Z')) / 60_000, breakMinutes) } : {}),
+    ...('locked' in r ? { locked: r.locked === true } : {}),
   }
 }
 

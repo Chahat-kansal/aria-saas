@@ -12,6 +12,7 @@ import { type AwardKind, type RateOnFile } from './roster-underpay'
 import { awardContextFor, loadEmploymentTypes, shiftWallClock, type AwardContext } from './roster'
 import { shiftInstant } from './roster-shape'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { partOf } from './time-off'
 import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
 const HISTORY_DAYS = 56
@@ -100,6 +101,7 @@ export function toDraftShifts(raw: unknown[]): DraftShift[] {
   for (const r of raw) {
     if (!r || typeof r !== 'object') continue
     const s = r as Record<string, unknown>
+    if (s.absent) continue   // TEAM-5 — nobody is working it, so it costs nothing and covers nothing
     const start = String(s.start_time ?? ''), end = String(s.end_time ?? '')
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(end)) continue
     out.push({
@@ -135,11 +137,12 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
   if (dates.length === 0) return empty
 
   const leaveQ = await supabaseAdmin.from('staff_leave')
-    .select('staff_id,start_date,end_date,leave_type,status')
+    .select('staff_id,start_date,end_date,leave_type,status,notes')
     .eq('business_id', businessId).in('status', ['approved', 'pending'])
     .lte('start_date', dates[dates.length - 1]).gte('end_date', dates[0])
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
-  const leave = ((leaveQ.data ?? []) as Array<Record<string, unknown>>).map(l => ({
+  // TEAM-5 — time off for part of a day has already cut the shift back, so what is left needs no cover.
+  const leave = ((leaveQ.data ?? []) as Array<Record<string, unknown>>).filter(l => !partOf(l as { start_date: string; end_date: string; notes?: string | null })).map(l => ({
     staff_id: String(l.staff_id), start_date: String(l.start_date), end_date: String(l.end_date),
     leave_type: String(l.leave_type ?? 'leave'), status: String(l.status),
   }))

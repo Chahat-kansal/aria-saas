@@ -54,6 +54,8 @@ export interface ShiftEntry {
   why_for?: string | null
   /** TEAM-5 — Aria published this week by itself, because the owner switched that on. */
   auto_published?: boolean
+  /** TEAM-5 — it came from someone's repeating pattern: person|start|end as filled in. Different from the shift now = someone changed it by hand. */
+  pattern?: string | null
 }
 
 export interface ShiftAbsent { reason: string; at: string; by: string; /** The staff_leave row that covers it, when time off does. */ leave_id?: string | null }
@@ -81,6 +83,7 @@ export function summariseRoster(shifts: ShiftEntry[], ctx: Pick<AwardContext, 't
   const byStaff: Record<string, { hours: number; cost_cents: number; name: string }> = {}
   const byStaffShifts: Record<string, ShiftEntry[]> = {}
   const conflicts: Array<{ staff_name: string; shift1: string; shift2: string }> = []
+  shifts = shifts.filter(s => !s.absent)   // TEAM-5 — a shift someone is absent from is not worked, paid or double-booked
 
   for (const s of shifts) {
     const day = wall(s.start_time).slice(0, 10)

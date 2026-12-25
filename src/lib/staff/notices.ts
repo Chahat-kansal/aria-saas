@@ -151,7 +151,7 @@ export interface Facts {
   now: Date; tz: string; today: string
   /** The Mondays whose whole week was read. A week only half in view is never called "changed". */
   weeks: string[]
-  shifts: Array<{ id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; published: boolean; source: 'roster' | 'added'; declined_at?: string | null; decline_reason?: string | null }>
+  shifts: Array<{ id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; published: boolean; source: 'roster' | 'added'; absent?: unknown; declined_at?: string | null; decline_reason?: string | null }>
   open: Array<{ id: string; start_time: string; end_time: string; role: string | null }>
   requests: ShiftRequest[]
   free: FreeCheck
@@ -240,7 +240,7 @@ export function ownerDrafts(f: Facts): Draft[] {
   const future = (naive: string) => shiftInstant(naive, f.tz).getTime() > t
   for (const r of f.requests) if (stageOf(r) === 'owner' && r.requester_id && future(r.detail.shift.start)) out.push({ key: `o_request|${r.id}`, kind: 'o_request', from: r.requester_id, about: r.detail.shift.start, body: `${requestWords(r, full)}. Nothing moves until you say yes.` })
   for (const s of f.shifts) {
-    if (!s.published || !s.declined_at || s.source !== 'roster' || !future(s.start_time)) continue
+    if (!s.published || !s.declined_at || s.absent || s.source !== 'roster' || !future(s.start_time)) continue
     out.push({ key: `o_cant|${s.id}|${s.declined_at}`, kind: 'o_cant', from: s.staff_member_id, about: s.start_time, body: `${s.staff_name} can't work ${shiftWords({ shift_id: s.id, week_start: '', start: s.start_time, end: s.end_time, role: null })}${s.decline_reason ? `: “${cut(s.decline_reason, 120)}”` : ''}. Find cover on the Staff page.` })
   }
   for (const l of f.leave) if (l.status === 'pending' && t - Date.parse(l.created_at) < 3 * DAY && l.end_date >= f.today) out.push({ key: `o_leave|${l.id}`, kind: 'o_leave', from: l.staff_id, body: `${full(l.staff_id)} asked for ${LEAVE_WORDS[l.leave_type] ?? 'leave'}, ${span(l.start_date, l.end_date)}.` })

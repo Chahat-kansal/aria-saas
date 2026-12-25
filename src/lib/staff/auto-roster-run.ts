@@ -14,6 +14,7 @@ import { buildOf, changeAuto, loadAuto, withBuild } from './auto-roster-store'
 import { checkWeek } from './roster-check-load'
 import { publishWeek } from './roster-publish'
 import { readWeek, saveWeek } from './roster-store'
+import { onlyFixed } from './roster-pattern'
 import { draftRosterWeek, RosterDraftError } from './scheduler-load'
 import { mondayOf, venueToday } from './schedule-week'
 import { loadSites } from './sites'
@@ -34,10 +35,13 @@ async function build(bid: string, a: AutoRoster, today: string, tz: string, now:
     const where = sites.length > 1 && site ? `${site.name}: ` : ''
     try {
       const have = await readWeek(supabaseAdmin, bid, week, tz, site?.id ?? null)
-      if (have.row && (have.stored > 0 || have.published)) { said.push(where + 'the week already had shifts on it, so it was left as it is.'); continue }
+      const around = !!have.row && !have.published && !have.skipped && onlyFixed(have.shifts)   // a repeating pattern does not stop the rest being built
+      if (have.row && !around && (have.stored > 0 || have.published)) { said.push(where + 'the week already had shifts on it, so it was left as it is.'); continue }
       const d = await draftRosterWeek(bid, week, { outletId: site?.id ?? null, now })
+      // Only what is still there from the pattern: nobody changed the week while it was being worked out.
+      if (around && (await readWeek(supabaseAdmin, bid, week, tz, site?.id ?? null)).row?.updated_at !== have.row!.updated_at) { said.push(where + 'the week changed while it was being built, so it was left as it is.'); continue }
       if (!d.shifts.length) { said.push(where + d.reasoning); continue }
-      const s = await saveWeek(supabaseAdmin, { businessId: bid, weekStart: week, timezone: tz, shifts: d.shifts, totalHours: d.total_hours, totalCostCents: d.total_cost_cents, status: 'draft', outletId: d.outlet_id, replace: false, extra: { generated_by_agent: true, aria_reasoning: d.reasoning } })
+      const s = await saveWeek(supabaseAdmin, { businessId: bid, weekStart: week, timezone: tz, shifts: d.shifts, totalHours: d.total_hours, totalCostCents: d.total_cost_cents, status: 'draft', outletId: d.outlet_id, replace: around, by: { user_id: null, name: 'Aria, by itself' }, extra: { generated_by_agent: true, aria_reasoning: d.reasoning } })
       if (!s.ok) { said.push(where + ('exists' in s ? 'the week already had shifts on it, so it was left as it is.' : 'it could not be saved. Press Draft with Aria on the roster.')); if ('error' in s) console.error('[auto-roster] save:', s.error); continue }
       await changeAuto(bid, x => withBuild(x, buildOf(d, 'auto', now.toISOString(), s.roster.updated_at)))
       said.push(`${where}${say(d.shifts.length, 'shift')} drafted${d.gaps.length ? `, ${say(d.gaps.length, 'gap')} left for you` : ', nothing left short'}.`)

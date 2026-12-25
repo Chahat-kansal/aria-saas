@@ -10,9 +10,10 @@ import { toAESTEnd, toAESTStart } from '@/lib/date-au'
 import type { ShiftEntry } from './roster'
 import { naiveWall, removedShifts, toShift, usableShifts, type AvailabilityRow, type RemovedShift } from './roster-shape'
 import { mondayOf } from './schedule-week'
+import { partOf, type Window } from './time-off'
 
 export interface RosteredShift extends ShiftEntry { week_start: string; published: boolean; source: 'roster' | 'added' }
-export interface LeaveSpan { id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }
+export interface LeaveSpan { id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string; part?: Window | null }
 export interface OpenShift { id: string; date: string; start_time: string; end_time: string; break_minutes: number; role: string | null; notes: string | null; /** Where it is; null = not said. */ outlet_id?: string | null }
 
 export interface TeamDays {
@@ -65,7 +66,7 @@ export async function loadAbsences(businessId: string, from: string, to: string)
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
   if (availQ.error) throw new Error('staff_availability read failed: ' + availQ.error.message)
   // The old accrual job stored a credit as a one-day approved leave row; nobody is away on those days.
-  return { leave: ((leaveQ.data ?? []) as Array<LeaveSpan & { notes?: string | null }>).filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual'), unavailable: (availQ.data ?? []) as AvailabilityRow[] }
+  return { leave: ((leaveQ.data ?? []) as Array<LeaveSpan & { notes?: string | null }>).filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => { const part = partOf(l); return part ? { ...l, part } : l }), unavailable: (availQ.data ?? []) as AvailabilityRow[] }
 }
 
 /** The published shift a clock-in belongs to: same person, nearest start, no more than 6 hours away. */

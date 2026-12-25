@@ -8,10 +8,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { at, cantWork, clock, dayName, dayShort, hourCells, hoursShown, landing, minuteOf, paidHours, retime, shortStretches, snap, timesOf, weekHours, type Stretch } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import { COLS, inArea, type Col, type Row, type SortBy, type View } from '@/lib/staff/schedule-rows'
+import { heldFast } from '@/lib/staff/shift-edits'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { naiveWall } from '@/lib/staff/roster-shape'
 import { Bar, costWords, hatch, HourMarks, L, lines, place, plain, tight, usd } from './dayline-bits'
-import { PersonSheet, priceOf, ShiftSheet, ShortSheet } from './DayLineSheets'
+import { priceOf, ShortSheet } from './DayLineSheets'
+import type { OpenSheet } from './ScheduleSheets'
 import { btn } from './hr-ui'
 import { CoverSheet, OwnerSheet } from './NeedsYou'
 import type { RuleBreach } from './RosterRuleCheck'
@@ -20,14 +22,14 @@ export const WIDE = 820
 const NAME = 168
 /** How a bar says its times in the room it has. */
 const wordsFor = (w: number, s: ShiftEntry): 'full' | 'tight' | false => (w > (s.confirmed_by_staff || s.locked ? 124 : 104) ? 'full' : w > 34 ? 'tight' : false)
-type Sheet = { k: 'shift'; id: string; give?: boolean } | { k: 'person'; id: string } | { k: 'short'; date: string; s: Stretch } | { k: 'open'; id: string } | null
+type Sheet = { k: 'short'; date: string; s: Stretch } | { k: 'open'; id: string } | null
 interface Held { id: string; grip: boolean; next: ShiftEntry; x: number; moved: boolean }
 
 
-export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, view, onSort, site, venue, shifts, breaches, dirty, onChange, onEdit, onAdd, onReload }: {
+export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, view, onSort, site, venue, shifts, breaches, dirty, onChange, onEdit, onAdd, onReload, onSheet }: {
   data: DayLineData; zoom: 'day' | 'week'; days: string[]; day: string; onDay: (d: string) => void; rows: Row[]; nobody: string[]; view: View; onSort: (k: SortBy) => void
   site: string | null; venue: string; shifts: ShiftEntry[]; breaches: RuleBreach[]; dirty: boolean
-  onChange: (next: ShiftEntry[], said?: string) => void; onEdit: (s: ShiftEntry) => void; onAdd: (staffId: string, day: string) => void; /** 'wants' reads this view again; 'roster' reads the whole week. */ onReload: (what: 'wants' | 'roster') => void
+  onChange: (next: ShiftEntry[], said?: string) => void; onEdit: (s: ShiftEntry) => void; onAdd: (staffId: string, day: string) => void; onSheet: (s: OpenSheet) => void; /** 'wants' reads this view again; 'roster' reads the whole week. */ onReload: (what: 'wants' | 'roster') => void
 }) {
   const [wide, setWide] = useState(false), [sheet, setSheet] = useState<Sheet>(null), [held, setHeld] = useState<Held | null>(null), [ask, setAsk] = useState<{ was: ShiftEntry; now: ShiftEntry; why: string[] } | null>(null), [cost, setCost] = useState(''), [now, setNow] = useState(() => new Date()), [room, setRoom] = useState(1000)
   useEffect(() => { const m = window.matchMedia(`(min-width:${WIDE}px)`), f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
@@ -54,7 +56,7 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
   const swipeRef = useRef({ x: 0, y: 0 }), swipe = swipeRef.current, box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), hold = useRef<Held | null>(null), used = useRef(false), left = NAME + view.cols.reduce((t, c) => t + COLS[c].wide, 0), px = zoom === 'week' && view.close ? 40 : Math.max(zoom === 'day' ? 26 : 8, (room - left - 4) / drawn.length / (r.to - r.from)), dayW = (r.to - r.from) * px
   useEffect(() => { const el = box.current; if (!el) return; const f = () => setRoom(el.clientWidth); f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [wide])
   const grab = (s: ShiftEntry, grip: boolean) => (e: RPointer<HTMLElement>) => {
-    if (e.button !== 0 || s.locked) return
+    if (e.button !== 0 || heldFast(s)) return
     e.stopPropagation()
     const id = e.pointerId, x0 = e.clientX, y0 = e.clientY, sx = box.current?.scrollLeft ?? 0, touch = e.pointerType === 'touch'; let live = !touch, last = { x: x0, y: y0 }, raf = 0
     used.current = false
@@ -93,21 +95,22 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once a week and size, never while someone is scrolling
   useLayoutEffect(() => { if (wide && box.current) { const i = drawn.indexOf(today), m = i >= 0 ? minuteOf(today, wall) : 0; box.current.scrollLeft = i < 0 ? 0 : i * dayW + Math.max(0, (Math.min(m, r.to * 60) - r.from * 60) / 60 - 2) * px } }, [wide, week, zoom, view.close])
 
-  const open = data.open.filter(o => drawn.includes(o.start.slice(0, 10))), openShift = sheet?.k === 'open' ? data.open.find(o => o.id === sheet.id) : null, sheetShift = sheet?.k === 'shift' ? shifts.find(s => s.id === sheet.id) : null, sheetPerson = sheet?.k === 'person' ? data.people.find(p => p.id === sheet.id) : null
-  const tapShift = (s: ShiftEntry) => { if (used.current) { used.current = false; return } setSheet({ k: 'shift', id: s.id }) }
+  const open = data.open.filter(o => drawn.includes(o.start.slice(0, 10))), openShift = sheet?.k === 'open' ? data.open.find(o => o.id === sheet.id) : null
+  const tapShift = (s: ShiftEntry) => { if (used.current) { used.current = false; return } onSheet({ k: 'shift', id: s.id }) }
   const badIds = new Set(breaches.map(b => b.shift_id).filter(Boolean)), rowH = 52
 
   /** One person's (or the open row's) stretch of one day. */
   const lane = (d: string, row: Row) => {
     const p = row.p
-    const away = data.away.filter(a => a.staff_id === p.id && d >= a.from && d <= a.to).sort((a, b) => Number(a.asked) - Number(b.asked))[0], cant = cantWork(data.check.unavailable, p.id, d)
+    const away = data.away.filter(a => a.staff_id === p.id && d >= a.from && d <= a.to && !a.part).sort((a, b) => Number(a.asked) - Number(b.asked))[0], cant = cantWork(data.check.unavailable, p.id, d), bits = data.away.filter(a => a.staff_id === p.id && d === a.from && a.part)
     const mine = shifts.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) === d && (row.area === null || inArea(s, row.area))), other = near.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) === d), ghost = held?.moved && held.next.staff_member_id === p.id && held.next.start_time.slice(0, 10) === d ? held.next : null
     const inPx = (m: number) => (m / 60) * (wide ? px : 330 / (r.to - r.from))
     return <div key={'day' + d} data-day={d} onClick={() => { if (!used.current) onAdd(p.id, d); used.current = false }} title={wide ? `Add a shift for ${p.first} on ${dayName(d)}` : undefined} style={{ position: 'relative', height: rowH, width: wide ? dayW : '100%', flexShrink: 0, cursor: 'pointer', borderLeft: wide ? '2px solid ' + L.line : undefined, boxSizing: 'border-box', ...lines(r) }}>
       {cant.map((c, i) => <span key={i} role="img" aria-label={`Can't work ${c.from === 0 && c.to === 1440 ? 'this day' : `${clock(c.from)} to ${clock(c.to)}`}`} style={{ position: 'absolute', top: 0, bottom: 0, ...place(c.from, c.to, r), background: hatch, pointerEvents: 'none' }}>{!mine.length && !away && inPx(Math.min(c.to, r.to * 60) - Math.max(c.from, r.from * 60)) > 84 && <span style={{ position: 'absolute', left: 6, bottom: 4, fontSize: 14, color: L.text, background: L.bg, borderRadius: 6, padding: '0 6px' }}>Can&apos;t work</span>}</span>)}
       {away && <span style={{ position: 'absolute', inset: '4px 0', borderRadius: 9, background: away.asked ? 'transparent' : 'rgba(217,130,43,.20)', border: `1.5px ${away.asked ? 'dashed' : 'solid'} ${L.amber}`, color: L.text, fontSize: 14, fontWeight: 600, display: 'flex', alignItems: mine.length ? 'flex-end' : 'center', paddingLeft: 8, pointerEvents: 'none' }}>{away.asked ? 'Asked for leave' : away.word}</span>}
+      {bits.map((a, i) => <span key={'b' + i} style={{ position: 'absolute', top: 4, bottom: 4, ...place(minuteOf(d, `${d}T${a.part!.from}`), minuteOf(d, `${d}T${a.part!.to}`), r), borderRadius: 8, background: 'rgba(217,130,43,.20)', border: `1.5px ${a.asked ? 'dashed' : 'solid'} ${L.amber}`, color: L.text, fontSize: 14, display: 'flex', alignItems: 'center', paddingLeft: 6, overflow: 'hidden', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{a.asked ? 'Asked for leave' : a.word}</span>)}
       {other.map(s => <span key={s.id} title={`Already on elsewhere, ${timesOf(s)}`} style={{ position: 'absolute', top: 8, bottom: 8, ...place(minuteOf(d, s.start_time), minuteOf(d, s.end_time), r), borderRadius: 8, border: '1.5px dashed ' + L.muted, color: L.text, background: L.up, fontSize: 14, display: 'flex', alignItems: 'center', paddingLeft: 6, overflow: 'hidden', whiteSpace: 'nowrap', pointerEvents: 'none' }}>Elsewhere</span>)}
-      {mine.map(s => <Bar key={s.id} s={s} day={d} r={r} bad={badIds.has(s.id)} words={wordsFor(inPx(minuteOf(d, s.end_time) - minuteOf(d, s.start_time)), s)} ghost={!!held?.moved && held.id === s.id} onTap={() => tapShift(s)} {...(wide && !s.locked ? { onDown: grab(s, false), ...(px >= 10 ? { onGrip: grab(s, true) } : {}) } : {})} />)}
+      {mine.map(s => <Bar key={s.id} s={s} day={d} r={r} bad={badIds.has(s.id)} words={wordsFor(inPx(minuteOf(d, s.end_time) - minuteOf(d, s.start_time)), s)} ghost={!!held?.moved && held.id === s.id} onTap={() => tapShift(s)} {...(wide && !heldFast(s) ? { onDown: grab(s, false), ...(px >= 10 ? { onGrip: grab(s, true) } : {}) } : {})} />)}
       {ghost && <Bar s={ghost} day={d} r={r} bad={false} words="tight" held />}
       {d === wall.slice(0, 10) && minuteOf(d, wall) > r.from * 60 && minuteOf(d, wall) < r.to * 60 && <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: place(minuteOf(d, wall), minuteOf(d, wall), r).left, borderLeft: '2px solid #E5533D', zIndex: 3, pointerEvents: 'none' }} />}
     </div>
@@ -124,7 +127,7 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
     {!x.short.length && <span style={{ fontSize: 14, color: L.muted, padding: '6px 0', lineHeight: 1.45 }}>{n?.hours ? 'Enough people every hour.' : n?.closed ?? 'What this day needed is not known.'}</span>}
   </div> }
   const sub = (x: Row) => view.cols.filter(c => c !== 'phone').map(c => (c === 'shifts' ? `${x.cells.shifts} ${x.count === 1 ? 'shift' : 'shifts'}` : (c === 'area' && !x.areas) || (c === 'agreed' && x.cells.agreed === 'not recorded') ? '' : x.cells[c] === 'not recorded' ? `${COLS[c].label.toLowerCase()} not recorded` : x.cells[c])).filter(Boolean).join(', ')
-  const nameCell = (x: Row) => <button type="button" onClick={() => setSheet({ k: 'person', id: x.p.id })} aria-label={`${x.p.name}, ${x.cells.hours}, ${x.cells.agreed}${x.bad ? `, ${x.bad} to fix` : ''}`} style={{ ...plain, display: 'block', width: '100%', minHeight: 44, fontSize: 14, lineHeight: 1.35 }}>
+  const nameCell = (x: Row) => <button type="button" onClick={() => onSheet({ k: 'person', id: x.p.id })} aria-label={`${x.p.name}, ${x.cells.hours}, ${x.cells.agreed}${x.bad ? `, ${x.bad} to fix` : ''}`} style={{ ...plain, display: 'block', width: '100%', minHeight: 44, fontSize: 14, lineHeight: 1.35 }}>
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700 }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.p.name}</span>{x.bad > 0 && <span style={{ background: L.amber, color: '#1b1207', borderRadius: 99, padding: '0 7px', fontSize: 14, flexShrink: 0 }}>{wide ? x.bad : `${x.bad} to fix`}</span>}</span>
     {!wide && <span style={{ color: L.muted, display: 'block' }}>{sub(x)}{x.hours > 38 ? ' (over 38)' : ''}</span>}
   </button>
@@ -180,9 +183,6 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
         <p style={{ fontSize: 15.5 }}>{ask.now.staff_name}, {dayShort(ask.now.start_time.slice(0, 10))}, {timesOf(ask.now)}.</p>{ask.why.map(w => <p key={w} style={{ fontSize: 15, borderLeft: '3px solid ' + L.amber, paddingLeft: 10 }}>{w}</p>)}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}><button type="button" style={{ ...btn(true), flex: 1, minHeight: 48 }} onClick={() => setAsk(null)}>Put it back</button><button type="button" style={{ ...btn(), flex: 1, minHeight: 48 }} onClick={() => { const a = ask; setAsk(null); void priced(a.was, a.now).then(s => change(s, 'Moved. Not saved yet.')) }}>Put it there anyway</button></div>
       </OwnerSheet>}
-      {sheetShift && <ShiftSheet key={sheetShift.id} shift={sheetShift} start={sheet?.k === 'shift' && sheet.give ? 'give' : undefined} data={data} shifts={shifts} breaches={breaches} week={days} site={site} onClose={() => setSheet(null)}
-        onKeep={s => { setSheet(null); if (!wide || zoom === 'day') onDay(s.start_time.slice(0, 10)); change(s, 'Changed on your draft. Not saved yet.') }} onOff={() => { setSheet(null); onChange(shifts.filter(x => x.id !== sheetShift.id), 'Taken off your draft. Not saved yet.') }} onMore={() => { setSheet(null); onEdit(sheetShift) }} />}
-      {sheetPerson && <PersonSheet key={sheetPerson.id + JSON.stringify(sheetPerson.wants)} p={sheetPerson} hours={rows.find(x => x.p.id === sheetPerson.id)?.hours ?? weekHours(sheetPerson.id, week, [...shifts, ...near])} count={shifts.filter(s => s.staff_member_id === sheetPerson.id && !s.absent).length} data={data} shifts={shifts} breaches={breaches} onClose={() => setSheet(null)} onShift={(s, give) => setSheet({ k: 'shift', id: s.id, give })} onAdd={() => { setSheet(null); onAdd(sheetPerson.id, drawn.length > 1 ? (days.includes(today) ? today : days[0]) : day) }} onFix={(s, said) => { const was = shifts.find(x => x.id === s.id)!; void priced(was, s).then(x => change(x, said + ' Not saved yet.')) }} onWants={() => onReload('wants')} />}
       {sheet?.k === 'short' && <ShortSheet date={sheet.date} s={sheet.s} role={data.needs.find(n => n.date === sheet.date)?.hours?.find(h => h.hour * 60 === sheet.s.from)?.role ?? null} data={data} shifts={shifts} site={site} onClose={() => setSheet(null)} onAdd={(id, start, end, brk, role, cents) => {
         const p = data.people.find(x => x.id === id)!, s: ShiftEntry = { id: crypto.randomUUID(), staff_member_id: id, staff_name: p.name, staff_color: p.color || '#7FB897', outlet_id: site, area_id: null, area_name: null, role: role ?? (p.job === 'No job set' ? null : p.job), start_time: start, end_time: end, break_minutes: brk, hours: 0, cost_cents: cents ?? 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' }
         setSheet(null); onChange([...shifts, { ...s, hours: paidHours(s) }], `${p.first} is on your draft, ${timesOf(s)}${cents !== null ? `, ${usd(cents)}` : ''}. Not saved yet.`)

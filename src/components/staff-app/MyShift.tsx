@@ -28,7 +28,8 @@ export function MyShift({ s, today, mates, onDone, big, asked }: { s: OwnShift; 
       <div style={{ fontSize: 14, color: T.muted, fontWeight: 500 }}>{whenWords(s.start_time, today)}</div>
       <div style={{ fontFamily: T.display, fontSize: big ? 34 : 25, fontWeight: 600, color: T.ink, lineHeight: 1.15, marginTop: 2, fontVariantNumeric: 'lining-nums' }}>{hm(s.start_time)} – {hm(s.end_time)}</div>
       <div style={{ fontSize: 14.5, color: T.ink, marginTop: 5, lineHeight: 1.5 }}>
-        {[s.site_name, s.role, s.area_name, s.break_minutes ? `${s.break_minutes} min break${s.break_at ? ` at ${s.break_at}` : ''}` : null].filter(Boolean).join(', ')}
+        {[s.site_name, s.role, s.parts?.length ? null : s.area_name, s.break_minutes && !s.parts?.length ? `${s.break_minutes} min break${s.break_at ? ` at ${s.break_at}` : ''}` : null].filter(Boolean).join(', ')}
+        {s.parts?.length ? <span style={{ display: 'block', marginTop: 4 }}>{s.parts.map(p => `${p.from} to ${p.to}, ${p.kind === 'break' ? 'break' : p.area ?? 'work'}`).join('. ')}</span> : null}
         {mates?.length ? <span style={{ display: 'block', color: T.muted }}>With {mates.join(', ')}</span> : null}
         {s.notes ? <span style={{ display: 'block', marginTop: 4 }}>{s.notes}</span> : null}
       </div>
@@ -55,8 +56,8 @@ export function MyShift({ s, today, mates, onDone, big, asked }: { s: OwnShift; 
         </div>
       ) : (
         <div style={{ marginTop: 10 }}>
-          <Note tone="warn">You told your manager you can&apos;t do this one{s.decline_reason ? `: ${s.decline_reason}` : ''}. It is still yours until they find someone.</Note>
-          <Btn style={{ width: '100%', marginTop: 10 }} kind="soft" busy={busy === 'yes'} onClick={() => void reply('yes', { answer: 'confirm' }).then(ok => ok && onDone())}>I can do it after all</Btn>
+          {s.marked_off ? <Note tone="warn">Your manager has marked you off this shift{s.decline_reason ? `: ${s.decline_reason}` : ''}. Talk to them if that is wrong.</Note> : <><Note tone="warn">You told your manager you can&apos;t do this one{s.decline_reason ? `: ${s.decline_reason}` : ''}. It is still yours until they find someone.</Note>
+          <Btn style={{ width: '100%', marginTop: 10 }} kind="soft" busy={busy === 'yes'} onClick={() => void reply('yes', { answer: 'confirm' }).then(ok => ok && onDone())}>I can do it after all</Btn></>}
         </div>
       )}
       {err && <Note>{err}</Note>}

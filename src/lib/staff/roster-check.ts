@@ -7,6 +7,7 @@
  */
 import type { VerifiedAwardKind } from './award-pay'
 import { breakProblems, mealLimitHours } from './break-plan'
+import { offDuring, type Window } from './time-off'
 import { coverShortfalls, type HourRule } from './cover-rules-words'
 import { AWARD_RULES, ratesStale, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
 
@@ -25,7 +26,7 @@ export interface RosterCheckInput {
   awards: VerifiedAwardKind[]
   /** True when staff can already see this week: changes inside the notice period are then called out. */
   published: boolean
-  leave?: Array<{ staff_id: string; start_date: string; end_date: string }>
+  leave?: Array<{ staff_id: string; start_date: string; end_date: string; part?: Window | null }>
   /** The owner's own cover rules for this site, who can do what, and days the shop may be shut. */
   cover?: { rules: HourRule[]; can: (staffId: string, role: string) => boolean; skip?: string[] }
 }
@@ -83,7 +84,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
       const before = week + (other - counted)
       week += (other - counted) + paid; counted = other
       if (before <= 38 && week > 38 + 1e-9) add({ kind: 'week_hours', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name} passes 38 hours on ${dayOf(s.start_time)} (${hrs(week)} by the end of that shift). Hours over 38 a week are overtime.` })
-      if ((input.leave ?? []).some(l => l.staff_id === id && l.start_date <= date && l.end_date >= date)) add({ kind: 'on_leave', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name} is on approved leave on ${dayOf(s.start_time)} and is rostered.` })
+      if ((input.leave ?? []).some(l => l.staff_id === id && (l.part ? offDuring(l, s.start_time, s.end_time) : l.start_date <= date && l.end_date >= date))) add({ kind: 'on_leave', level: 'breach', staff_member_id: id, shift_id: s.id, date, text: `${name} is on approved leave on ${dayOf(s.start_time)} and is rostered.` })
       // A published week changed inside the award's notice period.
       const notice = eff.roster_change_notice_days
       const daysAhead = Math.round((Date.parse(date + 'T00:00:00Z') - Date.parse(input.today + 'T00:00:00Z')) / 86_400_000)

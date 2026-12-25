@@ -16,6 +16,8 @@ import { auPublicHolidaysFor, isAuPublicHoliday, normaliseAuState } from '@/lib/
 import { hydrateShiftCosts, loadAwardContext, summariseRoster, type ShiftEntry } from './roster'
 import type { LeaveRow, Unavailability } from './roster-cover'
 import { readWants, settled } from './hours-wanted'
+import { untouched } from './roster-pattern'
+import { partOf } from './time-off'
 import { mondayOf, venueToday } from './schedule-week'
 import { naiveWall, unavailableOn, unavailableWindow, usableShifts } from './roster-shape'
 import { readWeek } from './roster-store'
@@ -127,7 +129,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     supabaseAdmin.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('business_id', businessId),
     supabaseAdmin.from('staff_availability')
       .select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until').eq('business_id', businessId),
-    supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status')
+    supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status,notes')
       .eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', weekEnd).gte('end_date', weekStart),
     supabaseAdmin.from('pos_staffing_rules').select('day_of_week,hour_of_day,min_staff,required_role,outlet_id').eq('business_id', businessId),
     allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status')
@@ -168,7 +170,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   const nowWall = naiveWall((opts.now ?? new Date()).toISOString(), tz)
   const opensToday = normaliseTime(((hoursQ.data ?? []) as HoursRow[]).find(h => Number(h.day_of_week) === weekdayOf(today))?.open_time)
   const fromDate = opensToday && nowWall.slice(11, 16) >= opensToday ? addDaysYmd(today, 1) : today
-  const keep = thisWeek.shifts.filter(s => s.start_time.slice(0, 10) < fromDate)
+  // TEAM-5 — a locked shift, a repeating pattern and a day someone is marked absent stay as they are; the draft works around them.
+  const keep = thisWeek.shifts.filter(s => s.start_time.slice(0, 10) < fromDate || s.locked || s.absent || untouched(s, s.staff_member_id))
   const cfg = ((settingsQ.data as { config?: Record<string, unknown> } | null)?.config ?? {}) as { minimum_staff?: number; target_revenue_per_staff_hour?: number }
 
   const eff = effectiveRules(ctx.awards), [teamRules, auto] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId)])
@@ -176,22 +179,25 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   // Agreed hours on a person's file count too; a number typed for the auto-built week wins. Casual people have none.
   const onFile = Object.fromEntries(((staffQ.data ?? []) as unknown as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).flatMap(m => { const h = m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours; return h && h > 0 && h <= 38 ? [[m.id, h]] : [] }))
   const habits = auto.learn ? inUse(auto, await loadNoticed(businessId, auto, tz)) : []
+  const leaveRows = (leaveQ.data ?? []) as Array<{ staff_id: string | null; start_date: string; end_date: string; leave_type: string | null; status: string | null; notes: string | null }>
+  const partDays = leaveRows.flatMap(l => { const w = l.status === 'approved' ? partOf(l) : null; return w ? [{ staff_member_id: String(l.staff_id), day_of_week: null, specific_date: l.start_date, unavailable_from: w.from, unavailable_until: w.to } as unknown as Unavailability] : [] })
   const rates = ((staffQ.data ?? []) as unknown as Array<{ pay_rate_cents: number | null }>).map(m => Number(m.pay_rate_cents) || 0).filter(r => r > 0)
   const priority = await priorityFor(businessId, teamRules.schedule_priority, staff.map(s => s.id), weekStart, today, tz, d => isAuPublicHoliday(d, ctx.state) === true)
   const input: ScheduleInput = {
     priority,
     weekStart, timezone: tz, state: ctx.state, awards: ctx.awards, staff,
     hours: (hoursQ.data ?? []) as HoursRow[],
-    unavailable: (availQ.data ?? []) as Unavailability[],
-    leave: ((leaveQ.data ?? []) as Array<Record<string, unknown>>).map(l => ({
+    // TEAM-5 — a few hours off is a time they can't work, not a day away.
+    unavailable: [...(availQ.data ?? []) as Unavailability[], ...partDays],
+    leave: leaveRows.filter(l => !partOf(l)).map(l => ({
       staff_id: String(l.staff_id), start_date: String(l.start_date), end_date: String(l.end_date), leave_type: String(l.leave_type ?? 'leave'), status: String(l.status),
     })) as LeaveRow[],
     sales: salesPattern(sales, tz, d => isAuPublicHoliday(d, ctx.state) === true),
     forecast: opts.forecast,
     rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => !r.outlet_id || !outletId || r.outlet_id === outletId),
-    booked: [...extra, ...before.shifts, ...after.shifts, ...keep],
+    booked: [...extra, ...before.shifts, ...after.shifts, ...keep.filter(s => !s.absent)],
     // TEAM-3 — drafts at the other site count too: a new draft here must not take someone already pencilled in there.
-    away: severalOutlets ? await shiftsElsewhere(businessId, weekStart, tz, outletId) : [],
+    away: [...(severalOutlets ? await shiftsElsewhere(businessId, weekStart, tz, outletId) : []), ...keep.filter(s => s.absent)],
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
@@ -214,7 +220,7 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
   // TEAM-3 — each break gets a planned time, clear of the others. The owner can move or clear it.
   const priced = planBreaks(await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin), input.rules ?? [], mealLimitHours(input.awards.map(k => AWARD_RULES[k].breaks.max_without_meal_hours)))
   const shifts = usableShifts([...keep, ...priced], tz).shifts
-  const unknown = shifts.filter(s => !(s.cost_cents > 0)).length
+  const unknown = shifts.filter(s => !s.absent && !(s.cost_cents > 0)).length
   const warnings = [...plan.warnings]
   if (unknown) warnings.push(`${unknown} ${unknown === 1 ? 'shift has' : 'shifts have'} no pay rate on file, so the wage cost leaves ${unknown === 1 ? 'it' : 'them'} out.`)
   // The wage cost of trading on a public holiday, from the award engine's own prices.

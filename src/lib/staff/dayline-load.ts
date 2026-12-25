@@ -17,13 +17,16 @@ import { shiftsElsewhere } from './sites'
 import { accrualPerson, type PersonRow } from './leave-accrual-load'
 import { weekHoursOf } from './leave-accrual'
 import { loadAuto } from './auto-roster-store'
+import { readPattern } from './roster-pattern'
+import type { LeaveSpan } from './rostered'
 import type { ShiftPart } from './shift-parts'
+import type { Window } from './time-off'
 
-export interface LinePerson { id: string; name: string; first: string; job: string; color: string | null; /** TEAM-5 — agreed hours a week: on their file, or typed for the auto-built week; 38 for full-time unless the owner said otherwise. null = not recorded. */ agreed: number | null; type: string | null; /** Has a shift here but is not on the active team list. */ gone?: boolean; wants: Wants | null; /** What the other of the two said, when it is different. */ they_said: Wants | null; elsewhere_hours: number }
+export interface LinePerson { id: string; name: string; first: string; job: string; color: string | null; /** TEAM-5 — agreed hours a week: on their file, or typed for the auto-built week; 38 for full-time unless the owner said otherwise. null = not recorded. */ agreed: number | null; type: string | null; /** Has a shift here but is not on the active team list. */ gone?: boolean; /** Has a repeating pattern. */ repeats?: boolean; wants: Wants | null; /** What the other of the two said, when it is different. */ they_said: Wants | null; elsewhere_hours: number }
 export interface DayLineData {
   week: string; today: string; timezone: string; owner: boolean; pay: boolean
   people: LinePerson[]
-  away: Array<{ staff_id: string; from: string; to: string; word: string; asked: boolean }>
+  away: Array<{ staff_id: string; from: string; to: string; word: string; asked: boolean; /** TEAM-5 — the hours, when it is part of a day. */ part?: Window }>
   open: Array<{ id: string; start: string; end: string; role: string | null; asked: number }>
   needs: DayNeed[]
   check: LineCheck & { shortest_hours: number | null }
@@ -62,7 +65,7 @@ export async function loadDayLine(bid: string, weekStart: string, site: string |
   return {
     week, today: pic.today, timezone: pic.timezone, ...who,
     people: team.map(p => { const w = readWants(p.custom_fields); return {
-      id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), first: p.preferred_name || p.first_name, job: p.position?.trim() || 'No job set', color: p.color, agreed: auto.contract[p.id] ?? agreedHours(p), type: p.employment_type, wants: settled(w), they_said: w.owner && w.person && !sameWants(w.owner, w.person) ? w.person : null,
+      id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), first: p.preferred_name || p.first_name, job: p.position?.trim() || 'No job set', color: p.color, agreed: auto.contract[p.id] ?? agreedHours(p), type: p.employment_type, repeats: readPattern(p.custom_fields) !== null, wants: settled(w), they_said: w.owner && w.person && !sameWants(w.owner, w.person) ? w.person : null,
       elsewhere_hours: +near.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) >= week && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + paidHours(s), 0).toFixed(2),
     } }),
     away: pic.leave.map(l => awayRow(l, who.owner)),
@@ -70,17 +73,17 @@ export async function loadDayLine(bid: string, weekStart: string, site: string |
     needs: n.needs,
     check: {
       near, unavailable: pic.unavailable.map(u => ({ staff_member_id: u.staff_member_id, day_of_week: u.day_of_week, specific_date: u.specific_date, unavailable_from: u.unavailable_from, unavailable_until: u.unavailable_until })),
-      leave: pic.leave.map(l => ({ staff_id: l.staff_id, start_date: l.start_date, end_date: l.end_date, status: l.status })), rest_hours: pic.rest_hours, max_week_hours: pic.max_week_hours,
+      leave: pic.leave.map(l => ({ staff_id: l.staff_id, start_date: l.start_date, end_date: l.end_date, status: l.status, ...(l.part ? { part: l.part } : {}) })), rest_hours: pic.rest_hours, max_week_hours: pic.max_week_hours,
       lapsed: pic.lapsed ? [...pic.lapsed] : undefined, untrained: pic.untrained ? [...pic.untrained.keys()] : undefined, shortest_hours: n.shortest,
     },
   }
 }
 
 const agreedHours = (p: unknown): number | null => { const x = p as PersonRow; return x.employment_type === 'casual' ? null : weekHoursOf(accrualPerson(x)) }
-const awayRow = (l: { staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }, owner: boolean) => ({ staff_id: l.staff_id, from: l.start_date, to: l.end_date, word: awayWord(l.leave_type, owner) as string, asked: l.status !== 'approved' })
+const awayRow = (l: LeaveSpan, owner: boolean) => ({ staff_id: l.staff_id, from: l.start_date, to: l.end_date, word: awayWord(l.leave_type, owner) as string, asked: l.status !== 'approved', ...(l.part ? { part: l.part } : {}) })
 
 export interface SpanShift { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; break_minutes: number; area_id: string | null; area_name: string | null; parts?: ShiftPart[] | null; published: boolean; absent: boolean; elsewhere: boolean }
-export interface SpanData { from: string; to: string; today: string; timezone: string; shifts: SpanShift[]; /** Monday to what staff can see of it. */ weeks: Record<string, 'published' | 'draft' | 'empty'>; away: DayLineData['away']; open: Array<{ id: string; start: string; end: string }> }
+export interface SpanData { from: string; to: string; today: string; timezone: string; shifts: SpanShift[]; /** Monday to what staff can see of it. */ weeks: Record<string, 'published' | 'draft' | 'empty'>; away: DayLineData['away']; open: Array<{ id: string; start: string; end: string }>; unavailable: DayLineData['check']['unavailable'] }
 /** TEAM-5 — several weeks as they are saved, for the 4-week view. No pay, no phone, no kind of leave. */
 export async function loadSpan(bid: string, from: string, to: string, site: string | null, owner: boolean): Promise<SpanData> {
   const pic = await loadPicture(bid, from, to), inside = (d: string) => d >= from && d <= to, weeks: SpanData['weeks'] = {}
@@ -92,10 +95,11 @@ export async function loadSpan(bid: string, from: string, to: string, site: stri
     from, to, today: pic.today, timezone: pic.timezone, weeks, away: pic.leave.map(l => awayRow(l, owner)),
     shifts: shifts.map(s => ({ id: s.id, staff_member_id: s.staff_member_id, staff_name: s.staff_name, start_time: s.start_time, end_time: s.end_time, break_minutes: s.break_minutes, area_id: s.area_id, area_name: s.area_name, parts: s.parts ?? null, published: s.published, absent: !!s.absent, elsewhere: elsewhere(s.outlet_id) })),
     open: pic.days.open.filter(o => inside(o.date) && !elsewhere(o.outlet_id)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time })),
+    unavailable: pic.unavailable.map(u => ({ staff_member_id: u.staff_member_id, day_of_week: u.day_of_week, specific_date: u.specific_date, unavailable_from: u.unavailable_from, unavailable_until: u.unavailable_until })),
   }
 }
 
-/** TEAM-5 — everyone's number, for the owner's phone column only. */
+/** TEAM-5 — everyone's number, for the owner's phone column and call list only. */
 export async function phonesOf(bid: string): Promise<Record<string, string>> {
   const { data, error } = await supabaseAdmin.from('staff_members').select('id,mobile').eq('business_id', bid).eq('status', 'active').order('id').limit(300)
   if (error) throw new Error('staff_members read failed: ' + error.message)

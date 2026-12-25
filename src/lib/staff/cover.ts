@@ -68,7 +68,7 @@ export async function candidatesFor(businessId: string, g: Gap, pic: Pick<TeamPi
   return {
     gap: g,
     people: rankCandidates(team.map(m => {
-      const sid = String(m.id), hours = +pic.days.shifts.filter(s => s.staff_member_id === sid && s.start_time.slice(0, 10) >= g.week_start && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + s.hours, 0).toFixed(1)
+      const sid = String(m.id), hours = +pic.days.shifts.filter(s => !s.absent && s.staff_member_id === sid && s.start_time.slice(0, 10) >= g.week_start && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + s.hours, 0).toFixed(1)
       const skills = ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name?.trim().toLowerCase()).filter(Boolean)
       const wants = settled(readWants(m.custom_fields))
       return {

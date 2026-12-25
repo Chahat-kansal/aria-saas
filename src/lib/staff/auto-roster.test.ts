@@ -115,6 +115,12 @@ describe('the day it runs', () => {
     expect((await call(GET, '')).j.people.map((x: J) => x.on_file)).toEqual([null, null, null, 30]); set({}); await runAutoRosters(TUE)
     const s = week()!.shifts as J[]; expect(s.filter(x => x.staff_member_id === uid(4)).reduce((t, x) => t + x.hours, 0)).toBeGreaterThanOrEqual(27); expect(s.some(x => x.staff_member_id === uid(3) && /contracted/.test(x.why ?? ''))).toBe(false)
   })
+  it('a repeating pattern or a lock does not stop the build: it is kept as it is and the rest is built around it', async () => {
+    const a0 = WEEK + 'T09:00:00', z0 = WEEK + 'T15:00:00', fixed = [{ id: 'pat', staff_member_id: uid(1), staff_name: 'Ana', start_time: a0, end_time: z0, break_minutes: 0, pattern: `${uid(1)}|${a0.slice(0, 16)}|${z0.slice(0, 16)}` }, { id: 'lock', staff_member_id: uid(2), staff_name: 'Ben', start_time: '2027-02-02T09:00:00', end_time: '2027-02-02T15:00:00', break_minutes: 0, locked: true }]
+    rowsOf('pos_rosters').push({ id: uid(9), business_id: 'b1', outlet_id: 'o1', week_start: WEEK, status: 'draft', published: false, updated_at: 'x', shifts: fixed }); set({}); await runAutoRosters(TUE)
+    const now = week()!.shifts as J[]; expect(now.length).toBeGreaterThan(4); expect(now.find(x => x.id === 'pat')).toMatchObject({ staff_member_id: uid(1), start_time: a0, end_time: z0 }); expect(now.find(x => x.id === 'lock')).toMatchObject({ staff_member_id: uid(2), locked: true })
+    expect(now.filter(x => x.staff_member_id === uid(1) && x.start_time.startsWith(WEEK))).toHaveLength(1)
+  })
   it('jobs and contracted hours the owner typed reach the draft', async () => { set({ works: [{ id: 'w', name: 'Cleaning', days: [1], from: '15:00', to: '16:00', people: 1 }], contract: { [uid(4)]: 20 } }); await runAutoRosters(TUE); const s = week()!.shifts as J[]; expect(s.some(x => x.end_time === WEEK + 'T16:00:00')).toBe(true); expect(s.filter(x => x.staff_member_id === uid(4)).reduce((t, x) => t + x.hours, 0)).toBeGreaterThanOrEqual(17) })
 })
 describe('publishing by itself', () => {

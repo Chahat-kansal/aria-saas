@@ -130,7 +130,7 @@ export function from(table: string) {
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }
   q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
   q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }
-  q.not = (k: string, o: string, v: unknown) => { tests.push(r => (o === 'is' ? (r[k] ?? null) !== v : o === 'in' ? !String(v).replace(/[()]/g, '').split(',').includes(String(r[k])) : r[k] !== v)); return q }
+  q.not = (k: string, o: string, v: unknown) => { const [col, key] = k.split('->'), at = (r: Row) => (key ? (r[col] as Row | null)?.[key] : r[k]) ?? null; tests.push(r => (o === 'is' ? at(r) !== v : o === 'in' ? !String(v).replace(/[()]/g, '').split(',').includes(String(r[k])) : r[k] !== v)); return q }
   q.gte = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) >= v); return q }
   q.lte = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) <= v); return q }
   q.gt = (k: string, v: string | number) => { tests.push(r => r[k] != null && (r[k] as string | number) > v); return q }

@@ -93,7 +93,7 @@ async function _POST(req: Request) {
   try {
     saved = await saveWeek(supabase, {
       businessId: bid, weekStart, timezone, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents,
-      status, outletId: site, replace: body.replace !== false, hide: body.hide === true, by: actor.name,
+      status, outletId: site, replace: body.replace !== false, hide: body.hide === true, by: { user_id: actor.userId, name: actor.name },
     })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })

@@ -35,7 +35,7 @@ async function _POST(req: Request) {
   { const refused = await logTeamUse(actor, 'edit_roster', `Published the roster for the week of ${weekStart}`, { type: 'pos_rosters' }); if (refused) return refused }
   const site = await checkSite(bid, body.outlet_id)
   if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
-  const r = await publishWeek({ db: supabase, bid, weekStart, shifts: body.shifts, site, notifyAll: body.notify_all === true })
+  const r = await publishWeek({ db: supabase, bid, weekStart, shifts: body.shifts, site, notifyAll: body.notify_all === true, by: { user_id: actor.userId, name: actor.name } })
   return NextResponse.json(r.body, { status: r.status })
 }
 

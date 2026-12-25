@@ -7,6 +7,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { whoCanCover, findGap } from '@/lib/staff/cover'
+import { loadPending, savePending } from '@/lib/staff/roster-pending'
 import { editWeek } from '@/lib/staff/roster-store'
 import { summariseRoster } from '@/lib/staff/roster'
 import { fillOpenShift, loadPicture, openShiftRows, reassignShift } from '@/lib/staff/shift-requests-store'
@@ -47,12 +48,14 @@ async function _POST(req: Request) {
   const made = await openShiftRows(bid, [{ date: g.start.slice(0, 10), start: g.start.slice(11, 16), end: g.end.slice(11, 16), break_minutes: g.break_minutes, role: g.role, notes: null, outlet_id: g.outlet_id }])
   if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status })
   const tz = await resolveBusinessTimezone(bid)
-  const off = await editWeek(supabaseAdmin, bid, g.week_start, tz, id, shifts => shifts.filter(s => s.id !== id), s => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } })
+  const off = await editWeek(supabaseAdmin, bid, g.week_start, tz, id, shifts => shifts.filter(s => s.id !== id), s => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } }, { user_id: own.user.id, name: 'Owner' })
   if (!off.ok) {
     const { error: undo } = await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled' }).in('id', made.ids).eq('business_id', bid)
     if (undo) console.error('[staff/cover] the unused open shift could not be removed:', undo.message)
     return NextResponse.json({ error: off.error }, { status: off.status })
   }
+  // The owner may have changes waiting on this week with their own copy of the shift: it goes from there too, or publishing would bring it back.
+  try { const p = await loadPending(bid, g.outlet_id, g.week_start); if (p?.shifts.some(s => s.id === id)) await savePending(bid, g.outlet_id, g.week_start, { ...p, shifts: p.shifts.filter(s => s.id !== id) }) } catch (e) { console.error('[staff/cover] the waiting copy still has the shift:', e instanceof Error ? e.message : String(e)) }
   return NextResponse.json({ ok: true, open_id: made.ids[0] })
 }
 

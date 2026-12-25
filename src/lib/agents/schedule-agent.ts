@@ -3,6 +3,7 @@ import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
 import { addDaysYmd } from '@/lib/date-au';
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
 import { mondayOf, venueToday } from '@/lib/staff/schedule-week';
+import { onlyFixed } from '@/lib/staff/roster-pattern';
 import { loadAuto } from '@/lib/staff/auto-roster-store';
 import { draftRosterWeek, RosterDraftError } from '@/lib/staff/scheduler-load';
 import { readWeek, saveWeek } from '@/lib/staff/roster-store';
@@ -37,7 +38,8 @@ export class ScheduleAgent extends BaseAgent {
       const timezone = await resolveBusinessTimezone(business_id);
       const weekStart = addDaysYmd(mondayOf(venueToday(timezone)), 7);
       const now = await readWeek(this.supabase, business_id, weekStart, timezone);
-      if (now.row && (now.stored > 0 || now.published)) {
+      const around = !!now.row && !now.published && !now.skipped && onlyFixed(now.shifts);   // TEAM-5 — a repeating pattern does not stop the rest being drafted
+      if (now.row && !around && (now.stored > 0 || now.published)) {
         const result = done();
         await this.logRun(business_id, result);
         return result;
@@ -51,7 +53,7 @@ export class ScheduleAgent extends BaseAgent {
       }
       const saved = await saveWeek(this.supabase, {
         businessId: business_id, weekStart, timezone, shifts: draft.shifts, totalHours: draft.total_hours, totalCostCents: draft.total_cost_cents,
-        status: 'draft', outletId: draft.outlet_id, replace: false, extra: { generated_by_agent: true, aria_reasoning: draft.reasoning },
+        status: 'draft', outletId: draft.outlet_id, replace: around, by: { user_id: null, name: 'Aria, by itself' }, extra: { generated_by_agent: true, aria_reasoning: draft.reasoning },
       });
       if (!saved.ok) {
         if ('error' in saved) throw new Error('pos_rosters write failed: ' + saved.error);

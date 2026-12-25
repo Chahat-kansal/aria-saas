@@ -17,13 +17,13 @@ const keyOf = (outletId: string | null, week: string) => `${outletId ?? ''}|${we
 const KEEP_DAYS = 35
 
 /** The parts of a shift an owner edits. Answers, notices and prices are not theirs. */
-const core = (s: ShiftEntry) => JSON.stringify([s.staff_member_id, s.start_time.slice(0, 16), s.end_time.slice(0, 16), Number(s.break_minutes) || 0, s.break_at ?? null, s.area_id ?? null, s.role ?? null, s.notes ?? null, (s.tasks ?? []).filter(t => !t.list).map(t => t.title)])
+const core = (s: ShiftEntry) => JSON.stringify([s.staff_member_id, s.start_time.slice(0, 16), s.end_time.slice(0, 16), Number(s.break_minutes) || 0, s.break_at ?? null, s.area_id ?? null, s.role ?? null, s.notes ?? null, (s.tasks ?? []).filter(t => !t.list).map(t => t.title), s.parts ?? null, !!s.locked])
 
 export function withPending(now: ShiftEntry[], p: Pick<PendingWeek, 'base' | 'shifts'>): ShiftEntry[] {
   const was = new Map(p.base.map(s => [s.id, s])), live = new Map(now.map(s => [s.id, s])), mine = new Set(p.shifts.map(s => s.id))
   const kept = p.shifts.flatMap(s => {
     const b = was.get(s.id), n = live.get(s.id)
-    if (!b || core(s) !== core(b)) return [s]          // new, or changed by the owner
+    if (!b || core(s) !== core(b)) return [n && 'absent' in n ? { ...s, absent: n.absent } : s]   // new, or changed by the owner; who is absent is the saved week's to say
     return n ? [n] : []                                // untouched: as staff have it now, or gone if it has gone
   })
   return [...kept, ...now.filter(n => !mine.has(n.id) && !was.has(n.id))]   // added for staff since
