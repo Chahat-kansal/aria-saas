@@ -25,7 +25,8 @@ import { WIDE } from '@/components/staff/DayLine'
 import { readLook, type Look } from '@/lib/staff/schedule-look'
 import ShiftPanel from '@/components/staff/ShiftPanel'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
-import { carryOver } from '@/lib/staff/schedule-moves'
+import { carryOver, othersChanged, sameWeek } from '@/lib/staff/schedule-moves'
+import { Timecard } from '@/components/staff/Timecard'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
 import SalesPlanDrawer from '@/components/staff/SalesPlanDrawer'
@@ -87,16 +88,27 @@ export default function RosterPage() {
   const dirty = useRef(false); dirty.current = isDirty
   // TEAM-7 — counts every edit and save, so a read that set off before one of them never puts the older week back.
   const turn = useRef(0)
+  /** The week just before and just after Aria last built it. */
+  const built = useRef<{ was: ShiftEntry[]; now: ShiftEntry[] | null } | null>(null), store = useRef<(list: ShiftEntry[]) => Promise<boolean>>(async () => false)
   // TEAM-6 — every edit is a step that can be taken back, until the week is read again. `savedAs` is the week as last saved: undone back to it, there is nothing to save.
   const [steps, setSteps] = useState<{ back: ShiftEntry[][]; on: ShiftEntry[][] }>({ back: [], on: [] }), savedAs = useRef<ShiftEntry[] | null>(null), forget = () => setSteps({ back: [], on: [] })
   const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; turn.current++; dirty.current = true; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
   const patchShift = useCallback((id: string, patch: Partial<ShiftEntry>) => { const next = shiftsNow.current.map(x => (x.id === id ? { ...x, ...patch } : x)); if (savedAs.current === shiftsNow.current) savedAs.current = next; shiftsNow.current = next; setShifts(next) }, [])
+  /** A save brought in somebody else's change: every step kept for Undo takes it in, so undoing never removes it. */
+  const heard = (sent: ShiftEntry[], saved: ShiftEntry[]) => {
+    if (!othersChanged(sent, saved)) return
+    const was = new Map<ShiftEntry[], ShiftEntry[]>(), on = (l: ShiftEntry[]) => { if (!was.has(l)) was.set(l, carryOver(sent, l, saved)); return was.get(l)! }
+    if (built.current) built.current = { was: on(built.current.was), now: built.current.now && on(built.current.now) }
+    setSteps(v => ({ back: v.back.map(on), on: v.on.map(on) }))
+  }
   const jump = useCallback((from: 'back' | 'on') => {
     const to = steps[from][steps[from].length - 1]; if (!to) return
     const here = shiftsNow.current, other = from === 'back' ? 'on' : 'back'
     setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); turn.current++; shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
+    // A build was stored as it landed, so taking it back, or bringing it back, is stored too. Every other step waits for Save draft.
+    const b = built.current; if (b && from === 'back' && to === b.was) { b.now = here; void store.current(to) } else if (b && from === 'on' && to === b.now) { b.was = here; void store.current(to) }
   }, [steps])
-  const undo = steps.back.length ? () => jump('back') : null, redo = steps.on.length ? () => jump('on') : null
+  const undo = steps.back.length && !isGenerating ? () => jump('back') : null, redo = steps.on.length && !isGenerating ? () => jump('on') : null
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null, typing = !!t?.closest('textarea, [contenteditable=true], input:not([type=time]):not([type=checkbox]):not([type=date])'), key = e.key.toLowerCase()
@@ -114,7 +126,9 @@ export default function RosterPage() {
   useEffect(() => { if (line && !line.owner) setStaff(prev => (prev.length ? prev : line.people.map(p => ({ id: p.id, first_name: p.name.split(' ')[0], last_name: p.name.split(' ').slice(1).join(' '), position: p.job, color: p.color ?? '#6366f1', employment_type: '' })))) }, [line, staff.length])
   const [breaches, setBreaches] = useState<RuleBreach[]>([]), [targetPct, setTargetPct] = useState<number | null>(null), [asking, setAsking] = useState(false), onChecked = useCallback((b: RuleBreach[], pct: number | null) => { setBreaches(b); setTargetPct(pct) }, [])
   // TEAM-7 — sent here from a timecard: that person's row is brought into sight. Undone when another week opens is not needed; it is only a ring.
-  const [focus, setFocus] = useState<string | null>(null); useEffect(() => { const q = new URLSearchParams(window.location.search); setFocus(q.get('person') ?? q.get('staff')) }, [])
+  const [focus, setFocus] = useState<string | null>(null), [split, setSplit] = useState(false); useEffect(() => { const q = new URLSearchParams(window.location.search); setFocus(q.get('person') ?? q.get('staff')); setSplit(q.get('split') === '1') }, [])
+  /** The timecard beside the roster: the address keeps the person, the week and that it is open. */
+  const beside = (who: string, w: string, open = true) => { if (w !== weekStart && !openWeek(w)) return; setFocus(who); setSplit(open); window.history.replaceState(null, '', `/dashboard/staff/roster?week=${w}&person=${who}${open ? '&split=1' : ''}`) }
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
   const priceBaseline = useRef<{ week: string; shifts: ShiftEntry[]; shown_at: string } | null>(null)
@@ -169,7 +183,7 @@ export default function RosterPage() {
       // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
       setLoadNote(rosterRead ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
       const next = usableShifts(rosterData.shifts, venueTz).shifts
-      { const same = again && JSON.stringify(shiftsNow.current) === JSON.stringify(next); if (!same) { setShifts(next); forget() } savedAs.current = same ? shiftsNow.current : next }   // the same week is not priced and checked again
+      { const same = again && JSON.stringify(shiftsNow.current) === JSON.stringify(next); if (!same) { setShifts(next); if (!again || !sameWeek(shiftsNow.current, next)) forget() } savedAs.current = same ? shiftsNow.current : next }   // the same week is not priced and checked again, and reading our own save back does not take Undo away
       setSeen({ published: rosterData.published === true, waiting: !!rosterData.waiting, saved: !!rosterData.roster })
       setLoadFailed(!rosterRead)
       setSummary(rosterData.summary ?? EMPTY_SUMMARY)
@@ -275,7 +289,7 @@ export default function RosterPage() {
   }
 
   /** False = it did not save, and the reason is on screen. */
-  const handleSave = async (): Promise<boolean> => {
+  const saveList = async (shifts: ShiftEntry[]): Promise<boolean> => {
     let done = false
     const sentAt = turn.current
     setIsSaving(true)
@@ -291,7 +305,7 @@ export default function RosterPage() {
       // TEAM-7 — a shift changed while the save was on its way is kept, and is still to be saved. It used to be put back without a word.
       const since = turn.current !== sentAt
       turn.current++
-      if (data.shifts) { const next = since ? carryOver(shifts, shiftsNow.current, data.shifts) : data.shifts; savedAs.current = data.shifts; shiftsNow.current = next; setShifts(next); setSummary(data.summary ?? EMPTY_SUMMARY) }
+      if (data.shifts) { heard(shifts, data.shifts); const next = since ? carryOver(shifts, shiftsNow.current, data.shifts) : data.shifts; savedAs.current = data.shifts; shiftsNow.current = next; setShifts(next); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
       setIsDirty(since)
       setSeen(v => ({ ...v, saved: true, waiting: data.waiting === true }))
@@ -301,6 +315,9 @@ export default function RosterPage() {
     setIsSaving(false)
     return done
   }
+
+  store.current = saveList
+  const handleSave = () => saveList(shifts)
 
   /** Throw away saved changes staff have not seen, or take a published week back from them. Both read the week again. */
   const dropChanges = async () => {
@@ -383,7 +400,7 @@ export default function RosterPage() {
       if (res.ok) setExtras({ holidays: data.holidays ?? [], forecast: data.forecast ?? [] })
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
-        { const was = shiftsNow.current, next = data.shifts; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next) }
+        { const was = shiftsNow.current, next = data.shifts; turn.current++; built.current = { was, now: null }; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next) }
         priceBaseline.current = null // a fresh AI draft is not an owner edit of the priced one
         setAiReasoning(data.reasoning ?? null)
         setConflicts(data.conflicts ?? [])
@@ -398,7 +415,7 @@ export default function RosterPage() {
             body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site, base: savedAs.current ?? undefined }),
           })
           const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean }
-          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); savedAs.current = saved.shifts; setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
+          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); heard(data.shifts, saved.shifts); turn.current++; savedAs.current = saved.shifts; shiftsNow.current = saved.shifts; setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
           else { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
         } catch { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
       } else {
@@ -563,7 +580,7 @@ export default function RosterPage() {
       {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
       <div style={wide ? { position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : { position: 'relative' }}>
         {drawn ? <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
-          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy} saved={savedAs.current} priced={pricedDays} targetPct={targetPct} bid={(business as unknown as { id?: string } | null)?.id ?? null} focus={focus}
+          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy} saved={savedAs.current} priced={pricedDays} targetPct={targetPct} side={split && wide && focus ? <Timecard key={focus + weekStart} staffId={focus} week={weekStart} onGo={beside} onClose={() => beside(focus, weekStart, false)} /> : null} bid={(business as unknown as { id?: string } | null)?.id ?? null} focus={focus}
           onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onPatch={patchShift} templates={usualFrom} past={{ undo, redo }} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />
         : <>
           <RosterBar base={barBase} />

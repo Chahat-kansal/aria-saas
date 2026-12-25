@@ -63,8 +63,8 @@ const rowKey = (x: Row) => [x.key, x.area, x.hours, x.diff, x.bad, x.count, Obje
 const sameRow = (a: RowIn, b: RowIn) => (Object.keys(a) as Array<keyof RowIn>).every(f => (f === 'x' ? a.x.p === b.x.p && rowKey(a.x) === rowKey(b.x) : a[f] === b[f]))
 const PersonRow = memo(function PersonRow({ x, k, said, days, cols, left, h, dayW, mine, near, states, bad, areaIds, editing, ticked, focus, today, hatch, act }: RowIn) {
   const p = x.p, tall = h >= GRID.roomy
-  return <div data-person={p.id} data-testid="roster-person-row" data-staff-id={p.id} data-focus={focus ? 'true' : undefined} data-area={x.area ?? undefined} className="wg-row" style={{ display: 'flex', height: h, borderBottom: '1px solid ' + k.line, boxSizing: 'border-box', ...(focus ? { boxShadow: `inset 0 0 0 2px ${k.accent}` } : {}) }}>
-    <div style={{ position: 'sticky', left: 0, zIndex: 4, width: left, flexShrink: 0, display: 'flex', alignItems: 'center', background: ticked ? k.free : k.paper, borderRight: '1px solid ' + k.line, boxSizing: 'border-box' }}>
+  return <div data-person={p.id} data-testid="roster-person-row" data-staff-id={p.id} data-focus={focus ? 'true' : undefined} data-area={x.area ?? undefined} className="wg-row" style={{ display: 'flex', height: h, borderBottom: '1px solid ' + k.line, boxSizing: 'border-box', ...(focus ? { position: 'relative' } : {}) }}>
+    <div style={{ position: 'sticky', left: 0, zIndex: 4, width: left, flexShrink: 0, display: 'flex', alignItems: 'center', background: ticked || focus ? k.free : k.paper, borderRight: '1px solid ' + k.line, boxSizing: 'border-box' }}>
       {/* The circle is the tick: initials, or how many things to fix. Pressed, this person is one of the many. */}
       <button type="button" data-testid="roster-select" data-staff-id={p.id} aria-pressed={ticked} aria-label={`Pick ${p.name}${x.bad ? `, ${x.bad} to fix` : ''}`} title={`${x.bad ? `${x.bad} to fix. ` : ''}Click to pick several people at once`} onClick={() => act.tick(p.id)} className="wg-tick m-tap-ok" style={{ ...bare, height: '100%', padding: '0 5px 0 6px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
         <span aria-hidden style={{ minWidth: 18, height: 18, borderRadius: ticked ? 4 : 9, boxSizing: 'border-box', padding: '0 2px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', ...(ticked ? { background: '#2D5240', color: '#fff', fontSize: 12 } : x.bad ? { background: k.stripes[0], color: '#1C2620', fontSize: 10 } : { background: k.up, boxShadow: `inset 0 0 0 1.5px ${p.color || k.muted}`, color: k.text, fontSize: 8.5, letterSpacing: -.2 }) }}>{ticked ? '✓' : x.bad ? `!${x.bad}` : initials(p.name)}</span>
@@ -91,6 +91,7 @@ const PersonRow = memo(function PersonRow({ x, k, said, days, cols, left, h, day
         </button>}
       </div>
     })}
+    {focus && <span aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 5, border: `2px solid ${k.accent}`, pointerEvents: 'none' }} />}
   </div>
 }, sameRow)
 

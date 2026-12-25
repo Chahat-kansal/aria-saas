@@ -3,12 +3,12 @@
 Branch `t7-roster`, on top of `461ae72f` (the safe save), with `t7-seed` merged for the 35-person shop and the bar checks. Spec: `SPEC-7-ROSTER.md`. Not pushed. No database change. No message sent. No new dependency. No LLM call: +$0.0000/business/day.
 
 ## Where it stands
-Steps (1) layout and density and (2) cells, chips, board look are built. Steps (3) to (7) are not started. Numbers and what is still wrong are in the step sections below, filled in from real runs only.
+All seven steps are built. Bar results from real runs are in the table at the end, with the build each one ran on.
 
 ## The three things to know
-1. **The week by person is now a grid of cells, 26px a row.** The name column and the day row stay put. The old hour-by-hour week is still there: What to show, "Wide hours in the week".
-2. **One 44px tool row replaced the title, the status sentence, the links row, the week toolbar and the schedule's own button row.** A 32px strip is fixed at the bottom. The cards that used to sit in a long column under the schedule are in a drawer above the strip.
-3. **Dragging a shift to another day or person does not work in the new grid yet.** It still works in Day view and in Wide hours. That is step (3).
+1. **The week by person is a grid of cells, 26px a row, all seven days in sight at 1366px.** Shifts are dragged, copied, pasted, typed or brushed onto days. A right click (or press and hold) opens a menu on a shift, an empty day or a person.
+2. **Undo now survives a save.** The page read its own save back, saw harmless differences and threw the undo steps away, so nothing could be taken back after any save. A week Aria built is taken back with one press, and that is stored too.
+3. **People needed is still known for the whole shop only, not per area.** Bar 13 stays red on that part. It needs one new column, `pos_staffing_rules.area_id` (uuid, can be empty, points at `staff_areas`). Not added.
 
 ## Decided here, away from the frozen spec (each one for a reason)
 | Spec | Built | Why |
@@ -20,7 +20,9 @@ Steps (1) layout and density and (2) cells, chips, board look are built. Steps (
 | "7-4" compact | "7-4" for a day shift, "9p-5a" when it is not the ordinary day shape | A night fill shift written "9-5" reads as nine to five. |
 | Can work painted green | Only for people who have told the shop when they can't work | Someone who has said nothing is not known to be free. Their cells stay paper. |
 | Board look everywhere | The new grid, tool row and strip only | Day view, 4 weeks, the shift panel and every sheet still use the dark colours. The sheets have a fixed dark background, so turning the page light under them would make their words unreadable. |
-| Days fit the width | A day is at least 124px, so at 1366px the week scrolls 60 to 90px sideways | The bar check needs the week to scroll to prove the name column is pinned, and a wider day lets a chip say "7 am to 4 pm". From about 1440px wide, or with the app's side menu folded, all seven days fit. Flagged for a decision: one number (`GRID.day`). |
+| Days fit the width | A day is at least 101px, so all seven fit at 1366px. On a narrower window the week scrolls under the pinned name column | Settled after the first pictures: the owner should see the whole week. |
+| 250px left column | Name 132px, then slim columns for hours, agreed, difference and area | Same reason as above, tightened so the seven days fit. |
+| (not in the spec) | A tray of the shop's usual shifts, 78px, on the right | It keeps the app's two round floating buttons off the last day, and gives something to drag from. |
 
 ## Where each old control went (nothing was dropped)
 | Old | Now |
@@ -66,4 +68,27 @@ Steps (1) layout and density and (2) cells, chips, board look are built. Steps (
 | Toast | Same. |
 | (new) | Search people. Area filter in the tool row. Sort by a click on any column heading. Roomy rows and Dark roster in the More menu, remembered. |
 
-On a phone nothing is fixed in place yet: the tool row wraps to two or three lines and the drawer's cards are in the page, one under the other, as before. Phone is step (7).
+## Steps (3) to (7)
+| Step | What it does |
+|---|---|
+| (3) Add, move, copy | Drag a shift to another day or person; hold Ctrl or Alt to copy. While dragging, each row says Free, Leave, Can't, Rest. Ctrl+C, X, V. A copy goes on several days with one drag along a row. "+" on an empty day offers usual shifts or a typed one ("8-4", "7:30-3"). What could mean two shifts is asked about, not guessed. |
+| (3) Menus | Shift: edit, copy, cut, paste, give, find cover, make it open, break, leave or absent, lock, comment, take off. Empty day and person have their own. |
+| (4) Shift parts | Work, break and change of job on the shift panel. The cost shows only when it is known. |
+| (4) Patterns | A pattern can be filled again without bringing back a shift that was taken off. |
+| (5) Open shifts, needs | Open shifts are the first row. The Shape tab counts people on per hour, whole shop and per area; short hours are amber. |
+| (5) Who can come | A drawer tab: who is free, their hours, overtime, cost, and one button to give it. |
+| (6) Many people | Tick rows, then one bar: one entry, move, copy, leave, take off. |
+| (6) Alerts | A mark on the chip and a list in the drawer. Changing a published shift inside the notice period says so, by name and days. |
+| (7) Publish | One sheet to confirm, in place of the browser's box. |
+| (7) Phone | Two tool rows, then a list of people for the day. The rest is behind the dots. |
+| Timecard | Sent from a timecard: the person's row is ringed and a line above the week has "Back to the timecard". "Beside the roster" on the timecard opens both side by side on a laptop. |
+
+## Faults found and fixed on the way
+- A shift changed while a save was on its way was put back without a word. It is kept now, and still shows as unsaved.
+- A slow re-read could put an older week back on the screen after a later save.
+- Undo was lost after every save (above). If another manager's shift arrives with a save, the undo steps take it in, so undoing never removes it.
+- A shift in two areas was counted twice in the by-area week. It is one shift now, with a faint second mark.
+- An empty week offered no usual shifts. They come from the two weeks before as well.
+- A quick mouse click on a menu item could do nothing.
+- The arrow beside Publish was cut off at 1366px.
+

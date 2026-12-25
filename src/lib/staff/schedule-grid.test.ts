@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
-import { carryOver, inOneArea, moved, stamped } from './schedule-moves'
+import type { ShiftEntry } from './roster'
+import { carryOver, inOneArea, moved, othersChanged, sameWeek, stamped } from './schedule-moves'
 import { diffOf, diffWords, scheduleRows, VIEW, EVERYONE, COLS } from './schedule-rows'
 import type { LinePerson } from './dayline-load'
 
@@ -206,4 +207,17 @@ describe('a week edited while its save was on the way', () => {
 it('counting one area leaves out plain shifts in another area, and shifts with no area', () => {
   const s = (id: string, area_id: string | null) => ({ id, area_id, staff_member_id: 'a', start_time: '2026-12-28T06:00:00', end_time: '2026-12-28T12:00:00' }) as unknown as ShiftEntry
   expect(inOneArea([s('1', 'x'), s('2', 'y'), s('3', null)], 'x')).toHaveLength(1)
+})
+
+describe('reading our own save back does not take Undo away', () => {
+  const s = (id: string, o = {}) => ({ id, staff_member_id: 'a', start_time: '2026-12-28T06:00:00', end_time: '2026-12-28T12:00:00', break_minutes: 0, ...o }) as unknown as ShiftEntry
+  it('cost, colour, order and an empty note are not edits', () => { expect(sameWeek([s('1'), s('2', { notes: null })], [s('2', { cost_cents: 900, staff_color: '#fff', notes: '' }), s('1', { parts: [] })])).toBe(true) })
+  it.each([['time', { start_time: '2026-12-28T07:00:00' }], ['person', { staff_member_id: 'b' }], ['break', { break_minutes: 30 }], ['lock', { locked: true }], ['area', { area_id: 'x' }]])('another %s is somebody else’s change', (_n, o) => { expect(sameWeek([s('1')], [s('1', o)])).toBe(false) })
+  it('a shift more or fewer is a change', () => { expect(sameWeek([s('1')], [])).toBe(false) })
+})
+
+it('undoing after a save keeps the shift another manager added meanwhile', () => {
+  const s = (id: string) => ({ id }) as unknown as ShiftEntry, mine = s('1'), late = s('2'), theirs = s('9'), before = [mine], sent = [mine, late], saved = [s('1'), s('2'), theirs]
+  expect(othersChanged(sent, saved)).toBe(true); expect(othersChanged(sent, [s('2'), s('1')])).toBe(false)
+  expect(carryOver(sent, before, saved).map(x => x.id)).toEqual(['1', '9'])
 })
