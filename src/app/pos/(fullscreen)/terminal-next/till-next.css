@@ -175,7 +175,7 @@ html[data-theme="dark"] .till-next .tn-hot { color: var(--tn-ink) !important; }
 }
 
 /* ---- As approved: table and customer side by side, payment and "paid" in the sale's own panel ---- */
-.till-next [data-added="pos-2"] > div { background: none !important; padding: 8px 0 !important; }
+.till-next .pos-cart-panel [data-added="pos-2"]:not([style*="fixed"]) > div { background: none !important; padding: 8px 0 !important; } /* the strip in the sale column, never a sheet over it */
 .till-next .tn-catside button, .till-next .tn-layout button[title], .till-next .tn-layout > div > button { min-height: 44px; padding: 0 16px !important; border: 0 !important; border-radius: 12px !important; background: var(--tn-panel) !important; color: var(--tn-text) !important; font-size: 15px !important; font-weight: 500 !important; white-space: nowrap; }
 .tn-row { display: flex; gap: 8px; margin-top: 10px; flex-shrink: 0; }
 .tn-row > * { flex: 1; min-width: 0; }
@@ -335,3 +335,25 @@ html:has(.till-next)[data-theme="light"] body .till-next .tn-who input { backgro
 html:has(.till-next) .aria-fab-brain { width: auto !important; height: 40px !important; padding: 0 16px; right: calc(clamp(330px, 27.8vw, 440px) + 20px) !important; bottom: 20px !important; z-index: 21 !important; border-radius: 20px !important; background: #F1F4EF !important; box-shadow: 0 8px 24px rgba(0, 0, 0, .45) !important; font-size: 0 !important; }
 html:has(.till-next) .aria-fab-brain::before { content: "Insights"; font: 500 14px Inter, system-ui, sans-serif; color: #11140A; }
 @media (max-width: 639px) { html:has(.till-next) .aria-fab-brain { right: 12px !important; bottom: 76px !important; } }
+
+/* A line's own menu is a dark card, on paper and in light mode too */
+.till-next .cart-line > .relative > .absolute, html[data-theme="light"] .till-next .cart-line > .relative > .absolute { --tn-text: #F1F4EF; --text-primary: #F1F4EF; --text-secondary: #B9C1B8; --pos-text-primary: #F1F4EF; --destructive: #FF9A8F; --tn-red: #FF9A8F; --violet: #D9F54E; color: #F1F4EF; }
+
+/* ---- Pop-ups in both modes. They are shared with the current till and write their dark colours by hand, so here each kind is told what to do. ---- */
+/* Everyday ones turn light with the till */
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) { background: var(--tn-panel) !important; color: var(--tn-text) !important; }
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) :is(h2, h3, label, p, textarea, input, .text-white, [style*="color: rgb(255, 255, 255)"]):not([style*="background: rgb(127, 184, 151)"]) { color: var(--tn-text) !important; }
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) :is([style*="color: rgba(255, 255, 255, 0.4)"], [class*="text-[rgba(232,237,232,0"]) { color: var(--tn-soft) !important; }
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) [class*="text-[#7FB897]"]:not(button) { color: #4A6000 !important; }
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) [class*="text-[#FFB347]"] { color: #8A4B08 !important; }
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) :is(input, textarea) { background: var(--tn-ground) !important; border-color: var(--tn-line) !important; }
+html[data-theme="light"] .till-next :is([class*="bg-[#0e1612]"]:not(.cart-line *), [style*="background: rgb(17, 26, 20)"], [style*="background: rgb(26, 36, 32)"]) button:not([class*="bg-[#2D5240]"], [style*="background: rgb(127"]) { color: var(--tn-text) !important; border-color: rgba(17,20,10,.25) !important; }
+/* Big ones that are dark all through stay dark, and so does the writing on them */
+html[data-theme="light"] .till-next :is([style*="background: rgb(20, 26, 22)"], [style*="background: rgb(9, 14, 11)"], [style*="background: rgb(10, 26, 13)"], [style*="background: rgb(24, 39, 31)"], [style*="background: rgb(19, 19, 26)"], [style*="background: rgb(14, 24, 18)"], [style*="background: rgba(10, 19, 14, 0.95)"]) { --tn-text: #F1F4EF; --tn-soft: #B9C1B8; --text-primary: #F1F4EF; --text-secondary: #B9C1B8; --text-tertiary: #B9C1B8; --pos-text-primary: #F1F4EF; --pos-text-secondary: #B9C1B8; --tn-raised: #222825; --tn-ground: #090B0A; --bg-surface: #141816; --bg-base: #090B0A; --bg-elevated: #141816; --bg-hover: #222825; --violet: #D9F54E; --tn-rgb: 217 245 78; --tn-fg: 241 244 239; --destructive: #FF9A8F; --border-default: rgba(232,237,231,.14); }
+/* Both modes: words that were too faint, and one main button */
+.till-next [style*="background: rgb(17, 26, 20)"] [style*="color: rgba(255, 255, 255, 0.4)"] { color: var(--tn-soft) !important; }
+.till-next .fixed [class*="bg-[#2D5240]"], .till-next [style*="background: rgb(17, 26, 20)"] button[style*="background: rgb(127, 184, 151)"] { background: var(--tn-lime) !important; color: #11140A !important; }
+.till-next [style*="background: rgb(var(--tn-rgb) / 0.6)"] { background: var(--tn-picked) !important; } .till-next [style*="background: rgb(var(--tn-rgb) / 0.6)"] button { color: var(--tn-text) !important; }
+html[data-theme="light"] .till-next [style*="color: rgb(248, 113, 113)"] { color: #A62A1C !important; } html[data-theme="light"] .till-next [style*="color: rgb(34, 197, 94)"] { color: #226B14 !important; } html[data-theme="light"] .till-next [style*="color: rgb(239, 68, 68)"]:not([style*="background: rgb(239"]) { color: #A62A1C !important; } html[data-theme="light"] .till-next [style*="color: rgb(245, 158, 11)"] { color: #8A4B08 !important; }
+.till-next .pos-mobile-banner { background: #F1F4EF !important; } .till-next .pos-mobile-banner p { color: #11140A !important; } .till-next .pos-mobile-banner button { background: #D5DAD2 !important; color: #11140A !important; } .till-next .pos-mobile-banner a { background: #D9F54E !important; color: #11140A !important; }
+html[data-theme="light"] .till-next .tn-top button.tn-hot { color: #F1F4EF !important; }

@@ -128,7 +128,14 @@ export function POSThemeProvider({ children }: { children: React.ReactNode }) {
       attributes: true,
       attributeFilter: ['data-theme'],
     })
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      // Leaving the till: its light colours and its choice stay behind, the dashboard goes back to its own
+      removeLightVars()
+      let own: string | null = null
+      try { own = localStorage.getItem('aria-theme') } catch { /* storage blocked: dark */ }
+      document.documentElement.setAttribute('data-theme', own === 'light' ? 'light' : 'dark')
+    }
   }, [])
 
   const setTheme = (t: POSTheme) => {

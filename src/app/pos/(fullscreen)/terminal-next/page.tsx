@@ -3058,6 +3058,7 @@ export default function TerminalPage() {
                   {!registerLoading && (registerIsOpen
                     ? <button onClick={() => { setShowCloseModal(true); setShowQuickPanel(false); }}><Lock size={19} aria-hidden />Close Register</button>
                     : <button onClick={() => { setShowRegisterModal(true); setShowQuickPanel(false); }}><Lock size={19} aria-hidden />Open Register</button>)}
+                  <h3>Till design</h3><DesignPicker compact />
                 </ToolGroup>
                 <ToolGroup name="Go to">
                   <a href="/dashboard"><House size={19} aria-hidden />Dashboard</a>
@@ -3072,7 +3073,6 @@ export default function TerminalPage() {
                   <button onClick={() => window.dispatchEvent(new CustomEvent('pos-open-sidebar'))}><Menu size={19} aria-hidden />Everything else</button>
                   <a href="/pos/terminal"><ArrowLeftRight size={19} aria-hidden />Back to the current till</a>
                 </ToolGroup>
-                <section className="tn-group"><h3>Till design</h3><DesignPicker compact /></section>
               </div>
               {lowStockItems.length > 0 && (
                 <p style={{ margin: '20px 0 0', color: 'var(--tn-amber)' }}>Running low: {lowStockItems.slice(0, 3).map(p => `${p.name} (${p.stock_quantity} left)`).join(', ')}</p>
@@ -3596,7 +3596,7 @@ export default function TerminalPage() {
             {pendingOnlineOrders.map(o => (
               <div key={o.id} style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 10, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#e8f4f8' }}>{o.order_number} · {o.customer_name}</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>{o.order_number} · {o.customer_name}</div>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>A${(o.total ?? 0).toFixed(2)}</div>
                 </div>
                 <button
@@ -3684,7 +3684,7 @@ export default function TerminalPage() {
               ) : displaySuggestion ? (
                 <div>
                   <p className="text-[10px] font-semibold mb-1.5" style={{ color: 'var(--violet)', letterSpacing: 0, textTransform: 'none' }}>Aria suggestion</p>
-                  <p className="text-xs mb-2" style={{ color: '#e8ede7' }}>{displaySuggestion.offer_text} ({displaySuggestion.discount_pct}% off)</p>
+                  <p className="text-xs mb-2" style={{ color: 'var(--text-primary)' }}>{displaySuggestion.offer_text} ({displaySuggestion.discount_pct}% off)</p>
                   <div className="flex gap-2">
                     <button onClick={() => { terminalActions.decideDisplaySuggestion({ id: displaySuggestion.id, decision: 'approved' }).catch(() => {}); if (typeof BroadcastChannel !== 'undefined') { const bc = new BroadcastChannel('aria-pos-display'); bc.postMessage({ type: 'display_suggestion', offer_text: displaySuggestion.offer_text, discount_pct: displaySuggestion.discount_pct, customer_name: customer ? customer.name : '' }); bc.close(); } setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg font-semibold" style={{ background: 'rgb(var(--tn-rgb) / 0.2)', border: '1px solid rgb(var(--tn-rgb) / 0.4)', color: 'var(--violet)', cursor: 'pointer', fontFamily: 'inherit' }}>Show on display</button>
                     <button onClick={() => { terminalActions.decideDisplaySuggestion({ id: displaySuggestion.id, decision: 'rejected' }).catch(() => {}); setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg" style={{ border: '1px solid rgb(var(--tn-fg) / 0.1)', color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit', background: 'none' }}>Skip</button>

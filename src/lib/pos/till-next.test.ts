@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { TILL_DESIGNS, tillDesignFrom } from './till-design'
+import { modeFrom, TILL_DESIGNS, tillDesignFrom } from './till-design'
 
 /**
  * TILL-NEXT — /pos/terminal-next is a copy of the till in a new design, on trial beside the current one.
@@ -21,6 +21,9 @@ const logic = (s: string) => {
     .replace(/^.*TILL-NEXT.*\n/gm, '').replace(" ?? (scansFirst(businessId, foodVenue) ? 'search-first' : 'grid')", '').replace('[businessType, terminalLayoutOverride, businessId]', '[businessType, terminalLayoutOverride]')
     .replace(/^\s*change_shown:.*\n/gm, '').replace(', change_shown: prev.change_shown', '')
 }
+
+/** A selector list split at its own commas, not at those inside :is(…:not(…)). */
+const topLevel = (s: string) => { let depth = 0, at = 0; const out: string[] = []; for (let i = 0; i < s.length; i++) { if (s[i] === '(') depth++; else if (s[i] === ')') depth--; else if (s[i] === ',' && !depth) { out.push(s.slice(at, i)); at = i + 1 } } return [...out, s.slice(at)] }
 
 describe('the new till does what the current till does', () => {
   it('runs the same code between a tap and the server', () => { expect(logic(NEW)).toBe(logic(OLD)) })
@@ -42,7 +45,7 @@ describe('the new till does what the current till does', () => {
   })
   it('only styles its own page', () => {
     const css = read('terminal-next/till-next.css').replace(/\/\*[\s\S]*?\*\//g, '')
-    const bare = Array.from(css.matchAll(/(?:^|[}{])\s*([^{}@]+)\{/g), m => m[1].trim()).flatMap(s => s.split(/,(?![^(]*\))/)).map(s => s.trim())
+    const bare = Array.from(css.matchAll(/(?:^|[}{])\s*([^{}@]+)\{/g), m => m[1].trim()).flatMap(topLevel).map(s => s.trim())
       .filter(s => s && !/till-next|\.tn-|^(from|to|\d+%)$/.test(s))
     expect(bare).toEqual([])
   })
@@ -56,6 +59,7 @@ describe('the new till does what the current till does', () => {
     // the page only hands the name to the stylesheet; no code may ask which design is on
     expect(NEW.match(/tillDesign\b/g)?.length).toBe(2)
     expect(TILL_DESIGNS.map(d => d.id)).toEqual(['docket', 'counter', 'tiles'])
+    expect([modeFrom('light'), modeFrom('dark'), modeFrom(null)]).toEqual(['light', 'dark', 'dark'])
     expect([tillDesignFrom('counter'), tillDesignFrom('nonsense'), tillDesignFrom(null)]).toEqual(['counter', 'docket', 'docket'])
   })
 })

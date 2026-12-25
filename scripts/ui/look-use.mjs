@@ -30,6 +30,7 @@ const check = (what, ok, saw = '') => { if (!ok) bad++; console.log(`${ok ? '✓
   await p.keyboard.press('Escape'); await p.locator('main').click({ position: { x: 5, y: 5 } }); await p.keyboard.press('['); await p.waitForTimeout(300); check('[ folds the menu', (await p.locator(R + '[data-small]').count()) === 1); await p.keyboard.press('['); await p.waitForTimeout(200)
   await p.goto(BASE + '/pos'); await p.waitForTimeout(2500); check('the till side of the app is untouched', (await look()) === 'now', await look())
   await go('/dashboard'); await p.locator(R + ' .nx-back').click(); await p.waitForTimeout(800); check('"Current look" goes back, leaving nothing behind', (await look()) === 'now' && (await p.locator('.nx-rail,[data-nx]').count()) === 0, await p.locator('[data-nx]').count())
+  check('the phone menu button stays off a computer', !(await p.locator('.nx-menu').isVisible()))
   check('no errors on the way', errs.length === 0, errs); await b.close()
 }
 {

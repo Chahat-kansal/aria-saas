@@ -39,12 +39,10 @@ html[data-theme="light"] .till-next:is([data-design="docket"], [data-design="cou
 .till-next[data-design="docket"] .cart-line :is(.qty-btn, .relative > button) { color: #1B1A14 !important; }
 .till-next[data-design="docket"] .cart-line .qty-num { color: #1B1A14; }
 html .till-next[data-design="docket"]:not([data-view="scan"]) .pos-cart-panel [style*="background: var(--violet);"] { color: #F6F2E7 !important; }
-/* A line's own menu is a dark card, on paper too */
-.till-next[data-design="docket"] .cart-line > .relative > .absolute { --tn-text: #F1F4EF; --text-primary: #F1F4EF; --text-secondary: #B9C1B8; --pos-text-primary: #F1F4EF; --destructive: #FF9A8F; --tn-red: #FF9A8F; --violet: #D9F54E; color: #F1F4EF; }
 
 .till-next:is([data-design="docket"], [data-design="counter"]) .pos-cart-panel [style*="border-bottom: 1px solid var(--divider)"] { background: none !important; }
 /* The design in use, in All tools */
-.till-next .tn-tools .tn-design { display: block !important; min-height: 0 !important; }
+.till-next .tn-tools .tn-design { display: block !important; justify-content: initial; min-height: 0 !important; }
 .till-next .tn-tools .tn-design[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--violet) !important; }
 
 /* ---- Docket ---- */

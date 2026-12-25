@@ -1,6 +1,7 @@
 'use client'
 /** The three till designs, each with a small drawing of its layout. Used in POS settings and in the till's own All tools. */
-import { TILL_DESIGNS, useTillDesign, type TillDesign } from '@/lib/pos/till-design'
+import { Moon, Sun } from 'lucide-react'
+import { TILL_DESIGNS, useMode, useTillDesign, type TillDesign } from '@/lib/pos/till-design'
 
 const dots = (cols: number, rows: number, x: number, y: number, dx: number, dy: number, box: boolean) => Array.from({ length: cols * rows }, (_, i) => {
   const cx = x + (i % cols) * dx, cy = y + Math.floor(i / cols) * dy
@@ -17,8 +18,8 @@ function Drawing({ id }: { id: TillDesign }) {
 }
 
 export default function DesignPicker({ compact }: { compact?: boolean }) {
-  const [design, choose] = useTillDesign()
-  return (
+  const [design, choose] = useTillDesign(), [mode, setMode] = useMode()
+  return (<>
     <div role="group" aria-label="Till design" style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(3, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(170px, 1fr))', gap: compact ? 6 : 12 }}>
       {TILL_DESIGNS.map(d => (
         <button key={d.id} type="button" className="tn-design" aria-pressed={design === d.id} onClick={() => choose(d.id)}
@@ -29,5 +30,13 @@ export default function DesignPicker({ compact }: { compact?: boolean }) {
         </button>
       ))}
     </div>
-  )
+    <div role="group" aria-label="Light or dark" style={{ display: 'flex', gap: compact ? 6 : 12, marginTop: compact ? 6 : 12 }}>
+      {([['dark', 'Dark', Moon], ['light', 'Light', Sun]] as const).map(([id, name, Icon]) => (
+        <button key={id} type="button" className="tn-design" aria-pressed={mode === id} onClick={() => setMode(id)}
+          style={{ flex: compact ? 1 : '0 1 170px', height: 'auto', minHeight: 44, padding: '10px 14px', cursor: 'pointer', borderRadius: 12, fontFamily: 'inherit', fontSize: compact ? 14 : 15, fontWeight: 600, textAlign: 'left', color: 'var(--text-primary, #E8EDE7)', background: 'var(--bg-elevated, #141816)', border: '2px solid ' + (mode === id ? 'var(--violet, #7FB897)' : 'transparent') }}>
+          <Icon size={16} strokeWidth={1.8} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: 8 }} />{name}
+        </button>
+      ))}
+    </div>
+  </>)
 }

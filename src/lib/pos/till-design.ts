@@ -17,12 +17,29 @@ const EVENT = 'aria:till-design'
 /** Anything unknown is the first design. */
 export const tillDesignFrom = (stored: string | null): TillDesign => TILL_DESIGNS.find(d => d.id === stored)?.id ?? TILL_DESIGNS[0].id
 
+export type Mode = 'dark' | 'light'
+export const modeFrom = (v: string | null): Mode => (v === 'light' ? 'light' : 'dark')
+/** Light or dark: the same switch as in the side menu's account menu (html[data-theme] and `pos_theme`), only easier to find. */
+export function useMode(): [Mode, (m: Mode) => void] {
+  const [mode, show] = useState<Mode>('dark')
+  useEffect(() => {
+    const root = document.documentElement, read = () => show(modeFrom(root.getAttribute('data-theme')))
+    read()
+    const o = new MutationObserver(read); o.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => o.disconnect()
+  }, [])
+  return [mode, m => {
+    document.documentElement.setAttribute('data-theme', m)
+    try { localStorage.setItem('pos_theme', m) } catch { /* private window: until this tab closes */ }
+  }]
+}
+
 export function useTillDesign(): [TillDesign, (d: TillDesign) => void] {
   const [design, show] = useState<TillDesign>(TILL_DESIGNS[0].id)
   useEffect(() => {
     const read = () => { try { show(tillDesignFrom(localStorage.getItem(TILL_DESIGN_KEY))) } catch { /* private window: the first design */ } }
     const here = (e: Event) => show((e as CustomEvent<TillDesign>).detail)
-    const elsewhere = (e: StorageEvent) => { if (e.key === TILL_DESIGN_KEY) read() } // changed in Settings in another tab: an open till follows without a reload
+    const elsewhere = (e: StorageEvent) => { if (e.key === TILL_DESIGN_KEY) read(); if (e.key === 'pos_theme' && e.newValue) document.documentElement.setAttribute('data-theme', modeFrom(e.newValue)) } // changed in Settings in another tab: an open till follows without a reload
     read()
     window.addEventListener(EVENT, here); window.addEventListener('storage', elsewhere)
     return () => { window.removeEventListener(EVENT, here); window.removeEventListener('storage', elsewhere) }

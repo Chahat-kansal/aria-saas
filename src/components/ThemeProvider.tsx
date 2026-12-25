@@ -13,7 +13,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // left in between (or drawn twice, as in development) had forgotten it: "it reverts". Only choosing writes.
   useEffect(() => {
     let saved: string | null = null
-    try { saved = localStorage.getItem('aria-theme') } catch { /* storage blocked: dark */ }
+    // The till keeps its own choice. Reading the dashboard's here put a till set to light back to dark on every reload.
+    try { saved = localStorage.getItem(window.location.pathname.startsWith('/pos') ? 'pos_theme' : 'aria-theme') } catch { /* storage blocked: dark */ }
     const t: Theme = saved === 'light' ? 'light' : 'dark'
     setThemeState(t)
     document.documentElement.setAttribute('data-theme', t)
