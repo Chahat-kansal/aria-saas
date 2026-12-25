@@ -133,7 +133,8 @@ describe('through the real routes', () => {
 
   describe('a "can’t work", before and after the database can hold a request', () => {
     const week = (...d: number[]) => send(POSTmine, { replace_recurring: true, recurring: d.map(day_of_week => ({ day_of_week, unavailable_from: '00:00', unavailable_until: '23:59' })) }), counts = async () => (await loadAbsences('b1', D, D)).unavailable.map(u => u.day_of_week ?? u.specific_date)
-    const plain = [...COLUMNS.staff_availability], request = () => { COLUMNS.staff_availability = [...plain, 'status', 'decided_by', 'decided_at']; forgetAvailability(); for (const r of rowsOf('staff_availability')) r.status = 'approved' }
+    // ddl-pack/26 went to production on 26 Dec 2026. `plain` is the table before it: the code still answers for both.
+    const plain = COLUMNS.staff_availability.filter(c => !['status', 'decided_by', 'decided_at'].includes(c)), request = () => { COLUMNS.staff_availability = [...plain, 'status', 'decided_by', 'decided_at']; forgetAvailability(); for (const r of rowsOf('staff_availability')) r.status = 'approved' }
     beforeEach(() => { COLUMNS.staff_availability = [...plain]; forgetAvailability(); state.user = { id: 'u-mia' }; rowsOf('staff_availability').push({ id: uid(80), business_id: 'b1', staff_member_id: MIA, day_of_week: 2, specific_date: null, is_recurring: true, unavailable_from: null, unavailable_until: null, reason: null }); return () => { COLUMNS.staff_availability = [...plain]; forgetAvailability() } })
     it('today: it counts at once and nothing waits', async () => {
       const one = await send(POSTmine, { specific_date: '2027-02-09' }); expect(one.status).toBe(201); expect(one.body.waiting).toBe(false); expect(await counts()).toEqual([2, '2027-02-09'])
@@ -148,9 +149,9 @@ describe('through the real routes', () => {
       expect(Object.keys(rowsOf('staff_availability')[2]).sort()).toEqual([...old.filter(k => k !== 'day_of_week'), 'specific_date'].sort())
       const shown = (await get(GETmine)).body; expect(shown.week).toBeNull(); expect(shown.asks).toBe(false); expect([...shown.availability].sort((a: J, b: J) => String(a.id).localeCompare(b.id))).toEqual([...rowsOf('staff_availability')].sort((a, b) => String(a.id).localeCompare(String(b.id))))
     })
-    // scripts/db-shape/known.json lists six uses of columns file 26 adds. This is what makes that safe: every route that touches this table, run against
-    // the database as it is, names none of them but the one question "is the column there?", whose answer (42703) is handled. With the columns, all six run.
-    it('without the columns nothing names them except the question itself; with them every listed use runs', async () => {
+    // Every route that touches this table, run against
+    // the database as it is, names none of them but the one question "is the column there?", whose answer (42703) is handled. With the columns, all of them run.
+    it('without the columns nothing names them except the question itself; with them every use runs', async () => {
       const NEW = ['insert status', 'eq status', 'update status', 'update decided_by', 'update decided_at'], named = () => [...new Set(state.touched.filter(t => /^staff_availability \w+ (status|decided_by|decided_at)$/.test(t)).map(t => t.replace('staff_availability ', '')))].sort()
       const every = async () => {
         state.may_delete = ['staff_availability']; state.touched = []; const codes: number[] = []; let ask = uid(80)
@@ -162,7 +163,7 @@ describe('through the real routes', () => {
         }
         await counts(); return codes
       }
-      expect(await every()).toEqual([200, 201, 200, 200, 404, 200, 200, 200, 200, 200, 200, 404, 200, 200].map((c, n) => (n === 8 ? 201 : c))); expect(named()).toEqual(['eq status'])   // the question is a filter now, so it needs one entry on the known list, not two
+      expect(await every()).toEqual([200, 201, 200, 200, 404, 200, 200, 200, 200, 200, 200, 404, 200, 200].map((c, n) => (n === 8 ? 201 : c))); expect(named()).toEqual(['eq status'])
       request(); state.touched = []; const after = await every(); expect(after.every(c => c < 300)).toBe(true); expect(named()).toEqual([...NEW].sort())
     })
     it('once it can: it waits, does not count, and a yes brings it in', async () => {

@@ -1,7 +1,7 @@
 /**
  * TEAM-7 — a "can't work" as a request. Works two ways, by what the database can hold:
- *   - staff_availability has no `status` column (today): what staff save counts at once, exactly as before, and there is nothing to approve.
- *   - the column is there (docs/aria/ddl-pack/26_availability_requests.sql): what staff save waits as 'pending', the roster keeps using what was
+ *   - staff_availability has no `status` column (a database without file 26): what staff save counts at once and there is nothing to approve.
+ *   - the column is there (docs/aria/ddl-pack/26_availability_requests.sql, in production since 26 Dec 2026): what staff save waits as 'pending', the roster keeps using what was
  *     approved, and the owner's yes swaps it in. What the owner sets themselves is approved as it is saved.
  * A repeating week is one request, however many days it has. Server only; the caller has checked who is asking.
  */
