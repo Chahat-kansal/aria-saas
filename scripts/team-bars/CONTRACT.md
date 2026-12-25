@@ -42,7 +42,7 @@ Rules for every name
 | `roster-usual-shift` | each one-tap usual shift offered after "+" | `data-start`, `data-end` |
 | `roster-type-shift` | the box that takes "8-4" then Enter | |
 | `shift-chip` | every shift drawn, open ones too | `data-shift-id`, `data-staff-id` (`open` when open), `data-day`, `data-start`, `data-end`; `data-locked="true"` when locked; `data-alerts` = how many rule alerts |
-| `shift-alert` | each rule alert on or opened from a chip | `data-shift-id`, `data-rule` = `rest` `overtime` `leave` `cant-work` `double` `junior` `certificate` `break` `max-day` `min-shift`; the rule is named in words |
+| `shift-alert` | each rule alert on or opened from a chip | `data-shift-id`, `data-rule` = the kind the roster check itself gives (`rest` `min_shift` `day_hours` `week_hours` `meal_break` `on_leave` `certificate` `training` `under_18` `short_notice` `two_places` `cover` `break_time`); the words are the check's own sentence |
 | `roster-menu` | the right-click / press-and-hold menu | `data-for` = `shift` `empty` `person` |
 | `roster-menu-item` | each item | `data-action`, exactly: shift = `edit` `copy` `cut` `paste` `give` `find-cover` `break` `leave` `unassign` `lock` `comment` `take-off`; empty = `add` `paste` `usual` `leave` `cant-work` `restore`; person = `repeating` `availability` `leave` `leave-balance` `week-outline` `call` |
 | `roster-leave-form` | leave given from the grid | |
