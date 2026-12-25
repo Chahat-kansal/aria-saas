@@ -29,6 +29,17 @@ export function chipWords(s: Pick<LineShift, 'start_time' | 'end_time'>, width: 
   return { time, extra: extra && wordWidth(time, size) + 6 + wordWidth(extra, size) <= width ? extra : null }
 }
 
+/** What one open shift takes in the open row: its times in bold as drawn there, a thin edge, and a small number when somebody has asked for it. */
+export const openWidth = (o: { start_time: string; end_time: string; asked: number }) => Math.ceil(chipTimes(o)[1].length * 6.5) + 7 + (o.asked ? 8 + 7 * String(o.asked).length : 0)
+/** And the "+N". */
+export const openMore = (n: number) => String(n).length * 7 + 17
+/** How many of a day's open shifts can be read in a cell this wide, one line high. The rest are behind a "+N" that is given its room first. */
+export function openFit(day: Array<{ start_time: string; end_time: string; asked: number }>, room: number): number {
+  const wide = day.map(openWidth), took = (n: number) => wide.slice(0, n).reduce((t, w) => t + w + 2, -2)
+  if (took(day.length) <= room) return day.length
+  let n = day.length - 1; while (n > 0 && took(n) + 2 + openMore(day.length - n) > room) n--
+  return n
+}
 /** The words for a bar on the phone's day: on it when the whole of them fits, else beside it, else without the last part (`more`), which the row says as "to fix" too, else in the `short` form. All in px. */
 export function barWords(i: { left: number; width: number; track: number; time: string; more: string; short: string; size: (t: string) => number }): { text: string; at: 'on' | 'after' | 'before' } {
   const after = i.track - i.left - i.width - 7, before = i.left - 7

@@ -4,7 +4,7 @@ import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { barWords, cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
+import { barWords, openFit, openMore, openWidth, cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
 import { intoSight } from './schedule-grid'
 import type { ShiftEntry } from './roster'
@@ -266,4 +266,12 @@ describe('the phone', () => {
     expect(peopleWords([{ p: { id: 'a' } }, { p: { id: 'b' } }, { p: { id: 'a' } }])).toBe('2 people'); expect(peopleWords([{ p: { id: 'a' } }, { p: { id: 'a' } }])).toBe('1 person')
     for (const f of ['WeeksView', 'WeekGrid']) { const t = readFileSync(`src/components/staff/${f}.tsx`, 'utf8'); expect(t).toContain('peopleWords(rows)'); expect(t).not.toMatch(/rows\.length\} people/) }
   })
+})
+
+describe('the open row, one line high', () => {
+  const o = (a: number, asked = 0) => ({ start_time: `2026-12-21T${String(a).padStart(2, '0')}:30:00`, end_time: `2026-12-22T0${a % 5}:06:00`, asked })
+  it('whatever the day and the room, the times shown and the "+N" fit', () => {
+    for (let many = 0; many < 24; many++) for (let room = 95; room < 260; room += 5) { const day = Array.from({ length: many }, (_, i) => o(i, i % 4 ? 0 : 1)), n = openFit(day, room), used = day.slice(0, n).reduce((t, x) => t + openWidth(x) + 2, 0) - 2 + (n < many ? 2 + openMore(many - n) : 0); if (n || many) expect(n === 0 ? 0 : used, `${many} in ${room}`).toBeLessThanOrEqual(room) }
+  })
+  it('three short ones that fit are all shown', () => { const s = (a: string, z: string) => ({ start_time: `2026-12-21T${a}:00:00`, end_time: `2026-12-21T${z}:00:00`, asked: 0 }); expect(openFit([s('07', '16'), s('08', '17'), s('09', '18')], 99)).toBe(3); expect(openFit([s('07', '16'), s('08', '17'), s('09', '18'), s('09', '18')], 99)).toBe(2) })
 })
