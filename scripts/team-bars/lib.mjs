@@ -23,12 +23,12 @@ export function database(FAKE) {
 }
 
 /** A browser signed in as the owner, the way the phone-pass flows do it. Only the app and the pretend database can be reached. */
-export async function browser(BASE, FAKE, size, session) {
+export async function browser(BASE, FAKE, size, session, o = {}) {
   const phone = size === 'phone'
   const b = await chromium.launch({ executablePath: await chromiumPack.executablePath(), args: chromiumPack.args.filter(a => !/disable-web-security|single-process|no-zygote/.test(a)), headless: true })
-  const c = await b.newContext({ viewport: SIZES[size], deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}), timezoneId: 'Australia/Melbourne', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: 'block', bypassCSP: true, permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
+  const c = await b.newContext({ viewport: SIZES[size], deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}), timezoneId: 'Australia/Melbourne', locale: 'en-AU', reducedMotion: 'reduce', serviceWorkers: o.workers ? 'allow' : 'block', bypassCSP: true, permissions: ['geolocation'], geolocation: { latitude: -37.8136, longitude: 144.9631, accuracy: 10 } })
   await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'), url: BASE }])
-  await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
+  if (!o.workers) await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
   const p = await c.newPage(); p.setDefaultTimeout(60000)
   // Aria's morning brief opens over the page at its own moment. Its button can lie under the round Aria button or an open panel, and a mouse click
   // on it then waits for ever and holds up everything else, so it is pressed directly.

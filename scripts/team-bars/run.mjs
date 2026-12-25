@@ -14,9 +14,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { BARS, SHOP } from './bars.mjs'
 import { browser, database, NotBuilt, SIZES } from './lib.mjs'
 
+// --suite portal-bars: the same runner over the bars, checks and board of scripts/portal-bars (TEAM-8). Nothing set = the 30 Team bars.
+const SUITE = process.argv.includes('--suite') ? process.argv[process.argv.indexOf('--suite') + 1] : 'team-bars'
+const { BARS, SHOP, TITLE = 'Team scoreboard', BOARD = 'docs/aria/TEAM-SCOREBOARD.md', before = null } = await import(new URL(`../${SUITE}/bars.mjs`, import.meta.url).href)
 const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }, has = k => process.argv.includes('--' + k)
 const BASE = opt('base', 'http://127.0.0.1:3199'), FAKE = opt('fake', 'http://127.0.0.1:54399'), only = opt('bar', ''), onlySize = opt('size', ''), md = opt('md', ''), shots = opt('shots', '')
 const here = p => fileURLToPath(new URL(p, import.meta.url)), db = database(FAKE)
@@ -36,10 +38,11 @@ async function runOnce(bar, size, file, broken) {
     const staff = await db.rows('staff_members', '&status=eq.active')
     if (staff.length !== SHOP.people) throw new Stop(`${staff.length} active staff at the start, not ${SHOP.people}`)
     const session = await db.session(), opened = []
+    const extra = before ? await before({ db, key, staff, BASE, FAKE, session }) : {}
     let reloaded = false
     const add = (kind, name, ok, got, want) => { out.asserts.push({ kind, name, ok: !!ok, got: got === undefined ? '' : String(got), want: want === undefined ? '' : String(want) }); return !!ok }
     const t = {
-      bar, size, viewport: SIZES[size], key, staff, db, BASE, FAKE, broken,
+      bar, size, viewport: SIZES[size], key, staff, db, BASE, FAKE, broken, session, opened, ...extra,
       open: async (as = size) => { const w = await browser(BASE, FAKE, as, session); w.errors = []; w.p.on('pageerror', e => w.errors.push(String(e?.message ?? e).split('\n')[0].slice(0, 220))); opened.push(w); return w },
       /** Judged from the pretend database. */
       stored: (name, ok, got, want) => add('stored', name, ok, got, want),
@@ -109,7 +112,7 @@ if (has('board-only')) wanted.length = 0 // --board-only --save <file> --md <fil
 else if (!wanted.length) { console.log('No bar ' + only); process.exit(2) }
 const results = []
 for (const bar of wanted) {
-  const file = here(`./checks/bar-${String(bar.id).padStart(2, '0')}.mjs`)
+  const file = here(`../${SUITE}/checks/bar-${String(bar.id).padStart(2, '0')}.mjs`)
   if (!existsSync(file)) { results.push({ bar, status: 'NOT WRITTEN', sizes: [] }); console.log(`bar ${bar.id}  NOT WRITTEN`); continue }
   const sizes = []
   for (const size of bar.sizes.filter(s => !onlySize || s === onlySize)) {
@@ -135,7 +138,7 @@ for (const bar of wanted) {
 if (save) {
   const kept = existsSync(save) ? JSON.parse(readFileSync(save, 'utf8')) : {}, at = new Date().toISOString()
   writeFileSync(save, JSON.stringify(kept, null, 1))
-  if (md) { results.length = 0; for (const bar of BARS) { const k = kept[bar.id], file = here(`./checks/bar-${String(bar.id).padStart(2, '0')}.mjs`); results.push(k ? { bar, status: k.status, sizes: k.sizes } : existsSync(file) ? { bar, status: 'RED', sizes: [], unrun: true } : { bar, status: 'NOT WRITTEN', sizes: [] }) } }
+  if (md) { results.length = 0; for (const bar of BARS) { const k = kept[bar.id], file = here(`../${SUITE}/checks/bar-${String(bar.id).padStart(2, '0')}.mjs`); results.push(k ? { bar, status: k.status, sizes: k.sizes } : existsSync(file) ? { bar, status: 'RED', sizes: [], unrun: true } : { bar, status: 'NOT WRITTEN', sizes: [] }) } }
 }
 const count = s => results.filter(r => r.status === s).length
 console.log(`\n${results.length} bars: ${count('GREEN')} green, ${count('RED')} red, ${count('NOT WRITTEN')} not written`)
@@ -146,8 +149,8 @@ if (md) {
   const cell = s => String(s).replace(/\|/g, '/').replace(/\n/g, ' ')
   const line = r => r.unrun ? 'the check is written and has not been run yet' : r.status === 'NOT WRITTEN' ? 'no check written yet' : r.sizes.map(s => `${s.size}${s.about ? ` (${s.about})` : ''}: ${s.clean.measured || (s.clean.crashed ? 'the check stopped' : 'nothing measured')}`).join('. ')
   const L = []
-  L.push('# Team scoreboard', '')
-  L.push(`Written by \`node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md\` from a real run. Do not edit by hand: run it again.`, '')
+  L.push('# ' + TITLE, '')
+  L.push(`Written by \`node scripts/team-bars/run.mjs${SUITE === 'team-bars' ? '' : ' --suite ' + SUITE} --md ${BOARD}\` from a real run. Do not edit by hand: run it again.`, '')
   L.push(`- Run on ${key.today ?? 'unknown'} (venue day), code at commit \`${git}\`, against the 35-person pretend shop (\`SHOP=big\`, week of ${key.week_start ?? 'unknown'}). No real database was touched.`)
   L.push('- The app ran on the development server, which is slower than the built app. Every time below is from that server, unless the line names another build or branch in brackets.')
   L.push('- GREEN needs every pass condition of the bar proved at every size it is judged at, from stored data and from the screen after a reload, and the check must go red when one thing is deliberately broken. NOT WRITTEN counts as red.')

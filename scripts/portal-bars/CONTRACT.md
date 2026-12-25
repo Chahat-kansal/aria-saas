@@ -15,7 +15,7 @@ For the four builders (safe, leave, shifts, look). The checks find things by `da
 |---|---|
 | `load-failed` | What shows **instead of** the content when a read fails (any 4xx/5xx except 401, or no signal). `role="alert"`. Has the words "could not" and "load". One for each section that failed. Never beside "nothing yet" words or a 0 |
 | `try-again` | The button inside `load-failed`. Reads again without reloading the page |
-| `save-failed` | The words when a save did not go through (`role="alert"`). Shows within 12 seconds with no signal. The button works again and what was typed is still there |
+| `save-failed` | The words when a save did not go through (`role="alert"`). Shows within 12 seconds, also when the request simply never answers (weak signal), so every save needs its own time limit. The button works again and what was typed is still there |
 | `page-title` | The one `h1` of the page |
 
 While a read has failed, a button that would save that section is missing or `disabled`.
@@ -37,7 +37,7 @@ While a read has failed, a button that would save that section is missing or `di
 
 | Route | Body | Does |
 |---|---|---|
-| `POST /api/staff/logins` | `{ "staff_id": "...", "do": "off" }` or `"on"` | Owner only. Off sets `portal_enabled` to false and ends that login's sessions |
+| `POST /api/staff/logins` | `{ "staff_id": "...", "do": "off" }` or `"on"` | Owner only. Off sets `portal_enabled` to false. Every staff-app address then refuses that login at once |
 | `POST /api/staff/portal/sign-out-all` | none | Ends every session of the signed-in person: `auth.admin.signOut(token, 'global')`, or `supabase.auth.signOut({ scope: 'global' })`. The pretend sign-in server honours `/auth/v1/logout?scope=global` and then refuses the old token, as the real one does |
 
 `POST /api/staff/portal/accept-invite` never turns access back on without an open invite: with no invite waiting it answers 403 or 409 and changes nothing. The calendar address answers 404 once access is off.
@@ -149,7 +149,7 @@ Usual week: tap a day, then save, 4 taps or fewer. One-off: 4 or fewer.
 | `leave-cancel` | First tap, on a waiting or approved future one |
 | `leave-cancel-confirm` | Second tap |
 
-`PATCH /api/staff/portal/leave` with `{ "id": "...", "do": "cancel" }`. Waiting: it is cancelled at once. Approved: the leave **stays approved**, the manager's `GET /api/staff/requests` lists it with kind `leave_cancel`, and only the manager can cancel it. Someone else's id: 404.
+`PATCH /api/staff/portal/leave` with `{ "id": "...", "do": "cancel" }`. Waiting: it is cancelled at once. Approved: the leave **stays approved**, the manager's `GET /api/staff/requests` lists it (somewhere in the answer: this leave's id and the kind `leave_cancel`), and only the manager can cancel it. Someone else's id: 404.
 
 **Bar 15.** `/staff/portal/timesheets`.
 
@@ -186,7 +186,7 @@ Usual week: tap a day, then save, 4 taps or fewer. One-off: 4 or fewer.
 | `payslip-leave` | The leave balance. `data-days` |
 | `payslip-pdf` | One tap: a link or button that answers a real PDF |
 
-`GET /api/staff/payslips/pdf?run_id=...` answers `application/pdf`, only for the person's own line. "Paid" only when the run's status is `paid`; approved but not paid says "Not paid yet". No penalty line under 2 cents. Family and domestic violence leave reads as ordinary hours or "Leave", never by name.
+`GET /api/staff/payslips/pdf?run_id=...` answers `application/pdf`, only for the person's own line. "Paid" only when `payroll_runs.status` is `paid`; approved but not paid says "Not paid yet". Nothing in the app sets `paid` today: say in your report how a run gets there. No penalty line under 2 cents. Family and domestic violence leave reads as ordinary hours or "Leave", never by name.
 
 ## Look lane
 

@@ -180,7 +180,11 @@ function checkRow(t, r, insert) {
 const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
 
 const user = { id: USER, aud: 'authenticated', role: 'authenticated', email: 'owner@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Sam Owner' }, factors: [], identities: [] }
-export const session = () => ({ access_token: jwt({ sub: USER, role: 'authenticated', email: user.email, exp: 4102444800, session_id: uuid('session', 0), aal: 'aal1' }), token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, refresh_token: 'stub', user })
+export const session = (n = 0) => ({ access_token: jwt({ sub: USER, role: 'authenticated', email: user.email, exp: 4102444800, session_id: uuid('session', n), aal: 'aal1' }), token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, refresh_token: n ? 'stub-' + n : 'stub', user })
+// TEAM-8 — signing out ends the session behind the token (one phone), or every session (scope=global), and an ended one is refused, as the real server does.
+let ended = new Set(), allEnded = false
+const sessionOf = req => { try { return JSON.parse(Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '').split('.')[1], 'base64url').toString()).session_id ?? null } catch { return null } }
+const isEnded = id => !!id && (allEnded || ended.has(id))
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
@@ -190,13 +194,14 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(204)
   let body = null; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null } catch { /* a file upload */ }
   if (path === '/__mode') { mode = body.mode; db = {}; log = []; return send(200, { mode }) }
-  if (path === '/__reset') { db = {}; log = []; return send(200, {}) }
+  if (path === '/__reset') { db = {}; log = []; ended = new Set(); allEnded = false; return send(200, {}) }
   if (path === '/__log') return send(200, log)
-  if (path === '/__session') return send(200, session())
+  if (path === '/__session') return send(200, session(Number(url.searchParams.get('n')) || 0))
   if (path === '/__columns') return send(200, { ddl: DDL, columns: Object.keys(typeOf[url.searchParams.get('table')] ?? {}) })
   if (path === '/__shop') return send(200, BIG ? BIG.bigShop(Date.now()).key : { shop: 'small' })
-  if (path.startsWith('/auth/v1/user')) return send(200, user)
-  if (path.startsWith('/auth/v1/token')) return send(200, session())
+  if (path.startsWith('/auth/v1/logout')) { const id = sessionOf(req); if (url.searchParams.get('scope') === 'global' || !url.searchParams.get('scope')) allEnded = true; else if (id) ended.add(id); return send(204) }
+  if (path.startsWith('/auth/v1/user')) return isEnded(sessionOf(req)) ? send(403, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' }) : send(200, user)
+  if (path.startsWith('/auth/v1/token')) return allEnded ? send(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }) : send(200, session())
   if (path.startsWith('/auth/v1/admin/users')) return send(200, path.split('/').length > 5 ? user : { users: [user] })
   if (path.startsWith('/auth/v1')) return send(200, {})
   if (path.startsWith('/storage/v1')) return send(200, req.method === 'GET' ? [] : { signedURL: '/none', Key: 'none' })
