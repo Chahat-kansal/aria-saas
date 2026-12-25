@@ -1,4 +1,4 @@
-import { allRows } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
@@ -7,7 +7,8 @@ import { localWallClock, priceShiftPay, type PayFlag, type PayLine } from './awa
 import { mergePayLines, type RunPayLine } from './payroll-lines'
 import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { venueDayWindow } from './schedule-week'
+import { mondayOf, venueDayWindow } from './schedule-week'
+import { weekSoFar } from './week-hours'
 import { awardContextFor, DEFAULT_AWARD_CONTEXT, loadPayPersons, type AwardContext } from './roster'
 import { correctionIdsOf } from './payroll-claim'
 import { addMarked, alreadyInARun, anyLeftOut, clashes, heldBy, keysOf, runsAround, SAVE_RACE_WORDS, saveRefusedWords, type LeftOut } from './payroll-once'
@@ -99,9 +100,15 @@ export function applyPenaltyRates(
   }>,
   /** The business's award(s) + state, and its timezone (so a Sunday-morning shift in Melbourne is a
    *  Sunday, not the Saturday its UTC timestamp reads as). Omitted timezone = the timestamp's own clock. */
-  opts: { ctx?: AwardContext; timezone?: string | null; /** TEAM-3 — each person's award details by staff id (roster.loadPayPersons). */ persons?: Record<string, PayPerson> } = {},
+  opts: { ctx?: AwardContext; timezone?: string | null; /** TEAM-3 — each person's award details by staff id (roster.loadPayPersons). */ persons?: Record<string, PayPerson>
+    /** TEAM-7 (bar 24) — every finished timesheet of these people from the Monday of the run's first week, whichever run pays it. Left out = only the shifts given. */
+    weekSheets?: Array<{ staff_member_id: string | null; clock_in: string; clock_out: string | null; hours_worked?: number | null; break_minutes?: number | null; break_type?: string | null }> } = {},
 ): PayrollLineItem[] {
   const ctx = opts.ctx ?? DEFAULT_AWARD_CONTEXT
+  // A shift is found again by person and start: one person cannot start twice at the same moment.
+  const at = (t: { staff_member_id: string | null; clock_in: string }) => `${t.staff_member_id}|${Date.parse(t.clock_in)}`
+  const employment = new Map(lines.map(l => [l.staff_member_id, l.employment_type]))
+  const weeks = new Map([...weekSoFar(opts.weekSheets ?? timesheets, 'timezone' in opts ? (opts.timezone ?? 'Australia/Melbourne') : null, id => ({ employment_type: employment.get(id) ?? null, week_hours: opts.persons?.[id]?.week_hours }))].map(([t, w]) => [at(t), w]))
   return lines.map(line => {
     const staffShifts = timesheets.filter(t => t.staff_member_id === line.staff_member_id)
     const unknownDates = new Set<string>()
@@ -129,6 +136,7 @@ export function applyPenaltyRates(
         timezone: tz, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, seen.get(shift)), missedMeal: x.missedMeal,
         // award-rules.ts personFloor writes this sentence only when it could prove a junior rate applies.
         juniorWords: x.notes.find(n => n.startsWith('Junior rate:')) ?? null,
+        week: weeks.get(at(shift)) ?? null,
       })
       enginePay += pay.cents
       shiftLines.push(pay.lines)
@@ -295,7 +303,15 @@ export async function buildPayrollRunChecked(
   if (bizErr) throw new Error('businesses read failed: ' + bizErr.message)
   const b = (biz ?? {}) as { industry?: string | null; business_state?: string | null; timezone?: string | null }
 
+  // TEAM-7 (bar 24) — what each person worked from the Monday of the first week, in this run or not: a run that starts mid-week, or
+  // that leaves out hours another run paid, must still know them to see where the week passes its ordinary hours.
+  const zone = b.timezone ?? 'Australia/Melbourne', weekQ = memberIds.length ? await allRowsFor<{ id: string; staff_member_id: string | null; clock_in: string; clock_out: string | null; hours_worked: number | null; break_minutes: number | null; break_type: string | null }>(memberIds, some => supabaseAdmin
+    .from('pos_timesheets').select('id, staff_member_id, clock_in, clock_out, hours_worked, break_minutes, break_type')
+    .eq('business_id', businessId).in('staff_member_id', some).gte('clock_in', venueDayWindow(mondayOf(periodStart), periodEnd, zone).from).lte('clock_in', period.to).order('id')) : { data: [], error: null }
+  if (weekQ.error) throw new Error('pos_timesheets read failed: ' + weekQ.error.message)
+
   const priced = applyPenaltyRates(lines, timesheetsForPenalty, {
+    weekSheets: weekQ.data ?? [],
     ctx: awardContextFor(b.industry, b.business_state),
     timezone: b.timezone ?? null,
     persons: await loadPayPersons(businessId, memberIds),

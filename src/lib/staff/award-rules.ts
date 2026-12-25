@@ -214,7 +214,7 @@ export function mealMinutesNeeded(awards: VerifiedAwardKind[], hours: number): n
   return Math.max(0, ...kinds.map(k => { const b = breaksFor(AWARD_RULES[k], hours); return b ? b.meal_breaks * b.meal_min : 0 }))
 }
 
-export interface PayPerson { employment_type: string | null; date_of_birth: string | null; start_date: string | null; award_classification: string | null; serves_alcohol?: boolean | null }
+export interface PayPerson { employment_type: string | null; date_of_birth: string | null; start_date: string | null; award_classification: string | null; serves_alcohol?: boolean | null; /** TEAM-7 — the weekly hours agreed with them, when on file. */ week_hours?: number | null }
 export interface PersonFloor {
   /** Lowest ordinary hourly rate the award allows this person, dollars, per candidate award. Missing = the engine's own floor (lowest adult classification). */
   floor: Partial<Record<VerifiedAwardKind, number>>

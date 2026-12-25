@@ -2,8 +2,8 @@
  * TEAM-7 job 9 (bar 26) — a fix to someone's hours after their pay period was closed, or after the hours were paid. Server only.
  *
  * The closed timesheet is never touched. A correction keeps the old times and the new ones, the reason, who and when; its worth
- * is the award engine's price of that person's day with the change, less the price without it (the whole day, because the
- * award's shortest shift and split visits are worked out over the day). It goes in the next pay run made, once, and is marked
+ * is the award engine's price of that person's WEEK with the change, less the price without it (the whole week, because the
+ * award's shortest shift is worked out over the day, and more hours on Monday can make overtime on Saturday). It goes in the next pay run made, once, and is marked
  * with that run when the run is approved.
  *   Amounts, reason, period, paid_in_run_id: pay_corrections. The times: timesheet_edits rows named correction_*, written at the
  *   same moment (created_at = edited_at), because pay_corrections has no columns for times.
@@ -15,6 +15,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { localWallClock } from './award-pay'
 import { visits } from './engagements'
+import { weekSoFar } from './week-hours'
 import { isLiveRun } from './payroll-once'
 import { correctionIdsOf } from './payroll-claim'
 import { closedOver } from './payroll-periods'
@@ -97,31 +98,31 @@ export async function makeCorrection(businessId: string, c: { staffId: string; d
   if (!who) return no('That person is not on your team.', 404)
   const person = who as { id: string; first_name: string; last_name: string; employment_type: string | null; pay_rate_cents: number | null }
 
-  const w = venueDayWindow(c.day, c.day, tz)
+  const from = mondayOf(c.day), w = venueDayWindow(from, addDaysYmd(from, 6), tz), dayOf = (r: { clock_in: string }) => localWallClock(r.clock_in, tz).slice(0, 10)
   const { data: found, error: readErr } = await allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,payroll_run_id').eq('business_id', businessId).eq('staff_member_id', c.staffId).gte('clock_in', w.from).lte('clock_in', w.to).order('clock_in').order('id'))
   if (readErr) return no(readErr.message, 500)
   const stored = (found ?? []) as Array<Row & { payroll_run_id: string | null }>, period = await closedOver(businessId, c.day)
-  if (!period && !stored.some(s => s.payroll_run_id)) return no('This week is not closed yet and these hours have not been paid, so fix the timesheet itself.', 409)
+  if (!period && !stored.some(s => s.payroll_run_id && dayOf(s) === c.day)) return no('This week is not closed yet and these hours have not been paid, so fix the timesheet itself.', 409)
 
-  // The day as it stands: the closed timesheets with every earlier correction laid over them.
+  // The week as it stands: the closed timesheets with every earlier correction laid over them.
   const rows: Row[] = stored.map(({ payroll_run_id: _p, ...s }) => ({ ...s }))
   const over = (r: Row, t: Times): Row => ({ ...r, clock_in: t.clock_in ?? r.clock_in, clock_out: t.clock_out, break_minutes: t.break_minutes, hours_worked: t.clock_in && t.clock_out ? computeHours(t.clock_in, t.clock_out, r.break_type === 'paid' ? 0 : t.break_minutes) : null })
   const blank = (id: string): Row => ({ id, staff_member_id: c.staffId, clock_in: '', clock_out: null, break_minutes: 0, break_type: 'unpaid', hours_worked: null, pay_rate_cents: person.pay_rate_cents })
-  for (const p of (await loadCorrections(businessId, tz, { staffId: c.staffId })).filter(x => x.day === c.day)) {
-    const id = p.timesheet_id ?? 'added', i = rows.findIndex(r => r.id === id)
+  for (const p of (await loadCorrections(businessId, tz, { staffId: c.staffId })).filter(x => x.day >= from && x.day <= addDaysYmd(from, 6))) {
+    const id = p.timesheet_id ?? 'added ' + p.day, i = rows.findIndex(r => r.id === id)
     if (i >= 0) rows[i] = over(rows[i], p.now); else rows.push(over(blank(id), p.now))
   }
-  const target = c.sheetId ? rows.find(r => r.id === c.sheetId) : rows.length === 1 ? rows[0] : undefined
+  const today = rows.filter(r => dayOf(r) === c.day || r.id === c.sheetId), target = c.sheetId ? today.find(r => r.id === c.sheetId) : today.length === 1 ? today[0] : undefined
   if (c.sheetId && !target) return no('That timesheet was not found on that day.', 404)
-  if (!target && rows.length > 1) return no('There is more than one entry that day: say which one.')
+  if (!target && today.length > 1) return no('There is more than one entry that day: say which one.')
   const was: Times = { clock_in: target?.clock_in ?? null, clock_out: target?.clock_out ?? null, break_minutes: Number(target?.break_minutes) || 0 }
-  const from = c.in || (was.clock_in ? localWallClock(was.clock_in, tz).slice(11, 16) : ''), to = c.out || (was.clock_out ? localWallClock(was.clock_out, tz).slice(11, 16) : '')
-  if (!from || !to) return no('Give both a start and a finish.')
+  const startAt = c.in || (was.clock_in ? localWallClock(was.clock_in, tz).slice(11, 16) : ''), to = c.out || (was.clock_out ? localWallClock(was.clock_out, tz).slice(11, 16) : '')
+  if (!startAt || !to) return no('Give both a start and a finish.')
   // A time that was not changed keeps its stored instant, seconds and all: only what the owner moved is priced as moved.
   const same = (iso: string | null, t: string) => !!iso && localWallClock(iso, tz).slice(11, 16) === t
   const now: Times = {
-    clock_in: same(was.clock_in, from) ? was.clock_in : shiftInstant(`${c.day}T${from}:00`, tz).toISOString(),
-    clock_out: same(was.clock_out, to) ? was.clock_out : shiftInstant(`${to <= from ? addDaysYmd(c.day, 1) : c.day}T${to}:00`, tz).toISOString(),
+    clock_in: same(was.clock_in, startAt) ? was.clock_in : shiftInstant(`${c.day}T${startAt}:00`, tz).toISOString(),
+    clock_out: same(was.clock_out, to) ? was.clock_out : shiftInstant(`${to <= startAt ? addDaysYmd(c.day, 1) : c.day}T${to}:00`, tz).toISOString(),
     break_minutes: c.breakMinutes == null ? was.break_minutes : Math.max(0, Math.round(c.breakMinutes)),
   }
   if (now.clock_in === was.clock_in && now.clock_out === was.clock_out && now.break_minutes === was.break_minutes) return no('Nothing was changed, so there is nothing to correct.')
@@ -130,15 +131,17 @@ export async function makeCorrection(businessId: string, c: { staffId: string; d
   if (!(newHours > 0)) return no('That leaves no hours worked. Check the times and the break.')
 
   const persons = await loadPayPersons(businessId, [c.staffId])
-  const price = (list: Row[]): number | null => {
-    const seen = visits(list), parts = list.filter(r => r.clock_out).map(r => payFor(r, person.employment_type, pay, person.pay_rate_cents, persons[c.staffId] ?? null, seen.get(r)).cents)
-    return parts.some(p => p == null) ? null : parts.reduce<number>((t, p) => t + (p ?? 0), 0)
+  const price = (list: Row[]): { week: number; day: number } | null => {
+    const seen = visits(list), week = weekSoFar(list, tz, () => ({ employment_type: person.employment_type, week_hours: persons[c.staffId]?.week_hours }))
+    const parts = list.filter(r => r.clock_out).map(r => ({ day: r === target || dayOf(r) === c.day, cents: payFor(r, person.employment_type, pay, person.pay_rate_cents, persons[c.staffId] ?? null, seen.get(r), week.get(r)).cents }))
+    return parts.some(p => p.cents == null) ? null : { week: parts.reduce((t, p) => t + (p.cents ?? 0), 0), day: parts.reduce((t, p) => t + (p.day ? p.cents ?? 0 : 0), 0) }
   }
-  const after = target ? rows.map(r => (r === target ? over(r, now) : r)) : [...rows, over(blank('added'), now)]
-  const oldCents = price(rows), newCents = price(after)
+  const after = target ? rows.map(r => (r === target ? over(r, now) : r)) : [...rows, over(blank('added ' + c.day), now)]
+  // Kept as the day's pay before, and that plus what the whole week changes by: overtime it makes later in the week is in it.
+  const before = price(rows), changed = price(after), oldCents = before?.day ?? null, newCents = before && changed ? before.day + changed.week - before.week : null
   if (oldCents == null || newCents == null) return no('No pay rate is on file for this person, so the difference in pay cannot be worked out. Add their rate first.', 409)
 
-  const at = (c.now ?? new Date()).toISOString(), sheetId = target && target.id !== 'added' ? target.id : null
+  const at = (c.now ?? new Date()).toISOString(), sheetId = target && !target.id.startsWith('added ') ? target.id : null
   const editErr = await writeEdits(businessId, { sheetId, staffId: c.staffId, by: c.by, byName: 'The owner', at, reason, changes: (Object.keys(F) as Array<keyof typeof F>).map(k => ({ field: F[k], old: was.clock_in ? was[k] : null, new: now[k] })) })
   if (editErr) return no('The correction was not saved: ' + editErr, 500)
   const { data, error } = await supabaseAdmin.from('pay_corrections').insert({ business_id: businessId, staff_member_id: c.staffId, staff_name: `${person.first_name} ${person.last_name}`.trim(), pay_period_id: period?.id ?? null, timesheet_id: sheetId, old_cents: oldCents, new_cents: newCents, reason, created_by: c.by, created_at: at }).select('id').single()

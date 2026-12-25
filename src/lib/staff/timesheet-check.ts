@@ -11,6 +11,7 @@ import { priceShiftPay, type PayFlag, type PayLineType, type VerifiedAwardKind }
 import type { AuState } from '@/lib/au-public-holidays'
 import { localWallClock } from './award-pay'
 import { mealMinutesNeeded, payExtras, type PayPerson } from './award-rules'
+import type { WeekSoFar } from './week-hours'
 
 export const GRACE_MIN = 5
 export const DRIFT_MIN = 15
@@ -51,24 +52,24 @@ export const span = (m: number) => { const h = Math.floor(m / 60), r = Math.roun
  * TEAM-3 — `person` (classification level, date of birth…) lets the engine use their own award minimum, and the award's
  * extras are always applied: paid up to the shortest shift, and the loading for a meal break that was needed and not recorded.
  */
-export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes' | 'break_type'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit): { cents: number | null; hours: number | null; flags: PayFlag[]; topup_hours?: number; lines?: SheetPayLine[] } {
+export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes' | 'break_type'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit, week?: WeekSoFar | null): { cents: number | null; hours: number | null; flags: PayFlag[]; topup_hours?: number; lines?: SheetPayLine[] } {
   if (!s.clock_out) return { cents: null, hours: null, flags: [] }
   const rate = Number(s.pay_rate_cents) || Number(rateOnFile) || null
   const worked = Math.max(0, (Date.parse(s.clock_out) - Date.parse(s.clock_in)) / 3600_000 - (s.break_type === 'paid' ? 0 : Number(s.break_minutes) || 0) / 60)
   const hours = s.hours_worked != null && Number(s.hours_worked) > 0 ? Number(s.hours_worked) : +worked.toFixed(2)
   if (!rate) return { cents: null, hours, flags: ['rate_unknown'] }
   const x = payExtras(person, employmentType, c.awards, localWallClock(s.clock_in, c.timezone).slice(0, 10), { workedHours: hours, breakMinutes: Number(s.break_minutes) || 0 })
-  const p = priceShiftPay({ start: s.clock_in, end: s.clock_out, paidHours: hours, rateCents: rate, employmentType, awards: c.awards, state: c.state, timezone: c.timezone, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, visit), missedMeal: x.missedMeal, juniorWords: x.notes.find(n => n.startsWith('Junior rate:')) ?? null })
+  const p = priceShiftPay({ start: s.clock_in, end: s.clock_out, paidHours: hours, rateCents: rate, employmentType, awards: c.awards, state: c.state, timezone: c.timezone, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, visit), missedMeal: x.missedMeal, juniorWords: x.notes.find(n => n.startsWith('Junior rate:')) ?? null, week })
   const lines: SheetPayLine[] = p.lines.map(l => ({ type: l.type, hours: l.hours, pay_rate_cents: l.rate_cents, pay_cents: l.cents, multiplier: l.multiplier, reason: l.reason, ...(l.overtime_tier ? { overtime_tier: l.overtime_tier } : {}) }))
   return { cents: p.cents, hours, flags: p.flags, ...(p.topup_hours ? { topup_hours: p.topup_hours } : {}), lines }
 }
 
-export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: boolean, employmentType: string | null, c: PayContext, now: string, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit): Checked {
+export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: boolean, employmentType: string | null, c: PayContext, now: string, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit, week?: WeekSoFar | null): Checked {
   const inWall = localWallClock(s.clock_in, c.timezone), outWall = s.clock_out ? localWallClock(s.clock_out, c.timezone) : null
   const issues: Issue[] = [], add = (kind: IssueKind, text: string) => issues.push({ kind, text })
   const openFor = (Date.parse(now) - Date.parse(s.clock_in)) / 3600_000
   const running = !s.clock_out && openFor <= OPEN_TOO_LONG_H
-  const pay = payFor(s, employmentType, c, rateOnFile, person, visit)
+  const pay = payFor(s, employmentType, c, rateOnFile, person, visit, week)
   let lateMin: number | null = null, overMin: number | null = null
   if (!s.clock_out && !running) add('no_clock_out', 'Never clocked out. Add the finish time.')
   if (!s.staff_member_id) add('not_linked', 'Not linked to a staff record, so it cannot be paid to anyone.')
