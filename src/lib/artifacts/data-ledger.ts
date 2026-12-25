@@ -23,7 +23,7 @@ export interface LedgerSources {
     rev7: number; rev30: number; revPrev7: number; revPrev30: number; txCount7: number; lowStock: number
     daily: { date: string; revenue: number; tx: number }[]; topProducts: [string, number][]
   } | null>
-  products?: () => Promise<{ id: string; name: string; price: number | null; category: string | null; allergens: string[] | null }[] | null>
+  products?: () => Promise<{ id: string; name: string; price: number | null; category: string | null; allergens: string[] | null; description?: string | null; photo?: string | null }[] | null>
   /** SIM-1 — products, costs, weekly units and stock for a decision tool. Read only when one is being made. */
   decision?: () => Promise<import('./mini-app/decision-facts').DecisionSource | null>
   conversationEvidence?: () => Promise<{ source_id: string; tool_name: string; result: unknown; computed_at: string }[] | null>
@@ -97,16 +97,20 @@ export function assembleLedger(input: {
   }
 
   if (input.products) {
-    const sid = turn.record({ sourceId: 'pos_products', toolName: 'pos_products.price', queryText: 'select id,name,price,category,allergens from pos_products where business_id=$1 and is_active and deleted_at is null', result: input.products, rowCount: input.products.length, computedAt: at })
+    const sid = turn.record({ sourceId: 'pos_products', toolName: 'pos_products.price', queryText: 'select id,name,price,category,allergens,description,image_url from pos_products where business_id=$1 and is_active and deleted_at is null', result: input.products, rowCount: input.products.length, computedAt: at })
     tables.price_list = {
       key: 'price_list', label: 'Price list (from your products)', source_id: sid, as_of: at,
-      columns: [{ key: 'product', label: 'Item', unit: 'text' }, { key: 'category', label: 'Category', unit: 'text' }, { key: 'price', label: 'Price', unit: 'AUD' }, { key: 'allergens', label: 'Allergens (owner-entered)', unit: 'text' }],
+      columns: [{ key: 'product', label: 'Item', unit: 'text' }, { key: 'category', label: 'Category', unit: 'text' }, { key: 'price', label: 'Price', unit: 'AUD' }, { key: 'allergens', label: 'Allergens (owner-entered)', unit: 'text' },
+        ...(input.products.some(p => p.description) ? [{ key: 'description', label: 'Description', unit: 'text' as const }] : [])],
       rows: input.products.map(p => ({
         product: p.name,
         category: p.category ?? null,
         price: typeof p.price === 'number' && Number.isFinite(p.price) ? p.price : null,
         // Structured owner field only — never model text (ALLERGEN HARD RULE).
         allergens: Array.isArray(p.allergens) && p.allergens.length ? p.allergens.join(', ') : null,
+        ...(p.description ? { description: p.description } : {}),
+        // FREE-DESIGN-1 — for the page designer only; not a column, so no table or spreadsheet prints a web address.
+        ...(p.photo ? { photo: p.photo } : {}),
       })),
     }
   }
@@ -148,11 +152,14 @@ export function defaultLedgerSources(businessId: string, conversationId: string 
     },
     products: async () => {
       const { data, error } = await supabaseAdmin.from('pos_products')
-        .select('id, name, price, category, allergens')
+        // The category lives on pos_categories (category_id); the text column beside it is empty on real shops.
+        .select('id, name, price, category, allergens, description, image_url, pos_categories(name)')
         .eq('business_id', businessId).eq('is_active', true).is('deleted_at', null)
         .order('category', { ascending: true }).order('name', { ascending: true }).limit(300)
       if (error) throw new Error('pos_products read failed: ' + error.message)
-      return (data ?? []).map(r => ({ id: String(r.id), name: String(r.name ?? ''), price: r.price === null || r.price === undefined ? null : Number(r.price), category: (r.category as string | null) ?? null, allergens: (r.allergens as string[] | null) ?? null }))
+      const cat = (r: Record<string, unknown>) => { const c = r.pos_categories as { name?: string } | { name?: string }[] | null; return ((Array.isArray(c) ? c[0]?.name : c?.name) ?? (r.category as string | null) ?? null) || null }
+      return ((data ?? []) as Record<string, unknown>[]).map(r => ({ id: String(r.id), name: String(r.name ?? ''), price: r.price === null || r.price === undefined ? null : Number(r.price), category: cat(r), allergens: (r.allergens as string[] | null) ?? null, description: (r.description as string | null)?.trim() || null, photo: (r.image_url as string | null) || null }))
+        .sort((a, b) => (a.category ?? '\uffff').localeCompare(b.category ?? '\uffff') || a.name.localeCompare(b.name))
     },
     conversationEvidence: conversationId ? async () => {
       const { data, error } = await supabaseAdmin.from('aria_evidence_ledger')
@@ -210,7 +217,10 @@ export function ledgerCatalogue(ledger: ArtifactLedger, formatter: (f: LedgerFig
       const cats = [...new Set(t.rows.map(r => r.category).filter(Boolean))].slice(0, 30)
       if (cats.length) lines.push('  categories: ' + cats.join(', '))
     }
-    for (const r of t.rows.slice(0, 3)) lines.push('  e.g. ' + JSON.stringify(r))
+    for (const r of t.rows.slice(0, 3)) lines.push('  e.g. ' + JSON.stringify({ ...r, photo: undefined }))
+    const shots = t.rows.filter(r => r.photo).length
+    if (shots) lines.push('  photos: ' + shots + ' of ' + t.rows.length + ' rows have one (page designer only)')
+    if (t.key === 'price_list') { const n: Record<string, number> = {}; for (const r of t.rows) n[String(r.category ?? '(none)')] = (n[String(r.category ?? '(none)')] ?? 0) + 1; lines.push('  rows per category: ' + Object.entries(n).map(([k, v]) => k + ' ' + v).join(', ')) }
   }
   if (ledger.unknown.length) lines.push('', 'UNKNOWN (no verified figure exists — say so, never estimate): ' + ledger.unknown.join('; '))
   return lines.join('\n')

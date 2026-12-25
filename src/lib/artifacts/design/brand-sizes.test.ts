@@ -164,7 +164,7 @@ describe('engine — the brand kit on a real run', () => {
       writeSpec: async () => ({ spec: { ...POSTER, blocks: [{ type: 'menu_section', title: 'Coffee', table: 'price_list', category: 'Coffee' }] }, error: null }),
       critiquePage: async () => ({ ok: true, issues: [], checked: true }),
       renderInProcess: vi.fn(async () => ({ pdf: Buffer.from('%PDF'), png: Buffer.from([0x89]) })),
-      sandboxEnabled: () => false, persistLedger: async () => 'stored',
+      sandboxEnabled: () => false, freeDesign: () => false, persistLedger: async () => 'stored',
       loadBrandKit: async () => brandKitFromRows({ name: 'Sip Café' }, { accent: '#1d9bf0', font: 'Inter' }), // Sip's live accent: 2.87:1
       store: {
         createHead: async () => 'a', nextVersionNo: async () => 1,
@@ -182,7 +182,7 @@ describe('engine — the brand kit on a real run', () => {
     const render = vi.fn(async (_h: string, _l: string, _v?: { width: number; height: number } | null) => ({ pdf: Buffer.from('%PDF'), png: Buffer.from([0x89]) }))
     const o = await createArtifact({ businessId: LEDGER.business_id, userId: null, conversationId: null, request: 'make me an A-frame sign for coffee', kind: 'image', layout: 'poster', title: 'Sign' }, {
       ledgerSources: {}, writeSpec: async () => ({ spec: { ...POSTER, blocks: [{ type: 'paragraph', text: 'Open 7am' }] }, error: null }),
-      critiquePage: async () => ({ ok: true, issues: [], checked: true }), renderInProcess: render, sandboxEnabled: () => false, persistLedger: async () => 'stored',
+      critiquePage: async () => ({ ok: true, issues: [], checked: true }), renderInProcess: render, sandboxEnabled: () => false, freeDesign: () => false, persistLedger: async () => 'stored',
       loadBrandKit: async () => KIT,
       store: { createHead: async () => 'a', nextVersionNo: async () => 1, uploadVersionFiles: async (_b, _a, _n, fs) => fs.map(f => ({ name: f.name, path: 'x/' + f.name, bytes: 1, sha256: 'a'.repeat(64), mime: f.mime })), insertVersion: async () => 'v1', updateHead: async () => undefined },
     })

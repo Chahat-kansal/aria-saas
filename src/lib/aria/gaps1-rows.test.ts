@@ -46,8 +46,11 @@ describe('C10 / C11 tap to change', () => {
     expect(tapInstruction('Closes  at 3pm', 'replace', 'Closes at 2pm ')).toBe('Change only the text that reads "Closes at 3pm". It must now read exactly: "Closes at 2pm". Leave every other word, figure and the design as they are.')
   })
   it('the frame can never run scripts', () => {
-    const src = readFileSync('src/components/aria/DocPane.tsx', 'utf8')
+    // FREE-DESIGN-1 — the frame moved to PageFrame, which the card and the pane share. Same rule.
+    const src = readFileSync('src/components/aria/PageFrame.tsx', 'utf8') + readFileSync('src/components/aria/DocPane.tsx', 'utf8')
     expect(src).toMatch(/sandbox="allow-same-origin"/); expect(src).not.toMatch(/sandbox="[^"]*allow-scripts/)
+    // Taps are read by our page: Safari never calls listeners put inside a script-less frame.
+    expect(src).toMatch(/pointerEvents: 'none'/); expect(src).not.toMatch(/contentDocument[\s\S]{0,60}addEventListener/)
     expect(readFileSync('src/components/aria/ArtifactCard.tsx', 'utf8')).toMatch(/!interactive && !\['reel', 'tool_app'/)
   })
 })

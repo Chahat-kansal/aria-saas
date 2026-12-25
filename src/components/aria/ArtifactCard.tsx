@@ -1,7 +1,8 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
-import DocPane from './DocPane'
+import DocPane, { type DocEdit } from './DocPane'
+import { PageFrame } from './PageFrame'
 import { SharePanel } from './SharePanel'
 import { ToolAppFrame } from './ToolAppFrame'
 import { LiveNumbersView } from './LiveNumbersView'
@@ -134,7 +135,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
       </div>
 
       {a?.status === 'generating' && !a.stale && (
-        <div className="px-4 py-6 text-sm" style={{ color: C.muted }}>{a.engine === 'workshop' || a.kind === 'other' ? 'Making the file, opening it again to check it, and checking every figure. This usually takes one to three minutes.' : 'Designing, checking every figure against your records, and reviewing the layout. This usually takes under a minute.'}</div>
+        <div className="px-4 py-6 text-sm" style={{ color: C.muted }}>{a.engine === 'workshop' || a.kind === 'other' ? 'Making the file, opening it again to check it, and checking every figure. This usually takes one to three minutes.' : 'Designing, checking every figure against your records, and reviewing the layout. This usually takes one to two minutes.'}</div>
       )}
       {a?.stale && <div className="px-4 py-4 text-sm" style={{ color: C.bad }}>This one didn&apos;t finish. Ask again and Aria will start it fresh.</div>}
       {a && a.status !== 'generating' && a.status_note && (
@@ -161,7 +162,13 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
           </a>
         </div>
       )}
-      {a?.html && !isOld && a.layout !== 'reel' && a.layout !== 'tool_app' && a.layout !== 'live_numbers' && (
+      {/* FREE-DESIGN-1 — the whole page, in proportion; tapping it opens it. */}
+      {a?.html && !isOld && !interactive && a.status !== 'generating' && !['reel', 'tool_app', 'live_numbers', 'board'].includes(a.layout ?? '') && (
+        <div role="button" tabIndex={0} aria-label={'Open ' + a.title} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true) } }}>
+          <PageFrame html={a.html} title={a.title} layout={a.layout} maxHeight={560} onTap={() => setOpen(true)} />
+        </div>
+      )}
+      {a?.html && !isOld && a.layout !== 'reel' && a.layout !== 'tool_app' && a.layout !== 'live_numbers' && (interactive || a.layout === 'board' || a.status === 'generating') && (
         <iframe
           title={a.title}
           srcDoc={lockPreviewHtml(a.html, interactive)}
@@ -173,9 +180,12 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
       )}
       {/* GAPS-1 (C1, C10, C11) — room to read it, and tap-to-change. Not for pages that run scripts. */}
       {a?.html && !isOld && !interactive && !['reel', 'tool_app', 'live_numbers', 'board'].includes(a.layout ?? '') && a.status !== 'generating' && (
-        <div className="px-4 pt-3"><button type="button" onClick={() => setOpen(true)} className="px-4 rounded-xl text-sm font-semibold" style={{ minHeight: 44, background: C.forest, color: '#fff' }}>Open and edit</button></div>
+        <div className="px-4 pt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setOpen(true)} className="px-4 rounded-xl text-sm font-semibold" style={{ minHeight: 44, background: C.forest, color: '#fff' }}>Open and edit</button>
+          <button type="button" disabled={!!busy} onClick={() => void post({ instruction: 'Give it a completely new design. Keep what it says.' }, 'edit')} className="px-4 rounded-xl text-sm font-semibold disabled:opacity-40" style={{ ...btnStyle, minHeight: 44 }}>{busy === 'edit' ? 'Working…' : 'New look'}</button>
+        </div>
       )}
-      {open && a?.html && <DocPane title={a.title} html={a.html} busy={busy === 'edit'} message={msg} onClose={() => setOpen(false)} onEdit={i => post({ instruction: i }, 'edit')} />}
+      {open && a?.html && <DocPane title={a.title} html={a.html} layout={a.layout} picture={a.engine === 'workshop' && !/<h1|<p[ >]/i.test(a.html)} busy={busy === 'edit'} message={msg} onClose={() => setOpen(false)} onEdit={(e: DocEdit) => post({ ...e }, 'edit')} />}
       {isOld && <div className="px-4 py-4 text-xs" style={{ color: C.muted }}>Viewing an older version — download it below, or restore it as a new version.</div>}
 
       {a && a.status !== 'generating' && (
@@ -231,15 +241,15 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
               {isOld && shown && <button className={btn} style={btnStyle} disabled={!!busy} onClick={() => post({ action: 'revert', versionId: shown.id }, 'revert')}>{busy === 'revert' ? 'Restoring…' : 'Restore this version'}</button>}
             </div>
           )}
-          <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (instruction.trim().length > 1) void post({ instruction: instruction.trim() }, 'edit') }}>
+          <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); if (instruction.trim().length > 1) void post({ instruction: instruction.trim() }, 'edit') }}>
             <input value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="Change this… e.g. “bigger headline, autumn colours”" aria-label="Describe a change"
-              className="flex-1 px-3 py-2 rounded-lg text-xs outline-none" style={{ border: '1px solid ' + C.border, color: C.ink }} disabled={!!busy} />
+              className="flex-1 px-3 py-2 rounded-lg text-xs outline-none" style={{ minWidth: 160, border: '1px solid ' + C.border, color: C.ink }} disabled={!!busy} />
             <button type="submit" className={btn} style={{ background: C.forest, color: '#fff', border: 'none' }} disabled={!!busy || instruction.trim().length < 2}>{busy === 'edit' ? 'Changing…' : 'Change'}</button>
             <ProgressButton className={btn} style={btnStyle} disabled={!!busy && busy !== 'refresh'} onRun={() => post({ action: 'refresh' }, 'refresh')} title="Same design, today's figures" workingLabel="Refreshing…" successLabel="Refreshed" errorLabel="Not refreshed">Refresh figures</ProgressButton>
           </form>
           {/* PARITY-9 P1 (O2) — share only when the owner taps Share; the link pins the version shown now. */}
           <div className="flex flex-wrap gap-2 items-center"><SharePanel kind="artifact" id={id} /></div>
-          {busy && <div className="text-xs" style={{ color: C.muted }}>Working on it — this can take up to a minute.</div>}
+          {busy && <div className="text-xs" style={{ color: C.muted }}>Working on it. New words take a few seconds; a new design can take two minutes.</div>}
           {msg && <div className="text-xs" style={{ color: msg.startsWith('Saved') ? 'var(--ax-c-green,#2D5240)' : C.warn }}>{msg}</div>}
         </div>
       )}

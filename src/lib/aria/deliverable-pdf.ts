@@ -81,7 +81,9 @@ export async function renderHtmlInProcess(html: string, opts: InProcessRenderOpt
     const page = await browser.newPage()
     if (opts.javaScriptEnabled === false) await page.setJavaScriptEnabled(false)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await page.setContent(html, { waitUntil: 'networkidle0' as any })
+    // A slow picture must not cost the owner the whole file: after 20 s the page is printed with what has arrived.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await page.setContent(html, { waitUntil: 'networkidle0' as any, timeout: 20_000 }).catch(e => { if (!/timeout/i.test((e as Error).message)) throw e; console.error('[deliverable-pdf] printed before every picture arrived') })
     const pdf = await page.pdf({
       format: opts.format ?? 'A4',
       landscape: opts.landscape,

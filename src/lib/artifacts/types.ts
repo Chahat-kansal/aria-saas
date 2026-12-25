@@ -145,6 +145,8 @@ export interface ArtifactTheme {
   accent?: string
   density: 'airy' | 'balanced' | 'compact'
   headline_scale: 'normal' | 'large' | 'xl'
+  /** FREE-DESIGN-1 — set by code from the finished design, never by the spec writer. */
+  custom?: import('./design/tokens').CustomLook
 }
 
 export interface ArtifactSpec {
