@@ -9,7 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { decodeJwtPayload, readAmr } from '@/lib/auth/strong-auth'
 import { changeOwn } from './own-fields'
 
-type Session = { auth: { getSession: () => Promise<{ data: { session: { access_token?: string } | null } }> } }
+type Session = { auth: { getSession: () => Promise<{ data: { session: { access_token?: string } | null }; error: { message: string } | null }> } }
 export const outAt = (customFields: unknown): number | null => {
   const at = Date.parse(String((customFields as { access?: { out_at?: unknown } } | null)?.access?.out_at ?? ''))
   return Number.isNaN(at) ? null : at
@@ -23,7 +23,9 @@ export function beganAt(token: string | null | undefined): number | null {
 export async function signedOut(customFields: unknown, db: () => Session): Promise<boolean> {
   const out = outAt(customFields)
   if (out === null) return false
-  const { data } = await db().auth.getSession(), began = beganAt(data.session?.access_token)
+  const { data, error } = await db().auth.getSession()
+  if (error) console.error('[app-access] this login could not be read, so it is refused:', error.message)
+  const began = beganAt(data.session?.access_token)
   return began === null || began < Math.floor(out / 1000)
 }
 

@@ -168,4 +168,4 @@ const storage = { from: () => ({
   download: async (path: string) => (files.has(path) ? { data: { text: async () => new TextDecoder().decode(files.get(path)) }, error: null } : { data: null, error: { message: 'Object not found' } }),
   createSignedUrl: async (path: string) => (files.has(path) ? { data: { signedUrl: 'https://files.test/' + path }, error: null } : { data: null, error: { message: 'Object not found' } }),
 }) }
-export const fakeDb = { from, storage, auth: { getUser: async () => ({ data: { user: state.user }, error: null }), getSession: async () => ({ data: { session: state.token ? { access_token: state.token } : null } }), signOut: async (o: { scope: string }) => { state.touched.push('auth signOut ' + o.scope); return { error: null } } } }
+export const fakeDb = { from, storage, auth: { getUser: async () => ({ data: { user: state.user }, error: null }), getSession: async () => ({ data: { session: state.token ? { access_token: state.token } : null }, error: null }), signOut: async (o: { scope: string }) => { state.touched.push('auth signOut ' + o.scope); return { error: null } } } }
