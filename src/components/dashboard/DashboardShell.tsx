@@ -157,7 +157,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
 
-        {look === 'next' && !isAskAria && <NextBar />}
+        {look === 'next' && !isAskAria && <NextBar onMenu={() => setMobileOpen(true)} menuOpen={mobileOpen} />}
         {/* Mobile top bar */}
         {look !== 'next' && !isAskAria && (
         <div

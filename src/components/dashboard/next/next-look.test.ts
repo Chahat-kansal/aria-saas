@@ -48,6 +48,10 @@ describe('the painter', () => {
   it('leaves alone what the owner coloured: a price ticket prints in its own colours', () => {
     for (const [f, n] of [['components/tickets/PriceTicketApp.tsx', 2], ['app/dashboard/website-chat/page.tsx', 1], ['app/dashboard/studio/page.tsx', 1], ['app/dashboard/staff/page.tsx', 1], ['app/dashboard/staff/new/page.tsx', 1], ['app/dashboard/staff/messages/page.tsx', 1], ['app/dashboard/staff/[id]/page.tsx', 1], ['app/dashboard/staff/inventory-team/page.tsx', 3], ['components/staff/RosterGrid.tsx', 1], ['components/dashboard/LoyaltyExtensions.tsx', 2]] as const) expect(read('src/' + f).match(/\bdata-own\b/g)?.length, f).toBe(n)
   })
+  it('a phone can always open the menu: the bottom tabs clear the browser toolbar, and the top bar has a button too', () => {
+    expect(read('src/styles/look-next.css')).toMatch(/\.aria-shell \{ height: 100dvh; \}/)
+    expect(read('src/components/dashboard/next/NextBar.tsx').match(/onClick=\{onMenu\}/g)?.length).toBe(2)
+  })
 })
 describe('the figures on Home', () => {
   const rows = [1, 2, 3, 4].map((v, i) => ({ date: `2026-05-0${i + 1}`, revenue: v * 10, count: v }))

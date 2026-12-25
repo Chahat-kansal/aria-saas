@@ -7,9 +7,10 @@ import { OPEN_COMMAND_EVENT } from '@/components/aria/AriaCommandBar'
 import { showAriaBriefing } from '@/components/dashboard/DailyBriefingModal'
 import { SchedulePDFButton } from '@/components/dashboard/SchedulePDFButton'
 
-export function NextBar() {
+export function NextBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean }) {
   return (
     <header className="nx-bar">
+      <button type="button" className="nx-btn nx-menu" onClick={onMenu} aria-label="Open the menu" aria-expanded={menuOpen} aria-controls="aria-mobile-nav"><Menu size={20} strokeWidth={1.6} aria-hidden="true" /></button>
       <button type="button" className="nx-find" onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_EVENT))} aria-label="Search pages and past threads"><Search size={16} strokeWidth={1.6} aria-hidden="true" /><span>Search or ask</span><kbd>Ctrl K</kbd></button>
       <span className="nx-gap" />
       <SchedulePDFButton />
