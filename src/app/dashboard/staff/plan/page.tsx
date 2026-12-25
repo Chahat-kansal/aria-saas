@@ -13,7 +13,7 @@ import { mondayOf, venueMonday } from '@/lib/staff/schedule-week'
 const CSS = `.sp-r{display:grid;grid-template-columns:minmax(118px,1.3fr) repeat(var(--n),minmax(78px,1fr));gap:0 10px;align-items:center;padding:9px 12px;border-top:1px solid ${C.line};font-variant-numeric:tabular-nums}
 .sp-r>*{text-align:right}.sp-r>:first-child{text-align:left}.sp-h{color:${C.muted};font-size:14px;border-top:none}.sp-l{display:none}.sp-s{display:block;font-size:13.5px;color:${C.muted}}
 @media (max-width:900px){.sp-h{display:none}.sp-r{grid-template-columns:1fr 1fr;gap:10px 14px;padding:14px 12px}.sp-r>*{text-align:left}.sp-r>:first-child{grid-column:1/-1;font-size:16px}.sp-l{display:block;font-size:13.5px;color:${C.muted}}}`
-const amber = '#D9822B'
+const amber = 'var(--team-warn, #D9822B)'
 
 export default function SalesPlanPage() {
   const { business } = useBusinessContext(), tz = (business as unknown as { timezone?: string } | null)?.timezone ?? null

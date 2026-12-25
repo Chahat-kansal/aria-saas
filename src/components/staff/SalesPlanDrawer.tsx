@@ -10,7 +10,7 @@ import type { PricedDay } from '@/lib/staff/roster-price'
 import { dollars, liveDay, type PlanDay, type SalesPlan } from '@/lib/staff/sales-plan'
 import { weekDatesFrom } from '@/lib/staff/schedule-week'
 
-const muted = 'var(--text-secondary, #A8B5A8)', amber = '#F2C078'
+const muted = 'var(--text-secondary, #A8B5A8)', amber = 'var(--team-warn, #F2C078)'
 const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
 export default function SalesPlanDrawer({ week, site, shifts, priced }: { week: string; site: string | null; shifts: Array<{ start_time: string; hours: number; absent?: unknown }>; /** null = not priced for this person, or not yet. */ priced: PricedDay[] | null }) {
   const box = useRef<HTMLElement>(null), [seen, setSeen] = useState(false)
@@ -21,7 +21,7 @@ export default function SalesPlanDrawer({ week, site, shifts, priced }: { week: 
   const days: Array<Pick<PlanDay, 'date' | 'holiday' | 'forecast' | 'source' | 'hours_needed' | 'needed_note' | 'target_cents'>> = plan?.days ?? weekDatesFrom(week).map(date => ({ date, holiday: null, forecast: null, source: null, hours_needed: null, needed_note: error ? 'unknown' : '…', target_cents: null }))
   const none = plan || error ? 'unknown' : '…'
   return (
-    <section ref={box} aria-label="The sales plan for this week" style={{ borderRadius: 12, padding: 14, marginBottom: 12, minHeight: 60, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', fontSize: 14, lineHeight: 1.45 }}>
+    <section ref={box} aria-label="The sales plan for this week" style={{ borderRadius: 12, padding: 14, marginBottom: 12, minHeight: 60, background: 'var(--bg-surface, #1b1b22)', color: 'var(--text-primary, #E8EDE7)', border: '1px solid var(--divider, rgba(255,255,255,0.08))', fontSize: 14, lineHeight: 1.45 }}>
       <p style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '0 14px', alignItems: 'baseline' }}><b style={{ fontSize: 15 }}>Against the plan</b><Link href={`/dashboard/staff/plan?week=${week}`} style={{ color: 'inherit', padding: '6px 0' }}>Open the sales plan →</Link></p>
       {error && !plan && <p role="alert" style={{ margin: '6px 0 0', color: amber }}>The plan could not be read. The roster is not affected.</p>}
       <>
@@ -30,7 +30,7 @@ export default function SalesPlanDrawer({ week, site, shifts, priced }: { week: 
           <tbody>{days.map(d => {
             const now = liveDay(shifts, money && shifts.length ? priced : null, d.date), cost = !money ? null : shifts.length ? now.cost_cents : 0
             const short = d.hours_needed !== null && now.hours < d.hours_needed - 0.05, over = cost !== null && d.target_cents !== null && cost > d.target_cents
-            const td: React.CSSProperties = { textAlign: 'right', padding: '5px 8px', borderTop: '1px solid rgba(255,255,255,0.07)', whiteSpace: 'nowrap' }
+            const td: React.CSSProperties = { textAlign: 'right', padding: '5px 8px', borderTop: '1px solid var(--divider, rgba(255,255,255,0.07))', whiteSpace: 'nowrap' }
             return <tr key={d.date} data-testid="plan-day" data-day={d.date}>
               <td style={{ ...td, textAlign: 'left', fontWeight: 600 }}>{day(d.date)}{d.holiday && <span style={{ color: muted, fontWeight: 400 }} title={d.holiday}> holiday</span>}</td>
               {money && <td style={td}>{d.forecast === null ? none : dollars(d.forecast)}{d.source === 'typed' && <span style={{ color: muted }}> typed</span>}</td>}
