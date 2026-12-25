@@ -56,7 +56,11 @@ export async function middleware(request: NextRequest) {
   // ── PUBLIC API ROUTES — rate limit by IP ──────────────────────────────────
   if (pathname.startsWith('/api/public/')) {
     const ip = request.headers.get('x-forwarded-for') ?? request.ip ?? 'anon'
-    const rl = await checkRateLimit('public', ip)
+    // EXTERNAL-LINKS — everyone in a shop shares one address, and so do its screens. The pickup screen asks 12 times a minute and
+    // each customer watching an order 6 times, so 30 a minute for all of them together put "Rate limit exceeded" on the screen.
+    // Reading gets 100 a minute, each pickup screen counts on its own, and anything that sends or saves stays at 30.
+    const reading = request.method === 'GET'
+    const rl = await checkRateLimit(reading ? 'standard' : 'public', !reading ? ip : pathname.startsWith('/api/public/pickup-display/') ? 'pub:' + ip + ':' + pathname : 'pub:' + ip)
     if (!rl.ok) {
       return applySecurityHeaders(NextResponse.json(
         { error: 'Rate limit exceeded. Try again later.' },
@@ -375,6 +379,7 @@ export const config = {
     '/profile/:path*',
     '/api/public/:path*',
     '/pos/terminal',
+    '/pos/terminal-next', // TILL-NEXT — the trial copy of the till gets the same checks
     '/api/pos/sale',
   ],
 }

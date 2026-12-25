@@ -11,11 +11,11 @@ import type { SentLine } from '@/lib/pos/bill-cart'
 export const OUTBOX_PREFIX = 'aria_pos_bill_order:'
 export const SEND_TIMEOUT_MS = 20_000
 export interface BillOrder {
-  op: 'add'; bill_id: string; send_id: string; table_id: string | null; name: string | null; covers?: number | null
+  op: 'add'; bill_id: string; send_id: string; table_id: string | null; more_table_ids?: string[]; name: string | null; covers?: number | null
   served_by: string | null; outlet_id: string | null; customer_id: string | null; note?: string | null; lines: SentLine[]
 }
 export interface WaitingOrder { ref: string; at: number; business_id: string; label: string; order: BillOrder; state: 'sending' | 'waiting' | 'refused'; tries: number; last_try: number; reason: string | null; /** The order as it was on screen, to put back. */ cart: unknown[] }
-export interface OrderAnswer { bill_id: string; sent: number; on_new_bill?: boolean }
+export interface OrderAnswer { bill_id: string; sent: number; on_new_bill?: boolean; tables_taken?: string[] }
 
 export function createBillOutbox(deps: { send: (body: string) => Promise<Response>; onSaved: (o: WaitingOrder, a: OrderAnswer) => void }) {
   const memory = new Map<string, WaitingOrder>()
@@ -59,8 +59,8 @@ export function createBillOutbox(deps: { send: (body: string) => Promise<Respons
         write(tried)
         let r: Response | null = null
         try { r = await Promise.race([deps.send(JSON.stringify(o.order)), new Promise<never>((_, no) => setTimeout(() => no(new Error('slow')), SEND_TIMEOUT_MS))]) } catch { /* no connection */ }
-        const d = r ? await r.json().catch(() => null) as { error?: string; bill_id?: string; sent?: number; on_new_bill?: boolean } | null : null
-        if (r?.ok && d?.bill_id) { drop(o.ref); deps.onSaved(o, { bill_id: d.bill_id, sent: d.sent ?? 0, on_new_bill: d.on_new_bill }); continue }
+        const d = r ? await r.json().catch(() => null) as { error?: string; bill_id?: string; sent?: number; on_new_bill?: boolean; tables_taken?: string[] } | null : null
+        if (r?.ok && d?.bill_id) { drop(o.ref); deps.onSaved(o, { bill_id: d.bill_id, sent: d.sent ?? 0, on_new_bill: d.on_new_bill, tables_taken: d.tables_taken }); continue }
         const no = !!r && r.status >= 400 && r.status < 500 && ![401, 408, 425, 429].includes(r.status)
         write({ ...tried, state: no ? 'refused' : 'waiting', reason: no ? d?.error ?? `The server refused it (${r!.status}).` : r?.status === 401 ? 'This till is signed out. Sign in again and it will be sent.' : r ? 'The server had a problem.' : 'No connection.' })
         if (!no) break

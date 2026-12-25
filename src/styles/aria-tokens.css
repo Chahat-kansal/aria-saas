@@ -35,7 +35,7 @@
 }
 
 /*  Terminal light theme  Square palette  */
-html[data-theme="light"] {
+html[data-theme="light"]:where(:not([data-shop])) {
   --terminal-bg-canvas:     #F6F6F4;
   --terminal-sage:          #006AFF;
   --terminal-amber:         #1A1A1A;
@@ -126,7 +126,7 @@ html[data-theme="dark"], html:not([data-theme]) {
   --gradient-shimmer: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(127, 184, 151, 0.18) 50%, rgba(0,0,0,0) 100%);
 }
 
-html[data-theme="light"] {
+html[data-theme="light"]:where(:not([data-shop])) {
   /* Square-inspired light theme  exact Square POS design system colors */
   --bg-base:     #F6F6F4;
   --bg-canvas:   #F0F0EE;
@@ -340,7 +340,7 @@ body {
   html[data-theme="dark"], html:not([data-theme]) {
     --bg-glass: rgba(19, 26, 22, 0.94);
   }
-  html[data-theme="light"] {
+  html[data-theme="light"]:where(:not([data-shop])) {
     --bg-glass: rgba(255, 255, 255, 0.96);
   }
 }
@@ -632,18 +632,18 @@ body {
 }
 
 /* -- Light mode: cart totals use neutral colors not forest green/amber -- */
-html[data-theme="light"] .totals-grand {
+html[data-theme="light"]:where(:not([data-shop])) .totals-grand {
   background: #F0F4FF;
   border: 1px solid rgba(0,106,255,0.15);
 }
-html[data-theme="light"] .totals-grand::before { display: none; }
-html[data-theme="light"] .totals-grand-label { color: #6B6B6B; }
-html[data-theme="light"] .totals-grand-value { color: #1A1A1A; }
-html[data-theme="light"] .totals-grand-value .cents {
+html[data-theme="light"]:where(:not([data-shop])) .totals-grand::before { display: none; }
+html[data-theme="light"]:where(:not([data-shop])) .totals-grand-label { color: #6B6B6B; }
+html[data-theme="light"]:where(:not([data-shop])) .totals-grand-value { color: #1A1A1A; }
+html[data-theme="light"]:where(:not([data-shop])) .totals-grand-value .cents {
   -webkit-text-fill-color: #1A1A1A;
   color: #1A1A1A;
 }
-html[data-theme="light"] .charge-btn { background: #006AFF; color: #FFFFFF; }
-html[data-theme="light"] .charge-btn:hover { background: #0055CC; }
-html[data-theme="light"] .cart-totals { border-top-color: #EBEBEB; }
-html[data-theme="light"] .cart-items::-webkit-scrollbar-thumb { background: #D9D9D9; }
+html[data-theme="light"]:where(:not([data-shop])) .charge-btn { background: #006AFF; color: #FFFFFF; }
+html[data-theme="light"]:where(:not([data-shop])) .charge-btn:hover { background: #0055CC; }
+html[data-theme="light"]:where(:not([data-shop])) .cart-totals { border-top-color: #EBEBEB; }
+html[data-theme="light"]:where(:not([data-shop])) .cart-items::-webkit-scrollbar-thumb { background: #D9D9D9; }

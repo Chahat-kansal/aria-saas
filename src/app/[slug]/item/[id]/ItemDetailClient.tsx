@@ -1,7 +1,7 @@
 'use client'
 
 import { isSoldOut } from '@/lib/products/availability'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CxTabBar } from '../../CxTabBar'
 import { useVenue } from '@/components/public/venue'
 import { ItemLetter } from '@/components/public/ItemPicture'
@@ -83,6 +83,9 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
   })
   const [saved, setSaved] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const problem = useRef<HTMLDivElement>(null)
+  // It was written above the options, off the screen, so the button looked dead.
+  useEffect(() => { if (validationError) problem.current?.scrollIntoView({ block: 'center' }) }, [validationError])
 
   // ── Parse dietary / allergen tags ──────────────────────────────────────────
   const dietaryTags: string[] = (() => {
@@ -147,7 +150,7 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
   const handleAddToCart = () => {
     setValidationError(null)
     for (const g of modifierGroups) {
-      if (g.options.length > 0 && (selectedMods[g.id]?.length ?? 0) < Math.max(g.min, g.required ? 1 : 0)) {
+      if (g.options.length > 0 && (selectedMods[g.id]?.length ?? 0) < Math.min(g.options.length, Math.max(g.min, g.required ? 1 : 0))) {
         setValidationError('Please choose an option for "' + g.name + '"')
         return
       }
@@ -324,7 +327,7 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
         })}
 
         {validationError && (
-          <div style={{ background: 'rgba(220,38,38,0.08)', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
+          <div ref={problem} role="alert" style={{ background: 'rgba(220,38,38,0.08)', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
             <p style={{ fontFamily: FB, fontSize: 13, color: '#dc2626', margin: 0 }}>
               {validationError}
             </p>

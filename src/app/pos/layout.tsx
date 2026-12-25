@@ -1,5 +1,8 @@
 import '@/styles/pos-design-system.css';
 import '@/styles/aria-tokens.css';
+import '@/styles/look-next.css';
+import '@/styles/shop-pos.css';
+import ShopLook from '@/components/pos/shop/ShopLook';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import dynamic from 'next/dynamic';
@@ -57,6 +60,7 @@ export default async function PosLayout({ children }: { children: React.ReactNod
         <POSShell businessId={biz.id} businessName={biz.name ?? 'AriaPOS'}>
           {children}
         </POSShell>
+        <ShopLook />
         <AriaBrainPanel businessId={biz.id} />
         <SpotlightTour />
       </BusinessProvider>

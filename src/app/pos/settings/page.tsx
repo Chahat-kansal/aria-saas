@@ -1,7 +1,10 @@
 'use client';
+import DesignPicker from '@/components/pos/till-next/DesignPicker';
 import SettingsWait from '@/components/pos/SettingsWait';
 import { savePosSettings } from '@/lib/pos/settings-form';
 import { useState, useEffect } from 'react';
+import SwitchPlate from '@/components/pos/shop/SwitchPlate';
+import { useTillChoice } from '@/lib/pos/till-design';
 import Link from 'next/link';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444' };
@@ -40,6 +43,7 @@ const DEFAULT: Settings = {
 };
 
 export default function SettingsPage() {
+  const shop = !!useTillChoice();
   const [form, setForm]     = useState<Settings>(DEFAULT);
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
@@ -147,7 +151,10 @@ export default function SettingsPage() {
                 </select>
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {shop && <SwitchPlate name={String(form.business_name || 'Your shop')} switches={([
+              ['tax_inclusive', 'Tax-inclusive pricing (GST included in displayed prices)', 'Prices with GST'], ['cash_rounding', 'Cash rounding — round to nearest 5 cents', 'Round cash to 5c'], ['low_stock_notify', 'Notify when stock is low', 'Low stock alerts'], ['loyalty_enabled', 'Enable loyalty points program', 'Loyalty points'],
+            ] as const).map(([key, label, short]) => ({ key, label, short, on: !!form[key], set: (on: boolean) => setForm(f => ({ ...f, [key]: on })) }))} />}
+            <div hidden={shop} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {([
                 ['tax_inclusive',    'Tax-inclusive pricing (GST included in displayed prices)'],
                 ['cash_rounding',    'Cash rounding — round to nearest 5 cents'],
@@ -189,6 +196,15 @@ export default function SettingsPage() {
                 </label>
               ))}
             </div>
+          </div>
+
+          {/* Till design: looks only, kept on this device */}
+          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: '20px 22px', marginBottom: 14 }}>
+            <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Till design</p>
+            <p style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
+              What the Terminal button opens on this device. Every button and every sale works the same in all of them, in light and in dark, and you can switch at any time, even during a sale.
+            </p>
+            <DesignPicker />
           </div>
 
           {/* Layout customisation */}

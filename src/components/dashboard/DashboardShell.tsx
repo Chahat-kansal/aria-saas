@@ -14,12 +14,25 @@ import HydrationBeacon from '@/components/HydrationBeacon';
 import { KeyboardShortcuts } from '@/components/dashboard/KeyboardShortcuts';
 import { applyMotionPref, readMotionPref, REDUCED_MOTION_CSS, FOCUS_RING_CSS } from '@/lib/ui/motion-pref';
 import { scrollToHashWhenReady } from '@/lib/ui/hash-scroll';
+import { useLook } from '@/lib/ui/look';
+import { lookFont } from '@/lib/ui/look-font';
+import { startPainting } from '@/lib/ui/look-paint';
+import { NextBar, NextTabs } from '@/components/dashboard/next/NextBar';
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { business, loading, trialEndingSoon } = useBusinessContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const look = useLook();
   const isAskAria = pathname?.startsWith('/dashboard/ask-aria') ?? false;
+  // NEW LOOK — the theme sheet answers only to this mark on the page, and only while a dashboard page is open. Ask Aria brings its own colours, so there only the menu changes.
+  useEffect(() => {
+    if (look !== 'next') return;
+    const root = document.documentElement;
+    root.dataset.look = isAskAria && !pathname?.includes('/intelligence') ? 'next-ask' : 'next'; root.classList.add(lookFont.variable);
+    const stop = root.dataset.look === 'next' ? startPainting() : undefined;
+    return () => { stop?.(); delete root.dataset.look; root.classList.remove(lookFont.variable); };
+  }, [look, isAskAria, pathname]);
   // PARITY-15A PHASE 3 — focus moves into the mobile nav when it opens and back to the button
   // that opened it when it closes; while closed, its off-screen links are out of the tab order.
   const mobileNavRef = useRef<HTMLDivElement>(null);
@@ -144,8 +157,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
 
+        {look === 'next' && !isAskAria && <NextBar onMenu={() => setMobileOpen(true)} menuOpen={mobileOpen} />}
         {/* Mobile top bar */}
-        {!isAskAria && (
+        {look !== 'next' && !isAskAria && (
         <div
           className="md:hidden flex-shrink-0 flex items-center gap-2 px-3"
           style={{
@@ -206,7 +220,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Desktop top bar */}
-        {!isAskAria && (
+        {look !== 'next' && !isAskAria && (
         <div className="hidden md:flex items-center justify-end gap-2 px-4 py-2 flex-shrink-0"
           style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
           <SchedulePDFButton />
@@ -228,6 +242,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <main id="main-content" tabIndex={-1} className={`flex-1 relative overscroll-contain ${isAskAria ? 'overflow-hidden' : 'overflow-y-auto'}`}>
           {children}
         </main>
+        {look === 'next' && !isAskAria && <NextTabs onMenu={() => setMobileOpen(true)} hasTill={business.pos_enabled !== false} menuRef={hamburgerRef} menuOpen={mobileOpen} />}
         <AriaCommandBar />
         {!isAskAria && <PhoneTables />}
         {/* PARITY-15A PHASE 2 — `?` opens the shortcut sheet; the keys it lists are handled here */}

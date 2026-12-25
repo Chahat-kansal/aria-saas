@@ -160,6 +160,7 @@ describe('rail: the POS keeps no list of types of its own', () => {
     'src/components/pos/sidebar-nav.ts': 7, // the Industry type's own members
     'src/lib/pos/auto-fetch-image.ts': 5, // picture search words per type
     'src/components/pos/ProductCard.tsx': 1, 'src/app/pos/(fullscreen)/terminal/page.tsx': 1, // an icon; the café first-run stock offer
+    'src/app/pos/(fullscreen)/terminal-next/page.tsx': 1, // the same line, in the trial copy of the till; goes when that page does
     'src/app/api/pos/seed-cafe-products/route.ts': 1, 'src/app/api/pos/cafe/seed-modifiers/route.ts': 1, // café starter stock is for cafés
     'src/app/api/pos/product-intelligence/route.ts': 1, 'src/app/api/pos/cart-intelligence/route.ts': 1, // the word 'liquor' as a category
   }

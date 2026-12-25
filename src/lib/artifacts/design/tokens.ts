@@ -30,6 +30,8 @@ export interface Palette {
   series: string[]
   displayFont: string
   bodyFont: string
+  /** The one face name Word and PowerPoint take. Absent = the house pair. */
+  officeFaces?: { display: string; body: string }
 }
 
 const SERIF = "'Fraunces', 'Iowan Old Style', Georgia, 'Times New Roman', serif"
@@ -96,6 +98,17 @@ export function contrastRatio(a: string, b: string): number | null {
   return (l1 + 0.05) / (l2 + 0.05)
 }
 
+/** FREE-DESIGN-1 — the colours and faces a page was designed in, so its charts, Word and PowerPoint files match it. */
+export interface CustomLook { paper: string; ink: string; primary: string; accent: string; display: string | null; body: string | null }
+const mix = (a: string, b: string, t: number) => { const x = parseHex(a)!, y = parseHex(b)!; return '#' + x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('') }
+function customPalette(base: Palette, c: CustomLook): Palette {
+  const face = (f: string | null, d: string) => (f ? "'" + f + "', " + d : d)
+  return { ...base, paper: c.paper, ink: c.ink, primary: c.primary, accent: c.accent, surface: mix(c.paper, c.ink, 0.05), muted: mix(c.ink, c.paper, 0.25), rule: mix(c.paper, c.ink, 0.18),
+    onPrimary: (contrastRatio('#FFFFFF', c.primary) ?? 0) >= (contrastRatio('#111111', c.primary) ?? 0) ? '#FFFFFF' : '#111111',
+    series: [c.primary, c.accent, mix(c.primary, c.paper, 0.45), mix(c.accent, c.ink, 0.35), mix(c.primary, c.accent, 0.5), mix(c.ink, c.paper, 0.4)],
+    displayFont: face(c.display, base.displayFont), bodyFont: face(c.body, base.bodyFont), officeFaces: { display: c.display ?? 'Inter', body: c.body ?? 'Inter' } }
+}
+
 export const AA_BODY = 4.5
 export const AA_LARGE = 3
 
@@ -104,8 +117,9 @@ export const AA_LARGE = 3
  * AND clears 3:1 on the paper (it is used for large text, rules and chart marks); otherwise the
  * palette's own accent stays. Returns the reason, so the check can report it.
  */
-export function resolvePalette(theme: Pick<ArtifactTheme, 'palette' | 'accent'>): { palette: Palette; accentRejected: string | null } {
+export function resolvePalette(theme: Pick<ArtifactTheme, 'palette' | 'accent' | 'custom'>): { palette: Palette; accentRejected: string | null } {
   const base = PALETTES[theme.palette] ?? PALETTES.aria
+  if (theme.custom) return { palette: customPalette(base, theme.custom), accentRejected: null }
   if (!theme.accent) return { palette: base, accentRejected: null }
   const ratio = contrastRatio(theme.accent, base.paper)
   if (ratio === null) return { palette: base, accentRejected: 'accent ' + theme.accent + ' is not a colour' }

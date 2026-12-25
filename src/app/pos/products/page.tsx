@@ -1,4 +1,6 @@
 'use client';
+import Mark from '@/components/pos/shop/Mark'
+import { Image as ImageIcon, Plus } from 'lucide-react'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { AvailabilityToggle, hasAvailabilityButton } from '@/components/pos/Availability';
 import CatchInput from '@/components/catch/CatchInput'
@@ -6,6 +8,9 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ImageCreditModal } from '@/components/pos/ImageCreditModal';
+import { useShopView } from '@/components/pos/shop/use-shop-view';
+import ViewButton from '@/components/pos/shop/ViewButton';
+import ProductShelf from '@/components/pos/shop/ProductShelf';
 
 interface Category { id: string; name: string; color: string; }
 interface Product {
@@ -35,6 +40,7 @@ interface VariantItem { id: string; name: string; price: number | null; sku: str
 export default function ProductsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [shelf, setView, shop] = useShopView('products');
   const [products, setProducts]   = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -248,6 +254,37 @@ export default function ProductsPage() {
   const lCls = { display: 'block', fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 6, textTransform: 'uppercase' as const, letterSpacing: '0.05em' };
   const fld = (k: keyof typeof form) => ({ value: form[k] as string, onChange: (e: React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>) => setForm(f => ({ ...f, [k]: e.target.value })) });
 
+  const rowActions = (p: Product) => (
+    <>
+                        {filterStatus === 'drafts' ? (
+                          <Link href={`/pos/products/new?id=${p.id}&step=2`}
+                            style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid rgba(139,92,246,0.3)`, background: 'rgba(139,92,246,0.08)', color: C.violet, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                            Resume →
+                          </Link>
+                        ) : (
+                          <>
+                        <Link href={`/pos/products/${p.id}`}
+                          style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                          View
+                        </Link>
+                        <Link href={`/pos/products/${p.id}/edit`}
+                          style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid rgba(139,92,246,0.3)`, background: 'rgba(139,92,246,0.08)', color: C.violet, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                          Edit
+                        </Link>
+                          </>
+                        )}
+                        <button onClick={() => openEdit(p)}
+                          style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid rgba(0,176,64,0.3)', background: 'rgba(0,176,64,0.08)', color: C.green, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                          Variants
+                        </button>
+                        <button onClick={() => { if (confirm(`Delete "${p.name}"?`)) deleteProduct(p.id); }}
+                          disabled={deleting === p.id}
+                          style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.25)', background: 'rgba(239,68,68,0.06)', color: C.red, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: deleting === p.id ? 0.5 : 1 }}>
+                          {deleting === p.id ? '…' : 'Del'}
+                        </button>
+    </>
+  );
+
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
       <CatchInput label="Products CSV" ref={fileRef} accept=".csv" style={{ display: 'none' }} onChange={handleCSVFile} />
@@ -271,7 +308,7 @@ export default function ProductsPage() {
             </button>
             {credits && (
               <span style={{ fontSize: 11, padding: '4px 10px', borderRadius: 20, background: 'rgba(127,184,151,0.12)', border: '1px solid rgba(127,184,151,0.3)', color: '#7FB897', whiteSpace: 'nowrap' }}>
-                🖼 {credits.free_remaining > 0
+                <Mark e="🖼 " as={ImageIcon} />{credits.free_remaining > 0
                   ? `${credits.free_remaining} free image${credits.free_remaining !== 1 ? 's' : ''}`
                   : credits.paid_credits > 0
                   ? `${credits.paid_credits} credit${credits.paid_credits !== 1 ? 's' : ''}`
@@ -287,11 +324,11 @@ export default function ProductsPage() {
                   : 'All products already have images.')
               }}
               style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-              ✨ Find images
+              <Mark e="✨ " as={ImageIcon} />Find images
             </button>
             <button data-tour="add_product" onClick={() => router.push('/pos/products/new')}
               style={{ padding: '9px 20px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.4)', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-              + Add Product
+              <Mark e="+ " as={Plus} />Add Product
             </button>
           </div>
         </div>
@@ -312,10 +349,11 @@ export default function ProductsPage() {
             {(['all', 'active', 'inactive', 'drafts'] as const).map(s => (
               <button key={s} onClick={() => setFilterStatus(s)}
                 style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${filterStatus === s ? C.violet : C.border}`, background: filterStatus === s ? 'rgba(127,184,151,0.15)' : 'transparent', color: filterStatus === s ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
-                {s === 'drafts' ? '📝 Drafts' : s}
+                {s === 'drafts' ? <><Mark e="📝 " />Drafts</> : s}
               </button>
             ))}
           </div>
+          {shop && <ViewButton on={shelf} name="Shelf view" set={setView} />}
           {selected.size > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
               <span style={{ fontSize: 12, color: C.muted }}>{selected.size} selected</span>
@@ -339,7 +377,9 @@ export default function ProductsPage() {
         {/* FIX-MOBILE-2 — `m-table-scroll`: on a phone the table scrolls inside its card (Price / Actions were cut off). */}
         {/* FIX-ROUND-3B — `m-table-cards`: on a phone each row becomes a labelled card (data-label on every cell), so
             nothing sits off the right edge at all; select-all stays reachable via the `m-keep` header cell. */}
-        <div className="m-table-scroll m-table-cards" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
+        {shelf && <ProductShelf products={filtered} loading={loading} empty={!products.length ? 'No products yet. Add your first product above.' : 'No products match your filters.'} sizes={variantCounts} onToggle={setSoldOut} actions={rowActions}
+          selected={selected} onSelect={id => setSelected(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; })} />}
+        {!shelf && <div className="m-table-scroll m-table-cards" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#FAFAFA', borderBottom: `1px solid ${C.border}` }}>
@@ -429,32 +469,7 @@ export default function ProductsPage() {
                     {/* Actions */}
                     <td data-label="Actions" style={{ padding: '10px 12px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        {filterStatus === 'drafts' ? (
-                          <Link href={`/pos/products/new?id=${p.id}&step=2`}
-                            style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid rgba(139,92,246,0.3)`, background: 'rgba(139,92,246,0.08)', color: C.violet, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
-                            Resume →
-                          </Link>
-                        ) : (
-                          <>
-                        <Link href={`/pos/products/${p.id}`}
-                          style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
-                          View
-                        </Link>
-                        <Link href={`/pos/products/${p.id}/edit`}
-                          style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid rgba(139,92,246,0.3)`, background: 'rgba(139,92,246,0.08)', color: C.violet, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
-                          Edit
-                        </Link>
-                          </>
-                        )}
-                        <button onClick={() => openEdit(p)}
-                          style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid rgba(0,176,64,0.3)', background: 'rgba(0,176,64,0.08)', color: C.green, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-                          Variants
-                        </button>
-                        <button onClick={() => { if (confirm(`Delete "${p.name}"?`)) deleteProduct(p.id); }}
-                          disabled={deleting === p.id}
-                          style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.25)', background: 'rgba(239,68,68,0.06)', color: C.red, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: deleting === p.id ? 0.5 : 1 }}>
-                          {deleting === p.id ? '…' : 'Del'}
-                        </button>
+                        {rowActions(p)}
                       </div>
                     </td>
                   </tr>
@@ -462,7 +477,7 @@ export default function ProductsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </div>}
       </div>
 
       {/* Add/Edit Modal */}

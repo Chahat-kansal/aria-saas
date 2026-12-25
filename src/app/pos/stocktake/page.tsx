@@ -1,5 +1,9 @@
 'use client';
+import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect } from 'react';
+import { useShopView } from '@/components/pos/shop/use-shop-view';
+import ViewButton from '@/components/pos/shop/ViewButton';
+import CountClipboard from '@/components/pos/shop/CountClipboard';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
 const iStyle: React.CSSProperties = { background: 'var(--bg-base)', border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 12px', fontSize: 13, color: C.text, outline: 'none', fontFamily: 'inherit' };
@@ -7,6 +11,7 @@ const iStyle: React.CSSProperties = { background: 'var(--bg-base)', border: `1px
 interface Product { id: string; name: string; sku: string | null; stock_quantity: number | null; track_stock: boolean; pos_categories?: { name: string; color: string } | null; }
 
 export default function StocktakePage() {
+  const [clip, setView, shop] = useShopView('stocktake');
   const [products, setProducts] = useState<Product[]>([]);
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -85,7 +90,7 @@ export default function StocktakePage() {
           {saved && <span style={{ fontSize: 12, color: C.green, fontWeight: 600 }}>✓ Saved</span>}
           <button onClick={getAiInsight} disabled={aiLoading || changed.length === 0}
             style={{ padding: '8px 16px', borderRadius: 9, border: `1px solid rgba(127,184,151,0.4)`, background: 'rgba(127,184,151,0.1)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: changed.length === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: changed.length === 0 ? 0.4 : 1 }}>
-            {aiLoading ? 'Analysing…' : '✦ Aria insight'}
+            {aiLoading ? 'Analysing…' : <><Mark e="✦ " />Aria insight</>}
           </button>
           <button onClick={save} disabled={saving || changed.length === 0}
             style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.green, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving || changed.length === 0 ? 0.4 : 1 }}>
@@ -113,7 +118,7 @@ export default function StocktakePage() {
       {/* AI insight */}
       {aiInsight && (
         <div style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.25)', borderRadius: 10, padding: '14px 16px', marginBottom: 16, fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.6 }}>
-          <span style={{ color: '#7FB897', fontWeight: 700, marginRight: 8 }}>✦ Aria</span>{aiInsight}
+          <span style={{ color: '#7FB897', fontWeight: 700, marginRight: 8 }}><Mark e="✦ " />Aria</span>{aiInsight}
         </div>
       )}
 
@@ -126,9 +131,11 @@ export default function StocktakePage() {
           <option value="all">All products</option>
           <option value="discrepancies">Discrepancies only</option>
         </select>
+        {shop && <ViewButton on={clip} name="Clipboard view" set={setView} />}
       </div>
 
-      <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
+      {clip && <CountClipboard products={filtered} loading={loading} empty={filterVariance === 'discrepancies' ? 'No differences. Every count matches the system.' : 'No tracked products.'} counts={counts} onCount={(id, v) => setCounts(c => ({ ...c, [id]: v }))} />}
+      {!clip && <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#FAFAFA', borderBottom: `1px solid ${C.border}` }}>
@@ -178,7 +185,7 @@ export default function StocktakePage() {
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
     </div>
   );
 }

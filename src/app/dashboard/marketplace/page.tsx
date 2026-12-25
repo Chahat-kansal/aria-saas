@@ -371,7 +371,7 @@ export default function MarketplaceOwnerPage() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 14 }}>
             {listings.map(l => {
-              const sm = STATUS_META[l.status]
+              const sm = STATUS_META[l.status] ?? { ...Object.values(STATUS_META)[0], label: String(l.status ?? 'Unknown') }
               const cover = l.media_urls?.[0]
               return (
                 <div key={l.id} className="market-card" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, overflow: 'hidden', opacity: l.status === 'hidden' ? 0.55 : 1 }}>

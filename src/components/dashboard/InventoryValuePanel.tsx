@@ -238,7 +238,7 @@ export default function InventoryValuePanel() {
           </div>
         </div>
         <div>
-          <style>{'@media (max-width:640px){.inv-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}.inv-row>:first-child{grid-column:1/-1}.inv-row>:nth-child(2){text-align:left!important}}'}</style>
+          <style dangerouslySetInnerHTML={{ __html: '@media (max-width:640px){.inv-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}.inv-row>:first-child{grid-column:1/-1}.inv-row>:nth-child(2){text-align:left!important}}' }} />
           {topRows.map((r, i) => {
             const shown = mode === 'cost' ? r.value_at_cost : r.value_at_retail
             const barPct = Math.round(((Number(shown) || 0) / maxVal) * 100)

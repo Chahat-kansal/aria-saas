@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { loadModifierGroups } from '@/lib/ordering/modifier-groups'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
@@ -49,6 +50,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   }
   const opening = openingStatus((hours ?? []) as HoursRow[], biz.timezone as string | null)
 
+  // Size, milk and extras: this page took a coffee without asking which.
+  const options = await loadModifierGroups(sb, (products ?? []).map(p => p.id as string))
+
   return NextResponse.json({
     store: {
       business_id: settings.business_id,
@@ -67,6 +71,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       prep_time_minutes: settings.prep_time_minutes ?? null,
       theme: (settings.settings as { theme_color?: string } | null)?.theme_color ?? null,
     },
-    products: (products ?? []).map(({ status, track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, sold_out: isUnavailable({ status, track_stock, track_inventory, stock_quantity }) })),
+    products: (products ?? []).map(({ status, track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, options: options.get(p.id as string) ?? [], sold_out: isUnavailable({ status, track_stock, track_inventory, stock_quantity }) })),
   })
 }

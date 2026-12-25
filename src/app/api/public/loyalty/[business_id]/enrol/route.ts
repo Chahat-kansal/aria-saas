@@ -26,6 +26,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const body = await req.json()
   const { name, email, phone, birthday } = body
+  const offersOk = body.offers_ok === true
 
   // BOOKINGS-PUBLIC-PROTECT-1 — same anonymous-public-form risk class as bookings/public (no
   // session, no auth); this had rate-limiting but no bot check. Reusing the proven helper, not a
@@ -75,12 +76,13 @@ export async function POST(req: Request, { params }: Params) {
       email: email || null,
       phone: normPhone,
       birthday: birthday || null,
-      // CONSENT-COLLECTION-1: online self-enrolment is an express opt-in act — stamp provenance.
-      marketing_consent: true,
-      sms_consent: true,
-      email_consent: !!email,
-      consent_captured_at: new Date().toISOString(),
-      consent_source: 'online',
+      // CONSENT-2 (founder, 25 Dec 2026): joining is not agreeing to marketing. Only the ticked box is. A cached
+      // copy of the old page sends no answer, and no answer is no.
+      marketing_consent: offersOk,
+      sms_consent: offersOk,
+      email_consent: offersOk && !!email,
+      consent_captured_at: offersOk ? new Date().toISOString() : null,
+      consent_source: offersOk ? 'online' : null,
       source: 'loyalty_enrol',
       points_balance: 0,
       stamps_count: 0,

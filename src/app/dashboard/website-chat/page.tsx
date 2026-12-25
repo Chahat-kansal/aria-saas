@@ -739,7 +739,7 @@ Blowout"/>
           {previewOpen ? 'Hide preview' : 'Preview widget'}
         </button>
         {previewOpen && (
-          <div className="absolute bottom-12 right-0 w-80 bg-white rounded-2xl shadow-2xl overflow-hidden border"
+          <div data-own className="absolute bottom-12 right-0 w-80 bg-white rounded-2xl shadow-2xl overflow-hidden border"
             style={{ borderColor: config.primary_color + '33' }}>
             <div className="px-4 py-3 flex items-center gap-2" style={{ background: config.primary_color }}>
               <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white text-sm font-bold">

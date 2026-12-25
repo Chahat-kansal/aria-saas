@@ -105,7 +105,7 @@ async function _GET(req: Request) {
 
   let query = supabase
     .from('pos_customers')
-    .select('id, name, phone, email, birthday, tags, points_balance, stamps_count, loyalty_points, total_spent, visit_count, last_visit_at, last_visit, marketing_consent, sms_consent, email_consent, consent_source, consent_captured_at, notes, created_at')
+    .select('id, name, phone, email, birthday, tags, points_balance, stamps_count, loyalty_points, total_spent, visit_count, last_visit_at, last_visit, marketing_consent, sms_consent, email_consent, consent_source, consent_captured_at, notes, created_at, group_id, group_name, customer_group_id, price_list_id')
     .eq('business_id', bid)
     .is('deleted_at', null)
     .range(offset, offset + limit - 1);
@@ -113,6 +113,7 @@ async function _GET(req: Request) {
   if (sortBy === 'total_spent') query = query.order('total_spent', { ascending: false });
   else if (sortBy === 'visit_count') query = query.order('visit_count', { ascending: false });
   else query = query.order('last_visit_at', { ascending: false, nullsFirst: false });
+  query = query.order('id'); // pages need one fixed order
 
   if (q) {
     query = query.or(`name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`);

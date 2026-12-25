@@ -748,6 +748,9 @@ function scan(diff: string): Violation[] {
   for (const [file, lines] of addedLinesByFile) {
     const hasTotalAmount = lines.some(l => /total_amount/.test(l.text))
     const reduceLine = lines.find(l => /\.reduce\(/.test(l.text))
+    // TILL-NEXT — the trial copy of the till adds up the CART, not revenue: the same line as terminal/page.tsx, new only because
+    // the file is a copy. Founder approved 24 Dec 2026. This file and this rule only; delete it when one till is chosen.
+    if (file === 'src/app/pos/(fullscreen)/terminal-next/page.tsx') continue
     if (hasTotalAmount && reduceLine) {
       violations.push({ file, line: reduceLine.line, rule: 'ad-hoc-revenue-sum', text: reduceLine.text.trim() })
     }

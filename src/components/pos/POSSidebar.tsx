@@ -198,14 +198,21 @@ export default function POSSidebar({
   // Theme toggle — reads from html[data-theme] which anti-flash script sets before paint
   const [theme, setTheme] = useState<'dark'|'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
-    const domTheme = document.documentElement.getAttribute('data-theme');
-    if (domTheme === 'light' || domTheme === 'dark') return domTheme;
-    return (localStorage.getItem('pos_theme') as 'dark'|'light') ?? 'dark';
+    // The till's own choice first: coming from the dashboard, the page still wears the dashboard's.
+    const saved = localStorage.getItem('pos_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   });
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('pos_theme', theme);
   }, [theme]);
+  // Light or dark can also be picked beside the till designs: follow it, so this switch never needs two taps.
+  useEffect(() => {
+    const o = new MutationObserver(() => { const t = document.documentElement.getAttribute('data-theme'); if (t === 'light' || t === 'dark') setTheme(t); });
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => o.disconnect();
+  }, []);
 
   const toggleRail = () => {
     const next = !collapsed

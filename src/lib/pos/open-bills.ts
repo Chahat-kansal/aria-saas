@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildTickets, type KitchenItem } from '@/lib/pos/kds-fire'
-import { nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
+import { joinTables, nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines'
 import { isOpen, MOVED_BILL, OPEN_BILL, OPEN_STATES } from '@/lib/pos/open-bill-kind'
 import { dayLines, dayNow } from '@/lib/pos/day-surcharge'
@@ -103,8 +103,16 @@ export async function linesOf(saleIds: string[]): Promise<BillLine[]> {
   }
   return out.filter(l => Number(l.quantity) > 0)
 }
-async function label(biz: string, h: Pick<BillHead, 'table_id' | 'customer_name'>): Promise<string> {
-  const t = tableName(await table(biz, h.table_id))
+/** Every table a bill is on: its own first, then the others that point at it. */
+type Place = { id: string; name: string | null; table_number: string | null; display_name: string | null }
+const ownFirst = <T extends { id: string }>(list: T[], own: string | null) => [...list.filter(t => t.id === own), ...list.filter(t => t.id !== own)]
+async function tablesOf(biz: string, h: Pick<BillHead, 'id' | 'table_id'>): Promise<Place[]> {
+  const on = must(await db().from('pos_tables').select('id, name, table_number, display_name').eq('business_id', biz).eq('current_sale_id', h.id).order('name', { ascending: true })) as Place[]
+  const own = h.table_id && !on.some(t => t.id === h.table_id) ? await table(biz, h.table_id) as Place | null : null
+  return ownFirst(own ? [own, ...on] : on, h.table_id)
+}
+async function label(biz: string, h: Pick<BillHead, 'id' | 'table_id' | 'customer_name'>): Promise<string> {
+  const t = joinTables((await tablesOf(biz, h)).map(tableName))
   return t ? (h.customer_name ? `${t} · ${h.customer_name}` : t) : h.customer_name || 'Tab'
 }
 
@@ -137,9 +145,17 @@ async function claimTable(biz: string, tableId: string, billId: string): Promise
   }
   throw new Error('This table is changing on another till. Try again.')
 }
-async function freeTable(biz: string, tableId: string | null, billId: string) {
-  if (!tableId) return
-  must(await db().from('pos_tables').update({ current_sale_id: null, status: 'available', occupied_since: null, seated_at: null, updated_at: new Date().toISOString() }).eq('id', tableId).eq('business_id', biz).eq('current_sale_id', billId).select('id'))
+/** Every table that is on this bill is free again, but for the ones to keep. */
+async function freeTables(biz: string, billId: string, keep: string[] = []) {
+  const on = must(await db().from('pos_tables').select('id').eq('business_id', biz).eq('current_sale_id', billId)) as Array<{ id: string }>
+  const go = on.map(t => t.id).filter(x => !keep.includes(x))
+  if (go.length > 0) must(await db().from('pos_tables').update({ current_sale_id: null, status: 'available', occupied_since: null, seated_at: null, updated_at: new Date().toISOString() }).in('id', go).eq('business_id', biz).eq('current_sale_id', billId).select('id'))
+}
+/** The other tables of a party, on the same bill. One that has a bill of its own keeps it and is named in the answer. */
+async function claimMore(biz: string, billId: string, ids: string[]): Promise<string[]> {
+  const taken: string[] = []
+  for (const x of new Set(ids)) { const t = await table(biz, x); if (t && await claimTable(biz, x, billId) !== billId) taken.push(tableName(t) ?? 'A table') }
+  return taken
 }
 async function sayIn(biz: string, h: BillHead, reason: string, into: string | null) {
   must(await db().from('pos_sales').update({ status: 'draft', source: MOVED_BILL, internal_comment: reason, parent_sale_id: into, total_amount: 0, subtotal: 0, tax_amount: 0 }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))
@@ -187,8 +203,8 @@ export async function fireLines(biz: string, h: Pick<BillHead, 'id' | 'table_id'
   return mine.length
 }
 
-export interface AddInput { bill_id: string; send_id: string; table_id?: string | null; name?: string | null; covers?: number | null; served_by?: string | null; outlet_id?: string | null; customer_id?: string | null; note?: string | null; lines: NewLine[] }
-export interface AddResult { bill_id: string; added: number; sent: number; /** The bill staff had open was paid in the meantime; these items are on a new one. */ on_new_bill: boolean }
+export interface AddInput { bill_id: string; send_id: string; table_id?: string | null; /** A party over several tables: the others. */ more_table_ids?: string[] | null; name?: string | null; covers?: number | null; served_by?: string | null; outlet_id?: string | null; customer_id?: string | null; note?: string | null; lines: NewLine[] }
+export interface AddResult { bill_id: string; added: number; sent: number; /** The bill staff had open was paid in the meantime; these items are on a new one. */ on_new_bill: boolean; /** Tables asked for that already have another bill. */ tables_taken?: string[] }
 
 /** Opens the bill if it is not there, adds the lines, sends the ones not on hold. Safe to repeat. */
 export async function addToBill(biz: string, o: AddInput): Promise<AddResult> {
@@ -201,7 +217,8 @@ export async function addToBill(biz: string, o: AddInput): Promise<AddResult> {
   const send = o.lines.filter(l => !l.hold).map(l => l.id)
 
   let bill = await findOpen(biz, o.bill_id)
-  let movedOn = false
+  let movedOn = false, taken: string[] = []
+  const more = (o.more_table_ids ?? []).filter(isUuid)
   if (!bill && known.size > 0) {
     // A repeat of a request that worked. The lines are on whichever bill they went to.
     const at = there.find(x => x.sale_id)?.sale_id
@@ -226,6 +243,7 @@ export async function addToBill(biz: string, o: AddInput): Promise<AddResult> {
       void writeAuditLog(db(), { business_id: biz, action: 'bill_opened', sale_id: bill.id, reason_note: await label(biz, bill) })
     }
   }
+  if (more.length > 0 && fresh.length > 0) taken = await claimMore(biz, bill.id, more) // before the docket, which names them all
   if (fresh.length > 0) {
     const ins = await db().from('pos_sale_items').insert(fresh.map(l => asRow(l, bill!.id, new Date().toISOString())))
     if (ins.error) throw new Error(ins.error.message)
@@ -240,7 +258,7 @@ export async function addToBill(biz: string, o: AddInput): Promise<AddResult> {
   }
   const sent = send.length > 0 ? await fireLines(biz, bill, send, o.send_id, o.note) : 0
   await refresh(biz, bill.id)
-  return { bill_id: bill.id, added: fresh.length, sent, on_new_bill: movedOn }
+  return { bill_id: bill.id, added: fresh.length, sent, on_new_bill: movedOn, ...(taken.length > 0 ? { tables_taken: taken } : {}) }
 }
 
 /** Lines and their kitchen tickets go together. */
@@ -317,7 +335,27 @@ export async function moveBill(biz: string, billId: string, to: { table_id?: str
   } else if (!to.name?.trim()) throw new BillRefused('Give the tab a name.')
   const next = { ...h, table_id: to.table_id ?? null, customer_name: to.name?.trim().slice(0, 60) || h.customer_name }
   must(await db().from('pos_sales').update({ table_id: next.table_id, customer_name: next.customer_name }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))
-  await freeTable(biz, h.table_id, h.id)
+  await freeTables(biz, h.id, next.table_id ? [next.table_id] : [])
+  await relabel(biz, next)
+  return { bill_id: h.id }
+}
+
+/** The tables this bill is on, exactly: new ones are taken, ones left out are free. Not a table with a bill of its own. */
+export async function setTables(biz: string, billId: string, tableIds: string[]) {
+  const h = await need(biz, billId), ids = [...new Set(tableIds)]
+  if (ids.length === 0) throw new BillRefused('Choose at least one table.')
+  const refuse = (t: Parameters<typeof tableName>[0]) => new BillRefused(`${tableName(t) ?? 'This table'} has a bill of its own. Join the two bills first.`, 409)
+  const had = new Set((await tablesOf(biz, h)).map(t => t.id))
+  for (const x of ids) {
+    const t = await table(biz, x)
+    if (!t) throw new BillRefused('This table no longer exists. Pick another one.', 422)
+    const on = had.has(x) ? null : await openBillOnTable(biz, x)
+    if (on && on.id !== h.id) throw refuse(t)
+  }
+  for (const x of ids) if (await claimTable(biz, x, h.id) !== h.id) { await freeTables(biz, h.id, [...had]); throw refuse(await table(biz, x)) } // another till was quicker
+  const next = { ...h, table_id: h.table_id && ids.includes(h.table_id) ? h.table_id : ids[0] }
+  if (next.table_id !== h.table_id) must(await db().from('pos_sales').update({ table_id: next.table_id }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))
+  await freeTables(biz, h.id, ids)
   await relabel(biz, next)
   return { bill_id: h.id }
 }
@@ -334,7 +372,7 @@ export async function joinBills(biz: string, from: string, into: string) {
   }
   must(await db().from('pos_kds_orders').update({ sale_id: b.id, table_number: await label(biz, b) }).eq('sale_id', a.id).eq('business_id', biz).select('id'))
   await sayIn(biz, a, 'Joined into ' + await label(biz, b), b.id)
-  await freeTable(biz, a.table_id, a.id)
+  await freeTables(biz, a.id)
   // A line added to the old bill while it was being joined.
   await moveLines(biz, (await linesOf([a.id])).map(l => l.id), a.id, b)
   await refresh(biz, b.id)
@@ -400,7 +438,7 @@ export async function payPart(biz: string, o: { bill_id: string; payment_id: str
 
 async function closeEmpty(biz: string, h: BillHead) {
   await sayIn(biz, h, 'Closed with nothing on it', null)
-  await freeTable(biz, h.table_id, h.id)
+  await freeTables(biz, h.id)
 }
 /** Closes a bill nobody will pay. The lines stay with it; it is a void, with a reason, not a deletion. */
 export async function closeUnpaid(biz: string, o: { bill_id: string; reason?: string | null; user_id: string; pos_user_id?: string | null; may_void: boolean }) {
@@ -414,7 +452,7 @@ export async function closeUnpaid(biz: string, o: { bill_id: string; reason?: st
   must(await db().from('pos_sales').update({ status: 'voided', void_reason: 'Not paid: ' + o.reason.trim().slice(0, 200), total_amount: total, subtotal: total }).eq('id', h.id).eq('business_id', biz).in('status', OPEN_STATES).select('id'))
   must(await db().from('pos_kds_tickets').update({ status: 'voided' }).eq('sale_id', h.id).eq('business_id', biz).in('status', ['fired', 'in_progress']).select('id'))
   must(await db().from('pos_kds_orders').update({ status: 'void' }).eq('sale_id', h.id).eq('business_id', biz).in('status', ['new', 'in_progress']).select('id'))
-  await freeTable(biz, h.table_id, h.id)
+  await freeTables(biz, h.id)
   await writeAuditLog(db(), { business_id: biz, action: 'bill_closed_unpaid', sale_id: h.id, amount: total, performed_by: o.user_id, pos_user_id: o.pos_user_id ?? null, reason_note: o.reason.trim().slice(0, 300) })
   return { bill_id: h.id }
 }
@@ -430,7 +468,7 @@ export async function renameBill(biz: string, billId: string, o: { name?: string
 
 /* ─── Reading ──────────────────────────────────────────────────────── */
 export interface BillView {
-  id: string; number: string | null; name: string | null; table_id: string | null; label: string; covers: number | null; opened_at: string; served_by: string | null; customer_id: string | null; note: string | null
+  id: string; number: string | null; name: string | null; table_id: string | null; /** All of them, its own first. */ table_ids: string[]; label: string; covers: number | null; opened_at: string; served_by: string | null; customer_id: string | null; note: string | null
   total: number; paid: number; part_payments: Array<{ method: string; amount: number; tip: number; at: string }>
   lines: Array<BillLine & { sent_at: string | null; ready: boolean }>
 }
@@ -450,13 +488,13 @@ export async function listBills(biz: string): Promise<BillView[]> {
     tickets.push(...must(await db().from('pos_kds_tickets').select('id, fired_at, status').in('sale_id', chunk).limit(5000)) as never[])
     pays.push(...must(await db().from('pos_sale_payments').select('sale_id, method, amount, tip_amount, created_at').in('sale_id', chunk)) as never[])
   }
-  const tableIds = [...new Set(heads.map(h => h.table_id).filter((x): x is string => !!x))]
-  const tables = new Map(tableIds.length === 0 ? [] : (must(await db().from('pos_tables').select('id, name, table_number, display_name').in('id', tableIds).eq('business_id', biz)) as Array<{ id: string; name: string }>).map(t => [t.id, tableName(t)]))
+  // Not only each bill's own table: a party can sit at several.
+  const tables = must(await db().from('pos_tables').select('id, name, table_number, display_name, current_sale_id').eq('business_id', biz).order('name', { ascending: true }).limit(2000)) as Array<Place & { current_sale_id: string | null }>
   const sent = new Map(tickets.map(t => [t.id, t]))
   return heads.map(h => {
-    const mine = lines.filter(l => l.sale_id === h.id), paid = pays.filter(p => p.sale_id === h.id), t = h.table_id ? tables.get(h.table_id) ?? null : null
+    const mine = lines.filter(l => l.sale_id === h.id), paid = pays.filter(p => p.sale_id === h.id), on = ownFirst(tables.filter(x => x.id === h.table_id || x.current_sale_id === h.id), h.table_id), t = joinTables(on.map(tableName))
     return {
-      id: h.id, number: h.sale_number, name: h.customer_name, table_id: h.table_id, label: t ? (h.customer_name ? `${t} · ${h.customer_name}` : t) : h.customer_name || 'Tab', covers: h.cover_count, opened_at: h.created_at, served_by: h.served_by, customer_id: h.customer_id, note: h.notes,
+      id: h.id, number: h.sale_number, name: h.customer_name, table_id: h.table_id, table_ids: on.map(x => x.id), label: t ? (h.customer_name ? `${t} · ${h.customer_name}` : t) : h.customer_name || 'Tab', covers: h.cover_count, opened_at: h.created_at, served_by: h.served_by, customer_id: h.customer_id, note: h.notes,
       total: r2(addUp(mine, worth)), paid: r2(addUp(paid, p => Number(p.amount))), part_payments: paid.map(p => ({ method: p.method, amount: Number(p.amount), tip: Number(p.tip_amount) || 0, at: p.created_at })),
       lines: mine.map(l => { const k = sent.get(l.id); return { ...l, unit_price: Number(l.unit_price), line_total: Number(l.line_total), sent_at: k?.fired_at ?? null, ready: !!k && ['ready', 'bumped'].includes(k.status) } }),
     }
@@ -531,9 +569,9 @@ export async function keepTheRest(biz: string, sale: { id: string }, before: Bil
     await refresh(biz, to.id)
   }
   if (step === 'lines') {
-    if (before.table_id && to) {
-      must(await db().from('pos_tables').update({ current_sale_id: to.id, status: 'occupied', updated_at: new Date().toISOString() }).eq('id', before.table_id).eq('business_id', biz).eq('current_sale_id', sale.id).select('id'))
-    } else await freeTable(biz, before.table_id, sale.id)
+    if (to) {
+      must(await db().from('pos_tables').update({ current_sale_id: to.id, status: 'occupied', updated_at: new Date().toISOString() }).eq('business_id', biz).eq('current_sale_id', sale.id).select('id'))
+    } else await freeTables(biz, sale.id)
   }
   return to?.id ?? null
 }

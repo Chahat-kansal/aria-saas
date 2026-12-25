@@ -94,3 +94,20 @@ describe('nothing to press sits under the floating buttons', () => {
     expect(leavesRoom('/dashboard/staff/roster')).toBe(false); expect(roomCss()).toMatch(/^@media \(min-width:641px\)/); expect(roomCss()).toContain('.team-nav{margin-right:-')
   })
 })
+
+describe('under the dashboard looks (Simple and Focus)', () => {
+  const focus = readFileSync('src/styles/look-next.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('the section keeps its own colours: the Focus painter and its word rules pass over it', () => {
+    expect(readFileSync('src/components/staff/TeamLook.tsx', 'utf8')).toContain('<div data-own data-team-look={look}')
+    expect(readFileSync('src/lib/ui/look-paint.ts', 'utf8')).toContain(`el.closest('[data-own]:not([data-own="self"])')`)
+  })
+  it('the two Focus rules aimed at shifts and at rows of buttons on a phone are for pages without a look of their own', () => {
+    const rules = focus.split('}').filter(r => r.includes('button[data-shift]') || r.includes('nth-child(4)')); expect(rules).toHaveLength(3)
+    for (const r of rules) expect(r).toMatch(/:where\(:not\(.*\[data-own\] \*\)\)/)
+  })
+  it('every Focus name its general rules still use here is given the paper value', () => {
+    const vars = teamVars(LOOKS.board), general = focus.split('}').filter(r => /html\[data-look="next"\]\)? .*(input|:focus-visible|\.text-(red|amber|purple|green))/.test(r) && !/data-nx|nx-bar|fab/.test(r))
+    const used = [...new Set(general.flatMap(r => r.slice(r.indexOf('{')).match(/var\(--(nx-|bg-input)[a-z-]*/g) ?? []).map(x => x.slice(4)))].filter(x => x !== '--nx-sans'); expect(used.length).toBeGreaterThan(4); expect(used.filter(x => !(x in vars))).toEqual([])
+  })
+  it('in Focus the last row can be scrolled clear of the button that sits further in', () => { expect(roomCss()).toContain('html[data-look="next"] [data-team-room]{padding-bottom:96px}') })
+})

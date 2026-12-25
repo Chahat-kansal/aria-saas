@@ -45,7 +45,7 @@ export function JobStrip({ businessId, refreshKey }: { businessId: string | null
 
   if (!businessId || (jobs.length === 0 && !msg)) return null
   return (
-    <div className="ax-jobstrip" role="region" aria-label="Aria is working on" style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '0 0 8px' }}>
+    <div className="ax-jobstrip" role="region" aria-label="Aria is working on" style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '0 0 8px', maxHeight: '32vh', overflowY: 'auto', flexShrink: 0 }}>
       {jobs.map(j => {
         const step = j.steps[Math.min(j.progress_step, Math.max(0, j.steps.length - 1))]
         return (

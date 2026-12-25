@@ -4,6 +4,8 @@ import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { POSUserLogin } from '@/components/pos/POSUserLogin';
+import { useTillChoice } from '@/lib/pos/till-design';
+import ShopRegister from '@/components/pos/register/ShopRegister';
 
 const BarChart = dynamic(() => import('recharts').then(m => m.BarChart), { ssr: false });
 const Bar      = dynamic(() => import('recharts').then(m => m.Bar),      { ssr: false });
@@ -39,6 +41,7 @@ function Spinner() {
 
 export default function POSHomePage() {
   const router = useRouter();
+  const shop = !!useTillChoice(); // a device that picked a till design gets the shop; the current till keeps this page as it is
   const [session, setSession]       = useState<Session | null>(null);
   const [loading, setLoading]       = useState(true);
   const [posUser, setPosUser]       = useState<Record<string, unknown> | null>(null);
@@ -168,6 +171,19 @@ export default function POSHomePage() {
       </div>
     );
   }
+
+  if (shop && !session) return <ShopRegister businessName={businessName} open={false} float={openingFloat} setFloat={setOpeningFloat} error={openError} opening={opening} onOpen={openRegister} />;
+  if (shop) return (
+    <ShopRegister businessName={businessName} open revenue={todayRevenue} sales={txCount} average={avgBasket} cash={estCash} best={topProduct} low={lowStockCount} since={openSince} by={openedByName} insight={insightText}
+      user={posUser ? (posUser as { name: string }).name : null} onSwitch={() => { localStorage.removeItem('aria_pos_user'); setPosUser(null); }} onClose={() => router.push('/pos/close')} onSale={() => router.push('/pos/terminal')}
+      week={chartData.length === 0 ? null : { empty: chartData.every(d => !d.revenue), chart: (
+        <ResponsiveContainer width="100%" height={110}>
+          <BarChart data={chartData} barCategoryGap="30%">
+            <Bar dataKey="revenue" fill="var(--sf-v)" radius={[3, 3, 0, 0]} />
+            <Tooltip cursor={{ fill: 'var(--sf-l)' }} contentStyle={{ background: 'var(--sf-g)', border: '1px solid var(--sf-l)', borderRadius: 8, fontSize: 13, color: 'var(--sf-t)' }} formatter={(v: unknown) => [`$${(Number(v) || 0).toFixed(2)}`, 'Revenue']} labelFormatter={(l: unknown) => chartData[Number(l)]?.label ?? ''} />
+          </BarChart>
+        </ResponsiveContainer>) }} />
+  );
 
   /* ── CLOSED: Open Register ─────────────────────────────────────── */
   if (!session) {

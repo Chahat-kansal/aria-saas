@@ -167,7 +167,7 @@ export default function SharingSettingsPage() {
                   </div>
                   {link.recipient_name && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', margin: '0 0 4px' }}>For: {link.recipient_name}{link.recipient_email ? ` · ${link.recipient_email}` : ''}</p>}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
-                    {link.pages_allowed.map(p => <span key={p} style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.08)', color: 'rgba(127,184,151,0.7)' }}>{p}</span>)}
+                    {(Array.isArray(link.pages_allowed) ? link.pages_allowed : []).map(p => <span key={p} style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.08)', color: 'rgba(127,184,151,0.7)' }}>{p}</span>)}
                   </div>
                   <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', margin: 0 }}>
                     {link.access_count} access{link.access_count !== 1 ? 'es' : ''}{link.last_accessed_at ? ` · Last ${timeAgo(link.last_accessed_at)}` : ''}

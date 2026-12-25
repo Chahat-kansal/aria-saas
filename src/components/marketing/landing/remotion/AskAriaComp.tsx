@@ -74,12 +74,12 @@ export function AskAriaComp() {
 
   return (
     <div style={{ background: '#0E1411', fontFamily: "'Outfit', system-ui, sans-serif", padding: '18px 22px', display: 'flex', flexDirection: 'column', height: '100%', borderRadius: 16, gap: 12 }}>
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
         @keyframes chipIn { from{opacity:0;transform:scale(0.88)} to{opacity:1;transform:scale(1)} }
         .qa-tab { font-size:11px; padding:5px 11px; border-radius:99px; cursor:pointer; font-family:'Outfit',system-ui; transition:all 0.18s; white-space:nowrap; }
         .qa-tab:hover { opacity:0.9; }
-      `}</style>
+      ` }} />
 
       {/* Question tabs */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>

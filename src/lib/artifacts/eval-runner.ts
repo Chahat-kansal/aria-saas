@@ -43,7 +43,7 @@ export async function runArtifactEvalTask(t: ArtifactEvalInput) {
     writeSpec: async (p) => (t.writerSpec ? { spec: normaliseSpec(t.writerSpec, { kind: p.kind, layout: p.layout, title: 'Untitled' }), error: null } : { spec: null, error: t.writerError ?? 'the writer did not answer' }),
     critiquePage: async () => ({ ok: true, issues: [], checked: true }),
     renderInProcess: async () => ({ pdf: Buffer.from('%PDF-1.7 eval'), png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }),
-    sandboxEnabled: () => false,
+    sandboxEnabled: () => false, freeDesign: () => false,
     persistLedger: async () => 'stored',
     loadBrandKit: async () => brandKitFromRows({ name: 'Sip Café', logo_url: t.brand?.logo_url ?? null }, t.brand?.menuKit ?? null),
     // PARITY-7/8 — the dedicated pipelines (board, tool_app) replay the recorded model reply the same way.

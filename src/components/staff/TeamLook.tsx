@@ -14,5 +14,5 @@ export default function TeamLook({ children }: { children: ReactNode }) {
   // Another tab changed it.
   useEffect(() => { const f = (e: StorageEvent) => { if (e.key === LOOK_KEY || e.key === null) setLook(keptLook()) }; window.addEventListener('storage', f); return () => window.removeEventListener('storage', f) }, [])
   // The roster's own menu changed it: it writes the choice while the press is handled, and this hears the same press just after.
-  return <div data-team-look={look} {...(leavesRoom(path ?? '') ? { 'data-team-room': '' } : {})} onClick={() => setLook(keptLook())}><style dangerouslySetInnerHTML={{ __html: CSS }} />{children}</div>
+  return <div data-own data-team-look={look} {...(leavesRoom(path ?? '') ? { 'data-team-room': '' } : {})} onClick={() => setLook(keptLook())}><style dangerouslySetInnerHTML={{ __html: CSS }} />{children}</div>
 }

@@ -60,10 +60,10 @@ export default function ExpoPage() {
         <h1 className="text-xl font-medium">Expo</h1>
       </div>
       <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
+        <div data-rail="" className="lg:col-span-2 space-y-4">
           {/* Ready orders from /pos/kitchen (pos_kds_orders) */}
           {readyOrders.map(order => (
-            <div key={order.id} className="rounded-lg p-4" style={{ border: '1px solid rgba(34,197,94,0.3)', background: 'rgba(34,197,94,0.05)' }}>
+            <div key={order.id} data-docket={order.status} className="rounded-lg p-4" style={{ border: '1px solid rgba(34,197,94,0.3)', background: 'rgba(34,197,94,0.05)' }}>
               <h2 className="text-lg font-medium mb-1 flex items-center gap-2">
                 <span className="text-xs px-2 py-0.5 rounded" style={{
                   background: order.status === 'ready' ? 'rgba(34,197,94,0.2)' : order.status === 'bumped' ? 'rgba(245,158,11,0.2)' : 'rgba(59,130,246,0.2)',
@@ -85,7 +85,7 @@ export default function ExpoPage() {
           ))}
           {/* Station KDS tickets from pos_kds_tickets */}
           {Object.entries(byTable).map(([table, ts]) => (
-            <div key={table} className="rounded-lg p-4" style={{ border: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
+            <div key={table} data-docket="" className="rounded-lg p-4" style={{ border: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
               <h2 className="text-lg font-medium mb-2">{table} <span className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>({ts.length})</span></h2>
               <div className="space-y-1">
                 {ts.map(t => (

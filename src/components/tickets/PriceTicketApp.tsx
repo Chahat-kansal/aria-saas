@@ -327,7 +327,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
             <p style={sec}>Presets</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 5, marginBottom: 14 }}>
               {PRESETS.map(p => (
-                <button key={p.k} onClick={() => applyPreset(p)} title={p.label}
+                <button key={p.k} data-own onClick={() => applyPreset(p)} title={p.label}
                   style={{ height: 46, borderRadius: 7, cursor: 'pointer', border: `2px solid ${p.band}`, overflow: 'hidden', position: 'relative', background: p.bg, padding: 0 }}>
                   {/* Mini ticket preview */}
                   <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '35%', background: p.band }} />
@@ -384,7 +384,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
 
             {/* Canvas */}
             <div style={{ transformOrigin: 'top center', transform: `scale(${zoom})`, flexShrink: 0, marginBottom: 40 }}>
-              <div onClick={() => setSelId(null)}
+              <div data-own onClick={() => setSelId(null)}
                 style={{ position: 'relative', width: cw, height: ch, background: canvasBg, boxShadow: '0 4px 24px rgba(0,0,0,0.4)', cursor: 'default' }}>
                 {elements.map(el => (
                   <div key={el.id} onMouseDown={e => onDrag(e, el.id)}

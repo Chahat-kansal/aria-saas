@@ -84,7 +84,7 @@ export default function StationPage() {
           <a href="/pos/kds/expo" className="text-sm" style={{ color: '#7FB897' }}>Expo →</a>
         </div>
       </div>
-      <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      <div data-rail="" className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {tickets.map(t => (
           <TicketCard
             key={t.id} ticket={t}

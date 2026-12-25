@@ -235,7 +235,7 @@ export default function StaffProfilePage() {
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full flex items-center justify-center text-[color:var(--team-on-accent,#fff)] text-xl font-semibold shrink-0"
+          <div data-own className="w-14 h-14 rounded-full flex items-center justify-center text-[color:var(--team-on-accent,#fff)] text-xl font-semibold shrink-0"
             style={{ background: member.color ?? 'var(--team-accent, #6366f1)' }}>
             {member.first_name[0]}{member.last_name[0]}
           </div>

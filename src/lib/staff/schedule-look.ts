@@ -62,6 +62,10 @@ export const teamVars = (c: Colours): Record<string, string> => ({
   '--team-accent': c.accent, '--team-ok': c.ok, '--team-warn': c.warnInk, '--team-bad': c.over, '--team-on-accent': c.onAccent, '--team-field': c.field,
   '--team-ink': c.text, '--team-quiet': c.muted, '--team-card': c.card, '--team-up': c.up, '--team-rule': c.line, '--team-line': c.rim, '--team-track': c.rim,
   '--team-accent-soft': c.free, '--team-warn-soft': c.leave, '--team-bad-soft': c.badSoft, '--team-mark': c.warn, '--team-bar': c.edge, '--team-shade': c.shade,
+  '--bg-input': c.field,
+  /* The dashboard's Focus look (styles/look-next.css) has a few rules for every box, tick and outline under it, written with its own names. Here those names are the paper's. */
+  '--nx-ink': c.text, '--nx-soft': c.muted, '--nx-mute': c.muted, '--nx-line': c.line, '--nx-ground': c.paper, '--nx-card': c.card, '--nx-raise': c.up, '--nx-bar': c.rim, '--nx-lime': c.accent, '--nx-lime-ink': c.onAccent, '--nx-lit': c.accent,
+  '--nx-good': c.ok, '--nx-bad': c.over, '--nx-warn': c.warnInk, '--nx-cool': c.accent, '--nx-on': c.accent, '--nx-on-ink': c.onAccent,
   /* How much of a person's or a skill's own colour is left when it is used for words (ownInk): pale colours are unreadable on white. */ '--team-own': '35%',
 })
 /**
@@ -76,11 +80,11 @@ export const teamCss = (): string => {
 }
 /**
  * Room on the right for the two round floating buttons (globals.css and their own files: 24px in, 52px wide), so a button at the end of a row is never
- * under one, wherever the page is scrolled. Measured with the 16px every Team page already leaves. A phone tucks the buttons away by itself; the
+ * under one, wherever the page is scrolled. The Focus look puts one of them beside the other at the bottom, so there the last row can be scrolled clear as well. Measured with the 16px every Team page already leaves. A phone tucks the buttons away by itself; the
  * roster fills the screen and leaves its own room; the menu at the top is never beside them.
  */
 export const FAB_ROOM = 64
-export const roomCss = (): string => `@media (min-width:641px){[data-team-room]{padding-right:${FAB_ROOM}px}[data-team-room]>.team-nav{margin-right:-${FAB_ROOM}px}}`
+export const roomCss = (): string => `@media (min-width:641px){[data-team-room]{padding-right:${FAB_ROOM}px}[data-team-room]>.team-nav{margin-right:-${FAB_ROOM}px}html[data-look="next"] [data-team-room]{padding-bottom:96px}}`
 export const leavesRoom = (path: string): boolean => !path.startsWith('/dashboard/staff/roster')
 
 /** A colour thinned to a tint. For any colour, a name included: adding two digits to the end only works for a plain hex. */

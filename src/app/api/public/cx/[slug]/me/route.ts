@@ -179,7 +179,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   // switched texts off went on getting them. These are the two flags every marketing send checks.
   if (typeof body.sms_consent === 'boolean') patch.sms_consent = body.sms_consent
   if (typeof body.email_consent === 'boolean') patch.email_consent = body.email_consent
-  if (patch.sms_consent === true || patch.email_consent === true) Object.assign(patch, { consent_captured_at: new Date().toISOString(), consent_source: 'loyalty_self_service' })
+  if (patch.sms_consent === true || patch.email_consent === true) Object.assign(patch, { marketing_consent: true, consent_captured_at: new Date().toISOString(), consent_source: 'loyalty_self_service' })
 
   if (Object.keys(patch).length === 0) return NextResponse.json({ ok: true })
 

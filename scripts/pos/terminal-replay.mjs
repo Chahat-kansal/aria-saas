@@ -19,6 +19,10 @@
  * still has everything else compared. How many were left out is printed. A scenario that is meant to
  * behave differently says so (`intended`): it is not compared, NEW must pass its checks and OLD must not.
  *
+ * ANOTHER TILL (TILL-NEXT): --variant=<folder beside terminal/> plays the page there as NEW and, because it is meant to
+ * look different, compares what the till DOES (requests, storage, alerts, display messages) and not what it draws. Where a
+ * control moved into the variant's "All tools", the replay opens that first, so a control nobody can reach fails the run.
+ *
  * No network, no database, no keys. Use it for any later sprint that pulls code out of that page.
  * A step whose control is missing fails the run: a replay that clicked nothing proves nothing.
  */
@@ -33,7 +37,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PAGE = 'src/app/pos/(fullscreen)/terminal/page.tsx';
 const arg = n => process.argv.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const BASE = arg('base');
+const VARIANT = arg('variant');
+if (VARIANT && !/^[\w-]+$/.test(VARIANT)) { console.error('--variant is a folder name'); process.exit(2); }
 if (!BASE) { console.error('usage: terminal-replay.mjs --base=<git ref>'); process.exit(2); }
+const DESIGN = arg('design'); // --design=docket|counter|tiles: which look the variant wears. Looks only, so every design must give the same answers.
 const PRINT = process.argv.includes('--print');
 const require = createRequire(path.join(ROOT, 'package.json'));
 const NM = path.dirname(path.dirname(require.resolve('next/package.json')));
@@ -46,7 +53,7 @@ const oldFile = path.join(tmp, 'old-page.tsx');
 writeFileSync(oldFile, execFileSync('git', ['show', `${BASE}:${PAGE}`], { cwd: ROOT, maxBuffer: 1 << 26 }));
 writeFileSync(path.join(tmp, 'entry.tsx'), `
   import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
-  import Old from './old-page'; import New from ${JSON.stringify(path.join(ROOT, PAGE))};
+  import Old from './old-page'; import New from ${JSON.stringify(path.join(ROOT, VARIANT ? PAGE.replace('/terminal/', `/${VARIANT}/`) : PAGE))};
   export { React, createRoot, flushSync, Old, New };`);
 const { build } = await import(pathToFileURL(require.resolve('esbuild')).href).then(m => m.default ?? m);
 await build({
@@ -81,6 +88,9 @@ w.confirm = globalThis.confirm = m => { log.push('confirm ' + m); return true; }
 w.prompt = globalThis.prompt = m => { log.push('prompt ' + m); return 'Table 4'; };
 class BC { constructor(n) { this.n = n; } postMessage(m) { log.push(`channel ${this.n} ${JSON.stringify(m)}`); } close() {} addEventListener() {} removeEventListener() {} }
 w.BroadcastChannel = globalThis.BroadcastChannel = BC;
+const WIDE = process.argv.includes('--wide');
+// --wide: a screen wide enough for a shop's three-column scan screen (jsdom has no matchMedia of its own)
+if (WIDE) w.matchMedia = q => ({ matches: /min-width: 1000px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
 const setItem = w.Storage.prototype.setItem, removeItem = w.Storage.prototype.removeItem;
 w.Storage.prototype.setItem = function (k, v) { log.push(`store ${k}=${v}`); setItem.call(this, k, v); };
 w.Storage.prototype.removeItem = function (k) { log.push(`unstore ${k}`); removeItem.call(this, k); };
@@ -192,7 +202,7 @@ function routes() {
 let table = {};
 w.fetch = globalThis.fetch = (url, init) => {
   const method = init?.method ?? 'GET';
-  log.push(`fetch ${method} ${url} ${JSON.stringify(init?.headers ?? null)} ${init?.body ?? ''} keys=${Object.keys(init ?? {}).join()}`);
+  log.push(`fetch ${method} ${url} ${JSON.stringify(init?.headers ?? null)} ${init?.body ?? ''} keys=${Object.keys(init ?? {}).filter(k => !(VARIANT && method === 'GET' && k === 'signal')).join()}`); // a read through lib/query/use-read carries a time limit; the server cannot see it. Saves are compared whole
   const h = table[`${method} ${String(url).split('?')[0]}`];
   let r = typeof h === 'function' ? h(init?.body ? JSON.parse(init.body) : undefined) : h ?? {};
   if (r === HANG) return new Promise(() => {});
@@ -221,33 +231,52 @@ function CAFE_TAB() {
 }
 /* ── scenarios ────────────────────────────────────────────────────── */
 const visible = e => !e.disabled;
+/** What a control is called in the variant, where it is not called the same. */
+const RENAMED = { 'terminal-next': [['Charge A$', 'Take payment'], ['Direct Dep.', 'Direct deposit'], ['Gift Card', 'Gift card'], ['Store Credit', 'Store credit'], ['New Sale', 'Next customer'],
+  ['📧 Email', 'Email'], ['🎓', 'Training mode'], ['≡', 'All tools'], ['Close reg.', 'Close Register'], ['Split Bill', 'Split bill'], ['^EFTPOS$', '^Card$'], ['+ Cust.', 'Add customer'], ['^Layby$', '^Lay-by$']] };
+let onVariant = false, reopened = 0;
+const there = t => {
+  if (!onVariant) return t;
+  for (const [a, b] of RENAMED[VARIANT] ?? []) {
+    if (t instanceof RegExp) { if (t.source === a) return new RegExp(b, t.flags); }
+    else if (t === a || (a === 'Charge A$' && t.startsWith(a))) return b === 'Take payment' && WIDE && document.querySelector('[data-view="scan"]') ? 'Take $' : b;
+  }
+  return t;
+};
 function hand(host) {
   const all = sel => [...host.querySelectorAll(sel), ...[...w.document.body.children].filter(e => e !== host).flatMap(e => [...e.querySelectorAll(sel)])];
   const text = () => host.textContent + [...w.document.body.children].filter(e => e !== host).map(e => e.textContent).join(' ');
-  const find = (t, tag = 'button') => all(tag).filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
+  const find = (t0, tag = 'button', t = there(t0)) => all(tag).filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
   const need = (list, what) => { if (!list.length) throw new Error('control not on screen: ' + what + ' — inputs: ' + [...host.querySelectorAll('input')].map(e => e.placeholder || e.type).join(' / ') + ' — buttons: ' + [...host.querySelectorAll('button')].map(b => b.title || b.textContent.trim().slice(0, 18)).join(' / ')); return list; };
+  /** On the variant a control may be inside "All tools": open it, as a person would. No till time passes. */
+  const press = async e => { e?.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await drain(); };
+  const reach = async t => { if (!onVariant) return;
+    if (WIDE && t instanceof RegExp && ['^EFTPOS$', '^Cash$'].includes(t.source) && !host.querySelector('.tn-over')) { await press(find(t)[0]); await press((find('Charge A$')[0] ?? find('Take payment')[0])); return; } // the scan screen has the ways to pay beside the total
+    if (find(t).length) return; if (t instanceof RegExp && ['^EFTPOS$', '^Cash$'].includes(t.source)) { find('Take payment')[0]?.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await drain(); return; } // the payment buttons are one step in, beside the sale
+    const grid = all('button').find(e => e.textContent.trim() === 'Grid'); if (WIDE && grid && !find(t).length && (t === 'Coffee' || PRODUCTS.some(p => typeof t === 'string' && t.startsWith(p.name)))) { await press(grid); await drain(); if (find(t).length) return; } // an item with no quick key: the grid has everything
+    const b = all('button').find(e => e.textContent.trim() === 'All tools'); if (!b) return; b.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); reopened++; await drain(); };
   const snap = name => log.push(`— ${name} —`, 'html ' + host.innerHTML);
   const api = {
     snap,
-    async tap(t, at = 0) { const l = need(find(t), String(t)); l.at(at).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); snap('tap ' + t); await settle(host); snap('settled'); },
+    async tap(t, at = 0) { await reach(t); const l = need(find(t), String(t)); l.at(at).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); snap('tap ' + t); await settle(host); snap('settled'); },
     /** two taps with no wait between them: both land before anything answers */
-    async tapTwice(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await settle(host); snap('twice ' + t); },
-    async type(ph, v) { const i = need(all('input,textarea').filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
+    async tapTwice(t) { await reach(t); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await settle(host); snap('twice ' + t); },
+    async type(ph, v) { ph = there(ph); const i = need(all('input,textarea').filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
     async check(n) { need([...host.querySelectorAll('input[type=checkbox]')], 'checkbox')[n].click(); await settle(host); snap('check ' + n); },
     async mouseDown(t) { need(find(t), t)[0].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true })); await settle(host); snap('mousedown ' + t); },
     async key(k, el = w) { el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await settle(host); snap('key ' + k); },
     async scan(code) { for (const c of code) w.dispatchEvent(new w.KeyboardEvent('keydown', { key: c, bubbles: true })); w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle(host); snap('scan ' + code); },
-    async tapTitle(t) { need(all('button').filter(b => (b.title + ' ' + (b.getAttribute('aria-label') ?? '')).toLowerCase().includes(t.toLowerCase())), t)[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await settle(host); snap('title ' + t); },
+    async tapTitle(t) { await reach(new RegExp('^' + t.replace(/[^\\w ]/g, '.') + '$', 'i')); need(all('button').filter(b => (b.title + ' ' + (b.getAttribute('aria-label') ?? '')).toLowerCase().includes(t.toLowerCase())), t)[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await settle(host); snap('title ' + t); },
     /** the innermost element with exactly this text, whatever kind it is */
     async tapText(t) { need(all('*').filter(e => e.textContent.trim() === t && ![...e.children].some(x => x.textContent.trim() === t)), t)[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await settle(host); snap('text ' + t); },
     async wait(ms) { await advance(ms); snap('wait ' + ms); },
-    must(t) { if (!text().includes(t)) throw new Error('not on screen: ' + t); },
-    mustNot(t) { if (text().includes(t)) throw new Error('still on screen: ' + t); },
-    async hold(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })); await settle(host); snap('hold ' + t); },
+    must(t) { t = there(t); if (!text().includes(t)) throw new Error('not on screen: ' + t); },
+    mustNot(t) { t = there(t); if (text().includes(t)) throw new Error('still on screen: ' + t); },
+    async hold(t) { await reach(t); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })); await settle(host); snap('hold ' + t); },
     sent: re => log.filter(l => l.startsWith('fetch') && re.test(l)),
     kept: () => { const out = []; for (let i = 0; i < w.localStorage.length; i++) { const k = w.localStorage.key(i); if (k.startsWith('aria_pos_unsaved_sale:')) out.push(JSON.parse(w.localStorage.getItem(k))); } return out; },
     is(what, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); },
-    has: t => text().includes(t),
+    has: t => text().includes(there(t)),
     mustNotSend(re) { if (log.some(l => l.startsWith('fetch') && re.test(l))) throw new Error('should not be sent: ' + re); },
     mustAlert(re) { if (!log.some(l => l.startsWith('alert') && re.test(l))) throw new Error('nobody was told: ' + re); },
     mustNotAlert(re) { if (log.some(l => l.startsWith('alert') && re.test(l))) throw new Error('told too early or wrongly: ' + re); },
@@ -413,8 +442,10 @@ const S = {
 
 /* ── run ──────────────────────────────────────────────────────────── */
 async function play(Page, sc) {
+  onVariant = !!VARIANT && Page === New;
   log = []; w.localStorage.clear(); w.sessionStorage.clear(); delete w.ariaPairs; log = [];
   for (const [k, v] of Object.entries(sc.ls ?? {})) setItem.call(w.localStorage, k, v);
+  if (DESIGN) setItem.call(w.localStorage, 'aria_till_design', DESIGN);
   table = { ...routes(), ...(typeof sc.r === 'function' ? sc.r() : sc.r) }; // a pretend server with a memory starts empty for each side
   let passes = 0; const paints = []; now = sc.at ?? 0; seq = 0; seed = 1; timers = new Map();
   const host = w.document.createElement('div'); w.document.body.appendChild(host);
@@ -435,11 +466,24 @@ async function play(Page, sc) {
 }
 for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison
 let bad = 0, requests = new Set();
-const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
+const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only'))).filter(n => !(WIDE && n === 'a free coffee on its own')); // it takes away "the first line"; the scan screen lists the newest first, so that is another item
 // Parts of the till load on first use, which paints once without them. Load them for both sides first, or whoever goes first looks different.
 for (const P of [Old, New]) await play(P, S['café: dine-in at a table']);
+/** A refund's key is a random number: which key is which is compared, not its digits. */
+const plainKeys = () => { const ids = new Map(); return l => l.replace(/"idempotency_key":"([^"]+)"/g, (_, k) => { if (!ids.has(k)) ids.set(k, ids.size); return `"idempotency_key":"#${ids.get(k)}"`; }); };
 for (const name of names) {
   const a = await play(Old, S[name]); const b = await play(New, S[name]);
+  if (VARIANT) {
+    // What it draws is meant to differ; what it does is not. Step names and screens are left out, everything else must match in order.
+    const does = x => x.log.filter(l => !(WIDE && /aria.pos.layout/i.test(l)) && !l.startsWith('html') && !/^— .* —$/s.test(l)).map(plainKeys()), [x, y] = [does(a), does(b)];
+    const at = Array.from({ length: Math.max(x.length, y.length) }, (_, i) => i).find(i => x[i] !== y[i]);
+    const ok = at === undefined && !a.error && !b.error; if (!ok) bad++;
+    for (const l of y) if (l.startsWith('fetch')) requests.add(l.split(' ').slice(1, 3).join(' ').split('?')[0]);
+    realConsole.log(`${ok ? '✓' : '✗'} ${name} — ${x.length}/${y.length} actions`);
+    if (a.error || b.error) realConsole.log(`    TILL: ${a.error ?? 'ok'} | VARIANT: ${(b.error ?? 'ok').slice(0, 900)}`);
+    if (at !== undefined) realConsole.log(`    first difference at action ${at}\n    TILL    ${(x[at] ?? '(end)').slice(0, 500)}\n    VARIANT ${(y[at] ?? '(end)').slice(0, 500)}`);
+    continue;
+  }
   // An intended change the base already has (a sprint that shipped) is compared like everything else.
   if (S[name].intended && a.error) {
     const good = !b.error && !!a.error;
@@ -462,6 +506,7 @@ for (const name of names) {
   if (!same) { const [x, y] = [a.log[at] ?? '(end)', b.log[at] ?? '(end)']; let k = 0; while (x[k] === y[k] && k < x.length) k++; realConsole.log(`    first difference at event ${at}\n    OLD …${x.slice(Math.max(0, k - 60), k + 160)}\n    NEW …${y.slice(Math.max(0, k - 60), k + 160)}`); }
   if (PRINT) b.log.filter(l => !l.startsWith('html')).forEach(l => realConsole.log('      ' + l.slice(0, 260)));
 }
+if (VARIANT) realConsole.log(`"All tools" opened ${reopened} times to reach a control`);
 realConsole.log(`${names.length - bad}/${names.length} scenarios as expected; ${setAside} additions set aside; ${requests.size} distinct requests exercised (${((RealDate.now() - T0) / 1000).toFixed(0)} s)`);
 if (process.argv.includes('--requests')) realConsole.log([...requests].sort().join('\n'));
 if (errors.length) realConsole.log('page errors: ' + [...new Set(errors)].slice(0, 5).join(' | '));

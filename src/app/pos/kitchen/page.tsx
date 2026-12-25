@@ -1,4 +1,5 @@
 'use client';
+import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect, useRef } from 'react';
 import { SFX } from '@/lib/pos-utils';
 import { optionTexts } from '@/lib/pos/kitchen-text';
@@ -228,20 +229,20 @@ export default function KitchenPage() {
 
         {!loading && active.length === 0 && (
           <div style={{ textAlign: 'center', padding: '80px 20px', color: '#9ca3af' }}>
-            <div style={{ fontSize: 48, marginBottom: 12 }}>✓</div>
+            <div style={{ fontSize: 48, marginBottom: 12 }}><Mark e="✓" figure="Rail" /></div>
             <p style={{ fontSize: 18, fontWeight: 600, color: '#374151', marginBottom: 4 }}>All clear</p>
             <p style={{ fontSize: 14 }}>No active orders. New orders will appear here automatically.</p>
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+        <div data-rail={active.length > 0 ? '' : undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
           {active.map(order => {
             const elapsed = elapsedSeconds(order);
             const action = STATUS_ACTIONS[order.status];
             const isUpdating = updating === order.id;
 
             return (
-              <div key={order.id} style={{
+              <div key={order.id} data-docket={elapsed > 600 ? 'overdue' : elapsed > 300 ? 'warning' : ''} style={{
                 background: '#fff',
                 borderRadius: 12,
                 border: statusBorder[order.status] ?? '2px solid #e5e7eb',

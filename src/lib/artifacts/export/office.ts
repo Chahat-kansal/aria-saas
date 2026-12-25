@@ -32,13 +32,14 @@ function cellText(t: LedgerTable, r: Record<string, unknown>, key: string): stri
 export async function buildDocx(spec: ArtifactSpec, ledger: ArtifactLedger, issues: ArtifactCheckIssue[], opts: { businessName?: string | null; tz?: string } = {}): Promise<Buffer> {
   const d = await import('docx')
   const p: Palette = resolvePalette(spec.theme).palette
+  const F = p.officeFaces?.display ?? 'Fraunces', B = p.officeFaces?.body ?? 'Inter', slant = F === 'Fraunces' // only the house face is set in italics
   const T = (s: string) => plainInline(s, ledger, issues)
   const children: InstanceType<typeof d.Paragraph | typeof d.Table>[] = []
   const para = (text: string, o: { bold?: boolean; size?: number; color?: string; italics?: boolean; font?: string; after?: number } = {}) =>
     new d.Paragraph({ spacing: { after: o.after ?? 120 }, children: [new d.TextRun({ text, bold: o.bold, size: o.size, color: o.color, italics: o.italics, font: o.font })] })
 
   children.push(para(((opts.businessName ?? ledger.business_name) ? (opts.businessName ?? ledger.business_name) + ' · ' : '') + todayAu(opts.tz ?? ledger.tz ?? undefined), { size: 16, color: hex(p.muted) }))
-  children.push(para(T(spec.title), { size: 52, bold: true, italics: true, color: hex(p.primary), font: 'Fraunces', after: 160 }))
+  children.push(para(T(spec.title), { size: 52, bold: true, italics: slant, color: hex(p.primary), font: F, after: 160 }))
   if (spec.subtitle) children.push(para(T(spec.subtitle), { size: 26, color: hex(p.muted), after: 280 }))
 
   const table = (t: LedgerTable, cols: string[] | undefined, limit: number) => {
@@ -53,7 +54,7 @@ export async function buildDocx(spec: ArtifactSpec, ledger: ArtifactLedger, issu
 
   for (const b of allBlocks(spec)) {
     switch (b.type) {
-      case 'heading': children.push(new d.Paragraph({ heading: b.level === 3 ? d.HeadingLevel.HEADING_3 : d.HeadingLevel.HEADING_2, spacing: { before: 240, after: 100 }, children: [new d.TextRun({ text: T(b.text), italics: b.level !== 3, bold: true, color: hex(p.primary), font: 'Fraunces', size: b.level === 3 ? 22 : 32 })] })); break
+      case 'heading': children.push(new d.Paragraph({ heading: b.level === 3 ? d.HeadingLevel.HEADING_3 : d.HeadingLevel.HEADING_2, spacing: { before: 240, after: 100 }, children: [new d.TextRun({ text: T(b.text), italics: slant && b.level !== 3, bold: true, color: hex(p.primary), font: F, size: b.level === 3 ? 22 : 32 })] })); break
       case 'paragraph': children.push(para(T(b.text), { size: 21 })); break
       case 'bullets': for (const i of b.items) children.push(new d.Paragraph({ bullet: { level: 0 }, children: [new d.TextRun({ text: T(i), size: 21 })] })); break
       case 'callout': case 'quote': children.push(para(T(b.text), { italics: true, color: hex(p.primary), size: 22 })); break
@@ -62,7 +63,7 @@ export async function buildDocx(spec: ArtifactSpec, ledger: ArtifactLedger, issu
       case 'chart': { const c = resolveChart(ledger, b); if (c) { const t = { key: 'c', label: b.title ?? 'Chart data', source_id: '', as_of: null, columns: [{ key: 'l', label: 'Item', unit: 'text' as const }, { key: 'v', label: c.unitName === 'AUD' ? 'A$' : c.unitName, unit: (c.unitName === 'AUD' ? 'AUD' : c.unitName === '%' ? 'percent' : 'count') as 'AUD' | 'percent' | 'count' }], rows: c.labels.map((l, i) => ({ l, v: c.values[i] ?? null })) }; children.push(para(b.title ?? 'Chart data', { bold: true, size: 20 })); children.push(table(t, undefined, 24)) } break }
       case 'menu_section': {
         const t = ledger.tables[b.table ?? 'price_list']; if (!t) break
-        children.push(new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { before: 240, after: 120 }, children: [new d.TextRun({ text: T(b.title), italics: true, bold: true, font: 'Fraunces', size: 30, color: hex(p.primary) })] }))
+        children.push(new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { before: 240, after: 120 }, children: [new d.TextRun({ text: T(b.title), italics: slant, bold: true, font: F, size: 30, color: hex(p.primary) })] }))
         const want = (b.category ?? '').toLowerCase()
         for (const r of t.rows.filter(r => !want || String(r.category ?? '').toLowerCase() === want).slice(0, 40)) {
           children.push(new d.Paragraph({ tabStops: [{ type: 'right' as never, position: 9000 }], children: [new d.TextRun({ text: String(r.product ?? ''), size: 21 }), new d.TextRun({ text: '\t' + (r.price === null || r.price === undefined ? 'price unknown' : formatValue(r.price as number, 'AUD')), bold: true, size: 21, color: hex(p.primary) })] }))
@@ -78,7 +79,7 @@ export async function buildDocx(spec: ArtifactSpec, ledger: ArtifactLedger, issu
 
   const doc = new d.Document({
     creator: 'Aria', title: spec.title.slice(0, 120),
-    styles: { default: { document: { run: { font: 'Inter', color: hex(p.ink) } } } },
+    styles: { default: { document: { run: { font: B, color: hex(p.ink) } } } },
     sections: [{
       properties: { page: { margin: { top: 1000, bottom: 1000, left: 1100, right: 1100 } } },
       footers: { default: new d.Footer({ children: [new d.Paragraph({ alignment: d.AlignmentType.RIGHT, children: [new d.TextRun({ children: ['Page ', d.PageNumber.CURRENT, ' of ', d.PageNumber.TOTAL_PAGES], size: 14, color: hex(p.muted) })] })] }) },
@@ -98,13 +99,13 @@ export async function buildPptx(spec: ArtifactSpec, ledger: ArtifactLedger, issu
   const p = resolvePalette(spec.theme).palette
   const T = (s: string) => plainInline(s, ledger, issues)
   // PowerPoint takes ONE face name per run (no CSS stack); Office falls back to its theme font.
-  const [font, display] = PPTX_FACES
+  const [font, display] = p.officeFaces ? [p.officeFaces.body, p.officeFaces.display] : PPTX_FACES, slant = display === 'Fraunces'
 
   const title = pptx.addSlide()
   title.background = { color: hex(p.primary) }
   title.addShape('ellipse' as never, { x: 9.6, y: 3.6, w: 5, h: 5, fill: { color: hex(p.accent), transparency: 70 }, line: { color: hex(p.accent), transparency: 100 } })
   title.addText(((opts.businessName ?? ledger.business_name) ?? '') + '   ' + todayAu(opts.tz ?? ledger.tz ?? undefined), { x: 0.7, y: 0.5, w: 11, h: 0.4, fontFace: font, fontSize: 12, color: hex(p.onPrimary) })
-  title.addText(T(spec.title), { x: 0.7, y: 2.3, w: 11.5, h: 1.6, fontFace: display, italic: true, bold: true, fontSize: 44, color: hex(p.onPrimary) })
+  title.addText(T(spec.title), { x: 0.7, y: 2.3, w: 11.5, h: 1.6, fontFace: display, italic: slant, bold: true, fontSize: 44, color: hex(p.onPrimary) })
   if (spec.subtitle) title.addText(T(spec.subtitle), { x: 0.7, y: 3.9, w: 11, h: 0.8, fontFace: font, fontSize: 18, color: hex(p.onPrimary) })
 
   const slides = spec.slides && spec.slides.length ? spec.slides : [{ title: spec.title, blocks: spec.blocks }]
@@ -112,21 +113,21 @@ export async function buildPptx(spec: ArtifactSpec, ledger: ArtifactLedger, issu
     const sl = pptx.addSlide()
     sl.background = { color: hex(p.paper) }
     sl.addShape('rect' as never, { x: 0, y: 0, w: 0.22, h: 7.5, fill: { color: hex(p.primary) }, line: { color: hex(p.primary) } })
-    sl.addText(T(s.title), { x: 0.6, y: 0.35, w: 12, h: 0.9, fontFace: display, italic: true, bold: true, fontSize: 30, color: hex(p.primary) })
+    sl.addText(T(s.title), { x: 0.6, y: 0.35, w: 12, h: 0.9, fontFace: display, italic: slant, bold: true, fontSize: 30, color: hex(p.primary) })
     sl.addText(String(idx + 2) + ' / ' + String(slides.length + 1), { x: 11.8, y: 7.0, w: 1.2, h: 0.3, fontSize: 9, color: hex(p.muted), align: 'right' })
     let y = 1.4
     for (const b of s.blocks) {
       if (y > 6.8) break
       if (b.type === 'paragraph' || b.type === 'callout' || b.type === 'quote') { sl.addText(T(b.text), { x: 0.6, y, w: 12, h: 0.9, fontFace: font, fontSize: 16, color: hex(p.ink), valign: 'top' }); y += 1.0 }
       else if (b.type === 'bullets') { sl.addText(b.items.map(i => ({ text: T(i), options: { bullet: true } })), { x: 0.6, y, w: 12, h: Math.min(4, 0.45 * b.items.length + 0.2), fontFace: font, fontSize: 16, color: hex(p.ink), valign: 'top' }); y += Math.min(4, 0.45 * b.items.length + 0.3) }
-      else if (b.type === 'heading') { sl.addText(T(b.text), { x: 0.6, y, w: 12, h: 0.6, fontFace: display, italic: true, bold: true, fontSize: 20, color: hex(p.primary) }); y += 0.7 }
+      else if (b.type === 'heading') { sl.addText(T(b.text), { x: 0.6, y, w: 12, h: 0.6, fontFace: display, italic: slant, bold: true, fontSize: 20, color: hex(p.primary) }); y += 0.7 }
       else if (b.type === 'kpis') {
         const figs = b.figures.map(k => ledger.figures[k]).filter(Boolean).slice(0, 4)
         const w = 12 / Math.max(1, figs.length)
         figs.forEach((f, i) => {
           sl.addShape('roundRect' as never, { x: 0.6 + i * w, y, w: w - 0.2, h: 1.5, fill: { color: hex(p.surface) }, line: { color: hex(p.accent), width: 1 }, rectRadius: 0.1 })
           sl.addText(f!.label.toUpperCase(), { x: 0.75 + i * w, y: y + 0.1, w: w - 0.5, h: 0.4, fontFace: font, fontSize: 10, color: hex(p.muted) })
-          sl.addText(formatFigure(f), { x: 0.75 + i * w, y: y + 0.5, w: w - 0.5, h: 0.8, fontFace: display, italic: true, bold: true, fontSize: 28, color: hex(f!.value === null ? p.warn : p.primary) })
+          sl.addText(formatFigure(f), { x: 0.75 + i * w, y: y + 0.5, w: w - 0.5, h: 0.8, fontFace: display, italic: slant, bold: true, fontSize: 28, color: hex(f!.value === null ? p.warn : p.primary) })
         })
         y += 1.7
       } else if (b.type === 'chart') {

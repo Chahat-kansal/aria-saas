@@ -196,7 +196,7 @@ export default function OwnerAriaChatPage() {
       <div style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUBTEXT, marginTop: 8, textAlign: 'center', letterSpacing: '0.03em' }}>
         ARIA ANSWERS AND PROPOSES — MONEY AND PUBLISHING STAY GATED IN DECISIONS
       </div>
-      <style>{'.owner-md>*:first-child{margin-top:0}.owner-md>*:last-child{margin-bottom:0}.owner-md p,.owner-md ul,.owner-md ol{margin:0 0 10px}.owner-md ul,.owner-md ol{padding-left:18px}.owner-md h4,.owner-md h5{margin:12px 0 4px;font-size:15px}.owner-md a{color:inherit}.owner-md .ax-tablewrap{overflow-x:auto}.owner-md table{border-collapse:collapse;font-size:13px}.owner-md td,.owner-md th{padding:6px 10px 6px 0;text-align:left;border-bottom:1px solid #e5e5e5}.owner-md .src{display:none}.owner-md .src.on{display:block;font-size:12px}'}</style>
+      <style dangerouslySetInnerHTML={{ __html: '.owner-md>*:first-child{margin-top:0}.owner-md>*:last-child{margin-bottom:0}.owner-md p,.owner-md ul,.owner-md ol{margin:0 0 10px}.owner-md ul,.owner-md ol{padding-left:18px}.owner-md h4,.owner-md h5{margin:12px 0 4px;font-size:15px}.owner-md a{color:inherit}.owner-md .ax-tablewrap{overflow-x:auto}.owner-md table{border-collapse:collapse;font-size:13px}.owner-md td,.owner-md th{padding:6px 10px 6px 0;text-align:left;border-bottom:1px solid #e5e5e5}.owner-md .src{display:none}.owner-md .src.on{display:block;font-size:12px}' }} />
       <style>{'@keyframes owner-rise { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:translateY(0) } }'}</style>
     </div>
   )

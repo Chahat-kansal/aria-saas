@@ -1,9 +1,17 @@
 'use client'
+import Mark from '@/components/pos/shop/Mark'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { useShopView } from '@/components/pos/shop/use-shop-view'
+import ViewButton from '@/components/pos/shop/ViewButton'
+import CustomerTools from '@/components/pos/CustomerTools'
+import { useReader } from '@/lib/query/use-read'
+import CardBox from '@/components/pos/shop/CardBox'
 
-interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spend?: number | null; visit_count?: number | null; last_visit?: string | null; group_name?: string | null; created_at: string; }
+interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spend?: number | null; visit_count?: number | null; last_visit?: string | null; group_name?: string | null; created_at: string; group_id?: string | null; customer_group_id?: string | null; price_list_id?: string | null }
 interface Group { id: string; name: string; }
+interface PriceList { id: string; name: string; customer_group_ids?: string[] | null }
 
 function Sparkline({ values }: { values: number[] }) {
   if (!values || values.filter(v => v > 0).length < 2) {
@@ -19,26 +27,44 @@ function Sparkline({ values }: { values: number[] }) {
   )
 }
 
+/** The list comes 200 at a time. It used to stop at the first 50. */
+async function everyone(): Promise<{ customers: Customer[] }> {
+  const all: Customer[] = []
+  for (let offset = 0; offset < 20_000; offset += 200) {
+    const d = await fetch(`/api/pos/customers?limit=200&offset=${offset}`).then(r => r.json()).catch(() => null) as { customers?: Array<Customer & { total_spent?: number | null }> } | null
+    const page = d?.customers ?? []
+    // The till adds spend up in total_spent; the older total_spend is empty for most people.
+    all.push(...page.map(c => ({ ...c, total_spend: Number(c.total_spent ?? c.total_spend ?? 0) })))
+    if (page.length < 200) break
+  }
+  return { customers: all }
+}
+
 export default function CustomersPage() {
+  const [box, setView, shop] = useShopView('customers')
   const router = useRouter()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [selectedGroup, setSelectedGroup] = useState('')
+  const [priceLists, setPriceLists] = useState<PriceList[]>([]), [selectedList, setSelectedList] = useState(''), read = useReader()
   const [performances, setPerformances] = useState<Record<string, number[]>>({})
   const [businessId, setBusinessId] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [cRes, gRes] = await Promise.all([
-      fetch('/api/pos/customers').then(r => r.json()).catch(() => ({ customers: [] })),
+    const [cRes, gRes, lRes] = await Promise.all([
+      everyone(),
       fetch('/api/pos/customer-groups').then(r => r.json()).catch(() => ({ groups: [] })),
+      read<{ price_lists?: PriceList[] }>('/api/pos/price-lists', { what: 'your price lists', quiet: true }).catch(() => null),
     ])
-    setCustomers(cRes.customers || [])
+    const named = new Map<string, string>((gRes.groups || []).map((g: Group) => [g.id, g.name]))
+    setCustomers(cRes.customers.map(c => ({ ...c, group_name: c.group_name ?? named.get(c.group_id ?? c.customer_group_id ?? '') ?? null })))
     setGroups(gRes.groups || [])
+    setPriceLists(lRes?.price_lists ?? [])
     setLoading(false)
-  }, [])
+  }, [read])
 
   useEffect(() => {
     try {
@@ -60,14 +86,26 @@ export default function CustomersPage() {
   const filtered = customers.filter(c => {
     if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !(c.email || '').toLowerCase().includes(search.toLowerCase()) && !(c.phone || '').includes(search)) return false
     if (selectedGroup && c.group_name !== selectedGroup) return false
+    // On a price list by themselves, or through their group.
+    if (selectedList && c.price_list_id !== selectedList && !(priceLists.find(l => l.id === selectedList)?.customer_group_ids ?? []).includes(c.group_id ?? c.customer_group_id ?? '-')) return false
     return true
   })
+
+  const tool = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, spent: Number(c.total_spend) || 0, visits: c.visit_count ?? 0, points: c.loyalty_points ?? 0, group: c.group_name ?? null })
 
   // Blue header is branded — stays in both modes
   const hdr: React.CSSProperties = { padding: '11px 14px', background: '#006AFF', color: 'white', fontWeight: 700, fontSize: 13, textAlign: 'left', whiteSpace: 'nowrap' }
   const cell: React.CSSProperties = { padding: '14px', fontSize: 13, verticalAlign: 'middle' }
   const inS: React.CSSProperties = { width: '100%', padding: '10px 14px', fontSize: 14, background: 'var(--bg-input)', color: 'var(--text-primary)', border: 'none', borderRadius: 4, outline: 'none', boxSizing: 'border-box', boxShadow: 'var(--shadow-sm)', fontFamily: 'inherit' }
   const lblS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 5, display: 'block' }
+
+  const rowActions = (c: Customer) => (
+    <>
+                    <button type="button" onClick={() => router.push(`/pos/customers/${c.id}`)} style={{ background: 'none', border: 0, padding: 0, fontFamily: 'inherit', color: '#2196f3', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}><Mark e="👁 " as={Eye} />View</button>
+                    <button type="button" onClick={() => router.push(`/pos/customers/${c.id}?edit=1`)} style={{ background: 'none', border: 0, padding: 0, fontFamily: 'inherit', color: '#4caf50', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}><Mark e="✏️ " as={Pencil} />Edit</button>
+                    <button type="button" onClick={async () => { if (!confirm('Delete this customer?')) return; const r = await fetch(`/api/pos/customers/${c.id}`, { method: 'DELETE' }).catch(() => null); if (!r?.ok) alert(`${c.name} was not deleted. Please try again.`); load() }} style={{ background: 'none', border: 0, padding: 0, fontFamily: 'inherit', color: '#f44336', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}><Mark e="🗑 " as={Trash2} />Delete</button>
+    </>
+  )
 
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',system-ui,sans-serif", padding: '20px 24px' }}>
@@ -79,13 +117,9 @@ export default function CustomersPage() {
           {/* Add Customer — stays branded cyan */}
           <button onClick={() => router.push('/pos/customers/new')}
             style={{ padding: '8px 18px', borderRadius: 6, border: 'none', background: '#006AFF', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
-            👤 Add Customer
+            <Mark e="👤 " as={Plus} />Add Customer
           </button>
-          {['↑ Export', '↓ Import', '⊗ Merge'].map(label => (
-            <button key={label} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--shadow-sm)' }}>
-              {label}
-            </button>
-          ))}
+          <CustomerTools all={customers.map(tool)} shown={filtered.map(tool)} onDone={() => void load()} />
           <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginLeft: 4 }}>{filtered.length} Results</span>
         </div>
       </div>
@@ -108,14 +142,17 @@ export default function CustomersPage() {
         </div>
         <div>
           <label style={lblS}>Price List</label>
-          <select style={{ ...inS, cursor: 'pointer' }}>
+          <select value={selectedList} onChange={e => setSelectedList(e.target.value)} style={{ ...inS, cursor: 'pointer' }}>
             <option value="">Select...</option>
+            {priceLists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </div>
       </div>
 
+      {shop && <div style={{ marginBottom: 12 }}><ViewButton on={box} name="Card view" set={setView} /></div>}
+      {box && <CardBox people={filtered} loading={loading} onAdd={() => router.push('/pos/customers/new')} chart={c => <Sparkline values={performances[c.id] || []} />} actions={rowActions} />}
       {/* Table */}
-      <div style={{ background: 'var(--bg-surface)', borderRadius: 6, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
+      <div hidden={box} style={{ background: 'var(--bg-surface)', borderRadius: 6, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
@@ -156,9 +193,7 @@ export default function CustomersPage() {
                 </td>
                 <td style={cell}>
                   <div style={{ display: 'flex', gap: 14 }}>
-                    <span onClick={() => router.push(`/pos/customers/${c.id}`)} style={{ color: '#2196f3', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>👁 View</span>
-                    <span onClick={() => router.push(`/pos/customers/${c.id}?edit=1`)} style={{ color: '#4caf50', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>✏️ Edit</span>
-                    <span onClick={async () => { if (!confirm('Delete this customer?')) return; const r = await fetch(`/api/pos/customers/${c.id}`, { method: 'DELETE' }).catch(() => null); if (!r?.ok) alert(`${c.name} was not deleted. Please try again.`); load() }} style={{ color: '#f44336', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>🗑 Delete</span>
+                    {rowActions(c)}
                   </div>
                 </td>
               </tr>

@@ -1171,18 +1171,22 @@ export default function AskAriaTransition() {
   }, [ctx])
 
   const restoredRef = useRef(false)
+  const [plansFor, setPlansFor] = useState<string | null>(null)
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
   useEffect(() => {
     if (restoredRef.current) return
     if (typeof window === 'undefined') return
+    // Only a link that was in the address bar when the page opened. The id of a chat started HERE is put there too, and
+    // was then "reopened" over itself once the shop's details loaded: the chat jumped back to the welcome screen.
+    restoredRef.current = true
     const id = readThreadId(window.location.search)
     if (!id) return
-    restoredRef.current = true
     setRoom('ask')
     setWorking(true)
-    let cancelled = false
     void (async () => {
       const restored = await restoreThread(id, (u) => fetch(u))
-      if (cancelled) return
+      if (!aliveRef.current) return
       if (!restored) {
         // The link no longer resolves for this owner. Say nothing alarming — a stale thread link is
         // an ordinary thing to click — but do not leave the id in the URL pretending otherwise.
@@ -1197,10 +1201,11 @@ export default function AskAriaTransition() {
       // M11B PHASE 5 — the jobs delegated in this conversation come back with it. Appended after
       // the messages, so a reload lands the owner on the same thread WITH its plans, their step
       // outcomes and their reports intact.
-      void loadPlansFor(restored.id)
+      setPlansFor(restored.id)
     })()
-    return () => { cancelled = true }
-  }, [openThread, loadPlansFor])
+  }, [openThread])
+  // The jobs need the shop's id, which can arrive before or after the chat itself.
+  useEffect(() => { if (!plansFor || !ctx?.businessId) return; setPlansFor(null); void loadPlansFor(plansFor) }, [plansFor, ctx?.businessId, loadPlansFor])
 
   const home = useCallback(() => setWorking(false), [])
 

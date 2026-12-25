@@ -32,11 +32,12 @@ import { isDedicatedLayout } from './types'
 import { runDedicated, dedicatedVersionData, type DedicatedKind } from './dedicated'
 import { loadBrandKit, type BrandKit } from './design/brand-kit'
 import { viewportFor, freezeReelHtml } from './design/sizes'
-import { writeSpec, critiquePage, writeSourceHtml, type ModelSpend } from './writer'
+import { writeSpec, critiquePage, writeSourceHtml, writeDesign, patchDesign, type ModelSpend } from './writer'
+import { applyPatch, bindDesign, FREE_LAYOUTS, fromRecords, isFreeDesignOn, ownerFigures, pageSize, pickDirections, swapInSpec, swapWords, wantsNewLook } from './design/free'
 import { buildDocx, buildPptx, buildXlsx, buildCsv } from './export/office'
 import { bindModelHtml, isSandboxEnabled, renderBoundHtmlInSandbox } from './sandbox-path'
 import {
-  createHead, readHead, readVersion, nextVersionNo, uploadVersionFiles, insertVersion, updateHead, downloadArtifactFile,
+  createHead, readHead, readVersion, nextVersionNo, uploadVersionFiles, insertVersion, updateHead, downloadArtifactFile, recentLooks,
   type VersionFile,
 } from './store'
 
@@ -47,7 +48,12 @@ export interface EngineDeps {
   writeSpec?: typeof writeSpec
   critiquePage?: typeof critiquePage
   writeSourceHtml?: typeof writeSourceHtml
-  renderInProcess?: (html: string, layout: ArtifactLayout, view?: { width: number; height: number } | null) => Promise<{ pdf: Buffer; png: Buffer | null }>
+  /** FREE-DESIGN-1 — is the page designed from scratch? Default: on (ARIA_FREE_DESIGN=0 turns it off). */
+  freeDesign?: () => boolean
+  writeDesign?: typeof writeDesign
+  patchDesign?: typeof patchDesign
+  recentLooks?: typeof recentLooks
+  renderInProcess?: (html: string, layout: ArtifactLayout, view?: { width: number; height: number; tall?: number } | null) => Promise<{ pdf: Buffer; png: Buffer | null }>
   /**
    * PARITY-7/8 — the model call for the dedicated pipelines (board draft, mini-app spec). Default: the
    * cheap-tier writer in dedicated.ts. Evals replay a recorded reply through it.
@@ -85,11 +91,11 @@ export interface ArtifactOutcome {
   issues: ArtifactCheckIssue[]
 }
 
-async function defaultRenderInProcess(html: string, layout: ArtifactLayout, view?: { width: number; height: number } | null): Promise<{ pdf: Buffer; png: Buffer | null }> {
+async function defaultRenderInProcess(html: string, layout: ArtifactLayout, view?: { width: number; height: number; tall?: number } | null): Promise<{ pdf: Buffer; png: Buffer | null }> {
   const { renderHtmlInProcess } = await import('@/lib/aria/deliverable-pdf')
   const wide = layout === 'deck' ? 1280 : layout === 'dashboard' ? 1123 : 794
   // PARITY-7 P1 — a sized poster/menu/reel prints and screenshots at its own canvas.
-  if (view) return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: view.width, height: view.height }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: Math.max(view.height, 400) })
+  if (view) return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: view.width, height: view.height }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: Math.max(view.tall ?? view.height, 400) })
   return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: wide, height: 1123 }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: layout === 'deck' ? 2200 : 3400 })
 }
 
@@ -132,6 +138,10 @@ export function decideStatus(p: {
   return { status: 'ready', note: ready.length ? ready.join(' ') : null }
 }
 
+/** design.json, saved beside every version: the page with its markers still in it, so figures can be refreshed. */
+export interface SavedDesign { html: string; owner: string[]; look: string | null }
+const errNotFoundInPage = 'those words come from your own records (your products or figures), so change them there and then press Refresh figures'
+
 interface RunInput {
   businessId: string
   userId: string | null
@@ -142,6 +152,10 @@ interface RunInput {
   /** Edit / refresh / revert start from a version's spec. */
   baseSpec?: ArtifactSpec | null
   editInstruction?: string | null
+  /** FREE-DESIGN-1 — the page source this version starts from, and every word the owner has asked with. */
+  baseDesign?: SavedDesign | null
+  /** The owner's own new words for words they tapped: no model call. */
+  swap?: { find: string; text: string } | null
   /** refresh / revert: keep the spec, re-pull the ledger, no writer call. */
   keepSpec?: boolean
   parentVersionId?: string | null
@@ -151,6 +165,7 @@ interface RunInput {
 async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps): Promise<ArtifactOutcome> {
   const S = { createHead, readHead, readVersion, nextVersionNo, uploadVersionFiles, insertVersion, updateHead, downloadArtifactFile, ...(deps.store ?? {}) }
   const spend: ModelSpend & { sandbox_usd: number } = { cost_cents: 0, calls: 0, sandbox_usd: 0 }
+  const began = Date.now()
   const issuesAll: ArtifactCheckIssue[] = []
 
   // 1. LEDGER
@@ -167,7 +182,13 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   // 2. PLAN
   let spec: ArtifactSpec | null = null
   let writerError: string | null = null
-  if (input.keepSpec && input.baseSpec) spec = input.baseSpec
+  const designOn = (deps.freeDesign ?? isFreeDesignOn)()
+  const redesign = !!input.editInstruction && !input.swap && !input.keepSpec && wantsNewLook(input.editInstruction)
+  // A page that already has its own design is changed in place; only a new look starts again.
+  const kept = input.baseDesign && designOn && !redesign ? input.baseDesign : null
+  let designSource: string | null = kept?.html ?? null
+  const ownerWords = [...(input.baseDesign?.owner ?? [input.request]), ...(input.keepSpec ? [] : [input.swap?.text ?? input.editInstruction ?? ''])].filter(Boolean)
+  if ((input.keepSpec || kept || (redesign && input.baseDesign)) && input.baseSpec) spec = input.baseSpec
   else {
     const w = await (deps.writeSpec ?? writeSpec)({ businessId: input.businessId, request: input.request, kind: input.kind, layout: input.layout, catalogue, prior: input.baseSpec ?? null, editInstruction: input.editInstruction ?? null }, spend)
     spec = w.spec; writerError = w.error
@@ -188,7 +209,64 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   let usedSandboxFallback: string | null = null
   let roundIssues: ArtifactCheckIssue[] = []
 
-  if (spec && !spec.blocked) {
+  let look: string | null = null
+  if (spec && !spec.blocked && (kept || (designOn && FREE_LAYOUTS.has(spec.layout) && !(deps.sandboxEnabled ?? isSandboxEnabled)() && !(input.keepSpec || input.swap || (input.createdBy === 'owner' && !redesign))))) {
+    const mine = ownerFigures(ownerWords.join(' \n '))
+    const print = async (source: string) => {
+      roundIssues = []
+      const b = bindDesign(source, spec!, ledger, roundIssues, { brand, ownerWords: ownerWords.join(' \n '), now: deps.now?.() })
+      // A figure the owner typed is theirs; it is not "unverified".
+      roundIssues.push(...checkRenderedText(htmlToText(b.html), ledger).filter(i => i.code !== 'unverified_figure' || ![...mine].some(d => d && i.detail.replace(/,/g, '').includes(d))))
+      const size = pageSize(spec!)
+      try {
+        const r = await (deps.renderInProcess ?? defaultRenderInProcess)(b.html, spec!.layout, { width: size.width, height: size.height, tall: size.many ? size.height * 3 : size.height })
+        pdf = r.pdf; png = r.png; pdfError = null
+      } catch (e) { pdf = null; png = null; pdfError = (e as Error).message }
+      html = b.html; look = b.look; renderedBy = 'in_process'
+      if (b.custom) spec = { ...spec!, theme: { ...spec!.theme, custom: b.custom } }
+    }
+    if (kept && !input.keepSpec) {
+      // ONE CHANGE. The owner's own words go straight in; anything else is a small patch to the page.
+      let next: string | null = null, why: string | null = null
+      if (input.swap) {
+        next = swapWords(kept.html, input.swap.find, input.swap.text)
+        if (!next && fromRecords(ledger, input.swap.find)) why = errNotFoundInPage
+        else if (next) spec = swapInSpec(spec, input.swap.find, input.swap.text).spec
+      }
+      if (!next && !why) {
+        const r = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: kept.html, instruction: input.editInstruction ?? '', catalogue }, spend)
+        const done = r.patch ? applyPatch(kept.html, r.patch) : null
+        if (done?.applied) next = done.html
+        else why = r.error ?? 'the change did not match anything on the page'
+      }
+      if (!next) { writerError = why; spec = null } else { designSource = next; await print(next); lookOk = true }
+    } else if (kept) { await print(kept.html); lookOk = true } else {
+      const recent = await (deps.recentLooks ?? recentLooks)(input.businessId).catch(e => { console.error('[artifacts/engine] recent looks:', (e as Error).message); return [] as string[] })
+      const seen = [...(input.baseDesign?.look ? [input.baseDesign.look] : []), ...recent.filter(r => r !== input.baseDesign?.look)]
+      const d = await (deps.writeDesign ?? writeDesign)({ businessId: input.businessId, request: input.request, spec, catalogue, brand, directions: pickDirections(seen, parseInt(artifactId.replace(/\D/g, '').slice(0, 9) || '7', 10) + seen.length), recent: seen, instruction: input.editInstruction ?? null }, spend)
+      if (d.html) {
+        designSource = d.html
+        await print(d.html)
+        // Look once, fix once with a small patch, look again. The whole page is never written twice.
+        for (let round = 0; round < 2 && png; round++) {
+          const seenPage = await (deps.critiquePage ?? critiquePage)({ businessId: input.businessId, png, layout: spec!.layout, title: spec!.title }, spend)
+          lookRounds++
+          if (!seenPage.checked) { lookOk = null; break }
+          lookOk = seenPage.ok
+          // The whole run has 300 s; a late fix would lose the page that is already good enough to hand over.
+          if (seenPage.ok || round === 1 || Date.now() - began > 200_000) break
+          const fix = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: designSource!, instruction: seenPage.issues.map(x => '- ' + x).join('\n'), problems: true }, spend)
+          const fixed: ReturnType<typeof applyPatch> | null = fix.patch ? applyPatch(designSource!, fix.patch) : null
+          if (!fixed?.applied) break
+          designSource = fixed.html
+          await print(fixed.html)
+        }
+      } else usedSandboxFallback = 'the free-form designer failed: ' + (d.error ?? '').slice(0, 100)
+    }
+    issuesAll.push(...roundIssues)
+  }
+
+  if (spec && !spec.blocked && !html) {
     const sandboxOn = (deps.sandboxEnabled ?? isSandboxEnabled)()
     let modelHtml: string | null = null
     let pendingHtml: string | null = null
@@ -245,6 +323,8 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   }
 
   const decided = decideStatus({ spec, writerError, rendered: !!html, pdfError, issues: issuesAll, lookOk, usedSandboxFallback })
+  // A change that could not be made says why in its own words; nothing was "designed" and nothing was lost.
+  if (kept && !spec && writerError) decided.note = writerError.charAt(0).toUpperCase() + writerError.slice(1) + '.'
 
   // 6. FILES
   const { figures: usedFigs, tables: usedTables } = spec ? specFigureKeys(spec) : { figures: [], tables: [] }
@@ -270,6 +350,8 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
       } catch (e) { fileErrors.push(fmt.toUpperCase() + ': ' + (e as Error).message.slice(0, 100)) }
     }
   }
+  const saved: SavedDesign | null = designSource && html && !usedSandboxFallback ? { html: designSource, owner: ownerWords.slice(-40), look } : null
+  if (saved) files.push({ name: 'design.json', bytes: Buffer.from(JSON.stringify(saved), 'utf8'), mime: 'application/json' })
   if (spec) files.push({ name: 'spec.json', bytes: Buffer.from(JSON.stringify(spec), 'utf8'), mime: 'application/json' })
   files.push({ name: 'ledger.json', bytes: Buffer.from(JSON.stringify(ledger), 'utf8'), mime: 'application/json' })
 
@@ -327,7 +409,7 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
     render_html: html,
     error_message: status === 'failed' ? (note ?? 'failed').slice(0, 500) : null,
     data_snapshot: {
-      engine: 'brain-8', version_no: versionNo, formats, layout: spec?.layout ?? input.layout, rendered_by: renderedBy, look_rounds: lookRounds,
+      engine: 'brain-8', version_no: versionNo, formats, layout: spec?.layout ?? input.layout, rendered_by: renderedBy, look_rounds: lookRounds, ...(saved ? { design: saved.look ?? 'free' } : {}),
       evidence_turn_id: evidenceTurnId, figures_used: usedFigs, tables_used: usedTables, unknown: ledger.unknown,
       issues: issuesAll.slice(0, 30),
     },
@@ -366,20 +448,26 @@ async function loadSpec(businessId: string, artifactId: string, versionNo: numbe
   try { return JSON.parse(buf.toString('utf8')) as ArtifactSpec } catch { return null }
 }
 
+async function loadDesign(businessId: string, artifactId: string, versionNo: number, deps: EngineDeps): Promise<SavedDesign | null> {
+  const buf = await (deps.store?.downloadArtifactFile ?? downloadArtifactFile)(businessId, artifactId, versionNo, 'design.json')
+  if (!buf) return null
+  try { const d = JSON.parse(buf.toString('utf8')) as SavedDesign; return typeof d.html === 'string' ? { html: d.html, owner: Array.isArray(d.owner) ? d.owner.map(String) : [], look: d.look ?? null } : null } catch { return null }
+}
+
 async function baseVersion(businessId: string, artifactId: string, versionId: string | null | undefined, deps: EngineDeps) {
   const S = { readHead, readVersion, ...(deps.store ?? {}) }
   const head = await S.readHead(businessId, artifactId)
   if (!head) return null
   const vid = versionId ?? head.current_version_id
   const v = vid ? await S.readVersion(businessId, artifactId, { id: vid }) : null
-  const spec = v ? await loadSpec(businessId, artifactId, v.version_no, deps) : null
-  return { head, version: v, spec }
+  const [spec, design] = v ? await Promise.all([loadSpec(businessId, artifactId, v.version_no, deps), loadDesign(businessId, artifactId, v.version_no, deps)]) : [null, null]
+  return { head, version: v, spec, design }
 }
 
 export type EditResult = { ok: true; outcome: ArtifactOutcome } | { ok: false; status: 404 | 409; error: string }
 
 /** "Change this" — a new version from the current one (or a chosen one) plus the owner's instruction. */
-export async function editArtifact(p: { businessId: string; userId: string | null; artifactId: string; instruction: string; fromVersionId?: string | null }, deps: EngineDeps = {}): Promise<EditResult> {
+export async function editArtifact(p: { businessId: string; userId: string | null; artifactId: string; instruction: string; swap?: { find: string; text: string } | null; fromVersionId?: string | null }, deps: EngineDeps = {}): Promise<EditResult> {
   const ded = await dedicatedBase(p.businessId, p.artifactId, p.fromVersionId ?? null, deps)
   if (ded === 'not_found') return { ok: false, status: 404, error: 'Not found' }
   if (ded) {
@@ -394,9 +482,11 @@ export async function editArtifact(p: { businessId: string; userId: string | nul
   if (!b) return { ok: false, status: 404, error: 'Not found' }
   if (b.head.status === 'generating') return { ok: false, status: 409, error: 'This is still being made — try again in a moment.' }
   const kind = (b.spec?.kind ?? b.head.output_kind) as ArtifactKind
+  // A file made before FREE-DESIGN-1 has no page source: the words are changed in its plan, with no model call.
+  const old = p.swap && b.spec && !b.design ? swapInSpec(b.spec, p.swap.find, p.swap.text) : null
   const outcome = await safeRun(p.artifactId, p.businessId, () => runPipeline(p.artifactId, {
     businessId: p.businessId, userId: p.userId, conversationId: b.head.conversation_id, request: b.head.task_prompt,
-    kind, layout: b.spec?.layout ?? LAYOUT_FOR_KIND[kind], baseSpec: b.spec, editInstruction: p.instruction.slice(0, 4000),
+    kind, layout: b.spec?.layout ?? LAYOUT_FOR_KIND[kind], baseSpec: old?.hits ? old.spec : b.spec, keepSpec: !!old?.hits, baseDesign: b.design, swap: b.design ? p.swap ?? null : null, editInstruction: p.instruction.slice(0, 4000),
     parentVersionId: b.version?.id ?? null, createdBy: 'owner',
   }, deps), deps, false)
   return { ok: true, outcome }
@@ -418,7 +508,7 @@ export async function refreshArtifact(p: { businessId: string; userId: string | 
   if (!b.spec) return { ok: false, status: 409, error: 'This version has no saved design to refresh.' }
   const outcome = await safeRun(p.artifactId, p.businessId, () => runPipeline(p.artifactId, {
     businessId: p.businessId, userId: p.userId, conversationId: b.head.conversation_id, request: b.head.task_prompt,
-    kind: b.spec!.kind, layout: b.spec!.layout, baseSpec: b.spec, keepSpec: true, editInstruction: 'Refreshed with the latest figures',
+    kind: b.spec!.kind, layout: b.spec!.layout, baseSpec: b.spec, baseDesign: b.design, keepSpec: true, editInstruction: 'Refreshed with the latest figures',
     parentVersionId: b.version?.id ?? null, createdBy: 'owner',
   }, deps), deps, false)
   return { ok: true, outcome }
@@ -441,7 +531,7 @@ export async function revertArtifact(p: { businessId: string; userId: string | n
   if (!b.spec) return { ok: false, status: 409, error: 'That version has no saved design to restore.' }
   const outcome = await safeRun(p.artifactId, p.businessId, () => runPipeline(p.artifactId, {
     businessId: p.businessId, userId: p.userId, conversationId: b.head.conversation_id, request: b.head.task_prompt,
-    kind: b.spec!.kind, layout: b.spec!.layout, baseSpec: b.spec, keepSpec: true, editInstruction: 'Restored version ' + v.version_no,
+    kind: b.spec!.kind, layout: b.spec!.layout, baseSpec: b.spec, baseDesign: b.design, keepSpec: true, editInstruction: 'Restored version ' + v.version_no,
     parentVersionId: v.id, createdBy: 'owner',
   }, deps), deps, false)
   return { ok: true, outcome }

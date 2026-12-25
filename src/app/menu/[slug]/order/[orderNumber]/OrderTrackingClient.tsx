@@ -251,9 +251,14 @@ export default function OrderTrackingClient({
   const firstItemName = castItems[0]?.product_name ?? ''
   const heroEmoji = words.food ? itemEmoji(firstItemName) : null
 
+  // Read after the page has opened, so the server and the phone never disagree while it loads.
+  const [now, setNow] = useState(0)
+  useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t) }, [])
+
   function fmtEta() {
     if (status === 'ready' || status === 'completed') return null
-    if (secsLeft === null) return '~' + readyMinutes + ' min'
+    // No time was set by the shop: its usual time, until that has passed. It said "~15 min" for as long as the page was open.
+    if (secsLeft === null) return now > new Date(createdAt).getTime() + readyMinutes * 60_000 ? 'any moment' : '~' + readyMinutes + ' min'
     if (secsLeft <= 0) return 'any moment'
     const m = Math.floor(secsLeft / 60)
     const s = secsLeft % 60
@@ -328,7 +333,7 @@ export default function OrderTrackingClient({
           <div>
             <div style={{ fontSize: 42, fontWeight: 900, lineHeight: 1.1, marginBottom: 0 }}>
               <span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>Ready </span>
-              <span style={{ fontFamily: SANS, fontWeight: 500 }}>in </span>
+              {etaStr !== 'any moment' && <span style={{ fontFamily: SANS, fontWeight: 500 }}>in </span>}
               <span style={{ color: INK, fontFamily: SANS, fontWeight: 800 }}>{etaStr}</span>
             </div>
             <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>

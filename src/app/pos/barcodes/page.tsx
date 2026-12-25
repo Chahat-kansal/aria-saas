@@ -40,7 +40,7 @@ export default function BarcodesPage() {
 
       {/* Print preview — hidden on screen, shown when printing */}
       {selectedProducts.length > 0 && (
-        <style>{`@media print { body > * { display: none !important; } #print-labels { display: flex !important; flex-wrap: wrap; gap: 8px; padding: 8px; } }`}</style>
+        <style dangerouslySetInnerHTML={{ __html: `@media print { body > * { display: none !important; } #print-labels { display: flex !important; flex-wrap: wrap; gap: 8px; padding: 8px; } }` }} />
       )}
       <div id="print-labels" className="hidden">
         {selectedProducts.map(p => (

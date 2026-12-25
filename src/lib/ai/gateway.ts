@@ -55,7 +55,7 @@ import { inspectTruncation, classifyOutcome, type ModelOutcome, type TruncationC
  * to distinguish from a wall that broke something. One change at a time.
  */
 
-export type AriaModel = 'haiku' | 'sonnet' | 'opus' | 'mind'
+export type AriaModel = 'haiku' | 'sonnet' | 'opus' | 'mind' | 'maker'
 
 /** Mirrors the provider's own union so a caller cannot invent a role the CHECK constraint rejects. */
 type AgentKey = Parameters<typeof callAnthropic>[0]['agentKey']
