@@ -33,7 +33,7 @@ export default async function (t) {
   const leak = r => { const x = r.text; const who = others.find(o => (o.mobile && (x.includes(o.mobile) || x.replace(/\s/g, '').includes(o.mobile.replace(/\s/g, '')))) || (o.personal_email && x.includes(o.personal_email))); if (who) return 'a colleague\'s phone or email'; if (/PRIVATE|private words/.test(x)) return 'private words'
     let hit = null; const look = (o, d = 0) => { if (hit || !o || typeof o !== 'object' || d > 9) return; if (!Array.isArray(o)) { const his = [o.staff_member_id, o.staff_id, o.id].some(v => v && v !== me.id && others.some(p => p.id === v)); if (his && Object.keys(o).some(k => /pay_rate|hourly|cost_cents|gross|net_|pay_cents|base_rate/.test(k) && o[k] != null)) { hit = 'a colleague\'s pay or shift cost'; return } } for (const v of Object.values(o)) look(v, d + 1) }; look(r.body); return hit }
   for (const { path, methods } of routes) {
-    const short = path.replace('/api/staff/', ''); if (/sign-out/.test(short)) continue // it would end this check's own login; bar 2 judges it
+    const short = path.replace('/api/staff/', ''); if (/sign-out|session/.test(short)) continue // it would end this check's own login; bar 2 judges it
     const plan = [...(ASK[short] ?? []), ...methods.filter(m => m !== 'DELETE' || !ASK[short]?.some(a => a[0] === 'DELETE')).map(m => (m === 'GET' ? ['GET', '?' + new URLSearchParams(all)] : [m, '', all]))]
     for (const [m, q, body, refused] of plan) { const r = await call(m, path + q, body), l = r.status < 400 ? leak(r) : null, name = `${m} ${short}`; got.push(name); if (refused && r.status < 400) reach.push(`${name} answered ${r.status}`); if (l) reach.push(`${name} gave ${l}`) }
   }

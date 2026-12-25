@@ -71,3 +71,21 @@ export function portalRoutes() {
   for (const f of ['payslips', 'early-pay/me', 'swap', 'documents/file', 'messages']) try { walk(root + f) } catch { /* not there */ }
   return out.filter(r => !/\[/.test(r.path))
 }
+
+/**
+ * The safety lane was built before its author had the contract's names, and it goes live first. So for its bars a thing may also be found by the words a
+ * person reads on it. What has to be true of it is the same. Other lanes' checks use the names only.
+ */
+const BUTTON = (p, name) => p.getByRole('button', { name })
+const WORDS = {
+  'login-off': p => BUTTON(p, 'Switch off app access'), 'login-off-confirm': p => BUTTON(p, 'Yes, switch it off'), 'login-on': p => BUTTON(p, 'Switch app access on'), 'sign-out-all': p => BUTTON(p, 'Sign out of all my phones'), 'sign-out-all-confirm': p => BUTTON(p, 'Yes, sign out everywhere'),
+  'load-failed': p => p.locator('[role="alert"]').filter({ hasText: /could not (be )?load/i }), 'try-again': p => BUTTON(p, /^try again$/i),
+  'leave-ask': p => BUTTON(p, /request leave/i), 'leave-from': p => p.locator('input[type=date]').nth(0), 'leave-to': p => p.locator('input[type=date]').nth(1), 'leave-send': p => BUTTON(p, /^(submit request|submitting)/i),
+  'avail-add-date': p => BUTTON(p, /add date/i), 'avail-date': p => p.locator('input[type=date]').first(), 'avail-date-save': p => BUTTON(p, /^(add unavailability|saving)/i), 'my-mobile': p => p.getByLabel('Mobile', { exact: true }), 'details-save': p => BUTTON(p, /^(save|saving…)$/i).first(),
+  'saved-at': p => p.getByText(/saved (at|on) .*\d/i), 'clock-waiting': p => p.locator('[role="status"]').filter({ hasText: /saved on this phone/i }),
+}
+const TAP = { in: 'Clock in', break_start: 'Start break', break_end: 'Back to work', out: 'Clock out' }
+export const seek = (p, name, a = {}) => { const l = p.locator(sel(name, a)), w = name === 'clock-button' ? BUTTON(p, TAP[a.action]) : WORDS[name]?.(p); return w ? l.or(w) : l }
+export async function found(p, name, a = {}, wait = 8000) { const l = seek(p, name, a).first(); if (await l.waitFor({ timeout: wait }).then(() => true, () => false)) return l; throw new NotBuilt(name + (a.action ? ` (${a.action})` : '')) }
+/** The words of a save that did not go through, wherever they are drawn. */
+export const saidNo = async p => { const l = p.locator(sel('save-failed')); if (await l.count()) return text(l.first()); return (await page(p)).match(/(no answer yet|no connection|did not (save|go through)|could not be? ?(saved|sent)|failed to submit|check your signal)[^.]{0,80}/i)?.[0] ?? '' }
