@@ -41,7 +41,7 @@ function useTodaySheets(bid: string) {
 }
 
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
-  return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{ini(name)}</div>
+  return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: 'var(--team-on-accent, #fff)', flexShrink: 0 }}>{ini(name)}</div>
 }
 
 function LiveWidget({ bid }: { bid: string }) {

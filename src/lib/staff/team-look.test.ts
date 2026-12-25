@@ -13,32 +13,23 @@ const files = ROOTS.flatMap(walk)
 const PAPER = ['src/components/staff/PayslipBody.tsx', 'src/components/staff/SignaturePad.tsx', 'src/components/staff/public-ui.tsx']
 /** Being changed by somebody else on 25 Dec 2026. THIS LIST MAY ONLY SHRINK: take a file off when it is done; never add one. */
 const NOT_YET = [
-  'src/app/dashboard/staff/page.tsx',
-  'src/app/dashboard/staff/payroll/[id]/page.tsx',
-  'src/app/dashboard/staff/payroll/page.tsx',
-  'src/app/dashboard/staff/reports/page.tsx',
   'src/app/dashboard/staff/roster/page.tsx',
-  'src/app/dashboard/staff/timecard/page.tsx',
-  'src/app/dashboard/staff/timesheets/page.tsx',
   'src/components/staff/DayLine.tsx',
-  'src/components/staff/DayLineSheets.tsx',
   'src/components/staff/PhoneDay.tsx',
   'src/components/staff/RosterBar.tsx',
   'src/components/staff/RosterStrip.tsx',
   'src/components/staff/Schedule.tsx',
-  'src/components/staff/Timecard.tsx',
-  'src/components/staff/TimesheetExport.tsx',
-  'src/components/staff/TimesheetReview.tsx',
-  'src/components/staff/TimesheetTable.tsx',
   'src/components/staff/WeekGrid.tsx',
   'src/components/staff/grid-bits.tsx',
 ]
-const MOST = 19
+const MOST = 8
 
 /** Lines, shadows and tick boxes are free: they are seen on both. Words, grounds and anything with no name in front of it are not. */
 const FREE = /^(border\w*|outline\w*|boxShadow|textShadow|accentColor|stroke)$/
 /** Colours a person is given and that are saved with them. They are data, not the look. */
 const DATA = /const (AVATAR_)?COLORS = \[|staff_color: |start_date: '', color: /
+/** Always paper: a pay slip (or a print) shown inside a page is black on white in both looks, because that is how it comes out. Only these exact pairs, ground and words together. */
+const ALWAYS_PAPER = /background: '#fff', color: '#1F2A24'|color:#000!important;background:#fff!important;border-color:#bbb!important/g
 function stripVars(l: string): string {
   let out = l
   for (let i = out.indexOf('var(--'); i >= 0; i = out.indexOf('var(--')) { let d = 0, j = i + 3; do { if (out[j] === '(') d++; if (out[j] === ')') d--; j++ } while (d > 0 && j < out.length); out = out.slice(0, i) + 'NAMED' + out.slice(j) }
@@ -47,7 +38,7 @@ function stripVars(l: string): string {
 export function hardColours(src: string): string[] {
   return src.split('\n').flatMap((raw, n) => {
     if (/^\s*(\/\/|\*|\/\*)/.test(raw) || DATA.test(raw)) return []
-    const l = stripVars(raw).replace(/\/\*.*?\*\//g, ''), bad: string[] = []
+    const l = stripVars(raw.replace(ALWAYS_PAPER, '')).replace(/\/\*.*?\*\//g, ''), bad: string[] = []
     for (const m of l.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)) {
       const key = [...l.slice(0, m.index).matchAll(/\b([a-zA-Z]+)\s*[:=]\s*(?=[^=:])/g)].pop()?.[1] ?? ''
       if (/^rgba\(0, ?0, ?0/.test(m[0]) || FREE.test(key) || /(\d(\.5)?px (solid|dashed|dotted|double) |0 0 \d+px )$/.test(l.slice(0, m.index)) || /gradient\($|gradient\(\d+deg, $/.test(l.slice(0, m.index)) && m[0].startsWith('rgba(127,127,127')) continue
@@ -66,6 +57,9 @@ describe('no Team page types a colour in', () => {
     expect(hardColours("<p style={{ background: on ? 'rgba(255,255,255,0.05)' : 'var(--team-up, rgba(1,2,3,.4))' }}>")).toHaveLength(1)
     expect(hardColours('<p className="text-white bg-red-500/20">')).toHaveLength(2)
     expect(hardColours("<p style={{ color: 'var(--text-primary, #E8EDE7)', border: '1px solid rgba(255,255,255,.28)' }}>")).toEqual([])
+  })
+  it('a pay slip on paper is let by, and nothing else white is', () => {
+    expect(hardColours("<div style={{ background: '#fff', color: '#1F2A24', padding: 14 }}>")).toEqual([]); expect(hardColours("<div style={{ background: '#fff', padding: 14 }}>")).toHaveLength(1)
   })
   it('a name of the section always has the old colour beside it: dark sets none of them', () => {
     const bare = files.filter(f => !NOT_YET.includes(f)).flatMap(f => (readFileSync(f, 'utf8').match(/var\(--team-[a-z-]+\s*\)/g) ?? []).map(x => `${f} ${x}`)); expect(bare).toEqual([])

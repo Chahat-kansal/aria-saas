@@ -164,7 +164,7 @@ export default function PayrollRunPage() {
       )}
 
       {run.status === 'approved' && run.approved_at && (
-        <p className="text-xs text-emerald-400">
+        <p className="text-xs text-[color:var(--team-ok,#34d399)]">
           Approved {new Date(run.approved_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}
         </p>
       )}

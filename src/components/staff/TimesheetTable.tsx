@@ -11,9 +11,9 @@ interface Props {
 }
 
 function statusBadge(t: TimesheetEntry) {
-  if (t.approved) return 'bg-emerald-500/20 text-emerald-400'
-  if (!t.clock_out) return 'bg-yellow-500/20 text-yellow-400'
-  return 'bg-blue-500/20 text-blue-400'
+  if (t.approved) return 'bg-[var(--team-accent-soft,rgba(16,185,129,0.2))] text-[color:var(--team-ok,#34d399)]'
+  if (!t.clock_out) return 'bg-[var(--team-warn-soft,rgba(234,179,8,0.2))] text-[color:var(--team-warn,#facc15)]'
+  return 'bg-[var(--team-up,rgba(59,130,246,0.2))] text-[color:var(--team-quiet,#60a5fa)]'
 }
 
 function statusLabel(t: TimesheetEntry) {
@@ -53,7 +53,7 @@ export default function TimesheetTable({ timesheets, onApprove, onEdit, approvin
               </td>
               <td data-label="Clock in" className="px-3 py-2.5">{venueHm(t.clock_in, timezone)}</td>
               <td data-label="Clock out" className="px-3 py-2.5">
-                {t.clock_out ? venueHm(t.clock_out, timezone) : <span className="text-yellow-400">Active</span>}
+                {t.clock_out ? venueHm(t.clock_out, timezone) : <span className="text-[color:var(--team-warn,#facc15)]">Active</span>}
               </td>
               <td data-label="Break" className="px-3 py-2.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{t.break_minutes}m</td>
               <td data-label="Hours" className="px-3 py-2.5 font-medium">{t.hours_worked > 0 ? `${t.hours_worked.toFixed(1)}h` : '—'}</td>
@@ -67,8 +67,8 @@ export default function TimesheetTable({ timesheets, onApprove, onEdit, approvin
                 <div className="flex gap-1">
                   {!t.approved && t.clock_out && (
                     <button onClick={() => onApprove(t.id)} disabled={approving === t.id}
-                      className="text-xs px-2 py-1 rounded text-white disabled:opacity-50"
-                      style={{ background: '#2D5240' }}>
+                      className="text-xs px-2 py-1 rounded text-[color:var(--team-on-accent,#fff)] disabled:opacity-50"
+                      style={{ background: 'var(--team-accent, #2D5240)' }}>
                       {approving === t.id ? '…' : 'Approve'}
                     </button>
                   )}
