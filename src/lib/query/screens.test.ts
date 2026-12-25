@@ -213,10 +213,13 @@ describe('the roster page', () => {
       return { body: {} }
     })
     await k.open(k.React.createElement(k.X.Roster))
-    const count = () => /(\d+) shifts?/.exec(k.text())?.[1]
+    // TEAM-7 — the count on the status button. The first "N shifts" in the page's words is, after a copy, the message that says it was copied, which stays whatever happens to the week.
+    const count = () => k.dom.window.document.querySelector('[data-testid="roster-status-button"]')?.getAttribute('data-count')
     expect(count()).toBe('1')
     week = [shift('Ana Bell', mon), shift('Jo Tran', mon), shift('Sam Lee', mon)]
     await k.run(() => k.X.saveFetch('/api/other', { method: 'POST', body: '{}' })); expect(count()).toBe('3')
+    // TEAM-7 — Copy last week moved off the long button row: on a phone, which is what this is, it is behind the dots. What it does is the same, and that is what is checked.
+    await k.run(() => (k.dom.window.document.querySelector('[aria-label="More for this week"]') as HTMLElement).click()); await k.press(/Copy last week, and templates/)
     await k.press(/Copy last week/); expect(count()).toBe('1')      // on screen, not saved
     await k.run(() => k.X.saveFetch('/api/other', { method: 'POST', body: '{}' })); expect(count()).toBe('1')
   })

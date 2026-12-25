@@ -35,6 +35,9 @@ export async function screens(imports: string, answer: (c: Call) => Answer) {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { virtualConsole: out0, url: 'http://localhost/dashboard', pretendToBeVisual: true }), w = dom.window
   const calls: Call[] = [], kit = { user: { id: 'owner-1' } as { id: string } | null, active: A, businesses: [{ id: A, name: 'Sip', timezone: 'Australia/Melbourne', industry: 'cafe' }, { id: B, name: 'Second', timezone: 'Australia/Melbourne', industry: 'cafe' }], auth: new Set<(e: string, s: unknown) => void>(), path: '/dashboard', went: [] as string[] }
   for (const [k, v] of Object.entries({ __kit: kit, window: w, self: w, document: w.document, navigator: w.navigator, localStorage: w.localStorage, sessionStorage: w.sessionStorage, CustomEvent: w.CustomEvent, Event: w.Event, HTMLElement: w.HTMLElement, Node: w.Node, Element: w.Element, getComputedStyle: w.getComputedStyle, MutationObserver: w.MutationObserver, requestAnimationFrame: (f: () => void) => setTimeout(f, 0), cancelAnimationFrame: (n: number) => clearTimeout(n), IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(k, v)
+  // jsdom draws nothing, so it has no sizes and nothing is ever in view: both watchers are there and never call back.
+  class Watcher { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }
+  vi.stubGlobal('IntersectionObserver', Watcher); vi.stubGlobal('ResizeObserver', Watcher)
   w.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never
   w.Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {

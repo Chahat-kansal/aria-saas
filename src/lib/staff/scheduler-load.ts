@@ -22,8 +22,9 @@ import { partOf } from './time-off'
 import { mondayOf, venueToday } from './schedule-week'
 import { naiveWall, unavailableOn, unavailableWindow, usableShifts } from './roster-shape'
 import { readWeek } from './roster-store'
+import { typedForecast } from './sales-plan-store'
 import {
-  DEFAULT_MIN_COVER, scheduleWeek, weekdayOf, type BookedShift, type DayStatus, type ForecastHint, type SalesPattern, type ScheduleInput, type SchedulePerson,
+  DEFAULT_MIN_COVER, salesPerWorkHour, scheduleWeek, weekdayOf, type BookedShift, type DayStatus, type ForecastHint, type SalesPattern, type ScheduleInput, type SchedulePerson,
   type ScheduleResult, type StaffingRule,
 } from './scheduler'
 
@@ -99,6 +100,8 @@ export interface DraftOptions {
   forecast?: ForecastHint[]
   outletId?: string | null
   now?: Date
+  /** TEAM-7 — completed sales the caller has already read. They must cover the 28 days up to now; anything older is left out here. */
+  sales?: SaleRow[]
 }
 
 export type DraftWeek = Omit<ScheduleResult, 'shifts'> & {
@@ -158,7 +161,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const outletId = thisWeek.outletId
   const severalOutlets = (outletsQ.data ?? []).length > 1
-  const sales = await loadSales(businessId, salesFrom, severalOutlets ? outletId : null)
+  const [sales, typed] = await Promise.all([opts.sales ? opts.sales.filter(s => Date.parse(s.created_at) >= Date.parse(salesFrom)) : loadSales(businessId, salesFrom, severalOutlets ? outletId : null), typedForecast(businessId, weekStart, outletId)])
 
   // Hand-added shifts and the weeks either side count: nobody is booked twice or loses their rest.
   const byName = new Map(staff.map(s => [s.name.toLowerCase(), s.id]))
@@ -194,7 +197,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
       staff_id: String(l.staff_id), start_date: String(l.start_date), end_date: String(l.end_date), leave_type: String(l.leave_type ?? 'leave'), status: String(l.status),
     })) as LeaveRow[],
     sales: salesPattern(sales, tz, d => isAuPublicHoliday(d, ctx.state) === true),
-    forecast: opts.forecast,
+    // TEAM-7 — a figure the manager typed on the sales plan comes first (the scheduler takes the first one for a day).
+    forecast: [...typed, ...(opts.forecast ?? [])],
     rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => !r.outlet_id || !outletId || r.outlet_id === outletId),
     booked: [...extra, ...before.shifts, ...after.shifts, ...keep.filter(s => !s.absent)],
     // TEAM-3 — drafts at the other site count too: a new draft here must not take someone already pencilled in there.
@@ -280,7 +284,7 @@ export async function describeRosterInputs(businessId: string, week: string, opt
 }
 
 /** TEAM-2 — people needed in each opening hour of a week, worked out by the scheduler itself so the roster and the auto-built week cannot disagree. Today counts, even once the doors are open. */
-export async function peopleNeeded(businessId: string, week: string, opts: DraftOptions = {}): Promise<{ days: ScheduleResult['days']; shortest_hours: number | null; meal: (onSiteMin: number) => number; holidays: ScheduleResult['holidays'] }> {
+export async function peopleNeeded(businessId: string, week: string, opts: DraftOptions = {}): Promise<{ days: ScheduleResult['days']; shortest_hours: number | null; meal: (onSiteMin: number) => number; holidays: ScheduleResult['holidays']; /** TEAM-7 — what an hour of work is reckoned on, and whose figure it is. */ per_hour: ReturnType<typeof salesPerWorkHour> }> {
   const { input } = await loadScheduleInput(businessId, week, opts), plan = scheduleWeek({ ...input, fromDate: undefined, staff: [], booked: [], away: [], steady: undefined })
-  return { days: plan.days, holidays: plan.holidays, shortest_hours: input.limits?.minShiftHours ?? null, meal: m => input.limits?.mealMinutes?.(m) ?? 0 }
+  return { per_hour: salesPerWorkHour(input), days: plan.days, holidays: plan.holidays, shortest_hours: input.limits?.minShiftHours ?? null, meal: m => input.limits?.mealMinutes?.(m) ?? 0 }
 }

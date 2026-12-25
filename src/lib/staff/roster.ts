@@ -1,6 +1,6 @@
 import { personFloor, type PayPerson } from './award-rules'
 import { readHr } from './person-hr'
-import { resolveHourlyRateCents } from './pay-rates'
+import { loadRateBook, resolveHourlyRateCents } from './pay-rates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardDayType, type AwardKind } from './award-rates'
 import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-public-holidays'
@@ -232,17 +232,20 @@ export async function hydrateShiftCosts(
   /** TEAM-7 — everything these people are on in the week, so hours past 38 (or past what a part-timer agreed) cost overtime, as the pay run pays
    *  them. Left out = each shift stands alone, which is right only for comparing one shift with another. */
   week?: WeekShift[],
+  /** TEAM-7 — read everyone's rates once, first (loadRateBook), instead of twice a shift. Needs `db`. */
+  once = false,
 ): Promise<ShiftEntry[]> {
   const ctx = shifts.length ? await loadAwardContext(businessId) : DEFAULT_AWARD_CONTEXT
   const employment = shifts.length ? await loadEmploymentTypes(businessId, shifts.map(s => s.staff_member_id)) : {}
   // TEAM-3 — each person's own award minimum (classification level; a junior rate only when it can be proved).
   const persons = shifts.length ? await loadPayPersons(businessId, shifts.map(s => s.staff_member_id)) : {}
+  const book = once && db && shifts.length ? await loadRateBook(businessId, shifts.map(s => s.staff_member_id), db) : undefined
   const priceOne = async (s: Omit<ShiftEntry, 'cost_cents'>): Promise<ShiftEntry> => {
     const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
     // FIX-ROSTER-TZ — the rate on file is picked by the venue's day and time, not UTC's.
     // ROSTER-ONE — stored shifts are naive venue times; new Date() read them as the server's (UTC), so a
     // Saturday 2 pm Melbourne shift was looked up as Sunday 1 am. shiftInstant reads them as the venue's.
-    const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, shiftInstant(s.start_time, ctx.timezone), shiftWallClock(s.start_time, ctx).slice(11, 16), ctx.timezone ?? null, db)
+    const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, shiftInstant(s.start_time, ctx.timezone), shiftWallClock(s.start_time, ctx).slice(11, 16), ctx.timezone ?? null, db, book)
     // FIX-MONEY-1 P8 — priced by the verified-award engine: every hour at no less than the award,
     // the higher candidate where anything is unknown. A missing rate keeps the old 0 cost (unchanged
     // contract for a stored roster) and is flagged.

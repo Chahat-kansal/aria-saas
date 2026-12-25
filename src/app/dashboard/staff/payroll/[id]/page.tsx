@@ -206,6 +206,7 @@ export default function PayrollRunPage() {
               split && open === l.id && (
                 <tr key={l.id + '-split'} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))', background: 'var(--bg-elevated, #1A2620)' }}>
                   <td colSpan={7} className="px-4 py-3">
+                    <div className="m-table-scroll" style={{ overflowX: 'auto' }}>
                     <table className="w-full text-sm">
                       <thead>
                         <tr>{['Type of pay', 'Hours', 'Rate an hour', 'Amount', 'Why'].map(h => <th key={h} className="text-left py-1 pr-3 text-xs uppercase tracking-wide font-medium" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{h}</th>)}</tr>
@@ -229,6 +230,7 @@ export default function PayrollRunPage() {
                         </tr>
                       </tbody>
                     </table>
+                    </div>
                   </td>
                 </tr>
               ),

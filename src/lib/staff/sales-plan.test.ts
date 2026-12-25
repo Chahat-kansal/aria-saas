@@ -6,6 +6,8 @@ import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
  * MUTATION CHECKS (each turned this file red, see reports/team7/plan/report.md): P1 the forecast looks at the week it is for; P2 one trading day is
  * enough history; P3 a day with no history says 0; P4 the till wins over the typed figure; P5 drafts and refunds count as sales; P6 a manager
  * without pay rights gets dollars; P7 and may save them; P8 a second save adds a second row; P9 the drawer shows new hours with old wages.
+ * Second round: S1 the scheduler reads the sales again; S2 the typed figure does not reach the scheduler; S3 a new settings row switches the labour
+ * agent off; S4 the other settings in that row are lost; S5 the rate book ignores when a rate started; S6 wages are read shift by shift again.
  */
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, actor: null as unknown }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t) } }))
@@ -14,8 +16,10 @@ vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async 
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f }))
 vi.mock('@/lib/staff/team-actor', async orig => ({ ...(await orig() as object), teamGate: async () => ({ actor: h.actor }) }))
 
-import { GET, POST } from '@/app/api/staff/sales-plan/route'
-import { againstPlan, historyFor, hoursNeeded, liveDay, wageTarget, type SalesPlan } from './sales-plan'
+import { GET, POST, PUT } from '@/app/api/staff/sales-plan/route'
+import { draftRosterWeek, peopleNeeded } from './scheduler-load'
+import { loadRateBook, resolveHourlyRateCents } from './pay-rates'
+import { againstPlan, historyFor, hoursNeeded, liveDay, perHourWords, wageTarget, type SalesPlan } from './sales-plan'
 import type { PricedDay } from './roster-price'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
 
@@ -121,4 +125,49 @@ describe('live, beside the roster', () => {
     expect(liveDay([s(4), s(4)], [day(8, 2, 24000)], '2027-03-13')).toEqual({ hours: 8, cost_cents: 24000, settling: false })
   })
   it('someone who is not shown wages sees the hours move at once; an absent person is not counted', () => { expect(liveDay([s(4), { ...s(4), absent: { at: 'x' } }], null, '2027-03-13')).toEqual({ hours: 4, cost_cents: null, settling: false }) })
+})
+
+describe('one read, one figure', () => {
+  const count = (t: string) => h.db.calls.filter(c => c.table === t && c.op === 'select').length
+  it('each stretch of sales is read once, and everyone’s rates once however many shifts there are', async () => {
+    ;(h.db.tables.pos_rosters[0].shifts as unknown[]).push(...Array.from({ length: 30 }, (_, i) => ({ ...shift('m' + i, '2027-03-13', 1) }))); h.db.calls.length = 0
+    await read(); expect(count('pos_sales')).toBe(6)   // the 28 days before this week, this week so far, and the week a year ago
+    expect(count('staff_pay_rates')).toBe(1); expect(count('staff_members')).toBeLessThanOrEqual(6)
+  })
+  it('hours needed are the same as when the scheduler reads the sales itself', async () => {
+    const own = await peopleNeeded('b1', WEEK, { now: NOW }), { plan } = await read()
+    for (const d of own.days.filter(x => x.status === 'open')) expect(on(plan, d.date).hours_needed, d.date).toBe(hoursNeeded(d))
+  })
+  it('a typed figure reaches the roster’s people needed and the week Aria builds', async () => {
+    const eleven = async () => (await peopleNeeded('b1', WEEK, { now: NOW })).days.find(d => d.date === '2027-03-11')!.needs!.find(n => n.hour === 11)!.people
+    expect(await eleven()).toBe(4); await save([{ date: '2027-03-11', amount: 1000 }]); expect(await eleven()).toBe(7)   // $500 then $1,000 in that hour, one person for each $150
+    expect((await draftRosterWeek('b1', WEEK, { now: NOW, forecast: [{ date: '2027-03-11', predicted_revenue: 300 }] })).days.find(d => d.date === '2027-03-11')!.predicted_revenue).toBe(1000)
+    expect(on((await read()).plan, '2027-03-11').hours_needed).toBe(21)
+  })
+  it('the rate book gives the rate the lookup gives, for old, dated, weekend and evening rates', async () => {
+    const r = (rate_type: string, cents: number, from: string, more = {}) => ({ business_id: 'b1', staff_member_id: 's1', rate_type, hourly_rate_cents: cents, effective_from: from, effective_until: null, applies_to_days: null, applies_from_time: null, applies_until_time: null, ...more })
+    h.db.tables.staff_pay_rates = [r('default', 3300, '2027-03-10'), r('default', 3100, '2027-01-01', { effective_until: '2027-03-09' }), r('weekend', 4000, '2027-01-01'), r('evening', 3500, '2027-01-01', { applies_from_time: '18:00', applies_until_time: '23:00' })]
+    const db = { from: (t: string) => h.db.from(t) } as never, book = await loadRateBook('b1', ['s1'], db), got: number[] = []
+    for (const [day, at] of [['2026-12-01', '10:00'], ['2027-03-09', '10:00'], ['2027-03-10', '10:00'], ['2027-03-11', '19:00'], ['2027-03-13', '10:00']]) {
+      const when = new Date(`${day}T01:00:00Z`), a = await resolveHourlyRateCents('b1', 's1', when, at, 'Australia/Melbourne', undefined, book); got.push(a)
+      if (day > '2027-03-09') expect(a, day).toBe(await resolveHourlyRateCents('b1', 's1', when, at, 'Australia/Melbourne', db))   // the test database cannot read "ended on or after"
+    }
+    expect(got).toEqual([3000, 3100, 3300, 3500, 4000])
+  })
+})
+
+describe('sales per hour of work', () => {
+  const put = async (v: number | null) => (await PUT(new Request('http://t/x', { method: 'PUT', body: JSON.stringify({ sales_per_hour: v }) }))).status, row = () => h.db.tables.agent_settings.find(r => r.agent_type === 'labour_optimisation')!
+  it('says whose figure it is: the app’s, the owner’s, or from their wage target', async () => {
+    expect((await read()).plan.per_hour).toEqual({ dollars: 150, from: 'standard' }); expect(perHourWords({ dollars: 150, from: 'standard' }, null)).toBe('Hours needed: using $150 of sales per hour of work, the app’s standard, until you set your own.')
+    h.db.tables.agent_settings = [{ business_id: 'b1', agent_type: 'team_rules', config: { labour_target_pct: 20 }, updated_at: 'x' }]; expect((await read()).plan.per_hour).toEqual({ dollars: 150, from: 'target' })   // $30 an hour at 20%
+    expect(await put(250)).toBe(200); expect((await read()).plan.per_hour).toEqual({ dollars: 250, from: 'own' }); expect(on((await read()).plan, '2027-03-11').hours_needed).toBe(16)
+    expect(await put(null)).toBe(200); expect((await read()).plan.per_hour!.from).toBe('target')
+  })
+  it('setting it never switches the labour agent on or off, and keeps its other settings', async () => {
+    h.db.tables.agent_settings = []; expect(await put(200)).toBe(200); expect(row()).toMatchObject({ enabled: true, config: { target_revenue_per_staff_hour: 200 } })
+    h.db.tables.agent_settings = [{ business_id: 'b1', agent_type: 'labour_optimisation', enabled: false, config: { minimum_staff: 3 }, updated_at: 'x' }]
+    await put(200); expect(row()).toMatchObject({ enabled: false, config: { minimum_staff: 3, target_revenue_per_staff_hour: 200 } }); await put(null); expect(row().config).toEqual({ minimum_staff: 3 })
+  })
+  it('nonsense is refused, and a manager without pay rights is not told the figure', async () => { expect(await put(0)).toBe(400); h.actor = manager('edit_roster'); expect((await read()).plan.per_hour).toBeNull() })
 })
