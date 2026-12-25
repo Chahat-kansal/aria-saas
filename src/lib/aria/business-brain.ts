@@ -1,6 +1,7 @@
 import { isStockTracked } from '@/lib/products/availability'
 import { AriaBusinessData, AriaDataStatus } from '@/lib/aria/business-data';
 import { AriaTask, runAriaModel } from '@/lib/aria/model-router';
+import { finishedPartOf } from '@/lib/ai/cut-json';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
 import { getBusinessContext } from '@/lib/aria/get-business-context';
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt';
@@ -66,19 +67,11 @@ export type AriaBrainOutput = {
 
 const SYSTEM_PROMPT = `You are Aria, an AI co-owner for Australian retail and hospitality businesses. You are not a generic chatbot. Your job is to analyse real business data and produce practical decisions for the owner. Use only the provided business data. Never invent sales, stock, customer, supplier, labour, margin, or compliance numbers. Clearly say when data is missing. Always separate observation, reasoning, recommendation, evidence, expected impact, risk if ignored, and confidence. Use plain English for busy business owners. Prioritise profit, stock, cashflow, labour, waste, supplier cost changes, compliance risk, and customer retention. Prepare actions for owner approval. Never send SMS, change prices, place orders, or modify records without owner approval. Be honest when confidence is low. Output valid JSON only matching the provided schema.`;
 
+// Recommendations come before observations: if a reply is ever cut, what to do survives. data_status and payload
+// are not asked for; normaliseOutput fills them, and copying them out cost time and output on every run.
 const OUTPUT_SCHEMA = {
   summary: 'string',
   business_health_score: 'number or null',
-  data_status: 'object copied from input',
-  observations: [{
-    title: 'string',
-    category: 'string',
-    severity: 'low | medium | high | critical',
-    what_happened: 'string',
-    what_it_means: 'string',
-    evidence: ['string'],
-    confidence: 'low | medium | high',
-  }],
   recommendations: [{
     title: 'string',
     category: 'string',
@@ -92,9 +85,16 @@ const OUTPUT_SCHEMA = {
     suggested_action: {
       type: 'string',
       label: 'string',
-      requires_owner_approval: true,
-      payload: {},
     },
+  }],
+  observations: [{
+    title: 'string',
+    category: 'string',
+    severity: 'low | medium | high | critical',
+    what_happened: 'string',
+    what_it_means: 'string',
+    evidence: ['string'],
+    confidence: 'low | medium | high',
   }],
   questions_to_ask_owner: ['string'],
   missing_data: ['string'],
@@ -329,6 +329,11 @@ async function analyse(mode: AriaBrainMode, data: AriaBusinessData, context?: ob
       // failed replies that returned text stopped at exactly 800 tokens). The parse failed, the repair call hit the
       // same 800, and the chain then paid for each fallback provider to fail the same way.
       maxTokens: BRAIN_MAX_TOKENS,
+      // Whole recommendations and observations from a cut-off reply are worth showing; a half-written one is dropped.
+      salvage: text => {
+        const part = finishedPartOf(text);
+        return part && (Array.isArray(part.recommendations) && part.recommendations.length > 0) ? part : null;
+      },
       tools,
       businessId: data.business?.id ?? undefined,
       agentKey: `business_brain_${mode}`,
@@ -336,7 +341,7 @@ async function analyse(mode: AriaBrainMode, data: AriaBusinessData, context?: ob
         mode,
         context: context ?? null,
         business_data: compactData(data),
-        instruction: 'Analyse only the provided real records. If evidence is thin or missing, say that clearly and return no unsupported recommendations. Return at most 5 observations and 5 recommendations, most important first, with one or two short sentences per field.',
+        instruction: 'Analyse only the provided real records. If evidence is thin or missing, say that clearly and return no unsupported recommendations. previous_actions are your own earlier suggestions, not evidence of what happened: never cite one as a fact. LENGTH IS A HARD LIMIT: the whole reply under 900 words. At most 4 recommendations and 3 observations, most important first. Each text field is one sentence of at most 20 words. At most 2 evidence items each, at most 12 words. At most 2 questions.',
       }),
     })
   );

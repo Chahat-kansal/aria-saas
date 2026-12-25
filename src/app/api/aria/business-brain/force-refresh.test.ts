@@ -79,6 +79,6 @@ describe('POST /api/aria/business-brain — cache bypass', () => {
   it('work after the answer is held open, so the server is not paused halfway through it', async () => {
     held.length = 0
     await post({ business_id: 'b1', mode: 'daily' })
-    expect(held).toHaveLength(1)
+    expect(held).toHaveLength(2) // the run itself, and the follow-up suggestion
   })
 })

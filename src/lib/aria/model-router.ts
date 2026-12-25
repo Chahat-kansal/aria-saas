@@ -86,6 +86,8 @@ type RunInput = {
   temperature?: number;
   maxTokens?: number;
   tools?: any[];
+  /** Last look at a reply that did not parse, before a second paid call is made to repair it. */
+  salvage?: (text: string) => object | null;
   /** AI-COST-2 — when set, every provider attempt for this call is logged to aria_ai_calls. */
   businessId?: string;
   agentKey?: string;
@@ -325,7 +327,7 @@ export async function runAriaModel<T = any>(input: RunInput): Promise<AriaModelR
   for (const provider of providers) {
     try {
       const result = await callProvider(provider, promptWithSchema);
-      const data = parseModelJson(result.text);
+      const data = parseModelJson(result.text) ?? input.salvage?.(result.text) ?? null;
       await logModelRouterCall({
         task: input.task, provider, model_id: result.modelId,
         input_tokens: result.inputTokens, output_tokens: result.outputTokens, success: !!data,
