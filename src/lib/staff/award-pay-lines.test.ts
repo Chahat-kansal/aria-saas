@@ -107,6 +107,68 @@ describe(`pay lines: engine self-consistency over ${CASES.length} shifts (not Fa
   })
 })
 
+describe('overtime tiers are cut where the award says (job 5)', () => {
+  // 05:30 to 18:00 on a weekday, no break: 12.5 hours, so 4.5 of overtime, starting and changing rate part-way through a clock hour.
+  const LONG = { start: '2026-12-10T05:30', end: '2026-12-10T18:00' }
+  const READ: VerifiedAwardKind[] = ['retail', 'hospitality', 'restaurant']
+
+  it('the clause is on record for the three awards that could be read, with where and when; fast food has none', () => {
+    for (const a of READ) {
+      const c = VERIFIED_AWARDS[a].overtime_clause!
+      expect(c.url).toMatch(/^https:\/\/awards\.fairwork\.gov\.au\/MA0000?\d+\.html$/)
+      expect(c.read_on).toBe('2026-12-25')
+      expect(c.wording.join(' ')).toMatch(new RegExp(`first ${VERIFIED_AWARDS[a].ft_pt.overtime.first_hours} hours`))
+    }
+    expect(VERIFIED_AWARDS.fast_food.overtime_clause).toBeUndefined()
+  })
+
+  it.each(READ)('%s: the first rate runs for exactly the hours in the table, however the clock hours fall', award => {
+    const o = VERIFIED_AWARDS[award].ft_pt.overtime
+    for (const shift of [LONG, { start: '2026-12-10T07:00', end: '2026-12-10T20:00', breakMinutes: 30 }, { start: '2026-12-10T06:10', end: '2026-12-10T18:40' }]) {
+      const ot = priceShiftPay(base(award, 'full_time', shift)).lines.filter(l => l.type === 'overtime')
+      const first = ot.filter(l => l.multiplier === o.weekday_first), after = ot.filter(l => l.multiplier === o.weekday_after)
+      expect(sum(first.map(l => l.hours))).toBeCloseTo(o.first_hours, 3)
+      expect(sum(after.map(l => l.hours))).toBeCloseTo(4.5 - o.first_hours, 3)
+      expect(ot.every(l => l.overtime_tier === 'verified')).toBe(true)
+      expect(ot.some(l => /UNVERIFIED/.test(l.reason))).toBe(false)
+    }
+  })
+
+  it('the total is the table worked by hand: 8 ordinary, the first tier, the rest (engine self-consistency, not Fair Work truth)', () => {
+    // Retail, full time, $32.10 on file, no evening hours: every percentage below is read from the engine's table.
+    const o = VERIFIED_AWARDS.retail.ft_pt.overtime, pay = priceShiftPay(base('retail', 'full_time', LONG))
+    expect(pay.cents).toBe(Math.round(RATES.full_time * (8 + o.first_hours * o.weekday_first! + (4.5 - o.first_hours) * o.weekday_after!)))
+    // Before the fix the first tier ran from 13:30 to 17:00 (3.5 hours): the rate was chosen once per clock hour.
+    const before = Math.round(RATES.full_time * (8 + 3.5 * o.weekday_first! + 1.0 * o.weekday_after!))
+    expect(pay.cents).toBeGreaterThan(before)
+  })
+
+  it('Saturday tiers are cut the same way (restaurant: 175% then 200%)', () => {
+    const o = VERIFIED_AWARDS.restaurant.ft_pt.overtime
+    const ot = priceShiftPay(base('restaurant', 'full_time', { start: '2026-12-12T06:30', end: '2026-12-12T19:00' })).lines.filter(l => l.type === 'overtime')
+    expect(ot.map(l => [l.multiplier, +l.hours.toFixed(3)])).toEqual([[o.saturday_first, o.first_hours], [o.saturday_after, 4.5 - o.first_hours]])
+  })
+
+  it('a day with one overtime rate has no tier to verify', () => {
+    const ot = priceShiftPay(base('retail', 'full_time', SHAPES[9])).lines.filter(l => l.type === 'overtime')
+    expect(ot.length).toBeGreaterThan(0)
+    expect(ot.every(l => l.overtime_tier === undefined)).toBe(true)
+  })
+
+  it('fast food: the clause could not be read, so the working is left as it was and every tiered overtime line says unverified', () => {
+    const o = VERIFIED_AWARDS.fast_food.ft_pt.overtime, pay = priceShiftPay(base('fast_food', 'full_time', { start: '2026-12-10T06:30', end: '2026-12-10T19:00' }))   // clear of its early-morning hours
+    const ot = pay.lines.filter(l => l.type === 'overtime')
+    expect(ot.length).toBeGreaterThan(0)
+    for (const l of ot) {
+      expect(l.overtime_tier).toBe('unverified')
+      expect(l.reason).toContain('UNVERIFIED: Aria could not read this award\u2019s overtime clause, so where the first 2 hours of overtime end has not been checked against it. Check this line.'.replace('\u2019', "'"))
+    }
+    // Left as it was: the tier is still chosen once per clock hour (14:30 to 17:00 at the first rate = 2.5 hours, not 2).
+    expect(sum(ot.filter(l => l.multiplier === o.weekday_first).map(l => l.hours))).toBeCloseTo(2.5, 3)
+    expect(pay.cents).toBe(Math.round(RATES.full_time * (8 + 2.5 * o.weekday_first! + 2.0 * o.weekday_after!)))
+  })
+})
+
 describe('pay lines: the types', () => {
   const one = (award: VerifiedAwardKind, emp: string, i: number, over: Partial<ShiftPayInput> = {}) => priceShiftPay(base(award, emp, SHAPES[i], over))
   const types = (ls: PayLine[]) => ls.map(l => l.type)
