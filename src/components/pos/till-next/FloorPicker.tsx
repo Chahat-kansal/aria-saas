@@ -11,7 +11,7 @@ const ASPECT = 1130 / 723
 const toClean = (s?: string | null) => s === 'cleaning' || s === 'dirty'
 
 export default function FloorPicker({ businessId, chosen, bills = [], onPick, onEdit, onClose }: {
-  businessId: string; bills?: { table_id: string | null; total: number; opened_at: string }[]; chosen: string | null; onPick: (t: { id: string; name: string; status: string }) => void; onEdit: () => void; onClose: () => void
+  businessId: string; bills?: { table_id: string | null; total: number; opened_at: string; /** How many tables share this bill. */ tables?: number }[]; chosen: string | null; onPick: (t: { id: string; name: string; status: string }) => void; onEdit: () => void; onClose: () => void
 }) {
   const [rows, setRows] = useState<FloorRow[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -57,7 +57,7 @@ export default function FloorPicker({ businessId, chosen, bills = [], onPick, on
               <button key={row.id} className="tn-pin" data-state={row.id === chosen ? 'chosen' : dirty ? 'clean' : busy ? 'busy' : 'free'} style={{ left: `${x}%`, top: `${y}%` }}
                 aria-label={`${name}, ${row.seats ?? 0} seats, ${dirty ? 'needs cleaning, press when clean' : busy ? 'taken' : row.status === 'reserved' ? 'reserved' : 'free'}`}
                 onClick={() => (dirty ? void clean(row.id) : onPick({ id: row.id, name: row.name, status: row.status ?? 'available' }))}>
-                {row.name}{bill && <small>${bill.total.toFixed(2)}<br />{mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60}`}</small>}{dirty && <small>clean?</small>}{row.status === 'reserved' && <small>booked</small>}
+                {row.name}{bill && <small>${bill.total.toFixed(2)}{(bill.tables ?? 1) > 1 && <><br />{bill.tables} tables</>}<br />{mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60}`}</small>}{dirty && <small>clean?</small>}{row.status === 'reserved' && <small>booked</small>}
               </button>
             )
           })}

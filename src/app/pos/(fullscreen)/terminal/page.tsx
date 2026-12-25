@@ -2043,9 +2043,10 @@ export default function TerminalPage() {
     const capturedIdempotencyKey = 'sale-' + capturedBusinessId + '-' + capturedRegisterKey + '-' + saleRef.current;
     // POS-1 — how it is served, where, and for whom. Chosen on screen and never sent, so every order was
     // "Takeaway" in the kitchen. An ordinary takeaway or shop sale sends nothing new.
-    const orderContext: Record<string, string | null> = selectedTable || orderType !== 'takeaway' || customerDetails?.name || customerDetails?.notes ? {
+    const orderContext: Record<string, string | string[] | null> = selectedTable || orderType !== 'takeaway' || customerDetails?.name || customerDetails?.notes ? {
       order_type: selectedTable ? 'dine_in' : orderType, table_id: selectedTable?.id ?? null,
-      table_label: docketLabel({ orderType, table: selectedTable?.name, name: customerDetails?.name }),
+      table_label: docketLabel({ orderType, table: selectedTable ? bills.nameWith(selectedTable.id, selectedTable.name) : null, name: customerDetails?.name }),
+      ...(selectedTable && bills.moreFor(selectedTable.id).length > 0 ? { more_table_ids: bills.moreFor(selectedTable.id) } : {}),
       ...(customerDetails ? { customer_name: customerDetails.name || null, customer_phone: customerDetails.phone || null, pickup_time: customerDetails.pickup_time || null, notes: customerDetails.notes || null } : {}),
     } : {};
     const saleBody = JSON.stringify({
@@ -2146,7 +2147,7 @@ export default function TerminalPage() {
       business_id: capturedBusinessId, receipt_id: receiptId, total: capturedTotal,
       item_count: cart.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
       customer: customerSnapshot?.id ? { id: customerSnapshot.id, name: customerSnapshot.name ?? null } : null,
-      served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: orderContext.table_label ?? null,
+      served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: typeof orderContext.table_label === 'string' ? orderContext.table_label : null,
       redemption: capturedPendingRedemption && customerSnapshot?.id
         ? { rule_id: capturedPendingRedemption.rule_id, points_delta: capturedPendingRedemption.points_delta, stamps_delta: capturedPendingRedemption.stamps_delta, reward_redeemed: capturedPendingRedemption.reward_redeemed }
         : null,
@@ -3540,7 +3541,7 @@ export default function TerminalPage() {
               {/* Table + customer context bar — cafe, additive */}
               {foodVenue && (selectedTable || customerDetails?.name) && (
                 <div style={{ display: 'flex', gap: 8, padding: '5px 12px', background: 'var(--violet-dim)', borderBottom: '1px solid rgba(0,106,255,0.10)', fontSize: 11, alignItems: 'center' }}>
-                  {selectedTable && <span style={{ color: 'var(--violet)' }}>🪑 {selectedTable.name}</span>}
+                  {selectedTable && <span style={{ color: 'var(--violet)' }}>🪑 {bills.nameWith(selectedTable.id, selectedTable.name)}</span>}
                   {customerDetails?.name && <span style={{ color: 'rgba(255,255,255,0.6)' }}>👤 {customerDetails.name}</span>}
                   {customerDetails?.pickup_time && <span style={{ color: 'rgba(255,255,255,0.4)' }}>⏰ {new Date(customerDetails.pickup_time).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</span>}
                   <button onClick={() => { setSelectedTable(null); setCustomerDetails(null) }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 13 }}>×</button>

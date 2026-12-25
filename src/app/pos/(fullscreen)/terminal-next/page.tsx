@@ -95,7 +95,7 @@ import { createUnsavedSales, type AfterSaleContext, type SavedSale, type Unsaved
 import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
 import { isSoldOut, isStockTracked } from '@/lib/products/availability';
 // POS-2 — open tables and tabs
-import { useOpenBills, type Bill, type Target } from '@/components/pos/open-bills/useOpenBills';
+import { tablesOn, useOpenBills, type Bill, type Target } from '@/components/pos/open-bills/useOpenBills';
 import OpenBillsSheet from '@/components/pos/open-bills/OpenBillsSheet';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 import SendBar, { SeatAndCourse, TabsButton } from '@/components/pos/open-bills/SendBar';
@@ -2055,9 +2055,10 @@ export default function TerminalPage() {
     const capturedIdempotencyKey = 'sale-' + capturedBusinessId + '-' + capturedRegisterKey + '-' + saleRef.current;
     // POS-1 — how it is served, where, and for whom. Chosen on screen and never sent, so every order was
     // "Takeaway" in the kitchen. An ordinary takeaway or shop sale sends nothing new.
-    const orderContext: Record<string, string | null> = selectedTable || orderType !== 'takeaway' || customerDetails?.name || customerDetails?.notes ? {
+    const orderContext: Record<string, string | string[] | null> = selectedTable || orderType !== 'takeaway' || customerDetails?.name || customerDetails?.notes ? {
       order_type: selectedTable ? 'dine_in' : orderType, table_id: selectedTable?.id ?? null,
-      table_label: docketLabel({ orderType, table: selectedTable?.name, name: customerDetails?.name }),
+      table_label: docketLabel({ orderType, table: selectedTable ? bills.nameWith(selectedTable.id, selectedTable.name) : null, name: customerDetails?.name }),
+      ...(selectedTable && bills.moreFor(selectedTable.id).length > 0 ? { more_table_ids: bills.moreFor(selectedTable.id) } : {}),
       ...(customerDetails ? { customer_name: customerDetails.name || null, customer_phone: customerDetails.phone || null, pickup_time: customerDetails.pickup_time || null, notes: customerDetails.notes || null } : {}),
     } : {};
     const saleBody = JSON.stringify({
@@ -2159,7 +2160,7 @@ export default function TerminalPage() {
       business_id: capturedBusinessId, receipt_id: receiptId, total: capturedTotal,
       item_count: cart.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
       customer: customerSnapshot?.id ? { id: customerSnapshot.id, name: customerSnapshot.name ?? null } : null,
-      served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: orderContext.table_label ?? null,
+      served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: typeof orderContext.table_label === 'string' ? orderContext.table_label : null,
       redemption: capturedPendingRedemption && customerSnapshot?.id
         ? { rule_id: capturedPendingRedemption.rule_id, points_delta: capturedPendingRedemption.points_delta, stamps_delta: capturedPendingRedemption.stamps_delta, reward_redeemed: capturedPendingRedemption.reward_redeemed }
         : null,
@@ -2447,7 +2448,7 @@ export default function TerminalPage() {
       )}
       {/* Floor plan — Sprint D, cafe dine-in */}
       {showFloorPlan && foodVenue && !floorPlanEditMode && (
-        <FloorPicker businessId={businessId ?? ''} chosen={selectedTable?.id ?? null} bills={bills.bills.map(b => ({ table_id: b.table_id, total: b.total, opened_at: b.opened_at }))} onEdit={() => setFloorPlanEditMode(true)} onClose={() => setShowFloorPlan(false)}
+        <FloorPicker businessId={businessId ?? ''} chosen={selectedTable?.id ?? null} bills={bills.bills.flatMap(b => tablesOn(b).map((id, _, all) => ({ table_id: id, total: b.total, opened_at: b.opened_at, tables: all.length })))} onEdit={() => setFloorPlanEditMode(true)} onClose={() => setShowFloorPlan(false)}
               onPick={table => {
                 // A table that is already seated can order again (coffee after lunch); that tap did nothing.
                 if (table.status !== 'cleaning') {
@@ -3381,7 +3382,7 @@ export default function TerminalPage() {
               )}
             {/* Compact customer search — right in action bar */}
               <div className="tn-row">
-              {foodVenue && orderType === 'dine_in' && <button onClick={() => setShowFloorPlan(true)}>{selectedTable ? `Table ${selectedTable.name}` : 'Choose table'}</button>}
+              {foodVenue && orderType === 'dine_in' && <button onClick={() => setShowFloorPlan(true)}>{selectedTable ? (bills.moreFor(selectedTable.id).length ? bills.nameWith(selectedTable.id, selectedTable.name) : `Table ${selectedTable.name}`) : 'Choose table'}</button>}
               {selectedTable && <button className="tn-x" aria-label="Take this sale off the table" onClick={() => { setSelectedTable(null); setCustomerDetails(null) }}>×</button>}
               {foodVenue && bills.on && !selectedTable && !bills.target && !trainingMode && cart.some(i => !i.bill) && !cart.some(i => i.bill) && <button onClick={() => bills.setSheet({ view: 'choose' })}>Table or tab</button>}
               <div className="relative tn-who">

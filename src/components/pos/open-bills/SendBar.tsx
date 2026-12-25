@@ -25,8 +25,10 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
 }) {
   if (!b.on) return null
   const paying = billOf(cart), extra = cart.filter(i => !i.bill), paid = alreadyPaid(paying)
-  const to: Target | null = paying ? { bill_id: paying.id, table_id: paying.table_id, name: null, label: paying.label }
+  const at: Target | null = paying ? { bill_id: paying.id, table_id: paying.table_id, name: null, label: paying.label }
     : b.target ?? (table ? { bill_id: null, table_id: table.id, name: null, label: b.tables.find(t => t.id === table.id)?.label ?? table.name } : null)
+  const there = at && !paying ? b.bills.find(x => x.id === at.bill_id) ?? (at.table_id ? b.billForTable(at.table_id) : null) : null
+  const to: Target | null = at && !paying ? { ...at, label: there?.label ?? b.nameWith(at.table_id, at.label) } : at
   const courses = coursesOf(cart)
   const stuck = b.waiting.filter(w => w.state === 'refused'), late = b.waiting.filter(w => w.state !== 'refused' && (w.state === 'waiting' || w.tries > 1) && w.tries > 0)
   if (!to && extra.length === 0 && !b.notice && stuck.length === 0 && late.length === 0) return null
@@ -49,6 +51,7 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
         <div style={strip}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', color: 'var(--text-primary)' }}>{to ? <>For <strong>{to.label}</strong></> : 'Pay now, or put it on a table or tab.'}</span>
+            {to?.table_id && b.tables.length > 1 && !there?.pending && <button type="button" style={btn} onClick={() => b.setSheet({ view: 'tables', bill: there?.id ?? null, table: to.table_id! })}>Add tables</button>}
             <button type="button" style={btn} onClick={() => b.setSheet({ view: 'choose' })}>{to ? 'Change' : 'Table or tab'}</button>
           </div>
           {to && extra.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

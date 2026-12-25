@@ -62,3 +62,11 @@ Docket (default), Counter and Tiles, chosen in POS Settings > Till design or in 
 ## The Register screen as a shop (25 Dec 2026)
 
 A device that picked a till design (Docket, Counter, Tiles) sees `/pos` as the shop: lit with "Open" on the door while the register is open, dark and "Closed" when it is not. The current till keeps the old screen, unchanged. `src/app/pos/page.tsx` still does all the work; the new screen is handed the same figures and the same actions. No new request, no new figure. The session total is on the chalkboard and the reorder count is on the crate. Checked against a stand-in store, not the live one.
+
+## Several tables on one bill (25 Dec 2026)
+
+Before, a bill had one table; the rest of a big party looked free. Now every table of the party points at the same bill (`pos_tables.current_sale_id`, no database change). `pos_sales.table_id` stays the first table. "Add tables" is on the order strip and "Add tables / Change tables" on the bill, in all four till designs. The order, docket, receipt and printed bill say "Tables 4 + 5 + 6"; any of them opens the bill; paying, moving, joining or closing frees every one; paying for some items leaves them all on what is left. A table with its own bill is never taken: join the bills first. A sale paid straight away seats them all.
+
+Checks: 8 new tests in `open-bills.test.ts`; `scripts/phone-pass/tables-flow.mjs` presses the real buttons. All against a pretend store.
+
+Simple and Focus compared on all 165 owner pages, desktop and phone: nothing missing. The differences are chart and roster axis marks, which follow the width of the column. Fixed on the way: roster shifts could not be read in Focus.

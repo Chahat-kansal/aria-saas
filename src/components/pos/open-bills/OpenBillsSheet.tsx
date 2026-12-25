@@ -1,7 +1,7 @@
 'use client'
 /** POS-2 — tables and tabs: every unpaid bill, and everything that can be done to one. Built for a phone first. */
 import { useMemo, useState } from 'react'
-import type { Bill, BillLineView, OpenBills, Target } from './useOpenBills'
+import { tablesOn, type Bill, type BillLineView, type OpenBills, type Target } from './useOpenBills'
 import { billHtml, gstIn, printBill } from './bill-print'
 import { newId } from '@/lib/pos/bill-cart'
 import { optionTexts } from '@/lib/pos/kitchen-text'
@@ -34,7 +34,7 @@ export default function OpenBillsSheet(p: Props) {
     <div role="dialog" aria-modal="true" aria-label="Tables and tabs" data-added="pos-2" onKeyDown={e => { if (e.key === 'Escape') b.setSheet(null); e.stopPropagation() }}
       style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.55)', display: 'flex', justifyContent: 'center' }} onClick={() => b.setSheet(null)}>
       <div onClick={e => e.stopPropagation()} style={{ width: 'min(720px, 100%)', height: '100dvh', background: 'var(--bg-elevated)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', fontFamily: "'Inter',system-ui,sans-serif" }}>
-        {s.view === 'bill' ? (bill ? <One key={bill.id} {...p} bill={bill} /> : <Gone back={() => b.setSheet({ view: 'list' })} />) : <List {...p} choosing={s.view === 'choose'} />}
+        {s.view === 'tables' ? <Tables key={s.bill ?? s.table} b={b} bill={b.bills.find(x => x.id === s.bill) ?? null} table={s.table} /> : s.view === 'bill' ? (bill ? <One key={bill.id} {...p} bill={bill} /> : <Gone back={() => b.setSheet({ view: 'list' })} />) : <List {...p} choosing={s.view === 'choose'} />}
       </div>
     </div>
   )
@@ -57,7 +57,7 @@ function Late({ b }: { b: OpenBills }) {
 
 function List({ bills: b, choosing, onChoose }: Props & { choosing: boolean }) {
   const [name, setName] = useState('')
-  const taken = new Set(b.bills.map(x => x.table_id))
+  const taken = new Set(b.bills.flatMap(tablesOn))
   const free = b.tables.filter(t => !taken.has(t.id))
   const tabName = name.trim().slice(0, 60)
   const same = b.bills.find(x => !x.table_id && x.name?.toLowerCase() === tabName.toLowerCase())
@@ -101,6 +101,38 @@ function List({ bills: b, choosing, onChoose }: Props & { choosing: boolean }) {
   </>
 }
 
+/** A party over several tables: which ones are on this bill. Without a bill yet, they go with the order when it is sent. */
+function Tables({ b, bill, table }: { b: OpenBills; bill: Bill | null; table: string }) {
+  const [on, setOn] = useState<string[]>(() => bill ? tablesOn(bill) : [table, ...b.moreFor(table)])
+  const [busy, setBusy] = useState(false), [said, setSaid] = useState<string | null>(null)
+  const other = (id: string) => { const x = b.billForTable(id); return x && x.id !== bill?.id ? x : null }
+  const back = () => b.setSheet(bill ? { view: 'bill', id: bill.id } : null)
+  const save = async () => {
+    if (!bill) { b.setMore({ to: table, ids: on.filter(x => x !== table) }); b.setSheet(null); return }
+    setBusy(true); setSaid(null)
+    const { error } = await b.act({ op: 'tables', bill_id: bill.id, table_ids: on })
+    setBusy(false); if (error) setSaid(error); else back()
+  }
+  return <>
+    <Head title="Which tables are they at?" sub={bill?.label} back={bill ? back : undefined} close={() => b.setSheet(null)} />
+    <div style={{ flex: 1, overflowY: 'auto', padding: '12px 12px 24px' }}>
+      <Late b={b} />
+      {said && <p role="alert" style={{ margin: '0 0 10px', padding: 10, borderRadius: 10, background: '#5B1F1A', color: '#fff', fontSize: 14 }}>{said}</p>}
+      <p style={{ fontSize: 15, margin: '0 0 12px' }}>Tap every table this party is using. They share one bill and are free again together when it is paid.</p>
+      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))' }}>
+        {[...b.tables].sort((x, y) => x.label.localeCompare(y.label, 'en', { numeric: true })).map(t => { const mine = on.includes(t.id), taken = other(t.id), first = !bill && t.id === table; return (
+          <button key={t.id} type="button" aria-pressed={mine} disabled={busy || !!taken || first} style={{ ...(mine ? main : { ...btn, ...card }), minHeight: 60, padding: 8, opacity: taken ? 0.5 : 1 }} onClick={() => setOn(l => mine ? l.filter(x => x !== t.id) : [...l, t.id])}>
+            <span style={{ display: 'block', overflowWrap: 'anywhere' }}>{t.label}</span>
+            <span style={{ fontSize: 12, fontWeight: 400, color: mine ? 'inherit' : 'var(--text-secondary)' }}>{mine ? 'On this bill' : taken ? 'Has its own bill' : t.status === 'available' ? `${t.seats} seats` : t.status === 'occupied' ? 'Seated, paid' : t.status === 'cleaning' ? 'To clean' : 'Reserved'}</span>
+          </button>) })}
+      </div>
+    </div>
+    <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid var(--border-subtle)', flexShrink: 0 }}>
+      <button type="button" style={{ ...main, flex: 1, opacity: on.length && !busy ? 1 : 0.5 }} disabled={busy || on.length === 0} onClick={() => void save()}>{busy ? 'Saving…' : on.length > 1 ? `Use these ${on.length} tables` : 'Use this table'}</button>
+    </div>
+  </>
+}
+
 type Mode = null | 'pay' | 'part' | 'money' | 'move' | 'join' | 'name' | 'close' | 'bill'
 function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoose, onPay, onRepeat }: Props & { bill: Bill }) {
   const [mode, setMode] = useState<Mode>(null)
@@ -125,7 +157,7 @@ function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoos
     if (error) setSaid(error); else { enter(null); then?.(data) }
   }
   const offline = bill.lines.some(l => l.pending)
-  const paperTables = b.tables.filter(t => t.id !== bill.table_id)
+  const paperTables = b.tables.filter(t => !tablesOn(bill).includes(t.id))
 
   return <>
     <Head title={bill.label} sub={`${opened(bill.opened_at)}${bill.covers ? ` · ${bill.covers} people` : ''}${bill.number ? ` · ${bill.number}` : ''}`} back={() => mode ? enter(null) : b.setSheet({ view: 'list' })} close={() => b.setSheet(null)} />
@@ -196,6 +228,7 @@ function One({ bills: b, bill, businessName, canVoid, cartCount, extras, onChoos
           <button type="button" style={btn} disabled={offline || bill.lines.length === 0} onClick={() => enter('money')}>Pay part of it</button>
           <button type="button" style={btn} onClick={() => enter('bill')}>Show or print bill</button>
           <button type="button" style={btn} disabled={offline} onClick={() => enter('move')}>Move</button>
+          {b.tables.length > (bill.table_id ? 1 : 0) && <button type="button" style={btn} disabled={offline} onClick={() => b.setSheet({ view: 'tables', bill: bill.id, table: bill.table_id ?? '' })}>{tablesOn(bill).length > 1 ? 'Change tables' : 'Add tables'}</button>}
           <button type="button" style={btn} disabled={offline || b.bills.length < 2} onClick={() => enter('join')}>Join with another</button>
           <button type="button" style={btn} disabled={offline || bill.paid > 0 || bill.lines.length === 0} onClick={() => enter('part')}>Put items on another bill</button>
           <button type="button" style={btn} disabled={offline} onClick={() => { enter('name'); setText(bill.name ?? ''); setAmount(bill.covers ? String(bill.covers) : '') }}>Name and people</button>

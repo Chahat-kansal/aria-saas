@@ -34,3 +34,10 @@ export function docketLabel(o: { orderType?: string | null; table?: string | nul
   const type = TYPE[o.orderType ?? 'takeaway'] ?? 'Takeaway'
   return o.name ? `${type} · ${o.name}` : type
 }
+
+/** "Table 4", or "Tables 4 + 5 + 6" for a party over several. Null when there is no table. */
+export function joinTables(names: Array<string | null | undefined>): string | null {
+  const all = names.filter((n): n is string => !!n)
+  if (all.length < 2) return all[0] ?? null
+  return all.every(n => /^Table \S/.test(n)) ? 'Tables ' + all.map(n => n.slice(6)).join(' + ') : all.join(' + ')
+}

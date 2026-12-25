@@ -9,7 +9,7 @@ vi.mock('@/lib/aria/snapshot/business-snapshot', () => ({ refreshBusinessSnapsho
 vi.mock('@/lib/inventory/outlet-stock', () => ({ resolveOutletId: async () => 'o1', adjustOutletStock: async () => 3 }))
 vi.mock('@/lib/inventory/record-sale-movement', async o => ({ ...(await o<object>()), recordSaleMovements: async () => {} }))
 import { createSale } from './create-sale'
-import { addToBill, closeUnpaid, fireHeld, joinBills, listBills, moveBill, partBill, payPart, setQuantity, type NewLine } from './open-bills'
+import { addToBill, closeUnpaid, fireHeld, joinBills, listBills, moveBill, partBill, payPart, setQuantity, setTables, type NewLine } from './open-bills'
 import { readTillMoney } from './till-money'
 import { addUp } from './sale-lines'
 import { voidSale } from './void-sale'
@@ -233,5 +233,55 @@ describe('part payments and the drawer', () => {
     await add([L(20, { quantity: 4 })]); await part(8); await add([L(21)], { bill_id: BILL2, table_id: T5 })
     await joinBills('b1', BILL, BILL2)
     expect(await listBills('b1')).toMatchObject([{ id: BILL2, total: 25, paid: 8 }])
+  })
+})
+
+describe('a party over several tables', () => {
+  const T6 = u(6), on = (id: string) => t().pos_tables.find(x => x.id === id)!.current_sale_id
+  beforeEach(() => { t().pos_tables.push({ id: T6, business_id: 'b1', name: '6', status: 'available', current_sale_id: null }) })
+  it('takes them all when the order is sent, and the docket names them all', async () => {
+    await add([L(20)], { more_table_ids: [T5, T6] })
+    expect([on(T4), on(T5), on(T6)]).toEqual([BILL, BILL, BILL])
+    expect(t().pos_kds_tickets[0].table_label).toBe('Tables 4 + 5 + 6')
+    expect(await listBills('b1')).toMatchObject([{ label: 'Tables 4 + 5 + 6', table_id: T4, table_ids: [T4, T5, T6] }])
+  })
+  it('an order from any of them goes on the same bill', async () => {
+    await add([L(20)], { more_table_ids: [T5] }); await add([L(21)], { bill_id: BILL2, table_id: T5 })
+    expect(await listBills('b1')).toHaveLength(1); expect(items(BILL)).toHaveLength(2)
+  })
+  it('all are free together when it is paid', async () => {
+    await add([L(20)], { more_table_ids: [T5, T6] }); await pay([{ id: u(20), qty: 1 }])
+    expect(t().pos_tables.map(x => [x.status, x.current_sale_id])).toEqual([['available', null], ['available', null], ['available', null]])
+  })
+  it('paying for some items leaves all of them on the rest', async () => {
+    await add([L(20), L(21)], { more_table_ids: [T5] }); await pay([{ id: u(20), qty: 1 }])
+    const [rest] = await listBills('b1')
+    expect(rest).toMatchObject({ label: 'Tables 4 + 5', total: 5 }); expect([on(T4), on(T5)]).toEqual([rest.id, rest.id])
+  })
+  it('tables can be added, swapped and dropped later, and the kitchen sees it', async () => {
+    await add([L(20)]); await setTables('b1', BILL, [T4, T5])
+    expect(t().pos_kds_tickets[0].table_label).toBe('Tables 4 + 5')
+    await setTables('b1', BILL, [T5, T6])
+    expect([on(T4), on(T5), on(T6)]).toEqual([null, BILL, BILL]); expect(t().pos_sales[0].table_id).toBe(T5)
+    await setTables('b1', BILL, [T5]); expect((await listBills('b1'))[0].label).toBe('Table 5')
+    await expect(setTables('b1', BILL, [])).rejects.toThrow('at least one')
+  })
+  it('never takes a table that has its own bill', async () => {
+    await add([L(20)]); await add([L(21)], { bill_id: BILL2, table_id: T5 })
+    await expect(setTables('b1', BILL, [T4, T6, T5])).rejects.toThrow('Table 5 has a bill of its own')
+    expect([on(T4), on(T5), on(T6)]).toEqual([BILL, BILL2, null])
+    expect(await add([L(22)], { more_table_ids: [T5] })).toMatchObject({ tables_taken: ['Table 5'] }); expect(on(T5)).toBe(BILL2)
+  })
+  it('moving, joining and closing free every table left behind', async () => {
+    await add([L(20)], { more_table_ids: [T5] }); await moveBill('b1', BILL, { table_id: T6 })
+    expect([on(T4), on(T5), on(T6)]).toEqual([null, null, BILL])
+    await setTables('b1', BILL, [T6, T5]); await add([L(21)], { bill_id: BILL2, table_id: T4 }); await joinBills('b1', BILL, BILL2)
+    expect([on(T4), on(T5), on(T6)]).toEqual([BILL2, null, null])
+    await setTables('b1', BILL2, [T4, T5]); await closeUnpaid('b1', { bill_id: BILL2, reason: 'left', user_id: 'u1', may_void: true })
+    expect([on(T4), on(T5)]).toEqual([null, null])
+  })
+  it('a sale paid straight away seats them all', async () => {
+    await pay([{ qty: 1 }], { openBill: null, moreTableIds: [T5] })
+    expect(t().pos_tables.map(x => x.status)).toEqual(['occupied', 'occupied', 'available'])
   })
 })

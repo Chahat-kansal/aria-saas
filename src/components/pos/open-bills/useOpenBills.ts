@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createBillOutbox, type BillOutbox, type BillOrder, type WaitingOrder } from '@/lib/pos/bill-outbox'
 import type { UnsavedSale, UnsavedSales } from '@/lib/pos/unsaved-sales'
 import { newId, toSend, type HoldRule, type OrderLine } from '@/lib/pos/bill-cart'
+import { joinTables } from '@/lib/pos/kitchen-text'
 
 export interface BillLineView { id: string; product_id: string | null; product_name: string; product_sku: string | null; quantity: number; unit_price: number; discount_percent: number | null; tax_rate: number | null; tax_code_id: string | null; line_total: number; modifiers: unknown; item_notes: string | null; seat_number: number | null; course: number | null; variant_id: string | null; variant_name: string | null; created_at: string; sent_at: string | null; ready: boolean; /** Still on this device. */ pending?: boolean; hold?: boolean }
-export interface Bill { id: string; number: string | null; name: string | null; table_id: string | null; label: string; covers: number | null; opened_at: string; customer_id: string | null; total: number; paid: number; part_payments: Array<{ method: string; amount: number; tip: number; at: string }>; lines: BillLineView[]; pending?: boolean }
+export interface Bill { id: string; number: string | null; name: string | null; table_id: string | null; /** Every table it is on. */ table_ids?: string[]; label: string; covers: number | null; opened_at: string; customer_id: string | null; total: number; paid: number; part_payments: Array<{ method: string; amount: number; tip: number; at: string }>; lines: BillLineView[]; pending?: boolean }
 export interface TableView { id: string; label: string; status: string; seats: number; bill_id: string | null; section: string }
 export interface Target { bill_id: string | null; table_id: string | null; name: string | null; label: string }
 
+/** Every table a bill is on. A list saved before a bill could have several has only the one. */
+export const tablesOn = (b: Pick<Bill, 'table_id' | 'table_ids'>): string[] => b.table_ids?.length ? b.table_ids : b.table_id ? [b.table_id] : []
 const CACHE = 'aria_pos_open_bills:'
 const r2 = (n: number) => Math.round(n * 100) / 100
 const say = (n: string) => (/^\d+[a-z]?$/i.test(n.trim()) ? 'Table ' + n.trim() : n.trim())
@@ -19,8 +22,8 @@ export function withWaiting(bills: Bill[], waiting: WaitingOrder[], paid: Map<st
   let out = bills.map(b => ({ ...b, lines: [...b.lines] }))
   for (const w of waiting) {
     const o = w.order, seen = new Set(out.flatMap(b => b.lines.map(l => l.id)))
-    let b = out.find(x => x.id === o.bill_id) ?? (o.table_id ? out.find(x => x.table_id === o.table_id) : undefined)
-    if (!b) { b = { id: o.bill_id, number: null, name: o.name, table_id: o.table_id, label: w.label, covers: null, opened_at: new Date(w.at).toISOString(), customer_id: o.customer_id, total: 0, paid: 0, part_payments: [], lines: [], pending: true }; out.push(b) }
+    let b = out.find(x => x.id === o.bill_id) ?? (o.table_id ? out.find(x => tablesOn(x).includes(o.table_id!)) : undefined)
+    if (!b) { b = { id: o.bill_id, number: null, name: o.name, table_id: o.table_id, table_ids: [...(o.table_id ? [o.table_id] : []), ...(o.more_table_ids ?? [])], label: w.label, covers: null, opened_at: new Date(w.at).toISOString(), customer_id: o.customer_id, total: 0, paid: 0, part_payments: [], lines: [], pending: true }; out.push(b) }
     for (const l of o.lines) if (!seen.has(l.id)) {
       const line_total = r2(l.unit_price * l.quantity * (1 - l.discount_percent / 100))
       if ((paid.get(l.id) ?? 0) >= l.quantity) continue
@@ -47,8 +50,11 @@ export function useOpenBills(o: { on: boolean; businessId: string | null; served
   const [tables, setTables] = useState<TableView[]>([])
   const [waiting, setWaiting] = useState<WaitingOrder[]>([])
   const [stale, setStale] = useState<string | null>(null)
-  const [target, setTarget] = useState<Target | null>(null)
-  const [sheet, setSheet] = useState<null | { view: 'list' | 'choose' } | { view: 'bill'; id: string }>(null)
+  const [target, setTargetOnly] = useState<Target | null>(null)
+  /** The party's other tables, for an order that is not sent yet. They go with the table they were added to. */
+  const [more, setMore] = useState<{ to: string; ids: string[] } | null>(null)
+  const setTarget = useCallback((t: Target | null) => { setTargetOnly(t); setMore(null) }, [])
+  const [sheet, setSheet] = useState<null | { view: 'list' | 'choose' } | { view: 'bill'; id: string } | { view: 'tables'; bill: string | null; table: string }>(null)
   const [lineAt, setLineAt] = useState<number | null>(null)
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null)
   const opts = useRef(o); opts.current = o
@@ -74,7 +80,7 @@ export function useOpenBills(o: { on: boolean; businessId: string | null; served
       setServer(list); if (t.ok) setTables(tab); setStale(null)
       if (!looked.current) { // opened from the Tables page, or from the close-of-day list
         looked.current = true
-        const q = new URLSearchParams(window.location.search), at = list.find(x => x.table_id && x.table_id === q.get('table_id'))
+        const q = new URLSearchParams(window.location.search), at = list.find(x => tablesOn(x).includes(q.get('table_id') ?? ''))
         if (at) setSheet({ view: 'bill', id: at.id }); else if (q.get('tabs')) setSheet({ view: 'list' })
       }
       try { localStorage.setItem(CACHE + biz, JSON.stringify({ at: Date.now(), list, tables: tab })) } catch { /* only for when the internet drops */ }
@@ -89,6 +95,7 @@ export function useOpenBills(o: { on: boolean; businessId: string | null; served
     send: body => fetch('/api/pos/open-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
     onSaved: (w, a) => {
       if (a.on_new_bill) setNotice({ text: `${w.label} was paid in the meantime. These items are on a new bill.`, bad: true })
+      else if (a.tables_taken?.length) setNotice({ text: `${a.tables_taken.join(', ')} already had a bill, so it was not added to ${w.label}.`, bad: true })
       void load()
     },
   })
@@ -102,7 +109,7 @@ export function useOpenBills(o: { on: boolean; businessId: string | null; served
     void load()
     const t = setInterval(() => { if (document.visibilityState === 'visible') void load() }, 30_000)
     return () => { off(); b.stop(); clearInterval(t) }
-  }, [on, businessId, load])
+  }, [on, businessId, load, setTarget])
   useEffect(() => { if (sheet) void load() }, [sheet, load])
   useEffect(() => { if (!notice || notice.bad) return; const t = setTimeout(() => setNotice(null), 4000); return () => clearTimeout(t) }, [notice])
 
@@ -119,20 +126,28 @@ export function useOpenBills(o: { on: boolean; businessId: string | null; served
     } catch { return { error: 'No connection, so this was not done. Orders and payments still work: try this again when the till is online.', data: {} } }
   }, [load])
 
+  const moreFor = useCallback((tableId: string | null | undefined): string[] => more && more.to === tableId ? more.ids : [], [more])
+  /** "Tables 4 + 5" when others were added to this table; otherwise the name as it was. */
+  const nameWith = useCallback((tableId: string | null | undefined, name: string): string => {
+    const ids = moreFor(tableId)
+    return ids.length === 0 ? name : joinTables([say(name), ...ids.map(i => tables.find(t => t.id === i)?.label)]) ?? name
+  }, [moreFor, tables])
+
   /** The order leaves the till here. It is on the device before anything is sent. */
   const send = useCallback((cart: OrderLine[], to: Target, rule: HoldRule, note?: string | null): boolean => {
     const { businessId: biz, servedBy, outletId } = opts.current
     const lines = toSend(cart, rule)
     if (!biz || lines.length === 0) return false
-    const open = bills.find(b => b.id === to.bill_id) ?? (to.table_id ? bills.find(b => b.table_id === to.table_id) : undefined)
-    const order: BillOrder = { op: 'add', bill_id: open?.id ?? to.bill_id ?? newId(), send_id: newId(), table_id: open?.table_id ?? to.table_id, name: open ? open.name : to.name, served_by: servedBy || null, outlet_id: outletId, customer_id: null, note: note || null, lines }
+    const open = bills.find(b => b.id === to.bill_id) ?? (to.table_id ? bills.find(b => tablesOn(b).includes(to.table_id!)) : undefined)
+    const others = open ? [] : moreFor(to.table_id)
+    const order: BillOrder = { op: 'add', bill_id: open?.id ?? to.bill_id ?? newId(), send_id: newId(), table_id: open?.table_id ?? to.table_id, ...(others.length > 0 ? { more_table_ids: others } : {}), name: open ? open.name : to.name, served_by: servedBy || null, outlet_id: outletId, customer_id: null, note: note || null, lines }
     box.current!.add({ business_id: biz, label: open?.label ?? to.label, order, cart: cart.filter(i => !i.bill) })
     const held = lines.filter(l => l.hold).length
     setNotice({ text: `${open?.label ?? to.label}: ${held === lines.length ? 'saved, on hold' : held ? `sent, ${held} on hold` : 'sent'}` })
     return true
-  }, [bills])
+  }, [bills, moreFor])
 
-  const billForTable = useCallback((tableId: string) => bills.find(b => b.table_id === tableId) ?? null, [bills])
-  return { on, bills, tables, waiting, stale, target, setTarget, sheet, setSheet, lineAt, setLineAt, notice, setNotice, load, act, send, billForTable, retry: () => void box.current!.retry(), takeBack: (ref: string) => box.current!.takeBack(ref) }
+  const billForTable = useCallback((tableId: string) => bills.find(b => tablesOn(b).includes(tableId)) ?? null, [bills])
+  return { moreFor, nameWith, setMore, on, bills, tables, waiting, stale, target, setTarget, sheet, setSheet, lineAt, setLineAt, notice, setNotice, load, act, send, billForTable, retry: () => void box.current!.retry(), takeBack: (ref: string) => box.current!.takeBack(ref) }
 }
 export type OpenBills = ReturnType<typeof useOpenBills>

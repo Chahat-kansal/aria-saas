@@ -82,3 +82,7 @@ html[data-look="next"] .aria-fab-talk { box-shadow: 0 8px 24px rgb(0 0 0/.45) !i
   .nx-card dl { grid-template-columns: 1fr 1fr; } .nx-card dl > div { padding: 14px 18px; } .nx-card dl > div:nth-child(3) { border-left: 0; } .nx-card dl > div:nth-child(n+3) { border-top: 1px solid var(--nx-line); } .nx-sum { padding: 18px 18px 40px; } .nx-sum p { text-align: left; } .nx-chart { margin: 0 6px 10px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .nx-wait { animation: none; } .nx-chev { transition: none; } }
+
+/* Roster shifts keep their green: white words with a dark edge do not read on the white this look gives a main button. */
+html[data-look="next"] main button[data-shift][data-shift]:not([style*="dashed"]) { background: #2F5D4A !important; color: #fff !important; }
+html[data-look="next"] main button[data-shift][data-shift]:not([style*="dashed"]) > span { color: #fff !important; }

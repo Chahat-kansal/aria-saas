@@ -98,6 +98,8 @@ export interface CreateSaleParams {
   posUserId?: string | null
   ageVerified?: boolean
   tableId?: string | null
+  /** A party over several tables: the others. */
+  moreTableIds?: string[]
   orderType?: string | null
   tableLabel?: string | null
   appliedDiscounts?: AppliedDiscountEntry[]
@@ -799,11 +801,13 @@ export async function createSale(
   if (params.tableId && earnsNow && !bill?.before) {
     const now = new Date().toISOString()
     waitUntil((async () => {
+      for (const tableId of new Set([params.tableId!, ...(params.moreTableIds ?? [])])) {
       // POS-2 — a table with an unpaid bill keeps it: this sale was rung up beside it.
-      if (await openBillOnTable(businessId, params.tableId).catch(() => null)) return
+      if (await openBillOnTable(businessId, tableId).catch(() => null)) continue
       const { error } = await supabase.from('pos_tables').update({ status: 'occupied', current_sale_id: sale.id, occupied_since: now, seated_at: now, updated_at: now })
-        .eq('id', params.tableId).eq('business_id', businessId)
-      if (error) logger.error('createSale table not marked seated', { businessId, tableId: params.tableId, error: error.message })
+        .eq('id', tableId).eq('business_id', businessId)
+      if (error) logger.error('createSale table not marked seated', { businessId, tableId, error: error.message })
+      }
     })())
   }
 
