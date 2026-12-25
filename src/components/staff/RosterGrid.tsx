@@ -62,7 +62,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
         <thead>
           <tr>
             <th className="text-left px-3 py-2 text-xs font-medium w-36 sticky left-0 z-10"
-              style={{ background: '#13131a', color: 'rgba(255,255,255,0.55)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              style={{ background: 'var(--team-card, #13131a)', color: 'var(--team-quiet, rgba(255,255,255,0.55))', borderBottom: '1px solid var(--team-rule, rgba(255,255,255,0.08))' }}>
               Staff
             </th>
             {weekDays.map(day => {
@@ -71,10 +71,10 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
               return (
                 <th key={day} className="text-center px-2 py-2 text-xs font-medium"
                   style={{
-                    background: isToday ? 'rgba(127,184,151,0.1)' : '#13131a',
-                    color: isToday ? '#7FB897' : 'rgba(255,255,255,0.55)',
-                    borderBottom: '1px solid rgba(255,255,255,0.08)',
-                    borderLeft: '1px solid rgba(255,255,255,0.06)',
+                    background: isToday ? 'var(--team-accent-soft, rgba(127,184,151,0.1))' : 'var(--team-card, #13131a)',
+                    color: isToday ? 'var(--team-accent, #7FB897)' : 'var(--team-quiet, rgba(255,255,255,0.55))',
+                    borderBottom: '1px solid var(--team-rule, rgba(255,255,255,0.08))',
+                    borderLeft: '1px solid var(--team-rule, rgba(255,255,255,0.06))',
                   }}>
                   {label}
                 </th>
@@ -85,11 +85,11 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
         <tbody>
           {staff.length === 0 ? (
             <tr>
-              <td colSpan={weekDays.length + 1} className="px-3 py-8 text-center text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>
+              <td colSpan={weekDays.length + 1} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--team-quiet, rgba(255,255,255,0.5))' }}>
                 {loading ? 'Loading your team…' : <>
                 {/* FIX-MONEY-1 P6 — the empty state told the owner what to do but gave no way to do it. */}
                 No active staff found.{' '}
-                <Link href="/dashboard/staff" style={{ color: '#7FB897', textDecoration: 'underline' }}>Add staff members first.</Link>
+                <Link href="/dashboard/staff" style={{ color: 'var(--team-accent, #7FB897)', textDecoration: 'underline' }}>Add staff members first.</Link>
                 </>}
               </td>
             </tr>
@@ -99,20 +99,20 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
             const hasLeaveThisWeek = smLeave.some(l => weekDays.some(d => isInLeave(d, l)))
             const hasUnavailableDay = smAvail.some(a => weekDays.some(d => unavailableOn(a, d)))
             return (
-              <tr key={sm.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', background: rowIdx % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
-                <td className="px-3 py-2 sticky left-0 z-10" style={{ background: rowIdx % 2 === 0 ? '#0d0d14' : '#0f0f16' }}>
+              <tr key={sm.id} style={{ borderBottom: '1px solid var(--team-rule, rgba(255,255,255,0.05))', background: rowIdx % 2 === 0 ? 'transparent' : 'var(--team-card, rgba(255,255,255,0.01))' }}>
+                <td className="px-3 py-2 sticky left-0 z-10" style={{ background: rowIdx % 2 === 0 ? 'var(--team-card, #0d0d14)' : 'var(--team-up, #0f0f16)' }}>
                   <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-medium shrink-0"
-                      style={{ background: sm.color ?? '#6366f1' }}>
+                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-[color:var(--team-on-accent,#fff)] text-[10px] font-medium shrink-0"
+                      style={{ background: sm.color ?? 'var(--team-accent, #6366f1)' }}>
                       {sm.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
                     </div>
                     <div>
-                      <div className="font-medium text-white text-xs flex items-center gap-0.5">
+                      <div className="font-medium text-[color:var(--team-ink,#fff)] text-xs flex items-center gap-0.5">
                         <span className="truncate max-w-[72px]">{sm.name.split(' ')[0]}</span>
                         {hasLeaveThisWeek && <span title="On leave this week" style={{ fontSize: 10, lineHeight: 1 }}>🏖</span>}
                         {!hasLeaveThisWeek && hasUnavailableDay && <span title="Has unavailable day this week" style={{ fontSize: 10, lineHeight: 1 }}>🕐</span>}
                       </div>
-                      <div className="text-[10px] truncate max-w-[90px]" style={{ color: 'rgba(255,255,255,0.55)' }}>{sm.position}</div>
+                      <div className="text-[10px] truncate max-w-[90px]" style={{ color: 'var(--team-quiet, rgba(255,255,255,0.55))' }}>{sm.position}</div>
                     </div>
                   </div>
                 </td>
@@ -126,13 +126,13 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                   const clash = dayShifts.some(s => smAvail.some(a => clashesWithAvailability(a, s.start_time, s.end_time)))
                   const hasShifts = dayShifts.length > 0
 
-                  let cellBg = isToday ? 'rgba(127,184,151,0.04)' : 'transparent'
-                  let borderLeft = '1px solid rgba(255,255,255,0.06)'
+                  let cellBg = isToday ? 'var(--team-accent-soft, rgba(127,184,151,0.04))' : 'transparent'
+                  let borderLeft = '1px solid var(--team-rule, rgba(255,255,255,0.06))'
                   if (activeLeave) {
-                    cellBg = 'rgba(245,158,11,0.15)'
+                    cellBg = 'var(--team-warn-soft, rgba(245,158,11,0.15))'
                     borderLeft = hasShifts ? '2px solid rgba(239,68,68,0.7)' : '1px solid rgba(245,158,11,0.35)'
                   } else if (unavailRow) {
-                    cellBg = 'repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(107,114,128,0.1) 4px,rgba(107,114,128,0.1) 8px)'
+                    cellBg = 'repeating-linear-gradient(45deg,transparent,transparent 4px,var(--team-line, rgba(107,114,128,0.1)) 4px,var(--team-line, rgba(107,114,128,0.1)) 8px)'
                   }
 
                   return (
@@ -145,24 +145,24 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                         : unavailRow ? `${sm.name.split(' ')[0]}: unavailable${unavailTime ? ' ' + unavailTime : ''}`
                         : `Add shift for ${sm.name}`}>
                       {activeLeave && (
-                        <div className="text-[9px] font-medium px-1 py-0.5 mb-0.5 rounded" style={{ color: '#F59E0B', background: 'rgba(245,158,11,0.2)', display: 'inline-block' }}>
+                        <div className="text-[9px] font-medium px-1 py-0.5 mb-0.5 rounded" style={{ color: 'var(--team-warn, #F59E0B)', background: 'var(--team-warn-soft, rgba(245,158,11,0.2))', display: 'inline-block' }}>
                           {awayWord(activeLeave.leave_type, owner)}
                         </div>
                       )}
                       {!activeLeave && unavailRow && (
-                        <div className="text-[9px] px-1 mb-0.5" style={{ color: 'rgba(107,114,128,0.7)' }}>unavail{unavailTime ? ' ' + unavailTime : ''}</div>
+                        <div className="text-[9px] px-1 mb-0.5" style={{ color: 'var(--team-quiet, rgba(107,114,128,0.7))' }}>unavail{unavailTime ? ' ' + unavailTime : ''}</div>
                       )}
                       {dayShifts.map(s => (
                         <ShiftCard key={s.id} shift={s} onEdit={onShiftEdit} onDelete={onShiftDelete} />
                       ))}
                       {!hasShifts && !activeLeave && !unavailRow && (
                         <div className="h-10 rounded flex items-center justify-center text-[10px] opacity-0 hover:opacity-100 transition-opacity"
-                          style={{ background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.5)' }}>
+                          style={{ background: 'var(--team-up, rgba(255,255,255,0.04))', color: 'var(--team-quiet, rgba(255,255,255,0.5))' }}>
                           + Add
                         </div>
                       )}
                       {hasShifts && (activeLeave || clash) && (
-                        <div className="text-[9px] mt-0.5 px-1" style={{ color: '#ef4444' }}>⚠ conflict</div>
+                        <div className="text-[9px] mt-0.5 px-1" style={{ color: 'var(--team-bad, #ef4444)' }}>⚠ conflict</div>
                       )}
                     </td>
                   )

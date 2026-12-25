@@ -14,8 +14,8 @@ interface Data {
   super: { total_cents: number; due: { due: string | null; note?: string } | null; source: string; read_on: string; no_fund: string[] }
   stp: { lodging_connected: boolean; lodged_on: string | null }
 }
-const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: '#D9822B' }
-const file: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', color: C.text, fontSize: 14.5, textDecoration: 'none' }
+const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: 'var(--team-warn, #D9822B)' }
+const file: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', color: C.text, fontSize: 14.5, textDecoration: 'none' }
 const money = (c: number) => '$' + ((Number(c) || 0) / 100).toFixed(2)
 
 export function PayRunExtras({ runId }: { runId: string }) {
@@ -46,7 +46,7 @@ export function PayRunExtras({ runId }: { runId: string }) {
         </div>
         <p style={{ fontSize: 13.5, color: C.muted, lineHeight: 1.5, margin: '8px 0 0' }}>The STP data names every amount in words; the ATO’s codes are added by lodging software. The MYOB and Employment Hero files are per-person summaries: match the columns when you import. No tax file number is in any file.</p>
         {d.stp.lodged_on ? <p style={{ fontSize: 14.5, margin: '8px 0 0' }}>Sent to the lodging service on {formatAuDate(d.stp.lodged_on)}.</p>
-          : d.stp.lodging_connected ? <button type="button" disabled={busy || d.run.status !== 'approved'} onClick={() => void lodge()} style={{ ...file, marginTop: 8, background: '#2D5240', color: '#fff', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600 }}>{busy ? 'Sending…' : 'Send STP to the ATO'}</button>
+          : d.stp.lodging_connected ? <button type="button" disabled={busy || d.run.status !== 'approved'} onClick={() => void lodge()} style={{ ...file, marginTop: 8, background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #fff)', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600 }}>{busy ? 'Sending…' : 'Send STP to the ATO'}</button>
             : <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '8px 0 0' }}>Connect a lodging service to send STP to the ATO from here. Until then, give the STP data to your accountant or payroll software.</p>}
         {said && <p role="status" style={{ fontSize: 14.5, margin: '6px 0 0' }}>{said}</p>}
       </div>

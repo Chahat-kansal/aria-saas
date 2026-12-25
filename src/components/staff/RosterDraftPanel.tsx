@@ -11,9 +11,9 @@ import { templateShifts } from '@/lib/staff/roster-shape'
 import type { RosterInputs } from '@/lib/staff/scheduler-load'
 import type { ShiftEntry } from '@/lib/staff/roster'
 
-const G = '#7FB897'
-const card: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid rgba(127,127,127,.18)', borderRadius: 14, padding: 14 }
-const big = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: main ? 'none' : '1px solid rgba(127,127,127,.35)', background: main ? '#2D5240' : 'transparent', color: main ? '#fff' : 'var(--text-primary, #E8EDE7)', fontSize: 14.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' })
+const G = 'var(--team-accent, #7FB897)'
+const card: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid var(--team-line, rgba(127,127,127,.18))', borderRadius: 14, padding: 14 }
+const big = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: main ? 'none' : '1px solid var(--team-line, rgba(127,127,127,.35))', background: main ? 'var(--team-accent, #2D5240)' : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : 'var(--text-primary, #E8EDE7)', fontSize: 14.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' })
 export interface Holiday { date: string; name: string; rostered: boolean }
 export interface ForecastDay { day: string; date: string; /** null = no recent sales for that weekday */ predicted_revenue: number | null; recommended_staff: number }
 export interface DraftExtras { holidays: Holiday[]; forecast: ForecastDay[] }
@@ -27,7 +27,7 @@ export function WhatWillBeUsed({ weekStart, refresh }: { weekStart: string; refr
   const read = useRead<{ inputs: RosterInputs | null; reason?: string }>(`/api/aria/roster/inputs?week_start=${weekStart}`, { what: 'your hours and team', quiet: true }), again = read.reload
   useEffect(() => { if (refresh) void again() }, [refresh, again])
   const d = read.data ?? (read.error ? 'failed' as const : 'loading' as const)
-  const box: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '10px 12px', margin: '8px 0', fontSize: 12, lineHeight: 1.6, color: 'rgba(255,255,255,0.75)' }
+  const box: React.CSSProperties = { background: 'var(--team-card, rgba(255,255,255,0.03))', border: '1px solid var(--team-rule, rgba(255,255,255,0.08))', borderRadius: 8, padding: '10px 12px', margin: '8px 0', fontSize: 12, lineHeight: 1.6, color: 'var(--team-ink, rgba(255,255,255,0.75))' }
   const change = <Link href={HOURS_LINK} style={{ color: G, display: 'inline-block', padding: '12px 0' }}>Change hours →</Link>
   if (d === 'loading') return <div style={box}>Checking your hours, team and leave…</div>
   if (d === 'failed') return <div style={box}>Your hours and team could not be loaded. Reload the page before you generate. {change}</div>
@@ -44,10 +44,10 @@ export function WhatWillBeUsed({ weekStart, refresh }: { weekStart: string; refr
   const holidays = i.days.filter(x => x.holiday && x.status !== 'past')
   return (
     <div style={box}>
-      <p style={{ margin: 0, fontWeight: 700, color: '#e8ede7' }}>What Aria will use for this week</p>
+      <p style={{ margin: 0, fontWeight: 700, color: 'var(--text-primary, #e8ede7)' }}>What Aria will use for this week</p>
       <p style={{ margin: 0 }}><strong>Open:</strong> {groups.length ? groups.map(([h, ds]) => `${ds.join(', ')} ${h}`).join(' · ') : 'no days left this week'}</p>
       {names('closed') && <p style={{ margin: 0 }}><strong>Closed:</strong> {names('closed')}</p>}
-      {names('unknown_hours') && <p style={{ margin: 0, color: '#f59e0b' }}><strong>No hours saved:</strong> {names('unknown_hours')}. Are you open? They stay empty until you say.</p>}
+      {names('unknown_hours') && <p style={{ margin: 0, color: 'var(--team-warn, #f59e0b)' }}><strong>No hours saved:</strong> {names('unknown_hours')}. Are you open? They stay empty until you say.</p>}
       {names('past') && <p style={{ margin: 0 }}><strong>Already started or over:</strong> {names('past')}. Nothing new goes there.</p>}
       <p style={{ margin: 0 }}><strong>Team:</strong> {i.staff.map(p => p.name + (p.limits.length ? ` (not ${p.limits.join(', ')})` : '')).join(', ')}</p>
       <p style={{ margin: 0 }}><strong>Leave:</strong> {i.leave.length ? i.leave.map(l => `${l.name} ${dayMonth(l.from)}${l.to === l.from ? '' : ' to ' + dayMonth(l.to)}${l.status === 'pending' ? ' (not approved yet)' : ''}`).join(' · ') : 'none this week'}</p>
@@ -83,10 +83,10 @@ export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, w
     <div style={{ display: 'grid', gap: 12, maxWidth: 820 }}>
       <div style={card}>
         <WhatWillBeUsed weekStart={weekStart} refresh={refresh} />
-        {warn && <p role="note" style={{ fontSize: 14.5, lineHeight: 1.45, margin: '0 0 10px', paddingLeft: 10, borderLeft: '3px solid #D9822B' }}>{warn}</p>}
+        {warn && <p role="note" style={{ fontSize: 14.5, lineHeight: 1.45, margin: '0 0 10px', paddingLeft: 10, borderLeft: '3px solid var(--team-warn, #D9822B)' }}>{warn}</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           <label style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 8 }}>At least
-            <select value={minCover} onChange={e => setMinCover(Number(e.target.value))} aria-label="Fewest people on at once" style={{ minHeight: 44, minWidth: 64, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'inherit', fontSize: 16, padding: '0 8px' }}>
+            <select value={minCover} onChange={e => setMinCover(Number(e.target.value))} aria-label="Fewest people on at once" style={{ minHeight: 44, minWidth: 64, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: 'var(--bg-elevated)', color: 'inherit', fontSize: 16, padding: '0 8px' }}>
               {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}
             </select>on at once</label>
           <button type="button" data-testid="roster-auto-confirm" disabled={busy} style={{ ...big(true), opacity: busy ? 0.6 : 1 }} onClick={() => onDraft({ min_cover: minCover, open_holidays: open })}>{busy ? 'Working it out…' : hasShifts ? 'Draft this week again' : 'Draft this week'}</button>
@@ -95,23 +95,23 @@ export default function RosterDraftPanel({ weekStart, hasShifts, busy, extras, w
         {older.length > 0 && !hasShifts && <p style={{ fontSize: 14, margin: '12px 0 0' }}>There is an older draft for this week with {older.length} shifts. <button type="button" style={big()} onClick={() => onUseOlder(older)}>Put it on the roster</button></p>}
       </div>
       {forecast.length > 0 && known.length === 0 && (
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>There are no recent sales to forecast from, so there is no demand chart for this week.</p>
+        <p style={{ fontSize: 12, color: 'var(--team-quiet, rgba(255,255,255,0.5))' }}>There are no recent sales to forecast from, so there is no demand chart for this week.</p>
       )}
       {known.length > 0 && (
         <div style={card}>
           <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Demand forecast for this week</p>
-          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 12 }}>Based on last 4 weeks of sales data</p>
+          <p style={{ fontSize: 11, color: 'var(--team-quiet, rgba(255,255,255,0.55))', marginBottom: 12 }}>Based on last 4 weeks of sales data</p>
           <ResponsiveContainer width="100%" height={180}>
             <ComposedChart data={known}>
-              <XAxis dataKey="day" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 10 }} tickFormatter={(d: string) => d.slice(0, 3)} axisLine={false} tickLine={false} />
-              <YAxis yAxisId="l" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `$${v}`} />
+              <XAxis dataKey="day" tick={{ fill: 'var(--team-quiet, rgba(255,255,255,0.55))', fontSize: 10 }} tickFormatter={(d: string) => d.slice(0, 3)} axisLine={false} tickLine={false} />
+              <YAxis yAxisId="l" tick={{ fill: 'var(--team-quiet, rgba(255,255,255,0.55))', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `$${v}`} />
               <YAxis yAxisId="r" orientation="right" tick={{ fill: G, fontSize: 9 }} axisLine={false} tickLine={false} domain={[0, 8]} />
-              <Tooltip contentStyle={{ background: '#1a2620', border: '1px solid rgba(255,255,255,0.1)', fontSize: 11 }} />
-              <Bar yAxisId="l" dataKey="predicted_revenue" fill="rgba(127,184,151,0.35)" radius={[3, 3, 0, 0]} name="Predicted Revenue ($)" />
+              <Tooltip contentStyle={{ background: 'var(--team-up, #1a2620)', border: '1px solid var(--team-line, rgba(255,255,255,0.1))', fontSize: 11 }} />
+              <Bar yAxisId="l" dataKey="predicted_revenue" fill="var(--team-bar, rgba(127,184,151,0.35))" radius={[3, 3, 0, 0]} name="Predicted Revenue ($)" />
               <Line yAxisId="r" dataKey="recommended_staff" stroke={G} strokeWidth={2} dot={{ r: 3, fill: G }} name="Most staff needed at once" />
             </ComposedChart>
           </ResponsiveContainer>
-          <div style={{ marginTop: 8 }}>{known.map(f => <p key={f.day} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '2px 0' }}>{f.day}: ${f.predicted_revenue} predicted → {f.recommended_staff} staff at the busiest time</p>)}</div>
+          <div style={{ marginTop: 8 }}>{known.map(f => <p key={f.day} style={{ fontSize: 11, color: 'var(--team-quiet, rgba(255,255,255,0.55))', margin: '2px 0' }}>{f.day}: ${f.predicted_revenue} predicted → {f.recommended_staff} staff at the busiest time</p>)}</div>
         </div>
       )}
     </div>

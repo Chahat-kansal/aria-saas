@@ -11,8 +11,8 @@ import { runRead } from '@/lib/query/client'
 import { useRead } from '@/lib/query/use-read'
 import type { RuleBreach } from './RosterRuleCheck'
 
-const T = { text: '#E8EDE7', muted: '#A8B5A8', line: 'rgba(232,237,231,.14)', amber: '#F2C078' }, cell: React.CSSProperties = { padding: '4px 8px', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }
-const small: React.CSSProperties = { minHeight: 30, padding: '0 10px', borderRadius: 7, border: '1px solid rgba(232,237,231,.3)', background: 'transparent', color: T.text, font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }
+const T = { text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--team-line, rgba(232,237,231,.14))', amber: 'var(--team-warn, #F2C078)' }, cell: React.CSSProperties = { padding: '4px 8px', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }
+const small: React.CSSProperties = { minHeight: 30, padding: '0 10px', borderRadius: 7, border: '1px solid var(--team-line, rgba(232,237,231,.3))', background: 'transparent', color: T.text, font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }
 
 export function ProblemList({ breaches, shifts, data, onGo, onFix }: { breaches: RuleBreach[]; shifts: ShiftEntry[]; data: DayLineData; onGo: (shiftId: string) => void; onFix: (s: ShiftEntry, f: Fix) => void }) {
   if (!breaches.length) return null
@@ -51,7 +51,7 @@ export function WhoCanCome({ ask, data, shifts, site, phones: want, touch, onAsk
           <span style={{ width: 92, color: p.over_38 ? T.amber : T.muted, fontWeight: p.over_38 ? 700 : 400 }}>{p.over_38 ? 'Overtime' : 'No overtime'}</span>
           {data.pay && <span style={{ width: 78, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.cost_cents !== null ? `$${(p.cost_cents / 100).toFixed(2)}` : 'unknown'}</span>}
           <span style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>{num && <a data-testid="cover-call" href={`tel:${num}`} className="m-tap-ok" style={{ ...tall, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Call</a>}
-            <button type="button" className="m-tap-ok" style={{ ...tall, background: '#2D5240', borderColor: '#2D5240' }} onClick={() => (s ? onGive(s, p) : onPut(p, w.start, w.end, w.break_minutes, q.role))}>{s ? 'Give it' : 'Put on'}</button></span>
+            <button type="button" className="m-tap-ok" style={{ ...tall, background: 'var(--team-accent, #2D5240)', borderColor: 'var(--team-accent, #2D5240)' }} onClick={() => (s ? onGive(s, p) : onPut(p, w.start, w.end, w.break_minutes, q.role))}>{s ? 'Give it' : 'Put on'}</button></span>
         </div> })}
       {!free.length && <p>Nobody else is free then.</p>}
       {busy.length > 0 && <p style={{ margin: '8px 0 0', color: T.muted, lineHeight: 1.45 }}>Not free: {busy.map(p => `${p.name} (${p.busy})`).join(', ')}.</p>}
@@ -81,8 +81,8 @@ export function ShapeTab({ days, shifts, data, areas, on }: { days: string[]; sh
     <div aria-hidden style={{ color: T.muted }}><span style={name} />{hours.map(h => <span key={h} style={box}>{clock(h * 60).replace(/ ([ap])m/, '$1').replace('noon', '12p').replace('midnight', '12a')}</span>)}</div>
     {all.map(({ d, c }) => <Fragment key={d}>
       <div style={{ borderTop: '1px solid ' + T.line }}><button type="button" className="m-tap-ok" aria-expanded={d === day} onClick={() => setPick(d)} style={{ ...name, background: 'none', border: 'none', color: 'inherit', font: 'inherit', fontWeight: 700, textAlign: 'left', cursor: 'pointer', padding: '3px 0', minHeight: 0 }}>{d === day ? '▾' : '▸'} {dayShort(d)}</button>
-        {c.map(x => <span key={x.hour} data-testid="roster-shape-hour" data-day={d} data-hour={x.hour} data-area="all" data-needed={x.need ?? 'unknown'} data-rostered={x.on} title={`${dayShort(d)}, ${clock(x.hour * 60)}: ${x.on} on, ${x.need === null ? 'needed is not known' : `${x.need} needed`}`} style={{ ...box, fontWeight: 600, ...(x.short ? { background: '#A3420F', color: '#fff' } : x.on ? { background: 'rgba(127,184,151,.18)' } : { color: T.muted }) }}>{x.on}{x.short ? `/${x.need}` : ''}</span>)}</div>
-      <div hidden={d !== day}>{by.map(({ a, s }) => <div key={a.id}><span style={{ ...name, paddingLeft: 14, boxSizing: 'border-box', color: T.muted }}>{a.name}</span>{hours.map(h => { const n = onIn(d, h, s); return <span key={h} data-testid="roster-shape-hour" data-day={d} data-hour={h} data-area={a.id} data-needed="unknown" data-rostered={n} style={{ ...box, color: n ? T.text : 'rgba(232,237,231,.45)' }}>{n}</span> })}</div>)}</div>
+        {c.map(x => <span key={x.hour} data-testid="roster-shape-hour" data-day={d} data-hour={x.hour} data-area="all" data-needed={x.need ?? 'unknown'} data-rostered={x.on} title={`${dayShort(d)}, ${clock(x.hour * 60)}: ${x.on} on, ${x.need === null ? 'needed is not known' : `${x.need} needed`}`} style={{ ...box, fontWeight: 600, ...(x.short ? { background: 'var(--team-warn, #A3420F)', color: 'var(--team-on-accent, #fff)' } : x.on ? { background: 'var(--team-accent-soft, rgba(127,184,151,.18))' } : { color: T.muted }) }}>{x.on}{x.short ? `/${x.need}` : ''}</span>)}</div>
+      <div hidden={d !== day}>{by.map(({ a, s }) => <div key={a.id}><span style={{ ...name, paddingLeft: 14, boxSizing: 'border-box', color: T.muted }}>{a.name}</span>{hours.map(h => { const n = onIn(d, h, s); return <span key={h} data-testid="roster-shape-hour" data-day={d} data-hour={h} data-area={a.id} data-needed="unknown" data-rostered={n} style={{ ...box, color: n ? T.text : 'var(--team-quiet, rgba(232,237,231,.45))' }}>{n}</span> })}</div>)}</div>
     </Fragment>)}
   </div>
 }

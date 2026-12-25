@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 
-export const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: '#D9822B' }
-export const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', marginTop: 5, display: 'block' }
-export const btn = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: main ? 'none' : '1px solid rgba(127,127,127,.35)', background: main ? '#2D5240' : 'transparent', color: main ? '#fff' : C.text, fontSize: 14.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' })
+export const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: 'var(--team-warn, #D9822B)' }
+export const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', marginTop: 5, display: 'block' }
+export const btn = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: main ? 'none' : '1px solid var(--team-line, rgba(127,127,127,.35))', background: main ? 'var(--team-accent, #2D5240)' : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : C.text, fontSize: 14.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' })
 export const lab: React.CSSProperties = { fontSize: 14, color: C.muted, display: 'block', marginTop: 10 }
 export const para: React.CSSProperties = { fontSize: 14.5, lineHeight: 1.5, color: C.muted, margin: '6px 0' }
 export const card: React.CSSProperties = { background: C.card, border: '1px solid ' + C.line, borderRadius: 14, padding: 14, marginBottom: 12 }

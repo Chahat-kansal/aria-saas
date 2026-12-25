@@ -14,7 +14,7 @@ export function askAboutHref(type: 'product' | 'staff' | 'supplier' | 'customer'
 export function AskAboutLink({ type, id, label }: { type: 'product' | 'staff' | 'supplier' | 'customer'; id: string; label: string }) {
   return (
     <Link href={askAboutHref(type, id, label)} aria-label={'Ask Aria about ' + label}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(127,184,151,0.35)', color: '#7FB897', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--team-line, rgba(127,184,151,0.35))', color: 'var(--team-accent, #7FB897)', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
       ✦ Ask Aria about this
     </Link>
   )

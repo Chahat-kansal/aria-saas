@@ -17,7 +17,7 @@ interface Liability { total_cents: number; counted: number; people: Array<{ staf
 interface Data { balances: Row[]; not_set: Array<{ id: string; name: string }>; team: Person[]; working?: Record<string, Working>; liability?: Liability; today?: string; rules?: { read_on: string; sources: Record<string, string>; long_service: string } }
 
 const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))' }
-const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
+const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,127,127,.35))', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
 const lab: React.CSSProperties = { fontSize: 14, color: C.muted, display: 'block' }
 const link: React.CSSProperties = { minHeight: 44, background: 'none', border: 'none', color: 'var(--text-primary, #E8EDE7)', fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer', padding: '0 2px', textAlign: 'left', textDecoration: 'underline' }
 const money = (cents: number) => '$' + ((Number(cents) || 0) / 100).toFixed(2)
@@ -69,7 +69,7 @@ export function LeaveBalances({ businessId }: { businessId: string }) {
           <label style={lab}>Hours in a usual day{who.day_hours != null && !who.day_hours_set ? ' (7.6 for full-time)' : ''}<input inputMode="decimal" value={f.day_hours} onChange={e => setF(v => ({ ...v, day_hours: e.target.value }))} placeholder={who.day_hours != null ? String(who.day_hours) : 'for example 6'} style={{ ...field, marginTop: 5 }} /></label>
           <label style={lab}>Agreed hours a week<input inputMode="decimal" value={f.week_hours} onChange={e => setF(v => ({ ...v, week_hours: e.target.value }))} placeholder={who.week_hours != null ? String(who.week_hours) : 'for example 24'} style={{ ...field, marginTop: 5 }} /></label>
         </>}
-        <button type="button" disabled={!canSave} onClick={() => void save({ ...f, as_at: f.as_at || d.today })} style={{ minHeight: 46, borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', opacity: canSave ? 1 : 0.55 }}>{busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" disabled={!canSave} onClick={() => void save({ ...f, as_at: f.as_at || d.today })} style={{ minHeight: 46, borderRadius: 10, border: 'none', background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #fff)', fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', opacity: canSave ? 1 : 0.55 }}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
       {who && who.builds_up.status !== 'accrues' && <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, marginTop: -6 }}>{who.builds_up.reason}</p>}
       {needsDay && <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, marginTop: -6 }}>{who!.name} is part-time, so tell Aria the hours in their usual day. Leave is earned in hours and this turns it into days.</p>}
@@ -82,7 +82,7 @@ export function LeaveBalances({ businessId }: { businessId: string }) {
           <div key={key} style={{ padding: '12px 2px', borderBottom: '1px solid ' + C.line }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
               <div style={{ minWidth: 0 }}><b style={{ fontSize: 15 }}>{b.staff_name ?? 'Former staff'}</b><span style={{ display: 'block', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>{kind(b.leave_type)}. {b.opening_balance_days} from {formatAuDate(b.as_at)}{built ? `, ${built}` : ''}, {b.taken_days} approved since</span></div>
-              <b style={{ fontSize: 17, whiteSpace: 'nowrap', color: b.remaining_days < 0 ? '#C0392B' : C.text }}>{b.remaining_days} days</b>
+              <b style={{ fontSize: 17, whiteSpace: 'nowrap', color: b.remaining_days < 0 ? 'var(--team-bad, #C0392B)' : C.text }}>{b.remaining_days} days</b>
             </div>
             {b.accrual_note && <p style={{ fontSize: 14, color: C.muted, margin: '4px 0 0', lineHeight: 1.45 }}>{b.accrual_note}</p>}
             {w && w.status === 'accrues' && <button type="button" style={link} aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? 'Hide the working' : 'How this was worked out'}</button>}

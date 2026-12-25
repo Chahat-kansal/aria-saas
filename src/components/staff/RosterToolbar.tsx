@@ -31,15 +31,15 @@ export default function RosterToolbar(props: Props) {
       <div className="flex items-center gap-2">
         <button onClick={props.onPrevWeek}
           className="w-11 h-11 rounded-lg flex items-center justify-center transition-colors"
-          style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}>
+          style={{ background: 'var(--team-up, rgba(255,255,255,0.06))', border: '1px solid var(--team-line, rgba(255,255,255,0.1))', color: 'var(--team-quiet, rgba(255,255,255,0.6))' }}>
           ‹
         </button>
-        <span className="text-sm font-medium text-white min-w-[130px] text-center">
+        <span className="text-sm font-medium text-[color:var(--team-ink,#fff)] min-w-[130px] text-center">
           {weekLabel(props.weekStart)}
         </span>
         <button onClick={props.onNextWeek}
           className="w-11 h-11 rounded-lg flex items-center justify-center transition-colors"
-          style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}>
+          style={{ background: 'var(--team-up, rgba(255,255,255,0.06))', border: '1px solid var(--team-line, rgba(255,255,255,0.1))', color: 'var(--team-quiet, rgba(255,255,255,0.6))' }}>
           ›
         </button>
       </div>
@@ -47,22 +47,22 @@ export default function RosterToolbar(props: Props) {
       <div className="flex gap-2 flex-wrap items-center">
         <button onClick={props.onCopyLastWeek}
           className={BTN_SECONDARY + ' hidden md:block'}
-          style={{ background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)' }}>
+          style={{ background: 'var(--team-up, rgba(255,255,255,0.04))', borderColor: 'var(--team-line, rgba(255,255,255,0.1))', color: 'var(--team-quiet, rgba(255,255,255,0.6))' }}>
           Copy last week
         </button>
         <button onClick={props.onAIDraft} disabled={props.isGenerating}
           className={BTN_SECONDARY + ' disabled:opacity-50'} aria-label="Draft with Aria"
-          style={{ background: 'rgba(127,184,151,0.12)', borderColor: 'rgba(127,184,151,0.4)', color: '#9AD0B2' }}>
+          style={{ background: 'var(--team-accent-soft, rgba(127,184,151,0.12))', borderColor: 'var(--team-line, rgba(127,184,151,0.4))', color: 'var(--team-accent, #9AD0B2)' }}>
           {props.isGenerating ? 'Drafting…' : <>Draft<span className="hidden md:inline"> with Aria</span></>}
         </button>
         <button onClick={props.onSave} disabled={!props.isDirty || props.isSaving}
           className={BTN + ' disabled:opacity-40'}
-          style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.8)' }}>
+          style={{ background: 'var(--team-up, rgba(255,255,255,0.08))', border: '1px solid var(--team-line, rgba(255,255,255,0.12))', color: 'var(--team-ink, rgba(255,255,255,0.8))' }}>
           {props.isSaving ? 'Saving…' : 'Save draft'}
         </button>
         <button onClick={props.onPublish} disabled={props.shiftCount === 0 || props.isPublishing}
           className={BTN + ' disabled:opacity-40 font-medium'}
-          style={{ background: '#2D5240', color: '#9AD0B2' }}>
+          style={{ background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #9AD0B2)' }}>
           {props.isPublishing ? 'Publishing…' : <>Publish<span className="hidden md:inline"> ({props.shiftCount} shifts)</span></>}
         </button>
       </div>

@@ -13,6 +13,7 @@ import { StaffPapers } from '@/components/staff/StaffPapers'
 import { AwardSettingsCard } from '@/components/staff/AwardSettingsCard'
 import { PayItemsCard } from '@/components/staff/PayItemsCard'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
+import { ownInk, tint } from '@/lib/staff/schedule-look'
 
 type Tab = 'overview' | 'visa' | 'pay' | 'bank' | 'skills' | 'documents' | 'leave'
 
@@ -53,13 +54,13 @@ function ExpiryBadge({ date, label }: { date?: string | null; label: string }) {
   if (!date) return <span className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Not recorded</span>
   const days = daysUntil(date)
   if (days === null) return null
-  const color = days < 0 ? '#ef4444' : days < 30 ? '#f97316' : days < 90 ? '#f59e0b' : '#22c55e'
+  const color = days < 0 ? 'var(--team-bad, #ef4444)' : days < 30 ? 'var(--team-warn, #f97316)' : days < 90 ? 'var(--team-warn, #f59e0b)' : 'var(--team-ok, #22c55e)'
   const label2 = days < 0 ? `Expired ${Math.abs(days)}d ago` : `${days}d remaining`
   return (
     <div>
       {/* FIX-ROUND-4B — dd/mm/yyyy, not ISO (falls back to the raw value if it is not a plain date). */}
       <span className="text-sm">{formatAuDate(date.slice(0, 10)) || date}</span>
-      <span className="ml-2 text-xs px-2 py-0.5 rounded" style={{ background: color + '22', color }}>{label2}</span>
+      <span className="ml-2 text-xs px-2 py-0.5 rounded" style={{ background: tint(color, 13.3), color }}>{label2}</span>
     </div>
   )
 }
@@ -194,11 +195,11 @@ export default function StaffProfilePage() {
   if (notFound) return (
     <div className="p-6 space-y-3" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       <p>Staff member not found.</p>
-      <Link href="/dashboard/staff" className="text-sm hover:underline" style={{ color: '#7FB897' }}>← Back to team</Link>
+      <Link href="/dashboard/staff" className="text-sm hover:underline" style={{ color: 'var(--team-accent, #7FB897)' }}>← Back to team</Link>
     </div>
   )
   if (!member) return loadFailed ? (
-    <div role="alert" className="p-6" style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>{loadFailed} <button type="button" onClick={() => { setLoadFailed(''); setLoading(true); void load() }} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid rgba(127,184,151,0.4)', background: 'transparent', color: 'inherit', fontSize: 15, cursor: 'pointer' }}>Try again</button></div>
+    <div role="alert" className="p-6" style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>{loadFailed} <button type="button" onClick={() => { setLoadFailed(''); setLoading(true); void load() }} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid var(--team-line, rgba(127,184,151,0.4))', background: 'transparent', color: 'inherit', fontSize: 15, cursor: 'pointer' }}>Try again</button></div>
   ) : null
 
   const displayName = member.preferred_name ?? `${member.first_name} ${member.last_name}`
@@ -209,15 +210,15 @@ export default function StaffProfilePage() {
   const inp = (k: keyof MemberDetail, type = 'text', placeholder = '') => (
     <input type={type} value={String(edit[k] ?? '')} onChange={e => setF(k, e.target.value)} placeholder={placeholder}
       className="w-full px-3 py-1.5 rounded-lg text-sm"
-      style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />
+      style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }} />
   )
 
   const sel = (k: keyof MemberDetail, opts: string[]) => (
     <select value={String(edit[k] ?? '')} onChange={e => setF(k, e.target.value)}
       className="w-full px-3 py-1.5 rounded-lg text-sm"
-      style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }}>
-      <option value="" style={{ background: '#1a2420', color: '#e8ede7' }}>— select —</option>
-      {opts.map(o => <option key={o} value={o} style={{ background: '#1a2420', color: '#e8ede7' }}>{o}</option>)}
+      style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }}>
+      <option value="" style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>— select —</option>
+      {opts.map(o => <option key={o} value={o} style={{ background: 'var(--team-field, #1a2420)', color: 'var(--text-primary, #e8ede7)' }}>{o}</option>)}
     </select>
   )
 
@@ -234,8 +235,8 @@ export default function StaffProfilePage() {
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-semibold shrink-0"
-            style={{ background: member.color ?? '#6366f1' }}>
+          <div className="w-14 h-14 rounded-full flex items-center justify-center text-[color:var(--team-on-accent,#fff)] text-xl font-semibold shrink-0"
+            style={{ background: member.color ?? 'var(--team-accent, #6366f1)' }}>
             {member.first_name[0]}{member.last_name[0]}
           </div>
           <div>
@@ -249,12 +250,12 @@ export default function StaffProfilePage() {
         <div className="flex gap-2 flex-wrap items-center">
           {/* PARITY-10 (L4) — ask about this staff member: id + name only; Aria re-reads the record. */}
           <AskAboutLink type="staff" id={member.id} label={displayName} />
-          {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? '#7FB897' : '#ef4444' }}>{saveMsg}</span>}
+          {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? 'var(--team-accent, #7FB897)' : 'var(--team-bad, #ef4444)' }}>{saveMsg}</span>}
           {editing ? (
             <>
               <button onClick={save} disabled={saving}
                 className="px-4 py-1.5 text-sm rounded-lg font-medium disabled:opacity-50"
-                style={{ background: '#2D5240', color: '#9AD0B2' }}>
+                style={{ background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #9AD0B2)' }}>
                 {saving ? 'Saving…' : 'Save'}
               </button>
               <button onClick={() => { setEditing(false); setEdit(member) }}
@@ -265,33 +266,33 @@ export default function StaffProfilePage() {
           ) : (
             <button onClick={() => setEditing(true)}
               className="px-4 py-1.5 text-sm rounded-lg"
-              style={{ border: '1px solid rgba(127,184,151,0.3)', color: '#7FB897' }}>
+              style={{ border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--team-accent, #7FB897)' }}>
               Edit
             </button>
           )}
           {canInvite && (
             <button onClick={sendInvite} disabled={inviting} className="px-4 py-1.5 text-sm rounded-lg"
-              style={{ border: '1px solid rgba(127,184,151,0.2)', color: '#7FB897' }}>
+              style={{ border: '1px solid var(--team-line, rgba(127,184,151,0.2))', color: 'var(--team-accent, #7FB897)' }}>
               {inviting ? 'Sending…' : 'Send portal invite'}
             </button>
           )}
           {invitePending && (
             <>
-              <span className="px-3 py-1.5 text-xs rounded-lg" style={{ background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.2)' }}>
+              <span className="px-3 py-1.5 text-xs rounded-lg" style={{ background: 'var(--team-warn-soft, rgba(251,191,36,0.1))', color: 'var(--team-warn, #fbbf24)', border: '1px solid rgba(251,191,36,0.2)' }}>
                 ⏳ Invite pending
               </span>
               <button onClick={resendInvite} disabled={inviting} className="px-4 py-1.5 text-sm rounded-lg"
-                style={{ border: '1px solid rgba(127,184,151,0.2)', color: '#7FB897' }}>
+                style={{ border: '1px solid var(--team-line, rgba(127,184,151,0.2))', color: 'var(--team-accent, #7FB897)' }}>
                 {inviting ? 'Sending…' : 'Resend invite'}
               </button>
             </>
           )}
           {hasPortal && (
             <>
-              <span className="px-3 py-1.5 text-xs rounded-lg bg-emerald-500/20 text-emerald-400">✓ Portal active</span>
+              <span className="px-3 py-1.5 text-xs rounded-lg bg-[var(--team-accent-soft,rgba(16,185,129,0.2))] text-[color:var(--team-ok,#34d399)]">✓ Portal active</span>
               <button onClick={sendLoginLink} disabled={sendingLoginLink}
                 className="px-4 py-1.5 text-sm rounded-lg"
-                style={{ border: '1px solid rgba(127,184,151,0.2)', color: '#7FB897' }}>
+                style={{ border: '1px solid var(--team-line, rgba(127,184,151,0.2))', color: 'var(--team-accent, #7FB897)' }}>
                 {sendingLoginLink ? 'Sending…' : 'Send login link'}
               </button>
             </>
@@ -303,8 +304,8 @@ export default function StaffProfilePage() {
         </div>
       </div>
 
-      {inviteMsg && <p className="text-sm" style={{ color: inviteMsg.startsWith('Invite') ? '#7FB897' : '#ef4444' }}>{inviteMsg}</p>}
-      {loginLinkMsg && <p className="text-sm" style={{ color: loginLinkMsg.startsWith('Login link') ? '#7FB897' : '#ef4444' }}>{loginLinkMsg}</p>}
+      {inviteMsg && <p className="text-sm" style={{ color: inviteMsg.startsWith('Invite') ? 'var(--team-accent, #7FB897)' : 'var(--team-bad, #ef4444)' }}>{inviteMsg}</p>}
+      {loginLinkMsg && <p className="text-sm" style={{ color: loginLinkMsg.startsWith('Login link') ? 'var(--team-accent, #7FB897)' : 'var(--team-bad, #ef4444)' }}>{loginLinkMsg}</p>}
 
       {/* Visa expiry alert banner */}
       {(() => {
@@ -316,7 +317,7 @@ export default function StaffProfilePage() {
         if (!alerts.length) return null
         return (
           <div className="rounded-xl px-4 py-3 flex items-center gap-2 text-sm"
-            style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#F87171' }}>
+            style={{ background: 'var(--team-bad-soft, rgba(239,68,68,0.1))', border: '1px solid rgba(239,68,68,0.3)', color: 'var(--team-bad, #F87171)' }}>
             ⚠ {alerts.join(' · ')} — update details or check with a registered migration agent.
           </div>
         )
@@ -328,8 +329,8 @@ export default function StaffProfilePage() {
           <button key={t.key} onClick={() => setTab(t.key)}
             className="px-4 py-2 text-sm transition-colors whitespace-nowrap"
             style={{
-              color: tab === t.key ? '#7FB897' : 'var(--text-secondary, #A8B5A8)',
-              borderBottom: tab === t.key ? '2px solid #7FB897' : '2px solid transparent',
+              color: tab === t.key ? 'var(--team-accent, #7FB897)' : 'var(--text-secondary, #A8B5A8)',
+              borderBottom: tab === t.key ? '2px solid var(--team-accent, #7FB897)' : '2px solid transparent',
               marginBottom: -1,
             }}>
             {t.label}
@@ -360,7 +361,7 @@ export default function StaffProfilePage() {
           {row('Mobile', member.mobile, inp('mobile', 'tel'))}
           {row('Notes', member.notes, <textarea value={String(edit.notes ?? '')} onChange={e => setF('notes', e.target.value)}
             rows={2} className="w-full px-3 py-1.5 rounded-lg text-sm resize-none"
-            style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
+            style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }} />)}
           <div className="col-span-2 mt-2">
             <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Emergency contact</p>
             <div className="grid grid-cols-2 gap-4">
@@ -385,8 +386,8 @@ export default function StaffProfilePage() {
             {row('Passport expiry', <ExpiryBadge date={member.passport_expiry_date} label="passport" />, inp('passport_expiry_date', 'date'))}
             {row('Right to work verified',
               member.right_to_work_verified
-                ? <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Verified {member.right_to_work_verified_date ?? ''}</span>
-                : <span className="text-xs px-2 py-0.5 rounded bg-red-500/20 text-red-400">Not verified</span>,
+                ? <span className="text-xs px-2 py-0.5 rounded bg-[var(--team-accent-soft,rgba(16,185,129,0.2))] text-[color:var(--team-ok,#34d399)]">Verified {member.right_to_work_verified_date ?? ''}</span>
+                : <span className="text-xs px-2 py-0.5 rounded bg-[var(--team-bad-soft,rgba(239,68,68,0.2))] text-[color:var(--team-bad,#f87171)]">Not verified</span>,
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={Boolean(edit.right_to_work_verified)} onChange={e => setF('right_to_work_verified', e.target.checked)} />
                 <span className="text-sm">Verified</span>
@@ -403,7 +404,7 @@ export default function StaffProfilePage() {
               </p>
               <button onClick={fetchVisaInsight} disabled={loadingInsight}
                 className="text-xs px-3 py-1 rounded-lg disabled:opacity-50"
-                style={{ background: 'rgba(45,82,64,0.3)', color: '#7FB897', border: '1px solid rgba(45,82,64,0.4)' }}>
+                style={{ background: 'var(--team-accent-soft, rgba(45,82,64,0.3))', color: 'var(--team-accent, #7FB897)', border: '1px solid var(--team-line, rgba(45,82,64,0.4))' }}>
                 {loadingInsight ? 'Analysing…' : 'Get Aria insight'}
               </button>
             </div>
@@ -428,11 +429,11 @@ export default function StaffProfilePage() {
                 value={String(edit.pay_rate_cents ? (Number(edit.pay_rate_cents) / 100).toFixed(2) : '')}
                 onChange={e => setF('pay_rate_cents', Math.round(Number(e.target.value) * 100))}
                 className="w-full px-3 py-1.5 rounded-lg text-sm"
-                style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
+                style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }} />)}
             {row('Superannuation', `${superRateFor(member.superannuation_rate)}%`,
               <input type="number" step="0.1" value={String(edit.superannuation_rate ?? 12)} onChange={e => setF('superannuation_rate', Number(e.target.value))}
                 className="w-full px-3 py-1.5 rounded-lg text-sm"
-                style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
+                style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }} />)}
             {row('Pay frequency', member.pay_frequency, sel('pay_frequency', ['weekly','fortnightly','monthly']))}
           </div>
           <NextRate id={params.id} onDone={load} />
@@ -464,7 +465,7 @@ export default function StaffProfilePage() {
       {/* Bank & Tax */}
       {tab === 'bank' && (
         <div className="space-y-3">
-          <div className="rounded-xl px-4 py-2 text-xs" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', color: '#f59e0b' }}>
+          <div className="rounded-xl px-4 py-2 text-xs" style={{ background: 'var(--team-warn-soft, rgba(245,158,11,0.08))', border: '1px solid rgba(245,158,11,0.2)', color: 'var(--team-warn, #f59e0b)' }}>
             Sensitive — only visible to authorised managers. Not shared with the staff portal.
           </div>
           <div className="grid grid-cols-2 gap-4 text-sm">
@@ -475,7 +476,7 @@ export default function StaffProfilePage() {
               <input type="text" value={String(edit.tax_file_number ?? '')} onChange={e => setF('tax_file_number', e.target.value)}
                 placeholder="123 456 789"
                 className="w-full px-3 py-1.5 rounded-lg text-sm"
-                style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
+                style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }} />)}
           </div>
         </div>
       )}
@@ -483,13 +484,13 @@ export default function StaffProfilePage() {
       {/* Skills */}
       {tab === 'skills' && (
         <div>
-          <p style={{ fontSize: 14.5, margin: '0 0 10px' }}>Skills are given on <Link href="/staff/setup" style={{ color: '#7FB897' }}>Staff app set-up</Link>.</p>
+          <p style={{ fontSize: 14.5, margin: '0 0 10px' }}>Skills are given on <Link href="/staff/setup" style={{ color: 'var(--team-accent, #7FB897)' }}>Staff app set-up</Link>.</p>
           {!(member.staff_member_skills ?? []).length
             ? <p className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>No skills assigned.</p>
             : <div className="flex flex-wrap gap-2">
                 {(member.staff_member_skills ?? []).map((s, i) => s.staff_skills && (
                   <div key={i} className="px-3 py-1.5 rounded-lg text-sm"
-                    style={{ background: (s.staff_skills.color ?? '#6366f1') + '22', color: s.staff_skills.color ?? '#6366f1' }}>
+                    style={{ background: tint(s.staff_skills.color ?? 'var(--team-accent, #6366f1)', 13.3), color: ownInk(s.staff_skills.color ?? 'var(--team-accent, #6366f1)') }}>
                     {s.staff_skills.name}
                     {s.certified_at && <span className="ml-2 text-xs opacity-70">cert {formatAuDate(s.certified_at.slice(0, 10))}</span>}
                   </div>
@@ -521,7 +522,7 @@ export default function StaffProfilePage() {
                       <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{formatAuDate(l.start_date) || l.start_date}</td>
                       <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{formatAuDate(l.end_date) || l.end_date}</td>
                       <td className="px-3 py-2">{l.days_taken ?? '—'}</td>
-                      <td className="px-3 py-2 capitalize" style={{ color: l.status === 'approved' ? '#7FB897' : 'var(--text-secondary, #A8B5A8)' }}>{l.status}</td>
+                      <td className="px-3 py-2 capitalize" style={{ color: l.status === 'approved' ? 'var(--team-accent, #7FB897)' : 'var(--text-secondary, #A8B5A8)' }}>{l.status}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -535,11 +536,11 @@ export default function StaffProfilePage() {
 /** TEAM-3 — a pay rise that starts on a day: rosters and pay before it keep the old rate. */
 function NextRate({ id, onDone }: { id: string; onDone: () => void | Promise<void> }) {
   const [rate, setRate] = useState(''), [from, setFrom] = useState(''), [busy, setBusy] = useState(false), n = Number(rate), ok = n >= 5 && n <= 500 && !!from
-  const box: React.CSSProperties = { display: 'block', width: '100%', minHeight: 44, marginTop: 4, padding: '8px 12px', borderRadius: 10, fontSize: 16, background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }
+  const box: React.CSSProperties = { display: 'block', width: '100%', minHeight: 44, marginTop: 4, padding: '8px 12px', borderRadius: 10, fontSize: 16, background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--team-line, rgba(127,184,151,0.3))', color: 'var(--text-primary, #E8EDE7)' }
   const save = async () => { setBusy(true); const r = await saveFetch(`/api/staff/members/${id}/pay-rates`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hourly_rate_dollars: n, rate_type: 'default', effective_from: from }) }); setBusy(false); if (r.ok) { setRate(''); setFrom(''); await onDone() } }
   return <div style={{ color: 'var(--text-secondary, #A8B5A8)', fontSize: 14 }}>
     <b style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>A new rate from a date</b>
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10, marginTop: 8 }}><label>New rate, $ an hour<input inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} style={box} /></label><label>Starts on<input type="date" value={from} onChange={e => setFrom(e.target.value)} style={box} /></label></div>
-    <button type="button" disabled={busy || !ok} onClick={() => void save()} style={{ minHeight: 44, marginTop: 10, padding: '0 16px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 15, opacity: busy || !ok ? 0.55 : 1, cursor: 'pointer' }}>{busy ? 'Saving…' : 'Set the new rate'}</button>
+    <button type="button" disabled={busy || !ok} onClick={() => void save()} style={{ minHeight: 44, marginTop: 10, padding: '0 16px', borderRadius: 10, border: 'none', background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #fff)', fontSize: 15, opacity: busy || !ok ? 0.55 : 1, cursor: 'pointer' }}>{busy ? 'Saving…' : 'Set the new rate'}</button>
   </div>
 }

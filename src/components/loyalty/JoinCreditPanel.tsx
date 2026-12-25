@@ -5,7 +5,7 @@ import type { JoinCounts, JoinReport } from '@/lib/loyalty/join-credit'
 
 const muted = 'var(--text-secondary, #A8B5A8)'
 const box: React.CSSProperties = { background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))', borderRadius: 12, padding: 16, color: 'var(--text-primary, #E8EDE7)' }
-const btn: React.CSSProperties = { minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.35)', background: 'transparent', color: '#7FB897', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }
+const btn: React.CSSProperties = { minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid var(--team-line, rgba(127,184,151,0.35))', background: 'transparent', color: 'var(--team-accent, #7FB897)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }
 
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
 export function countsLine(c: JoinCounts): string {
@@ -73,7 +73,7 @@ export function JoinCreditPanel({ staffMemberId }: { staffMemberId?: string }) {
           </select>
         )}
       </div>
-      {error && <p role="alert" style={{ fontSize: 13, color: '#ef4444', margin: '10px 0 0' }}>{error}</p>}
+      {error && <p role="alert" style={{ fontSize: 13, color: 'var(--team-bad, #ef4444)', margin: '10px 0 0' }}>{error}</p>}
       {!state && !error && <p style={{ fontSize: 13, color: muted, margin: '10px 0 0' }}>Loading…</p>}
       {state && !state.enabled && (
         <div>

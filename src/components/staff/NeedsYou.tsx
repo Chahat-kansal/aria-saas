@@ -13,9 +13,9 @@ import type { Candidate, Gap } from '@/lib/staff/cover'
 import { DOC_TYPES } from '@/lib/staff/doc-types'
 import type { BidList } from '@/lib/staff/open-rules-store'
 
-const C = { card: 'var(--bg-surface, #16211b)', up: 'var(--bg-elevated, #1f2c25)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', green: '#9AD0B2', deep: '#2D5240', red: '#F6A5A0', amber: '#F2C078' }
-const btn = (main = false): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' })
-const field: CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(232,237,231,.2)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
+const C = { card: 'var(--bg-surface, #16211b)', up: 'var(--bg-elevated, #1f2c25)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', green: 'var(--team-accent, #9AD0B2)', deep: 'var(--team-accent, #2D5240)', red: 'var(--team-bad, #F6A5A0)', amber: 'var(--team-warn, #F2C078)' }
+const btn = (main = false): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap', background: main ? C.deep : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : C.text, border: main ? '1px solid ' + C.deep : '1px solid var(--team-line, rgba(232,237,231,.24))', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' })
+const field: CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid var(--team-line, rgba(232,237,231,.2))', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
 const hm = (s: string) => s.slice(11, 16)
 const day = (s: string) => new Date(s.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const span = (a: string, b: string) => `${day(a)} ${hm(a)}–${hm(b)}`
@@ -93,7 +93,7 @@ export function OwnerSheet({ title, onClose, children }: { title: string; onClos
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
   return (
     <div className="team-sheet" onClick={e => { if (e.target === e.currentTarget) onClose() }} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: '#16211b', color: C.text, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '20px 20px 0 0', border: '1px solid ' + C.line, padding: '16px 16px calc(20px + env(safe-area-inset-bottom))' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: 'var(--team-card, #16211b)', color: C.text, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '20px 20px 0 0', border: '1px solid ' + C.line, padding: '16px 16px calc(20px + env(safe-area-inset-bottom))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{title}</h2><button type="button" onClick={onClose} aria-label="Close" style={{ ...btn(), width: 44, padding: 0 }}>✕</button></div>
         {children}
       </div>
