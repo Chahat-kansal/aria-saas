@@ -57,6 +57,10 @@ describe('leave asked for and not yet answered', () => {
   const ask = (id: string) => ({ staff_id: id, start_date: WEEK, end_date: WEEK, leave_type: 'annual', status: 'pending' }), two = names.slice(0, 2).map(i => ({ id: i, name: i }))
   it('other people go first', () => { const r = plan({ staff: two, leave: [ask('ana')] as never }); expect(r.shifts.map(s => s.staff_member_id)).toEqual(['ben']); expect(r.warnings.join(' ')).not.toContain('asked for leave') })
   it('even over somebody with fewer agreed hours left, or who usually works that day', () => { const r = plan({ staff: two, leave: [ask('ana')] as never, steady: { contract: { ana: 5 } }, noticed: [{ kind: 'prefer', staff: 'ana', dow: 1 }] }); expect(r.shifts.map(s => s.staff_member_id)).toEqual(['ben']) })
+  it('with a day each to give, the one who has not asked gets that day', () => {
+    const r = plan({ staff: two, hours: [0, 1, 2, 3, 4, 5, 6].map(d => ({ day_of_week: d, open_time: '09:00:00', close_time: '15:00:00', is_closed: d !== 1 && d !== 2 })) as never, leave: [ask('ana')] as never, steady: { contract: { ana: 5.5, ben: 5.5 } } })
+    expect(r.shifts.map(s => [s.start_time.slice(8, 10), s.staff_member_id])).toEqual([['01', 'ben'], ['02', 'ana']])
+  })
   it('if nobody else can, they stay on and it is said, by name and day', () => {
     const r = plan({ staff: two, minCover: 2, leave: [ask('ana')] as never }); expect(r.shifts).toHaveLength(2)
     expect(r.warnings).toContain('ana has asked for leave on Mon 1 Feb and is rostered then, because nobody else could do it. Answer the request first.')
@@ -68,7 +72,7 @@ describe('people who work nights', () => {
   const past = (id: string, ds: string[], a: string, z: string, over = true) => ds.map(d => ({ staff_member_id: id, start_time: `${day(d)}T${a}:00`, end_time: `${day(over ? String(+d + 1).padStart(2, '0') : d)}T${z}:00`, break_minutes: 30 }))
   it('are known from their own recent weeks: two shifts in three while the shop is shut, and at least three of them', () => {
     // Mondays 4, 11, 18, 25 and Tuesdays 5, 12; one odd Friday.
-    const r = usualNights([...past('nia', ['04', '11', '18', '25', '05', '12'], '22:00', '04:00'), ...past('nia', ['08'], '09:00', '12:00', false), ...past('dan', ['04', '11', '18'], '09:00', '15:00', false), ...past('dan', ['05'], '22:00', '04:00'), ...past('new', ['04', '05'], '22:00', '04:00')], hours as never)
+    const r = usualNights([...past('nia', ['04', '11', '18', '25', '05', '12'], '22:00', '04:00'), ...past('nia', ['06'], '22:00', '04:00') /* one odd Wednesday */, ...past('nia', ['08'], '09:00', '12:00', false), ...past('dan', ['04', '11', '18'], '09:00', '15:00', false), ...past('dan', ['05'], '22:00', '04:00'), ...past('new', ['04', '05'], '22:00', '04:00')], hours as never)
     expect(r).toEqual({ nia: [night, { ...night, dow: 2 }] })
   })
   it('get their own nights, into the next morning, with their own break, and never a day shift even when the day is short', () => {
@@ -76,6 +80,12 @@ describe('people who work nights', () => {
     expect(r.shifts.map(s => [s.start_time, s.end_time, s.break_minutes, s.hours])).toEqual([['2027-02-01T22:00:00', '2027-02-02T04:00:00', 30, 5.5], ['2027-02-03T22:00:00', '2027-02-04T04:00:00', 30, 5.5]]); expect(r.shifts[0].why).toBe('ana usually works 22:00 to 04:00 on Mondays.'); expect(r.openings.length).toBeGreaterThan(5)
   })
   it('short of their agreed hours, they get another night of the same kind', () => { const r = plan({ staff: [{ id: 'ana', name: 'ana' }], hours: hours as never, nights: { ana: [night] }, steady: { contract: { ana: 11 } } }); expect(r.shifts.map(s => s.start_time.slice(11, 16))).toEqual(['22:00', '22:00']) })
+  it('their own break is kept, and rest is counted from the morning they finish', () => {
+    const one = { staff: [{ id: 'ana', name: 'ana' }], hours: hours as never, nights: { ana: [{ ...night, break_minutes: 45 }] } }
+    expect(plan(one).shifts[0]).toMatchObject({ break_minutes: 45, hours: 5.25 })
+    // On at 1 pm on Tuesday by the owner's hand: nine hours after 4 am, not thirteen after midnight.
+    expect(plan({ ...one, booked: [{ staff_member_id: 'ana', start_time: '2027-02-02T13:00:00', end_time: '2027-02-02T15:00:00' }] }).shifts).toEqual([])
+  })
   it('not on leave, and not into a morning they can’t work', () => {
     const one = { staff: [{ id: 'ana', name: 'ana' }], nights: { ana: [night] } }
     expect(plan({ ...one, leave: [{ staff_id: 'ana', start_date: WEEK, end_date: WEEK, leave_type: 'annual', status: 'approved' }] as never }).shifts).toEqual([])

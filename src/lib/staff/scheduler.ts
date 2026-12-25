@@ -520,16 +520,6 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   // ── 3d. Still more than two hours short after that: one more shift, the shortest there is, lands them within two hours over instead. ──
   for (const p of people) topUp(p, AGREED_SLACK_HOURS * 60 + 1)
 
-  // ── 3e. Somebody is still on a day they have asked to have off. By now everyone's week is known, so it is offered to the others once more:
-  //        whoever can do all of it takes it. If nobody can, they stay on and it is said by name, below. ──
-  const asked = () => people.flatMap(p => p.placed.filter(x => x.drafted && asksOff(p, x.date)).map(x => ({ p, x })))
-  for (const { p, x } of asked()) {
-    const d = open.find(o => o.date === x.date)!, to = people.filter(o => o !== p && !asksOff(o, x.date) && !refusal(o, x.date, x.start, x.end)).sort((a, b) => paidMin(a) / a.target - paidMin(b) / b.target || a.s.name.localeCompare(b.s.name))[0]
-    if (!to) continue
-    p.placed.splice(p.placed.indexOf(x), 1); mark(d, x.start, x.end, -1)
-    place(to, d, x.start, x.end, 'need', `${p.s.name.split(' ')[0]} has asked for that day off, and ${to.s.name.split(' ')[0]} can do it.`)
-  }
-
   /** Nobody free for the edge of a day: someone already on may stay longer, up to 10 hours on site. */
   function stretch(p: Person, d: OpenDay) {
     const x = p.placed.find(y => y.drafted && y.date === d.date)
