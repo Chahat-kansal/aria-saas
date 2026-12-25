@@ -28,7 +28,7 @@ import DayLine, { WIDE } from './DayLine'
 import { L, plain } from './dayline-bits'
 import { btn, send } from './hr-ui'
 import { CoverSheet, OpenShiftSheet, OwnerSheet } from './NeedsYou'
-import { DayMoney, ProblemList, ShapeTab, WhoCanCome, type CoverAsk } from './DrawerTabs'
+import { ProblemList, ShapeTab, WhoCanCome, type CoverAsk } from './DrawerTabs'
 import { DARK, skin } from './grid-bits'
 import { LeaveForm, ManyBar } from './GridForms'
 import GridMenu, { type GridItem } from './GridMenu'
@@ -222,7 +222,7 @@ export default function Schedule({ data, week, days, site, venue, shifts, breach
   const late = published && tools.dirty ? breaches.filter(b => b.kind === 'short_notice' && b.shift_id && JSON.stringify(shifts.find(s => s.id === b.shift_id)) !== JSON.stringify(saved?.find(s => s.id === b.shift_id))) : [], lateKey = late.map(b => b.shift_id).join(), notice = lateKey && lateKey !== quiet ? late[0] : null
   const coverTab = (on: boolean) => <WhoCanCome ask={cover} data={data} shifts={shifts} site={site} phones={on} touch={!wide} onAsk={setCover} onGive={(s, p) => { change1({ ...giveTo(s, { id: p.id, name: p.name, color: whoIs(p.id)?.color }), cost_cents: p.cost_cents ?? 0 }, `${p.name} has it now. Not saved yet.`); setCover(null) }} onPut={(p, start, end, brk, role) => { const d = start.slice(0, 10), s0 = make(p.id, d, minuteOf(d, start), minuteOf(d, end), brk, null); if (!s0) return; const s = { ...s0, role: role ?? s0.role, cost_cents: p.cost_cents ?? 0 }; onChange([...shifts, s], `${p.name} is on your draft, ${timesOf(s)}. Not saved yet.`); setCover(null) }} />
   const drawerNow: DrawerTab[] = drawer.flatMap<DrawerTab>(t => (t.id === 'bad' ? [{ ...t, body: <><ProblemList breaches={breaches} shifts={shifts} data={data} onGo={id => openSheet({ k: 'shift', id })} onFix={applyFix} />{t.body}</> }, { id: 'cover', label: 'Who can come', body: coverTab(tab === 'cover') }]
-    : t.id === 'money' ? [{ ...t, body: <><DayMoney days={days} shifts={shifts} data={data} priced={priced} targetPct={targetPct} />{t.body}</> }, { id: 'shape', label: 'Shape', body: <ShapeTab days={days} shifts={shifts} data={data} areas={known} on={!wide || tab === 'shape'} /> }] : [t]))
+    : t.id === 'money' ? [t /* the days against the plan are the page's own card (SalesPlanDrawer): a second copy here showed new hours beside old wages */, { id: 'shape', label: 'Shape', body: <ShapeTab days={days} shifts={shifts} data={data} areas={known} on={!wide || tab === 'shape'} /> }] : [t]))
   const sent = focus ? data.people.find(p => p.id === focus) ?? null : null
   const openShift = openId ? data.open.find(o => o.id === openId) : null
   const foot = <>{empty.map(a => <p key={a.name} style={{ fontSize: grid ? 13 : 14.5, margin: grid ? '2px 0' : '8px 0 0' }}><b>{a.name}:</b> nobody {a.days.length === shown.length && shown.length > 1 ? 'all week' : `on ${a.days.map(d => dayName(d)).join(', ').replace(/, ([^,]*)$/, ' and $1')}`}.</p>)}
