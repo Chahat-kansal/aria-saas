@@ -48,6 +48,10 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: result.status ?? 500 })
 
   // Lock all timesheets included in this run
+  // TEAM-7 — THE TRUTH ABOUT THIS STEP: it locks nothing. It sets approved = true on timesheets that had to be approved
+  // already to be in the run. No column says "paid" or "locked", and nothing stops a timesheet being edited afterwards.
+  // POST /api/staff/payroll/approve does not even do this. A real lock needs schema (docs/aria/ddl-pack/24_team7_pay.sql).
+  // What stops hours being paid twice is the check in src/lib/staff/payroll-once.ts, not this update.
   const { data: lines, error: linesErr } = await supabase.from('payroll_line_items')
     .select('timesheet_ids').eq('payroll_run_id', params.id)
   if (linesErr) return NextResponse.json({ error: `Payroll approved, but timesheets were not locked: ${linesErr.message}` }, { status: 500 })

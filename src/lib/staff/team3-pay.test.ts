@@ -284,7 +284,16 @@ describe('the whole path, against the fake database', () => {
     expect(kit.net_pay_cents).toBe(35000 - TAX)
     // The run is approved: what came off is read back from it, so the next run takes nothing more.
     rowsOf('payroll_runs').push({ id: '00000000-0000-4000-8000-0000000000d1', business_id: 'b1', period_start: '2026-12-14', period_end: '2026-12-20', status: 'approved', approved_at: '2026-12-21T01:00:00Z', stp_lodged_at: null, line_items: lines })
-    expect((await buildPayrollRun('b1', '2026-12-14', '2026-12-20')).find(l => l.staff_member_id === SAM)!.early_pay).toBeUndefined()
+    // TEAM-7 (25 Dec 2026) — this line used to build the same week again and find Sam's line on it: the same hours in a second
+    // run, which is the pay-twice fault. Hours already in a run are now left out, so the next run needs hours of its own.
+    // What is asserted is unchanged: the next run takes no more early pay. The new timesheet is then removed from the
+    // fake so the rest of this test reads the same data as before.
+    expect((await buildPayrollRun('b1', '2026-12-14', '2026-12-20')).find(l => l.staff_member_id === SAM)).toBeUndefined()
+    rowsOf('pos_timesheets').push({ ...rowsOf('pos_timesheets').find(t => t.staff_member_id === SAM)!, id: 'next', clock_in: at(16, '09:00'), clock_out: at(16, '14:00') })
+    const next = (await buildPayrollRun('b1', '2026-12-14', '2026-12-20')).find(l => l.staff_member_id === SAM)!
+    expect(next.timesheet_ids).toEqual(['next'])
+    expect(next.early_pay).toBeUndefined()
+    rowsOf('pos_timesheets').pop()
     as('u-sam')
     const mine = (await call(myPayslips, 'GET')).json.payslips as Array<{ employee: string; early_pay: unknown[]; net_cents: number; paid_on: string }>
     expect(mine).toHaveLength(1)                                                                               // their own line only
