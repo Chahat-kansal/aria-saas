@@ -137,3 +137,8 @@ Measured on the 35-person shop in memory, with bar 11's own sums (`roster-big-sh
 - **Wage target.** The strip and the Problems sentence read the sales plan. Nothing on the roster page works one out for itself.
 
 Gates: tsc 0. Whole suite 8,990 of 8,993; the three red are in the pay and day lanes' files. No browser run, no production build.
+
+## Round 4 (26 December)
+- **Visas and work rights stop again.** This replaces the round 3 "Certificates" line. A visa, work permit, VEVO or work-rights paper that has run out keeps the person off Aria's build, shows as a breach on the roster check, and holds a publish when the owner's "certificate has run out" stop is on. Driver's licence, ID, passport and vaccination are still only flagged.
+- **A draft over a published week.** The open shifts Aria puts up wait with the other changes. Staff see them, and are told, only after the next publish. The test is the time the open shift was made against the time the week last went out. Open shifts staff can already see stay up, are not opened twice, and count as cover in the next build. "Drop my changes" takes off the waiting ones only.
+- One limit: an open shift staff can already see is no longer taken down by a new build. The owner takes it off by hand.

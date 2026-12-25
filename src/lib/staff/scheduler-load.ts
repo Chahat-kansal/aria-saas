@@ -2,6 +2,7 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
+import { seenBefore } from './build-openings'
 import { readStaffingRules } from './cover-rules'
 import { usualArea as usualAreaOf } from './schedule-grid'
 import { usualNights } from './usual-nights'
@@ -140,7 +141,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status,notes')
       .eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', weekEnd).gte('end_date', weekStart),
     readStaffingRules(businessId).then(r => ({ data: r.rows, error: null as { message: string } | null })),
-    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status,area_id,outlet_id,ai_generated')
+    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status,area_id,outlet_id,ai_generated,created_at')
       .eq('business_id', businessId).gte('start_time', toAESTStart(addDaysYmd(weekStart, -1), tz)).lt('start_time', toAESTStart(addDaysYmd(weekStart, 8), tz)).order('id')),
     supabaseAdmin.from('pos_outlets').select('id').eq('business_id', businessId),
     supabaseAdmin.from('agent_settings').select('config').eq('business_id', businessId).eq('agent_type', 'labour_optimisation').maybeSingle(),
@@ -192,8 +193,9 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   if (recentErr) throw new Error('pos_rosters read failed: ' + recentErr.message)
   const recent = ((recentRows ?? []) as Array<{ week_start: string; shifts: unknown }>).flatMap(w => usableShifts(w.shifts, tz).shifts.filter(s => !s.absent)), nights = usualNights(recent, (hoursQ.data ?? []) as HoursRow[])
   const usualArea = Object.fromEntries(staff.flatMap(s => { const id = usualAreaOf(s.id, recent); return id && live.has(id) ? [[s.id, id]] : [] }))
-  // Open shifts the owner made fill their hours. The ones Aria's last build made are left out: this build makes that list again.
-  const openNow = ((extraQ.data ?? []) as Array<Record<string, unknown>>).filter(s => s.status === 'open' && !s.staff_member_id && s.ai_generated !== true && s.end_time && (!s.outlet_id || !outletId || s.outlet_id === outletId)).map(s => ({ start_time: naiveWall(String(s.start_time), tz), end_time: naiveWall(String(s.end_time), tz), area_id: (s.area_id as string | null) ?? null }))
+  // Open shifts the owner made fill their hours, and so do any staff can already see. The rest of Aria's last list is left out: this build makes it again.
+  const wentOut = thisWeek.published ? (thisWeek.row?.published_at as string | null | undefined) ?? null : null
+  const openNow = ((extraQ.data ?? []) as Array<Record<string, unknown>>).filter(s => s.status === 'open' && !s.staff_member_id && (s.ai_generated !== true || seenBefore(String(s.created_at), wentOut)) && s.end_time && (!s.outlet_id || !outletId || s.outlet_id === outletId)).map(s => ({ start_time: naiveWall(String(s.start_time), tz), end_time: naiveWall(String(s.end_time), tz), area_id: (s.area_id as string | null) ?? null }))
   // TEAM-5 — what the owner usually changes is only read when they said to use it.
   // Agreed hours on a person's file count too; a number typed for the auto-built week wins. Casual people have none.
   const onFile = Object.fromEntries(((staffQ.data ?? []) as unknown as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).flatMap(m => { const h = m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours; return h && h > 0 && h <= 38 ? [[m.id, h]] : [] }))

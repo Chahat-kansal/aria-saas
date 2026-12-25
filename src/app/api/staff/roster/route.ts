@@ -7,6 +7,7 @@ import { hidePay, logTeamUse, routeGate, may } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import { skippedNote, usableShifts } from '@/lib/staff/roster-shape'
+import { setBuildOpenings } from '@/lib/staff/build-openings'
 import { existsMessage, lockedTotals, readWeek, readWorkingWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
 import { savePending } from '@/lib/staff/roster-pending'
 import { mondayOf } from '@/lib/staff/schedule-week'
@@ -135,6 +136,8 @@ async function _DELETE(req: Request) {
   { const refused = await logTeamUse(g.actor, 'edit_roster', `Dropped unpublished changes for the week of ${week}`, { type: 'pos_rosters' }); if (refused) return refused }
   const now = await readWeek(g.db, g.bid, mondayOf(week), await resolveBusinessTimezone(g.bid), site)
   await savePending(g.bid, now.outletId, mondayOf(week), null)
+  // The open shifts a build put up are part of what is being dropped. Any that staff can already see stay.
+  if (now.published) try { await setBuildOpenings(g.bid, now.outletId, mondayOf(week), []) } catch (e) { console.error('[staff/roster] waiting open shifts were not dropped:', e instanceof Error ? e.message : String(e)); return NextResponse.json({ error: 'Your changes were dropped, but the open shifts made with them are still there. Take them off on the roster.' }, { status: 500 }) }
   return NextResponse.json({ ok: true })
 }
 
