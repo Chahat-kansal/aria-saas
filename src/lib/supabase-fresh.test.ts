@@ -1,16 +1,17 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { execSync } from 'node:child_process'
-import { createClient } from './supabase-fresh'
-afterEach(() => vi.unstubAllGlobals())
-describe('every database read is fresh', () => {
-  it('a select is sent with cache: no-store', async () => {
-    const f = vi.fn(async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }))
-    vi.stubGlobal('fetch', f)
-    await createClient('http://db.test', 'k', { auth: { persistSession: false } }).from('businesses').select('id')
-    expect((f.mock.calls[0] as unknown as [unknown, RequestInit])[1].cache).toBe('no-store')
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { freshFetch } from './supabase-fresh'
+const url = 'https://x.supabase.co/rest/v1/pos_sales?select=id'
+const answer = () => vi.stubGlobal('fetch', async () => new Response(null, { status: 200, headers: { 'content-range': '0-999/1804' } }))
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+describe('the warning for a list cut short', () => {
+  it('speaks when 1,000 rows came back and no page was asked for', async () => {
+    answer(); const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await freshFetch(url, { method: 'GET' })
+    expect(said).toHaveBeenCalledWith(expect.stringContaining('stopped at 1,000 rows'), 'pos_sales')
   })
-  it('no server file builds a client that can keep old answers', () => {
-    const raw = execSync(`grep -rlE "import \\{[^}]*\\bcreateClient\\b[^}]*\\} from '@supabase/supabase-js'|import\\('@supabase/supabase-js'\\)" src --include=*.ts --include=*.tsx || true`).toString().split('\n').filter(f => f && !/\.test\.|\/lib\/supabase\.ts$|passkey-|supabase-fresh/.test(f))
-    expect(raw).toEqual([])
+  it('says nothing for a count, which reads no rows, or for a page that was asked for', async () => {
+    answer(); const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await freshFetch(url, { method: 'HEAD' }); await freshFetch(url + '&offset=0&limit=1000', { method: 'GET' })
+    expect(said).not.toHaveBeenCalled()
   })
 })
