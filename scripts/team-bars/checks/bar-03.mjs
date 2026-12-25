@@ -1,10 +1,11 @@
 // Bar 3 — at 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference.
 // Name column and day row stay fixed. Sort by any column in one click. A week opens in under 2 seconds.
+// Ported 25 Dec from the old schedule's markers to the names in CONTRACT.md, when the new grid was built.
 // The roster is judged as it opens: nothing is switched on, hidden or scrolled first, because that is what a manager meets.
-import { rowsInSight, ms } from '../lib.mjs'
+import { must, sel, rowsInSight, ms } from '../lib.mjs'
 
 const h1 = n => String(+(+n).toFixed(1))
-const NEEDED = 20, OPEN_MS = 2000, COLUMNS = ['name', 'area', 'rostered hours', 'agreed hours', 'difference']
+const NEEDED = 20, OPEN_MS = 2000
 
 export default async function (t) {
   const { key, db } = t
@@ -23,73 +24,79 @@ export default async function (t) {
       await route.fulfill({ response: r, json: j })
     } catch { await route.abort().catch(() => {}) } // the page was closed while this was in the air
   }))
-  const ready = async () => { await p.locator('[data-person]').first().waitFor({ timeout: 240000 }); await p.locator('[data-shift]').first().waitFor({ timeout: 240000 }) }
-  // ── how long the week takes to open: three fresh opens after one to let the dev server build the page; the quickest is the one judged ──
-  await w.go(path); await ready(); await p.waitForTimeout(2000)
+  // The old schedule drawing in the grid's place = not built.
+  await w.go(path); await p.locator(`${sel('roster-grid')}, [aria-label="Schedule"]`).first().waitFor({ state: 'attached', timeout: 240000 }).catch(() => {})
+  await must(p, 'roster-grid', {}, 5000)
+  const ready = async () => { await p.locator(sel('roster-person-row')).first().waitFor({ timeout: 240000 }); await p.locator(`${sel('roster-person-row')} ${sel('shift-chip')}`).first().waitFor({ timeout: 240000 }) }
+  // ── how long the week takes to open: five fresh opens after the first; the MIDDLE one is judged, so one lucky open cannot pass it ──
+  await ready(); await p.waitForTimeout(2000)
   const times = []
-  for (let i = 0; i < 3; i++) { const at = Date.now(); await w.go(path); await ready(); times.push(Date.now() - at); await p.waitForTimeout(1500) }
+  for (let i = 0; i < 5; i++) { const at = Date.now(); await w.go(path); await ready(); times.push(Date.now() - at); await p.waitForTimeout(1500) }
   await t.reload(w, ready); await p.waitForTimeout(2500)
   await t.shot(w, 'as-it-opens')
 
   // ── on the screen, as it opens ──
   const seen = await rowsInSight(p)
-  const drawn = await p.evaluate(() => [...document.querySelectorAll('[data-person]')].map(r => ({ id: r.getAttribute('data-person'), text: (r.firstElementChild?.innerText ?? '').replace(/\s+/g, ' ').trim() })))
-  t.shown('all 35 stored people have a row on the roster', drawn.length === 35 && people.every(x => drawn.some(d => d.id === x.id && d.text.includes(x.name))), `${drawn.length} rows`, '35, each with its stored name')
+  const drawn = await p.locator(sel('roster-person-row')).evaluateAll(r => r.map(x => { const n = x.querySelector('[data-testid="roster-person-name"]'), cols = {}; let cut = 0; for (const c of x.querySelectorAll('[data-testid="roster-col"]')) { cols[c.getAttribute('data-col')] = { v: c.getAttribute('data-value'), text: c.innerText.replace(/\s+/g, ' ').trim() }; if (c.scrollWidth > c.clientWidth + 1 && c.getAttribute('data-col') === 'area') cut = 1 } return { id: x.getAttribute('data-staff-id'), name: (n?.innerText ?? '').replace(/\s+/g, ' ').trim(), nameCut: !!n && n.scrollWidth > n.clientWidth + 1, areaCut: !!cut, cols } }))
+  const of = id => drawn.find(d => d.id === id)
+  t.shown('all 35 stored people have a row on the roster', drawn.length === 35 && people.every(x => !!of(x.id)), `${drawn.length} rows`, '35')
   t.shown(`at least ${NEEDED} people rows wholly in sight without scrolling`, seen.in_sight >= NEEDED, `${seen.in_sight} of ${seen.total} in sight (a row is ${seen.row_height}px tall)`, `${NEEDED} or more`)
 
-  // Each row's own words against what is stored for that person.
-  const has = { name: 0, area: 0, 'rostered hours': 0, 'agreed hours': 0, difference: 0 }, judged = { area: 0, 'agreed hours': 0, difference: 0 }
+  // Each row's own words, column by column, against what is stored for that person. The number must be in the words, not only in the attribute.
+  const has = { name: 0, area: 0, 'rostered hours': 0, 'agreed hours': 0, difference: 0 }, judged = { name: 35, area: 0, 'rostered hours': 35, 'agreed hours': 0, difference: 0 }
+  const says = (c, n) => !!c && Number(c.v) === n && new RegExp(`(^|[^\\d.])${h1(Math.abs(n)).replace('.', '\\.')}(?![\\d.])`).test(c.text)
   for (const x of people) {
-    const text = drawn.find(d => d.id === x.id)?.text ?? ''
-    if (text.includes(x.name)) has.name++
-    const rest = text.replace(x.name, ' ')
-    if (new RegExp(`(^|[^\\d.])${h1(x.rostered).replace('.', '\\.')}(?![\\d.])`).test(rest)) has['rostered hours']++
-    if (x.areas.length) { judged.area++; if (x.areas.every(a => rest.includes(a))) has.area++ }
-    if (x.agreed !== null) {
-      judged['agreed hours']++
-      const agreedAt = new RegExp(`(^|[^\\d.])${h1(x.agreed).replace('.', '\\.')}(?![\\d.])[^\\d]*agreed`).test(rest)
-      if (agreedAt) has['agreed hours']++
-      // The difference has to be a figure of its own, beside the two it comes from: only judged where it is not zero.
-      const diff = +(x.rostered - x.agreed).toFixed(1)
-      if (diff !== 0) { judged.difference++; const others = rest.replace(new RegExp(`(^|[^\\d.])${h1(x.rostered).replace('.', '\\.')}(?![\\d.])`), ' ').replace(new RegExp(`(^|[^\\d.])${h1(x.agreed).replace('.', '\\.')}(?![\\d.])`), ' '); if (new RegExp(`(^|[^\\d.])${h1(Math.abs(diff)).replace('.', '\\.')}(?![\\d.])`).test(others)) has.difference++ }
-    }
+    const d = of(x.id), c = d?.cols ?? {}
+    if (d?.name === x.name) has.name++
+    if (says(c.hours, x.rostered)) has['rostered hours']++
+    if (x.areas.length) { judged.area++; if (x.areas.every(a => c.area?.text.includes(a))) has.area++ }
+    if (x.agreed === null) continue
+    judged['agreed hours']++; if (says(c.agreed, x.agreed)) has['agreed hours']++
+    const diff = +(x.rostered - x.agreed).toFixed(1)
+    // Over and under must be told apart in the words (a sign, or "over" / "under"), not by colour alone.
+    if (diff !== 0) { judged.difference++; if (says(c.diff, diff) && (diff > 0 ? /\+|over/i : /[-\u2212]|under/i).test(c.diff.text)) has.difference++ }
   }
-  t.shown('each row shows the name', has.name === 35, `${has.name} of 35`, '35 of 35')
-  t.shown('each row shows the area or areas the person is rostered in', has.area === judged.area, `${has.area} of ${judged.area} rostered people`, `${judged.area} of ${judged.area}`)
-  t.shown('each row shows the rostered hours stored for that person', has['rostered hours'] === 35, `${has['rostered hours']} of 35`, '35 of 35')
-  t.shown('each row with agreed hours shows them', has['agreed hours'] === judged['agreed hours'], `${has['agreed hours']} of ${judged['agreed hours']}`, `${judged['agreed hours']} of ${judged['agreed hours']}`)
-  t.shown('each row whose rostered and agreed hours differ shows the difference', judged.difference > 0 && has.difference === judged.difference, `${has.difference} of ${judged.difference}`, `${judged.difference} of ${judged.difference}`)
+  const full = c => judged[c] > 0 && has[c] === judged[c]
+  t.shown('each row shows the name', full('name'), `${has.name} of 35`, '35 of 35')
+  t.shown('each row shows the area or areas the person is rostered in', full('area'), `${has.area} of ${judged.area} rostered people`, `${judged.area} of ${judged.area}`)
+  t.shown('each row shows the rostered hours stored for that person', full('rostered hours'), `${has['rostered hours']} of 35`, '35 of 35')
+  t.shown('each row with agreed hours shows them', full('agreed hours'), `${has['agreed hours']} of ${judged['agreed hours']}`, `${judged['agreed hours']} of ${judged['agreed hours']}`)
+  t.shown('each row whose rostered and agreed hours differ shows the difference, over or under', full('difference'), `${has.difference} of ${judged.difference}`, `${judged.difference} of ${judged.difference}`)
+  t.note(`Cut short with dots on screen: ${drawn.filter(d => d.nameCut).length} names, ${drawn.filter(d => d.areaCut).length} areas. The full words are in the row but a person cannot read the end of them.`)
 
-  // ── the name column and the day row stay put ──
-  const box = p.locator('[data-line-box]')
-  const pinned = await box.evaluate(async b => {
-    const wait = () => new Promise(r => setTimeout(r, 350))
-    const row = [...b.querySelectorAll('[data-person]')][5], name = row?.firstElementChild, head = b.querySelector('button[aria-label^="Sort by"]')?.closest('div')?.parentElement
-    if (!row || !name || !head) return { name: false, day: false, why: 'the rows or the day row were not found' }
-    b.scrollLeft = 0; b.scrollTop = 0; await wait()
-    const n0 = name.getBoundingClientRect().left, room = b.scrollWidth - b.clientWidth
-    b.scrollLeft = Math.min(room, 400); await wait()
-    const n1 = name.getBoundingClientRect().left, movedX = b.scrollLeft
-    b.scrollLeft = 0; const d0 = head.getBoundingClientRect().top, tall = b.scrollHeight - b.clientHeight
-    b.scrollTop = Math.min(tall, 400); await wait()
-    const d1 = head.getBoundingClientRect().top, movedY = b.scrollTop
-    b.scrollTop = 0; await wait()
-    return { name: movedX > 50 && Math.abs(n1 - n0) < 1.5, day: movedY > 50 && Math.abs(d1 - d0) < 1.5, movedX, movedY }
-  })
-  t.shown('the name column stays fixed when the week is scrolled sideways', pinned.name, pinned.why ?? (pinned.movedX > 50 ? (pinned.name ? `fixed over a ${pinned.movedX}px scroll` : `moved with a ${pinned.movedX}px scroll`) : 'the week does not scroll sideways, so this could not be tried'))
-  t.shown('the day row stays fixed when the people are scrolled down', pinned.day, pinned.why ?? (pinned.movedY > 50 ? (pinned.day ? `fixed over a ${pinned.movedY}px scroll` : `moved with a ${pinned.movedY}px scroll`) : 'the people do not scroll, so this could not be tried'))
+  // ── sort by any column in one click: each of the five the bar names has a heading, and ONE click on it puts the rows in that order ──
+  const rowsNow = () => p.locator(sel('roster-person-row')).evaluateAll(r => r.map(x => ({ id: x.getAttribute('data-staff-id'), area: x.querySelector('[data-testid="roster-col"][data-col="area"]')?.innerText.replace(/\s+/g, ' ').trim() ?? '' })))
+  const stored = Object.fromEntries(people.map(x => [x.id, { name: x.name, hours: x.rostered, agreed: x.agreed, diff: x.agreed === null ? null : +(x.rostered - x.agreed).toFixed(1) }])), unsorted = []
+  for (const col of ['name', 'area', 'hours', 'agreed', 'diff']) {
+    const h = p.locator(sel('roster-sort', { col })).first(); if (!(await h.count())) { unsorted.push(`${col} (no heading)`); continue }
+    await h.click(); await p.waitForTimeout(500)
+    const v = (await rowsNow()).map(r => (col === 'area' ? r.area : stored[r.id]?.[col])).filter(x => x !== null && x !== undefined && x !== ''), cmp = (a, b) => (typeof a === 'number' ? a - b : String(a).localeCompare(String(b)))
+    if ((await h.getAttribute('aria-pressed')) !== 'true' || !v.length || !(v.every((x, i) => !i || cmp(v[i - 1], x) <= 0) || v.every((x, i) => !i || cmp(v[i - 1], x) >= 0))) unsorted.push(`${col} (not in order)`)
+  }
+  t.shown('one click on a heading sorts by it, for name, area, rostered hours, agreed hours and difference', !unsorted.length, unsorted.length ? 'not sorting: ' + unsorted.join(', ') : 'all five', 'all five')
 
-  // ── sort by any column in one click: the five the bar names must each have a heading that sorts ──
-  const heads = await p.locator('button[aria-label^="Sort by"]').evaluateAll(b => b.map(x => x.getAttribute('aria-label').replace(/^Sort by /, '')))
-  const want = { name: /name/i, area: /area/i, 'rostered hours': /^hours$|rostered/i, 'agreed hours': /agreed/i, difference: /difference|over|under|owed/i }
-  const missing = COLUMNS.filter(c => !heads.some(h => want[c].test(h)))
-  let sorts = 0; const order = () => p.locator('[data-person]').evaluateAll(r => r.map(x => x.getAttribute('data-person')).join())
-  for (const h of heads) { const before = await order(), b = p.getByRole('button', { name: 'Sort by ' + h, exact: true }); await b.click(); await p.waitForTimeout(500); if ((await b.getAttribute('aria-pressed')) === 'true' && ((await order()) !== before || h === heads[0])) sorts++ }
-  t.shown('one click on a heading sorts by it, for name, area, rostered hours, agreed hours and difference', !missing.length && sorts === heads.length, `headings that sort: ${heads.join(', ') || 'none'}${missing.length ? `; none for ${missing.join(', ')}` : ''}`, 'all five')
+  // ── the day row stays put (at 1366), then the name column in a 1000px window: at 1366 the whole week fits, so there is nothing to scroll there ──
+  const NARROW = 1000, grid = p.locator(sel('roster-grid')).first()
+  const pin = (axis, name) => grid.evaluate(async (b, [axis, name]) => {
+    const wait = () => new Promise(r => setTimeout(r, 350)), all = b.querySelectorAll(`[data-testid="${name}"]`), e = all[Math.min(axis === 'x' ? 5 : 0, all.length - 1)], edge = () => e.getBoundingClientRect()[axis === 'x' ? 'left' : 'top'], k = axis === 'x' ? 'scrollLeft' : 'scrollTop'
+    if (!e) return { why: `${name} was not found in the grid` }
+    b.scrollLeft = 0; b.scrollTop = 0; await wait(); const from = edge()
+    b[k] = 400; await wait(); const to = edge(), by = Math.round(b[k]); b[k] = 0; await wait()
+    return { ok: by > 50 && Math.abs(to - from) < 1.5, by }
+  }, [axis, name])
+  const down = await pin('y', 'roster-day-heading')
+  await p.setViewportSize({ width: NARROW, height: t.viewport.height }); await p.waitForTimeout(1200)
+  const side = (await grid.count()) ? await pin('x', 'roster-person-name') : { why: `the grid is not drawn in a ${NARROW}px window` }
+  await t.shot(w, 'narrow-window')
+  const pinned = { name: !!side.ok, day: !!down.ok, movedX: side.by ?? 0, movedY: down.by ?? 0 }
+  await p.setViewportSize(t.viewport)
+  const told = (r, what) => r.why ?? (r.by > 50 ? `${r.ok ? 'fixed over' : 'moved with'} a ${r.by}px scroll` : `${what} did not scroll, so this could not be tried`)
+  t.shown('the name column stays fixed when the week is scrolled sideways', pinned.name, `${told(side, 'the week')} (in a ${NARROW}px wide window)`, 'fixed')
+  t.shown('the day row stays fixed when the people are scrolled down', pinned.day, told(down, 'the people'), 'fixed')
 
   // ── the time ──
-  const best = Math.min(...times)
-  t.shown('the week opens in under 2 seconds', best < OPEN_MS, `${ms(best)} at best (three opens: ${times.map(ms).join(', ')})`, 'under 2 s')
-  t.note('The time is from asking for the page to the first person row and the first shift being drawn, on the development server.')
-  t.measured(`${seen.in_sight} of 35 people in sight without scrolling (needs ${NEEDED}); week opened in ${ms(best)} (needs under 2 s); row shows ${COLUMNS.filter(c => has[c] === (c === 'name' || c === 'rostered hours' ? 35 : judged[c]) && (judged[c] ?? 1) > 0).join(', ') || 'none of the five'}; name column ${pinned.name ? 'fixed' : 'not fixed'}, day row ${pinned.day ? 'fixed' : 'not fixed'}`)
+  const middle = [...times].sort((a, b) => a - b)[2]
+  t.shown('the week opens in under 2 seconds', middle < OPEN_MS, `${ms(middle)}, the middle of five opens (${times.map(x => (x / 1000).toFixed(2)).join(', ')} s)`, 'under 2 s')
+  t.note('The time is from asking for the page to the first person row and the first shift being drawn.')
+  t.measured(`${seen.in_sight} of 35 people in sight without scrolling (needs ${NEEDED}); week opened in ${(middle / 1000).toFixed(2)} s, middle of five (needs under 2 s); row shows ${Object.keys(has).filter(full).join(', ') || 'none of the five'}; name column ${pinned.name ? 'fixed' : 'not fixed'}, day row ${pinned.day ? 'fixed' : 'not fixed'}; sorts by ${5 - unsorted.length} of 5`)
 }

@@ -19,7 +19,7 @@ for (const size of Object.keys(SIZES)) {
   const roster = async () => { const t = Date.now(); await w.go('/dashboard/staff/roster?week=' + key.week_start); await w.p.locator('[data-person]').first().waitFor({ timeout: 240000 }); await w.p.locator('[data-shift]').first().waitFor({ timeout: 240000 }); return Date.now() - t }
   await roster(); await w.p.waitForTimeout(2500)
   r.roster_opened_in = ms(await roster()); await w.p.waitForTimeout(2500)
-  const seen = await rowsInSight(w.p)
+  const seen = await rowsInSight(w.p, true)
   r.roster_people_rows = seen.total; r.roster_people_in_sight_without_scrolling = seen.in_sight; r.roster_row_height_px = seen.row_height
   r.roster_shifts_drawn = await w.p.locator('[data-shift]').count()
   r.roster_wider_than_screen_px = await w.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
