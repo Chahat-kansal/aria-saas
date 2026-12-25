@@ -267,6 +267,8 @@ function normaliseOutput(value: any, data: AriaBusinessData): AriaBrainOutput {
 // outlives for a dashboard-refresh cadence.
 const CACHEABLE_MODES = new Set<AriaBrainMode>(['daily', 'health', 'sales', 'inventory', 'reorder', 'profit', 'supplier', 'customer', 'staff']);
 const BUSINESS_BRAIN_CACHE_TTL_MS = 60 * 60 * 1000;
+/** Room for the whole OUTPUT_SCHEMA; same as the model router's own default. */
+const BRAIN_MAX_TOKENS = 2500;
 const businessBrainCacheClient = makeLazyServiceRoleClient();
 
 async function readBusinessBrainCache(businessId: string, mode: AriaBrainMode): Promise<AriaBrainOutput | null> {
@@ -323,7 +325,10 @@ async function analyse(mode: AriaBrainMode, data: AriaBusinessData, context?: ob
       systemPrompt: systemPromptOverride ?? SYSTEM_PROMPT,
       schema: OUTPUT_SCHEMA,
       temperature: 0.15,
-      maxTokens: 800,
+      // 800 cut almost every reply off mid-JSON (production, 13 Jul - 25 Dec 2026: every failed reply
+      // that returned text stopped at exactly 800 tokens). The parse failed, the repair call hit the
+      // same 800, and the chain then paid for each fallback provider to fail the same way.
+      maxTokens: BRAIN_MAX_TOKENS,
       tools,
       businessId: data.business?.id ?? undefined,
       agentKey: `business_brain_${mode}`,
@@ -331,7 +336,7 @@ async function analyse(mode: AriaBrainMode, data: AriaBusinessData, context?: ob
         mode,
         context: context ?? null,
         business_data: compactData(data),
-        instruction: 'Analyse only the provided real records. If evidence is thin or missing, say that clearly and return no unsupported recommendations.',
+        instruction: 'Analyse only the provided real records. If evidence is thin or missing, say that clearly and return no unsupported recommendations. Return at most 5 observations and 5 recommendations, most important first, with one or two short sentences per field.',
       }),
     })
   );
