@@ -133,3 +133,9 @@ export const bodyText = async p => (await p.evaluate(() => document.body.innerTe
 export const timeWords = hm => { const h = +hm.slice(0, 2), m = hm.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm'; return new RegExp(`(\\b${h12}${m === '00' ? `(:00)?` : `[:.]${m}`}\\s?${ap}\\b|\\b0?${h}[:.]${m}\\b)`, 'i') }
 /** Clicks an optional second-step button if it turns up within a moment. */
 export async function maybe(p, name, wait = 1500) { const l = p.locator(sel(name)).first(); if (await l.waitFor({ timeout: wait }).then(() => true, () => false)) { await l.click(); return true } return false }
+/** The instant of a venue wall-clock string 'YYYY-MM-DDTHH:MM…', daylight saving included. */
+export function instantOf(naive, tz = 'Australia/Melbourne') {
+  const want = Date.parse(naive.slice(0, 16) + ':00Z'), f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const wall = ms => { const p = Object.fromEntries(f.formatToParts(new Date(ms)).map(x => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) }
+  let at = want; for (let i = 0; i < 3; i++) at = want - (wall(at) - at); return at
+}
