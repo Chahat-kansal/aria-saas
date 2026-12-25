@@ -38,11 +38,15 @@ export default async function (t) {
     await setView(p, 'person'); await p.waitForTimeout(800)
     // The person to move it to: the nearest row to Zara's that is in sight with hers and free from Wednesday to Sunday. (It was always Ines, whose
     // row can be off the screen: scrolling to it moved the chip away from where the mouse went down. The check's own fault.)
-    await chipsOf(zara, mon).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300)
+    // The panel the new shift opened is closed, and the row is put clear of the pinned rows above: under them the mouse goes down on the heading,
+    // not on the shift (the check's own fault). Neither is part of the one drag.
+    await p.locator(sel('shift-panel-done')).first().click({ timeout: 3000 }).catch(() => {})
+    await chipsOf(zara, mon).first().evaluate(e => { const g = e.closest('[data-testid="roster-grid"]'), b = e.getBoundingClientRect(), q = g.getBoundingClientRect(); g.scrollTop += b.top - q.top - 120 }); await p.waitForTimeout(400)
     const near = await p.locator(sel('roster-person-row')).evaluateAll((rows, [me, days]) => { const at = rows.findIndex(r => r.getAttribute('data-staff-id') === me), g = document.querySelector('[data-testid="roster-grid"]').getBoundingClientRect()
       return rows.map((r, i) => ({ id: r.getAttribute('data-staff-id'), far: Math.abs(i - at), q: r.getBoundingClientRect(), clear: days.every(d => { const c = r.querySelector(`[data-testid="roster-cell"][data-day="${d}"]`); return c && !['cannot', 'part'].includes(c.getAttribute('data-availability')) && !c.getAttribute('data-leave') }) })).filter(x => x.far && x.clear && x.q.top > g.top + 60 && x.q.bottom < g.bottom - 60).sort((a, b) => a.far - b.far)[0]?.id ?? null }, [zara.id, [2, 3, 4, 5, 6].map(n => addDays(W, n))])
     if (!near) throw new Error('nobody in sight is free from Wednesday to Sunday to move the shift to')
     other = t.staff.find(s => s.id === near)
+    if (!(await chipsOf(zara, mon).first().evaluate(e => { const b = e.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e.contains(hit) }))) throw new Error('the shift to move is covered by something, so a hand could not pick it up')
     const from = await chipsOf(zara, mon).first().boundingBox(), to = await (await cell(other, wed)).boundingBox()
     await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await p.mouse.down(); for (let i = 1; i <= 14; i++) await p.mouse.move(from.x + from.width / 2 + (to.x + to.width / 2 - from.x - from.width / 2) * i / 14, from.y + from.height / 2 + (to.y + to.height / 2 - from.y - from.height / 2) * i / 14); await p.mouse.up(); await p.waitForTimeout(700)
     await saveDraft(p)
