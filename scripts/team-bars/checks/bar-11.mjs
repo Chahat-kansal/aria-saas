@@ -1,7 +1,7 @@
 // Bar 11 — one button builds the week: no rule broken, everyone within 2 hours of agreed hours, nobody on leave rostered, every needed
 // hour covered or shown as an open shift. Locked shifts untouched. One undo.
 // Next week is empty in the seed apart from one locked shift this check stores first. Two people have approved leave in it.
-import { must, sel, openRoster, saveDraft, seedDraft, weekShifts, openShifts, addDays, person, maybe, appFetch, venueYmd, venueHm, ms } from '../lib.mjs'
+import { must, sel, openRoster, saveDraft, seedDraft, weekShifts, openShifts, addDays, person, maybe, appFetch, venueYmd, venueHm, ms, drawnShifts } from '../lib.mjs'
 
 export default async function (t) {
   // An ordinary week: the first of the two ahead with no public holiday in it, because on one the shop's opening is not known and nobody is put on.
@@ -16,14 +16,14 @@ export default async function (t) {
   await openRoster(w, W, 'person')
   const at = Date.now(); await (await must(p, 'roster-auto-build')).first().click(); await maybe(p, 'roster-auto-confirm')
   await p.waitForFunction(s => document.querySelectorAll(s).length > 40, sel('shift-chip'), { timeout: 180000, polling: 500 }).catch(() => {})
-  const took = Date.now() - at; await p.waitForTimeout(1000); const drawn = await p.locator(sel('shift-chip')).count()
+  const took = Date.now() - at; await p.waitForTimeout(1000); const drawn = await drawnShifts(p)
   // One undo takes the whole build back; redo brings it again, and that is what is saved. If there is nothing to undo, that is a red line of its
   // own and the rest of the bar is still judged. (It used to wait a minute for a button that was off and then stop: the check's own fault.)
   await p.locator(sel('roster-save-state')).first().waitFor({ state: 'attached' }); await p.waitForTimeout(1500)
   const undo = (await must(p, 'roster-undo')).first(), canUndo = await undo.isEnabled(); let back = null
   // The build's open shifts are kept on the server, so they go and come back a moment after the shifts do: 20 seconds for each. (They were counted
   // after 1.5 seconds, while the last of 66 were still going: the check's own fault.)
-  const chips = () => p.locator(sel('shift-chip')).count(), settles = async want => { const end = Date.now() + 20000; let n = await chips(); while (!want(n) && Date.now() < end) { await p.waitForTimeout(400); n = await chips() } return n }
+  const chips = () => drawnShifts(p), settles = async want => { const end = Date.now() + 20000; let n = await chips(); while (!want(n) && Date.now() < end) { await p.waitForTimeout(400); n = await chips() } return n }
   await p.waitForTimeout(4000); const chipsBuilt = await chips()
   if (canUndo) { await undo.click(); back = await settles(n => n === 1); await (await must(p, 'roster-redo')).first().click(); await settles(n => n >= chipsBuilt) }
   await saveDraft(p)
@@ -40,7 +40,16 @@ export default async function (t) {
   t.stored('the locked shift is untouched: same person, day, times, break, area and job, still locked', !moved.length, moved.length ? 'changed: ' + moved.map(k => `${k} ${JSON.stringify(was[k])} to ${JSON.stringify(now?.[k])}`).join('; ') : 'untouched', 'untouched')
   await t.reload(w, async () => { await must(p, 'roster-grid', {}, 240000); await p.waitForTimeout(2500) })
   await t.shot(w, 'built-week')
-  t.shown('after a reload the built week is on the screen', (await p.locator(sel('shift-chip')).count()) === built.length + open.length, `${await p.locator(sel('shift-chip')).count()} shifts drawn`, `${built.length + open.length}`)
+  t.shown('after a reload the built week is on the screen', (await drawnShifts(p)) === built.length + open.length, `${await drawnShifts(p)} shifts, counting the numbers on the "+N" buttons`, `${built.length + open.length}`)
+  // Open shifts that do not fit a day are behind a "+N" button. One is opened: every open shift stored for that day has to be in its list, with its times.
+  const plus = p.locator(sel('roster-open-more')), inRow = open.length > 0 && (await plus.count()) > 0
+  if (inRow) {
+    const day = await plus.first().getAttribute('data-day'), hidden = Number(await plus.first().getAttribute('data-count')), due = open.filter(o => venueYmd(o.start_time, key.timezone) === day).map(o => o.id).sort()
+    await plus.first().click(); const box = (await must(p, 'roster-open-list', { day })).first(), rows = await box.locator('[data-shift-id]').evaluateAll(r => r.map(x => [x.getAttribute('data-shift-id'), x.innerText]))
+    await t.shot(w, 'open-list'); const chipsOfDay = await p.locator(sel('roster-open-row')).first().locator(sel('shift-chip', { day })).count()
+    t.shown('one "+N" opened: its list holds every open shift stored for that day, with times', JSON.stringify(rows.map(r => r[0]).sort()) === JSON.stringify(due) && rows.every(r => /\d/.test(r[1])) && hidden + chipsOfDay === due.length, `${day}: ${rows.length} in the list, ${due.length} stored; the row says ${chipsOfDay} and +${hidden}`, 'the same shifts')
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400); if (await p.locator(sel('roster-open-list')).count()) await t.reload(w, async () => { await must(p, 'roster-grid', {}, 240000); await p.waitForTimeout(2500) })
+  }
   // The founder's rule: someone whose certificate has run out is left off, and named. So a person is excused from the agreed hours only when both are
   // true: the stored certificate has run out, and the screen names them as left off with that reason. Left off in silence is red on both lines.
   const out = (await db.rows('staff_documents')).filter(d => d.expiry_date && d.expiry_date < W).map(d => d.staff_id), kept = t.staff.filter(s => out.includes(s.id)); let told = []
