@@ -11,6 +11,7 @@ import { shownStatus } from '@/lib/products/availability'
 import { optionCents } from '@/lib/pos/option-price'
 import { loadApp, outOn } from '@/lib/cx/app-settings'
 import { businessToday } from '@/lib/date-au'
+import { loadActiveMenu, onMenu } from '@/lib/ordering/app-menu'
 import { ItemDetailClient } from './ItemDetailClient'
 
 type Product = {
@@ -86,7 +87,7 @@ export async function generateMetadata({ params }: { params: { slug: string; id:
   })
 }
 
-export default async function ItemDetailPage({ params }: { params: { slug: string; id: string } }) {
+export default async function ItemDetailPage({ params, searchParams }: { params: { slug: string; id: string }; searchParams?: { menu?: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   const id = params.id ?? ''
   // A mistyped id made the database refuse the query and the page crash; it is simply not an item.
@@ -107,6 +108,10 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
 
   const [app, { data: biz }] = await Promise.all([loadApp(bid), supabaseAdmin.from('businesses').select('timezone').eq('id', bid).maybeSingle()])
   const out = outOn(app, businessToday(biz?.timezone as string | null | undefined))
+
+  // The menu's own price, photo and words, the same ones the menu page shows. An item it hides is not on sale here.
+  const shown = onMenu([product as Product], await loadActiveMenu(bid, biz?.timezone as string | null, searchParams?.menu))[0]
+  if (!shown) notFound()
 
   // ── Fetch modifier groups bound to this product ────────────────────────────
   let modifierGroups: ModGroup[] = []
@@ -173,7 +178,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
   return (
     <ItemDetailClient
       slug={slug}
-      product={{ ...(product as Product), status: shownStatus(product, (await loadPublicOrdering(bid)).enabled) }}
+      product={{ ...shown, status: shownStatus(product, (await loadPublicOrdering(bid)).enabled) }}
       modifierGroups={modifierGroups}
       notes={app.notes[id] ?? {}}
     />

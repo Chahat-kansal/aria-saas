@@ -501,7 +501,7 @@ export default function OrderTrackingClient({
       {/* View receipt outlined pill */}
       <div style={{ margin: '12px 20px 0' }}>
         <a
-          href={receiptUrl ?? '/menu/' + slug}
+          href={receiptUrl ?? '/' + slug + '/menu'}
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             padding: '14px 20px', borderRadius: 9999,

@@ -53,6 +53,7 @@ interface CartItem {
   image_url: string | null
   quantity: number
   modifiers: Array<{ id: string; name: string; price_cents: number }>
+  note?: string
 }
 
 function TagChip({ label, green = false }: { label: string; green?: boolean }) {
@@ -96,6 +97,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
     }
     return defaults
   })
+  const [ask, setAsk] = useState('')
   const [added, setAdded] = useState(false)
   const [bag, setBag] = useState(0)
   const [fly, setFly] = useState(0)
@@ -223,7 +225,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
       const cart: CartItem[] = raw ? (JSON.parse(raw) as CartItem[]) : []
       const modKey = JSON.stringify(mods.map(m => m.id).sort())
       const idx = cart.findIndex(
-        i => i.product_id === product.id &&
+        i => i.product_id === product.id && (i.note ?? '') === ask.trim() &&
           JSON.stringify((i.modifiers ?? []).map(m => m.id).sort()) === modKey
       )
       if (idx >= 0) {
@@ -236,6 +238,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
           image_url: product.image_url,
           quantity: qty,
           modifiers: mods,
+          ...(ask.trim() ? { note: ask.trim() } : {}),
         })
       }
       localStorage.setItem('aria_cart_items_' + slug, JSON.stringify(cart))
@@ -244,7 +247,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
     } catch { window.location.href = '/' + slug + '/cart'; return }
 
     // It stays on the page, so a second one or another item is one tap; the bag is one tap too.
-    setAdded(true); setQty(1); setFly(f => f + 1); setApart(false)
+    setAdded(true); setQty(1); setAsk(''); setFly(f => f + 1); setApart(false)
   }
 
   const soldOut = isSoldOut(product)
@@ -453,6 +456,8 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
             </div>
           )
         })}
+
+        {available && <label style={{ display: 'grid', gap: 8, fontFamily: FB, fontSize: 14, fontWeight: 700, color: INK, marginBottom: 20 }}>Anything to add?<input className="cx-focus" value={ask} onChange={e => setAsk(e.target.value)} maxLength={200} placeholder={words.noteHint} style={{ width: '100%', minHeight: 50, borderRadius: 14, border: '1.5px solid rgba(10,10,10,0.16)', background: WHITE, padding: '12px 14px', fontFamily: FB, fontSize: 16, fontWeight: 400, color: INK }} /></label>}
 
         {validationError && (
           <div ref={problem} role="alert" style={{ background: 'rgba(220,38,38,0.08)', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>

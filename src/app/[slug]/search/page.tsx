@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { shownStatus } from '@/lib/products/availability'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
+import { loadActiveMenu, onMenu } from '@/lib/ordering/app-menu'
 import { SearchClient } from './SearchClient'
 
 export type SearchProduct = {
@@ -37,12 +38,14 @@ export default async function SearchPage({ params }: { params: { slug: string } 
 
   if (error) console.error('[search] pos_products query error:', error.message)
 
-  const { enabled: ordering } = await loadPublicOrdering(bid)
+  const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses').select('timezone').eq('id', bid).maybeSingle()
+  if (bizErr) console.error('[search] timezone unread:', bizErr.message)
+  const [{ enabled: ordering }, menu] = await Promise.all([loadPublicOrdering(bid), loadActiveMenu(bid, biz?.timezone as string | null)])
 
   return (
     <SearchClient
       slug={slug}
-      products={(products ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as SearchProduct[]}
+      products={onMenu(products ?? [], menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as SearchProduct[]}
     />
   )
 }

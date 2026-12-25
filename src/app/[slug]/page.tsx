@@ -9,6 +9,7 @@ import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { shownStatus } from '@/lib/products/availability'
+import { loadActiveMenu, onMenu, type MenuItem } from '@/lib/ordering/app-menu'
 import { loadApp } from '@/lib/cx/app-settings'
 import { loadCard } from '@/lib/cx/visit-card-store'
 import { isSoldOut } from '@/lib/products/availability'
@@ -58,11 +59,11 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   if (!slug || RESERVED.has(slug)) notFound()
 
   let { data: biz } = await supabaseAdmin.from('businesses')
-    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url')
+    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url, timezone')
     .eq('slug', slug).eq('is_active', true).maybeSingle()
   if (!biz) {
     const { data: byName } = await supabaseAdmin.from('businesses')
-      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url')
+      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url, timezone')
       .ilike('name', slug).eq('is_active', true).maybeSingle()
     biz = byName
   }
@@ -107,7 +108,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   ])
 
   const { enabled: ordering } = await loadPublicOrdering(biz.id as string)
-  const products: ProdRow[] = (productsRes.data ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
+  const menu = await loadActiveMenu(biz.id as string, biz.timezone as string | null)
+  const products: ProdRow[] = onMenu((productsRes.data ?? []) as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
   const rewardThreshold: number | null = (rewardRes.data as { threshold_value?: number | null } | null)?.threshold_value ?? null
   const posts: PostRow[] = (postsRes.data ?? []) as PostRow[]
 
@@ -119,7 +121,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
       .eq('business_id', biz.id as string).eq('is_active', true).is('deleted_at', null).in('id', app.home.slides.map(s => s.product_id)).limit(6)
     if (pickErr) console.error('[hub] season items unread:', pickErr.message)
     slides = app.home.slides.flatMap(s => {
-      const p = (picked ?? []).find(x => x.id === s.product_id)
+      const p = onMenu((picked ?? []).map(x => ({ ...x, description: null })) as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, menu).find(x => x.id === s.product_id)
       return p?.image_url && !isSoldOut({ status: shownStatus(p, ordering) }) ? [{ ...s, name: p.name as string, price: Number(p.price) || 0, image_url: p.image_url as string }] : []
     })
   }

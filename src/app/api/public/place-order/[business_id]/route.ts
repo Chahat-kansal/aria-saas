@@ -107,8 +107,8 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     sb.from('pos_online_settings')
       .select('enabled, accept_orders, pickup_enabled, delivery_enabled, delivery_fee, min_order_amount, prep_time_minutes')
       .eq('business_id', business_id).maybeSingle(),
-    // Only the QR menu shows menu prices; the customer app and the store show the product's own price.
-    body.source === 'web'
+    // ONE-MENU — the customer app shows the menu's prices, as the QR menu always did. The kiosk shows the product's own.
+    body.source === 'web' || body.source === 'online'
       ? sb.from('menu_configs').select('menu_key, is_default, active_from, active_to, days_of_week, item_overrides').eq('business_id', business_id)
           .order('is_default', { ascending: false }).order('created_at', { ascending: true })
       : Promise.resolve({ data: [] as SchedulableMenu[], error: null }),

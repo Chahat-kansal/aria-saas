@@ -3,7 +3,7 @@ import { optionCents } from '@/lib/pos/option-price'
 import { allRows } from '@/lib/pos/read-all'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // Force every request to re-read from Supabase — prevents Next.js Data Cache
@@ -51,11 +51,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   } catch { return { title: 'Menu' } }
 }
 
-export default async function MenuPage({ params }: Props) {
+export default async function MenuPage({ params, searchParams }: Props & { searchParams?: { classic?: string } | Promise<{ classic?: string }> }) {
   const { slug } = 'then' in params ? await params : params
 
   const bid = await resolveBusinessId(supabaseAdmin, slug)
   if (!bid) notFound()
+
+  // ONE-MENU — printed QR codes open this address. It now opens the app's own menu, so a shop has one menu and one cart.
+  // `?classic` still shows this page.
+  const q = searchParams && 'then' in searchParams ? await searchParams : searchParams
+  if (q?.classic === undefined) {
+    const { data: home, error: homeErr } = await supabaseAdmin.from('businesses').select('slug, is_active').eq('id', bid).maybeSingle()
+    if (homeErr) console.error('[menu] shop address unread:', homeErr.message)
+    if (home?.slug && home.is_active) redirect('/' + home.slug + '/menu')
+  }
 
   const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes, dayNotice] = await Promise.all([
     supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, industry, industry_subtype, timezone').eq('id', bid).maybeSingle(),

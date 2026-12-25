@@ -142,7 +142,7 @@ function UsualStrip({ usual, slug }: { usual: UsualProduct; slug: string }) {
           )}
         </div>
         <a
-          href={usual.product_id ? '/' + slug + '/item/' + usual.product_id : '/menu/' + slug}
+          href={usual.product_id ? '/' + slug + '/item/' + usual.product_id : '/' + slug + '/menu'}
           style={{
             flexShrink: 0, background: ACCENT, color: ACCENT_TEXT,
             borderRadius: 14, padding: '10px 14px',
@@ -178,7 +178,7 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
         <h2 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: 0, color: INK }}>
           Today&apos;s picks
         </h2>
-        <a href={'/menu/' + slug} style={{ fontFamily: FB, fontSize: 14, fontWeight: 600, color: '#4b5563', textDecoration: 'none', padding: '12px 0 12px 12px', margin: '-12px 0' }}>
+        <a href={'/' + slug + '/menu'} style={{ fontFamily: FB, fontSize: 14, fontWeight: 600, color: '#4b5563', textDecoration: 'none', padding: '12px 0 12px 12px', margin: '-12px 0' }}>
           See all
         </a>
       </div>

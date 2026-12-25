@@ -60,6 +60,7 @@ function PayForm({ onSuccess, onClose, orderNumber, total }: {
         </div>
         <button
           onClick={onClose}
+          aria-label="Close"
           style={{ background: WHITE, border: '1.5px solid ' + BORDER, borderRadius: '50%', width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', fontSize: 18, color: INK, lineHeight: 1, flexShrink: 0 }}
         >×</button>
       </div>
@@ -117,12 +118,12 @@ export function StripePaymentModal({ clientSecret, publishableKey, orderNumber, 
 
   return (
     <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
       onClick={onClose}
     >
       <div
         onClick={e => e.stopPropagation()}
-        style={{ background: WHITE, borderRadius: 24, padding: '28px 24px', maxWidth: 440, width: '100%', boxShadow: '0 20px 60px rgba(0,0,0,0.15)' }}
+        style={{ background: WHITE, borderRadius: 24, padding: '28px 24px', maxWidth: 440, width: '100%', maxHeight: '100%', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.15)' }}
       >
         <h2 style={{ fontSize: 18, fontWeight: 800, color: INK, margin: '0 0 20px', fontFamily: SANS }}>Complete payment</h2>
         <Elements

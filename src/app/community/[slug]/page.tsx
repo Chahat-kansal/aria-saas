@@ -386,7 +386,7 @@ export default function CafePage() {
         ) : tab === 'menu' ? (
           <div style={{ textAlign: 'center', padding: 28 }}>
             <p style={{ fontSize: 13, fontWeight: 700, letterSpacing: '-0.01em', margin: 0 }}>see what they sell</p>
-            <a href={`/menu/${biz.slug ?? slug}`} style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>{words.food ? 'see the menu →' : 'see the shop →'}</a>
+            <a href={`/${biz.slug ?? slug}/menu`} style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>{words.food ? 'see the menu →' : 'see the shop →'}</a>
             <div><Link href={`/community/market`} prefetch={false} style={{ ...whitePill, display: 'inline-flex', marginTop: 10 }}>browse marketplace →</Link></div>
           </div>
         ) : (
