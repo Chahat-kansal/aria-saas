@@ -6,7 +6,8 @@
  * A repeating week is one request, however many days it has. Server only; the caller has checked who is asking.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { unavailableWindow, type AvailabilityRow } from './roster-shape'
+import { cantWords } from './availability-rules'
+import type { AvailabilityRow } from './roster-shape'
 
 export interface StoredAvailability extends AvailabilityRow { id: string; is_recurring: boolean | null; reason: string | null; created_at?: string | null; status?: string | null }
 let has: boolean | null = null, asked = 0
@@ -22,8 +23,7 @@ export async function availabilityIsAsked(now = Date.now()): Promise<boolean> {
 export const forgetAvailability = () => { has = null; asked = 0 }
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const whole = (r: AvailabilityRow) => (!r.unavailable_from || r.unavailable_from.startsWith('00:00')) && (!r.unavailable_until || r.unavailable_until.startsWith('23:59'))
-const hours = (r: AvailabilityRow) => (whole(r) ? '' : ` ${unavailableWindow(r)!.replace('–', ' to ')}`)
+const hours = (r: AvailabilityRow) => { const w = cantWords(r); return w === 'All day' ? '' : ' ' + w.replace(/^[FU]/, c => c.toLowerCase()) }
 export function availabilityWords(rows: StoredAvailability[]): string {
   if (rows[0].specific_date) return `can’t work ${new Date(rows[0].specific_date + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}${hours(rows[0])}`
   return 'can’t work every week on ' + [...rows].sort((a, b) => ((Number(a.day_of_week) + 6) % 7) - ((Number(b.day_of_week) + 6) % 7)).map(r => DAY[Number(r.day_of_week)] + hours(r)).join(', ')

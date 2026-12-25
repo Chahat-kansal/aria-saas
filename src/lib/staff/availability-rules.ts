@@ -35,6 +35,30 @@ export function checkRecurring(raw: Array<Record<string, unknown>>): { ok: true;
   return { ok: true, rows }
 }
 
+/** A "can't work" exactly as it is stored: "All day", "From 17:00", "Until 12:00", "09:00 to 12:00". An entry with a start and no finish used to read "All day". */
+export function cantWords(r: Pick<AvailabilityRow, 'unavailable_from' | 'unavailable_until'>): string {
+  const from = r.unavailable_from && !r.unavailable_from.startsWith('00:00') ? r.unavailable_from.slice(0, 5) : null, until = r.unavailable_until && !/^(23:59|24:00)/.test(r.unavailable_until) ? r.unavailable_until.slice(0, 5) : null
+  return from && until ? `${from} to ${until}` : from ? `From ${from}` : until ? `Until ${until}` : 'All day'
+}
+
+type WeekRow = Pick<AvailabilityRow, 'day_of_week' | 'unavailable_from' | 'unavailable_until'>
+/** One day of a usual week in words. null = they can work it. */
+export const usualWords = (rows: WeekRow[], dow: number): string | null => { const r = rows.find(x => Number(x.day_of_week) === dow); return r ? cantWords(r) : null }
+/** Do two usual weeks say the same? A day stored as 00:00 to 23:59 and one stored with no times are both all day. */
+export const sameWeek = (a: WeekRow[], b: WeekRow[]): boolean => a.length === b.length && [0, 1, 2, 3, 4, 5, 6].every(d => usualWords(a, d) === usualWords(b, d))
+export interface UsualDay { dow: number; /** null = can work. */ words: string | null; status: 'waiting' | 'approved' | 'declined' | null; /** What stands until the manager answers, or what was turned down. */ note: string | null }
+/** The usual week, Monday first like the roster, each day with where it stands. `asks` false = nothing needs a yes, so there is no status to show. */
+export function usualWeek(i: { standing: WeekRow[]; asked: WeekRow[] | null; declined: WeekRow[]; asks: boolean }): UsualDay[] {
+  const say = (w: string | null) => (w === null ? 'you can work' : w === 'All day' ? 'can’t work all day' : `can’t work ${w.replace(/^[FU]/, c => c.toLowerCase())}`)
+  return [1, 2, 3, 4, 5, 6, 0].map((dow): UsualDay => {
+    const now = usualWords(i.standing, dow), want = i.asked ? usualWords(i.asked, dow) : now, no = usualWords(i.declined, dow)
+    if (!i.asks) return { dow, words: want, status: null, note: null }
+    if (want !== now) return { dow, words: want, status: 'waiting', note: `Until your manager says yes: ${say(now)}.` }
+    if (!i.asked && i.declined.length && no !== now) return { dow, words: now, status: 'declined', note: `You asked: ${say(no)}. Your manager said no.` }
+    return { dow, words: now, status: now === null ? null : 'approved', note: null }
+  })
+}
+
 const day = (naive: string) => new Date(naive.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 /** The person's own published shifts still ahead that the new entries land on, in words. */
 export function shiftsHit(rows: AvailabilityRow[], mine: Array<{ start_time: string; end_time: string; declined_at?: string | null }>, nowWall: string): string[] {

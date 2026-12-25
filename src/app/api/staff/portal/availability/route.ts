@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { validateBody, validateOptionalBody, zFlag, zId } from '@/lib/api/validate'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { localWallClock } from '@/lib/staff/award-pay'
-import { checkOneOff, checkRecurring, shiftsHit } from '@/lib/staff/availability-rules'
+import { checkOneOff, checkRecurring, sameWeek, shiftsHit } from '@/lib/staff/availability-rules'
 import { getOwnShifts } from '@/lib/staff/portal'
 import { availabilityIsAsked, type StoredAvailability } from '@/lib/staff/availability-requests'
 import { availabilityCounts, type AvailabilityRow } from '@/lib/staff/roster-shape'
@@ -49,6 +49,8 @@ async function _GET(_req: Request) {
   return NextResponse.json({
     availability: [...rows.filter(r => !r.is_recurring), ...(asked.length ? asked : weekly.filter(availabilityCounts))], asks: await availabilityIsAsked(),
     week: asked.length ? 'waiting' : weekly.some(r => r.status === 'declined') ? 'declined' : null,
+    // TEAM-8 — the days that count now, and the ones turned down, so each day can say where it stands.
+    standing: weekly.filter(availabilityCounts), declined: weekly.filter(r => r.status === 'declined'), today: venueToday(await resolveBusinessTimezone(identity.business_id)),
   })
 }
 
@@ -71,7 +73,9 @@ async function _POST(req: Request) {
     // TEAM-1 — neither write was checked, so a week that was wiped and not re-saved answered ok. New rows first, old ones after.
     const { data: old, error: oldErr } = await supabase.from('staff_availability').select('*').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', true)
     if (oldErr) return NextResponse.json({ error: oldErr.message }, { status: 500 })
-    if (body.recurring.length > 0) {
+    // TEAM-8 — back to the days already agreed: there is nothing to ask, so what was waiting is taken back and the agreed week stays.
+    const agreed = asks && body.recurring.length > 0 && sameWeek(days.rows, ((old ?? []) as StoredAvailability[]).filter(availabilityCounts))
+    if (body.recurring.length > 0 && !agreed) {
       const { error: addErr } = await supabase.from('staff_availability').insert(
         days.rows.map(r => ({
           business_id: identity.business_id,
@@ -92,7 +96,7 @@ async function _POST(req: Request) {
       const { error: delErr } = await supabase.from('staff_availability').delete().eq('staff_member_id', identity.staff_member_id).in('id', drop)
       if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
     }
-    return NextResponse.json({ ok: true, waiting: asks && body.recurring.length > 0, lands_on: await landsOn(identity.staff_member_id, identity.business_id, days.rows.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
+    return NextResponse.json({ ok: true, waiting: asks && body.recurring.length > 0 && !agreed, lands_on: await landsOn(identity.staff_member_id, identity.business_id, days.rows.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
   }
 
   const one = checkOneOff(body, venueToday(timezone))

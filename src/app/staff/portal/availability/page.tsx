@@ -1,515 +1,106 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+/**
+ * TEAM-8 — when I can't work. The usual week starts on Monday like the roster, each day says exactly what is stored ("From 17:00", not "All day") and,
+ * where the manager has to agree, whether it is waiting, approved or declined. A day is set in two taps, with times in four. Each tap on a choice is
+ * saved there and then, so there is no page of unsaved days to lose; nothing can be changed until what is stored has loaded.
+ */
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { addDaysYmd } from '@/lib/date-au'
+import { cantWords, usualWeek, type UsualDay } from '@/lib/staff/availability-rules'
+import { hatchOf, LOOKS } from '@/lib/staff/schedule-look'
+import { mondayOf } from '@/lib/staff/schedule-week'
+import { loadJson } from '@/lib/ui/load-json'
+import { Btn, Card, dayWords, FIELD, Label, Note, PageTop, send, Sheet, T, Title } from '@/components/staff-app/ui'
 import WantsCard from './WantsCard'
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-interface Availability {
-  id: string
-  day_of_week: number | null
-  specific_date: string | null
-  unavailable_from: string | null
-  unavailable_until: string | null
-  reason: string | null
-  is_recurring: boolean
-  status?: string | null
+const URL = '/api/staff/portal/availability', K = LOOKS.board, NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+interface Row { id: string; day_of_week: number | null; specific_date: string | null; unavailable_from: string | null; unavailable_until: string | null; reason: string | null; is_recurring: boolean; status?: string | null }
+interface Data { availability: Row[]; asks: boolean; week: 'waiting' | 'declined' | null; standing: Row[]; declined: Row[]; today: string }
+type Edit = { k: 'usual'; dow: number } | { k: 'date'; date: string | null }
+const TAG: Record<'waiting' | 'approved' | 'declined', { t: string; s: CSSProperties }> = {
+  waiting: { t: 'Waiting', s: { color: K.leaveInk, border: `1.5px dashed ${K.leaveInk}` } }, approved: { t: '✓ Approved', s: { color: K.ok, border: `1.5px solid ${K.ok}` } }, declined: { t: '✕ Declined', s: { color: K.over, border: `1.5px solid ${K.over}`, background: K.badSoft } },
 }
+const Tag = ({ s }: { s: 'waiting' | 'approved' | 'declined' }) => <span data-testid="status-tag" data-status={s} style={{ flexShrink: 0, fontSize: 14, fontWeight: 600, borderRadius: 8, padding: '2px 8px', ...TAG[s].s }}>{TAG[s].t}</span>
+const statusOf = (r: Row) => (r.status === 'pending' ? 'waiting' as const : r.status === 'declined' ? 'declined' as const : 'approved' as const)
+const plain = (r: Row) => ({ day_of_week: r.day_of_week, unavailable_from: r.unavailable_from, unavailable_until: r.unavailable_until, reason: r.reason ?? '' })
 
-interface RecurringDay {
-  day_of_week: number
-  unavailable_from: string
-  unavailable_until: string
-  reason: string
-}
-
-// ─── Design tokens — same palette as other portal pages ─────────────────
-const CARD      = '#ffffff'
-const INK       = '#1d2a24'
-const MUTED     = '#6b7d74'
-const LINE      = '#e6ece8'
-const SAGE      = '#7FB897'
-const DEEP      = '#2D5240'
-const SAGE_TINT = '#eef6f1'
-const AMBER     = '#BA7517'
-const SHADOW    = '0 1px 2px rgba(45,82,64,.06), 0 8px 24px rgba(45,82,64,.06)'
-
-// Light-mode input style (replaces dark INP from previous build)
-const INP = { background: CARD, border: '1px solid ' + LINE, color: INK }
-
-// ─── Skeleton ─────────────────────────────────────────────────────────────
-function Bone({ h = 16, r = 8, w = '100%' }: { h?: number; r?: number; w?: string | number }) {
-  return <div style={{ height: h, width: w, borderRadius: r, background: 'rgba(45,82,64,.08)' }} />
-}
-
-function SkeletonDayRow() {
-  return (
-    <div style={{
-      background: CARD, borderRadius: 14, boxShadow: SHADOW,
-      border: '1px solid ' + LINE, borderLeft: '3px solid rgba(127,184,151,.25)',
-      padding: '13px 16px',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <Bone h={14} r={5} w="28%" />
-        <Bone h={22} r={99} w={82} />
-      </div>
-    </div>
-  )
-}
-
-// ─── Section label ────────────────────────────────────────────────────────
-function SectionLabel({ text }: { text: string }) {
-  return (
-    <div style={{
-      fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase',
-      color: MUTED, margin: '0 4px 10px', fontWeight: 600,
-    }}>
-      {text}
-    </div>
-  )
-}
-
-// ─── Main page ─────────────────────────────────────────────────────────────
 export default function StaffAvailabilityPage() {
-  const [availability,   setAvailability]   = useState<Availability[]>([])
-  const [loading,        setLoading]        = useState(true)
-  const [saving,         setSaving]         = useState(false)
-  const [toast,          setToast]          = useState('')
-
-  const [recurringDays,   setRecurringDays]   = useState<Set<number>>(new Set())
-  const [recurringConfig, setRecurringConfig] = useState<Record<number, { from: string; until: string; reason: string }>>({})
-
-  const [showOneOff,   setShowOneOff]   = useState(false)
-  const [oneOff,       setOneOff]       = useState({ specific_date: '', unavailable_from: '', unavailable_until: '', reason: '' })
-  const [savingOneOff, setSavingOneOff] = useState(false)
-  // TEAM-2 — shifts already on the roster that a new entry lands on, and taking a one-off back.
-  // TEAM-7 — set only where what they save has to be agreed to.
-  const [asks, setAsks] = useState(false), [week, setWeek] = useState<'waiting' | 'declined' | null>(null)
-  const [landsOn, setLandsOn] = useState<string[]>([])
-  const [removing, setRemoving] = useState('')
-  const failed = async (r: Response) => { const j = await r.json().catch(() => ({})) as { error?: string }; showToast(r.status < 500 && j.error ? j.error : 'That did not save. Try again.') }
-  const removeOneOff = async (id: string) => {
-    setRemoving(id)
-    const r = await fetch('/api/staff/portal/availability', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null)
-    if (r?.ok) { showToast('Removed'); load() } else if (r) await failed(r); else showToast('No connection. Try again.')
-    setRemoving('')
+  const [d, setD] = useState<Data | null>(null), [failed, setFailed] = useState(false), [edit, setEdit] = useState<Edit | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [lands, setLands] = useState<string[]>([])
+  const load = useCallback(async () => { setFailed(false); try { setD(await loadJson<Data>(URL, { what: 'your days' })) } catch { setFailed(true) } }, [])
+  useEffect(() => { void load() }, [load])
+  const close = useCallback(() => { setEdit(null); setErr('') }, [])
+  const saved = async (r: { ok: boolean; error: string; data: Record<string, unknown> }, words: string) => {
+    if (!r.ok) { setErr(r.error); return }
+    setLands((r.data.lands_on as string[] | undefined) ?? []); setSaid(r.data.waiting ? 'Sent to your manager. It counts once they say yes.' : words); setEdit(null); setErr(''); await load()
   }
-
-  // ── load() — PRESERVED EXACTLY ──────────────────────────────────────────
-  const load = useCallback(() => {
-    fetch('/api/staff/portal/availability').then(r => r.json()).then((j: { availability?: Availability[]; asks?: boolean; week?: 'waiting' | 'declined' | null }) => {
-      setAsks(!!j.asks); setWeek(j.week ?? null)
-      const avail = j.availability ?? []
-      setAvailability(avail)
-      const days = new Set<number>()
-      const config: Record<number, { from: string; until: string; reason: string }> = {}
-      for (const a of avail) {
-        if (a.is_recurring && a.day_of_week != null) {
-          days.add(a.day_of_week)
-          config[a.day_of_week] = {
-            from: a.unavailable_from ?? '',
-            until: a.unavailable_until ?? '',
-            reason: a.reason ?? '',
-          }
-        }
-      }
-      setRecurringDays(days)
-      setRecurringConfig(config)
-      setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [])
-
-  useEffect(() => { load() }, [load])
-
-  // ── showToast() — PRESERVED EXACTLY ─────────────────────────────────────
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3000) }
-
-  // ── toggleDay() — PRESERVED EXACTLY ─────────────────────────────────────
-  const toggleDay = (dow: number) => {
-    setRecurringDays(prev => {
-      const next = new Set(prev)
-      if (next.has(dow)) next.delete(dow)
-      else next.add(dow)
-      return next
-    })
+  /** `on` null = can work. The other days go back exactly as they are stored. */
+  const setUsual = async (dow: number, on: { from: string; until: string; reason: string } | null, key: string) => {
+    if (!d) return
+    setBusy(key); setErr('')
+    const rest = d.availability.filter(r => r.is_recurring && r.day_of_week !== dow).map(plain)
+    await saved(await send(URL, 'POST', { replace_recurring: true, recurring: [...rest, ...(on ? [{ day_of_week: dow, unavailable_from: on.from || null, unavailable_until: on.until || null, reason: on.reason }] : [])] }), 'Saved.'); setBusy('')
   }
+  const addDate = async (date: string, on: { from: string; until: string; reason: string }, key: string) => { setBusy(key); setErr(''); await saved(await send(URL, 'POST', { specific_date: date, unavailable_from: on.from || null, unavailable_until: on.until || null, reason: on.reason || null }), 'Saved.'); setBusy('') }
+  const remove = async (id: string) => { setBusy(id); setErr(''); await saved(await send(URL, 'DELETE', { id }), 'Taken off.'); setBusy('') }
 
-  // ── saveRecurring() — PRESERVED EXACTLY ─────────────────────────────────
-  const saveRecurring = async () => {
-    setSaving(true)
-    const recurring: RecurringDay[] = [...recurringDays].map(dow => ({
-      day_of_week: dow,
-      unavailable_from: recurringConfig[dow]?.from || '00:00',
-      unavailable_until: recurringConfig[dow]?.until || '23:59',
-      reason: recurringConfig[dow]?.reason || '',
-    }))
-    const r = await fetch('/api/staff/portal/availability', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ replace_recurring: true, recurring }),
-    })
-    if (r.ok) { const j = await r.json().catch(() => ({})) as { lands_on?: string[]; waiting?: boolean }; setLandsOn(j.lands_on ?? []); showToast(j.waiting ? 'Sent to your manager to agree' : 'Recurring availability saved'); load() }
-    else await failed(r)
-    setSaving(false)
-  }
+  const top = <PageTop title="When I can’t work" sub={d?.asks ? 'Your manager agrees to it first. Until then your old days stand.' : 'So you are not rostered or offered those times.'} />
+  if (!d) return <div>{top}{failed ? <Card><Note>Your days could not be loaded, so nothing can be changed yet. Check your signal.</Note><Btn style={{ width: '100%', marginTop: 12 }} onClick={() => void load()}>Try again</Btn></Card> : <div aria-busy="true" aria-label="Loading" className="animate-pulse">{[0, 1, 2, 3, 4, 5, 6].map(i => <div key={i} style={{ height: 54, borderRadius: 12, background: 'rgba(45,82,64,.08)', marginBottom: 8 }} />)}</div>}</div>
 
-  // ── saveOneOff() — PRESERVED EXACTLY ────────────────────────────────────
-  const saveOneOff = async () => {
-    if (!oneOff.specific_date) { showToast('Please select a date'); return }
-    setSavingOneOff(true)
-    const r = await fetch('/api/staff/portal/availability', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        specific_date: oneOff.specific_date,
-        unavailable_from: oneOff.unavailable_from || null,
-        unavailable_until: oneOff.unavailable_until || null,
-        reason: oneOff.reason || null,
-      }),
-    })
-    if (r.ok) {
-      const j = await r.json().catch(() => ({})) as { lands_on?: string[]; waiting?: boolean }
-      setLandsOn(j.lands_on ?? [])
-      setOneOff({ specific_date: '', unavailable_from: '', unavailable_until: '', reason: '' })
-      setShowOneOff(false)
-      showToast(j.waiting ? 'Sent to your manager to agree' : 'Unavailability added')
-      load()
-    } else {
-      await failed(r)
-    }
-    setSavingOneOff(false)
-  }
-
-  const oneOffDates = availability.filter(a => !a.is_recurring && a.specific_date)
-
-  // ── Loading skeleton ──────────────────────────────────────────────────────
-  if (loading) return (
-    <div>
-      <div style={{ paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE }}>
-        <div className="animate-pulse"><Bone h={26} r={6} w="40%" /></div>
-      </div>
-      <div className="animate-pulse" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {[0,1,2,3,4,5,6].map(i => <SkeletonDayRow key={i} />)}
-      </div>
-    </div>
-  )
-
+  const usual = usualWeek({ standing: d.standing, asked: d.week === 'waiting' ? d.availability.filter(r => r.is_recurring) : null, declined: d.declined, asks: d.asks }), dates = d.availability.filter(r => !r.is_recurring && r.specific_date && r.specific_date >= d.today).sort((a, b) => a.specific_date!.localeCompare(b.specific_date!))
+  const monday = mondayOf(d.today), cells = Array.from({ length: 28 }, (_, i) => addDaysYmd(monday, i))
   return (
     <div>
+      {top}
+      {failed && <div style={{ marginBottom: 14 }}><Note tone="warn">This could not be loaded again, so it may be out of date. <button type="button" onClick={() => void load()} style={{ minHeight: 44, background: 'none', border: 'none', color: 'inherit', font: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Try again</button></Note></div>}
+      {said && <div style={{ marginBottom: 14 }}><Note tone="good">{said}</Note></div>}
+      {lands.length > 0 && <div style={{ marginBottom: 14 }}><Note tone="warn"><b>You are already rostered on {lands.join(', ')}.</b> This does not take you off {lands.length === 1 ? 'that shift' : 'those shifts'}. Open <a href="/staff/portal/schedule" style={{ color: 'inherit', fontWeight: 700 }}>My roster</a> and tap “I can’t” on {lands.length === 1 ? 'it' : 'each one'}, so your manager can find cover.</Note></div>}
 
-      {/* ── Page header ──────────────────────────────────────────────────── */}
-      <div style={{ paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE }}>
-        <h1 style={{
-          fontFamily: 'var(--font-display, Cormorant), serif',
-          fontSize: 26, fontWeight: 600, color: INK,
-          margin: 0, lineHeight: 1.15,
-        }}>
-          My Availability
-        </h1>
-        <p style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>
-          Let your manager know when you can't work{asks ? '. It counts once they agree' : ''}
-        </p>
-      </div>
+      <Title>My usual week</Title>
+      <Card style={{ padding: '2px 14px' }}>{usual.map((u, i) => <button key={u.dow} type="button" data-testid="usual-day" data-dow={u.dow} data-words={u.words ?? 'can'} data-status={u.status ?? undefined} disabled={!!busy} onClick={() => { setSaid(''); setEdit({ k: 'usual', dow: u.dow }) }}
+        style={{ display: 'block', width: '100%', minHeight: 56, padding: '8px 0', border: 'none', borderTop: i ? '1px solid ' + T.line : 'none', background: 'none', font: 'inherit', textAlign: 'left', cursor: 'pointer', color: T.ink }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ fontSize: 16, fontWeight: 600, width: 96, flexShrink: 0 }}>{NAMES[u.dow]}</span><span style={{ flex: 1, minWidth: 0, fontSize: 15 }}>{u.words === null ? <span style={{ color: T.muted }}>Can work</span> : <span style={{ display: 'inline-block', padding: '5px 9px', background: hatchOf(K), border: `1px solid ${K.rim}`, fontWeight: 600 }}>{says(u)}</span>}</span>{u.status ? <Tag s={u.status} /> : <span aria-hidden style={{ color: T.muted, fontSize: 18 }}>›</span>}</span>
+        {u.note && <span style={{ display: 'block', fontSize: 14, color: T.muted, lineHeight: 1.4, marginTop: 4 }}>{u.note}</span>}
+      </button>)}</Card>
 
-      {landsOn.length > 0 && (
-        <div role="status" style={{ background: '#fbf3e6', color: '#8f5a10', borderRadius: 14, padding: '12px 14px', fontSize: 14.5, lineHeight: 1.5, marginBottom: 20 }}>
-          <b>Saved. You are already rostered on {landsOn.join(', ')}.</b> This does not take you off {landsOn.length === 1 ? 'that shift' : 'those shifts'}. Open <a href="/staff/portal/schedule" style={{ color: '#8f5a10', fontWeight: 700 }}>Shifts</a> and tap “I can’t” on {landsOn.length === 1 ? 'it' : 'each one'} so your manager can find cover.
-        </div>
-      )}
+      <Title>One-off dates</Title>
+      <Card>
+        <p style={{ margin: '0 0 8px', fontSize: 15, color: T.ink, lineHeight: 1.45 }}>Tap a date you can’t work.</p>
+        <div aria-hidden style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', fontSize: 14, color: T.muted, textAlign: 'center' }}>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => <span key={x}>{x}</span>)}</div>
+        <div role="group" aria-label="The next four weeks" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 3, marginTop: 4 }}>{cells.map(c => { const r = dates.find(x => x.specific_date === c), s = r ? statusOf(r) : null, over = c < d.today, word = !r || s === 'declined' ? null : cantWords(r) === 'All day' ? 'Can’t' : 'Part'
+          return <button key={c} type="button" data-testid="one-off-day" data-day={c} disabled={over || !!busy} aria-label={`${dayWords(c, { weekday: 'long', day: 'numeric', month: 'long' })}${r ? `, can’t work: ${cantWords(r)}, ${TAG[s!].t.replace(/^\W+/, '')}` : ''}`} onClick={() => { setSaid(''); setEdit({ k: 'date', date: c }) }}
+            style={{ minHeight: 50, minWidth: 0, padding: 0, borderRadius: word ? 0 : 8, border: c === d.today ? `2px solid ${K.accent}` : word ? `1px ${s === 'waiting' ? 'dashed' : 'solid'} ${s === 'waiting' ? K.leaveInk : K.rim}` : '1px solid ' + T.line, background: word && s !== 'waiting' ? hatchOf(K) : K.paper, color: over ? K.muted : K.text, font: 'inherit', fontSize: 15, lineHeight: 1.2, cursor: over ? 'default' : 'pointer', opacity: over ? .5 : 1 }}><b style={{ display: 'block', fontWeight: 600 }}>{Number(c.slice(8, 10))}</b>{word && <span style={{ fontSize: 14 }}>{word}</span>}</button> })}</div>
+        <Btn kind="soft" style={{ width: '100%', marginTop: 12 }} disabled={!!busy} onClick={() => { setSaid(''); setEdit({ k: 'date', date: null }) }}>A later date</Btn>
+      </Card>
+      {dates.length > 0 && <Card style={{ marginTop: 12, padding: '2px 14px' }}>{dates.map((r, i) => <div key={r.id} data-testid="one-off" data-day={r.specific_date} data-words={cantWords(r)} data-status={d.asks ? statusOf(r) : undefined} style={{ padding: '10px 0', borderTop: i ? '1px solid ' + T.line : 'none' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ flex: 1, minWidth: 0, fontSize: 15.5, color: T.ink, lineHeight: 1.4 }}><b>{dayWords(r.specific_date!)}</b><br />{cantWords(r)}{r.reason ? `. ${r.reason}` : ''}</span>{d.asks && <Tag s={statusOf(r)} />}<Btn kind="plain" style={{ minHeight: 44, padding: '0 12px', fontSize: 14 }} busy={busy === r.id} disabled={!!busy} aria-label={`Take off ${dayWords(r.specific_date!)}`} onClick={() => void remove(r.id)}>Take off</Btn></div>
+        {d.asks && statusOf(r) !== 'approved' && <p style={{ margin: '4px 0 0', fontSize: 14, color: T.muted, lineHeight: 1.4 }}>{statusOf(r) === 'waiting' ? 'It does not count until your manager says yes.' : 'Your manager said no, so you can still be rostered.'}</p>}
+      </div>)}</Card>}
+      {err && !edit && <Note>{err}</Note>}
 
-      <WantsCard />
-
-      {/* ── Weekly recurring section ──────────────────────────────────────── */}
-      <div style={{ marginBottom: 32 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
-          <SectionLabel text="Weekly recurring" />
-          <span style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>Tap a day you can't work</span>
-        </div>
-
-        {week && <p role="status" style={{ margin: '0 4px 10px', fontSize: 14, lineHeight: 1.45, color: '#8f5a10' }}>{week === 'waiting' ? 'Waiting for your manager. Until they agree, your old days still stand.' : 'Your last change was declined. These are the days that still stand.'}</p>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {DAYS.map((day, dow) => {
-            const active = recurringDays.has(dow)
-            const cfg    = recurringConfig[dow] ?? { from: '', until: '', reason: '' }
-            return (
-              <div key={dow} style={{
-                background: CARD, borderRadius: 14,
-                boxShadow: SHADOW,
-                border: '1px solid ' + (active ? 'rgba(186,117,23,.25)' : LINE),
-                borderLeft: '3px solid ' + (active ? AMBER : SAGE),
-                overflow: 'hidden',
-              }}>
-                {/* Day toggle row */}
-                <button
-                  onClick={() => toggleDay(dow)}
-                  style={{
-                    width: '100%', display: 'flex', alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '13px 16px',
-                    background: active ? 'rgba(186,117,23,.05)' : CARD,
-                    border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                  }}
-                >
-                  <span style={{ fontSize: 14, fontWeight: 500, color: INK }}>{day}</span>
-                  <span style={{
-                    fontSize: 11, fontWeight: 600,
-                    padding: '3px 10px', borderRadius: 999,
-                    background: active ? 'rgba(186,117,23,.12)' : SAGE_TINT,
-                    color: active ? AMBER : DEEP,
-                  }}>
-                    {active ? 'Unavailable' : 'Available'}
-                  </span>
-                </button>
-
-                {/* Expanded time + reason inputs (when unavailable) */}
-                {active && (
-                  <div style={{
-                    padding: '12px 16px 14px',
-                    borderTop: '1px dashed ' + LINE,
-                    background: 'rgba(186,117,23,.03)',
-                  }}>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label style={{ fontSize: 11, color: MUTED, display: 'block', marginBottom: 4 }}>
-                          From (blank = all day)
-                        </label>
-                        {/* onChange PRESERVED EXACTLY */}
-                        <input type="time" value={cfg.from}
-                          onChange={e => setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, from: e.target.value, until: c[dow]?.until ?? '', reason: c[dow]?.reason ?? '' } }))}
-                          className="w-full rounded-lg outline-none"
-                          style={{ ...INP, padding: '7px 10px', fontSize: 13 }}
-                        />
-                      </div>
-                      <div>
-                        <label style={{ fontSize: 11, color: MUTED, display: 'block', marginBottom: 4 }}>
-                          Until
-                        </label>
-                        {/* onChange PRESERVED EXACTLY */}
-                        <input type="time" value={cfg.until}
-                          onChange={e => setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, until: e.target.value, from: c[dow]?.from ?? '', reason: c[dow]?.reason ?? '' } }))}
-                          className="w-full rounded-lg outline-none"
-                          style={{ ...INP, padding: '7px 10px', fontSize: 13 }}
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        {/* onChange PRESERVED EXACTLY */}
-                        <input type="text" value={cfg.reason} placeholder="Reason (optional)"
-                          onChange={e => setRecurringConfig(c => ({ ...c, [dow]: { ...c[dow] ?? {}, reason: e.target.value, from: c[dow]?.from ?? '', until: c[dow]?.until ?? '' } }))}
-                          className="w-full rounded-lg outline-none"
-                          style={{ ...INP, padding: '7px 10px', fontSize: 13 }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        {/* Save recurring button — onClick + disabled PRESERVED EXACTLY */}
-        <button
-          onClick={saveRecurring}
-          disabled={saving}
-          style={{
-            marginTop: 14, width: '100%', padding: '12px',
-            borderRadius: 12, fontSize: 14, fontWeight: 600,
-            background: saving ? 'rgba(45,82,64,.55)' : DEEP,
-            color: '#ffffff', border: 'none',
-            cursor: saving ? 'default' : 'pointer',
-            fontFamily: 'inherit',
-          }}
-        >
-          {saving ? 'Saving…' : 'Save recurring availability'}
-        </button>
-      </div>
-
-      {/* ── One-off dates section ─────────────────────────────────────────── */}
-      <div style={{ marginBottom: 32 }}>
-        <div style={{
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          marginBottom: 12,
-        }}>
-          <SectionLabel text="One-off unavailable dates" />
-          {/* Toggle button — onClick PRESERVED EXACTLY */}
-          <button
-            onClick={() => setShowOneOff(!showOneOff)}
-            style={{
-              fontSize: 13, fontWeight: 600,
-              color: showOneOff ? MUTED : DEEP,
-              background: 'none', border: 'none',
-              cursor: 'pointer', fontFamily: 'inherit',
-              marginBottom: 10,
-            }}
-          >
-            {showOneOff ? 'Cancel' : '+ Add date'}
-          </button>
-        </div>
-
-        {/* One-off form */}
-        {showOneOff && (
-          <div style={{
-            background: CARD, borderRadius: 18, boxShadow: SHADOW,
-            padding: '18px 16px', border: '1px solid ' + LINE, marginBottom: 14,
-            display: 'flex', flexDirection: 'column', gap: 14,
-          }}>
-            <div style={{
-              fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase',
-              color: MUTED, fontWeight: 600,
-            }}>
-              Add unavailability
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label style={{ fontSize: 11, color: MUTED, display: 'block', marginBottom: 4 }}>Date</label>
-                {/* onChange PRESERVED EXACTLY */}
-                <input type="date" value={oneOff.specific_date}
-                  onChange={e => setOneOff(p => ({ ...p, specific_date: e.target.value }))}
-                  className="w-full rounded-lg text-sm outline-none"
-                  style={{ ...INP, padding: '8px 6px' }}
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: 11, color: MUTED, display: 'block', marginBottom: 4 }}>From</label>
-                {/* onChange PRESERVED EXACTLY */}
-                <input type="time" value={oneOff.unavailable_from}
-                  onChange={e => setOneOff(p => ({ ...p, unavailable_from: e.target.value }))}
-                  className="w-full rounded-lg text-sm outline-none"
-                  style={{ ...INP, padding: '8px 6px' }}
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: 11, color: MUTED, display: 'block', marginBottom: 4 }}>Until</label>
-                {/* onChange PRESERVED EXACTLY */}
-                <input type="time" value={oneOff.unavailable_until}
-                  onChange={e => setOneOff(p => ({ ...p, unavailable_until: e.target.value }))}
-                  className="w-full rounded-lg text-sm outline-none"
-                  style={{ ...INP, padding: '8px 6px' }}
-                />
-              </div>
-            </div>
-
-            {/* onChange PRESERVED EXACTLY */}
-            <input type="text" value={oneOff.reason}
-              onChange={e => setOneOff(p => ({ ...p, reason: e.target.value }))}
-              placeholder="Reason (optional)"
-              className="w-full rounded-lg text-sm outline-none"
-              style={{ ...INP, padding: '9px 12px' }}
-            />
-
-            {/* onClick + disabled PRESERVED EXACTLY */}
-            <button
-              onClick={saveOneOff}
-              disabled={savingOneOff || !oneOff.specific_date}
-              style={{
-                width: '100%', padding: '11px', borderRadius: 10,
-                fontSize: 14, fontWeight: 600,
-                background: (savingOneOff || !oneOff.specific_date) ? 'rgba(45,82,64,.45)' : DEEP,
-                color: '#ffffff', border: 'none',
-                cursor: (savingOneOff || !oneOff.specific_date) ? 'default' : 'pointer',
-                fontFamily: 'inherit',
-              }}
-            >
-              {savingOneOff ? 'Saving…' : 'Add unavailability'}
-            </button>
-          </div>
-        )}
-
-        {/* One-off date list */}
-        {oneOffDates.length === 0 ? (
-          <div style={{
-            background: CARD, borderRadius: 18, boxShadow: SHADOW,
-            border: '1px solid ' + LINE, padding: '28px 20px', textAlign: 'center',
-          }}>
-            <div style={{ fontSize: 22, marginBottom: 8 }}>📆</div>
-            <div style={{
-              fontFamily: 'var(--font-display, Cormorant), serif',
-              fontSize: 16, fontWeight: 600, color: INK, marginBottom: 4,
-            }}>
-              No one-off dates set
-            </div>
-            <p style={{ fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
-              Add a date when you&apos;re unavailable to work.
-            </p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {oneOffDates.map(a => {
-              // Append T12:00:00 to avoid timezone boundary issues — PRESERVED from original
-              const dateObj = a.specific_date ? new Date(a.specific_date + 'T12:00:00') : null
-              const timeRange = (a.unavailable_from && a.unavailable_until)
-                ? a.unavailable_from + ' – ' + a.unavailable_until
-                : 'All day'
-              return (
-                <div key={a.id} style={{
-                  background: CARD, borderRadius: 14,
-                  boxShadow: SHADOW,
-                  border: '1px solid ' + LINE,
-                  borderLeft: '3px solid ' + AMBER,
-                  padding: '12px 16px',
-                  display: 'flex', alignItems: 'center', gap: 12,
-                }}>
-                  {/* Mini amber day box */}
-                  {dateObj && (
-                    <div style={{
-                      background: 'rgba(186,117,23,.1)',
-                      borderRadius: 9, padding: '5px 9px',
-                      textAlign: 'center', flexShrink: 0,
-                    }}>
-                      <div style={{
-                        fontSize: 9, fontWeight: 700, color: AMBER,
-                        letterSpacing: '.06em', textTransform: 'uppercase',
-                      }}>
-                        {DOW_SHORT[dateObj.getDay()]}
-                      </div>
-                      <div style={{
-                        fontFamily: 'var(--font-display, Cormorant), serif',
-                        fontSize: 18, fontWeight: 600, color: AMBER, lineHeight: 1,
-                      }}>
-                        {dateObj.getDate()}
-                      </div>
-                    </div>
-                  )}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 500, color: INK, marginBottom: 3 }}>
-                      {dateObj
-                        ? dateObj.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
-                        : ''}
-                    </div>
-                    <div style={{ fontSize: 12, color: MUTED }}>
-                      {timeRange}{a.status === 'pending' ? ' · Waiting for your manager' : a.status === 'declined' ? ' · Declined' : ''}
-                      {a.reason && (
-                        <span style={{ marginLeft: 4, opacity: 0.7 }}>· {a.reason}</span>
-                      )}
-                    </div>
-                  </div>
-                  <button type="button" onClick={() => void removeOneOff(a.id)} disabled={removing === a.id} aria-label="Remove this date"
-                    style={{ flexShrink: 0, minHeight: 44, padding: '0 12px', borderRadius: 11, border: '1px solid #cfd9d3', background: '#fff', color: INK, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', opacity: removing === a.id ? 0.55 : 1 }}>
-                    {removing === a.id ? 'Removing…' : 'Remove'}
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* ── Toast notification ────────────────────────────────────────────── */}
-      {toast && (
-        <div className="fixed left-1/2 -translate-x-1/2 z-50"
-          style={{
-            bottom: 80,
-            background: DEEP, color: SAGE,
-            padding: '10px 20px', borderRadius: 12,
-            fontSize: 13, fontWeight: 500,
-            boxShadow: '0 8px 24px rgba(45,82,64,.3)',
-            whiteSpace: 'normal', maxWidth: 'calc(100vw - 32px)', width: 'max-content', textAlign: 'center', lineHeight: 1.4,
-          }}>
-          {toast}
-        </div>
-      )}
-
+      <div style={{ marginTop: 24 }}><WantsCard /></div>
+      {edit && <EditSheet key={edit.k === 'usual' ? edit.dow : edit.date ?? 'later'} edit={edit} d={d} busy={busy} err={err} onClose={close} onUsual={setUsual} onDate={addDate} />}
     </div>
+  )
+}
+const says = (u: UsualDay) => (u.words === 'All day' ? 'Can’t work' : `Can’t: ${u.words!.replace(/^[FU]/, c => c.toLowerCase())}`)
+
+function EditSheet({ edit, d, busy, err, onClose, onUsual, onDate }: { edit: Edit; d: Data; busy: string; err: string; onClose: () => void; onUsual: (dow: number, on: { from: string; until: string; reason: string } | null, key: string) => Promise<void>; onDate: (date: string, on: { from: string; until: string; reason: string }, key: string) => Promise<void> }) {
+  const was = edit.k === 'usual' ? d.availability.find(r => r.is_recurring && r.day_of_week === edit.dow) : undefined, part = was && cantWords(was) !== 'All day'
+  const [date, setDate] = useState(edit.k === 'date' ? edit.date ?? '' : ''), [from, setFrom] = useState(part && was.unavailable_from && !was.unavailable_from.startsWith('00:00') ? was.unavailable_from.slice(0, 5) : ''), [until, setUntil] = useState(part && was.unavailable_until && !was.unavailable_until.startsWith('23:59') ? was.unavailable_until.slice(0, 5) : ''), [reason, setReason] = useState(was?.reason ?? '')
+  const go = (on: { from: string; until: string; reason: string } | null, key: string) => void (edit.k === 'usual' ? onUsual(edit.dow, on, key) : on && onDate(date, on, key)), blank = edit.k === 'date' && !date
+  return (
+    <Sheet title={edit.k === 'usual' ? `Every ${NAMES[edit.dow]}` : date && edit.date ? dayWords(date, { weekday: 'long', day: 'numeric', month: 'long' }) : 'A later date'} onClose={onClose}>
+      {edit.k === 'date' && !edit.date && <Label text="Which date?"><input type="date" value={date} min={d.today} onChange={e => setDate(e.target.value)} style={FIELD} /></Label>}
+      <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+        <Btn disabled={!!busy || blank} busy={busy === 'all'} onClick={() => go({ from: '', until: '', reason }, 'all')}>Can’t work all day</Btn>
+        {edit.k === 'usual' && was && <Btn kind="soft" disabled={!!busy} busy={busy === 'can'} onClick={() => go(null, 'can')}>I can work {NAMES[edit.dow]}s</Btn>}
+      </div>
+      <h3 style={{ fontSize: 16, fontWeight: 700, color: T.ink, margin: '22px 0 0' }}>Or only part of the day</h3>
+      <p style={{ fontSize: 14, color: T.muted, margin: '2px 0 0', lineHeight: 1.45 }}>Can’t work from, until, or both. Leave one empty for the rest of the day.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><Label text="Can’t from"><input type="time" value={from} onChange={e => setFrom(e.target.value)} style={FIELD} /></Label><Label text="Can’t until"><input type="time" value={until} onChange={e => setUntil(e.target.value)} style={FIELD} /></Label></div>
+      <Btn style={{ width: '100%', marginTop: 12 }} disabled={(!from && !until) || !!busy || blank} busy={busy === 'part'} onClick={() => go({ from, until, reason }, 'part')}>Save these times</Btn>
+      <Label text="Why (optional)"><input value={reason} onChange={e => setReason(e.target.value.slice(0, 200))} placeholder="Class, second job, family" style={FIELD} /></Label>
+      {err && <Note>{err}</Note>}
+    </Sheet>
   )
 }
