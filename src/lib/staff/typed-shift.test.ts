@@ -15,3 +15,5 @@ describe('one word for each row while a shift is dragged', () => {
   const c = { shifts: [{ id: '1', staff_member_id: 'busy', start_time: '2026-12-21T09:00:00', end_time: '2026-12-21T13:00:00' }], leave: [{ staff_id: 'away', start_date: '2026-12-21', end_date: '2026-12-21', status: 'approved' }], unavailable: [], untrained: new Map([['new', ['x']]]) }
   it.each([['free', true, 'Free'], ['busy', false, 'Clash'], ['away', false, 'On leave'], ['new', false, 'Not trained']])('%s', (id, ok, word) => { expect(fitFor(id, '2026-12-21T10:00:00', '2026-12-21T14:00:00', c)).toMatchObject({ ok, word }) })
 })
+
+it('refuses a minute past 59 instead of rolling it into the next hour', () => { expect(readTyped('7:75-3').ok).toBe(false); expect(readTyped('8-3:60').ok).toBe(false) })

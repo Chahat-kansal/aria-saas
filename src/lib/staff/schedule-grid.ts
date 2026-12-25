@@ -32,13 +32,15 @@ export function chipWords(s: Pick<LineShift, 'start_time' | 'end_time'>, width: 
 /** What one person's day is before any shift is on it. Leave and "can't work" are kept apart, because a day can be both. null = no such thing that day. */
 export interface CellState { leave: { word: string; asked: boolean; /** Only some hours. */ part: boolean } | null; cant: { word: string; whole: boolean } | null }
 const hm = (m: number) => { const h = Math.floor(m / 60) % 24, r = m % 60; return `${h % 12 || 12}${r ? ':' + String(r).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}` }
+/** Part of a day someone can't work, said as what they can: "From 3:30p", "Until 3p"; a hole in the middle is "Not 9a-12p". */
+const partWord = (spans: Array<{ from: number; to: number }>) => { const [c] = spans; return spans.length === 1 && c.from <= 0 ? `From ${hm(c.to)}` : spans.length === 1 && c.to >= 1439 ? `Until ${hm(c.from)}` : `Not ${spans.map(x => `${hm(x.from)}-${hm(x.to)}`).join(', ')}` }
 export function cellState(staffId: string, day: string, away: DayLineData['away'], unavailable: DayLineData['check']['unavailable']): CellState {
   const mine = away.filter(a => a.staff_id === staffId && day >= a.from && day <= a.to), off = mine.filter(a => !a.part).sort((a, b) => Number(a.asked) - Number(b.asked))[0], bit = mine.filter(a => a.part && day === a.from)[0]
   const spans = cantWork(unavailable, staffId, day), whole = spans.some(c => c.from <= 0 && c.to >= 1440)
   return {
     leave: off ? { word: off.asked ? 'Asked for leave' : off.word === 'Away sick' ? 'Sick leave' : 'Leave', asked: off.asked, part: false }
       : bit?.part ? { word: `${bit.asked ? 'Asked leave' : 'Leave'} ${hm(minuteOf(day, `${day}T${bit.part.from}`))}-${hm(minuteOf(day, `${day}T${bit.part.to}`))}`, asked: bit.asked, part: true } : null,
-    cant: whole ? { word: 'Can’t work', whole: true } : spans.length ? { word: `Not ${spans.map(c => `${hm(c.from)}-${hm(c.to)}`).join(', ')}`, whole: false } : null,
+    cant: whole ? { word: 'Can’t work', whole: true } : spans.length ? { word: partWord(spans), whole: false } : null,
   }
 }
 export const FREE: CellState = { leave: null, cant: null }

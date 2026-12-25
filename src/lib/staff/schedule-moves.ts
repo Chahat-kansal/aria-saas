@@ -23,3 +23,9 @@ export function stamped(clip: { s: ShiftEntry; cut: boolean }, to: Who, days: st
 export function inOneArea(shifts: ShiftEntry[], area: string): LineShift[] {
   return shifts.flatMap(s => { if (!s.parts?.length) return s.area_id === area ? [s] : []; const day = s.start_time.slice(0, 10); return partTimes(s).filter((p, i, all) => (p.kind === 'work' ? p.area_id === area : all[i - 1]?.area_id === area && all[i + 1]?.area_id === area)).map(p => ({ ...s, start_time: at(day, p.from), end_time: at(day, p.to) })) })
 }
+
+/** A save came back, and the week was edited while it was on its way. What was edited since stays as edited; everything else is as it was saved. */
+export function carryOver(sent: ShiftEntry[], now: ShiftEntry[], saved: ShiftEntry[]): ShiftEntry[] {
+  const was = new Map(sent.map(s => [s.id, s])), got = new Map(saved.map(s => [s.id, s])), here = new Set(now.map(s => s.id))
+  return [...now.flatMap(s => (was.get(s.id) === s ? (got.has(s.id) ? [got.get(s.id)!] : []) : [s])), ...saved.filter(s => !was.has(s.id) && !here.has(s.id))]
+}

@@ -25,6 +25,7 @@ import { WIDE } from '@/components/staff/DayLine'
 import { readLook, type Look } from '@/lib/staff/schedule-look'
 import ShiftPanel from '@/components/staff/ShiftPanel'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
+import { carryOver } from '@/lib/staff/schedule-moves'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
 import RosterPriceCard from '@/components/staff/RosterPriceCard'
@@ -83,14 +84,16 @@ export default function RosterPage() {
   // here when the owner comes back. Edits not yet saved are never read over (`dirty`, looked at when the answer lands).
   const read = useReader()
   const dirty = useRef(false); dirty.current = isDirty
+  // TEAM-7 — counts every edit and save, so a read that set off before one of them never puts the older week back.
+  const turn = useRef(0)
   // TEAM-6 — every edit is a step that can be taken back, until the week is read again. `savedAs` is the week as last saved: undone back to it, there is nothing to save.
   const [steps, setSteps] = useState<{ back: ShiftEntry[][]; on: ShiftEntry[][] }>({ back: [], on: [] }), savedAs = useRef<ShiftEntry[] | null>(null), forget = () => setSteps({ back: [], on: [] })
-  const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
+  const edit = useCallback((next: ShiftEntry[]) => { const was = shiftsNow.current; turn.current++; dirty.current = true; setSteps(v => ({ back: [...v.back, was].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
   const patchShift = useCallback((id: string, patch: Partial<ShiftEntry>) => { const next = shiftsNow.current.map(x => (x.id === id ? { ...x, ...patch } : x)); if (savedAs.current === shiftsNow.current) savedAs.current = next; shiftsNow.current = next; setShifts(next) }, [])
   const jump = useCallback((from: 'back' | 'on') => {
     const to = steps[from][steps[from].length - 1]; if (!to) return
     const here = shiftsNow.current, other = from === 'back' ? 'on' : 'back'
-    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
+    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); turn.current++; shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current); setToast(null)
   }, [steps])
   const undo = steps.back.length ? () => jump('back') : null, redo = steps.on.length ? () => jump('on') : null
   useEffect(() => {
@@ -149,6 +152,7 @@ export default function RosterPage() {
       setExtras(null)
       setPricedDays(null)
     }
+    const from = turn.current
     try {
       type Members = { members?: StaffMember[] }; type Areas = { areas?: AreaOption[] }
       let rosterRead = true
@@ -158,7 +162,7 @@ export default function RosterPage() {
         read<Members>('/api/staff/members?status=active&limit=100', { what: 'your team', quiet: true }).catch((): Members => ({})),
         read<Areas>('/api/staff/areas', { what: 'your areas', quiet: true }).catch((): Areas => ({})),
       ])
-      if (again && (dirty.current || !rosterRead)) return   // someone started editing, or the line dropped: keep what is here
+      if (again && (dirty.current || turn.current !== from || !rosterRead)) return   // someone started editing, or the line dropped: keep what is here
       setSites(rosterData.sites ?? [])
       if (!site && (rosterData.sites ?? []).length > 1 && rosterData.outlet_id) { setSite(rosterData.outlet_id); return }   // loads again, for that site by name
       // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
@@ -272,6 +276,7 @@ export default function RosterPage() {
   /** False = it did not save, and the reason is on screen. */
   const handleSave = async (): Promise<boolean> => {
     let done = false
+    const sentAt = turn.current
     setIsSaving(true)
     try {
       const res = await saveFetch('/api/staff/roster', {
@@ -282,9 +287,12 @@ export default function RosterPage() {
       })
       const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string; notice?: string | null }
       if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return false }
-      if (data.shifts) { savedAs.current = data.shifts; setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
+      // TEAM-7 — a shift changed while the save was on its way is kept, and is still to be saved. It used to be put back without a word.
+      const since = turn.current !== sentAt
+      turn.current++
+      if (data.shifts) { const next = since ? carryOver(shifts, shiftsNow.current, data.shifts) : data.shifts; savedAs.current = data.shifts; shiftsNow.current = next; setShifts(next); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
-      setIsDirty(false)
+      setIsDirty(since)
       setSeen(v => ({ ...v, saved: true, waiting: data.waiting === true }))
       showToast((data.notice ? data.notice + ' ' : '') + (data.waiting ? 'Saved. Staff still see the week as you published it. Publish to show them the changes.' : 'Roster saved as draft'))
       done = true
@@ -474,7 +482,7 @@ export default function RosterPage() {
   const tabs: DrawerTab[] = [
     { id: 'bad', label: 'Problems', n: breaches.length + conflicts.length, body: <>
       {/* Conflict warnings */}
-      {conflicts.length > 0 && <div className="py-2" style={{ marginBottom: 8 }}>{conflicts.map((c, i) => <p key={i} className="text-sm" style={{ color: '#F6A5A0', margin: '2px 0' }}>{c}</p>)}</div>}
+      {conflicts.length > 0 && <div className="py-2" style={{ marginBottom: 8 }}>{conflicts.map((c, i) => <p key={i} className="text-sm" style={{ color: 'var(--team-bad, #F6A5A0)', margin: '2px 0' }}>{c}</p>)}</div>}
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
       {shifts.length > 0 ? <>
         <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} listed={drawn} onChecked={onChecked} />
@@ -489,15 +497,15 @@ export default function RosterPage() {
     </> },
     { id: 'type', label: 'Type it', body: !loading && !loadNote ? <RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { edit(next); detectConflicts(next); showToast('On the roster now, unsaved.') }} /> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>The week has to load before a roster can be typed.</p> },
     { id: 'avail', label: 'Availability', body: <div style={{ overflowX: 'auto' }}>
-          <p className="text-xs font-semibold mb-2" style={{ color: '#7FB897' }}>Staff availability</p>
+          <p className="text-xs font-semibold mb-2" style={{ color: 'var(--team-accent, #7FB897)' }}>Staff availability</p>
           {availability.length === 0 ? (
-            <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>No availability set. Staff can update their availability in the Staff Portal.</p>
+            <p className="text-xs" style={{ color: 'var(--text-secondary, rgba(255,255,255,0.62))' }}>No availability set. Staff can update their availability in the Staff Portal.</p>
           ) : (
             <table style={{ fontSize: 11, borderCollapse: 'collapse', minWidth: 400 }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', padding: '3px 8px', color: 'rgba(255,255,255,0.55)' }}>Staff</th>
-                  {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <th key={d} style={{ padding: '3px 8px', color: 'rgba(255,255,255,0.55)' }}>{d}</th>)}
+                  <th style={{ textAlign: 'left', padding: '3px 8px', color: 'var(--text-secondary, rgba(255,255,255,0.62))' }}>Staff</th>
+                  {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <th key={d} style={{ padding: '3px 8px', color: 'var(--text-secondary, rgba(255,255,255,0.62))' }}>{d}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -506,13 +514,13 @@ export default function RosterPage() {
                   const name = staffAvail[0]?.staff_name ?? 'Staff'
                   return (
                     <tr key={staffId}>
-                      <td style={{ padding: '3px 8px', color: '#e5e7eb', fontWeight: 500 }}>{name}</td>
+                      <td style={{ padding: '3px 8px', color: 'var(--text-primary, #E8EDE7)', fontWeight: 500 }}>{name}</td>
                       {[1,2,3,4,5,6,0].map(day => {
                         const a = staffAvail.find(av => av.available !== true && !av.specific_date && av.day_of_week === day)
                         const window = a ? unavailableWindow(a) : null
                         return (
                           <td key={day} style={{ padding: '3px 8px', textAlign: 'center' }}>
-                            {!a ? <span style={{ color: '#7FB897' }}>✓</span> : <span style={{ color: '#ef4444' }}>✕{window ? ' ' + window : ''}</span>}
+                            {!a ? <span style={{ color: 'var(--team-ok, #7FB897)' }}>✓</span> : <span style={{ color: 'var(--team-bad, #F6A5A0)' }}>✕{window ? ' ' + window : ''}</span>}
                           </td>
                         )
                       })}
@@ -526,24 +534,24 @@ export default function RosterPage() {
     { id: 'aria', label: 'Aria', body: !loading && !loadFailed && shifts.length > 0 ? <AriaBuilt week={weekStart} site={site} published={seen.published} /> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>Nothing built by Aria on this week yet. The star in the tool row drafts one.</p> },
   ]
   const money = { hours: loading || loadFailed ? null : summary.total_hours, wages: !line?.pay ? null : !shifts.length ? '$0 wages' : !pricedDays ? 'wages being worked out' : pricedDays.some(d => d.shift_count > 0 && d.cost_cents === null) ? 'wages unknown' : `$${Math.round(pricedDays.reduce((t, d) => t + (d.cost_cents ?? 0), 0) / 100).toLocaleString('en-AU')} wages` }
-  const slot = drafting ? <div data-draft-panel className="px-3 md:px-4 py-3" style={wide ? { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 25, maxHeight: '75%', overflow: 'auto', background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 16px 40px rgba(0,0,0,.45)' } : undefined}><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} warn={shifts.length > 0 ? `This takes the place of the ${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'} on this week.${shifts.some(s => s.locked || s.absent || s.pattern) ? ' Locked shifts, repeating weeks and anyone marked absent stay as they are.' : ''}${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''} One Undo brings it all back.` : null} onDraft={o => void handleAIDraft(o)}
+  const slot = drafting ? <div data-draft-panel className="px-3 md:px-4 py-3" style={wide ? { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 25, maxHeight: '75%', overflow: 'auto', background: 'var(--team-card, #131A16)', borderBottom: '1px solid var(--divider, rgba(255,255,255,0.12))', boxShadow: '0 16px 40px rgba(0,0,0,.45)' } : undefined}><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} warn={shifts.length > 0 ? `This takes the place of the ${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'} on this week.${shifts.some(s => s.locked || s.absent || s.pattern) ? ' Locked shifts, repeating weeks and anyone marked absent stay as they are.' : ''}${seen.published ? ' Staff keep seeing the week as you published it until you publish again.' : ''} One Undo brings it all back.` : null} onDraft={o => void handleAIDraft(o)}
         onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; edit(next); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div> : null
 
   return (
-    <div ref={root} data-roster-page className="flex flex-col" style={{ background: '#0d0d14', color: '#e5e7eb', ...(wide ? { height: fill ?? '100%', overflow: 'hidden' } : { minHeight: '100%' }) }}>
+    <div ref={root} data-roster-page className="flex flex-col" style={{ background: 'var(--bg-base, #0d0d14)', color: 'var(--text-primary, #E8EDE7)', ...(wide ? { height: fill ?? '100%', overflow: 'hidden' } : { minHeight: '100%' }) }}>
       {/* TEAM-7 — the page title, the status sentence and the row of links are gone from the screen: the tool row carries them (see docs/aria/RUN-TEAM-7-ROSTER.md). */}
       <h1 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap', margin: 0 }}>Roster</h1>
 
       {loadNote && (
-        <div className="px-4 py-1 flex-shrink-0" role="status" style={{ background: 'rgba(245,158,11,0.08)', borderBottom: '1px solid rgba(245,158,11,0.25)' }}>
-          <p role="alert" style={{ color: '#F2C078', fontSize: 14.5, margin: '2px 0' }}>{loadNote}{loadFailed && <button type="button" onClick={() => void loadWeek()} style={{ minHeight: 44, marginLeft: 12, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(242,192,120,.5)', background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button>}</p>
+        <div className="px-4 py-1 flex-shrink-0" role="status" style={{ background: 'rgba(245,158,11,0.12)', borderBottom: '1px solid rgba(245,158,11,0.25)' }}>
+          <p role="alert" style={{ color: 'var(--team-warn, #F2C078)', fontSize: 14.5, margin: '2px 0' }}>{loadNote}{loadFailed && <button type="button" onClick={() => void loadWeek()} style={{ minHeight: 44, marginLeft: 12, padding: '0 14px', borderRadius: 10, border: '1px solid var(--team-line, rgba(242,192,120,.5))', background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button>}</p>
         </div>
       )}
 
       {/* AI Reasoning banner */}
       {aiReasoning && (
         <div className="px-4 py-2 text-xs flex items-start gap-2 flex-shrink-0"
-          style={{ background: 'rgba(127,184,151,0.1)', borderBottom: '1px solid rgba(127,184,151,0.25)', color: '#9AD0B2' }}>
+          style={{ background: 'rgba(127,184,151,0.1)', borderBottom: '1px solid rgba(127,184,151,0.25)', color: 'var(--team-accent, #9AD0B2)' }}>
           <span className="mt-0.5">✨</span>
           <span>{aiReasoning}</span>
           <button onClick={() => setAiReasoning(null)} className="ml-auto opacity-60 hover:opacity-100">✕</button>
@@ -583,7 +591,7 @@ export default function RosterPage() {
       </div>
 
       {asking && <OwnerSheet title={seen.published ? 'Publish the changes?' : `Publish ${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'}?`} onClose={() => setAsking(false)}>
-        {breaches.length > 0 && <><p style={{ fontSize: 15, fontWeight: 600, margin: '8px 0 4px' }}>{breaches.length} {breaches.length === 1 ? 'thing' : 'things'} to look at first</p>{breaches.slice(0, 6).map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.45, margin: '6px 0', paddingLeft: 10, borderLeft: '3px solid #D9822B' }}>{b.text}</p>)}{breaches.length > 6 && <p style={{ fontSize: 14.5, margin: '6px 0' }}>And {breaches.length - 6} more, in Problems.</p>}</>}
+        {breaches.length > 0 && <><p style={{ fontSize: 15, fontWeight: 600, margin: '8px 0 4px' }}>{breaches.length} {breaches.length === 1 ? 'thing' : 'things'} to look at first</p>{breaches.slice(0, 6).map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.45, margin: '6px 0', paddingLeft: 10, borderLeft: '3px solid var(--team-warn, #D9822B)' }}>{b.text}</p>)}{breaches.length > 6 && <p style={{ fontSize: 14.5, margin: '6px 0' }}>And {breaches.length - 6} more, in Problems.</p>}</>}
         <p style={{ fontSize: 15, lineHeight: 1.5 }}>Anyone whose shift is new or changed is told by email and SMS.</p>
         <div style={{ display: 'flex', gap: 8 }}><button type="button" onClick={() => setAsking(false)} style={{ ...btn(), flex: 1, minHeight: 48 }}>Not yet</button><button type="button" data-testid="publish-confirm" onClick={() => void handlePublish()} style={{ ...btn(true), flex: 1, minHeight: 48 }}>{breaches.length ? 'Publish anyway' : 'Publish'}</button></div>
       </OwnerSheet>}
