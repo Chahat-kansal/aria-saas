@@ -3,6 +3,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useRead } from '@/lib/query/use-read'
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { WhosIn } from '@/components/staff/WhosIn'
 import { NeedsYou } from '@/components/staff/NeedsYou'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
@@ -13,10 +14,10 @@ import { localWallClock } from '@/lib/staff/award-pay'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { venueMonday, venueToday, venueDayWindow } from '@/lib/staff/schedule-week'
 
-const G = '#7FB897', G2 = '#1D9E75'
-const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
-const smBtn = (c = G2): React.CSSProperties => ({ padding: '4px 12px', borderRadius: 6, border: `1px solid ${c}44`, background: `${c}15`, color: c, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
-const inp: React.CSSProperties = { padding: '6px 10px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#e8ede7', fontSize: 12, fontFamily: 'inherit' }
+const G = 'var(--team-accent, #7FB897)', G2 = 'var(--team-accent, #1D9E75)'
+const card: React.CSSProperties = { background: 'var(--bg-surface, rgba(255,255,255,0.03))', border: '1px solid var(--divider, rgba(255,255,255,0.06))', borderRadius: 10, padding: 16 }
+const smBtn = (c = G2): React.CSSProperties => ({ padding: '4px 12px', borderRadius: 6, border: `1px solid color-mix(in srgb, ${c} 27%, transparent)`, background: `color-mix(in srgb, ${c} 8%, transparent)`, color: c, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
+const inp: React.CSSProperties = { padding: '6px 10px', background: 'var(--team-field, rgba(255,255,255,0.05))', border: '1px solid var(--divider, rgba(255,255,255,0.1))', borderRadius: 6, color: 'var(--text-primary, #E8EDE7)', fontSize: 12, fontFamily: 'inherit' }
 
 interface TS { id: string; staff_name: string; clock_in: string; clock_out: string | null; total_minutes: number | null }
 
@@ -47,11 +48,11 @@ function LiveWidget({ bid }: { bid: string }) {
   // STAFF-FIX-2 — the strip once said "No staff currently clocked in" beside someone who just clocked in.
   const sheets = useTodaySheets(bid), active = (sheets.data?.sessions ?? []).filter(s => !s.clock_out)
   return (
-    <div style={{ background: 'rgba(29,158,117,0.05)', border: '1px solid rgba(29,158,117,0.15)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+    <div style={{ background: 'var(--bg-surface, rgba(29,158,117,0.05))', border: '1px solid var(--divider, rgba(29,158,117,0.15))', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
       <span style={{ fontSize: 11, color: G, fontWeight: 700, letterSpacing: '0.06em' }}>ON SHIFT</span>
       {active.length === 0
-        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{sheets.error && !sheets.data ? 'Who is on could not be read just now' : 'No staff currently clocked in'}</span>
-        : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
+        ? <span style={{ fontSize: 12, color: 'var(--text-secondary, #A8B5A8)' }}>{sheets.error && !sheets.data ? 'Who is on could not be read just now' : 'No staff currently clocked in'}</span>
+        : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'var(--text-secondary, #A8B5A8)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
     </div>
   )
 }
@@ -92,14 +93,14 @@ function ClockWidget({ bid }: { bid: string }) {
   }
 
   return (
-    <div style={{ background: active ? 'rgba(127,184,151,0.06)' : 'rgba(255,255,255,0.02)', border: '1px solid ' + (active ? 'rgba(127,184,151,0.25)' : 'rgba(255,255,255,0.06)'), borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-      <span style={{ fontSize: 11, color: active ? G : 'rgba(255,255,255,0.55)', fontWeight: 700, letterSpacing: '0.06em' }}>{active ? 'CLOCKED IN' : 'CLOCK IN/OUT'}</span>
+    <div style={{ background: active ? 'var(--team-accent-soft, rgba(127,184,151,0.06))' : 'var(--bg-surface, rgba(255,255,255,0.02))', border: '1px solid ' + (active ? 'var(--team-line, rgba(127,184,151,0.25))' : 'var(--divider, rgba(255,255,255,0.06))'), borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+      <span style={{ fontSize: 11, color: active ? G : 'var(--text-secondary, #A8B5A8)', fontWeight: 700, letterSpacing: '0.06em' }}>{active ? 'CLOCKED IN' : 'CLOCK IN/OUT'}</span>
       {options && options.length > 0 ? (
         <select value={options.some(o => o.value === name.trim()) ? name.trim() : ''} onChange={e => setName(e.target.value)}
           aria-label="Who is clocking in"
-          style={{ ...inp, background: '#1a2420', width: 200, maxWidth: '100%', height: 30, padding: '4px 8px' }}>
-          <option value="" style={{ background: '#1a2420' }}>Choose staff member…</option>
-          {options.map(o => <option key={o.value} value={o.value} style={{ background: '#1a2420' }}>{o.label}</option>)}
+          style={{ ...inp, background: 'var(--team-field, #1a2420)', width: 200, maxWidth: '100%', height: 30, padding: '4px 8px' }}>
+          <option value="" style={{ background: 'var(--team-field, #1a2420)' }}>Choose staff member…</option>
+          {options.map(o => <option key={o.value} value={o.value} style={{ background: 'var(--team-field, #1a2420)' }}>{o.label}</option>)}
         </select>
       ) : options && options.length === 0 ? (
         <Link href="/dashboard/staff/new" style={{ fontSize: 12, color: G }}>Add a staff member to clock in →</Link>
@@ -108,7 +109,7 @@ function ClockWidget({ bid }: { bid: string }) {
           style={{ ...inp, width: 160, height: 28, padding: '4px 10px' }} />
       )}
       {active ? (
-        <button onClick={clockOut} disabled={working} style={{ ...smBtn('#ef4444'), opacity: working ? 0.5 : 1 }}>
+        <button onClick={clockOut} disabled={working} style={{ ...smBtn('var(--team-bad, #ef4444)'), opacity: working ? 0.5 : 1 }}>
           {working ? '…' : 'Clock out'}
         </button>
       ) : (
@@ -117,9 +118,9 @@ function ClockWidget({ bid }: { bid: string }) {
         </button>
       )}
       {todayMins > 0 && (
-        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>Today: <strong style={{ color: '#e8ede7' }}>{Math.floor(todayMins / 60)}h {todayMins % 60}m</strong></span>
+        <span style={{ fontSize: 11, color: 'var(--text-secondary, #A8B5A8)' }}>Today: <strong style={{ color: 'var(--text-primary, #E8EDE7)' }}>{Math.floor(todayMins / 60)}h {todayMins % 60}m</strong></span>
       )}
-      {msg && <span style={{ fontSize: 11, color: msg.includes('not') || msg.includes('Could') ? '#ef4444' : G }}>{msg}</span>}
+      {msg && <span style={{ fontSize: 11, color: msg.includes('not') || msg.includes('Could') ? 'var(--team-bad, #ef4444)' : G }}>{msg}</span>}
     </div>
   )
 }
@@ -137,9 +138,9 @@ function RosteredToday() {
       </div>
       {d === null ? <div aria-busy="true" style={{ height: 40 }} />
         : d === 'failed' ? <p style={{ fontSize: 14, margin: 0 }}>Today&apos;s roster could not be loaded. Reload the page.</p>
-        : d.shifts.length === 0 ? <p style={{ fontSize: 14, margin: 0, color: 'rgba(255,255,255,0.6)' }}>Nobody is rostered today.</p>
-        : <>{d.shifts.map(s => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 15, padding: '7px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.staff_name}{s.declined_at ? <span style={{ color: '#f59e0b' }}> (can&apos;t work it)</span> : null}</span><span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{s.start_time.slice(11, 16)} to {s.end_time.slice(11, 16)}</span></div>)}
-          {!d.published && <p style={{ fontSize: 14, margin: '6px 0 0', color: '#f59e0b' }}>This week is still a draft, so staff can&apos;t see it yet.</p>}</>}
+        : d.shifts.length === 0 ? <p style={{ fontSize: 14, margin: 0, color: 'var(--text-secondary, #A8B5A8)' }}>Nobody is rostered today.</p>
+        : <>{d.shifts.map(s => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 15, padding: '7px 0', borderTop: '1px solid var(--divider, rgba(255,255,255,0.06))' }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.staff_name}{s.declined_at ? <span style={{ color: 'var(--team-warn, #f59e0b)' }}> (can&apos;t work it)</span> : null}</span><span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{s.start_time.slice(11, 16)} to {s.end_time.slice(11, 16)}</span></div>)}
+          {!d.published && <p style={{ fontSize: 14, margin: '6px 0 0', color: 'var(--team-warn, #f59e0b)' }}>This week is still a draft, so staff can&apos;t see it yet.</p>}</>}
     </section>
   )
 }
@@ -156,16 +157,20 @@ export default function StaffPage() {
     if (to) router.replace('/dashboard/staff' + to)
   }, [router])
   return (
-    <div className="m-pad" style={{ padding: 24, maxWidth: 1000, color: '#e8ede7' }}>
-      <AriaSays businessId={business?.id ?? null} page="staff" />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
+    <div className="m-pad" style={{ padding: 24, maxWidth: 1400, color: 'var(--text-primary, #E8EDE7)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Today</h1>
-        <Link href="/dashboard/staff/new" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 10, background: '#2D5240', color: '#fff', fontSize: 14.5, fontWeight: 600, textDecoration: 'none' }}>Add staff</Link>
+        <Link href="/dashboard/staff/new" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 10, background: 'var(--team-accent, #2D5240)', color: 'var(--team-on-accent, #fff)', fontSize: 14.5, fontWeight: 600, textDecoration: 'none' }}>Add staff</Link>
       </div>
+      {/* TEAM-7 — who is in comes first: it is what this page is opened for in the middle of a shift. */}
+      {bid && <WhosIn venue={business?.name ?? ''} />}
+      <div style={{ maxWidth: 1000 }}>
+      <AriaSays businessId={business?.id ?? null} page="staff" />
       {bid && <NeedsYou venue={business?.name ?? ''} />}
       {bid && <RosteredToday />}
       {bid && <LiveWidget bid={bid} />}
       {bid && <ClockWidget bid={bid} />}
+      </div>
     </div>
   )
 }

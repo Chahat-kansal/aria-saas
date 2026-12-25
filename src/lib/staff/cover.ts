@@ -6,12 +6,15 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { hydrateShiftCosts, type ShiftEntry } from './roster'
+import { accrualPerson, type PersonRow } from './leave-accrual-load'
+import { weekHoursOf } from './leave-accrual'
 import { isOver, readWants, settled, type Wants } from './hours-wanted'
+import { shiftInstant } from './roster-shape'
 import { mondayOf } from './schedule-week'
 import { loadPicture, type TeamPicture } from './shift-requests-store'
 import { whyNotFree, type FreeCheck } from './who-is-free'
 
-export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean; /** TEAM-2 — the hours a week they want, and whether this shift would take them past it. */ wants?: Wants | null; past_wants?: boolean }
+export interface Candidate { id: string; name: string; first: string; mobile: string | null; busy: string | null; cost_cents: number | null; hours_week: number; has_skill: boolean | null; over_38: boolean; /** TEAM-7 — agreed hours a week. null = not recorded (or casual). */ agreed?: number | null; /** Has said they are happy to be called for a last-minute shift. */ on_call?: boolean; /** TEAM-2 — the hours a week they want, and whether this shift would take them past it. */ wants?: Wants | null; past_wants?: boolean }
 export interface Gap { id: string; kind: 'shift' | 'open'; week_start: string; start: string; end: string; break_minutes: number; role: string | null; /** TEAM-3 — the site it is at. */ outlet_id?: string | null; from: { id: string; name: string; reason: string | null; cost_cents: number | null } | null }
 
 export function findGap(pic: TeamPicture, id: string): Gap | null {
@@ -39,6 +42,9 @@ export async function payFor(businessId: string, staffId: string, shifts: Array<
   return new Map(priced.map(s => [s.id, s.pay_flags?.includes('rate_unknown') || s.cost_cents <= 0 ? null : s.cost_cents]))
 }
 
+/** Agreed hours a week from their file: 38 for full-time unless the owner said otherwise. null for a casual, and when it was never recorded. */
+export const agreedHours = (p: unknown): number | null => { const x = p as PersonRow; return x.employment_type === 'casual' ? null : weekHoursOf(accrualPerson(x)) }
+
 export function rankCandidates(list: Candidate[]): Candidate[] {
   const score = (c: Candidate) => [c.busy ? 1 : 0, c.has_skill === false ? 1 : 0, c.over_38 ? 1 : 0, c.past_wants ? 1 : 0]
   return [...list].sort((a, b) => {
@@ -49,15 +55,16 @@ export function rankCandidates(list: Candidate[]): Candidate[] {
   })
 }
 
-export async function whoCanCover(businessId: string, id: string): Promise<{ gap: Gap; people: Candidate[] } | null> {
+export async function whoCanCover(businessId: string, id: string): Promise<{ gap: Gap; people: Candidate[]; started: boolean } | null> {
   const wide = await loadPicture(businessId), g = findGap(wide, id)
   if (!g) return null
-  return candidatesFor(businessId, g, await loadPicture(businessId, g.week_start, addDaysYmd(g.week_start, 6)))
+  // TEAM-7 — once a shift has begun the app no longer lets anyone ask for it, so the owner is told to ring instead.
+  return { ...(await candidatesFor(businessId, g, await loadPicture(businessId, g.week_start, addDaysYmd(g.week_start, 6)))), started: shiftInstant(g.start, wide.timezone).getTime() <= Date.now() }
 }
 /** TEAM-2 — the same list for any stretch of time against any picture of the week, so a roster still being edited on screen gets the same answer as a saved one. */
 export async function candidatesFor(businessId: string, g: Gap, pic: Pick<TeamPicture, 'days'> & FreeCheck): Promise<{ gap: Gap; people: Candidate[] }> {
   const end = addDaysYmd(g.week_start, 6)
-  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,mobile,custom_fields,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name').limit(100)
+  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,mobile,employment_type,custom_fields,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name').limit(100)
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const team = ((data ?? []) as unknown as Array<Record<string, unknown>>).filter(m => m.id !== g.from?.id)
   // The person who was on is priced the same way as everyone else, so "costs more" compares like with like.
@@ -72,7 +79,7 @@ export async function candidatesFor(businessId: string, g: Gap, pic: Pick<TeamPi
       const skills = ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name?.trim().toLowerCase()).filter(Boolean)
       const wants = settled(readWants(m.custom_fields))
       return {
-        wants, past_wants: isOver(hours + long, wants),
+        agreed: agreedHours(m), wants, past_wants: isOver(hours + long, wants),
         id: sid, name: `${m.first_name} ${m.last_name}`.trim(), first: String(m.preferred_name || m.first_name), mobile: (m.mobile as string | null) ?? null, busy: whyNotFree(sid, g.start, g.end, pic, [], g.break_minutes),
         cost_cents: cost.get(sid) ?? null, hours_week: hours, has_skill: want && skills.length ? skills.includes(want) : null, over_38: hours + long > 38, on_call: (m.custom_fields as { on_call?: { on?: boolean } } | null)?.on_call?.on === true,
       }

@@ -5,7 +5,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
-import { candidatesFor, costFor, type Candidate, type Gap } from './cover'
+import { agreedHours, candidatesFor, costFor, type Candidate, type Gap } from './cover'
 import { awayWord, shiftFor, at, paidHours, type DayNeed, type LineCheck } from './dayline'
 import { readWants, sameWants, settled, type Wants } from './hours-wanted'
 import { toDraftShifts } from './roster-price-load'
@@ -14,8 +14,6 @@ import { usableShifts } from './roster-shape'
 import { mondayOf } from './schedule-week'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { shiftsElsewhere } from './sites'
-import { accrualPerson, type PersonRow } from './leave-accrual-load'
-import { weekHoursOf } from './leave-accrual'
 import { loadAuto } from './auto-roster-store'
 import { readPattern } from './roster-pattern'
 import type { LeaveSpan } from './rostered'
@@ -79,7 +77,6 @@ export async function loadDayLine(bid: string, weekStart: string, site: string |
   }
 }
 
-const agreedHours = (p: unknown): number | null => { const x = p as PersonRow; return x.employment_type === 'casual' ? null : weekHoursOf(accrualPerson(x)) }
 const awayRow = (l: LeaveSpan, owner: boolean) => ({ staff_id: l.staff_id, from: l.start_date, to: l.end_date, word: awayWord(l.leave_type, owner) as string, asked: l.status !== 'approved', ...(l.part ? { part: l.part } : {}) })
 
 export interface SpanShift { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; break_minutes: number; area_id: string | null; area_name: string | null; parts?: ShiftPart[] | null; published: boolean; absent: boolean; elsewhere: boolean }

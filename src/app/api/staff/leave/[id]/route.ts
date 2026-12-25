@@ -5,7 +5,8 @@ import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
-import { deny, isOwn, logTeamUse, managerFor, OWN_RECORD, ownerActor } from '@/lib/staff/team-actor'
+import { deny, isOwn, logTeamUse, managerFor, may, OWN_RECORD, ownerActor } from '@/lib/staff/team-actor'
+import { putLeaveOnRoster } from '@/lib/staff/shift-actions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
@@ -105,7 +106,16 @@ async function _PATCH(req: Request, { params }: Params) {
     }
   }
 
-  return NextResponse.json({ leave: leaveToShown(data as Record<string, unknown>) })
+  // TEAM-7 — a yes changes the roster too: the shifts it covers are marked "On leave", so the gap shows. The leave is already saved, so a
+  // roster that could not be changed is said, never hidden. A manager without the roster permission approves the leave and nothing else.
+  let roster: { empty: number; changed: number; missed: string[] } | null = null
+  const l = data as unknown as { id: string; staff_id: string | null; start_date: string; end_date: string; notes: string | null }
+  if (body.status === 'approved' && l.staff_id && /^\d{4}-/.test(String(l.start_date)) && may(actor, 'edit_roster')) {
+    try { roster = await putLeaveOnRoster(biz.id, { ...l, staff_id: l.staff_id }, { user_id: actor.userId, name: actor.name }) }
+    catch (err) { console.error('[staff/leave] the roster was not changed:', err instanceof Error ? err.message : String(err)); roster = { empty: 0, changed: 0, missed: ['The roster could not be changed. Take them off their shifts there.'] } }
+  }
+
+  return NextResponse.json({ leave: leaveToShown(data as Record<string, unknown>), roster })
 }
 
 export const PATCH = withErrorCapture('staff/leave/[id]', _PATCH)

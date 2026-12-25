@@ -22,8 +22,8 @@ const span = (a: string, b: string) => `${day(a)} ${hm(a)}–${hm(b)}`
 const usd = (c: number) => '$' + (Math.abs(c) / 100).toFixed(0)
 const change = (c: number) => (Math.abs(c) < 50 ? 'Costs the same' : c > 0 ? `Costs ${usd(c)} more` : `Saves ${usd(c)}`)
 
-function Row({ tone, children, act }: { tone?: string; children: ReactNode; act?: ReactNode }) {
-  return <li style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', padding: '12px 0', borderTop: '1px solid ' + C.line }}><div style={{ flex: '1 1 210px', minWidth: 0, fontSize: 14.5, lineHeight: 1.45, color: tone ?? C.text }}>{children}</div>{act && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{act}</div>}</li>
+function Row({ tone, children, act, data }: { tone?: string; children: ReactNode; act?: ReactNode; /** Facts on the row for the bar checks. */ data?: Record<string, string | number> }) {
+  return <li {...data} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', padding: '12px 0', borderTop: '1px solid ' + C.line }}><div style={{ flex: '1 1 210px', minWidth: 0, fontSize: 14.5, lineHeight: 1.45, color: tone ?? C.text }}>{children}</div>{act && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{act}</div>}</li>
 }
 const Small = ({ children }: { children: ReactNode }) => <span style={{ display: 'block', color: C.muted, fontSize: 13.5 }}>{children}</span>
 
@@ -102,12 +102,12 @@ export function OwnerSheet({ title, onClose, children }: { title: string; onClos
 }
 
 export function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
-  const [d, setD] = useState<{ gap: Gap; people: Candidate[] } | null | 'failed'>(null), [busy, setBusy] = useState(''), [done, setDone] = useState<{ p: Candidate | null; published: boolean } | null>(null)
+  const [d, setD] = useState<{ gap: Gap; people: Candidate[]; started?: boolean } | null | 'failed'>(null), [busy, setBusy] = useState(''), [done, setDone] = useState<{ p: Candidate | null; published: boolean } | null>(null)
   const read = useReader()
-  useEffect(() => { read<{ gap: Gap; people: Candidate[] }>(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`, { quiet: true }).then(setD).catch(() => setD('failed')) }, [id, read])
+  useEffect(() => { read<{ gap: Gap; people: Candidate[]; started?: boolean }>(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`, { quiet: true }).then(setD).catch(() => setD('failed')) }, [id, read])
   if (d === null) return <OwnerSheet title="Who is free" onClose={onClose}><p style={{ color: C.muted }}>Checking the roster, leave and availability…</p></OwnerSheet>
   if (d === 'failed') return <OwnerSheet title="Who is free" onClose={onClose}><p>That could not be checked. Close this and try again.</p></OwnerSheet>
-  const g = d.gap, free = d.people.filter(p => !p.busy), rest = d.people.filter(p => p.busy)
+  const g = d.gap, started = d.started === true, free = d.people.filter(p => !p.busy), rest = d.people.filter(p => p.busy)
   const act = async (key: string, body: Record<string, unknown>, p: Candidate | null) => {
     setBusy(key)
     const r = await saveFetch('/api/staff/cover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shift_id: id, ...body }) })
@@ -125,17 +125,20 @@ export function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venu
   }
   return (
     <OwnerSheet title={span(g.start, g.end)} onClose={onClose}>
-      <p style={{ margin: '4px 0 0', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>{[g.role, g.from ? `${g.from.name} was on${g.from.cost_cents ? ` (${usd(g.from.cost_cents)})` : ''}` : null].filter(Boolean).join('. ')}. Costs are for this exact shift at award rates.</p>
+      <p style={{ margin: '4px 0 0', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>{[g.role, g.from ? `${g.from.name} was on${g.from.cost_cents ? ` (${usd(g.from.cost_cents)})` : ''}` : null].filter(Boolean).join('. ')}. Costs are for this exact shift at award rates.{started ? ' It has already started, so the app cannot offer it: ring someone.' : g.kind === 'open' ? ' Everyone free also sees it in the app and can ask for it.' : ''} Aria messages nobody.</p>
       <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
-        {free.map(p => (
-          <Row key={p.id} act={<button type="button" disabled={!!busy} style={btn(true)} onClick={() => void act(p.id, { action: 'assign', staff_id: p.id }, p)}>{busy === p.id ? 'Saving…' : 'Put on'}</button>}>
+        {free.map(p => { const num = normaliseAuMobile(p.mobile); return (
+          <Row key={p.id} data={{ 'data-testid': 'cover-person', 'data-staff-id': p.id, 'data-hours': p.hours_week, 'data-agreed': p.agreed ?? 'unknown', 'data-overtime': p.over_38 ? 'yes' : 'no', 'data-cost-cents': p.cost_cents ?? 'unknown' }} act={<>
+            {num && <a data-testid="cover-call" href={'tel:' + num} style={btn()}>Call</a>}{num && <a href={smsHref(num, `Hi ${p.first}, can you work ${span(g.start, g.end)}? ${venue}`)} style={btn()}>Text</a>}
+            <button type="button" disabled={!!busy} style={btn(true)} onClick={() => void act(p.id, { action: 'assign', staff_id: p.id }, p)}>{busy === p.id ? 'Saving…' : 'Put on'}</button></>}>
             <b>{p.name}</b> {p.cost_cents !== null ? usd(p.cost_cents) : 'cost unknown'}{p.cost_cents !== null && g.from?.cost_cents ? <span style={{ color: C.muted }}>, {change(p.cost_cents - g.from.cost_cents).toLowerCase()}</span> : null}
-            <Small>{[`${p.hours_week} h already this week`, p.on_call ? 'on the last-minute list' : '', p.over_38 ? 'would go over 38' : '', p.has_skill === false ? `no ${g.role} skill recorded` : '', p.cost_cents === null ? 'no pay rate on file' : ''].filter(Boolean).join(', ')}</Small>
+            <Small><span data-testid="cover-phone" style={{ color: C.text, fontVariantNumeric: 'tabular-nums' }}>{p.mobile || 'No phone number on file'}</span></Small>
+            <Small>{[`${p.hours_week} h already this week${p.agreed != null ? ` of ${p.agreed} agreed` : ''}`, p.on_call ? 'on the last-minute list' : '', p.over_38 ? 'overtime: would go over 38' : 'no overtime', p.has_skill === false ? `no ${g.role} skill recorded` : '', p.cost_cents === null ? 'no pay rate on file' : ''].filter(Boolean).join(', ')}</Small>
           </Row>
-        ))}
+        ) })}
       </ul>
       {!free.length && <p style={{ fontSize: 15 }}>Nobody is free then.</p>}
-      {g.kind === 'shift' && <button type="button" disabled={!!busy} style={{ ...btn(), width: '100%', marginTop: 8 }} onClick={() => void act('open', { action: 'open' }, null)}>{busy === 'open' ? 'Saving…' : 'Take it off the roster and offer it to everyone free'}</button>}
+      {g.kind === 'shift' && !started && <button type="button" disabled={!!busy} style={{ ...btn(), width: '100%', marginTop: 8 }} onClick={() => void act('open', { action: 'open' }, null)}>{busy === 'open' ? 'Saving…' : 'Take it off the roster and offer it to everyone free'}</button>}
       {rest.length > 0 && <p style={{ fontSize: 13.5, color: C.muted, lineHeight: 1.5, marginTop: 14 }}>Not free: {rest.map(p => `${p.name} (${p.busy})`).join(', ')}.</p>}
     </OwnerSheet>
   )
