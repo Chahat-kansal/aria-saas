@@ -33,6 +33,7 @@ Rules:
 - key_decisions: only if the owner made an explicit choice. Max 3. Empty array if none.
 - key_concerns: only recurring or significant worries. Max 3. Empty array if none.
 - followup_promised: only if Aria or the owner mentioned checking something later. Max 3.
+- Aria's lines are Aria's opinion. A cause or problem only Aria named is written as "Aria thought ...", never as a fact, a decision or a concern of the owner's.
 - Never invent content not in the conversation.
 - If nothing notable happened, return summary only with empty arrays for the rest.`
 

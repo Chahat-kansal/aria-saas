@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -64,7 +65,7 @@ async function _DELETE(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  await supabase.from('loyalty_tiers').delete().eq('id', id);
+  must(await supabase.from('loyalty_tiers').delete().eq('id', id), 'loyalty_tiers delete');
   return NextResponse.json({ ok: true });
 }
 

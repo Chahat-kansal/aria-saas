@@ -545,7 +545,7 @@ html.intro-pending body {
   /* Icon buttons only: a min-width on a worded button lets a flex row squeeze it below its own words. */
   #main-content button:is(:has(> svg:only-child), [aria-label]):not([role="switch"], .m-tap-ok, .relative.rounded-full) { min-width: 40px; }
   /* A link styled as a button (padding and a background) follows the same rule. */
-  #main-content a[style*="padding"]:not(.m-tap-ok) { min-height: 40px; }
+  #main-content a[style*="padding"]:not(.m-tap-ok) { min-height: 40px; align-content: center; }
   /* The row holding the page title and its buttons wraps. It never did, so the buttons kept their width and the title
      was squeezed to a letter or two per line. The title keeps a readable width and the buttons take the next line. */
   #main-content :is([style*="space-between"], .justify-between):is(:has(> h1), :has(> div > h1)) { flex-wrap: wrap !important; row-gap: 10px !important; }

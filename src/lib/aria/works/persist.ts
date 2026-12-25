@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { recordEvent } from '@/lib/moat/recordEvent'
@@ -199,10 +200,10 @@ export async function loadPlan(planId: string, businessId: string): Promise<Save
   }
   if (!plan) return null
 
-  const { data: steps, error: stepErr } = await supabaseAdmin
+  const { data: steps, error: stepErr } = await allRows(supabaseAdmin
     .from('aria_autopilot_actions').select(STEP_COLUMNS)
     .eq('plan_id', planId).eq('business_id', businessId)
-    .order('step_index', { ascending: true })
+    .order('step_index', { ascending: true }).order('id'))
 
   // RULE 7 — an error is not an empty step list. Returning [] would render a plan with no steps,
   // which reads as "Aria planned nothing" when the truth is "we could not read the steps".

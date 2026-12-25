@@ -22,7 +22,7 @@ const h = vi.hoisted(() => {
         const filters: Record<string, unknown> = {}
         let inIds: string[] | null = null
         const q: Record<string, unknown> = {}
-        for (const m of ['select', 'order', 'limit']) q[m] = () => q
+        for (const m of ['select', 'order', 'limit', 'range']) q[m] = () => q
         q.eq = (c: string, v: unknown) => { filters[c] = v; return q }
         q.in = (_c: string, v: string[]) => { inIds = v; return q }
         q.delete = () => { op = 'delete'; return q }

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -30,10 +31,10 @@ async function _DELETE(req: Request) {
     .eq('business_id', business_id).eq('integration_key', 'square');
 
   // Revert data source
-  await supabase.from('businesses').update({
+  must(await supabase.from('businesses').update({
     data_source: 'aria_pos',
     square_connected: false,
-  }).eq('id', business_id);
+  }).eq('id', business_id), 'businesses update');
 
   return NextResponse.json({ ok: true });
 }

@@ -5,6 +5,7 @@
 // net of returns; cost through resolveCostBatch, so a back-calculated price x 0.4 is UNKNOWN), stock from
 // pos_outlet_inventory, price from pos_products. Anything missing is a null figure: the tool then asks.
 
+import { allRows } from '@/lib/pos/read-all'
 import type { ArtifactLedger, LedgerFigure } from '../types'
 import type { TurnLedger } from '@/lib/aria/evidence/ledger'
 
@@ -117,8 +118,8 @@ export async function readDecisionSource(businessId: string): Promise<DecisionSo
   ])
   const outletId = await resolveOutletId(supabaseAdmin, businessId)
   const [prods, inv, outs, vel, costs] = await Promise.all([
-    supabaseAdmin.from('pos_products').select('id, name, price, category').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('id').limit(1000),
-    supabaseAdmin.from('pos_outlet_inventory').select('product_id, outlet_id, items_on_hand, items_per_case').eq('business_id', businessId).order('id').limit(1000),
+    allRows(supabaseAdmin.from('pos_products').select('id, name, price, category').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('id')),
+    allRows(supabaseAdmin.from('pos_outlet_inventory').select('product_id, outlet_id, items_on_hand, items_per_case').eq('business_id', businessId).order('id')),
     supabaseAdmin.from('pos_outlets').select('id, name').eq('business_id', businessId).limit(50),
     computeVelocity(supabaseAdmin, businessId),
     resolveCostBatch(supabaseAdmin, businessId, outletId),

@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { privateLinkMetadata } from '@/lib/public/metadata'
+import { SaveCopy } from '@/components/public/SaveCopy'
 import AcceptSection from './AcceptSection'
 
 export const metadata = privateLinkMetadata('Your quote', 'See your quote and accept it online.')
@@ -26,7 +27,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
       <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#f8faf9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter,sans-serif' }}>
         <div style={{ textAlign: 'center' }}>
           <p style={{ fontSize: 18, fontWeight: 600, color: '#1a2e22' }}>Quote not found</p>
-          <p style={{ fontSize: 14, color: '#6b7c72', marginTop: 8 }}>This link may be invalid or the quote has been removed.</p>
+          <p style={{ fontSize: 14, color: '#56645c', marginTop: 8 }}>This link may be invalid or the quote has been removed.</p>
         </div>
       </div>
     )
@@ -71,14 +72,14 @@ export default async function QuotePage({ params }: { params: { token: string } 
               <h1 style={{ fontSize: 26, fontWeight: 700, color: '#2D5240', fontFamily: 'var(--font-fraunces, Fraunces),Georgia,serif', fontStyle: 'italic', margin: '0 0 6px' }}>
                 {biz?.name ?? 'Quote'}
               </h1>
-              {biz?.abn && <p style={{ fontSize: 12, color: '#6b7c72', margin: '0 0 2px' }}>ABN {biz.abn}</p>}
-              {biz?.phone && <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>{biz.phone}</p>}
-              {biz?.address && <p style={{ fontSize: 12, color: '#6b7c72', margin: '2px 0 0' }}>{biz.address}</p>}
+              {biz?.abn && <p style={{ fontSize: 12, color: '#56645c', margin: '0 0 2px' }}>ABN {biz.abn}</p>}
+              {biz?.phone && <p style={{ fontSize: 12, color: '#56645c', margin: 0 }}>{biz.phone}</p>}
+              {biz?.address && <p style={{ fontSize: 12, color: '#56645c', margin: '2px 0 0' }}>{biz.address}</p>}
             </div>
-            <div style={{ textAlign: 'right' }}>
+            <div style={{ textAlign: 'right', marginLeft: 'auto' }}>
               <p style={{ fontSize: 22, fontWeight: 700, color: '#1a2e22', margin: '0 0 4px' }}>QUOTE</p>
-              <p style={{ fontSize: 14, color: '#6b7c72', margin: '0 0 2px' }}>#{quoteNum}</p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>Issued {new Date(quote.created_at as string).toLocaleDateString('en-AU', { timeZone: tz })}</p>
+              <p style={{ fontSize: 14, color: '#56645c', margin: '0 0 2px' }}>#{quoteNum}</p>
+              <p style={{ fontSize: 12, color: '#56645c', margin: 0 }}>Issued {new Date(quote.created_at as string).toLocaleDateString('en-AU', { timeZone: tz })}</p>
             </div>
           </div>
         </div>
@@ -86,28 +87,28 @@ export default async function QuotePage({ params }: { params: { token: string } 
         {/* Customer + Expiry */}
         <div style={{ background: '#fff', borderRadius: 12, padding: '20px 24px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
           <div>
-            <p style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 6px' }}>Prepared for</p>
+            <p style={{ fontSize: 11, color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 6px' }}>Prepared for</p>
             <p style={{ fontSize: 16, fontWeight: 700, color: '#1a2e22', margin: '0 0 2px' }}>{(quote.customer_name as string | null) ?? 'Valued Customer'}</p>
-            {quote.customer_email && <p style={{ fontSize: 13, color: '#6b7c72', margin: 0 }}>{quote.customer_email as string}</p>}
+            {quote.customer_email && <p style={{ fontSize: 13, color: '#56645c', margin: 0 }}>{quote.customer_email as string}</p>}
           </div>
           {isExpired ? (
             <div style={{ padding: '10px 16px', background: 'rgba(245,158,11,0.08)', borderRadius: 8, border: '1px solid rgba(245,158,11,0.25)' }}>
-              <p style={{ fontSize: 13, fontWeight: 600, color: '#f59e0b', margin: '0 0 2px' }}>This quote has expired</p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>Contact {biz?.name} for a new quote</p>
+              <p style={{ fontSize: 13, fontWeight: 600, color: '#92400e', margin: '0 0 2px' }}>This quote has expired</p>
+              <p style={{ fontSize: 12, color: '#56645c', margin: 0 }}>Contact {biz?.name} for a new quote</p>
             </div>
           ) : daysUntilExpiry !== null && (
             <div style={{ padding: '10px 16px', background: daysUntilExpiry <= 5 ? 'rgba(239,68,68,0.05)' : 'rgba(45,82,64,0.05)', borderRadius: 8 }}>
               <p style={{ fontSize: 13, fontWeight: 600, color: daysUntilExpiry <= 5 ? '#ef4444' : '#2D5240', margin: '0 0 2px' }}>
                 Expires in {daysUntilExpiry} day{daysUntilExpiry === 1 ? '' : 's'}
               </p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>{new Date(quote.expires_at as string).toLocaleDateString('en-AU', { timeZone: tz })}</p>
+              <p style={{ fontSize: 12, color: '#56645c', margin: 0 }}>{new Date(quote.expires_at as string).toLocaleDateString('en-AU', { timeZone: tz })}</p>
             </div>
           )}
         </div>
 
         {/* Line items */}
         <div style={{ background: '#fff', borderRadius: 12, padding: '24px clamp(12px, 4vw, 24px)', marginBottom: 16 }}>
-          <p style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 14px' }}>Quote Details</p>
+          <p style={{ fontSize: 11, color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 14px' }}>Quote Details</p>
           {(quote.job_description as string | null) && (
             <p style={{ fontSize: 14, color: '#374151', marginBottom: 16, lineHeight: 1.6 }}>{quote.job_description as string}</p>
           )}
@@ -115,7 +116,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
             <thead>
               <tr style={{ borderBottom: '2px solid #e8f0eb' }}>
                 {[['Description', false], ['Qty', true], ['Unit Price', true], ['Total', true]] .map(([h, r]) => (
-                  <th key={h as string} style={{ padding: '8px 6px', textAlign: r ? 'right' : 'left', color: '#6b7c72', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{h as string}</th>
+                  <th key={h as string} style={{ padding: '8px 6px', textAlign: r ? 'right' : 'left', color: '#56645c', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{h as string}</th>
                 ))}
               </tr>
             </thead>
@@ -135,7 +136,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
           <div style={{ marginTop: 20, paddingTop: 16, borderTop: '2px solid #e8f0eb', display: 'flex', justifyContent: 'flex-end' }}>
             <div style={{ minWidth: 240 }}>
               {[['Subtotal (ex. GST)', `A$${subtotal.toFixed(2)}`], ['GST (10%)', `A$${gst.toFixed(2)}`]].map(([label, val]) => (
-                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 13, color: '#6b7c72' }}>
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 13, color: '#56645c' }}>
                   <span>{label}</span><span>{val}</span>
                 </div>
               ))}
@@ -151,13 +152,13 @@ export default async function QuotePage({ params }: { params: { token: string } 
           <div style={{ background: '#fff', borderRadius: 12, padding: '20px 24px', marginBottom: 16 }}>
             {notes && (
               <div style={{ marginBottom: terms ? 16 : 0 }}>
-                <p style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 8px' }}>Notes</p>
+                <p style={{ fontSize: 11, color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 8px' }}>Notes</p>
                 <p style={{ fontSize: 13, color: '#374151', lineHeight: 1.6, margin: 0 }}>{notes}</p>
               </div>
             )}
             {terms && (
               <div>
-                <p style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 8px' }}>Terms & Conditions</p>
+                <p style={{ fontSize: 11, color: '#56645c', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 8px' }}>Terms & Conditions</p>
                 <p style={{ fontSize: 13, color: '#374151', lineHeight: 1.6, margin: 0 }}>{terms}</p>
               </div>
             )}
@@ -168,6 +169,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
         <AcceptSection
           quoteId={quote.id as string}
           quoteToken={token}
+          timeZone={tz}
           status={quote.status as string}
           isExpired={isExpired}
           acceptedAt={(quote.accepted_at as string | null) ?? null}
@@ -176,7 +178,9 @@ export default async function QuotePage({ params }: { params: { token: string } 
           total={total}
         />
 
-        <p style={{ textAlign: 'center', fontSize: 11, color: '#9ca3af', marginTop: 24 }}>Powered by Aria · ariaos.site</p>
+        <SaveCopy />
+        {biz?.phone && <p className="no-print" style={{ textAlign: 'center', fontSize: 14, color: '#1a2e22', margin: '14px 0 0' }}>A question first? <a href={'tel:' + biz.phone.replace(/[^\d+]/g, '')} style={{ color: '#2D5240', fontWeight: 700, display: 'inline-block', padding: '10px 2px' }}>Call {biz.name}</a></p>}
+        <p style={{ textAlign: 'center', fontSize: 11, color: '#56645c', marginTop: 24 }}>Powered by Aria · ariaos.site</p>
       </div>
     </div>
   )

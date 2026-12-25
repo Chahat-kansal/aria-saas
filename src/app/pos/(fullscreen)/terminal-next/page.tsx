@@ -71,7 +71,7 @@ import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 const FloorPicker = dynamic(() => import('@/components/pos/till-next/FloorPicker'), { ssr: false });
 const Basket = dynamic(() => import('@lucasmarkes/hairline/react').then(m => m.Basket), { ssr: false });
-import { addUp } from '@/lib/pos/sale-lines';
+import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
 import GiftCardRest from '@/components/pos/GiftCardRest';
@@ -2811,7 +2811,7 @@ export default function TerminalPage() {
               <p>
                 {showReceipt.is_training
                   ? 'Not recorded. Training mode is on.'
-                  : `${(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => s + i.qty, 0)} items, ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'}. Receipt R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
+                  : `${(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => i.product.sku === DAY_SKU ? s : s + i.qty, 0)} items, ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'}. Receipt R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
               </p>
             </div>
             {Number(showReceipt.change_shown) > 0 && <div className="tn-change"><span>Change to give</span><strong>${Number(showReceipt.change_shown).toFixed(2)}</strong></div>}

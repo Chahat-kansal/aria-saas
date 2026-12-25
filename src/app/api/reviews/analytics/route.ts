@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -17,7 +18,7 @@ async function _GET() {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
 
   const [reviewsRes, requestsRes] = await Promise.all([
-    supabaseAdmin.from('google_reviews').select('id,rating,sentiment,has_reply,reply_date,review_date,reply_published_at,created_at,platform').eq('business_id', bid),
+    allRows(supabaseAdmin.from('google_reviews').select('id,rating,sentiment,has_reply,reply_date,review_date,reply_published_at,created_at,platform').eq('business_id', bid).order('id')),
     supabaseAdmin.from('review_requests').select('id,status,sent_at,clicked_at,review_id,created_at').eq('business_id', bid).gte('created_at', thirtyDaysAgo),
   ])
 

@@ -11,7 +11,7 @@ const money = (n: number | null | undefined) => n == null ? '—' : (n < 0 ? '-$
 const pct = (n: number | null | undefined) => n == null ? '—' : `${n}%`
 
 interface Pnl { period: { from: string; to: string }; revenue: number; cogs: number; gross_profit: number; gross_margin_pct: number | null; labour: number; operating_expenses: number; external_ai_costs: number; external_costs_tracked?: boolean; net_profit: number; net_margin_pct: number | null; labour_pct: number | null }
-interface Forecast { forecast_week: string; predicted_pos_revenue: number; predicted_payroll: number; predicted_supplier_payments: number; predicted_rent_utilities: number; predicted_other_fixed: number; predicted_bas_gst: number; opening_cash_position: number; closing_cash_position: number; risk_level: string; risk_reason: string; actions: Array<{ label: string }> }
+interface Forecast { forecast_week: string; predicted_pos_revenue: number; predicted_payroll: number | null; predicted_supplier_payments: number; predicted_rent_utilities: number; predicted_other_fixed: number; predicted_bas_gst: number; opening_cash_position: number | null; closing_cash_position: number | null; risk_level: string; risk_reason: string; actions: Array<{ label: string }> }
 interface Recon { recon_date: string; pos_sales_total: number; pos_cash_total: number; pos_card_total: number; pos_other_total: number; variance_amount: number; variance_pct: number; status: string; bank_data_source: string; notes: string | null }
 interface Anomaly { expense_category: string; expense_description: string; amount: number; expected_range_low: number | null; expected_range_high: number | null; deviation_pct: number | null; possible_causes: string[] | string | null; status: string }
 interface Overview { empty: boolean; pnl?: Pnl; cash_forecast?: Forecast | null; reconciliations?: Recon[]; anomalies?: Anomaly[] }
@@ -104,12 +104,12 @@ export default function FinancePage() {
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                   <PnlLine label="Predicted revenue" value={money(f.predicted_pos_revenue)} accent={G} />
-                  <PnlLine label="− Payroll" value={money(f.predicted_payroll)} />
+                  <PnlLine label="− Payroll" value={f.predicted_payroll == null ? 'Not known' : money(f.predicted_payroll)} />
                   <PnlLine label="− Suppliers" value={money(f.predicted_supplier_payments)} />
                   <PnlLine label="− Rent/utilities" value={money(f.predicted_rent_utilities)} />
                   <PnlLine label="− GST set-aside" value={money(f.predicted_bas_gst)} />
-                  <PnlLine label="Opening cash" value={money(f.opening_cash_position)} />
-                  <PnlLine label="Closing cash" value={money(f.closing_cash_position)} accent={f.closing_cash_position >= 0 ? G : RED} big />
+                  <PnlLine label="Opening cash" value={f.opening_cash_position == null ? 'Not known' : money(f.opening_cash_position)} />
+                  <PnlLine label="Closing cash" value={f.closing_cash_position == null ? 'Not known' : money(f.closing_cash_position)} accent={(f.closing_cash_position ?? 0) >= 0 ? G : RED} big />
                 </div>
                 {f.actions?.length > 0 && <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 6 }}>{f.actions.map((a, i) => <span key={i} style={{ fontSize: 11.5, padding: '4px 10px', borderRadius: 8, background: 'rgba(186,117,23,0.12)', border: '1px solid rgba(186,117,23,0.3)', color: '#d8a657' }}>{a.label}</span>)}</div>}
               </>

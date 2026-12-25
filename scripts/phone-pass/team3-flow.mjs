@@ -184,6 +184,24 @@ if (run('rules')) {
   await go('/dashboard/staff')
   await step('staff: today so far', async () => { await see(/Wages this week/); await shot('needs-you') })
 }
+if (run('rows2')) {
+  await go('/dashboard/staff/roster')
+  await step('roster: plan break times', async () => { await tap('Plan break times'); await see(/a time now|already has a time|No shift this week/); await shot('roster-breaks') })
+  await step('roster: type a change; with no model reachable it says so and changes nothing', async () => { await p.getByText('Type a change').click(); await p.getByLabel(/What should change/).fill('Extend Friday closers to 10'); await tap('Show me'); await see(/could not read that just now/); await shot('roster-typed') })
+  await go('/dashboard/staff/handbook')
+  await step('handbook: write a page', async () => { await tap('Write a page'); await p.getByLabel('Page name').fill('Opening the shop'); await p.getByLabel('What it says').fill('Lights first. Then the till. Then the coffee machine.'); await tap('Save page'); await see(/Still to read/); await shot('handbook-page') })
+  await step('handbook: ask for a paper', async () => { await p.getByRole('tab', { name: 'Ask for a paper' }).click(); await p.getByLabel('What you need').selectOption('first_aid'); for (const c of await p.getByRole('checkbox').all()) await c.check(); await tap('Ask'); await see(/not added yet/) })
+  await go('/staff/portal/handbook')
+  await step('staff app: read it, and see what is needed', async () => { await see(/Your manager needs/); await p.getByRole('button', { name: /Opening the shop/ }).click(); await shot('staff-handbook'); await tap('I have read this'); await see(/You read this/) })
+  await go('/dashboard/staff/people')
+  await step('people: eight weeks, then pause and back', async () => { await p.getByRole('button', { name: /last check-in|no check-in/ }).first().click(); await see(/Last 8 weeks/); await tap('Pause'); await shot('people-pause'); await p.getByRole('button', { name: 'Pause' }).last().click(); await see(/Paused: not rostered/); await tap('They are back'); await p.getByText(/Paused: not rostered/).first().waitFor({ state: 'detached' }) })
+  await go('/dashboard/staff/import')
+  await step('import: look first, then add', async () => { await p.getByLabel(/Or paste it here/).fill('First name,Last name,Mobile,Job,Type,Hourly rate,TFN\nPriya,Shah,0411 222 333,Barista,Casual,32.50,1\nBo,,,Cook,Casual,30,'); await tap('Look first'); await see(/Left out on purpose: TFN/); await see(/Needs a first and a last name/); await shot('import-look'); await tap('Add 1 person'); await see(/1 person is on your team now/) })
+  await go('/dashboard/staff/' + uuid('staff_members', 4))
+  await step('profile: a pay rise from a date', async () => { await tap(/^Pay/i); await p.getByLabel(/New rate, \$ an hour/).fill('36.50'); await p.getByLabel('Starts on').fill(new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10)); await tap('Set the new rate'); await see(/36\.50\/hr/); await shot('profile-rate') })
+  await go('/dashboard/staff/training')
+  await step('training: the notes tab is there', async () => { await tap(/Let Aria set you up/); await tap('From my notes'); await see(/using only what you wrote/); await shot('training-notes') })
+}
 if (run('manage')) {
   await go('/staff/manage')
   await step('manage: the manager page shows what is switched on', async () => { await see(/Manage/); await p.getByText(/Nobody is waiting on an answer|Decline/).first().waitFor({ timeout: 120000 }) })

@@ -181,7 +181,7 @@ export default function ViewerPage() {
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{stream?.businesses?.name ?? 'Live'}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ background: PALETTE.live, color: '#fff', padding: '2px 8px', borderRadius: RADIUS.pill, fontSize: 10, fontWeight: 800 }}>LIVE</span>
+              <span style={{ background: PALETTE.live, color: '#fff', padding: '2px 8px', borderRadius: RADIUS.pill, fontSize: 12, fontWeight: 800 }}>LIVE</span>
               <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}>
                 <Users size={10} /> {viewerCount}
               </span>

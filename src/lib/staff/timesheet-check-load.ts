@@ -1,4 +1,5 @@
 /** TEAM-1 — the reads behind timesheet-check.ts, for a run of venue dates. Server only; the caller has checked the business. */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { localWallClock } from './award-pay'
@@ -6,6 +7,7 @@ import { loadAwardContext, loadPayPersons } from './roster'
 import { loadTeamDays, shiftForClockIn, type TeamDays } from './rostered'
 import { mondayOf, venueDayWindow } from './schedule-week'
 import { entriesOf, finishedLater, isFromPhone } from './time-clock'
+import { visits } from './engagements'
 import { ruleLines } from './clock-rules'
 import { buddySignals, clockIssues, type PunchFact } from './clock-checks'
 import { questionWords } from './timesheet-query'
@@ -21,7 +23,7 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
     .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
   if (opts.staffId) q = q.eq('staff_member_id', opts.staffId)
   const [sheetQ, staffQ, team] = await Promise.all([
-    q.order('clock_in').limit(1000),
+    allRows(q.order('clock_in').order('id')),
     supabaseAdmin.from('staff_members').select('id,employment_type,pay_rate_cents').eq('business_id', businessId),
     loadTeamDays(businessId, addDaysYmd(from, -1), addDaysYmd(to, 1), tz),
   ])
@@ -43,9 +45,10 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
     const base = { sheet_id: s.id, staff_member_id: s.staff_member_id, name: s.staff_name.split(' ')[0], source: (src?.value === 'phone' ? 'phone' : src?.value === 'kiosk' ? 'kiosk' : 'till') as PunchFact['source'], device: src?.device ?? null }
     return [{ ...base, action: 'in' as const, at: s.clock_in, wall, planned: plan ? plan.start_time.slice(11, 16) : null }, ...(s.clock_out ? [{ ...base, action: 'out' as const, at: s.clock_out, wall: localWallClock(s.clock_out, tz), planned: plan ? plan.end_time.slice(11, 16) : null }] : [])]
   })
+  const seen = visits(rows)
   const sheets = markSignals(markOverlaps(rows, rows.map(s => {
     const wall = localWallClock(s.clock_in, tz), who = s.staff_member_id ? staff.get(s.staff_member_id) : undefined
-    return checkSheet(s, shiftForClockIn(published, s.staff_member_id, wall), team.publishedWeeks.has(mondayOf(wall.slice(0, 10))), who?.employment_type ?? null, pay, now, who?.pay_rate_cents ?? null, s.staff_member_id ? persons[s.staff_member_id] ?? null : null)
+    return checkSheet(s, shiftForClockIn(published, s.staff_member_id, wall), team.publishedWeeks.has(mondayOf(wall.slice(0, 10))), who?.employment_type ?? null, pay, now, who?.pay_rate_cents ?? null, s.staff_member_id ? persons[s.staff_member_id] ?? null : null, seen.get(s))
   })), buddySignals(punches)).map(k => (history.get(k.id)?.length ? { ...k, history: history.get(k.id) } : k))
   return { sheets, roster_published: team.publishedWeeks.has(mondayOf(from)), team, pay }
 }

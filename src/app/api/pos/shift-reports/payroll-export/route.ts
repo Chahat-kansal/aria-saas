@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -33,12 +34,12 @@ async function _GET(req: Request) {
   const to = searchParams.get('to');
   if (!from || !to) return NextResponse.json({ error: 'from and to required (YYYY-MM-DD)' }, { status: 400 });
 
-  const { data } = await supabase.from('pos_timesheets')
+  const { data } = await orStop(allRows(supabase.from('pos_timesheets')
     .select('staff_name, hours_worked, pay_rate_cents, total_pay_cents, clock_in, clock_out, overtime_cents')
     .eq('business_id', bid)
     .gte('clock_in', from)
     .lte('clock_in', to + 'T23:59:59')
-    .order('staff_name', { ascending: true });
+    .order('staff_name', { ascending: true }).order('id')));
 
   const ts = (data ?? []) as TS[];
 

@@ -369,7 +369,7 @@ export default function ReceiptBuilderPage() {
     <div style={{ display:'flex',flexDirection:'column',height:'100vh',overflow:'hidden',fontFamily:"'Manrope',system-ui",background:'var(--bg-surface)',color:'rgba(220,240,255,0.9)' }} onClick={()=>setCtxMenu(null)}>
 
       {/* ── TOOLBAR ── */}
-      <div style={{ display:'flex',alignItems:'center',gap:8,padding:'0 16px',height:48,borderBottom:'1px solid rgba(0,229,255,0.08)',background:'#070D1C',flexShrink:0 }}>
+      <div style={{ display:'flex',alignItems:'center',gap:8,padding:'0 16px',height:48,overflowX:'auto',borderBottom:'1px solid rgba(0,229,255,0.08)',background:'#070D1C',flexShrink:0 }}>
         <button onClick={()=>router.push('/pos/settings/receipts')} style={{ background:'none',border:'none',color:'var(--text-secondary)',cursor:'pointer',fontSize:18,padding:'0 4px',lineHeight:1 }}>←</button>
         <input value={name} onChange={e=>setName(e.target.value)} style={{ background:'none',border:'none',outline:'none',color:'rgba(220,240,255,0.95)',fontSize:14,fontWeight:700,fontFamily:'inherit',minWidth:160,flex:1 }} />
         <div style={{ display:'flex',gap:4,alignItems:'center' }}>
@@ -395,7 +395,7 @@ export default function ReceiptBuilderPage() {
         </div>
       )}
 
-      <div style={{ display:'flex',flex:1,overflow:'hidden' }}>
+      <div style={{ display:'flex',flex:1,overflowX:'auto',overflowY:'hidden' }}>
 
         {/* ── LAYERS PANEL ── */}
         <div style={{ width:200,flexShrink:0,borderRight:'1px solid rgba(0,229,255,0.06)',background:'#070D1C',display:'flex',flexDirection:'column',overflow:'hidden' }}>
@@ -422,7 +422,7 @@ export default function ReceiptBuilderPage() {
         </div>
 
         {/* ── CANVAS AREA ── */}
-        <div style={{ flex:1,overflow:'auto',background:'var(--bg-surface)',display:'flex',alignItems:'flex-start',justifyContent:'center',padding:40 }} onClick={()=>setSelId(null)}>
+        <div style={{ flex:1,minWidth:340,overflow:'auto',background:'var(--bg-surface)',display:'flex',alignItems:'flex-start',justifyContent:'center',padding:40 }} onClick={()=>setSelId(null)}>
           <div ref={canvasRef} style={{ position:'relative',width:CW,height:canvasH,background:bgColor,boxShadow:'0 4px 40px rgba(0,0,0,0.7)',transform:`scale(${zoom})`,transformOrigin:'top center',flexShrink:0 }} onClick={e=>e.stopPropagation()}>
             {[...els].sort((a,b)=>a.zIndex-b.zIndex).map(el=>!el.visible?null:(
               <div key={el.id}

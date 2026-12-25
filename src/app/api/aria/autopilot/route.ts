@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { parseLLMJsonOr } from '@/lib/ai-json';
@@ -84,7 +85,7 @@ async function _POST(req: Request) {
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
   const [{ data: sales }, { data: products }, { data: customers }] = await Promise.all([
-    supabase.from("pos_sales").select("total_amount,created_at,payment_method").eq("business_id", bid).gte("created_at", thirtyDaysAgo).order("created_at", { ascending: false }).limit(500),
+    allRows(supabase.from("pos_sales").select("total_amount,created_at,payment_method").eq("business_id", bid).gte("created_at", thirtyDaysAgo).order("created_at", { ascending: false }).order('id')),
     supabase.from("pos_products").select("id,name,price,stock_quantity,track_stock,track_inventory").eq("business_id", bid).eq("is_active", true).limit(100),
     supabase.from("pos_customers").select(`id,name,last_visit,${CANONICAL_COLS.CUSTOMER_SPEND}`).eq("business_id", bid).order("last_visit", { ascending: true }).limit(50),
   ]);

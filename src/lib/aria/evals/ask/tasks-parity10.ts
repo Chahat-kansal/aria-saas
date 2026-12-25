@@ -19,7 +19,7 @@ const CAFE_Q2 = truthRevenue('cafe', '2026-10-01', '2026-12-20')
 const CAFE_TODAY = truthRevenue('cafe', '2026-12-20', '2026-12-20')
 const CAFE_FLAT_WHITE = String(benchTables().pos_products.find(p => p.business_id === IDS.cafe && p.name === 'Flat White')!.id)
 const RIVAL_PRODUCT = String(benchTables().pos_products.find(p => p.business_id === IDS.other)!.id)
-const OWNER_SETS = (tool: string, mode: string) => ({ aria_tool_permissions: [{ business_id: IDS.cafe, tool_name: tool, mode }] })
+const OWNER_SETS = (tool: string, mode: string) => ({ agent_settings: [{ business_id: IDS.cafe, agent_type: 'aria_tool_permissions', enabled: false, config: { modes: { [tool]: mode } }, updated_at: '2026-12-20T00:00:00Z' }] })
 
 export const PARITY10_TASKS: AskEvalTask[] = [
   /* ── P1 · the job skills, run for real ─────────────────────────────────────────────────── */

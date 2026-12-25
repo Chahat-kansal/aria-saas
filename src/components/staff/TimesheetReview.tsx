@@ -1,4 +1,5 @@
 'use client'
+import { useReader } from '@/lib/query/use-read'
 /** TEAM-1 — the week's timesheets, problems first. Clean ones are approved together; the rest say in words what is wrong. */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
@@ -14,10 +15,11 @@ const field: CSSProperties = { minHeight: 44, borderRadius: 10, border: '1px sol
 export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: string; stamp: number; onChanged: () => void }) {
   const [d, setD] = useState<Review | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [fix, setFix] = useState<string | null>(null)
   const want = useRef(weekStart); want.current = weekStart
+  const read = useReader()
   const load = useCallback(async () => {
     // A slow answer for a week the owner has already left must not be drawn, or approved, as this one.
-    try { const r = await fetch(`/api/staff/timesheets/review?week_start=${weekStart}`); if (!r.ok) throw new Error(); const j = await r.json() as Review; if (want.current === weekStart) { setD(j); setFailed(false) } } catch { if (want.current === weekStart) setFailed(true) }
-  }, [weekStart])
+    try { const j = await read<Review>(`/api/staff/timesheets/review?week_start=${weekStart}`, { quiet: true }); if (want.current === weekStart) { setD(j); setFailed(false) } } catch { if (want.current === weekStart) setFailed(true) }
+  }, [weekStart, read])
   useEffect(() => { setD(null) }, [weekStart])
   useEffect(() => { void load() }, [load, stamp])
   if (failed) return <section style={{ background: C.card, border: '1px solid ' + C.line, borderRadius: 14, padding: 16, marginBottom: 16, color: C.text, fontSize: 14.5 }}>The timesheet check could not run. <button type="button" style={btn(false)} onClick={() => void load()}>Try again</button></section>

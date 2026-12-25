@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-1 — what the team needs from the owner, worst first, each with its one tap. If nothing does, it is one line.
  * Every action here is the owner's own; nothing is sent to anyone. "Text" opens the phone's own messages with a draft.
@@ -28,9 +29,11 @@ const Small = ({ children }: { children: ReactNode }) => <span style={{ display:
 
 export function NeedsYou({ venue }: { venue: string }) {
   const [d, setD] = useState<Attention | null>(null), [failed, setFailed] = useState(false), [gap, setGap] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [all, setAll] = useState(false)
+  const read = useReader()
   const load = useCallback(async () => {
-    try { const r = await fetch('/api/staff/attention'); if (!r.ok) throw new Error(); setD(await r.json() as Attention); setFailed(false) } catch { setFailed(true) }
-  }, [])
+    try { setD(await read<Attention>('/api/staff/attention', { quiet: 'first' })); setFailed(false) } catch { setFailed(true) }
+  }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const [bids, setBids] = useState<string | null>(null), closeBids = useCallback(() => setBids(null), [])
   const closeGap = useCallback(() => setGap(null), []), closeAdd = useCallback(() => setAdding(false), [])
@@ -52,10 +55,12 @@ export function NeedsYou({ venue }: { venue: string }) {
     ...d.open.filter(o => o.asked > 0).map(openRow),
     ...d.requests.map(x => <Row key={x.id} act={<><button type="button" disabled={!!busy} style={btn(true)} onClick={() => void write(x.id, `/api/staff/swap/${x.id}`, 'PATCH', { status: 'approved' }, 'Approved. The roster is updated.')}>{busy === x.id ? 'Saving…' : 'Approve'}</button><button type="button" disabled={!!busy} style={btn()} onClick={() => void write('n' + x.id, `/api/staff/swap/${x.id}`, 'PATCH', { status: 'declined' }, 'Declined. The roster stays as it was.')}>Decline</button></>}>{x.words}<Small>{x.cost_known ? (x.words.includes('open shift') ? `Costs ${usd(x.cost_change_cents ?? 0)}` : change(x.cost_change_cents ?? 0)) : 'Cost unknown: a pay rate is missing'}{x.message ? `. “${x.message}”` : ''}</Small></Row>),
     ...d.open.filter(o => !o.asked).map(openRow),
+    ...(d.built ?? []).map(x => <Row key={'b' + x.week + x.site} act={<Link href={`/dashboard/staff/roster?week=${x.week}${x.site && x.outlet ? `&site=${x.outlet}` : ''}`} style={btn(true)}>Check it</Link>}><b>Aria built the roster</b> for the week of {day(x.week)}{x.site ? `, ${x.site}` : ''}<Small>{x.held ? `It did not publish by itself. ${x.held}` : `${x.shifts} ${x.shifts === 1 ? 'shift' : 'shifts'}${x.gaps ? `, ${x.gaps} ${x.gaps === 1 ? 'gap' : 'gaps'}` : ', no gaps'}. Staff see it when you publish.`}</Small></Row>),
     ...d.leave.map(x => <Row key={x.id} act={<><Link href="/dashboard/staff/leave" style={btn()}>Decide</Link>{x.shifts_affected > 0 && <Link href={`/dashboard/staff/away?who=${x.staff_id}&from=${x.from}&to=${x.to}`} style={btn()}>Plan cover</Link>}</>}><b>{x.name}</b> asked for {x.type.replace(/_/g, ' ')} leave, {day(x.from)}{x.to !== x.from ? ` to ${day(x.to)}` : ''}<Small>{x.shifts_affected ? `${x.shifts_affected} rostered shift${x.shifts_affected > 1 ? 's' : ''} would need cover` : 'No rostered shifts affected'}</Small></Row>),
     ...d.papers.map((x, i) => <Row key={'p' + i} tone={x.expired ? C.red : undefined} act={<Link href={`/dashboard/staff/${x.staff_id}`} style={btn()}>Open</Link>}><b>{x.name}</b>: {x.what} {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.next_shift ? <Small>Next on {day(x.next_shift)} {hm(x.next_shift)}</Small> : null}</Row>),
     ...(d.dates ?? []).map((x, i) => <Row key={'dt' + i} act={<Link href="/dashboard/staff/people" style={btn()}>Open</Link>}><b>{x.name}</b>: {x.words}<Small>{day(x.on)}{x.on < d.today ? ', already past' : ''}</Small></Row>),
     ...(d.not_confirmed.length ? [<Row key="nc" act={<Link href="/dashboard/staff/messages" style={btn()}>Message</Link>}><b>Not confirmed yet</b> for the next two days<Small>{d.not_confirmed.slice(0, 5).map(x => `${x.name} ${day(x.start)} ${hm(x.start)}`).join(', ')}{d.not_confirmed.length > 5 ? ` and ${d.not_confirmed.length - 5} more` : ''}</Small></Row>] : []),
+    ...(d.rates_note ? [<Row key="rates"><b>Award rates</b><Small>{d.rates_note}</Small></Row>] : []),
     ...(d.sheets.look + d.sheets.clean ? [<Row key="ts" act={<Link href={`/dashboard/staff/timesheets?week=${d.sheets.weeks[0]}`} style={btn(true)}>Check</Link>}><b>Timesheets</b><Small>{[d.sheets.look ? `${d.sheets.look} need a look` : '', d.sheets.clean ? `${d.sheets.clean} clean, ready to approve in one tap` : ''].filter(Boolean).join(', ')}</Small></Row>] : []),
   ]
   const shown = all ? rows : rows.slice(0, 5)
@@ -74,7 +79,7 @@ export function NeedsYou({ venue }: { venue: string }) {
       <p style={{ margin: '12px 0 0', paddingTop: 12, borderTop: '1px solid ' + C.line, fontSize: 14, lineHeight: 1.5, color: C.muted }}>
         {d.labour_today && (d.labour_today.wages_cents > 0 || d.labour_today.unknown_pay > 0 || d.labour_today.sales > 0) && <span style={{ display: 'block', marginBottom: 4 }}><b style={{ color: C.text }}>Today so far: {d.labour_today.wages_cents ? `$${(d.labour_today.wages_cents / 100).toFixed(0)}` : 'no'} wages</b>{d.labour_today.on_now ? `, counting ${d.labour_today.on_now} still on` : ''}, against ${d.labour_today.sales.toFixed(0)} of sales{d.labour_today.pct !== null ? <> (<b style={{ color: C.text }}>{d.labour_today.pct}%</b>)</> : null}.{d.labour_today.unknown_pay ? ` ${d.labour_today.unknown_pay} ${d.labour_today.unknown_pay > 1 ? 'shifts have' : 'shift has'} no pay rate and ${d.labour_today.unknown_pay > 1 ? 'are' : 'is'} not in that.` : ''}</span>}
         <b style={{ color: C.text }}>Wages this week: {l.hours ? `$${(l.worked_cents / 100).toFixed(0)}` : 'none yet'}</b>
-        {l.hours ? ` for ${l.hours} h worked` : ''}{l.sales > 0 ? `, sales $${l.sales.toFixed(0)}` : ', no sales recorded'}{l.pct !== null ? <>. That is <b style={{ color: C.text }}>{l.pct}%</b> of sales.</> : l.unknown_pay ? `. ${l.unknown_pay} shift${l.unknown_pay > 1 ? 's have' : ' has'} no pay rate, so the share of sales is unknown.` : '.'}
+        {l.hours ? ` for ${l.hours} h worked${l.topup_hours ? ` and ${l.topup_hours} h added to reach the award’s shortest shift` : ''}` : ''}{l.sales > 0 ? `, sales $${l.sales.toFixed(0)}` : ', no sales recorded'}{l.pct !== null ? <>. That is <b style={{ color: C.text }}>{l.pct}%</b> of sales.</> : l.unknown_pay ? `. ${l.unknown_pay} shift${l.unknown_pay > 1 ? 's have' : ' has'} no pay rate, so the share of sales is unknown.` : '.'}
         {d.on_now.length ? ` On now: ${d.on_now.map(x => `${x.name} since ${x.since}`).join(', ')}.` : ''}{d.with_colleague ? ` ${d.with_colleague} swap${d.with_colleague > 1 ? 's' : ''} waiting on a colleague.` : ''}
       </p>
       {gap && <CoverSheet id={gap} venue={venue} onClose={closeGap} onChanged={load} />}
@@ -96,9 +101,10 @@ export function OwnerSheet({ title, onClose, children }: { title: string; onClos
   )
 }
 
-function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
+export function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [d, setD] = useState<{ gap: Gap; people: Candidate[] } | null | 'failed'>(null), [busy, setBusy] = useState(''), [done, setDone] = useState<{ p: Candidate | null; published: boolean } | null>(null)
-  useEffect(() => { fetch(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(setD).catch(() => setD('failed')) }, [id])
+  const read = useReader()
+  useEffect(() => { read<{ gap: Gap; people: Candidate[] }>(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`, { quiet: true }).then(setD).catch(() => setD('failed')) }, [id, read])
   if (d === null) return <OwnerSheet title="Who is free" onClose={onClose}><p style={{ color: C.muted }}>Checking the roster, leave and availability…</p></OwnerSheet>
   if (d === 'failed') return <OwnerSheet title="Who is free" onClose={onClose}><p>That could not be checked. Close this and try again.</p></OwnerSheet>
   const g = d.gap, free = d.people.filter(p => !p.busy), rest = d.people.filter(p => p.busy)
@@ -138,7 +144,8 @@ function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: stri
 /** TEAM-2 — everyone who asked for one open shift, side by side: what each costs, and anything worth a look. */
 function BidSheet({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: (said: string) => void }) {
   const [d, setD] = useState<BidList | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState('')
-  useEffect(() => { fetch(`/api/staff/bids?id=${id}`).then(async r => { const j = await r.json() as BidList & { error?: string }; if (r.ok) setD(j); else setErr(j.error ?? 'Could not load who asked.') }).catch(() => setErr('No connection.')) }, [id])
+  const read = useReader()
+  useEffect(() => { read<BidList>(`/api/staff/bids?id=${id}`, { what: 'who asked', quiet: true }).then(setD).catch(e => setErr((e as Error).message)) }, [id, read])
   const pick = async (b: BidList['bids'][number]) => { setBusy(b.request_id); const r = await saveFetch(`/api/staff/swap/${b.request_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'approved' }) }); setBusy(''); if (r.ok) onDone(`${b.name} has it. Everyone else who asked is told it has gone.`) }
   return (
     <OwnerSheet title={d ? span(d.shift.start, d.shift.end) : 'Who asked'} onClose={onClose}>
@@ -149,14 +156,15 @@ function BidSheet({ id, onClose, onDone }: { id: string; onClose: () => void; on
   )
 }
 
-function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: (said: string) => void }) {
+export function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: (said: string) => void }) {
   const [f, setF] = useState({ date: '', start: '09:00', end: '15:00', break_minutes: '30', role: '', people: '1' }), [need, setNeed] = useState({ skill_id: '', cert: '', auto: false, max: '' }), [skills, setSkills] = useState<Array<{ id: string; name: string }>>([]), [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(v => ({ ...v, [k]: e.target.value }))
   const L = ({ t, children }: { t: string; children: ReactNode }) => <label style={{ display: 'block', fontSize: 14, color: C.muted }}><span style={{ display: 'block', margin: '0 0 5px' }}>{t}</span>{children}</label>
-  useEffect(() => { fetch('/api/staff/bids').then(r => (r.ok ? r.json() : null)).then((j: { skills?: Array<{ id: string; name: string }> } | null) => setSkills(j?.skills ?? [])).catch(() => undefined) }, [])
+  const read = useReader()
+  useEffect(() => { read<{ skills?: Array<{ id: string; name: string }> }>('/api/staff/bids', { what: 'the skills list' }).then(j => setSkills(j?.skills ?? [])).catch(() => undefined) }, [read])
   // TEAM-3 — with more than one site, say which one the shift is at.
   const [sites, setSites] = useState<Array<{ id: string; name: string }>>([]), [site, setSite] = useState('')
-  useEffect(() => { fetch('/api/staff/sites').then(r => (r.ok ? r.json() : null)).then((j: { sites?: Array<{ id: string; name: string }> } | null) => { const s = j?.sites ?? []; if (s.length > 1) { setSites(s); setSite(s[0].id) } }).catch(() => undefined) }, [])
+  useEffect(() => { read<{ sites?: Array<{ id: string; name: string }> }>('/api/staff/sites', { what: 'your sites' }).then(j => { const s = j?.sites ?? []; if (s.length > 1) { setSites(s); setSite(s[0].id) } }).catch(() => undefined) }, [read])
   const save = async () => {
     setBusy(true)
     const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, outlet_id: site || null, rule: { skill_id: need.skill_id || null, skill: skills.find(s => s.id === need.skill_id)?.name ?? null, cert: need.cert || null, auto: need.auto, max_cost_cents: need.auto && Number(need.max) > 0 ? Math.round(Number(need.max) * 100) : null } }) })

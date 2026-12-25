@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -22,12 +23,12 @@ async function _POST(_req: Request, { params }: Params) {
     ? Math.round((now.getTime() - new Date(ticket.fired_at).getTime()) / 1000)
     : null
 
-  await supabase.from('pos_kds_tickets').update({
+  must(await supabase.from('pos_kds_tickets').update({
     status: 'bumped',
     bumped_at: now.toISOString(),
     prep_time_seconds: prepSeconds,
     updated_at: now.toISOString(),
-  }).eq('id', id)
+  }).eq('id', id), 'pos_kds_tickets update')
 
   return NextResponse.json({ ok: true, prep_time_seconds: prepSeconds })
 }

@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -66,7 +67,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   const mods: Record<string, unknown>[] = Array.isArray(body.modifiers) ? body.modifiers as Record<string, unknown>[] : []
   if (mods.length > 0) {
-    await supabase.from('pos_modifiers').insert(mods.map((m, idx) => ({
+    noted(await supabase.from('pos_modifiers').insert(mods.map((m, idx) => ({
       business_id: bid,
       group_id: group.id,
       name: String(m.name ?? '').slice(0, 100),
@@ -78,7 +79,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
       max_quantity: Math.max(1, Number(m.max_quantity) || 1),
       sort_order: Number(m.sort_order) || idx,
       display_order: Number(m.display_order) || idx,
-    })))
+    }))), 'pos_modifiers insert')
   }
   return NextResponse.json({ group }, { status: 201 })
 }

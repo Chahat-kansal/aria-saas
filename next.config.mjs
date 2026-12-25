@@ -12,6 +12,8 @@ const BUILD_ID = `build-${Date.now()}`
 process.env.NEXT_PUBLIC_BUILD_ID = BUILD_ID
 
 const nextConfig = {
+  // M23 — only for counting requests on the test bench (scripts/phone-pass/rq-flow.mjs): never set in Vercel.
+  ...(process.env.RQ_NO_STRICT === '1' ? { reactStrictMode: false } : {}),
   // Prevent Node.js-only @huggingface/transformers modules from being bundled
   // in browser chunks (including the kokoro-js Web Worker bundle).
   webpack: (config, { isServer }) => {
@@ -127,6 +129,8 @@ const nextConfig = {
       { source: '/pos/mobile-scanner',              destination: '/pos/import/scan',                 permanent: false },
       { source: '/pos/customer-segments',           destination: '/pos/customers/segments',          permanent: false },
       { source: '/pos/reorder',                     destination: '/pos/agents/reorder',              permanent: false },
+      // TEAM-5 — here as well as on the page: the till's PIN screen would otherwise stand in front of it.
+      { source: '/pos/timesheets/roster',           destination: '/dashboard/staff/roster',          permanent: false },
       { source: '/pos/schedule',                    destination: '/pos/agents/schedule',             permanent: false },
       { source: '/pos/customer-display',            destination: '/pos/display',                     permanent: false },
       { source: '/pos/import-products',             destination: '/pos/import',                      permanent: false },

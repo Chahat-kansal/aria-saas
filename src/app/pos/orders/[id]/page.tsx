@@ -52,6 +52,7 @@ export default function OrderDetailPage() {
     })
     const data = await res.json()
     if (data.ok) {
+      if (data.problems?.length) alert('The order is marked received, but these did not save. Please check them:\n- ' + data.problems.join('\n- '))
       const updated = await fetch(`/api/pos/orders/${order.id}`).then(r => r.json())
       if (updated.order) setOrder(updated.order)
     } else {
@@ -79,6 +80,7 @@ export default function OrderDetailPage() {
     })
     const data = await res.json()
     if (data.ok) {
+      if (data.problems?.length) alert('The order is marked received, but these did not save. Please check them:\n- ' + data.problems.join('\n- '))
       const updated = await fetch(`/api/pos/orders/${order.id}`).then(r => r.json())
       if (updated.order) setOrder(updated.order)
       setShowReceiveModal(false)
@@ -117,7 +119,7 @@ export default function OrderDetailPage() {
 
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif" }}>
-      <div style={{ padding: '14px 24px', borderBottom: '1px solid var(--divider)', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ padding: '14px 24px', borderBottom: '1px solid var(--divider)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <Link href="/pos/orders" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 12 }}><ArrowLeft size={14} /> Orders</Link>
         <h1 style={{ fontFamily: "'Instrument Serif',Georgia,serif", fontStyle: 'italic', fontSize: 22, margin: 0, flex: 1 }}>{order.order_number}</h1>
         <span style={{ padding: '3px 12px', borderRadius: 99, fontSize: 12, fontWeight: 700, background: `${STATUS_COL[order.status]}20`, color: STATUS_COL[order.status], textTransform: 'capitalize' }}>{order.status}</span>

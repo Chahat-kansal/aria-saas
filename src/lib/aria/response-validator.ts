@@ -1,3 +1,4 @@
+import { withoutDates } from './without-dates'
 import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropicWithTools } from '@/lib/aria/providers/anthropic'
@@ -45,7 +46,7 @@ type HealReason = 'malformed_json' | 'wrong_block_type' | 'empty_on_data_questio
 export const RISKY_NUMERIC_RE = /(\$\s?[\d,]+(?:\.\d+)?)|(\b\d[\d,]*(?:\.\d+)?\s?dollars?\b)|(\b\d{1,3}(?:\.\d+)?\s?%)|(\b\d+(?:\.\d+)?\s?[x×]\s?(?:higher|lower|more|less))|(\b\d{2,}(?:,\d{3})*\s?(?:customers?|sales|orders?|transactions?|bookings?|reviews?|visits?|sign[\s-]?ups?))/gi
 
 export function extractNumbers(corpus: string): number[] {
-  const matches = corpus.match(/\d[\d,]*(?:\.\d+)?/g) ?? []
+  const matches = withoutDates(corpus).match(/\d[\d,]*(?:\.\d+)?/g) ?? []
   const out: number[] = []
   for (const m of matches) {
     const v = parseFloat(m.replace(/,/g, ''))

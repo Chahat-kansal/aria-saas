@@ -46,6 +46,8 @@
     { "key": "generic", "label": "Generic ariaInvoke agent calls", "model": "claude-haiku-4-5-20251001", "trigger": "mixed", "batchEligible": false, "callsPerBusinessPerDay": 1.3333, "inputTokensPerCall": 207, "outputTokensPerCall": 80, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "clv", "label": "Customer lifetime value", "model": "claude-haiku-4-5-20251001", "trigger": "cron h21 weekly", "batchEligible": true, "batchConversionDeferred": "see bas_compliance note -- also has a multi-step claudeStructured+claudeReason chain in customer-acquisition-agent.ts, architecturally harder to batch safely", "callsPerBusinessPerDay": 1, "inputTokensPerCall": 88, "outputTokensPerCall": 78, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "weekly_promos", "label": "Weekly promos generator", "model": "claude-sonnet-4-6", "trigger": "cron, weekly", "batchEligible": true, "batchConversionDeferred": "see bas_compliance note", "callsPerBusinessPerDay": 0.0667, "inputTokensPerCall": 174, "outputTokensPerCall": 399, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
+    { "key": "menu_engineering", "label": "Menu engineering summary (LABOUR-TRUTH-1: ran on no products until its column names were fixed)", "model": "claude-haiku-4-5-20251001", "trigger": "cron h06 daily", "batchEligible": true, "callsPerBusinessPerDay": 1, "inputTokensPerCall": 250, "outputTokensPerCall": 100, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
+    { "key": "waste_elimination", "label": "Waste agent prep note (LABOUR-TRUTH-1: only a business with a prep time or shelf life on a product; none live on 24 Dec 2026)", "model": "claude-haiku-4-5-20251001", "trigger": "cron waste-prep-guide daily", "batchEligible": true, "callsPerBusinessPerDay": 1, "inputTokensPerCall": 300, "outputTokensPerCall": 150, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "inventory_financing", "label": "Inventory financing", "model": "claude-haiku-4-5-20251001", "trigger": "cron h19 weekly", "batchEligible": true, "batchConversionDeferred": "see bas_compliance note", "callsPerBusinessPerDay": 0.2667, "inputTokensPerCall": 102, "outputTokensPerCall": 84, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "review_reputation", "label": "Review/reputation agent", "model": "claude-haiku-4-5-20251001", "trigger": "user action", "batchEligible": false, "callsPerBusinessPerDay": 0.0667, "inputTokensPerCall": 198, "outputTokensPerCall": 132, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
     { "key": "inventory_insight", "label": "Inventory insight", "model": "claude-haiku-4-5-20251001", "trigger": "user action", "batchEligible": false, "callsPerBusinessPerDay": 0.0667, "inputTokensPerCall": 80, "outputTokensPerCall": 85, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 },
@@ -54,6 +56,26 @@
     { "key": "conversation_summarizer_gpt4omini", "label": "Conversation summarizer (gpt-4o-mini, not Anthropic)", "model": "gpt-4o-mini", "trigger": "chat pipeline fallback", "batchEligible": false, "callsPerBusinessPerDay": 0.2, "inputTokensPerCall": 386, "outputTokensPerCall": 90, "cacheWriteTokensPerCall": 0, "cacheReadTokensPerCall": 0 }
   ],
   "estimatedComponents": [
+    {
+      "key": "team3_roster_edit",
+      "label": "TEAM-3 — a roster change typed in words, on a button press (haiku). Proposes only",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0016,
+      "usdPerBusinessPerDayHigh": 0.0190,
+      "basis": "~450 system + ~25 a shift: 40 shifts and 10 people = ~1,600 in / 250 out (6 changes) at Haiku 4.5 $1/$5 = $0.0029; a 100-shift week ~3,100 in / 500 out = $0.0056. Low: never used. Mid: 4 presses a week on a small roster. High: 4 presses a day at ~$0.0047 (an 80-shift roster). No call is made without a press."
+    },
+    {
+      "key": "team3_staff_writer",
+      "label": "TEAM-3 — a job ad or a course drafted from the owner's notes, on a button press (haiku). The job ad needs the hiring AI switch, off by default",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0003,
+      "usdPerBusinessPerDayHigh": 0.0109,
+      "basis": "Ad ~700 in / 500 out = $0.0032; course ~1,200 in / 1,300 out = $0.0077, at Haiku 4.5 $1/$5. Mid: one course a month and 3 ads a year. High: one course and an ad every day. No call without a press."
+    },
     {
       "key": "team3_hiring_summary",
       "label": "TEAM-3 — hiring: one application read against the owner's own list, on a button press (haiku). OFF until the owner switches it on",
@@ -73,6 +95,16 @@
       "usdPerBusinessPerDayMid": 0.0011,
       "usdPerBusinessPerDayHigh": 0.0071,
       "basis": "No new call was written; two existing ones could not reach their input before. Review sentiment: ~200 in / 132 out at Haiku 4.5 $1/$5 = $0.00086 per NEW Google review, mid 0.5 a day, high 5 (the Places API returns 5); each review is analysed once now, where a refused save used to repeat it nightly. Supplier brief: ~1k in / 1.2k out at Sonnet 4.6 $3/$15 = $0.021 per urgent supplier per 30 days; mid 1 supplier, high 4 (supplier_invoices has 0 rows today, so $0 now). NOT netted, all downwards: the dashboard live-intelligence card (ops_narrative, ~$0.003 a call), customer insight, inbox summary and product insight now cache, so repeat loads make no call; weekly AEO checks are now kept instead of paid for and dropped. The daily AI limit for growth, pro and live-trial businesses is $5 instead of $2 (cost-guard.ts): a ceiling, not spend, and the same $5 every business already sat under."
+    },
+    {
+      "key": "column_truth_repaired_calls",
+      "label": "COLUMN-TRUTH — Run AEO Analysis button now works (haiku/sonnet, owner presses it); weekly run stays off; multi-area Ask answers use the plan's own cap",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0007,
+      "usdPerBusinessPerDayHigh": 0.0057,
+      "basis": "No new call was written. 'Run AEO Analysis' stopped at a missing column before its first call; it now makes up to 4 calls of ~300 in / 600 out at most: at Sonnet 4.6 $3/$15 that is ~$0.0099 each, $0.04 a press. Mid 1 press every 60 days, high 1 a week. Its weekly job and the scan-to-daily-watch step are behind owner settings and cost $0 until switched on. Multi-area answers read a missing column and always ran as 'retail' on the starter cap (50c a run); the cap is now growth 100c / pro 200c, a ceiling and not spend, still under the $5 daily limit. Supplier briefs are already counted in broken_writes_1 (supplier_invoices has 0 rows, so $0 now)."
     },
     {
       "key": "fix_round_4a_page_insight_facts",
@@ -207,7 +239,7 @@
     {"key": "brain8_artifact_maker", "label": "BRAIN-8 — the artifact maker: spec writer (Sonnet 4.6, agent_key artifact_writer) + look-and-fix critic (cheap tier, vision, agent_key artifact_critic), per artifact or 'Change this' edit", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.099, "usdPerBusinessPerDayHigh": 1.5, "basis": "Owner-triggered only ('make me a ...' in Ask, the artifacts API, Change this, Refresh, a scheduled artifact). Per call shapes (estimates): writer ~4.5k in / ~2k out at Sonnet 4.6 $3/$15 per MTok = ~$0.044; critic ~2k in (one page image + prompt) / ~150 out at Haiku 4.5 $1/$5 = ~$0.003; a fix round re-sends the spec, ~6.5k in / 2k out = ~$0.050. Per artifact: best case 1 write + 1 passing review = ~$0.047; mid 1 write + 2 reviews + 1 fix = ~$0.099; worst 1 write + 3 reviews + 2 fixes = ~$0.152 (MAX_LOOK_ROUNDS = 3). Refresh/revert skip the writer (review + fixes only). Mid assumes ~1 artifact-or-edit per business per day at the mid shape. High = ~10 per day at the worst shape (route limits are 20 creates + 40 edits per business per hour). NOT INCLUDED, because inert until ARIA_SANDBOX=1: the sealed path adds a free-form designer call (Sonnet, ~6k in / ~8k out = ~$0.14 per round) and ~$0.0016 per sandbox render (BRAIN-7 measured shape). Replace with aria_ai_calls where agent_key in ('artifact_writer','artifact_critic') once used."},
     {"key": "parity10_job_skills", "label": "PARITY-10 — built-in job skills (/bas, /order, /roster, /menu, /close, /reviews) and the run_skill tool", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.007, "usdPerBusinessPerDayHigh": 0.1, "basis": "The six runners are CODE (src/lib/aria/skills/runners.ts): $0 per run, no model call. The only model spend is /bas's downloadable worksheet, which goes through the EXISTING BRAIN-8 artifact maker (same writer + critic, same shape as brain8_artifact_maker: ~$0.047 best / ~$0.099 mid / ~$0.152 worst per worksheet). Mid assumes one BAS worksheet per business per fortnight (~$0.099 / 14 = ~$0.007/day). High assumes one a day at the worst shape. A skill invoked through the main lane's run_skill tool adds no call beyond the turn it is part of (counted under ask_aria_*). The skill lane still runs the two intent classifiers every turn runs (counted under the classifier jobs)."},
     {"key": "openai_fallback_d1", "label": "BRAIN-SUBSTRATE-A P2 — OpenAI backup (gpt-6.1-terra) on the gateway plain path, only when Anthropic fails", "source": "estimate", "includeInProjection": false, "usdPerBusinessPerDayLow": 0, "usdPerBusinessPerDayMid": 0.0025, "usdPerBusinessPerDayHigh": 0.16, "basis": "INERT until OPENAI_API_KEY is set in Vercel: no key = no call = $0, which is why includeInProjection is false (the projection also books every estimatedComponent as provider 'anthropic', which this is not). Once the key is set it runs ONLY when a Claude plain-path call fails. Per call ~2,000 in / 400 out at $1.00/$5.00 per MTok (developers.openai.com/docs/pricing, read 20 Dec 2026) = ~$0.004. Mid: 19 failed Claude calls in the 30 days to 19 Dec (MODEL-2 measurement, one business) = ~0.63/day x $0.004 = ~$0.0025. High: a full-day Claude outage with ~40 plain-path calls = ~$0.16. Volumes are estimates, not measurements; replace from aria_ai_calls where provider='openai' once it runs."},
-    {"key": "mind1_one_mind", "label": "MIND-1 — a real Ask question answered by one strong model that looks things up (Sonnet 5.5, agent_key ask_aria) instead of the four-adviser council / Haiku main lane", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.05, "usdPerBusinessPerDayMid": 0.4, "usdPerBusinessPerDayHigh": 1.6, "basis": "GROSS, not netted against the council (~$0.06-0.08) or Haiku main turn (~$0.013) it replaces. Per question at Sonnet 5.5 $2/$10 per MTok (cache read a tenth of input, cache write 1.25x): ~20k tokens of tools + system text read from cache or written once per 5 minutes, ~8k of live facts, 2-3 rounds of look-ups adding ~6k, ~1.5k written = ~$0.04 warm, ~$0.09 cold. Low 1, mid 8, high 25 questions a day. ESTIMATE: replace with aria_ai_calls where agent_key='ask_aria' and model_id='claude-sonnet-5-5' after the first real questions. ARIA_ONE_MIND=off returns every route to what it was; the monthly budget cap still applies."},
+    {"key": "mind1_one_mind", "label": "MIND-2 — every Ask question answered by Haiku 5.5 with thinking, tools and the live facts (agent_key ask_aria)", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.005, "usdPerBusinessPerDayMid": 0.04, "usdPerBusinessPerDayHigh": 0.2, "basis": "GROSS; it replaces a Haiku 4.5 main turn (~$0.013) or a council turn (~$0.06-0.08). Haiku 5.5 at $0.10 in / $0.50 out per MTok, cache write $0.125, cache read $0.01, prompt under 100k (pricing page read 24 Dec 2026). Same shape as MIND-1 with ~30% more tokens from the newer tokenizer: ~26k tools + system (written once per 5 minutes, then read), ~10k facts, ~8k look-up results over 2-3 rounds, ~2.5k written including thinking = ~$0.003 warm, ~$0.006 cold. Low 1, mid 8, high 35 questions a day at ~$0.005. ESTIMATE: replace with aria_ai_calls where agent_key='ask_aria' and model_id='claude-haiku-5-5'. ARIA_MIND_MODEL=claude-sonnet-5-5 puts back the $0.04-0.09 version."},
     {
       "key": "parity2a_think_mode",
       "label": "PARITY-2A P5 — 'Think it through' (owner switch; opens the existing council lane / Sonnet + extended thinking on the main loop)",
@@ -393,6 +425,17 @@
       "usdPerBusinessPerDayMid": 0.0006,
       "usdPerBusinessPerDayHigh": 0.006,
       "basis": "Per translation: ~150 system + ≤500 message tokens in, ≤600 out at Haiku 4.5 $1/$5 per M ≈ $0.0036 worst case, typical ~$0.0012. Mid 0.5 translations/business/day, high ~2 long ones. Allergen/dietary texts are refused BEFORE any call ($0). Reply-language fact: ~80 extra input tokens on a non-English question ≈ $0.00008 on Haiku — rounded into this line.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "team2_ask_me",
+      "label": "TEAM-2 — staff \"Ask about me\": sorts a question the rules could not place (Haiku 4.5 via the gateway, agent_key intent_classifier, summary staff_ask_me)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0006,
+      "usdPerBusinessPerDayHigh": 0.0135,
+      "basis": "Plain rules answer first at $0; the model only picks a topic and a day when they cannot, and never writes an answer. Per call ~180 tokens in, ~25 out at Haiku 4.5 $1/$5 per M = ~$0.0003. Mid ~2 unplaced questions/business/day, high ~45 (limit 15 per person per day). Allergen, price, stock and other-people questions are refused before any call.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     },
     {

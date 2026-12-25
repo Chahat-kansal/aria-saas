@@ -1,3 +1,4 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supplierNamesFor } from './invoice-dock-load'
@@ -62,12 +63,11 @@ export async function scanExceptions(
   // MB2 P1 — pos_purchase_orders has no supplier_name column; selecting it returned an error as
   // data:null, so this scan had silently filed ZERO short deliveries. Read supplier_id and resolve
   // the name from pos_suppliers instead, and surface a read error rather than swallowing it.
-  const { data: recentPos, error: posErr } = await sb.from('pos_purchase_orders')
+  const { data: recentPos, error: posErr } = await allRows(sb.from('pos_purchase_orders')
     .select('id, supplier_id')
     .eq('business_id', businessId)
     .eq('status', 'received')
-    .gte('received_at', shortLookbackIso)
-    .limit(200)
+    .gte('received_at', shortLookbackIso).order('id'))
   if (posErr) console.error('[exception-agent] received-PO read failed:', posErr.message)
 
   const poIds = (recentPos ?? []).map(p => p.id as string)
@@ -79,11 +79,10 @@ export async function scanExceptions(
 
   if (poIds.length > 0) {
     const [{ data: poLines }, { data: allShortFlags }] = await Promise.all([
-      sb.from('pos_purchase_order_items')
+      allRowsFor(poIds, some => sb.from('pos_purchase_order_items')
         .select('id, order_id, product_id, product_name, quantity_ordered, quantity_received, unit_cost')
-        .in('order_id', poIds)
-        .in('receive_status', ['received', 'partial'])
-        .limit(2000),
+        .in('order_id', some)
+        .in('receive_status', ['received', 'partial']).order('id')),
       // All existing flags for this window (any status) — prevents re-flagging resolved short deliveries
       sb.from('inventory_review_queue')
         .select('evidence')
@@ -148,13 +147,12 @@ export async function scanExceptions(
   const wasteLookbackIso = new Date(Date.now() - LOOK_BACK_DAYS_WASTE * 86400_000).toISOString()
   const waste7dIso = new Date(Date.now() - 7 * 86400_000).toISOString()
 
-  const { data: wasteRows } = await sb.from('pos_waste_log')
+  const { data: wasteRows } = await allRows(sb.from('pos_waste_log')
     .select('product_id, product_name, cost_cents, recorded_at')
     .eq('business_id', businessId)
     .gte('recorded_at', wasteLookbackIso)
     .not('cost_cents', 'is', null)
-    .gt('cost_cents', 0)
-    .limit(5000)
+    .gt('cost_cents', 0).order('id'))
 
   if ((wasteRows ?? []).length > 0) {
     const recentCents = new Map<string, number>()
@@ -226,12 +224,11 @@ export async function scanExceptions(
   const velRecentCutoffIso = new Date(Date.now() - VEL_RECENT_DAYS * 86400_000).toISOString()
   const velPriorStartIso = new Date(Date.now() - VEL_PRIOR_START_DAYS * 86400_000).toISOString()
 
-  const { data: saleItems } = await sb.from('pos_sale_items')
+  const { data: saleItems } = await allRows(sb.from('pos_sale_items')
     .select('product_id, quantity, created_at')
     .eq('business_id', businessId)
     .gte('created_at', velLookbackIso)
-    .gt('quantity', 0)
-    .limit(30000)
+    .gt('quantity', 0).order('id'))
 
   if ((saleItems ?? []).length > 0) {
     const recentUnits = new Map<string, number>()
@@ -281,10 +278,10 @@ export async function scanExceptions(
 
     const velNameMap = new Map<string, string>()
     if (qualifyingPids.length > 0) {
-      const { data: prods } = await sb.from('pos_products')
+      const { data: prods } = await allRowsFor(qualifyingPids.slice(0, 200), some => sb.from('pos_products')
         .select('id, name')
-        .in('id', qualifyingPids.slice(0, 200))
-        .eq('business_id', businessId)
+        .in('id', some)
+        .eq('business_id', businessId).order('id'))
       for (const p of prods ?? []) velNameMap.set(p.id as string, (p.name as string | null) ?? 'Item')
     }
 

@@ -87,7 +87,7 @@ const FEATURE_LABELS: Record<string, string> = {
   council_strategy: 'Council answers · strategy advisor', council_reasoning: 'Council answers · reasoning',
   council_setup_coach: 'Ask Aria setup coach', council_outcome: 'Council answers · outcome log',
   reliability_eval: 'Answer quality checks',
-  schedule: 'Rostering', bas_compliance: 'BAS & compliance',
+  schedule: 'Rostering', roster_edit: 'Rostering', hiring_summary: 'Hiring', staff_writer: 'Job ads and lessons', bas_compliance: 'BAS & compliance',
   inventory_financing: 'Stock forecasting', signal_engine_synth: 'Business signals',
   deliverable: 'Documents made for you', reconciliation: 'Cash-up reconciliation',
   seo_fix: 'SEO fixes', autopilot: 'Autopilot', competitor_intel: 'Competitor intel',

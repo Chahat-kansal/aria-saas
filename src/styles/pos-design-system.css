@@ -932,3 +932,56 @@ svg[viewBox="0 0 32 32"] > circle[fill="#8B5CF6"] { fill: #7FB897; }
   .pos-close-cols { grid-template-columns: minmax(0, 1fr) !important; }
   .pos-close-cols > div { min-width: 0; padding: 16px 12px !important; border-right: none !important; overflow-x: auto; }
 }
+
+/* POS-1 — cards written for the light theme. The dark theme above already turns their words pale, but left the card
+   itself white, so about fifteen back-office pages (sessions, settings, tables, groups ...) could not be read.
+   Knobs of switches (rounded-full) stay white. The till sets its own colours and is left alone. */
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-white:not(.rounded-full), .bg-\[\#fafaf8\], .bg-\[\#f5f4ef\]) { background-color: #17211C; }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-gray-50, .bg-gray-100, .bg-gray-50\/50) { background-color: rgba(255,255,255,0.05); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100) { background-color: rgba(34,197,94,0.14); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-red-50, .bg-red-100) { background-color: rgba(239,68,68,0.14); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100) { background-color: rgba(245,158,11,0.14); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-violet-50, .bg-violet-100, .bg-blue-50, .bg-blue-100) { background-color: rgba(127,184,151,0.12); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-\[\#1a1a16\]) { background-color: #2D5240; }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-\[rgba\(0\,0\,0\,\.15\)\], .bg-gray-300) { background-color: rgba(255,255,255,0.2); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.bg-\[rgba\(0\,0\,0\,0\.04\)\], .bg-\[rgba\(0\,0\,0\,\.04\)\], .bg-\[rgba\(0\,0\,0\,0\.05\)\], .bg-\[rgba\(0\,0\,0\,\.02\)\], .bg-\[rgba\(0\,0\,0\,0\.02\)\]) { background-color: rgba(255,255,255,0.05); }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is([class*="border-[rgba(0,0,0,"], .border-gray-100, .border-gray-200) { border-color: rgba(127,184,151,0.18); }
+/* White words on the pale sage button were too faint to read. */
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(button, a):is([style*="background: var(--violet)"], [style*="background:var(--violet)"]) { color: #0E1612 !important; }
+html:not([data-theme="light"]) .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(button, a):is([style*="background: var(--violet)"], [style*="background:var(--violet)"]) * { color: inherit; }
+/* A picture of printed paper is white in both themes, so its words stay dark. */
+.pos-shell .pos-paper { color: #222; }
+.pos-shell .pos-paper * { color: inherit; }
+.pos-shell .pos-paper :is(table, thead, tr, th, td) { background: transparent; padding-left: 2px; padding-right: 2px; }
+
+/* POS-1 — on a phone every button in the back-office pages is tall enough for a thumb. Switches keep their shape
+   (they are rounded-full or role=switch), and the till sets its own sizes. */
+@media (max-width: 500px) {
+  .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) button:not(.rounded-full, [role="switch"], [style*=" height: 2"], [style*=";height:2"]) { min-height: 40px; }
+  /* Figures side by side wrap instead of running off the screen; number pads (grids of buttons) keep their shape. */
+  .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is([style*="grid-template-columns: repeat(3, 1fr)"], [style*="grid-template-columns: repeat(3,1fr)"], [style*="grid-template-columns: repeat(4, 1fr)"], [style*="grid-template-columns: repeat(4,1fr)"], [style*="grid-template-columns: repeat(5, 1fr)"], [style*="grid-template-columns: repeat(5,1fr)"], [style*="grid-template-columns: 1fr 1fr 1fr"], [style*="grid-template-columns:repeat(3, 1fr)"], [style*="grid-template-columns:repeat(3,1fr)"], [style*="grid-template-columns:repeat(4, 1fr)"], [style*="grid-template-columns:repeat(4,1fr)"], [style*="grid-template-columns:repeat(5, 1fr)"], [style*="grid-template-columns:repeat(5,1fr)"], [style*="grid-template-columns:1fr 1fr 1fr"], .grid-cols-3, .grid-cols-4):not(:has(> button)) { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)) !important; }
+  .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is([style*="grid-template-columns: 1fr 420px"], [style*="grid-template-columns: 1fr 380px"], [style*="grid-template-columns:1fr 420px"], [style*="grid-template-columns:1fr 380px"]) { grid-template-columns: minmax(0, 1fr) !important; }
+  /* The receipt designer: blocks, paper and block settings one under the other, not three slivers. */
+  .pos-designer { flex-direction: column; overflow-y: auto !important; }
+  .pos-designer > div { width: 100% !important; flex: none !important; border-left: none !important; border-right: none !important; overflow: visible !important; }
+  .pos-designer > div:first-child > div:last-child { flex-direction: row !important; flex-wrap: wrap; }
+}
+
+/* A table wider than the screen inside a card with rounded corners was simply cut off, with its buttons: on a tablet
+   the Balances page lost "+ Credit". Let it slide sideways. */
+@media (max-width: 1100px) {
+  .pos-shell:not(:has(.pos-terminal-layout-root, .till-next)) :is(.overflow-hidden, [style*="overflow: hidden"], [style*="overflow:hidden"]):has(> table) { overflow-x: auto !important; }
+}
+/* The handheld till: the round Aria button hung half off the screen, over Charge. */
+@media (max-width: 639px) { body:has([data-pos="handheld"]) :is(.aria-fab-brain, .aria-brain-drawer) { display: none !important; } }
+/* The customer looks at this screen. The owner's floating buttons (Aria's insights, talk) do not belong on it. */
+body:has([data-pos="customer-display"]) :is(.aria-fab-brain, .aria-brain-drawer, .aria-fab-talk, .ask-aria-fab) { display: none !important; }
+/* Ask Aria on a phone: the list of old chats took two thirds of the screen and pushed Send off it. */
+@media (max-width: 639px) {
+  .pos-ask { flex-direction: column; }
+  .pos-ask > div:first-child { width: 100% !important; max-height: 132px; border-right: none !important; border-bottom: 1px solid var(--divider); }
+  .pos-ask > div:last-child { min-height: 0; }
+  .pos-ask [style*="48px"] { padding-left: 14px !important; padding-right: 14px !important; }
+}
+/* The small delete mark on a chat showed only under a mouse. */
+@media (hover: none) { .pos-ask .del-btn { opacity: 0.6 !important; } }

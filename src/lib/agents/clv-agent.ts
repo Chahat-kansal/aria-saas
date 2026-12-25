@@ -1,3 +1,5 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { toAESTStart, startOfWeekAEST } from '@/lib/date-au';
 import { sendSMS } from '@/lib/clicksend';
@@ -123,36 +125,36 @@ export class CLVAgent extends BaseAgent {
       { data: activePromos },
       { data: productRows },
     ] = await Promise.all([
-      supabaseAdmin
+      allRows(supabaseAdmin
         .from('pos_customers')
         .select('id,name,email,phone,marketing_consent,last_visit,created_at')
         .eq('business_id', business_id)
-        .is('deleted_at', null),
-      supabaseAdmin
+        .is('deleted_at', null).order('id')),
+      allRows(supabaseAdmin
         .from('pos_sales')
         .select('id,customer_id,created_at,total_amount')
         .eq('business_id', business_id)
         .eq('status', 'completed')
         .gte('created_at', twentyFourMonthsAgo)
-        .not('customer_id', 'is', null),
-      supabaseAdmin
+        .not('customer_id', 'is', null).order('id')),
+      allRows(supabaseAdmin
         .from('pos_sale_items')
         .select('sale_id,product_id,discount_percent')
         .in(
           'sale_id',
           // placeholder — replaced below after we have sale IDs
           ['00000000-0000-0000-0000-000000000000']
-        ),
+        ).order('id')),
       supabaseAdmin
         .from('pos_promotions')
         .select('valid_from,valid_until')
         .eq('business_id', business_id)
         .eq('is_active', true),
-      supabaseAdmin
+      allRows(supabaseAdmin
         .from('pos_products')
         .select('id')
         .eq('business_id', business_id)
-        .eq('is_active', true),
+        .eq('is_active', true).order('id')),
     ]);
 
     if (!customers?.length || !allSales) {
@@ -166,19 +168,19 @@ export class CLVAgent extends BaseAgent {
       // Batch in chunks of 500 to avoid URL length limits
       for (let i = 0; i < saleIds.length; i += 500) {
         const chunk = saleIds.slice(i, i + 500);
-        const { data: chunkItems } = await supabaseAdmin
+        const { data: chunkItems } = await allRowsFor(chunk, some => supabaseAdmin
           .from('pos_sale_items')
           .select('sale_id,product_id,discount_percent')
-          .in('sale_id', chunk);
+          .in('sale_id', some).order('id'));
         saleItems = saleItems.concat(chunkItems ?? []);
       }
     }
 
     // Fetch product names for most-purchased calculation
-    const { data: productNameRows } = await supabaseAdmin
+    const { data: productNameRows } = await allRows(supabaseAdmin
       .from('pos_products')
       .select('id,name')
-      .eq('business_id', business_id);
+      .eq('business_id', business_id).order('id'));
     const productNames = new Map((productNameRows ?? []).map(p => [p.id, p.name]));
 
     const totalProductCount = (productRows ?? []).length;
@@ -567,11 +569,11 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
     };
 
     // Fetch existing intervention stats for portfolio summary
-    const { data: sentInterventions } = await supabaseAdmin
+    const { data: sentInterventions } = await allRows(supabaseAdmin
       .from('customer_clv_scores')
       .select('intervention_responded,revenue_in_30d_after')
       .eq('business_id', business_id)
-      .not('intervention_sent_at', 'is', null);
+      .not('intervention_sent_at', 'is', null).order('id'));
 
     const interventionsSent = (sentInterventions ?? []).length;
     const interventionsResponded = (sentInterventions ?? []).filter(i => i.intervention_responded).length;
@@ -608,11 +610,11 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
     // WEEK-1: calendar week = Monday 00:00 AEST (was Sunday-anchored server-TZ)
     const weekStart = new Date(toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)));
 
-    const { data: alreadyScoredThisWeek } = await supabaseAdmin
+    const { data: alreadyScoredThisWeek } = await allRows(supabaseAdmin
       .from('customer_clv_scores')
       .select('customer_id')
       .eq('business_id', business_id)
-      .gte('scored_at', weekStart.toISOString());
+      .gte('scored_at', weekStart.toISOString()).order('id'));
 
     const alreadyScoredIds = new Set((alreadyScoredThisWeek ?? []).map(r => r.customer_id));
     const toInsert = scored.filter(f => !alreadyScoredIds.has(f.customer_id));
@@ -655,7 +657,7 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
 
     // Update pos_customers: rfm_segment = clv_tier, churn_risk_score = churn_probability
     for (const f of scored.slice(0, 200)) {
-      await supabaseAdmin
+      noted(await supabaseAdmin
         .from('pos_customers')
         .update({
           rfm_segment: f.clv_tier,
@@ -663,7 +665,7 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
           churn_risk_updated_at: new Date().toISOString(),
         })
         .eq('id', f.customer_id)
-        .eq('business_id', business_id);
+        .eq('business_id', business_id), 'pos_customers update');
     }
 
     // ── STEP 9: Execute interventions if mode='auto' ──────────────────────────
@@ -671,11 +673,11 @@ Return JSON only: {"messages":[{"customer_id":"...","message":"..."}]}`;
       const smsGapCutoff = new Date(Date.now() - smsGapDays * 86400000).toISOString();
 
       // Customers recently messaged
-      const { data: recentlySent } = await supabaseAdmin
+      const { data: recentlySent } = await allRows(supabaseAdmin
         .from('customer_clv_scores')
         .select('customer_id')
         .eq('business_id', business_id)
-        .gte('intervention_sent_at', smsGapCutoff);
+        .gte('intervention_sent_at', smsGapCutoff).order('id'));
 
       const recentlySentIds = new Set((recentlySent ?? []).map(r => r.customer_id));
 

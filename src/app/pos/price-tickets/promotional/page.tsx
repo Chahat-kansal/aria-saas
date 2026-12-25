@@ -133,7 +133,7 @@ export default function PromotionalTicketsPage() {
             style={{ width: '100%', marginBottom: 16, background: C.card, border: `1px solid ${C.border}`, color: C.text, borderRadius: 8, padding: '8px 12px', fontSize: 12, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
 
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: `1px solid ${C.border}`, background: '#FAFAFA' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: `1px solid ${C.border}`, background: 'var(--bg-elevated)' }}>
               <input type="checkbox" checked={selected.size === filtered.length && filtered.length > 0} onChange={toggleAll}
                 style={{ width: 14, height: 14, accentColor: C.red }} />
               <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.dim }}>Select all ({filtered.length})</span>
@@ -174,7 +174,7 @@ export default function PromotionalTicketsPage() {
                   <span style={{ fontSize: 28, fontWeight: 900, color: '#EF4444' }}>A${salePrice > 0 ? salePrice.toFixed(2) : (previewProduct.price * 0.9).toFixed(2)}</span>
                 </div>
                 {(previewProduct.barcode || previewProduct.sku) && (
-                  <div style={{ fontSize: 8, color: '#bbb', fontFamily: 'monospace' }}>{previewProduct.barcode || `SKU: ${previewProduct.sku}`}</div>
+                  <div style={{ fontSize: 8, color: '#777', fontFamily: 'monospace' }}>{previewProduct.barcode || `SKU: ${previewProduct.sku}`}</div>
                 )}
               </div>
 

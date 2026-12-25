@@ -1,4 +1,7 @@
-import { todayAEST, toAESTStart } from '@/lib/date-au';
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
+import { todayAEST, toAESTStart, toAESTWallClock, nowAEST } from '@/lib/date-au';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { trackUsage } from '@/lib/track-usage';
@@ -354,8 +357,8 @@ async function _POST(req: Request) {
   // New bookings since yesterday + upcoming — public-form bookings must be visible.
   const nowIso = new Date().toISOString();
   const [{ data: newBookings }, { count: upcomingBookings }] = await Promise.all([
-    supabase.from('bookings').select('customer_name, booking_date, source')
-      .eq('business_id', business_id).gte('created_at', yesterdayStart.toISOString()).neq('status', 'cancelled'),
+    allRows(supabase.from('bookings').select('customer_name, booking_date, source')
+      .eq('business_id', business_id).gte('created_at', yesterdayStart.toISOString()).neq('status', 'cancelled').order('id')),
     supabase.from('bookings').select('id', { count: 'exact', head: true })
       .eq('business_id', business_id).gte('booking_date', nowIso).neq('status', 'cancelled'),
   ]);
@@ -469,12 +472,13 @@ async function _POST(req: Request) {
 
   // Quiet day detection using DOW
   const dowRevMapPre: Record<number, number[]> = {}
+  const dowTz = await resolveBusinessTimezone(business_id)
   for (const sale of sales14daily) {
-    const dow = sale.soldAt.getDay()
+    const dow = toAESTWallClock(sale.soldAt.toISOString(), dowTz).getUTCDay()
     if (!dowRevMapPre[dow]) dowRevMapPre[dow] = []
     dowRevMapPre[dow].push(sale.totalCents)
   }
-  const todayDowIdxPre = todayDateObj.getDay()
+  const todayDowIdxPre = nowAEST(dowTz).getUTCDay()
   const dowAvgArrPre = Object.entries(dowRevMapPre).map(([d, vals]) => ({ dow: Number(d), avg: vals.reduce((s, v) => s + v, 0) / vals.length }))
   const allAvgValsPre = dowAvgArrPre.map(d => d.avg)
   const isQuietDaySignalPre = allAvgValsPre.length >= 3 && (() => {
@@ -559,7 +563,7 @@ async function _POST(req: Request) {
       const { data: accts } = await supabase.from('bank_accounts').select('balance').eq('business_id', business_id).eq('is_active', true);
       const total = (accts ?? []).reduce((a, x) => a + Number(x.balance ?? 0), 0);
       const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
-      const { data: txns } = await supabase.from('bank_transactions').select('amount').eq('business_id', business_id).gte('transaction_date', weekAgo);
+      const { data: txns } = await allRows(supabase.from('bank_transactions').select('amount').eq('business_id', business_id).gte('transaction_date', weekAgo).order('id'));
       const outflows = (txns ?? []).filter((t: { amount: number | null }) => Number(t.amount ?? 0) < 0).reduce((a, t: { amount: number | null }) => a + Math.abs(Number(t.amount ?? 0)), 0);
       return {
         current_balance_aud: Math.round(total * 100) / 100,
@@ -818,7 +822,7 @@ async function _PATCH(req: Request) {
     ? { remind_at: new Date(Date.now() + remind_in_hours * 3600 * 1000).toISOString() }
     : { dismissed_at: new Date().toISOString() };
 
-  await supabase.from('daily_briefings').update(update).eq('business_id', business_id).eq('date', today);
+  must(await supabase.from('daily_briefings').update(update).eq('business_id', business_id).eq('date', today), 'daily_briefings update');
   return NextResponse.json({ ok: true });
 }
 

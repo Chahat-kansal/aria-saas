@@ -38,7 +38,8 @@ export default function SegmentsPage() {
   async function calculateNow() {
     setCalculating(true);
     try {
-      await fetch('/api/pos/customers/rfm-trigger', { method: 'POST' });
+      const res = await fetch('/api/pos/customers/rfm-trigger', { method: 'POST' });
+      if (!res.ok) alert((await res.json().catch(() => null))?.error ?? 'The scores could not be worked out. Please try again.');
       await loadSegments();
     } catch (e) { console.error('[silent-catch]', e) }
     setCalculating(false);

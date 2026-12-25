@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -65,7 +66,7 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  await supabaseAdmin.from('aria_condition_alerts').update({ is_active: body.is_active }).eq('id', body.id).eq('business_id', bid)
+  must(await supabaseAdmin.from('aria_condition_alerts').update({ is_active: body.is_active }).eq('id', body.id).eq('business_id', bid), 'aria_condition_alerts update')
   return NextResponse.json({ ok: true })
 }
 

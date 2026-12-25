@@ -38,13 +38,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   }
 
   const updates: Record<string, unknown> = {}
-  if (body.status) {
-    updates.status = body.status
-    if (body.status === 'in_progress') updates.negotiation_started_at = new Date().toISOString()
-    if (body.status === 'won' || body.status === 'lost') updates.negotiation_completed_at = new Date().toISOString()
-  }
-  if (body.outcome_notes !== undefined) updates.outcome_notes = body.outcome_notes
-  if (body.actual_saving_achieved !== undefined) updates.actual_saving_achieved = body.actual_saving_achieved
+  if (body.status) updates.status = body.status
+  // No column yet for the outcome or the real saving (ddl-pack/23): said, not dropped. Sending them used to
+  // fail the whole update, so 'won' was never saved either.
+  const not_saved = (['outcome_notes', 'actual_saving_achieved'] as const).filter(k => body[k] != null)
+  if (!Object.keys(updates).length) return NextResponse.json({ error: 'Nothing here can be saved yet', not_saved }, { status: 409 })
 
   const { error } = await supabaseAdmin
     .from('supplier_negotiation_briefs')
@@ -53,7 +51,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     .eq('business_id', biz.id)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(not_saved.length ? { not_saved } : {}) })
 }
 
 export const PATCH = withErrorCapture('agents/negotiation/briefs/[id]', _PATCH)

@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // CX-GAME-LEAN — lifetime EARNED points. PRE-FLIGHT confirmed no table/column stores this directly:
@@ -13,11 +14,11 @@ export async function getLifetimePointsBatch(customerIds: string[]): Promise<Map
   const map = new Map<string, number>()
   const ids = [...new Set(customerIds)].filter(Boolean)
   if (!ids.length) return map
-  const { data } = await supabaseAdmin
+  const { data } = await allRowsFor(ids, some => supabaseAdmin
     .from('pos_loyalty_transactions')
     .select('customer_id, points_delta')
-    .in('customer_id', ids)
-    .gt('points_delta', 0)
+    .in('customer_id', some)
+    .gt('points_delta', 0).order('id'))
   for (const r of data ?? []) {
     const id = r.customer_id as string
     map.set(id, (map.get(id) ?? 0) + (Number(r.points_delta) || 0))

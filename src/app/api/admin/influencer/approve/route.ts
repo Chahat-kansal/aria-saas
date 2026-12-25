@@ -1,3 +1,4 @@
+import { must } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -19,6 +20,6 @@ export async function POST(req: NextRequest) {
   if ('error' in parsed) return parsed.error
   const { post_id } = parsed.data
   if (!post_id) return NextResponse.json({ error: 'post_id required' }, { status: 400 })
-  await supabaseAdmin.from('aria_influencer_posts').update({ status: 'approved' }).eq('id', post_id)
+  must(await supabaseAdmin.from('aria_influencer_posts').update({ status: 'approved' }).eq('id', post_id), 'aria_influencer_posts update')
   return NextResponse.json({ ok: true })
 }

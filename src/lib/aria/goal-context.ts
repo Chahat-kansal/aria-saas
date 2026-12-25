@@ -1,5 +1,7 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { toAESTStart, startOfWeekAEST } from '@/lib/date-au'
+import { toAESTStart, startOfWeekAEST, todayAEST, toAESTEnd, nowAEST, addDaysYmd } from '@/lib/date-au'
 
 // GOAL-AWARE-1 (I2) — frame every recommendation against the owner's weekly target trajectory.
 // Reads businesses.weekly_revenue_target (existing column) + this-week revenue (WEEK-1 calendar
@@ -20,21 +22,20 @@ export interface GoalContext {
 }
 
 export async function computeGoalContext(businessId: string): Promise<GoalContext> {
-  const now = Date.now()
+  const tz = await resolveBusinessTimezone(businessId)
   // WEEK-1 calendar week: Monday 00:00 AEST → now
-  const weekStartIso = toAESTStart(startOfWeekAEST().toISOString().slice(0, 10))
+  const weekStartIso = toAESTStart(startOfWeekAEST(tz).toISOString().slice(0, 10), tz)
   // AEST day-of-week (Mon=0..Sun=6) → days elapsed (incl. today) and remaining
-  const nowAest = new Date(now + 10 * 3600000)
-  const dowMon = (nowAest.getUTCDay() + 6) % 7
+  const dowMon = (nowAEST(tz).getUTCDay() + 6) % 7
   const daysElapsed = dowMon + 1          // today counts as elapsed (partial)
   const daysRemaining = 6 - dowMon        // full days after today (0 on Sunday)
   // yesterday AEST calendar bounds
-  const ydayKey = new Date(now + 10 * 3600000 - 86400000).toISOString().slice(0, 10)
+  const ydayKey = addDaysYmd(todayAEST(tz), -1)
 
   const [bizRes, weekRes, ydayRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('weekly_revenue_target').eq('id', businessId).maybeSingle().then(r => r, () => ({ data: null })),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStartIso).eq('status', 'completed').then(r => r, () => ({ data: null })),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', `${ydayKey}T00:00:00+10:00`).lt('created_at', `${ydayKey}T23:59:59+10:00`).eq('status', 'completed').then(r => r, () => ({ data: null })),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStartIso).eq('status', 'completed').order('id')).then(r => r, () => ({ data: null })),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', toAESTStart(ydayKey, tz)).lte('created_at', toAESTEnd(ydayKey, tz)).eq('status', 'completed').order('id')).then(r => r, () => ({ data: null })),
   ])
 
   const sum = (rows: Array<{ total_amount: number | null }> | null) => (rows ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)

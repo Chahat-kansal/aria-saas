@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -73,7 +74,7 @@ export const GET = withErrorCapture('aria/badge-counts', async (req: Request) =>
   const [reviews, winback, lowStockRaw, staff_alerts, profit_leaks, missed_demand, intelligence] = await Promise.all([
     (async () => { try { const r = await supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('business_id', businessId).is('response', null).gte('created_at', thirtyDaysAgo); return r.count ?? 0; } catch { return 0; } })(),
     (async () => { try { const r = await supabase.from('pos_customers').select('id', { count: 'exact', head: true }).eq('business_id', businessId).lt('last_visit', sixtyDaysAgo); return r.count ?? 0; } catch { return 0; } })(),
-    (async () => { try { const r = await supabase.from('pos_products').select('stock_quantity, low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true); return { data: r.data as Array<{ stock_quantity: number | null; low_stock_threshold: number | null }> | null, error: r.error }; } catch { return { data: null, error: new Error('failed') }; } })(),
+    (async () => { try { const r = await allRows(supabase.from('pos_products').select('stock_quantity, low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true).order('id')); return { data: r.data as Array<{ stock_quantity: number | null; low_stock_threshold: number | null }> | null, error: r.error }; } catch { return { data: null, error: new Error('failed') }; } })(),
     (async () => { try { const r = await supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'active').lte('visa_expiry_date', sixtyDaysFromNow); return r.count ?? 0; } catch { return 0; } })(),
     (async () => { try { const r = await supabase.from('profit_leaks').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'detected'); return r.count ?? 0; } catch { return 0; } })(),
     (async () => { try { const r = await supabase.from('missed_demand').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'pending'); return r.count ?? 0; } catch { return 0; } })(),

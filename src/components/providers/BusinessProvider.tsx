@@ -1,6 +1,8 @@
 'use client';
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { QueryProvider } from './QueryProvider';
 import { getEffectivePlan, trialEndingSoon as calcTrialEndingSoon, type Plan } from '@/lib/plans/resolve-plan';
 
 // SS — client mirror of the feature_flags → plan mapping (server is the source of truth;
@@ -72,6 +74,7 @@ const BusinessContext = createContext<BusinessContextType>({
 });
 
 export function BusinessProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [business, setBusiness] = useState<Business | null>(null);
   const [allBusinesses, setAllBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState(true);
@@ -175,6 +178,19 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     }
   }, [allBusinesses, business?.id]);
 
+  // M23 — the business was switched in another tab. The server answers for the new one from that moment, so this tab
+  // would show the old name over the new figures, and save into the wrong business. It follows. Not on the till: a sale
+  // may be on it, and it keeps its own business.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'aria_active_business_id' || !e.newValue || e.newValue === business?.id || window.location.pathname.startsWith('/pos')) return;
+      const target = allBusinesses.find(b => b.id === e.newValue);
+      if (target) { setBusiness(target); router.refresh(); } // the parts the server drew are the old business's too
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [allBusinesses, business?.id, router]);
+
   const refreshBusiness = useCallback(async () => {
     if (!business) return;
     const { data } = await supabase.from('businesses').select('*').eq('id', business.id).single();
@@ -200,7 +216,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       effectivePlan, hasFlag, trialEndingSoon,
       switchBusiness, refreshBusiness, refreshAllBusinesses,
     }}>
-      {children}
+      <QueryProvider businessId={business?.id ?? null}>{children}</QueryProvider>
     </BusinessContext.Provider>
   );
 }

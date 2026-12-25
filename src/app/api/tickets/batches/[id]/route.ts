@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -33,7 +34,7 @@ async function _GET(_req: Request, { params }: Params) {
   const { data: items } = await supabaseAdmin.from('ticket_print_batch_items')
     .select('id, product_id, qty, price_snapshot, was_price_snapshot, promo_label').eq('batch_id', id).eq('business_id', bid)
   const ids = Array.from(new Set((items ?? []).map(i => i.product_id as string)))
-  const { data: prods } = ids.length ? await supabaseAdmin.from('pos_products').select('id, name, sku').in('id', ids) : { data: [] }
+  const { data: prods } = ids.length ? await allRowsFor(ids, some => supabaseAdmin.from('pos_products').select('id, name, sku').in('id', some).order('id')) : { data: [] }
   const pMap = new Map((prods ?? []).map((p: { id: string; name: string; sku: string | null }) => [p.id, p]))
 
   return NextResponse.json({

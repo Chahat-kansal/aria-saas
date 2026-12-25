@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — early pay, the owner's side. Off until switched on. Each request shows what it does to this week's cash (the
  * till's own takings and the bills on record) before the owner says yes, the exact words the person agreed to, and what is
@@ -19,7 +20,9 @@ const WORDS: Record<string, string> = { waiting: 'waiting for you', approved: 'a
 
 export function EarlyPayPanel() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [busy, setBusy] = useState(''), [open, setOpen] = useState(false), [words, setWords] = useState<string | null>(null)
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/early-pay'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/early-pay', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   if (!d || d === 'failed') return d === 'failed' ? <p style={{ fontSize: 14.5, color: C.muted, marginTop: 16 }}>Early pay could not be loaded. Reload the page.</p> : null
   const s = d.settings

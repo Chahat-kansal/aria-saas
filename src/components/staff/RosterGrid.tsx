@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import ShiftCard from './ShiftCard'
 import { clashesWithAvailability, unavailableOn, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
+import { awayWord } from '@/lib/staff/dayline'
 import { venueToday } from '@/lib/staff/schedule-week'
 
 interface StaffRow {
@@ -36,13 +37,15 @@ interface Props {
   timezone?: string | null
   /** The team is still being read: an empty list is not yet "no staff". */
   loading?: boolean
+  /** TEAM-2 — only the owner reads "Away sick"; everyone else reads "On leave". The kind of leave is never on the roster. */
+  owner?: boolean
 }
 
 function isInLeave(day: string, l: LeaveRecord) {
   return day >= l.start_date && day <= l.end_date
 }
 
-export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone, loading }: Props) {
+export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone, loading, owner = false }: Props) {
   const shiftMap = new Map<string, ShiftEntry[]>()
   // ROSTER-ONE — an entry with no start time or person is left out here (the page says how many), never a crash.
   for (const s of usableShifts(shifts).shifts) {
@@ -138,12 +141,12 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                       className="px-1 py-1 align-top cursor-pointer"
                       style={{ minWidth: '90px', verticalAlign: 'top', borderLeft, background: cellBg }}
                       title={activeLeave
-                        ? `${sm.name.split(' ')[0]}: ${activeLeave.leave_type.replace(/_/g, ' ')} leave`
+                        ? `${sm.name.split(' ')[0]}: ${awayWord(activeLeave.leave_type, owner).toLowerCase()}`
                         : unavailRow ? `${sm.name.split(' ')[0]}: unavailable${unavailTime ? ' ' + unavailTime : ''}`
                         : `Add shift for ${sm.name}`}>
                       {activeLeave && (
                         <div className="text-[9px] font-medium px-1 py-0.5 mb-0.5 rounded" style={{ color: '#F59E0B', background: 'rgba(245,158,11,0.2)', display: 'inline-block' }}>
-                          {activeLeave.leave_type.replace(/_/g, ' ')}
+                          {awayWord(activeLeave.leave_type, owner)}
                         </div>
                       )}
                       {!activeLeave && unavailRow && (

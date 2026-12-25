@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -49,10 +50,10 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   // Persist refreshed costs
   for (const u of updated) {
     if (u.cost_per_unit != null) {
-      await supabaseAdmin.from('recipe_ingredients').update({
+      noted(await supabaseAdmin.from('recipe_ingredients').update({
         cost_per_unit: u.cost_per_unit,
         cost_cents: Math.round((u.cost_per_unit ?? 0) * 100),
-      }).eq('id', u.id)
+      }).eq('id', u.id), 'recipe_ingredients update')
     }
   }
 
@@ -71,7 +72,7 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
     }
   }
 
-  await supabaseAdmin.from('recipes').update({
+  noted(await supabaseAdmin.from('recipes').update({
     total_cost: totalCost,
     cost_per_serve: costPerServing,
     suggested_price: suggestedPrice,
@@ -79,7 +80,7 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
     margin_percent: margin ?? undefined,
     last_cost_updated_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-  }).eq('id', params.id)
+  }).eq('id', params.id), 'recipes update')
 
   return NextResponse.json({
     total_cost: totalCost,

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -55,8 +56,8 @@ async function _POST(req: NextRequest) {
   // Gather real data for content
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
   const [salesRes, topProductRes, reviewRes] = await Promise.all([
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business_id)
-      .eq('status', 'completed').gte('created_at', weekAgo),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', business_id)
+      .eq('status', 'completed').gte('created_at', weekAgo).order('id')),
     // Top product by quantity sold this week
     supabase.from('pos_sale_items')
       .select('quantity, pos_products(name, price, category)')

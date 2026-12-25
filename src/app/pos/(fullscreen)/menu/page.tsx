@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -60,7 +61,7 @@ export default async function MenuBuilderPage() {
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: true }),
     supabaseAdmin.from('pos_categories').select('id, name, color, is_active, sort_order, ordering_archetype').eq('business_id', bid).order('sort_order', { ascending: true }),
-    supabaseAdmin.from('pos_products').select('id, name, description, price, image_url, image_thumb_url, image_source, category_id, sort_order, display_order, is_active, show_online, ordering_mode, ordering_archetype, builder_type, kds_station, prep_time_seconds, allergens, is_gluten_free, is_vegan, is_vegetarian, notes, tags').eq('business_id', bid).is('deleted_at', null).order('sort_order', { ascending: true }),
+    allRows(supabaseAdmin.from('pos_products').select('id, name, description, price, image_url, image_thumb_url, image_source, category_id, sort_order, display_order, is_active, show_online, ordering_mode, ordering_archetype, builder_type, kds_station, prep_time_seconds, allergens, is_gluten_free, is_vegan, is_vegetarian, notes, tags').eq('business_id', bid).is('deleted_at', null).order('sort_order', { ascending: true }).order('id')),
     supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', bid),
     supabaseAdmin.from('pos_outlets').select('id, name').eq('business_id', bid).eq('is_active', true),
   ])

@@ -3,6 +3,20 @@ import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { memoryWriteGate, sensitivityFor } from '@/lib/aria/memory/write-gate'
 import { callAnthropic } from '../providers/anthropic'
 
+/**
+ * MIND-3 — ONLY WHAT THE OWNER SAID. Aria's own replies were in the transcript with nothing to tell them apart, so her
+ * guess ("the POS sync is broken") was saved as a fact, read back as something the owner had said, and saved again:
+ * over a dozen copies between June and December. Each memory now carries the owner's words it rests on, and code
+ * checks they are there. A question is not a statement, so words the owner only asked about do not count.
+ */
+export function ownerSaid(transcript: string, quote: unknown): boolean {
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9$%.?!\u00c0-\uffff ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const q = flat(String(quote ?? '')).replace(/[.?! ]+$/, '')
+  if (q.split(' ').length < 3) return false
+  const owner = transcript.split(/^(?=(?:Owner|Aria|User|Assistant): )/m).filter(t => /^(Owner|User): /.test(t)).map(t => flat(t.replace(/^\w+: /, '')))
+  return owner.some(t => { const at = t.indexOf(q); return at >= 0 && !/^[^.!?]*\?/.test(t.slice(at + q.length)) })
+}
+
 export interface ExtractedMemory {
   kind: 'preference' | 'fact' | 'tried' | 'decision' | 'concern' | 'goal'
   content: string
@@ -13,7 +27,10 @@ export interface ExtractedMemory {
 
 const EXTRACTOR_SYSTEM = `You extract durable business memories from Aria-business conversations. You produce ONLY a JSON array of memories. No prose.
 
+The transcript has two speakers. ONLY the Owner's lines are a source. Aria's lines are there so you can follow what the Owner is answering: her figures, causes, warnings and suggestions are not facts about the business, and are never a memory, however sure she sounds. The Owner agreeing in their own words ("yes, we close Mondays") is a source.
+
 Each memory must be:
+- Backed by "owner_words": the Owner's exact words it rests on, copied from one Owner line (at least three words, never from a question)
 - A self-contained sentence about THIS business (no pronouns referring back to the conversation)
 - Worth recalling weeks or months later — NOT one-off questions or trivial facts
 - Specific. "The owner runs a cafe" is bad. "Owner runs a cafe in Brunswick, opens 6am weekdays, closed Mondays" is good.
@@ -37,8 +54,7 @@ IMPORTANCE 1-10:
 
 CONFIDENCE 0.0-1.0:
 - 0.9+: explicit and unambiguous
-- 0.7-0.8: clear inference but the owner did not say it directly
-- 0.5-0.6: educated guess from limited evidence
+- 0.7-0.8: the owner said it, with some doubt about the detail
 
 VOLATILE METRICS — NEVER EXTRACT THESE:
 Durable memory must remain TRUE indefinitely regardless of recent performance. These types are FORBIDDEN:
@@ -60,8 +76,8 @@ Return AT MOST 5 memories per call. If nothing is worth extracting, return [].
 
 Output format — JSON array only, no preamble, no code fences:
 [
-  {"kind":"fact","content":"Owner runs a single-outlet cafe in Brunswick, Melbourne, open 6am-3pm Mon-Sat","topic":null,"importance":9,"confidence":0.95},
-  {"kind":"preference","content":"Owner prefers terse answers with one chart and one specific recommendation","topic":null,"importance":7,"confidence":0.85}
+  {"kind":"fact","content":"Owner runs a single-outlet cafe in Brunswick, Melbourne, open 6am-3pm Mon-Sat","topic":null,"importance":9,"confidence":0.95,"owner_words":"we are open 6am to 3pm Monday to Saturday in Brunswick"},
+  {"kind":"preference","content":"Owner prefers terse answers with one chart and one specific recommendation","topic":null,"importance":7,"confidence":0.85,"owner_words":"keep it short, one chart and tell me what to do"}
 ]`
 
 // Safety-net guard: rejects any memory that contains a point-in-time metric,
@@ -128,7 +144,7 @@ Extract durable memories. Return JSON array only.`
       .replace(/\s*```$/, '')
       .trim()
     const parsed = JSON.parse(cleaned)
-    if (Array.isArray(parsed)) return parsed.slice(0, 5) as ExtractedMemory[]
+    if (Array.isArray(parsed)) return (parsed as Array<ExtractedMemory & { owner_words?: string }>).filter(m => ownerSaid(transcript, m?.owner_words)).slice(0, 5).map(({ owner_words, ...m }) => { void owner_words; return m })
     return []
   } catch {
     return []
@@ -141,7 +157,8 @@ export async function extractAndStoreMemories(
   ariaResponse: string,
   conversationId?: string | null,
 ): Promise<void> {
-  if ((userMessage + ariaResponse).split(' ').length < 50) return
+  // A short question holds nothing to remember, whatever Aria wrote back: no model call.
+  if (userMessage.trim().split(/\s+/).length < 5 || /^[^.!]*\?\s*$/.test(userMessage.trim())) return
   // PARITY-FEAT-1 P2 — asked BEFORE the extraction model call: a private chat or paused memory
   // costs nothing and leaves nothing.
   const gate = await memoryWriteGate(businessId, conversationId ?? null)
@@ -183,7 +200,8 @@ export async function maybeWriteOutcome(
 
   await persistMemories(businessId, [{
     kind: 'decision',
-    content: recommendation,
+    // It was saved as the owner's decision. It is Aria's own suggestion until they say otherwise.
+    content: 'Aria suggested (the owner has not said they decided this): ' + recommendation,
     topic: 'advice',
     importance: 7,
     confidence: 0.80,

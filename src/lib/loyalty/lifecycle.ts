@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendSMS } from '@/lib/clicksend'
 import { sendEmail } from '@/lib/external-apis'
@@ -41,13 +42,13 @@ export async function winbackOnCooldown(businessId: string, customerId: string, 
 /** Credit points through the EXISTING ledger and record the lifecycle transaction (type birthday/winback). */
 export async function awardLifecyclePoints(customerId: string, businessId: string, points: number, kind: LifecycleKind, rewardText: string | null): Promise<void> {
   if (points > 0) {
-    await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points })
-    await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points })
+    noted(await supabaseAdmin.rpc('increment_loyalty_points', { customer_id: customerId, points }), 'increment_loyalty_points rpc')
+    noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_customers', p_id: customerId, p_column: 'points_balance', p_amount: points }), 'increment_numeric rpc')
   }
-  await supabaseAdmin.from('pos_loyalty_transactions').insert({
+  noted(await supabaseAdmin.from('pos_loyalty_transactions').insert({
     business_id: businessId, customer_id: customerId, sale_id: null, type: kind,
     points_delta: points, stamps_delta: 0, reward_redeemed: rewardText, created_at: new Date().toISOString(),
-  })
+  }), 'pos_loyalty_transactions insert')
 }
 
 export interface Contactable { id: string; name: string | null; phone: string | null; email: string | null; business_id: string }

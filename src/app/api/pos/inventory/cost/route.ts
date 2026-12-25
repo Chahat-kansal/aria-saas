@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -52,7 +53,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 
   // Business-level catalogue cost.
   if (costPrice != null) {
-    await supabaseAdmin.from('pos_products').update({ cost_price: costPrice }).eq('id', body.product_id).eq('business_id', bid)
+    must(await supabaseAdmin.from('pos_products').update({ cost_price: costPrice }).eq('id', body.product_id).eq('business_id', bid), 'pos_products update')
   }
   // Per-outlet actual cost.
   if (itemCost != null) {
@@ -61,9 +62,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       const { data: row } = await supabaseAdmin.from('pos_outlet_inventory').select('id')
         .eq('business_id', bid).eq('product_id', body.product_id).eq('outlet_id', outletId).maybeSingle()
       if (row?.id) {
-        await supabaseAdmin.from('pos_outlet_inventory').update({ item_cost: itemCost, last_item_cost: itemCost, updated_at: new Date().toISOString() }).eq('id', row.id)
+        noted(await supabaseAdmin.from('pos_outlet_inventory').update({ item_cost: itemCost, last_item_cost: itemCost, updated_at: new Date().toISOString() }).eq('id', row.id), 'pos_outlet_inventory update')
       } else {
-        await supabaseAdmin.from('pos_outlet_inventory').insert({ business_id: bid, outlet_id: outletId, product_id: body.product_id, items_on_hand: 0, item_cost: itemCost, last_item_cost: itemCost, updated_at: new Date().toISOString() })
+        noted(await supabaseAdmin.from('pos_outlet_inventory').insert({ business_id: bid, outlet_id: outletId, product_id: body.product_id, items_on_hand: 0, item_cost: itemCost, last_item_cost: itemCost, updated_at: new Date().toISOString() }), 'pos_outlet_inventory insert')
       }
     }
   }

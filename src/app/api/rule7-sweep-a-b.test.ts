@@ -20,7 +20,7 @@ function chain(table: string) {
   h.ops.push(rec)
   const res = (): R => { const t = h.tables[table]; return typeof t === 'function' ? t(rec.op) : (t ?? ok([])) }
   const self: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'limit', 'in', 'gte', 'lte', 'or', 'not', 'is']) self[m] = () => self
+  for (const m of ['select', 'order', 'limit', 'in', 'gte', 'lte', 'or', 'not', 'is', 'range']) self[m] = () => self
   self.eq = (c: string, v: unknown) => { rec.filters.push([c, v]); return self }
   for (const m of ['insert', 'update', 'upsert', 'delete']) self[m] = () => { rec.op = m; return self }
   self.maybeSingle = async () => { const r = res(); return { ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data } }

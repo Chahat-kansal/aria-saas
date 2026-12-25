@@ -44,7 +44,7 @@ export default function CommunityDiscoverPage() {
       </Link>
 
       <header style={{ marginBottom: 18 }}>
-        <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Discover</p>
+        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: 0 }}>Discover</p>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: '4px 0 0', fontFamily: FONT_DISPLAY, letterSpacing: '-0.01em' }}>
           Local shops worth following
         </h1>
@@ -62,7 +62,7 @@ export default function CommunityDiscoverPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           {data.has_follows && data.recommended.length > 0 && (
             <section>
-              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: '0 0 8px' }}>
+              <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.accent, margin: '0 0 8px' }}>
                 Recommended for you
               </p>
               <p style={{ fontSize: 12, color: C.textMuted, margin: '0 0 12px', lineHeight: 1.5 }}>
@@ -75,7 +75,7 @@ export default function CommunityDiscoverPage() {
           )}
 
           <section>
-            <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 12px' }}>
+            <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.textMuted, margin: '0 0 12px' }}>
               {data.has_follows ? 'All local shops' : 'On Aria right now'}
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
@@ -118,7 +118,7 @@ function DiscoverCard({ biz }: { biz: BusinessCard }) {
         <p style={{ fontSize: 12, color: C.textDim, margin: 0, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{biz.community_bio}</p>
       )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 'auto' }}>
-        <span style={{ fontSize: 10, color: C.textMuted, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+        <span style={{ fontSize: 12, color: C.textMuted, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
           <Users size={10} /> {biz.followers} {biz.followers === 1 ? 'follower' : 'followers'}
         </span>
         <span style={{ fontSize: 11, fontWeight: 700, color: C.accent }}>View →</span>

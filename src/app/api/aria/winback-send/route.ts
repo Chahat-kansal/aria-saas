@@ -2,6 +2,10 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { hourOfDayAEST } from '@/lib/date-au'
+import { allRowsFor } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -53,15 +57,16 @@ async function _POST(req: Request) {
 
   // Load customers + purchase history (shared by both A/B and standard paths)
   const [{ data: customers }, { data: allSales }] = await Promise.all([
-    supabaseAdmin.from('pos_customers').select('id, phone, email').eq('business_id', business_id).in('id', customer_ids),
-    supabaseAdmin.from('pos_sales').select('customer_id, created_at').eq('business_id', business_id).in('customer_id', customer_ids).not('customer_id', 'is', null),
+    allRowsFor(customer_ids, some => supabaseAdmin.from('pos_customers').select('id, phone, email').eq('business_id', business_id).in('id', some).order('id')),
+    allRowsFor(customer_ids, some => supabaseAdmin.from('pos_sales').select('customer_id, created_at').eq('business_id', business_id).in('customer_id', some).not('customer_id', 'is', null).order('id')),
   ])
 
   // Build personalised best-hour map (mode purchase hour AEST)
+  const shopTz = await resolveBusinessTimezone(business_id)
   const hourCounts: Record<string, Record<number, number>> = {}
   for (const sale of allSales ?? []) {
     const cid = sale.customer_id as string
-    const hour = new Date(sale.created_at as string).getHours()
+    const hour = hourOfDayAEST(sale.created_at as string, shopTz)
     if (!hourCounts[cid]) hourCounts[cid] = {}
     hourCounts[cid][hour] = (hourCounts[cid][hour] ?? 0) + 1
   }
@@ -123,7 +128,7 @@ async function _POST(req: Request) {
     const sendsA = custA.map(c => mkSend(c.id as string, campA.id))
     const sendsB = custB.map(c => mkSend(c.id as string, campB.id))
     const allSendsAB = [...sendsA, ...sendsB]
-    if (allSendsAB.length > 0) await supabaseAdmin.from('campaign_sends').insert(allSendsAB)
+    if (allSendsAB.length > 0) noted(await supabaseAdmin.from('campaign_sends').insert(allSendsAB), 'campaign_sends insert')
 
     return NextResponse.json({
       ab_test: true,
@@ -152,7 +157,7 @@ async function _POST(req: Request) {
   if (campErr || !campaign) return NextResponse.json({ error: 'Campaign creation failed' }, { status: 500 })
 
   const sends = (customers ?? []).map(c => mkSend(c.id as string, campaign.id))
-  if (sends.length > 0) await supabaseAdmin.from('campaign_sends').insert(sends)
+  if (sends.length > 0) noted(await supabaseAdmin.from('campaign_sends').insert(sends), 'campaign_sends insert')
 
   return NextResponse.json({
     campaign_id: campaign.id,

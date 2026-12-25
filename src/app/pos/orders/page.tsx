@@ -25,7 +25,7 @@ export default function OrdersPage() {
   const [activeTab, setActiveTab] = useState<typeof TABS[number]>('all')
   const [deleting, setDeleting] = useState<string | null>(null)
   const [expiryAlerts, setExpiryAlerts] = useState<Array<{
-    id: string; product_name: string; expiry_date: string;
+    id: string; product_name: string; expiry_date: string | null;
     days_until_expiry: number; quantity_at_risk: number; alert_type: string;
   }>>([])
 
@@ -69,7 +69,7 @@ export default function OrdersPage() {
               <div key={a.id} style={{ background: 'var(--bg-surface)', borderRadius: 8, padding: '6px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8, border: `1px solid ${a.days_until_expiry <= 7 ? 'rgba(239,68,68,0.3)' : 'rgba(249,115,22,0.2)'}` }}>
                 <span style={{ fontWeight: 600 }}>{a.product_name}</span>
                 <span style={{ color: a.days_until_expiry <= 7 ? '#ef4444' : '#C45208', fontWeight: 700 }}>{a.days_until_expiry}d</span>
-                <span style={{ color: 'var(--text-tertiary)' }}>{new Date(a.expiry_date).toLocaleDateString('en-AU')} · {a.quantity_at_risk} units</span>
+                <span style={{ color: 'var(--text-tertiary)' }}>{a.expiry_date ? `${new Date(a.expiry_date).toLocaleDateString('en-AU')} · ` : ''}{a.quantity_at_risk} units</span>
               </div>
             ))}
           </div>

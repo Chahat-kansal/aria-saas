@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCostBatch, looksBackCalculatedCost, type ResolvedCost, type CostSource } from '@/lib/inventory/resolve-cost'
 import type { Grounding } from '@/lib/aria/compute/provenance'
@@ -66,9 +67,10 @@ interface Row {
 export async function computeStockValue(supabase: SupabaseClient, businessId: string, outletId: string | null): Promise<StockValuation> {
   let q = supabase.from('pos_outlet_inventory')
     .select('product_id, items_on_hand, item_cost, last_item_cost, pos_products(name, price, cost_price)')
-    .eq('business_id', businessId).gt('items_on_hand', 0).limit(10000)
+    .eq('business_id', businessId).gt('items_on_hand', 0)
   if (outletId) q = q.eq('outlet_id', outletId)
-  const { data } = await q
+  const { data, error } = await allRows(q.order('id'))
+  if (error) throw new Error('stock could not be valued: ' + error.message) // not "worth $0"
   const rows = (data ?? []) as unknown as Row[]
 
   // MS9 PHASE 2 — resolution goes through the canonical batch orchestrator, not a private inline

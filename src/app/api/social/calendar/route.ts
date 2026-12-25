@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -57,11 +58,11 @@ async function _POST(req: Request) {
     .limit(50)
 
   // Get top selling products for content ideas
-  const { data: salesItems } = await supabaseAdmin
+  const { data: salesItems } = await allRows(supabaseAdmin
     .from('pos_sale_items')
     .select('product_name, quantity')
     .eq('business_id', business_id)
-    .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString())
+    .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()).order('id'))
 
   const productCounts: Record<string, number> = {}
   for (const item of salesItems ?? []) {

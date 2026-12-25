@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -30,9 +31,9 @@ async function _GET(req: Request) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString()
 
   const [{ data: customers }, { data: sales }, { data: recentSales }] = await Promise.all([
-    supabaseAdmin.from('pos_customers').select('id,created_at').eq('business_id', business_id).gte('created_at', sixMonthsAgo),
-    supabaseAdmin.from('pos_sales').select('customer_id,created_at').eq('business_id', business_id).gte('created_at', nineMonthsAgo).not('customer_id', 'is', null),
-    supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', business_id).gte('created_at', thirtyDaysAgo),
+    allRows(supabaseAdmin.from('pos_customers').select('id,created_at').eq('business_id', business_id).gte('created_at', sixMonthsAgo).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('customer_id,created_at').eq('business_id', business_id).gte('created_at', nineMonthsAgo).not('customer_id', 'is', null).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', business_id).gte('created_at', thirtyDaysAgo).order('id')),
   ])
 
   // Daily revenue for weather correlation

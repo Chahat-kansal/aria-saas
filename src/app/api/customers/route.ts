@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { validateBody, validateQuery } from '@/lib/api/validate'
@@ -62,19 +63,19 @@ async function _GET(req: Request) {
   const posMap = new Map<string, { loyalty_points: number | null; total_spent: number | null; visit_count: number | null; last_visit_at: string | null }>()
 
   if (emails.length > 0) {
-    const { data: byEmail } = await supabaseAdmin
+    const { data: byEmail } = await allRows(supabaseAdmin
       .from('pos_customers')
       .select('email, loyalty_points, total_spent, visit_count, last_visit_at')
       .eq('business_id', business_id)
-      .in('email', emails)
+      .in('email', emails).order('id'))
     for (const p of byEmail ?? []) { if (p.email) posMap.set(p.email, p) }
   }
   if (phones.length > 0) {
-    const { data: byPhone } = await supabaseAdmin
+    const { data: byPhone } = await allRows(supabaseAdmin
       .from('pos_customers')
       .select('phone, loyalty_points, total_spent, visit_count, last_visit_at')
       .eq('business_id', business_id)
-      .in('phone', phones)
+      .in('phone', phones).order('id'))
     for (const p of byPhone ?? []) {
       if (p.phone && !posMap.has(p.phone)) posMap.set(p.phone, p)
     }

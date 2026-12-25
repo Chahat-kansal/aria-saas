@@ -95,24 +95,29 @@ export interface ApplyLabelParams {
  * Attach a label to a subject.
  *
  * `pos_tags_unique_subject` is UNIQUE (business_id, name, subject_type, COALESCE(subject_id, …)),
- * so re-applying the same label to the same subject is an upsert, not a duplicate row — and the
- * DATABASE decides that, not a preceding "does this label exist?" read.
+ * so re-applying the same label to the same subject is an update, not a duplicate row — and the
+ * DATABASE decides that, not a preceding "does this label exist?" read. COLUMN-TRUTH: an index with an
+ * expression in it cannot be an ON CONFLICT target through the API (42P10 on every call), so the insert goes
+ * first and a 23505 answer turns into an update of the row that is already there.
  */
 export async function applyLabel(params: ApplyLabelParams): Promise<Label | null> {
-  const { data, error } = await supabaseAdmin
+  const details = {
+    expires_at: params.expires_at ?? null,
+    rule: params.rule ?? null,
+    ...(params.source ? { source: params.source } : {}),
+    created_by: params.created_by ?? null,
+  }
+  let { data, error } = await supabaseAdmin
     .from('pos_tags')
-    .upsert({
-      business_id: params.business_id,
-      name: params.name,
-      subject_type: params.subject_type,
-      subject_id: params.subject_id,
-      expires_at: params.expires_at ?? null,
-      rule: params.rule ?? null,
-      ...(params.source ? { source: params.source } : {}),
-      created_by: params.created_by ?? null,
-    }, { onConflict: 'business_id,name,subject_type,subject_id' })
+    .insert({ business_id: params.business_id, name: params.name, subject_type: params.subject_type, subject_id: params.subject_id, ...details })
     .select(LABEL_COLUMNS)
     .maybeSingle()
+  if (error?.code === '23505') {
+    const same = supabaseAdmin.from('pos_tags').update(details)
+      .eq('business_id', params.business_id).eq('name', params.name).eq('subject_type', params.subject_type)
+    ;({ data, error } = await (params.subject_id ? same.eq('subject_id', params.subject_id) : same.is('subject_id', null))
+      .select(LABEL_COLUMNS).maybeSingle())
+  }
 
   if (error) {
     console.error('[labels] applyLabel failed:', error.message)

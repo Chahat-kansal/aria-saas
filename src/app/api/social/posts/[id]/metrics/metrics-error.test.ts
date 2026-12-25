@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// LIVE-REPAIR-3 D2 — the retry and the outer catch must not answer ok:true on failure.
-// MUTATION CHECK: drop the `if (err2) return ... 500` line and the first test goes red; make the
+// LIVE-REPAIR-3 D2 — a failed write and the outer catch must not answer ok:true.
+// MUTATION CHECK: drop the `if (error) return ... 500` line and the first test goes red; make the
 // catch answer { ok: true } again and the second goes red.
 
 // Minimal chainable Supabase fake: every builder method chains; awaiting (or .single/.maybeSingle)
@@ -49,7 +49,7 @@ beforeEach(() => { calls.length = 0 })
 const reads = (t: string): R => t === 'social_posts' ? { data: { id: 'p1', business_id: 'b1' }, error: null } : { data: { id: 'b1' }, error: null }
 
 describe('PATCH /api/social/posts/[id]/metrics', () => {
-  it('answers 500 when the first write and the retry both error', async () => {
+  it('answers 500 when the write errors', async () => {
     resolve = (t, ops) => writeOp(ops) ? { data: null, error: { message: 'boom' } } : reads(t)
     const res = await patch()
     expect(res.status).toBe(500)
@@ -59,11 +59,17 @@ describe('PATCH /api/social/posts/[id]/metrics', () => {
     const res = await patch()
     expect(res.status).toBe(500)
   })
-  it('answers ok when the retry works', async () => {
-    let n = 0
-    resolve = (t, ops) => writeOp(ops) ? (n++ === 0 ? { data: null, error: { message: 'no column' } } : { data: { id: 'p1' }, error: null }) : reads(t)
+  // COLUMN-TRUTH — this used to be "answers ok when the retry works". The retry existed because the first write named
+  // likes_count, comments_count, shares_count and saves_count, none of which exist; it dropped the views and tried two
+  // of the same missing names again. With the real columns there is one write, and it has to carry what was sent.
+  it('writes the columns the table has, in one write', async () => {
+    const written: unknown[] = []
+    resolve = (t, ops) => writeOp(ops) ? { data: { id: 'p1' }, error: null } : reads(t)
+    const from = fakeClient.from
+    fakeClient.from = (t: string) => { const c = from(t); return new Proxy(c, { get: (o, k) => k === 'update' ? (v: unknown) => { written.push(v); return o.update(v) } : o[k] }) }
     const res = await patch()
+    fakeClient.from = from
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, post: { id: 'p1' } })
+    expect(written).toEqual([{ impressions: 10, likes: 3 }])
   })
 })

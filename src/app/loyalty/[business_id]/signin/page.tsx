@@ -1,10 +1,11 @@
 'use client'
+import { nextConsent } from '@/lib/loyalty/next-consent'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5f5f5f', ACCENT = '#d9f54e'
 const BORDER = `1.5px solid ${INK}`
 const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
@@ -268,10 +269,10 @@ export default function LoyaltySignInPage() {
   }
 
   const card: React.CSSProperties = { background: SURFACE, border: BORDER, borderRadius: 22, padding: 28, boxShadow: '4px 4px 0 #0a0a0a' }
-  const inp: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontSize: 15, outline: 'none', boxSizing: 'border-box', fontFamily: FONT }
+  const inp: React.CSSProperties = { width: '100%', padding: '12px 14px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontSize: 16, minHeight: 48, outline: 'none', boxSizing: 'border-box', fontFamily: FONT }
   const pinInp: React.CSSProperties = { ...inp, fontSize: 22, letterSpacing: 8, textAlign: 'center' }
   const btn: React.CSSProperties = { height: 48, borderRadius: 12, border: BORDER, background: ACCENT, color: INK, fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: FONT }
-  const link: React.CSSProperties = { background: 'none', border: 'none', color: INK, textDecoration: 'underline', cursor: 'pointer', fontSize: 13, fontFamily: FONT, padding: 0 }
+  const link: React.CSSProperties = { background: 'none', border: 'none', color: INK, textDecoration: 'underline', cursor: 'pointer', fontSize: 14, minHeight: 44, fontFamily: FONT, padding: '0 2px' }
 
   const wrap = (children: React.ReactNode) => (
     <div style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
@@ -527,11 +528,11 @@ export default function LoyaltySignInPage() {
         <div>
           <label style={{ fontSize: 12, color: INK_SOFT, display: 'block', marginBottom: 5 }}>{label}</label>
           <input type={type} value={acct?.[key] ?? ''} onChange={e => setAcct(a => a ? { ...a, [key]: e.target.value } : a)} style={inp} />
-          {acctErr[key] && <p style={{ color: '#d11', fontSize: 12, margin: '4px 0 0' }}>{acctErr[key]}</p>}
+          {acctErr[key] && <p style={{ color: '#b42318', fontSize: 12, margin: '4px 0 0' }}>{acctErr[key]}</p>}
         </div>
       )
       const toggle = (label: string, key: 'marketing_consent' | 'email_consent' | 'sms_consent') => (
-        <button type="button" onClick={() => setAcct(a => a ? { ...a, [key]: !a[key] } : a)}
+        <button type="button" onClick={() => setAcct(a => a ? { ...a, ...nextConsent(a, key) } : a)}
           style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, border: BORDER, background: SURFACE, color: INK, fontFamily: FONT, fontSize: 14, cursor: 'pointer' }}>
           <span style={{ width: 38, height: 22, borderRadius: 999, background: acct?.[key] ? ACCENT : '#ddd', padding: 2, flexShrink: 0, transition: 'background 150ms' }}>
             <span style={{ display: 'block', width: 18, height: 18, borderRadius: '50%', background: INK, transform: acct?.[key] ? 'translateX(16px)' : 'translateX(0)', transition: 'transform 150ms' }} />
@@ -687,7 +688,7 @@ export default function LoyaltySignInPage() {
           <div style={{ fontSize: 44 }}>🌟</div>
           <p style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>You&apos;re not a member of {bizName} yet</p>
           <p style={{ fontSize: 14, color: INK_SOFT, margin: 0, lineHeight: 1.5 }}>Join with your existing Aria Rewards account — same email &amp; PIN, no new sign-up.</p>
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={joinBusiness} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Joining…' : `Become a member →`}</button>
           <button onClick={logout} style={link}>Sign out</button>
         </div>
@@ -698,7 +699,7 @@ export default function LoyaltySignInPage() {
           {mode === 'join' && <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name (optional)" style={inp} />}
           <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@email.com" style={inp} />
           <TurnstileWidget onToken={setTurnstileToken} theme="light" />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={continueEmail} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Please wait…' : 'Continue →'}</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
             {mode === 'login'
@@ -713,7 +714,7 @@ export default function LoyaltySignInPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <p style={{ fontSize: 15, margin: 0 }}>Welcome back — enter your PIN.</p>
           <input inputMode="numeric" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••••" style={pinInp} aria-label="PIN" />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={doLogin} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Signing in…' : 'Sign in →'}</button>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <button style={link} onClick={() => { setStep('email'); setPin('') }}>← Back</button>
@@ -726,7 +727,7 @@ export default function LoyaltySignInPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {info && <p style={{ fontSize: 14, color: INK_SOFT, margin: 0 }}>{info}</p>}
           <input inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" style={pinInp} aria-label="Email code" />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={verifyCode} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Checking…' : 'Verify →'}</button>
           <button style={link} onClick={() => { setStep('email'); setCode('') }}>← Back</button>
         </div>
@@ -737,7 +738,7 @@ export default function LoyaltySignInPage() {
           <p style={{ fontSize: 15, margin: 0 }}>Choose a 6-digit PIN.</p>
           <input inputMode="numeric" maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••••" style={pinInp} aria-label="New PIN" />
           <input inputMode="numeric" maxLength={6} value={confirm} onChange={e => setConfirm(e.target.value.replace(/\D/g, ''))} placeholder="Confirm PIN" style={pinInp} aria-label="Confirm PIN" />
-          {error && <p style={{ color: '#d11', fontSize: 13, margin: 0 }}>{error}</p>}
+          {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={setPinSubmit} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Set PIN & sign in →'}</button>
         </div>
       )}

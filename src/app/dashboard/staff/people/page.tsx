@@ -1,29 +1,37 @@
 'use client'
+import { useOnDataChanged, useRead, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — people: what is coming up, a private file on each person, who reports to whom, and leaving done properly. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { formatAuDate } from '@/lib/date-au'
+import TeamList from '@/components/staff/TeamList'
+import Logins from '@/components/staff/Logins'
 import type { DueDate, Leaving, OrgNode, PeopleSettings, PersonFile } from '@/lib/staff/people'
 import { btn, C, card, field, lab, para, row, send, Tabs } from '@/components/staff/hr-ui'
 
-interface P { id: string; name: string; first: string; position: string | null; start_date: string | null; reports_to: string | null; thanks: number | null; file: PersonFile }
+interface P { id: string; name: string; first: string; position: string | null; start_date: string | null; paused: boolean; reports_to: string | null; thanks: number | null; file: PersonFile }
 interface Data { today: string; settings: PeopleSettings; due: DueDate[]; people: P[]; org: OrgNode[]; left: Array<{ id: string; name: string; leaving: Leaving }>; how_ended: string[] }
 type Act = (b: Record<string, unknown>) => Promise<boolean>
 const tick: React.CSSProperties = { width: 22, height: 22, accentColor: '#2D5240', flexShrink: 0 }, line: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15, cursor: 'pointer' }
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export default function PeoplePage() {
-  const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('people'), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/people'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('team'), [busy, setBusy] = useState(false)
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/people', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'logins') setTab('logins') }, [])
   const act: Act = async body => { setBusy(true); const r = await send('/api/staff/people', 'POST', body); setBusy(false); if (r) await load(); return !!r }
   return (
-    <div style={{ padding: '20px 16px', maxWidth: 760, color: C.text, fontFamily: 'Inter, sans-serif' }}>
-      <Link href="/dashboard/staff" style={{ color: C.muted, fontSize: 14, display: 'inline-block', padding: '10px 0' }}>← Staff</Link>
+    <div style={{ padding: '20px 16px', maxWidth: tab === 'team' ? 1100 : 760, color: C.text, fontFamily: 'Inter, sans-serif' }}>
+      <Link href="/dashboard/staff" style={{ color: C.muted, fontSize: 14, display: 'inline-block', padding: '12px 0', minHeight: 44 }}>← Staff</Link>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '4px 0 10px' }}>People</h1>
-      <Tabs on={tab} pick={setTab} tabs={[['people', 'Everyone'], ['due', 'Coming up'], ['org', 'Who reports to whom'], ['set', 'Settings']]} />
-      {d === 'failed' && <p style={para}>This could not be loaded. Reload the page.</p>}
-      {!d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
+      <Tabs on={tab} pick={setTab} tabs={[['team', 'Everyone'], ['logins', 'Logins'], ['people', 'Private files'], ['due', 'Coming up'], ['org', 'Who reports to whom'], ['set', 'Settings']]} />
+      {tab === 'team' && <TeamList />}
+      {tab === 'logins' && <Logins />}
+      {tab !== 'team' && tab !== 'logins' && d === 'failed' && <p style={para}>This could not be loaded. Reload the page.</p>}
+      {tab !== 'team' && tab !== 'logins' && !d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
       {d && d !== 'failed' && <>
         {tab === 'people' && <>{d.people.map(p => <PersonCard key={p.id} p={p} d={d} busy={busy} act={act} />)}{!d.people.length && <p style={para}>Add a staff member first.</p>}
           {d.left.length > 0 && <details><summary style={{ ...line, fontWeight: 600 }}>People who left ({d.left.length})</summary>{d.left.map(x => <p key={x.id} style={para}><b style={{ color: C.text }}>{x.name}</b>: last day {formatAuDate(x.leaving.last_day)}. {x.leaving.how}. Ended by {x.leaving.ended_by}.</p>)}</details>}</>}
@@ -46,7 +54,9 @@ function PersonCard({ p, d, busy, act }: { p: P; d: Data; busy: boolean; act: Ac
       </button>
       {open && <>
         {due.slice(0, 4).map((x, i) => <p key={i} style={{ ...para, color: x.on < d.today ? C.amber : C.muted }}>{formatAuDate(x.on)}: {x.words}</p>)}
-        <div style={row}>{pick('note', 'Private note')}{pick('checkin', 'Check-in')}{pick('goal', 'Goal')}{pick('date', 'Date to remember')}{pick('probation', 'Probation')}{!f.leaving && pick('leaving', 'They are leaving')}</div>
+        <div style={row}>{pick('note', 'Private note')}{pick('checkin', 'Check-in')}{pick('goal', 'Goal')}{pick('date', 'Date to remember')}{pick('probation', 'Probation')}{!p.paused && !f.leaving && pick('pause', 'Pause')}{!f.leaving && pick('leaving', 'They are leaving')}</div>
+        {p.paused && <div><p style={{ ...para, color: C.amber }}>Paused: not rostered, not offered shifts, and their staff app is closed. Their record stays.</p><button type="button" disabled={busy} style={btn(true)} onClick={() => void go({ action: 'unpause' })}>They are back</button></div>}
+        <Record id={p.id} />
         {form && <Forms kind={form} p={p} d={d} busy={busy} go={go} />}
         {f.leaving && <LeavingBox p={p} l={f.leaving} busy={busy} go={go} />}
         {f.goals.length > 0 && <><b style={{ fontSize: 15, display: 'block', marginTop: 14 }}>Goals</b>{f.goals.map(g => <label key={g.id} style={line}><input type="checkbox" checked={!!g.done_on} disabled={busy} onChange={e => void go({ action: 'goal_done', id: g.id, done: e.target.checked })} style={tick} /><span>{g.text}<span style={{ display: 'block', fontSize: 14, color: C.muted }}>{g.done_on ? `Done ${formatAuDate(g.done_on)}` : g.by ? `By ${formatAuDate(g.by)}` : 'No date'} · {g.shared ? 'shared with them' : 'only you see this'}</span></span></label>)}</>}
@@ -69,8 +79,15 @@ function Forms({ kind, p, d, busy, go }: { kind: string; p: P; d: Data; busy: bo
   if (kind === 'checkin') return <div>{date('Date you talked', on, setOn, { max: d.today })}{area('What is going well', t, setT)}{area('What to work on', u, setU)}{date('Next check-in (optional)', next, setNext, { min: d.today })}<label style={line}><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} style={tick} />This was a full review</label>{shareBox}{save('Save', !on || (!t.trim() && !u.trim()), { action: 'checkin', on, kind: review ? 'review' : 'checkin', went_well: t, work_on: u, next_on: next || null, share })}</div>
   if (kind === 'goal') return <div>{area('What they are aiming for', t, setT, 300)}{date('By when (optional)', on, setOn)}{shareBox}{save('Save goal', t.trim().length < 2, { action: 'goal', text: t, by: on || null, share })}</div>
   if (kind === 'date') return <div><label style={lab}>What<input value={t} maxLength={120} placeholder="Barista course finishes" onChange={e => setT(e.target.value)} style={field} /></label>{date('When', on, setOn)}{save('Remember this', t.trim().length < 2 || !on, { action: 'date', what: t, on })}</div>
+  if (kind === 'pause') return <div><p style={para}>For someone who is away for a season or a term. They stop being rostered and their staff app closes until you bring them back. Shifts already on the roster stay there until you change them.</p>{date('Back on (optional, you get a reminder)', on, setOn, { min: d.today })}{save('Pause', false, { action: 'pause', back_on: on || null })}</div>
   if (kind === 'probation') return <div>{pr && <p style={para}>{pr.outcome === 'staying' ? `Passed. It ended ${formatAuDate(pr.ends)}.` : `Ends ${formatAuDate(pr.ends)}.`}</p>}{pr && !pr.outcome && <div style={row}><button type="button" disabled={busy} style={btn(true)} onClick={() => void go({ action: 'probation_outcome', staying: true, ends: null })}>They are staying</button></div>}{date(pr && !pr.outcome ? 'Or make it longer, to' : 'Probation ends', on, setOn)}{pr && !pr.outcome ? save('Make it longer', !on, { action: 'probation_outcome', staying: false, ends: on }) : save('Save', !on, { action: 'probation', ends: on })}<p style={para}>Probation is what their contract says. It is separate from unfair dismissal, which someone can claim after 6 months, or 12 in a business with fewer than 15 employees.</p></div>
   return <div>{date('Last day', on, setOn)}<label style={lab}>How it ended<select value={how} onChange={e => setHow(e.target.value)} style={field}><option value="">Choose</option>{d.how_ended.map(h => <option key={h}>{h}</option>)}</select></label><label style={lab}>Who ended it (their name)<input value={by} maxLength={80} onChange={e => setBy(e.target.value)} style={field} /></label><p style={para}>Employment records have to say how the job ended and who ended it.</p>{save('Start their leaving list', !on || !how || by.trim().length < 2, { action: 'leaving', last_day: on, how, ended_by: by })}</div>
+}
+
+/** Read when a card is opened. A count of what the clock and the published roster say, with no score. */
+function Record({ id }: { id: string }) {
+  const r = useRead<{ words: string }>('/api/staff/people/record?id=' + id, { what: 'the last 8 weeks', quiet: true }).data
+  return r ? <p style={para}><b style={{ color: C.text }}>Last 8 weeks:</b> {r.words}</p> : null
 }
 
 function LeavingBox({ p, l, busy, go }: { p: P; l: Leaving; busy: boolean; go: Act }) {

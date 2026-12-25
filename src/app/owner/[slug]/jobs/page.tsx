@@ -20,7 +20,12 @@ function elapsed(startedAt: string | null): string {
   return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm'
 }
 
-function RunningJobCard({ job }: { job: OwnerJob }) {
+const pill: React.CSSProperties = { minHeight: 44, padding: '0 16px', borderRadius: 999, border: '1px solid ' + BORDER, background: '#fff', color: INK, fontSize: 14, fontWeight: 600, cursor: 'pointer' }
+
+/** FEAT-186 (N7) — stop it or change it from here too. The server decides whether a change is added or the job starts again. */
+function RunningJobCard({ job, onPatch }: { job: OwnerJob; onPatch: (id: string, body: { action: 'cancel' | 'steer'; note?: string }) => Promise<string | null> }) {
+  const [changing, setChanging] = useState(false), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
+  const send = async (body: { action: 'cancel' | 'steer'; note?: string }) => { setBusy(true); const e = await onPatch(job.id, body); setBusy(false); setBad(e); if (!e) { setChanging(false); setNote('') } }
   return (
     <div style={{ background: '#fff', border: '1px solid ' + BORDER, borderRadius: 12, padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -47,6 +52,20 @@ function RunningJobCard({ job }: { job: OwnerJob }) {
       {job.status === 'failed' && job.error_message && (
         <div style={{ marginTop: 12, fontSize: 12, color: '#b91c1c' }}>{job.error_message}</div>
       )}
+      {job.status !== 'failed' && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          <button type="button" style={pill} disabled={busy} aria-expanded={changing} onClick={() => setChanging(v => !v)}>Change</button>
+          <button type="button" style={pill} disabled={busy} onClick={() => void send({ action: 'cancel' })}>Stop</button>
+          {changing && (
+            <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+              <input aria-label={'What to change about ' + job.title} value={note} maxLength={500} placeholder="e.g. only the last two weeks" onChange={e => setNote(e.target.value)}
+                style={{ flex: 1, minWidth: 0, minHeight: 44, boxSizing: 'border-box', padding: '0 12px', borderRadius: 12, border: '1px solid ' + BORDER, fontSize: 16, color: INK, background: '#fff' }} />
+              <button type="button" style={{ ...pill, background: INK, color: '#fff' }} disabled={busy || note.trim().length < 3} onClick={() => void send({ action: 'steer', note: note.trim() })}>Send</button>
+            </div>
+          )}
+        </div>
+      )}
+      {bad && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: '#b91c1c' }}>{bad}</div>}
       <style>{'@keyframes owner-pulse { 0%,100% { opacity:1 } 50% { opacity:0.35 } }'}</style>
     </div>
   )
@@ -61,6 +80,7 @@ export default function OwnerJobsPage() {
   const [ask, setAsk] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [standingNote, setStandingNote] = useState<string | null>(null)
   const runningRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
@@ -99,12 +119,20 @@ export default function OwnerJobsPage() {
     }
   }
 
+  /** Null when it worked, else why not. The list is read again either way. */
+  async function patchJob(id: string, body: Record<string, unknown>): Promise<string | null> {
+    let why: string | null = 'That did not reach Aria. Check your connection and try again.'
+    try {
+      const res = await fetch('/api/owner/jobs/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, ...body }) })
+      why = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'That was not saved. Try again.'
+    } catch { /* said below */ }
+    await load().catch(() => {})
+    return why
+  }
+
   async function toggleStanding(job: OwnerJob) {
-    setStanding(prev => prev.map(j => j.id === job.id ? { ...j, enabled: !j.enabled } : j))
-    await fetch('/api/owner/jobs/' + job.id, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ business_id: business.id, enabled: !job.enabled }),
-    })
+    // The switch moves when the server has said yes: a refused save used to leave it showing the wrong way.
+    setStandingNote(await patchJob(job.id, { enabled: !job.enabled }))
   }
 
   async function openDeliverable(job: OwnerJob) {
@@ -114,7 +142,8 @@ export default function OwnerJobsPage() {
     if (produced_decisions?.length > 0) {
       router.push('/owner/' + business.slug + '/decisions')
     } else if (job.output_id) {
-      window.open('/dashboard/reports/' + job.output_id, '_blank')
+      // FEAT-186 — this opened /dashboard/reports/<id>, a page that has never existed. It opens in Made for you.
+      router.push('/dashboard/ask-aria?made=' + job.output_id)
     }
   }
 
@@ -137,7 +166,7 @@ export default function OwnerJobsPage() {
 
       {running.length > 0 && (
         <div ref={runningRef} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 20 }}>
-          {running.map(j => <RunningJobCard key={j.id} job={j} />)}
+          {running.map(j => <RunningJobCard key={j.id} job={j} onPatch={patchJob} />)}
         </div>
       )}
 
@@ -169,6 +198,7 @@ export default function OwnerJobsPage() {
             No standing jobs set up yet.
           </div>
         )}
+        {standingNote && <div role="alert" style={{ fontSize: 13, color: '#b91c1c' }}>{standingNote}</div>}
         {standing.map(j => (
           <div key={j.id} style={{ background: '#fff', border: '1px solid ' + BORDER, borderRadius: 12, padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
             <div>

@@ -5,7 +5,7 @@ vi.mock('stripe', () => ({ default: class { paymentIntents = { create: async (a:
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: string) => {
   const q: Record<string, unknown> = {}
   const rows = () => (h.tables[t] ?? [])
-  for (const k of ['select', 'eq', 'in', 'is', 'order', 'limit']) q[k] = () => q
+  for (const k of ['select', 'eq', 'in', 'is', 'order', 'limit', 'range']) q[k] = () => q
   for (const op of ['insert', 'update']) q[op] = (v: Record<string, unknown>) => { h.writes.push([t, op, v]); return q }
   q.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null })
   q.single = async () => ({ data: { id: 'new', order_number: 'ONL-1' }, error: null })

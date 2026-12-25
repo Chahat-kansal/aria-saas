@@ -300,6 +300,58 @@ routes use the service-role client, 69 of them crons. Those that also read the l
 - Row 17 was already met by the notices of batch A (needs the push keys). Rows 47, 48, 49, 75, 93 are not to be built (table (a)).
 - Tests: `team2-rules.test.ts` (19), 10 mutations red. Browser: 11 of 11.
 
+## Last five rows: 117, 119, 121, 143, 173 (24 Dec)
+
+**What TEAM-3's New starters already covered.** 119: details with emergency contact, Fair Work statements, signing, bank, tax and super, on a private link. 121: a first-day
+checklist, ticked by the owner. 117: a policy signed by someone new, once. **Not covered, built here:**
+
+- **117: folded into TEAM-3's Handbook** (`/dashboard/staff/handbook`, `/staff/portal/handbook`), so there is one list of rules, one read record and one kind of notice ("todo").
+  My separate policy pages, storage and notice never shipped and are gone; nothing had been stored in them. The handbook now also: asks everyone again by default when words
+  change (the owner can untick it for a small fix, and the record then says they read the earlier words); keeps every earlier wording and every earlier read; ties a read to a
+  fingerprint of the exact words; says on both sides that "read" is not a signature; can start from the House rules in New starters and refuses one with a gap left in; says who has
+  no staff login; leaves the owner's own staff record off the list; and shows what is left to read on the staff home page. Pages and reads saved before this still count.
+- **119, the rest of it:** unfinished paperwork shows on Home with its link, and a person can open their own signed copies (TEAM-3 listed that as not built).
+- **121, first days:** the owner's words, a video link, a buddy and a list the new person ticks, from a week before to three weeks after. The buddy is told.
+- **143, recipe sign-off:** the owner's table on the Recipes page existed; staff could not see any of it. Off until the owner turns it on. Staff see amounts and method, never cost,
+  price or allergens, and tap "I can make this. Watch me"; only the owner signs off. Uses the existing `staff_recipe_training`.
+- **173, "Ask about me"** (`/staff/portal/ask`). **No model writes an answer.** Plain rules find the topic and the day; the answer is put together from that person's own roster,
+  timesheets, pay slips and leave. Only when the rules cannot place a question does Haiku pick a topic and a day from a fixed list; anything else it says is thrown away.
+  Allergens, prices, stock, sales, recipes and other people are refused before any call. Questions are not stored. 15 model calls a person a day.
+  **Cost (RULE 11): `team2_ask_me`, +$0.0006/business/day (high $0.0135), an estimate.** No real call has been made.
+- One new notice: "A recipe to sign off" (owner), under the same quiet hours.
+- `my-payslips.ts`: TEAM-3's own-pay-slips read, moved so Ask and the pay slip page share one copy.
+- Tests: `team2-papers.test.ts` and one more in `team3-handbook.test.ts`. Mutations red: 7 on the rows above, 7 on the joined handbook. Browser at 384px: 10 of 10, run again after the join.
+- Fixed on the way: dates were cut from a UTC time, so before mid-morning "put up" and "read" showed yesterday. They now show the reader's own day (`dayOf`).
+- Limits: the refusals are word lists, so some harmless questions are refused. English only.
+
+## Day line: a third view of the roster (24 Dec)
+
+`/dashboard/staff/roster`, "Day line". The grid and the by-area view are kept. A phone opens on Day line; a wide screen opens on the grid the
+first time and afterwards on whichever was used last. No DDL. No AI call: +$0.0000/business/day. Nothing is sent to anyone.
+
+- **People along the hours.** Phone (under 820px): one day, swipe or tap a day, people stacked, whoever starts first at the top. From 820px:
+  the whole week slides sideways, names, the open-shift row and the hour strip held still. Break as a gap; a break with no time set is a dotted line.
+  Can't-work hours hatched. A shift at another site shows as "Elsewhere". A line marks now.
+- **Hour strip.** People on, people needed, and short stretches in words. The need comes from the scheduler itself (`peopleNeeded`), so the strip
+  and the auto-built week cannot disagree: cover rules, then recent sales, then the usual minimum of 2. The page says which. Closed days, public
+  holidays, days with no opening hours and weeks that are over say they are not known.
+- **Who is free.** One list for a stored gap and for a short stretch (`candidatesFor` in `cover.ts`), checked against the shifts on screen. A shift
+  is made at least as long as the award's shortest. One tap puts it on the draft.
+- **Hours wanted.** `staff_members.custom_fields.wants`, `{person, owner}`. The owner's answer is the one used; the person's is kept and shown beside
+  it, and the person sees the owner's. In the auto-built week it is a preference: past their most goes last, under their least goes first. Cover,
+  skill and work rules come before it. If the owner chose "lowest cost" or "equal hours", that still comes first and hours wanted only settles ties.
+- **Moving.** Mouse drag, or hold then slide with a finger; pull the end to change the length. On a phone: earlier, later, longer, shorter, day before,
+  day after, give to. While moving: rest, clash, leave, availability, certificates, 38 hours, hours wanted, cost change. A problem asks before it lands.
+  The full award check runs again after each change.
+- **Privacy.** The roster says "On leave", or "Away sick" to the owner only. The grid, the clash lines and the price card used to print the kind of
+  leave; they no longer do. No phone number is sent with the roster. The owner's call button fetches one person's number when their sheet opens.
+- **Also fixed.** An edited shift counted as 0 hours until saved; it now counts its real hours. A manager with the roster permission had no names in
+  the grid or the shift form, because the member list is owner only; names and jobs now come from Day line.
+
+Checks: 1,203 tests in the staff folders; 13 mutations, all red in the end (the orderings under "lowest cost" and "past pattern" stayed green
+until a test that could fail was written; the "equal hours" ordering has no test of its own); 24 browser steps at 384 and 820. Pictures in `/home/claude/reports/dayline/`. All against a pretend database.
+Not run: a real phone, a real tablet, Safari, `next build`, the full suite.
+
 ## For batch B, already in place
 
 - A new chat message already raises a notice and a buzz under the same quiet rules (`message|<id>`), so chat needs no second notifier.

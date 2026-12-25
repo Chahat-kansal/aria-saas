@@ -59,6 +59,18 @@ export function spread(date: string, from: string, to: string, hours: number, ce
   return out
 }
 
+/** One person's last eight weeks, counted from the published roster and the clock. Facts in words; never a score or a rank. */
+export async function timekeeping(bid: string, staffId: string, now = new Date()): Promise<string> {
+  const tz = await resolveBusinessTimezone(bid), today = venueToday(tz, now), { sheets, shifts } = await days(bid, addDaysYmd(today, -56), today, now), wall = localWallClock(now.toISOString(), tz)
+  const mine = shifts.filter(s => s.staff_member_id === staffId && s.end_time <= wall), clock = sheets.filter(s => s.staff_member_id === staffId)
+  if (!mine.length) return clock.length ? `clocked on ${clock.length} ${clock.length === 1 ? 'time' : 'times'}. No published roster to compare with.` : 'nothing on the roster or the clock.'
+  if (!sheets.length) return `rostered ${mine.length} ${mine.length === 1 ? 'time' : 'times'}. Nobody uses the clock, so Aria cannot say who was on time.`
+  const hit = new Map<string, Checked>()
+  for (const c of clock) { const m = shiftForClockIn(mine, staffId, `${c.date}T${c.from}`); if (m && !hit.has(m.week_start + m.id)) hit.set(m.week_start + m.id, c) }
+  const late = [...hit.values()].filter(c => (c.late_min ?? 0) > LATE).length, none = mine.length - hit.size, n = (x: number) => `${x} ${x === 1 ? 'shift' : 'shifts'}`
+  return `rostered for ${n(mine.length)}. On time for ${hit.size - late}, more than ${LATE} minutes late for ${late}${none ? `, no clock-in for ${none} (they may have worked and forgotten)` : ''}.`
+}
+
 export async function loadReport(bid: string, def: ReportDef, now = new Date()): Promise<ReportData | { error: string }> {
   const tz = await resolveBusinessTimezone(bid), today = venueToday(tz, now), team = await loadTeam(bid), by = new Map(team.map(p => [p.id, p])), notes: string[] = []
   if (def.dataset === 'leave') {

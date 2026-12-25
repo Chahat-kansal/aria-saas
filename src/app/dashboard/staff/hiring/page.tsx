@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — hiring. Write a job, put the code in the window, read who applied. People are listed in the order they applied and
  * nothing here scores, ranks or turns anyone down: each step is a button the owner presses, and the reason stays on record.
@@ -11,14 +12,16 @@ import { availabilityWords, isClosed, KIND_WORDS, payWords, STAGE_WORDS, timeWor
 import { btn, C, card, field, lab, para, row, send, ShareLink, Switch, Tabs } from '@/components/staff/hr-ui'
 
 type App = Omit<Application, 'file'> & { file: { kind: string } | null; link: string; fit: { fits: number; of: number }; applied_before: boolean }
-interface Data { today: string; business: { name: string }; link: string; settings: HiringSettings; floors: Array<{ award: string; cents: number }>; gaps: Gap[]; gap_days: number; jobs: Job[]; applications: App[] }
+interface Data { today: string; business: { id: string; name: string }; link: string; settings: HiringSettings; floors: Array<{ award: string; cents: number }>; gaps: Gap[]; gap_days: number; jobs: Job[]; applications: App[] }
 const API = '/api/staff/hiring', money = (c: number) => '$' + (c / 100).toFixed(2), toCents = (s: string) => { const n = Math.round(Number(s) * 100); return n > 0 ? n : null }
 const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 type Act = (b: Record<string, unknown>) => Promise<boolean>
 
 export default function HiringPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('people'), [busy, setBusy] = useState(false), [edit, setEdit] = useState<Job | 'new' | null>(null)
-  const load = useCallback(async () => { try { const r = await fetch(API); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(API, { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const act: Act = async body => { setBusy(true); const r = await send(API, 'POST', body); setBusy(false); if (r) await load(); return !!r }
   const put: Act = async body => { setBusy(true); const r = await send(API, 'PUT', body); setBusy(false); if (r) await load(); return !!r }
@@ -55,12 +58,20 @@ function Gaps({ d }: { d: Data }) {
 
 function JobForm({ job, d, busy, save, cancel }: { job: Job | null; d: Data; busy: boolean; save: (b: Record<string, unknown>) => void; cancel: () => void }) {
   const [f, setF] = useState({ title: job?.title ?? '', kind: job?.kind ?? 'casual' as JobKind, about: job?.about ?? '', from: job?.pay_from_cents ? (job.pay_from_cents / 100).toFixed(2) : '', to: job?.pay_to_cents ? (job.pay_to_cents / 100).toFixed(2) : '', criteria: job?.criteria.join('\n') ?? '', questions: job?.questions.map(q => q.text).join('\n') ?? '', over_18: job?.over_18 ?? false })
+  const [writing, setWriting] = useState(false), [wrote, setWrote] = useState('')
+  const write = async () => {
+    setWriting(true); const r = await send('/api/staff/hiring', 'POST', { action: 'draft_job', title: f.title, kind: f.kind, notes: f.about }) as { draft?: { about: string; criteria: string[]; questions: string[]; dropped: number } } | null; setWriting(false)
+    if (!r?.draft) return
+    const n = r.draft, own = (typed: string, made: string[]) => typed.trim() || made.join('\n')
+    setF(v => ({ ...v, about: n.about, criteria: own(v.criteria, n.criteria), questions: own(v.questions, n.questions) })); setWrote(`Check every line before you save.${n.dropped ? ` ${n.dropped} ${n.dropped === 1 ? 'line was' : 'lines were'} left out because your notes did not say it.` : ''}`)
+  }
   const set = (p: Partial<typeof f>) => setF(v => ({ ...v, ...p })), from = toCents(f.from), low = from ? d.floors.filter(x => from < x.cents) : [], lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean)
   return (
     <section aria-label="Job" style={card}>
       <label style={{ ...lab, marginTop: 0 }}>Job title<input value={f.title} maxLength={80} onChange={e => set({ title: e.target.value })} style={field} /></label>
       <label style={lab}>Kind of job<select value={f.kind} onChange={e => set({ kind: e.target.value as JobKind })} style={field}>{Object.entries(KIND_WORDS).map(([k, w]) => <option key={k} value={k}>{w}</option>)}</select></label>
       <label style={lab}>About the job: what they do, the days, what a shift is like<textarea value={f.about} rows={6} maxLength={3000} onChange={e => set({ about: e.target.value })} style={{ ...field, resize: 'vertical' }} /></label>
+      {d.settings.ai_on && <><button type="button" disabled={busy || writing || f.title.trim().length < 2 || f.about.trim().length < 20} style={{ ...btn(), marginTop: 8, opacity: f.about.trim().length < 20 ? 0.55 : 1 }} onClick={() => void write()}>{writing ? 'Writing…' : 'Tidy my notes into an ad'}</button><p style={para}>{wrote || 'Jot the job down in the box above first. This rewrites it and fills the lists below for you to check. Nothing is saved until you press Save.'}</p></>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><label style={lab}>Pay from, $ an hour<input inputMode="decimal" value={f.from} onChange={e => set({ from: e.target.value })} style={field} /></label><label style={lab}>To (optional)<input inputMode="decimal" value={f.to} onChange={e => set({ to: e.target.value })} style={field} /></label></div>
       {low.length > 0 && <p style={{ ...para, color: C.amber }}>That is under the lowest adult rate: {low.map(x => `${money(x.cents)} in the ${x.award}`).join('; ')}. A job cannot be advertised below the award. Casual loading is on top.</p>}
       <label style={lab}>What you are looking for, one thing per line (up to 8)<textarea value={f.criteria} rows={4} placeholder={'Has made coffee in a busy cafe\nCan work Saturday mornings'} onChange={e => set({ criteria: e.target.value })} style={{ ...field, resize: 'vertical' }} /></label>
@@ -95,6 +106,7 @@ function AppCard({ a, d, busy, act, reload }: { a: App; d: Data; busy: boolean; 
         </div>}
         {a.trial && <p style={para}>Trial shift: {timeWords(a.trial.start)} to {a.trial.end.slice(11, 16)} at {money(a.trial.rate_cents)} an hour.{a.trial.seen && <><br />What you saw: {a.trial.seen}</>}</p>}
         {a.offer && <p style={para}>Offer: {a.offer.position}, {KIND_WORDS[a.offer.kind].toLowerCase()}, from {formatAuDate(a.offer.start_date)} at {money(a.offer.rate_cents)} an hour.</p>}
+        {((a.stage === 'interview' && a.interview?.chosen) || (a.stage === 'trial' && a.trial?.answer === 'yes')) && <div style={row}><a style={btn()} href={`/api/owner/calendar?business_id=${d.business.id}&app=${encodeURIComponent(a.id)}`}>Add to my calendar</a></div>}
         {a.reason && <p style={para}>Your reason: {a.reason}{a.told ? '' : ' (their page does not tell them yet)'}</p>}
         {share && <ShareLink link={a.link} words={fillTemplate(d.settings.messages[share], { first_name: first, business: d.business.name, link: a.link }).text} mobile={a.phone} email={a.email} subject={`Your application at ${d.business.name}`} />}
         {(a.stage === 'trial' || (a.stage === 'offer' && a.offer?.answer === 'yes')) && !a.staff_member_id && <AddToTeam a={a} job={job} busy={busy} reload={reload} />}

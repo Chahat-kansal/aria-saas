@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import { optionTexts } from '@/lib/pos/kitchen-text'
 import type { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -79,11 +80,11 @@ export async function fireKdsTickets(
   if (!saleItems?.length) return { fired_count, errors }
 
   const productIds = [...new Set(saleItems.map(i => i.product_id).filter((x): x is string => !!x))]
-  const { data: products, error: productsErr } = productIds.length === 0 ? { data: [], error: null } : await supabase
+  const { data: products, error: productsErr } = productIds.length === 0 ? { data: [], error: null } : await allRowsFor(productIds, some => supabase
     .from('pos_products')
     .select('id, kds_station, prep_time_seconds')
-    .in('id', productIds)
-    .eq('business_id', opts.business_id)
+    .in('id', some)
+    .eq('business_id', opts.business_id).order('id'))
   if (productsErr) { errors.push(productsErr.message); return { fired_count, errors } }
 
   const productMap = new Map(

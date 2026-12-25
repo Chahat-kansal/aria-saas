@@ -47,17 +47,19 @@ async function _GET(req: Request) {
   const denied = await verifyBusinessAccess(user.id, bid)
   if (denied) return denied
 
-  const { data: alerts } = await supabase
+  const { data: alerts, error } = await supabase
     .from('pos_expiry_alerts')
-    .select('*, pos_products(name)')
+    .select('*, pos_products(name), pos_product_batches(expiry_date)')
     .eq('business_id', bid)
     .eq('acknowledged', false)
     .order('days_until_expiry', { ascending: true })
     .limit(20)
+  if (error) return NextResponse.json({ error: 'The expiry warnings could not be read.', alerts: [] }, { status: 500 })
 
   return NextResponse.json({
     alerts: (alerts ?? []).map((a: any) => ({
       ...a,
+      expiry_date: a.pos_product_batches?.expiry_date ?? null, // the date is on the batch, not on the warning
       product_name: a.pos_products?.name ?? 'Unknown product',
     })),
   })

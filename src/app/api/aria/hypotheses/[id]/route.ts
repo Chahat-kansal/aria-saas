@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { waitUntil } from '@vercel/functions'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -49,11 +50,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const now = new Date().toISOString()
 
   if (status === 'rejected') {
-    await supabaseAdmin.from('aria_hypotheses').update({
+    must(await supabaseAdmin.from('aria_hypotheses').update({
       status: 'rejected',
       rejected_at: now,
       rejection_reason: body.rejection_reason?.slice(0, 500) ?? null,
-    }).eq('id', params.id)
+    }).eq('id', params.id), 'aria_hypotheses update')
     return NextResponse.json({ ok: true })
   }
 

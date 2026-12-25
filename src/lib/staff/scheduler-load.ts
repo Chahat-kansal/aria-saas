@@ -2,15 +2,20 @@
  * ROSTER-ONE — the reads behind scheduleWeek() and the award pricing after it. Server only; writes nothing.
  * Callers pass a business id they have already checked the user (or cron) may act for.
  */
-import { effectiveRules, mealMinutesNeeded } from './award-rules'
+import { allRows } from '@/lib/pos/read-all'
+import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
+import { mealLimitHours, planBreaks } from './break-plan'
 import { shiftsElsewhere } from './sites'
 import { loadTeamRules, type SchedulePriority } from './team-rules'
+import { readHr } from './person-hr'
+import { inUse, loadAuto, loadNoticed } from './auto-roster-store'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
 import { auPublicHolidaysFor, isAuPublicHoliday, normaliseAuState } from '@/lib/au-public-holidays'
 import { hydrateShiftCosts, loadAwardContext, summariseRoster, type ShiftEntry } from './roster'
 import type { LeaveRow, Unavailability } from './roster-cover'
+import { readWants, settled } from './hours-wanted'
 import { mondayOf, venueToday } from './schedule-week'
 import { naiveWall, unavailableOn, unavailableWindow, usableShifts } from './roster-shape'
 import { readWeek } from './roster-store'
@@ -48,7 +53,7 @@ export function salesPattern(sales: SaleRow[], timezone: string, isHoliday: (dat
 }
 
 /** Every completed sale in the window: PostgREST stops at 1,000 rows, so a busy venue needs pages. */
-async function loadSales(businessId: string, from: string, outletId: string | null): Promise<SaleRow[]> {
+export async function loadSales(businessId: string, from: string, outletId: string | null): Promise<SaleRow[]> {
   const page = async (n: number): Promise<SaleRow[]> => {
     let q = supabaseAdmin.from('pos_sales').select('created_at,total_amount')
       .eq('business_id', businessId).eq('status', 'completed').gte('created_at', from)
@@ -76,7 +81,7 @@ async function priorityFor(businessId: string, kind: SchedulePriority, ids: stri
     return { kind, hourCents: Object.fromEntries(priced.filter(s => s.cost_cents > 0 && !s.pay_flags?.includes('rate_unknown')).map(s => [s.staff_member_id, Math.round(s.cost_cents / 4)])) }
   }
   if (kind === 'past_pattern') {
-    const { data, error } = await supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in').eq('business_id', businessId).gte('clock_in', toAESTStart(addDaysYmd(today, -56), tz)).order('clock_in', { ascending: false }).limit(1000)
+    const { data, error } = await allRows(supabaseAdmin.from('pos_timesheets').select('staff_member_id,clock_in').eq('business_id', businessId).gte('clock_in', toAESTStart(addDaysYmd(today, -56), tz)).order('clock_in', { ascending: false }).order('id'))
     if (error) throw new Error('pos_timesheets read failed: ' + error.message)
     const worked: Record<string, Record<number, number>> = {}
     for (const r of (data ?? []) as Array<{ staff_member_id: string | null; clock_in: string }>) if (r.staff_member_id) { const d = weekdayOf(naiveWall(r.clock_in, tz).slice(0, 10)); (worked[r.staff_member_id] ??= {})[d] = (worked[r.staff_member_id][d] ?? 0) + 1 }
@@ -117,7 +122,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const [staffQ, hoursQ, availQ, leaveQ, rulesQ, extraQ, outletsQ, settingsQ, bizQ, thisWeek, before, after] = await Promise.all([
     supabaseAdmin.from('staff_members')
-      .select('id,first_name,last_name,position,employment_type,color,pay_rate_cents,staff_member_skills(staff_skills(name))')
+      .select('id,first_name,last_name,position,employment_type,color,pay_rate_cents,custom_fields,staff_member_skills(staff_skills(name))')
       .eq('business_id', businessId).eq('status', 'active').order('first_name').limit(200),
     supabaseAdmin.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('business_id', businessId),
     supabaseAdmin.from('staff_availability')
@@ -125,8 +130,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,leave_type,status')
       .eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', weekEnd).gte('end_date', weekStart),
     supabaseAdmin.from('pos_staffing_rules').select('day_of_week,hour_of_day,min_staff,required_role,outlet_id').eq('business_id', businessId),
-    supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status')
-      .eq('business_id', businessId).gte('start_time', toAESTStart(addDaysYmd(weekStart, -1), tz)).lt('start_time', toAESTStart(addDaysYmd(weekStart, 8), tz)),
+    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id,staff_name,start_time,end_time,break_minutes,status')
+      .eq('business_id', businessId).gte('start_time', toAESTStart(addDaysYmd(weekStart, -1), tz)).lt('start_time', toAESTStart(addDaysYmd(weekStart, 8), tz)).order('id')),
     supabaseAdmin.from('pos_outlets').select('id').eq('business_id', businessId),
     supabaseAdmin.from('agent_settings').select('config').eq('business_id', businessId).eq('agent_type', 'labour_optimisation').maybeSingle(),
     supabaseAdmin.from('businesses').select('business_state').eq('id', businessId).maybeSingle(),
@@ -144,6 +149,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     name: [m.first_name, m.last_name].filter(Boolean).join(' ').trim() || 'Staff member',
     color: (m.color as string | null) ?? null, position: (m.position as string | null) ?? null, employment_type: (m.employment_type as string | null) ?? null,
     skills: ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? []).map(k => k.staff_skills?.name).filter((n): n is string => Boolean(n)),
+    wants: settled(readWants(m.custom_fields)),
   }))
   if (!staff.length) throw new RosterDraftError('No active staff found. Add your team in Dashboard > Staff first.')
 
@@ -165,7 +171,11 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   const keep = thisWeek.shifts.filter(s => s.start_time.slice(0, 10) < fromDate)
   const cfg = ((settingsQ.data as { config?: Record<string, unknown> } | null)?.config ?? {}) as { minimum_staff?: number; target_revenue_per_staff_hour?: number }
 
-  const eff = effectiveRules(ctx.awards), teamRules = await loadTeamRules(businessId)
+  const eff = effectiveRules(ctx.awards), [teamRules, auto] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId)])
+  // TEAM-5 — what the owner usually changes is only read when they said to use it.
+  // Agreed hours on a person's file count too; a number typed for the auto-built week wins. Casual people have none.
+  const onFile = Object.fromEntries(((staffQ.data ?? []) as unknown as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).flatMap(m => { const h = m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours; return h && h > 0 && h <= 38 ? [[m.id, h]] : [] }))
+  const habits = auto.learn ? inUse(auto, await loadNoticed(businessId, auto, tz)) : []
   const rates = ((staffQ.data ?? []) as unknown as Array<{ pay_rate_cents: number | null }>).map(m => Number(m.pay_rate_cents) || 0).filter(r => r > 0)
   const priority = await priorityFor(businessId, teamRules.schedule_priority, staff.map(s => s.id), weekStart, today, tz, d => isAuPublicHoliday(d, ctx.state) === true)
   const input: ScheduleInput = {
@@ -185,6 +195,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
+    works: auto.works, noticed: habits, steady: { contract: { ...onFile, ...auto.contract }, ...(auto.same_days ? { last: before.shifts } : {}) },
     // TEAM-3 — the award's limits (award-rules.ts, the strictest of the awards that may cover the business) and the owner's wage target.
     limits: {
       restHours: eff.rest_hours, maxOrdinaryDayHours: eff.max_ordinary_day.ft_pt, minShiftHours: Math.max(eff.min_engagement.casual ?? 0, eff.min_engagement.part_time ?? 0) || null,
@@ -200,7 +211,8 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
   const { input, keep, tz, weekStart, outletId, severalOutlets, state, stateMissing } = await loadScheduleInput(businessId, week, opts)
   const plan = scheduleWeek(input)
 
-  const priced = await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin)
+  // TEAM-3 — each break gets a planned time, clear of the others. The owner can move or clear it.
+  const priced = planBreaks(await hydrateShiftCosts(plan.shifts, businessId, supabaseAdmin), input.rules ?? [], mealLimitHours(input.awards.map(k => AWARD_RULES[k].breaks.max_without_meal_hours)))
   const shifts = usableShifts([...keep, ...priced], tz).shifts
   const unknown = shifts.filter(s => !(s.cost_cents > 0)).length
   const warnings = [...plan.warnings]
@@ -238,7 +250,7 @@ export interface RosterInputs {
 /** What Generate would use for this week, before it is pressed. The days come from the scheduler itself, so the two cannot disagree. */
 export async function describeRosterInputs(businessId: string, week: string, opts: DraftOptions = {}): Promise<RosterInputs> {
   const { input, weekStart, state } = await loadScheduleInput(businessId, week, opts)
-  const plan = scheduleWeek({ ...input, staff: [], booked: [] })
+  const plan = scheduleWeek({ ...input, staff: [], booked: [], steady: undefined })
   const holidays = new Map(auPublicHolidaysFor(state).map(h => [h.date, h.name]))
   const nameOf = new Map(input.staff.map(s => [s.id, s.name]))
   return {
@@ -257,4 +269,10 @@ export async function describeRosterInputs(businessId: string, week: string, opt
     sales_weekdays: plan.days.filter(d => d.predicted_revenue !== null).map(d => d.weekday),
     min_cover: input.minCover ?? DEFAULT_MIN_COVER,
   }
+}
+
+/** TEAM-2 — people needed in each opening hour of a week, worked out by the scheduler itself so the roster and the auto-built week cannot disagree. Today counts, even once the doors are open. */
+export async function peopleNeeded(businessId: string, week: string, opts: DraftOptions = {}): Promise<{ days: ScheduleResult['days']; shortest_hours: number | null; meal: (onSiteMin: number) => number; holidays: ScheduleResult['holidays'] }> {
+  const { input } = await loadScheduleInput(businessId, week, opts), plan = scheduleWeek({ ...input, fromDate: undefined, staff: [], booked: [], away: [], steady: undefined })
+  return { days: plan.days, holidays: plan.holidays, shortest_hours: input.limits?.minShiftHours ?? null, meal: m => input.limits?.mealMinutes?.(m) ?? 0 }
 }

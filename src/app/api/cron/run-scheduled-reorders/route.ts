@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -40,9 +41,9 @@ async function _GET(req: NextRequest) {
       ).then(r => r.json()).catch(() => null)
 
       // Create draft PO
-      const { data: numData } = await supabase.rpc('generate_po_number', { p_business_id: bid })
+      const { data: numData } = noted(await supabase.rpc('generate_po_number', { p_business_id: bid }), 'generate_po_number rpc')
       const orderNumber = numData ?? `PO-${Date.now()}`
-      const { data: order } = await supabase
+      const { data: order } = noted(await supabase
         .from('pos_purchase_orders')
         .insert({
           business_id: bid,
@@ -52,7 +53,7 @@ async function _GET(req: NextRequest) {
           created_by: 'Aria Auto-Reorder',
           notes: `Auto-generated for week of ${nowUtc.toISOString().split('T')[0]}`,
         })
-        .select().single()
+        .select().single(), 'pos_purchase_orders insert')
 
       if (order) {
         // Add recommended lines from agent response

@@ -1,4 +1,6 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
 import { localWallClock, priceShiftPay, type PayFlag } from './award-pay'
@@ -98,6 +100,7 @@ export function applyPenaltyRates(
     // for 66 historical timesheets already carried an hours-based OT bump — by the weekend loading,
     // so the two compounded; and it paid NO overtime at all on rows without the bump.
     let enginePay = 0
+    const seen = visits(staffShifts)
     for (const shift of staffShifts) {
       if (!shift.clock_out) continue
       const rate = Number(shift.pay_rate_cents) || line.hourly_rate_cents || null
@@ -110,7 +113,7 @@ export function applyPenaltyRates(
         start: shift.clock_in, end: shift.clock_out,
         paidHours: shift.hours_worked != null ? Number(shift.hours_worked) : undefined,
         rateCents: rate, employmentType: line.employment_type, awards: ctx.awards, state: ctx.state,
-        timezone: tz, floor: x.floor, minEngagementHours: x.minEngagementHours, missedMeal: x.missedMeal,
+        timezone: tz, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, seen.get(shift)), missedMeal: x.missedMeal,
       })
       enginePay += pay.cents
       for (const f of pay.flags) flags.add(f)
@@ -149,13 +152,13 @@ export async function buildPayrollRun(
 ): Promise<PayrollLineItem[]> {
   // TEAM-1 — venue midnight to venue midnight. It was cut at UTC midnight, so a Monday 7 am shift was paid in the week before.
   const period = venueDayWindow(periodStart, periodEnd, await resolveBusinessTimezone(businessId))
-  const { data: timesheets, error: tsErr } = await supabaseAdmin
+  const { data: timesheets, error: tsErr } = await allRows(supabaseAdmin
     .from('pos_timesheets')
     .select('id, staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents, pay_rate_cents, break_type, hours_worked, is_overtime, overtime_cents')
     .eq('business_id', businessId)
     .eq('approved', true)
     .gte('clock_in', period.from)
-    .lte('clock_in', period.to)
+    .lte('clock_in', period.to).order('id'))
 
   if (tsErr) throw new Error('pos_timesheets read failed: ' + tsErr.message) // was an empty pay run
 

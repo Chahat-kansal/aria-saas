@@ -8,7 +8,7 @@ function fake(tables: Record<string, { data: unknown[] | null; error: { message:
   return {
     from(t: string) {
       const q = {
-        select() { return q }, eq() { return q }, gte() { return q }, in() { return q }, limit() { return q },
+        select() { return q }, eq() { return q }, gte() { return q }, in() { return q }, limit() { return q }, order() { return q }, range() { return q },
         then(res: (v: unknown) => unknown) { return Promise.resolve(tables[t]).then(res) },
       }
       return q

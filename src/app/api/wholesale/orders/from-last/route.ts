@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { z } from 'zod'
 import { NextResponse } from 'next/server'
@@ -108,7 +109,7 @@ async function _POST(req: Request) {
   const gst_total = Math.round(taxable * 0.10 * 100) / 100
   const total = Math.round((taxable + gst_total) * 100) / 100
 
-  await supabaseAdmin.from('wholesale_orders').update({ subtotal, discount_total, freight, gst_total, total }).eq('id', (newOrder as { id: string }).id)
+  noted(await supabaseAdmin.from('wholesale_orders').update({ subtotal, discount_total, freight, gst_total, total }).eq('id', (newOrder as { id: string }).id), 'wholesale_orders update')
 
   // Log to aria_ai_calls
   await logAICallSafe({

@@ -1,11 +1,12 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { loadModifierGroups, type MenuModifierGroup } from '@/lib/ordering/modifier-groups'
-import { isSoldOut } from '@/lib/products/availability'
+import { isUnavailable } from '@/lib/products/availability'
 
 function adminClient() {
   return createClient(
@@ -30,14 +31,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
     sb.from('pos_categories')
       .select('id, name, color')
       .eq('business_id', business_id)
+      .order('sort_order')
       .order('name'),
-    sb.from('pos_products')
-      .select('id, name, description, price, image_url, sort_order, category_id, status')
+    allRows(sb.from('pos_products')
+      .select('id, name, description, price, image_url, sort_order, category_id, status, track_stock, track_inventory, stock_quantity')
       .eq('business_id', business_id)
       .eq('is_active', true)
       .is('deleted_at', null)
       .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('name'),
+      .order('name').order('id')),
   ])
 
   if (catsRes.error || productsRes.error) {
@@ -52,6 +54,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
   return NextResponse.json({
     categories: catsRes.data ?? [],
     // `status` is ours; a menu only needs to know what cannot be ordered (TILL-FIX-1 P1).
-    products: (productsRes.data ?? []).map(({ status, ...p }) => ({ ...p, sold_out: isSoldOut({ status }) })),
+    products: (productsRes.data ?? []).map(({ status, track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, sold_out: isUnavailable({ status, track_stock, track_inventory, stock_quantity }) })),
   })
 }

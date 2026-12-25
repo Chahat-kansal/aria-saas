@@ -4,7 +4,10 @@
  * checks may take such a rule from.
  *
  * Every figure was read from the award text on awards.fairwork.gov.au (Fast Food: library.fairwork.gov.au) on 23 Dec 2026,
- * clause beside it. null = not found in the text read, so the rule is NOT checked and the screen says so. Where more than
+ * clause beside it. Roster-change notice was read again on 25 Dec 2026 and is unchanged: 7 days, or sooner if both agree. Retail (MA000004,
+ * amendments to 10 Dec 2025): cl. 10.10(a) part-time pattern, 7 days in writing, 48 hours in an emergency; cl. 15.9(e) lasting change, 7 days in
+ * writing, 14 in all if they disagree. Restaurant (MA000119, to 27 Aug 2024): cl. 15.3(d). Hospitality (MA000009, to 27 Aug 2024): cl. 15.5(d)
+ * and 15.6(a). null = not found in the text read, so the rule is NOT checked and the screen says so. Where more than
  * one award may cover the business, a check uses the strictest of them and says the award is not confirmed.
  *
  * NOT IN HERE, AND SAID ON SCREEN: under-18 and school-age working hours (state and territory law, not read); split shifts;
@@ -200,6 +203,12 @@ export function breaksFor(rules: AwardRules, hours: number): BreakRow | null {
   return hit
 }
 /** Unpaid meal-break minutes a shift needs: the most any candidate award asks for. */
+/** Award rates change each year from 1 July. A sentence once a 1 July has passed since the awards were read, or null. */
+export function ratesStale(today: string, awards: VerifiedAwardKind[] = []): string | null {
+  const read = [...(awards.length ? awards : Object.keys(AWARD_RULES) as VerifiedAwardKind[])].map(k => AWARD_RULES[k].read_on).sort()[0], july = today.slice(5) >= '07-01' ? `${today.slice(0, 4)}-07-01` : `${Number(today.slice(0, 4)) - 1}-07-01`
+  return read < july ? `Aria last read the award rates on ${read.split('-').reverse().join('/')}, before the yearly change on 1 July ${july.slice(0, 4)}. Check pay rates with Fair Work before you rely on a cost or a pay run.` : null
+}
+
 export function mealMinutesNeeded(awards: VerifiedAwardKind[], hours: number): number {
   const kinds = awards.length ? awards : (Object.keys(AWARD_RULES) as VerifiedAwardKind[])
   return Math.max(0, ...kinds.map(k => { const b = breaksFor(AWARD_RULES[k], hours); return b ? b.meal_breaks * b.meal_min : 0 }))

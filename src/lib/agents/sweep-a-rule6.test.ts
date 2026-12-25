@@ -30,10 +30,10 @@ function chain(table: string) {
   }
   const self: Record<string, unknown> = {}
   self.select = (s: string) => { call.select = s; return self }
-  for (const m of ['eq', 'neq', 'lte', 'lt', 'gte', 'gt', 'in', 'is', 'or', 'not']) {
+  for (const m of ['eq', 'neq', 'lte', 'lt', 'gte', 'gt', 'in', 'is', 'or', 'not', 'order', 'range']) {
     self[m] = (c: string, v: unknown) => { call.filters.push([m, c, v]); return self }
   }
-  for (const m of ['order', 'limit', 'insert', 'update', 'upsert']) self[m] = () => self
+  for (const m of ['order', 'limit', 'insert', 'update', 'upsert', 'range']) self[m] = () => self
   self.maybeSingle = async () => {
     const r = res()
     return { ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }
@@ -51,11 +51,11 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 describe('waste-elimination-agent — weather reads real columns', () => {
   it('selects lat,lng,business_state and calls the forecast with the venue coordinates', async () => {
-    h.rows.pos_products = [{ id: 'p1', name: 'Croissant', cost_price: 1, price: 4, category: 'bakery', prep_time_minutes: 10, shelf_life_hours: 8, waste_threshold_pct: 10 }]
+    h.rows.pos_products = [{ id: 'p1', name: 'Croissant', cost_price: 1, price: 4, category: 'bakery', prep_time_seconds: 600, shelf_life_days: 1 }]
     h.rows.businesses = [{ lat: -37.81, lng: 144.96, business_state: 'VIC' }]
     const { WasteEliminationAgent } = await import('./waste-elimination-agent')
     await new WasteEliminationAgent({ from: chain } as never).run('b1').catch(() => null)
-    const bizSelect = h.calls.find(c => c.table === 'businesses')?.select
+    const bizSelect = h.calls.find(c => c.table === 'businesses' && c.select !== 'timezone')?.select /* LABOUR-TRUTH-1: the venue's time zone is read first now */
     expect(bizSelect).toBe('lat,lng,business_state')
     const weatherCall = (fetchSpy.mock.calls as unknown as Array<[string]>).find(c => String(c[0]).includes('open-meteo'))
     expect(weatherCall?.[0]).toContain('latitude=-37.81')

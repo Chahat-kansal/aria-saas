@@ -31,7 +31,7 @@ function table(name: string) {
   const filters: Array<[string, unknown]> = []
   let single = false
   const q: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'limit', 'gte', 'lt', 'lte', 'not', 'is', 'in', 'like', 'neq']) q[m] = () => q
+  for (const m of ['select', 'order', 'limit', 'gte', 'lt', 'lte', 'not', 'is', 'in', 'like', 'neq', 'range']) q[m] = () => q
   q.eq = (c: string, v: unknown) => { filters.push([c, v]); return q }
   q.or = (expr: string) => { if (name === 'pos_users') filters.push(['__or', [...expr.matchAll(/\.eq\.([^,]+)/g)].map(m => m[1])]); return q }
   q.maybeSingle = () => { single = true; return q }
@@ -164,15 +164,13 @@ describe('SPEED-1 — the routes every page open calls (sign-in check excluded: 
 /** Wiring only — these are React components; what is pinned is that no copy went back to its own request. */
 describe('SPEED-1 — the browser asks once', () => {
   const src = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
-  it('every sidebar load goes through shareRequest (the sidebar is mounted twice)', () => {
-    const lines = src('components/dashboard/Sidebar.tsx').split('\n').filter(l => /fetch\(.\/api\/(aria\/badge-counts|aria\/business-health-quick|dashboard\/inbox|features\/disabled)/.test(l))
-    expect(lines).toHaveLength(4)
-    for (const l of lines) expect(l).toContain('shareRequest(')
-  })
-  it('both staff clock widgets share the day’s sheets, and each clock write forgets a running read first', () => {
-    const s = src('app/dashboard/staff/page.tsx')
-    expect(s.match(/[^=] todaySheets\(/g)?.length).toBe(2)
-    expect(s.match(/forgetRunning\(TODAY_SHEETS\); load\(\)/g)?.length).toBe(2)
+  // M23 — both were held by shareRequest, call by call; they are held by the one cache now, for every screen that reads
+  // through it. That two askers send one request, on the real sidebar and the real clock widgets, is asserted by drawing
+  // them in src/lib/query/screens.test.ts; here only that nothing went back to a request of its own.
+  it('the sidebar and the clock widgets read through the one cache', () => {
+    const side = src('components/dashboard/Sidebar.tsx')
+    expect(side.match(/useRead</g)).toHaveLength(4)
+    expect(src('app/dashboard/staff/page.tsx').match(/useTodaySheets\(bid\)/g)).toHaveLength(2)
   })
   it('the dashboard shell reads the user once while loading', () => {
     const s = src('components/providers/BusinessProvider.tsx')

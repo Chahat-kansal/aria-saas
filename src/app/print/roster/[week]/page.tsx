@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 
-interface Shift { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; role: string | null; break_minutes: number }
+interface Shift { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; role: string | null; break_minutes: number; break_at?: string | null }
 const t = (iso: string) => { const h = Number(iso.slice(11, 13)), m = iso.slice(14, 16); return `${h % 12 || 12}${m === '00' ? '' : ':' + m}${h < 12 ? 'am' : 'pm'}` }
 const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 const head = (ymd: string) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -17,7 +17,7 @@ export default function PrintRoster() {
   useEffect(() => {
     const site = new URLSearchParams(window.location.search).get('site')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) { setD('failed'); return }
-    fetch(`/api/staff/roster?week_start=${week}${site ? `&outlet_id=${encodeURIComponent(site)}` : ''}`).then(async r => {
+    fetch(`/api/staff/roster?week_start=${week}&view=published${site ? `&outlet_id=${encodeURIComponent(site)}` : ''}`).then(async r => {
       if (!r.ok) throw new Error()
       const j = await r.json() as { shifts?: Shift[]; roster?: { published?: boolean; status?: string } | null; outlet_id?: string | null; sites?: Array<{ id: string; name: string }> }
       setD({ site: j.sites?.find(s => s.id === j.outlet_id)?.name ?? null, shifts: j.shifts ?? [], published: !!j.roster && (j.roster.published === true || j.roster.status === 'published') })
@@ -39,7 +39,7 @@ export default function PrintRoster() {
           <thead><tr><th style={{ ...cell, textAlign: 'left', width: '16%' }}>Name</th>{days.map(x => <th key={x} style={cell}>{head(x)}</th>)}</tr></thead>
           <tbody>{people.map(([id, name]) => (
             <tr key={id}><th scope="row" style={{ ...cell, textAlign: 'left' }}>{name}</th>
-              {days.map(x => <td key={x} style={cell}>{d.shifts.filter(s => s.staff_member_id === id && s.start_time.slice(0, 10) === x).sort((a, b) => a.start_time.localeCompare(b.start_time)).map(s => <div key={s.id}><b>{t(s.start_time)} to {t(s.end_time)}</b>{s.role ? <><br />{s.role}</> : null}{s.break_minutes ? <><br />{s.break_minutes} min break</> : null}</div>)}</td>)}
+              {days.map(x => <td key={x} style={cell}>{d.shifts.filter(s => s.staff_member_id === id && s.start_time.slice(0, 10) === x).sort((a, b) => a.start_time.localeCompare(b.start_time)).map(s => <div key={s.id}><b>{t(s.start_time)} to {t(s.end_time)}</b>{s.role ? <><br />{s.role}</> : null}{s.break_minutes ? <><br />{s.break_minutes} min break{s.break_at ? ` at ${t('2000-01-01T' + s.break_at)}` : ''}</> : null}</div>)}</td>)}
             </tr>
           ))}</tbody>
         </table>

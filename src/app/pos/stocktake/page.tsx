@@ -155,7 +155,7 @@ export default function StocktakePage() {
                   <td style={{ padding: '10px 14px', fontSize: 11, color: C.muted, fontFamily: "'JetBrains Mono',monospace" }}>{p.sku || '—'}</td>
                   <td style={{ padding: '10px 14px' }}>
                     {p.pos_categories
-                      ? <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: `${p.pos_categories.color}20`, color: p.pos_categories.color }}>{p.pos_categories.name}</span>
+                      ? <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, fontWeight: 700, background: `${p.pos_categories.color}20`, color: `color-mix(in srgb, ${p.pos_categories.color} 45%, var(--text-primary))` }}>{p.pos_categories.name}</span>
                       : <span style={{ fontSize: 11, color: C.dim }}>—</span>}
                   </td>
                   <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: C.muted }}>{system}</td>

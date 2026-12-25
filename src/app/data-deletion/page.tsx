@@ -11,7 +11,7 @@ export default function DataDeletionPage() {
       <div style={{ maxWidth: 768, margin: '0 auto', padding: '48px 24px 80px' }}>
 
         {/* Back link */}
-        <Link href="/" style={{ display: 'inline-block', fontSize: 13, color: 'rgba(130,160,200,0.6)', textDecoration: 'none', marginBottom: 40 }}>
+        <Link href="/" style={{ display: 'inline-block', fontSize: 13, color: 'rgba(170,195,225,0.9)', textDecoration: 'none', marginBottom: 40 }}>
           ← Back to Aria
         </Link>
 
@@ -23,7 +23,7 @@ export default function DataDeletionPage() {
           <h1 style={{ fontSize: 32, fontWeight: 800, color: 'rgba(220,240,255,0.93)', letterSpacing: '-0.02em', marginBottom: 16 }}>
             Data Deletion Request
           </h1>
-          <p style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.65 }}>
+          <p style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.65 }}>
             You have the right to request deletion of all personal data and business data
             associated with your Aria OS account. This page explains how to submit a deletion
             request and what happens to your data afterwards.
@@ -35,7 +35,7 @@ export default function DataDeletionPage() {
           <h2 style={{ fontSize: 17, fontWeight: 700, color: 'rgba(220,240,255,0.93)', marginBottom: 16 }}>
             1. How to Request Deletion
           </h2>
-          <div style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.75 }}>
+          <div style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.75 }}>
             <p style={{ marginBottom: 12 }}>
               <strong style={{ color: 'rgba(220,240,255,0.85)' }}>Option 1 — Delete from within Aria:</strong>
             </p>
@@ -90,7 +90,7 @@ export default function DataDeletionPage() {
           <h2 style={{ fontSize: 17, fontWeight: 700, color: 'rgba(220,240,255,0.93)', marginBottom: 16 }}>
             2. What Gets Deleted
           </h2>
-          <div style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.75 }}>
+          <div style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.75 }}>
             <p style={{ marginBottom: 12 }}>When you request deletion, we remove all data associated with your account, including:</p>
             <p style={{ marginBottom: 8, fontWeight: 600, color: 'rgba(220,240,255,0.85)' }}>AI agent data we store:</p>
             <ul style={{ marginBottom: 16 }}>
@@ -136,7 +136,7 @@ export default function DataDeletionPage() {
           <h2 style={{ fontSize: 17, fontWeight: 700, color: 'rgba(220,240,255,0.93)', marginBottom: 16 }}>
             3. What We Are Required to Retain
           </h2>
-          <div style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.75 }}>
+          <div style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.75 }}>
             <p>
               Under Australian tax law (
               <em>Tax Administration Act 1953</em> and ATO record-keeping requirements),
@@ -161,7 +161,7 @@ export default function DataDeletionPage() {
           <h2 style={{ fontSize: 17, fontWeight: 700, color: 'rgba(220,240,255,0.93)', marginBottom: 16 }}>
             4. Facebook Automated Data Deletion
           </h2>
-          <div style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.75 }}>
+          <div style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.75 }}>
             <p>
               If you connected Aria OS to your Facebook account, Facebook may send an automated data
               deletion request to our system when you remove the app from your Facebook settings. We
@@ -194,7 +194,7 @@ export default function DataDeletionPage() {
           <h2 style={{ fontSize: 17, fontWeight: 700, color: 'rgba(220,240,255,0.93)', marginBottom: 16 }}>
             5. Contact
           </h2>
-          <div style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', lineHeight: 1.75 }}>
+          <div style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', lineHeight: 1.75 }}>
             <ul>
               <li><strong style={{ color: 'rgba(220,240,255,0.85)' }}>Email:</strong>{' '}
                 <a href="mailto:cnkansal1105@gmail.com" style={{ color: '#8B5CF6' }}>cnkansal1105@gmail.com</a>
@@ -211,9 +211,9 @@ export default function DataDeletionPage() {
         </div>
 
         {/* Footer */}
-        <p style={{ fontSize: 12, color: 'rgba(130,160,200,0.35)', textAlign: 'center', marginTop: 40 }}>
+        <p style={{ fontSize: 12, color: 'rgba(170,195,225,0.9)', textAlign: 'center', marginTop: 40 }}>
           © 2026 Aria OS · Australia ·{' '}
-          <a href="mailto:cnkansal1105@gmail.com" style={{ color: 'rgba(130,160,200,0.5)', textDecoration: 'none' }}>cnkansal1105@gmail.com</a>
+          <a href="mailto:cnkansal1105@gmail.com" style={{ color: 'rgba(170,195,225,0.9)', textDecoration: 'none' }}>cnkansal1105@gmail.com</a>
         </p>
       </div>
     </div>

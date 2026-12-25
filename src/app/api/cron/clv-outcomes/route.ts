@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -17,12 +18,12 @@ export async function GET(req: Request) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
 
   // Find interventions sent 30+ days ago that haven't been measured yet
-  const { data: pending, error } = await supabaseAdmin
+  const { data: pending, error } = await allRows(supabaseAdmin
     .from('customer_clv_scores')
     .select('id,business_id,customer_id,intervention_sent_at,predicted_monthly_revenue')
     .not('intervention_sent_at', 'is', null)
     .is('revenue_in_30d_after', null)
-    .lte('intervention_sent_at', thirtyDaysAgo);
+    .lte('intervention_sent_at', thirtyDaysAgo).order('id'));
 
   if (error) {
     console.error('[clv-outcomes cron]', error.message);
@@ -75,11 +76,11 @@ export async function GET(req: Request) {
   const affectedBizIds = [...new Set((pending ?? []).map(p => p.business_id))];
   for (const bizId of affectedBizIds) {
     try {
-      const { data: allSent } = await supabaseAdmin
+      const { data: allSent } = await allRows(supabaseAdmin
         .from('customer_clv_scores')
         .select('intervention_responded,revenue_in_30d_after')
         .eq('business_id', bizId)
-        .not('intervention_sent_at', 'is', null);
+        .not('intervention_sent_at', 'is', null).order('id'));
 
       const sent = (allSent ?? []).length;
       const responded = (allSent ?? []).filter(s => s.intervention_responded).length;

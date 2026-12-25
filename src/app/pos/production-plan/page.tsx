@@ -69,7 +69,7 @@ export default function ProductionPlanPage() {
 
   return (
     <div style={{minHeight:'100%', background:C.bg, color:C.text, fontFamily:"'Manrope',sans-serif", padding:'24px 28px', maxWidth:900, margin:'0 auto'}}>
-      <div style={{display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:24}}>
+      <div style={{display:'flex', flexWrap:'wrap', gap:12, alignItems:'flex-start', justifyContent:'space-between', marginBottom:24}}>
         <div>
           <h1 style={{fontSize:22, fontWeight:800, marginBottom:4}}>Production Planning</h1>
           <p style={{fontSize:13, color:C.muted}}>Plan how much to bake each day based on sales history. Track actual vs planned production.</p>

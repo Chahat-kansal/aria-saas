@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -26,13 +27,13 @@ async function _POST(req: Request) {
   if (!body.business_id || !body.target || !TARGETS.has(body.target)) {
     return NextResponse.json({ error: 'business_id and valid target required' }, { status: 400 })
   }
-  await supabaseAdmin.from('customer_hub_clicks').insert({
+  noted(await supabaseAdmin.from('customer_hub_clicks').insert({
     business_id: body.business_id,
     target: body.target,
     visitor_id: (body.visitor_id ?? '').toString().slice(0, 64) || null,
     referrer: (body.referrer ?? '').toString().slice(0, 300) || null,
     user_agent: (req.headers.get('user-agent') ?? '').slice(0, 300) || null,
-  })
+  }), 'customer_hub_clicks insert')
   return NextResponse.json({ ok: true })
 }
 

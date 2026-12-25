@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSession } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
+import { encryptCustomerPII } from '@/lib/aria/customer-pii'
 import { z } from 'zod'
 import { parseBody, zId } from '@/lib/api/validate'
 
@@ -11,6 +12,7 @@ import { parseBody, zId } from '@/lib/api/validate'
 // comes from the session) but are still accepted, so an old cached app keeps working.
 const MePatchBody = z.object({
   customer_id: zId.nullish(), phone: zId.nullish(), name: z.string().nullish(), email: z.string().nullish(),
+  sms_consent: z.boolean().optional(), email_consent: z.boolean().optional(),
 }).passthrough()
 
 // POST /api/public/cx/[slug]/me — session-gated customer profile lookup.
@@ -147,14 +149,14 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   // M21 B6 — a body that is not JSON keeps its old 'Bad request' answer; a wrong-typed field is a 400 too.
   const bodyParse = await parseBody(req, MePatchBody)
   if (!bodyParse.ok) return NextResponse.json({ error: 'Bad request' }, { status: 400 })
-  const body = bodyParse.data as { customer_id?: string; phone?: string; name?: string; email?: string }
+  const body = bodyParse.data as { customer_id?: string; phone?: string; name?: string; email?: string; sms_consent?: boolean; email_consent?: boolean }
 
   // customer_id + phone from body are IGNORED — customer derived from session identity
   const cust = await resolveCxCustomer<{ id: string }>(session.identity_id, bid, 'id')
   if (!cust) return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
 
   const customerId = cust.id
-  const patch: Record<string, string | null> = {}
+  const patch: Record<string, string | boolean | null> = {}
 
   if (body.name !== undefined) {
     const name = body.name.trim()
@@ -169,6 +171,15 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     }
     patch.email = email || null
   }
+
+  // The encrypted copy is the one read first, so a new name saved without it went back to the old one elsewhere.
+  if ('name' in patch || 'email' in patch) Object.assign(patch, encryptCustomerPII({ ...('name' in patch ? { name: patch.name as string } : {}), ...('email' in patch ? { email: patch.email as string | null } : {}) }, bid))
+
+  // EXTERNAL-LINKS — "SMS updates" and "Email updates" on the account page moved and saved nothing: a customer who
+  // switched texts off went on getting them. These are the two flags every marketing send checks.
+  if (typeof body.sms_consent === 'boolean') patch.sms_consent = body.sms_consent
+  if (typeof body.email_consent === 'boolean') patch.email_consent = body.email_consent
+  if (patch.sms_consent === true || patch.email_consent === true) Object.assign(patch, { marketing_consent: true, consent_captured_at: new Date().toISOString(), consent_source: 'loyalty_self_service' })
 
   if (Object.keys(patch).length === 0) return NextResponse.json({ ok: true })
 

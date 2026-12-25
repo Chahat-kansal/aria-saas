@@ -50,7 +50,8 @@ describe('settings/business saves the SMS alert settings', () => {
     const route = readFileSync(join(__dirname, 'route.ts'), 'utf8')
     expect(route).toContain('weekly_revenue_target, owner_phone, alert_sms_enabled')
     const page = readFileSync(join(__dirname, '../../../dashboard/settings/page.tsx'), 'utf8')
-    expect(page).toContain("setOwnerPhone(b.owner_phone ?? '')")
-    expect(page).toContain('setNotifSMS(!!b.alert_sms_enabled)')
+    // M23 — the form is filled by useFill from the shared answer; the two settings are still in what it fills.
+    expect(page).toContain("ownerPhone: biz.owner_phone ?? ''"); expect(page).toContain('setOwnerPhone(f.ownerPhone)')
+    expect(page).toContain('notifSMS: !!biz.alert_sms_enabled'); expect(page).toContain('setNotifSMS(f.notifSMS)')
   })
 })

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -22,7 +23,8 @@ async function _GET(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
-  const business_id = searchParams.get('business_id');
+  // POS-1 — POS → Media sends no business, got a 400, and never showed a social picture. Without one: the open shop.
+  const business_id = searchParams.get('business_id') ?? await resolveOwnerBusinessId(supabase, user.id);
   const status      = searchParams.get('status');
   const from        = searchParams.get('from');
   const to          = searchParams.get('to');

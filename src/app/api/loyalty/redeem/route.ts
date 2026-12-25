@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -47,19 +48,19 @@ async function _POST(req: Request) {
 
   // L-03 — close the TOCTOU window: the customer fetch above is already scoped to business_id,
   // but the final update was id-only. No behavior change for legitimate calls.
-  await supabaseAdmin.from('pos_customers').update({
+  must(await supabaseAdmin.from('pos_customers').update({
     points_balance: newPoints, loyalty_points: newPoints, loyalty_balance: newPoints,
     stamps_count: newStamps, updated_at: new Date().toISOString(),
-  }).eq('id', customer_id).eq('business_id', business_id)
+  }).eq('id', customer_id).eq('business_id', business_id), 'pos_customers update')
 
-  await supabaseAdmin.from('pos_loyalty_transactions').insert({
+  noted(await supabaseAdmin.from('pos_loyalty_transactions').insert({
     business_id, customer_id, sale_id: sale_id ?? null,
     type: 'redeem',
     points_delta: -ptsRedeem,
     stamps_delta: stRedeem > 0 ? -stampsNeeded : 0,
     reward_redeemed: rewardText,
     created_at: new Date().toISOString(),
-  })
+  }), 'pos_loyalty_transactions insert')
 
   void markBriefingStale(business_id)
   return NextResponse.json({

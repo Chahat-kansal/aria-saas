@@ -42,6 +42,7 @@ export async function runMemoryCommand(cmd: MemoryCommand, bid: string, conversa
     const gate = await memoryWriteGate(bid, conversationId)
     if (!gate.allowed) {
       return gate.reason === 'private_turn' || gate.reason === 'incognito_thread' ? 'This is a private chat, so I haven’t kept that. Ask me in an ordinary chat and I will.'
+        : gate.reason === 'memory_off_chat' ? 'Memory is off for this chat, so I haven’t kept that. Turn it back on from the ＋ menu, or tell me in another chat.'
         : gate.reason === 'memory_paused' ? 'Memory is switched off, so I haven’t kept that. You can turn it back on in ' + MEMORY_PAGE + '.'
         : 'I couldn’t save that just now. Please try again.'
     }

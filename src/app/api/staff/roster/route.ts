@@ -3,18 +3,20 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { hidePay, logTeamUse, routeGate } from '@/lib/staff/team-actor'
+import { hidePay, logTeamUse, routeGate, may } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import { skippedNote, usableShifts } from '@/lib/staff/roster-shape'
-import { existsMessage, readWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
+import { existsMessage, readWeek, readWorkingWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
+import { savePending } from '@/lib/staff/roster-pending'
+import { mondayOf } from '@/lib/staff/schedule-week'
 import { checkSite, loadSites } from '@/lib/staff/sites'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { z } from 'zod'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
-const RouteQuery = z.object({ week_start: z.string().optional(), outlet_id: z.string().optional() }).passthrough()
+const RouteQuery = z.object({ week_start: z.string().optional(), outlet_id: z.string().optional(), view: z.string().optional() }).passthrough()
 
 // M21 — one week's roster (its shifts and status). The handler keeps its own 'week_start required' and defaults.
 const RosterBody = z.object({
@@ -24,7 +26,12 @@ const RosterBody = z.object({
   status: z.string().nullish(),
   /** ROSTER-ONE — false = refuse (409) when the week already has a roster. Omitted = save over it, as before. */
   replace: z.boolean().nullish(),
+  /** TEAM-5 — true with status draft = take a published week back from staff. Otherwise it keeps showing and the changes wait. */
+  hide: z.boolean().nullish(),
 }).passthrough()
+
+/** TEAM-5 — the reason on a shift can say who costs less, so it goes only to someone who may see pay. */
+const hideWhy = <T extends { why?: string | null }>(ok: boolean, xs: T[]): T[] => (ok ? xs : xs.map(({ why: _w, ...s }) => s as T))
 
 async function _GET(req: Request) {
   // TEAM-3 — the owner as before, or a staff member the owner has let edit the roster. Wage costs are blanked without "see pay rates".
@@ -45,14 +52,16 @@ async function _GET(req: Request) {
   // TEAM-3 — each site has its own week. None asked for = as before: the published one, else the default site's.
   const site = await checkSite(bid, searchParams.get('outlet_id'))
   if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
-  const [week, sites] = await Promise.all([readWeek(supabase, bid, weekStart, timezone, site), loadSites(bid)])
+  const [week, sites] = await Promise.all([
+    // ?view=published = what staff can see (the wall print). Otherwise the owner's own copy, waiting changes included.
+    searchParams.get('view') === 'published' ? readWeek(supabase, bid, weekStart, timezone, site).then(w => ({ ...w, waiting: null })) : readWorkingWeek(supabase, bid, weekStart, timezone, site), loadSites(bid)])
   const where = { outlet_id: week.outletId, sites: sites.length > 1 ? sites : [] }
   if (!week.row) {
     return NextResponse.json({ roster: null, shifts: [], summary: { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] }, ...where })
   }
   return NextResponse.json(hidePay(actor, {
-    ...where,
-    roster: { ...week.row, shifts: week.shifts }, shifts: week.shifts, summary: summariseRoster(week.shifts, { timezone }),
+    ...where, published: week.published, waiting: week.waiting,
+    roster: { ...week.row, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), week.shifts), summary: summariseRoster(week.shifts, { timezone }),
     skipped: week.skipped, skipped_note: skippedNote(week.skipped),
   }))
 }
@@ -84,7 +93,7 @@ async function _POST(req: Request) {
   try {
     saved = await saveWeek(supabase, {
       businessId: bid, weekStart, timezone, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents,
-      status, outletId: site, replace: body.replace !== false,
+      status, outletId: site, replace: body.replace !== false, hide: body.hide === true, by: actor.name,
     })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })
@@ -94,8 +103,25 @@ async function _POST(req: Request) {
       ? NextResponse.json({ error: existsMessage(saved.exists), code: 'roster_exists', exists: saved.exists }, { status: 409 })
       : NextResponse.json({ error: saved.error }, { status: 500 })
   }
-  return NextResponse.json(hidePay(actor, { roster: saved.roster, shifts, summary }))
+  return NextResponse.json(hidePay(actor, { roster: may(actor, 'see_pay_rates') ? saved.roster : { ...saved.roster, shifts: hideWhy(false, usableShifts(saved.roster.shifts, timezone).shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), shifts), summary, waiting: saved.waiting === true }))
+}
+
+/** TEAM-5 — drop the changes waiting on a published week. What staff see does not change. */
+async function _DELETE(req: Request) {
+  const g = await routeGate('edit_roster')
+  if ('denied' in g) return g.denied
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const week = qp.params.get('week_start') ?? ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
+  const site = await checkSite(g.bid, qp.params.get('outlet_id'))
+  if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
+  { const refused = await logTeamUse(g.actor, 'edit_roster', `Dropped unpublished changes for the week of ${week}`, { type: 'pos_rosters' }); if (refused) return refused }
+  const now = await readWeek(g.db, g.bid, mondayOf(week), await resolveBusinessTimezone(g.bid), site)
+  await savePending(g.bid, now.outletId, mondayOf(week), null)
+  return NextResponse.json({ ok: true })
 }
 
 export const GET = withErrorCapture('staff/roster', _GET)
 export const POST = withErrorCapture('staff/roster', _POST)
+export const DELETE = withErrorCapture('staff/roster', _DELETE)

@@ -127,7 +127,7 @@ export default function EverydayTicketsPage() {
 
           {/* Product list */}
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: `1px solid ${C.border}`, background: '#FAFAFA' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: `1px solid ${C.border}`, background: 'var(--bg-elevated)' }}>
               <input type="checkbox" checked={selected.size === filtered.length && filtered.length > 0} onChange={toggleAll}
                 style={{ width: 14, height: 14, accentColor: C.violet }} />
               <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.dim }}>Select all ({filtered.length})</span>
@@ -164,10 +164,10 @@ export default function EverydayTicketsPage() {
                 <div style={{ fontSize: 14, fontWeight: 700, color: '#111', marginBottom: 12, lineHeight: 1.3 }}>{previewProduct.name}</div>
                 <div style={{ fontSize: 32, fontWeight: 900, color: '#6D28D9', marginBottom: 10 }}>A${previewProduct.price.toFixed(2)}</div>
                 {(previewProduct.barcode || previewProduct.sku) && (
-                  <div style={{ fontSize: 9, color: '#bbb', fontFamily: 'monospace', marginBottom: 4 }}>{previewProduct.barcode || `SKU: ${previewProduct.sku}`}</div>
+                  <div style={{ fontSize: 9, color: '#777', fontFamily: 'monospace', marginBottom: 4 }}>{previewProduct.barcode || `SKU: ${previewProduct.sku}`}</div>
                 )}
                 {(previewProduct.pos_categories as any)?.name && (
-                  <div style={{ fontSize: 9, color: '#ccc' }}>{(previewProduct.pos_categories as any).name}</div>
+                  <div style={{ fontSize: 9, color: '#777' }}>{(previewProduct.pos_categories as any).name}</div>
                 )}
               </div>
 

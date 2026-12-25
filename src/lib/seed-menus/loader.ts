@@ -4,13 +4,13 @@ import { CAFE_SEED_MENU, CAFE_MODIFIERS } from './cafe'
 export async function seedBusinessMenu(business_id: string, business_type: string) {
   const supabase = createServerSupabaseClient()
 
-  const { data: business } = await supabase
-    .from('businesses')
-    .select('seed_applied')
-    .eq('id', business_id)
-    .single()
+  // businesses has no seed_applied column. "Already has products" is the fact that matters: it stops a second
+  // seeding, and it stops a starter menu landing on top of the owner's own.
+  const { data: existing, error: existErr } = await supabase
+    .from('pos_products').select('id').eq('business_id', business_id).limit(1)
+  if (existErr) return { error: existErr.message }
 
-  if (business?.seed_applied) {
+  if (existing?.length) {
     return { skipped: true, reason: 'already_seeded' }
   }
 
@@ -52,18 +52,8 @@ export async function seedBusinessMenu(business_id: string, business_type: strin
       console.warn('[seed-menus/loader] modifier seeding skipped — seed data missing group_id FK for pos_modifiers')
     }
 
-    await supabase
-      .from('businesses')
-      .update({ seed_applied: true })
-      .eq('id', business_id)
-
     return { products_created: created?.length ?? 0, modifiers_created: modifiers.length }
   }
-
-  await supabase
-    .from('businesses')
-    .update({ seed_applied: true })
-    .eq('id', business_id)
 
   return { skipped: true, reason: 'no_seed_for_type' }
 }

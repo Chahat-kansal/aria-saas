@@ -68,7 +68,7 @@ export default function CashPage() {
         {[
           { label: 'Opening Float', value: session?.opening_float ?? 0, color: '#2563eb' },
           { label: 'Cash Sales', value: session?.total_cash_sales ?? 0, color: '#16a34a' },
-          { label: 'Current Balance', value: cashBalance, color: '#1a1a16' },
+          { label: 'Current Balance', value: cashBalance, color: 'var(--text-primary)' },
         ].map(({ label, value, color }) => (
           <div key={label} className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] p-4 shadow-sm">
             <p className="text-[10px] text-[rgba(26,26,22,.4)] uppercase tracking-wider mb-1">{label}</p>
@@ -79,7 +79,7 @@ export default function CashPage() {
 
       {/* Movements */}
       <div className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-[rgba(0,0,0,.06)]" style={{ background: '#fafaf8' }}>
+        <div className="px-4 py-3 border-b border-[rgba(0,0,0,.06)]" style={{ background: 'var(--bg-elevated)' }}>
           <p className="text-xs font-medium text-[rgba(26,26,22,.5)]">Cash Movements</p>
         </div>
         {loading ? (

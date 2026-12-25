@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -40,7 +41,7 @@ async function _DELETE(_req: Request, { params }: Params, { supabase, businessId
   if (role.is_system) return NextResponse.json({ error: 'Cannot delete system role' }, { status: 400 })
   const { count } = await supabase.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('role', role.role_key)
   if ((count ?? 0) > 0) return NextResponse.json({ error: `Role still in use by ${count} user(s) — reassign first` }, { status: 400 })
-  await supabase.from('pos_custom_roles').update({ is_active: false }).eq('id', id).eq('business_id', bid)
+  must(await supabase.from('pos_custom_roles').update({ is_active: false }).eq('id', id).eq('business_id', bid), 'pos_custom_roles update')
   return NextResponse.json({ ok: true })
 }
 

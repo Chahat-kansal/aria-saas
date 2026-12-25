@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
@@ -41,12 +42,12 @@ export async function GET(req: Request) {
 
   // Members of those businesses with a real birthday (date col) — match MM-DD in code (a LIKE filter
   // doesn't work on a date column). Birthday comes back as 'YYYY-MM-DD'.
-  const { data: all } = await sb
+  const { data: all } = await allRowsFor(bizIds, some => sb
     .from('pos_customers')
     .select('id, name, phone, email, business_id, marketing_consent, birthday')
-    .in('business_id', bizIds)
+    .in('business_id', some)
     .eq('marketing_consent', true)
-    .not('birthday', 'is', null)
+    .not('birthday', 'is', null).order('id'))
   const customers = (all ?? []).filter(c => typeof c.birthday === 'string' && (c.birthday as string).endsWith(`-${mmdd}`))
 
   if (!customers.length) return NextResponse.json({ ok: true, sent: 0, rewarded: 0 })

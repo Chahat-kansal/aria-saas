@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { readAllFor } from '@/lib/pos/read-all'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
@@ -22,9 +23,23 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
     // reconciliation figure (the exact class of bug the cash-up/pos-sales fix addressed last
     // sprint). status='completed' is the canonical filter.
     const sessionIds = (sessions ?? []).map(s => s.id);
-    const { data: salesData } = sessionIds.length > 0 ? await supabase
-      .from('pos_sales').select('session_id, payment_method, total_amount')
-      .in('session_id', sessionIds).in('status', REPORTABLE_STATUSES) : { data: [] };
+    const salesData = await readAllFor<{ session_id: string | null; payment_method: string | null; total_amount: number | null }>(sessionIds, (some, a, b) => supabase
+      .from('pos_sales').select('id, session_id, payment_method, total_amount')
+      .eq('business_id', bid).in('session_id', some).in('status', REPORTABLE_STATUSES).order('id').range(a, b));
+    // POS-1 — people and shops by name: the page printed their database ids.
+    const [people, shops, owner] = await Promise.all([
+      supabase.from('pos_users').select('id, name, user_id, auth_user_id').eq('business_id', bid),
+      supabase.from('pos_outlets').select('id, name').eq('business_id', bid),
+      supabase.from('businesses').select('user_id, owner_name').eq('id', bid).maybeSingle(),
+    ]);
+    const err2 = people.error ?? shops.error ?? owner.error;
+    if (err2) return NextResponse.json({ error: err2.message }, { status: 500 });
+    const who = (v: unknown): string | null => {
+      if (!v) return null;
+      if (!/^[0-9a-f-]{36}$/i.test(String(v))) return String(v);
+      const p = (people.data ?? []).find(u => [u.id, u.user_id, u.auth_user_id].includes(v as string));
+      return p?.name ?? (owner.data?.user_id === v ? owner.data?.owner_name || 'Owner' : 'Not known');
+    };
 
     const salesMap: Record<string, { cash: number; card: number; total: number; count: number }> = {};
     for (const sale of salesData ?? []) {
@@ -62,6 +77,9 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
         ? Math.round((closed.getTime() - opened.getTime()) / 60000) : null;
       return {
         ...s,
+        opened_by_name: who(s.opened_by),
+        closed_by_name: who(s.closed_by),
+        outlet_name: (shops.data ?? []).find(o => o.id === s.outlet_id)?.name ?? null,
         open_float_cents,
         counted_cash_cents,
         expected_cash_cents,

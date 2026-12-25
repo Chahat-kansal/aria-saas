@@ -19,6 +19,7 @@
 //
 // Refund path only. Nothing here is imported by the sale path.
 
+import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
@@ -105,11 +106,11 @@ export async function shiftStartIso(sb: SupabaseClient, businessId: string): Pro
 /** Sum of refunds recorded this shift (pos_sales status='refunded', negative total_amount). null = unknown. */
 export async function refundedSince(sb: SupabaseClient, businessId: string, sinceIso: string | null): Promise<number | null> {
   if (!sinceIso) return null
-  const { data, error } = await sb.from('pos_sales')
+  const { data, error } = await allRows(sb.from('pos_sales')
     .select('total_amount')
     .eq('business_id', businessId)
     .eq('status', 'refunded')
-    .gte('created_at', sinceIso)
+    .gte('created_at', sinceIso).order('id'))
   if (error) return null
   // A REFUND total (status='refunded' rows), not revenue — so not getRevenueSnapshot(). Written as a
   // loop: the canon rail's ad-hoc-revenue-sum rule matches total_amount + .reduce in one file and

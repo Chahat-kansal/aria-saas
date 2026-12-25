@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { openStocktake, countStocktakeLine, submitStocktake } from '@/lib/inventory/stocktake'
@@ -46,9 +47,9 @@ export async function submitCount(supabase: SupabaseClient, p: CountParams): Pro
   // already-done task is a no-op (no duplicate review / no double-count).
   let taskDone = false
   if (p.taskId) {
-    const { data: claimed } = await supabase.from('inventory_tasks')
+    const { data: claimed } = noted(await supabase.from('inventory_tasks')
       .update({ status: 'done', completed_by: p.staffId, completed_at: new Date().toISOString() })
-      .eq('id', p.taskId).eq('business_id', p.businessId).eq('status', 'open').select('id').maybeSingle()
+      .eq('id', p.taskId).eq('business_id', p.businessId).eq('status', 'open').select('id').maybeSingle(), 'inventory_tasks update')
     if (!claimed?.id) {
       return { expected, counted, variance, review_raised: false, review_id: null, task_done: false, idempotent: true, staff_name: p.staffName }
     }

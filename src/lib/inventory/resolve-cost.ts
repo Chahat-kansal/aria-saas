@@ -1,3 +1,5 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Grounding } from '@/lib/aria/compute/provenance'
 
@@ -206,11 +208,11 @@ export async function resolveCostFor(supabase: SupabaseClient, businessId: strin
  * data that is 73 ids instead of ~10 — one query either way.
  */
 export async function resolveCostBatch(supabase: SupabaseClient, businessId: string, outletId: string | null): Promise<Map<string, ResolvedCost>> {
-  const { data: products } = await supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).limit(10000)
+  const { data: products } = await allRows(supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).order('id'))
   const oiMap = new Map<string, { item_cost?: unknown; last_item_cost?: unknown }>()
   if (outletId) {
-    const { data: inv } = await supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost')
-      .eq('business_id', businessId).eq('outlet_id', outletId).limit(10000)
+    const { data: inv } = await allRows(supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost')
+      .eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
     for (const r of inv ?? []) oiMap.set(r.product_id as string, { item_cost: r.item_cost, last_item_cost: r.last_item_cost })
   }
 
@@ -248,12 +250,11 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
 
     const missingFromLines = needPo.filter(pid => !poByProduct.has(pid))
     if (missingFromLines.length) {
-      const { data: items } = await supabase.from('pos_purchase_order_items')
+      const { data: items } = await allRowsFor(missingFromLines, some => supabase.from('pos_purchase_order_items')
         .select('product_id, unit_cost, pos_purchase_orders!inner(business_id, created_at)')
-        .in('product_id', missingFromLines)
+        .in('product_id', some)
         .eq('pos_purchase_orders.business_id', businessId)
-        .order('pos_purchase_orders(created_at)', { ascending: false })
-        .limit(5000)
+        .order('pos_purchase_orders(created_at)', { ascending: false }).order('id'))
       for (const it of items ?? []) {
         const pid = it.product_id as string
         if (!poByProduct.has(pid)) poByProduct.set(pid, { confirmed_price: it.unit_cost })
@@ -287,7 +288,7 @@ export async function captureReceiptCost(supabase: SupabaseClient, params: { bus
   const { data: row } = await supabase.from('pos_outlet_inventory').select('id')
     .eq('business_id', params.businessId).eq('product_id', params.productId).eq('outlet_id', params.outletId).maybeSingle()
   if (!row?.id) return
-  await supabase.from('pos_outlet_inventory').update({ item_cost: cost, last_item_cost: cost, updated_at: new Date().toISOString() }).eq('id', row.id)
+  noted(await supabase.from('pos_outlet_inventory').update({ item_cost: cost, last_item_cost: cost, updated_at: new Date().toISOString() }).eq('id', row.id), 'pos_outlet_inventory update')
 }
 
 /** Owner-facing "costs needed" — products whose cost resolves to unknown at this outlet. */
@@ -309,9 +310,9 @@ export interface CostQualitySummary {
 }
 
 export async function summariseCostQuality(supabase: SupabaseClient, businessId: string): Promise<CostQualitySummary> {
-  const { data } = await supabase.from('pos_products')
+  const { data } = await allRows(supabase.from('pos_products')
     .select('id, name, price, cost_price')
-    .eq('business_id', businessId).eq('is_active', true).limit(10000)
+    .eq('business_id', businessId).eq('is_active', true).order('id'))
   const rows = data ?? []
   const derived: CostQualitySummary['derived'] = []
   let costed = 0
@@ -338,6 +339,6 @@ export async function listMissingCosts(supabase: SupabaseClient, businessId: str
   const costs = await resolveCostBatch(supabase, businessId, outletId)
   const unknownIds = [...costs.entries()].filter(([, c]) => c.source === 'unknown').map(([id]) => id)
   if (!unknownIds.length) return []
-  const { data: products } = await supabase.from('pos_products').select('id, name, price').in('id', unknownIds)
+  const { data: products } = await allRowsFor(unknownIds, some => supabase.from('pos_products').select('id, name, price').in('id', some).order('id'))
   return (products ?? []).map(p => ({ id: p.id as string, name: (p.name as string) ?? 'Unknown', price: Number(p.price) || 0 }))
 }

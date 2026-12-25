@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -31,7 +32,7 @@ async function _POST(req: Request) {
   // (unused going forward) rather than dropped in this pass.
   await disconnectSlack(businessId)
 
-  await supabaseAdmin.from('businesses').update({
+  must(await supabaseAdmin.from('businesses').update({
     slack_access_token: null,
     slack_team_id: null,
     slack_team_name: null,
@@ -39,7 +40,7 @@ async function _POST(req: Request) {
     slack_channel_name: null,
     slack_connected: false,
     slack_briefing_enabled: false,
-  }).eq('id', businessId)
+  }).eq('id', businessId), 'businesses update')
 
   return NextResponse.json({ ok: true })
 }

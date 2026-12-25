@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
@@ -45,16 +46,18 @@ export async function GET(req: Request) {
 
     // GROUNDING — derive "lapsed" from real purchases: everyone who has ever bought, minus anyone who
     // bought within the window. Both sets come straight from pos_sales (non-voided).
-    const { data: recent } = await sb.from('pos_sales')
+    const { data: recent, error: recentErr } = await allRows(sb.from('pos_sales')
       // revenue-rail: parked — win-back SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
       .select('customer_id').eq('business_id', cfg.business_id).neq('status', 'voided')
-      .not('customer_id', 'is', null).gte('created_at', cutoff).limit(20000)
+      .not('customer_id', 'is', null).gte('created_at', cutoff).order('id'))
+    // Unread, nobody looked recent, and every member who came in yesterday would be told they were missed.
+    if (recentErr) { console.error('[loyalty-winback] recent visits not read, shop skipped:', cfg.business_id); continue }
     const recentSet = new Set((recent ?? []).map(r => r.customer_id as string))
 
-    const { data: ever } = await sb.from('pos_sales')
+    const { data: ever } = await allRows(sb.from('pos_sales')
       // revenue-rail: parked — win-back SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
       .select('customer_id').eq('business_id', cfg.business_id).neq('status', 'voided')
-      .not('customer_id', 'is', null).limit(20000)
+      .not('customer_id', 'is', null).order('id'))
     const lapsedIds = [...new Set((ever ?? []).map(r => r.customer_id as string))].filter(id => !recentSet.has(id))
     if (lapsedIds.length === 0) continue
 

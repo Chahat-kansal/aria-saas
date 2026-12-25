@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { withCronRetry } from '@/lib/api/retry'
@@ -150,9 +151,9 @@ async function buildBriefingContext(businessId: string) {
 
   const [snapshot, { data: wSales }, { data: stock }, { data: items }] = await Promise.all([
     getRevenueSnapshot(businessId, yday),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', weekAgo),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', weekAgo).order('id')),
     supabaseAdmin.from('pos_products').select('name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(20),
-    supabaseAdmin.from('pos_sale_items').select('product_name,quantity').eq('business_id', businessId).gte('created_at', yStart).lte('created_at', yEnd),
+    allRows(supabaseAdmin.from('pos_sale_items').select('product_name,quantity').eq('business_id', businessId).gte('created_at', yStart).lte('created_at', yEnd).order('id')),
   ])
 
   const counts: Record<string, number> = {}

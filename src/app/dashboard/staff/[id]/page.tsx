@@ -1,7 +1,9 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { superRateFor } from '@/lib/staff/pay-tax'
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
@@ -82,35 +84,35 @@ export default function StaffProfilePage() {
   const [visaInsight, setVisaInsight] = useState('')
   const [loadingInsight, setLoadingInsight] = useState(false)
 
+  const read = useReader(), editingNow = useRef(false); editingNow.current = editing
+  const [loadFailed, setLoadFailed] = useState('')
   const load = useCallback(async () => {
-    setLoading(true)
-    const [memberRes, ratesRes] = await Promise.all([
-      fetch(`/api/staff/members/${params.id}`),
-      fetch(`/api/staff/members/${params.id}/pay-rates`),
-    ])
-    if (!memberRes.ok) {
-      setNotFound(true)
-      setLoading(false)
-      return
+    try {
+      const [mr, rr] = await Promise.all([
+        read<{ member?: MemberDetail }>(`/api/staff/members/${params.id}`, { what: 'this person', quiet: 'first' }),
+        read<{ rates?: StaffPayRate[] }>(`/api/staff/members/${params.id}/pay-rates`, { what: 'pay rates' }).catch(() => null),
+      ])
+      if (!mr.member) { setNotFound(true); setLoading(false); return }
+      setMember(mr.member)
+      // Read again after a save elsewhere: a form someone is filling in is left alone.
+      if (!editingNow.current) setEdit(mr.member)
+      if (rr) setRates(rr.rates ?? [])
+    } catch (e) {
+      // A dropped connection used to say this person does not exist.
+      const status = (e as { status?: number }).status
+      if (status === 404 || status === 403) setNotFound(true); else setLoadFailed(l => l || (e as Error).message)
     }
-    const [mr, rr] = await Promise.all([memberRes.json(), ratesRes.json()])
-    if (!mr.member) {
-      setNotFound(true)
-      setLoading(false)
-      return
-    }
-    setMember(mr.member)
-    setEdit(mr.member)
-    setRates(rr.rates ?? [])
     setLoading(false)
-  }, [params.id])
+  }, [params.id, read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   const resendInvite = async () => {
     if (!member) return
     setInviting(true); setInviteMsg('')
-    const r = await fetch('/api/staff/invite/resend', {
+    const r = await saveFetch('/api/staff/invite/resend', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staff_member_id: params.id, business_id: member.business_id }),
     })
@@ -122,7 +124,7 @@ export default function StaffProfilePage() {
   const sendLoginLink = async () => {
     if (!member) return
     setSendingLoginLink(true); setLoginLinkMsg('')
-    const r = await fetch(`/api/staff/${params.id}/send-login-link`, { method: 'POST' })
+    const r = await saveFetch(`/api/staff/${params.id}/send-login-link`, { inline: true, method: 'POST' })
     const j = await r.json() as { email?: string; error?: string }
     setLoginLinkMsg(r.ok ? `Login link sent to ${j.email}` : (j.error ?? 'Failed to send'))
     setSendingLoginLink(false)
@@ -131,7 +133,8 @@ export default function StaffProfilePage() {
   const sendInvite = async () => {
     if (!member) return
     setInviting(true); setInviteMsg('')
-    const r = await fetch('/api/staff/invite', {
+    const r = await saveFetch('/api/staff/invite', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staff_member_id: params.id }),
     })
@@ -161,12 +164,8 @@ export default function StaffProfilePage() {
   const fetchVisaInsight = async () => {
     if (!member) return
     setLoadingInsight(true)
-    // Get business_id from the member's business
-    const r = await fetch('/api/staff/members?status=all').then(res => res.json()) as { members?: { id: string }[] }
-    // We need business_id — get it from the window/URL via another call
-    const bizR = await fetch('/api/integrations/status').then(res => res.json())
-    // Actually just use the staff-visa-insight endpoint with what we have
-    const snap = await fetch('/api/aria/staff-visa-insight', {
+    const snap = await saveFetch('/api/aria/staff-visa-insight', {
+      inline: true, alone: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staff_id: params.id, business_id: (member as unknown as Record<string,unknown>).business_id }),
     }).then(res => res.json()) as { insight?: string }
@@ -198,7 +197,9 @@ export default function StaffProfilePage() {
       <Link href="/dashboard/staff" className="text-sm hover:underline" style={{ color: '#7FB897' }}>← Back to team</Link>
     </div>
   )
-  if (!member) return null
+  if (!member) return loadFailed ? (
+    <div role="alert" className="p-6" style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>{loadFailed} <button type="button" onClick={() => { setLoadFailed(''); setLoading(true); void load() }} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid rgba(127,184,151,0.4)', background: 'transparent', color: 'inherit', fontSize: 15, cursor: 'pointer' }}>Try again</button></div>
+  ) : null
 
   const displayName = member.preferred_name ?? `${member.first_name} ${member.last_name}`
   const hasPortal = !!(member.portal_enabled && member.user_id)
@@ -351,7 +352,7 @@ export default function StaffProfilePage() {
           {row('Position', member.position, inp('position'))}
           {row('Employment type', member.employment_type?.replace('_', ' '),
             sel('employment_type', ['full_time','part_time','casual','contractor']))}
-          {row('Status', member.status, sel('status', ['active','inactive','terminated']))}
+          {row('Status', member.status, sel('status', ['active','on_leave','terminated']))}
           {row('Start date', member.start_date, inp('start_date', 'date'))}
           {row('Date of birth', member.date_of_birth, inp('date_of_birth', 'date'))}
           {row('Work email', member.work_email, inp('work_email', 'email'))}
@@ -434,6 +435,7 @@ export default function StaffProfilePage() {
                 style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
             {row('Pay frequency', member.pay_frequency, sel('pay_frequency', ['weekly','fortnightly','monthly']))}
           </div>
+          <NextRate id={params.id} onDone={load} />
           {rates.length > 0 && (
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Pay rate history</p>
@@ -481,6 +483,7 @@ export default function StaffProfilePage() {
       {/* Skills */}
       {tab === 'skills' && (
         <div>
+          <p style={{ fontSize: 14.5, margin: '0 0 10px' }}>Skills are given on <Link href="/staff/setup" style={{ color: '#7FB897' }}>Staff app set-up</Link>.</p>
           {!(member.staff_member_skills ?? []).length
             ? <p className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>No skills assigned.</p>
             : <div className="flex flex-wrap gap-2">
@@ -527,4 +530,16 @@ export default function StaffProfilePage() {
       )}
     </div>
   )
+}
+
+/** TEAM-3 — a pay rise that starts on a day: rosters and pay before it keep the old rate. */
+function NextRate({ id, onDone }: { id: string; onDone: () => void | Promise<void> }) {
+  const [rate, setRate] = useState(''), [from, setFrom] = useState(''), [busy, setBusy] = useState(false), n = Number(rate), ok = n >= 5 && n <= 500 && !!from
+  const box: React.CSSProperties = { display: 'block', width: '100%', minHeight: 44, marginTop: 4, padding: '8px 12px', borderRadius: 10, fontSize: 16, background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }
+  const save = async () => { setBusy(true); const r = await saveFetch(`/api/staff/members/${id}/pay-rates`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hourly_rate_dollars: n, rate_type: 'default', effective_from: from }) }); setBusy(false); if (r.ok) { setRate(''); setFrom(''); await onDone() } }
+  return <div style={{ color: 'var(--text-secondary, #A8B5A8)', fontSize: 14 }}>
+    <b style={{ color: 'var(--text-primary, #E8EDE7)', fontSize: 15 }}>A new rate from a date</b>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10, marginTop: 8 }}><label>New rate, $ an hour<input inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} style={box} /></label><label>Starts on<input type="date" value={from} onChange={e => setFrom(e.target.value)} style={box} /></label></div>
+    <button type="button" disabled={busy || !ok} onClick={() => void save()} style={{ minHeight: 44, marginTop: 10, padding: '0 16px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 15, opacity: busy || !ok ? 0.55 : 1, cursor: 'pointer' }}>{busy ? 'Saving…' : 'Set the new rate'}</button>
+  </div>
 }

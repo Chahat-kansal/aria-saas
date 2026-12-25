@@ -112,7 +112,7 @@ export default function RecipesPage() {
               <button onClick={addIngredient} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' }}>+ Add</button>
             </div>
             {ingredients.map((ing, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 8, marginBottom: 6 }}>
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto', gap: 8, marginBottom: 6 }}>
                 <input style={inp} placeholder="Ingredient name" value={ing.ingredient_name} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, ingredient_name: e.target.value } : x))} />
                 <input style={inp} type="number" step="0.1" placeholder="Qty" value={ing.quantity} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, quantity: e.target.value } : x))} />
                 <input style={inp} placeholder="Unit" value={ing.unit} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))} />
@@ -161,7 +161,7 @@ export default function RecipesPage() {
                       <span style={{ color: '#94A3B8' }}>{r.recipe_ingredients?.length ?? 0} ingredients</span>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
                     {r.cost_cents && <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Cost</div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#EF4444' }}>A${(r.cost_cents / 100).toFixed(2)}</div>

@@ -65,7 +65,7 @@ export default function NewPromotionPage() {
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif" }}>
       {/* Progress bar */}
       <div style={{ padding: '16px 28px', background: 'var(--bg-surface)', borderBottom: '1px solid var(--divider)' }}>
-        <div style={{ display: 'flex', gap: 0, maxWidth: 700 }}>
+        <div style={{ display: 'flex', gap: 0, maxWidth: 700, overflowX: 'auto' }}>
           {STEP_LABELS.map((label, i) => (
             <div key={label} style={{ display: 'flex', alignItems: 'center', flex: i < 4 ? 1 : 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: step > i + 1 ? 'pointer' : 'default' }} onClick={() => { if (step > i + 1) setStep(i + 1); }}>

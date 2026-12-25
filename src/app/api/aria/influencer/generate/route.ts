@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -140,7 +141,7 @@ async function _POST(req: NextRequest) {
 
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
   const [salesRes, topProductRes, reviewRes] = await Promise.all([
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bizId).eq('status','completed').gte('created_at', weekAgo),
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bizId).eq('status','completed').gte('created_at', weekAgo).order('id')),
     supabaseAdmin.from('pos_sale_items').select('quantity,pos_products(name,price)').eq('business_id', bizId).gte('created_at', weekAgo).order('quantity',{ascending:false}).limit(3),
     supabaseAdmin.from('reviews').select('rating,content,text,reviewer_name').eq('business_id', bizId).eq('rating',5).order('created_at',{ascending:false}).limit(1).maybeSingle(),
   ])

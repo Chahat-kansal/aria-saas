@@ -1,4 +1,5 @@
 /** STEAL-1 P3 — reads and the one write behind booking-extra.ts. Off unless the owner turned it on. */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { hourOfDayAEST } from '@/lib/date-au'
 import { loadExtras } from '@/lib/loyalty/extras-settings'
@@ -22,9 +23,9 @@ export async function findBookingExtra(businessId: string, time: string, party: 
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000).toISOString()
   const [biz, products, sales] = await Promise.all([
     supabaseAdmin.from('businesses').select('timezone').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_products').select(COLS).eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).limit(1000),
-    supabaseAdmin.from('pos_sales').select('id, created_at').eq('business_id', businessId).eq('status', 'completed')
-      .gte('created_at', since).order('created_at', { ascending: false }).limit(1000),
+    allRows(supabaseAdmin.from('pos_products').select(COLS).eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('id')),
+    allRows(supabaseAdmin.from('pos_sales').select('id, created_at').eq('business_id', businessId).eq('status', 'completed')
+      .gte('created_at', since).order('created_at', { ascending: false }).order('id')),
   ])
   for (const r of [biz, products, sales]) if (r.error) throw new Error('booking extra: ' + r.error.message)
   const tz = (biz.data?.timezone as string | null) ?? null
@@ -32,7 +33,7 @@ export async function findBookingExtra(businessId: string, time: string, party: 
     .filter(s => Math.abs(hourOfDayAEST(s.created_at, tz) - hour) <= 1).slice(0, MAX_SALES).map(s => s.id)
   const inSales = new Map<string, Set<string>>()
   const pages = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
-    supabaseAdmin.from('pos_sale_items').select('sale_id, product_id').eq('business_id', businessId).in('sale_id', ids.slice(i * 100, i * 100 + 100)).limit(1000)))
+    allRows(supabaseAdmin.from('pos_sale_items').select('sale_id, product_id').eq('business_id', businessId).in('sale_id', ids.slice(i * 100, i * 100 + 100)).order('id'))))
   for (const page of pages) {
     if (page.error) throw new Error('booking extra items: ' + page.error.message)
     for (const it of (page.data ?? []) as Array<{ sale_id: string; product_id: string | null }>) {

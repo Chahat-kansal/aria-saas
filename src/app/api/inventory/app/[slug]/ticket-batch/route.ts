@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -43,7 +44,7 @@ async function _POST(req: Request, { params }: Params) {
 
   // Load the products (scoped to this business) to snapshot real prices.
   const ids = Array.from(new Set(items.map(i => i.product_id)))
-  const { data: prods } = await supabaseAdmin.from('pos_products').select('id, name, price').in('id', ids).eq('business_id', bid)
+  const { data: prods } = await allRowsFor(ids, some => supabaseAdmin.from('pos_products').select('id, name, price').in('id', some).eq('business_id', bid).order('id'))
   const prodMap = new Map((prods ?? []).map(p => [p.id as string, p]))
 
   const { data: batch, error: bErr } = await supabaseAdmin.from('ticket_print_batches').insert({

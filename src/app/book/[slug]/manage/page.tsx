@@ -5,11 +5,12 @@ import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useParams } from 'next/navigation'
 import { BG, INK, INK_MUTED, ACCENT, ACCENT_TEXT, RED, FD, FB, glassCard, pillPrimary, pillOutline, localDateStr, fmtDateInTz } from '@/components/booking/tokens'
 import { businessToday } from '@/lib/date-au'
+import { useBackCloses } from '@/components/public/useBackCloses'
 
 function addDays(d: Date, n: number) { const r = new Date(d); r.setDate(r.getDate() + n); return r }
 function fmtTime(t: string | null) { if (!t) return ''; const [h, m] = t.split(':'); const hr = parseInt(h); return `${hr > 12 ? hr - 12 : hr || 12}:${m} ${hr >= 12 ? 'pm' : 'am'}` }
 
-const dangerBtn: React.CSSProperties = { background: RED, color: '#fff', border: 'none', borderRadius: 100, padding: '12px 20px', cursor: 'pointer', fontSize: 14, fontWeight: 700, fontFamily: FB, width: '100%' }
+const dangerBtn: React.CSSProperties = { background: RED, color: '#fff', border: 'none', borderRadius: 100, minHeight: 46, padding: '12px 20px', cursor: 'pointer', fontSize: 14, fontWeight: 700, fontFamily: FB, width: '100%' }
 
 interface Booking {
   id: string; business_id: string; status: string; customer_name: string; customer_email: string | null
@@ -24,6 +25,8 @@ function ManageContent({ slug }: { slug: string }) {
 
   const [booking, setBooking] = useState<Booking | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   const [action, setAction] = useState<'idle' | 'cancel' | 'reschedule'>('idle')
   const [newDate, setNewDate] = useState('')
   const [newTime, setNewTime] = useState('')
@@ -38,11 +41,14 @@ function ManageContent({ slug }: { slug: string }) {
 
   useEffect(() => {
     if (!token) { setLoading(false); return }
-    fetch(`/api/bookings/public?token=${token}`)
-      .then(r => r.json())
+    setLoading(true); setFailed(false)
+    fetch(`/api/bookings/public?token=${encodeURIComponent(token)}`)
+      .then(r => { if (r.status >= 500) throw new Error('server'); return r.json() })
       .then(d => { if (d.booking) setBooking(d.booking); setLoading(false) })
-      .catch(() => setLoading(false))
-  }, [token])
+      .catch(() => { setFailed(true); setLoading(false) }) // no signal is not "booking not found"
+  }, [token, tries])
+
+  useBackCloses(action !== 'idle' && !done, () => { setAction('idle'); setNewDate(''); setNewTime(''); setError('') }, false)
 
   useEffect(() => {
     if (!booking || !newDate) return
@@ -93,6 +99,13 @@ function ManageContent({ slug }: { slug: string }) {
 
   if (loading) return <p style={{ color: INK_MUTED, textAlign: 'center', padding: 40 }}>Loading…</p>
 
+  if (failed) return (
+    <div style={{ textAlign: 'center', padding: 40 }}>
+      <p style={{ color: INK, marginBottom: 16 }}>Your booking could not be loaded just now.</p>
+      <button onClick={() => setTries(n => n + 1)} style={{ ...pillPrimary, width: '100%', height: 48 }}>Try again</button>
+    </div>
+  )
+
   if (!booking) return (
     <div style={{ textAlign: 'center', padding: 40 }}>
       <p style={{ color: INK_MUTED, marginBottom: 12 }}>Booking not found. The link may have expired.</p>
@@ -114,8 +127,8 @@ function ManageContent({ slug }: { slug: string }) {
       <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(217,245,78,0.20)', border: '2px solid ' + ACCENT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, margin: '0 auto 16px', color: ACCENT_TEXT }}>✓</div>
       <h2 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 22, color: INK, margin: '0 0 8px' }}>Booking rescheduled!</h2>
       <div style={{ ...glassCard, padding: 20, textAlign: 'left', margin: '20px auto', maxWidth: 340 }}>
-        <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📅 {fmtD(booking.booking_date)}</p>
-        {booking.booking_time && <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>🕐 {fmtTime(booking.booking_time)}</p>}
+        <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>📅 {fmtD(booking.booking_date)}</p>
+        {booking.booking_time && <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>🕐 {fmtTime(booking.booking_time)}</p>}
       </div>
     </div>
   )
@@ -124,14 +137,16 @@ function ManageContent({ slug }: { slug: string }) {
     <div>
       <p style={{ fontSize: 14, fontWeight: 700, color: INK, marginBottom: 8, fontFamily: FB }}>Your booking</p>
       <div style={{ ...glassCard, padding: '14px 18px', marginBottom: 20 }}>
-        {booking.booking_services && <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📋 {booking.booking_services.name}</p>}
-        <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📅 {fmtD(booking.booking_date)}</p>
-        {booking.booking_time && <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>🕐 {fmtTime(booking.booking_time)}</p>}
-        <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>👤 {booking.customer_name}</p>
-        <span style={{ display: 'inline-block', marginTop: 8, fontSize: 11, padding: '3px 10px', borderRadius: 100, background: booking.status === 'confirmed' ? ACCENT : 'rgba(239,68,68,0.10)', color: booking.status === 'confirmed' ? ACCENT_TEXT : RED, fontWeight: 700, textTransform: 'capitalize' }}>{booking.status}</span>
+        {booking.booking_services && <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>📋 {booking.booking_services.name}</p>}
+        <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>📅 {fmtD(booking.booking_date)}</p>
+        {booking.booking_time && <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>🕐 {fmtTime(booking.booking_time)}</p>}
+        <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>👤 {booking.customer_name}</p>
+        <span style={{ display: 'inline-block', marginTop: 8, fontSize: 11, padding: '3px 10px', borderRadius: 100, background: /cancel|no_show/.test(booking.status) ? 'rgba(239,68,68,0.10)' : ACCENT, color: /cancel|no_show/.test(booking.status) ? RED : ACCENT_TEXT, fontWeight: 700, textTransform: 'capitalize' }}>{booking.status.replace(/_/g, ' ')}</span>
       </div>
 
-      {booking.status !== 'cancelled' && booking.status !== 'completed' && action === 'idle' && (
+      {booking.booking_date < today && booking.status !== 'cancelled' && <p style={{ fontSize: 14, color: INK, textAlign: 'center' }}>This booking has passed. <a href={`/book/${slug}`} style={{ color: INK, fontWeight: 700 }}>Make a new one</a></p>}
+
+      {booking.booking_date >= today && booking.status !== 'cancelled' && booking.status !== 'completed' && action === 'idle' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button onClick={() => setAction('reschedule')} style={{ ...pillPrimary, height: 46 }}>Reschedule booking</button>
           <button onClick={() => setAction('cancel')} style={dangerBtn}>Cancel booking</button>
@@ -155,11 +170,11 @@ function ManageContent({ slug }: { slug: string }) {
         <div>
           <p style={{ fontSize: 14, fontWeight: 700, color: INK, marginBottom: 12, fontFamily: FB }}>Choose a new date</p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-            <button onClick={() => setWeekOf(p => addDays(p, -7))} style={{ background: 'rgba(255,255,255,0.72)', border: 'none', borderRadius: 100, padding: '6px 14px', cursor: 'pointer', color: INK, fontSize: 16 }}>‹</button>
+            <button onClick={() => setWeekOf(p => addDays(p, -7))} style={{ background: 'rgba(255,255,255,0.72)', border: 'none', borderRadius: 100, width: 48, height: 44, cursor: 'pointer', color: INK, fontSize: 20 }} aria-label="Week before">‹</button>
             <span style={{ fontSize: 12, color: INK_MUTED, flex: 1, textAlign: 'center', fontFamily: FB }}>
               {weekDays[0].toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – {weekDays[6].toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}
             </span>
-            <button onClick={() => setWeekOf(p => addDays(p, 7))} style={{ background: 'rgba(255,255,255,0.72)', border: 'none', borderRadius: 100, padding: '6px 14px', cursor: 'pointer', color: INK, fontSize: 16 }}>›</button>
+            <button onClick={() => setWeekOf(p => addDays(p, 7))} style={{ background: 'rgba(255,255,255,0.72)', border: 'none', borderRadius: 100, width: 48, height: 44, cursor: 'pointer', color: INK, fontSize: 20 }} aria-label="Week after">›</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 6, marginBottom: 16 }}>
             {weekDays.map(d => {
@@ -167,11 +182,11 @@ function ManageContent({ slug }: { slug: string }) {
               const isPast = ds < today
               const isSel = ds === newDate
               return (
-                <div key={ds} onClick={() => !isPast && (setNewDate(ds), setNewTime(''))}
-                  style={{ borderRadius: 12, padding: '10px 4px', textAlign: 'center', cursor: isPast ? 'not-allowed' : 'pointer', background: isSel ? ACCENT : 'rgba(255,255,255,0.72)', opacity: isPast ? 0.38 : 1 }}>
-                  <p style={{ fontSize: 10, color: isSel ? ACCENT_TEXT : INK_MUTED, margin: '0 0 4px', fontFamily: FB }}>{d.toLocaleDateString('en-AU', { weekday: 'narrow' })}</p>
+                <button key={ds} disabled={isPast} aria-label={fmtD(ds)} aria-pressed={isSel} onClick={() => { setNewDate(ds); setNewTime(''); setError('') }}
+                  style={{ border: 'none', borderRadius: 12, padding: '10px 4px', textAlign: 'center', cursor: isPast ? 'not-allowed' : 'pointer', background: isSel ? ACCENT : 'rgba(255,255,255,0.72)', opacity: isPast ? 0.38 : 1 }}>
+                  <p style={{ fontSize: 12, color: isSel ? ACCENT_TEXT : INK_MUTED, margin: '0 0 4px', fontFamily: FB }}>{d.toLocaleDateString('en-AU', { weekday: 'narrow' })}</p>
                   <p style={{ fontSize: 14, fontWeight: 700, color: isSel ? ACCENT_TEXT : INK, margin: 0, fontFamily: FB }}>{d.getDate()}</p>
-                </div>
+                </button>
               )
             })}
           </div>
@@ -186,10 +201,10 @@ function ManageContent({ slug }: { slug: string }) {
                   <p style={{ fontSize: 13, color: INK_MUTED, marginBottom: 8, fontFamily: FB }}>Select a time</p>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                     {slots.map(t => (
-                      <div key={t} onClick={() => setNewTime(t)}
-                        style={{ borderRadius: 100, padding: '10px 4px', textAlign: 'center', cursor: 'pointer', background: newTime === t ? ACCENT : 'rgba(255,255,255,0.72)', color: newTime === t ? ACCENT_TEXT : INK, fontWeight: 700, fontSize: 13, fontFamily: FB }}>
+                      <button key={t} aria-pressed={newTime === t} onClick={() => setNewTime(t)}
+                        style={{ border: 'none', borderRadius: 100, minHeight: 44, padding: '10px 4px', textAlign: 'center', cursor: 'pointer', background: newTime === t ? ACCENT : 'rgba(255,255,255,0.72)', color: newTime === t ? ACCENT_TEXT : INK, fontWeight: 700, fontSize: 13, fontFamily: FB }}>
                         {fmtTime(t)}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </>
@@ -216,7 +231,7 @@ export default function ManagePage() {
       <div style={{ maxWidth: 480, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
           <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 24, fontWeight: 400, color: INK, margin: '0 0 4px' }}>Manage your booking</h1>
-          <p style={{ fontSize: 13, color: INK_MUTED }}>Cancel or reschedule your appointment</p>
+          <p style={{ fontSize: 13, color: INK_MUTED }}>Cancel it or move it to another time</p>
         </div>
         <Suspense fallback={<p style={{ color: INK_MUTED, textAlign: 'center' }}>Loading…</p>}>
           <ManageContent slug={slug} />

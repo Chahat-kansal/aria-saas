@@ -2,6 +2,9 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { toAESTWallClock } from '@/lib/date-au'
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -33,22 +36,23 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   // Cross-reference with timesheets — find who was working on variance nights
   // Get all timesheets for the same date range
-  const { data: timesheets } = await supabase
+  const { data: timesheets } = await allRows(supabase
     .from('pos_timesheets')
     .select('staff_name, staff_id, clock_in, clock_out, pay_rate_cents')
     .eq('business_id', bid)
     .gte('clock_in', ninetyDaysAgo)
-    .not('clock_out', 'is', null)
+    .not('clock_out', 'is', null).order('id'))
 
   // Build variance by day of week
   const dowVariances: Record<number, number[]> = {}
   const staffVariances: Record<string, number[]> = {}
   const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 
+  const tz = await resolveBusinessTimezone(bid) // the shop's own night, not London's
   for (const s of sessions) {
     if (s.variance_cents == null || !s.closed_at) continue
-    const d = new Date(s.closed_at)
-    const dow = d.getDay()
+    const d = toAESTWallClock(s.closed_at, tz)
+    const dow = d.getUTCDay()
     if (!dowVariances[dow]) dowVariances[dow] = []
     dowVariances[dow].push(s.variance_cents)
 

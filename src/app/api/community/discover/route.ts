@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getCommunityMember } from '@/lib/community/session'
@@ -89,8 +90,8 @@ export async function GET() {
     if (ids.length > 0) {
       const nowIso = new Date().toISOString()
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
-      const { data: salesRows } = await supabaseAdmin.from('pos_sales')
-        .select('business_id').in('business_id', ids).eq('status', 'completed').gte('created_at', twoHoursAgo)
+      const { data: salesRows } = await allRowsFor(ids, some => supabaseAdmin.from('pos_sales')
+        .select('business_id').in('business_id', some).eq('status', 'completed').gte('created_at', twoHoursAgo).order('id'))
       for (const s of (salesRows ?? []) as { business_id: string }[]) busyMap[s.business_id] = (busyMap[s.business_id] ?? 0) + 1
       const { data: promoRows } = await supabaseAdmin.from('pos_promotions')
         .select('business_id').in('business_id', ids).eq('is_active', true)

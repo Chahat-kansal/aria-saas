@@ -356,7 +356,7 @@ export default function GiftCardsPage() {
             <PaidByPicker value={paidBy} onChange={v => { setPaidBy(v); setReloadError(null); }} />
             {reloadError && <p role="alert" style={{ fontSize: 13, color: C.red }}>{reloadError}</p>}
             <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={reloadGiftCard} disabled={reloading} style={{ flex: 1, background: '#2D5240', color: '#006AFF', border: 'none', borderRadius: 8, padding: '10px 0', cursor: 'pointer', fontWeight: 600 }}>
+              <button onClick={reloadGiftCard} disabled={reloading} style={{ flex: 1, background: '#2D5240', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 0', cursor: 'pointer', fontWeight: 600 }}>
                 {reloading ? 'Adding…' : 'Add funds'}
               </button>
               <button onClick={() => { setReloadCard(null); setReloadAmount(''); setPaidBy(null); setReloadError(null); }} style={{ flex: 1, background: 'transparent', color: C.muted, border: `1px solid transparent`, borderRadius: 8, padding: '10px 0', cursor: 'pointer' }}>

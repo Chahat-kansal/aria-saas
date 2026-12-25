@@ -17,7 +17,8 @@ import { loadAwardContext } from '@/lib/staff/roster'
 import { AWARD_RULES } from '@/lib/staff/award-rules'
 import { venueToday } from '@/lib/staff/schedule-week'
 import { applicantUrl, businessById, changeApp, changeHiring, GAP_DAYS, jobsUrl, loadHiring, openGaps, summarise } from '@/lib/staff/hiring-store'
-import { gapFit, isClosed, normaliseHiring, protectedTopic, topicWords, type Application, type Job } from '@/lib/staff/hiring'
+import { writeAd } from '@/lib/staff/staff-writer'
+import { gapFit, isClosed, KIND_WORDS, normaliseHiring, protectedTopic, topicWords, type Application, type Job } from '@/lib/staff/hiring'
 
 const no = (error: string, status = 400) => NextResponse.json({ error }, { status })
 const YMD = /^\d{4}-\d{2}-\d{2}$/, WHEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
@@ -33,7 +34,7 @@ async function _GET() {
   const floors = kinds.map(k => ({ award: AWARD_RULES[k].name, cents: Math.round(Math.min(...AWARD_RULES[k].classifications.map(c => c.hourly)) * 100) }))
   const apps = Object.values(d.apps)
   return NextResponse.json({
-    today: venueToday(ctx.timezone as string), business: { name: b.name }, link: jobsUrl(b.slug), settings: d.settings, floors, gaps, gap_days: GAP_DAYS,
+    today: venueToday(ctx.timezone as string), business: { id: bid, name: b.name }, link: jobsUrl(b.slug), settings: d.settings, floors, gaps, gap_days: GAP_DAYS,
     jobs: Object.values(d.jobs).sort((x, y) => y.created_at.localeCompare(x.created_at)),
     // Oldest first, always: the order they applied in is the only order.
     applications: apps.sort((x, y) => x.at.localeCompare(y.at)).map(a => ({ ...a, file: a.file ? { kind: a.file.kind } : null, link: applicantUrl(bid, a), fit: gapFit(a.available, gaps), applied_before: apps.some(o => o.id !== a.id && o.at < a.at && o.email.toLowerCase() === a.email.toLowerCase()) })),
@@ -53,6 +54,7 @@ async function _PUT(req: Request) {
 
 const cents = z.number().int().min(100).max(50000), kind = z.enum(['casual', 'part_time', 'full_time']), app = { app_id: z.string().uuid() }, words = (max: number) => z.string().trim().max(max)
 const Action = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('draft_job'), title: words(80).min(2), kind, notes: words(3000).min(20) }),
   z.object({ action: z.literal('save_job'), id: z.string().uuid().optional(), title: words(80).min(2), kind, about: words(3000), pay_from_cents: cents.nullable(), pay_to_cents: cents.nullable(), criteria: z.array(words(160)).max(8), questions: z.array(words(200)).max(6), over_18: z.boolean(), open: z.boolean() }),
   z.object({ action: z.literal('shortlist'), ...app }), z.object({ action: z.literal('back_to_new'), ...app }),
   z.object({ action: z.literal('note'), ...app, text: words(600).min(1) }),
@@ -84,6 +86,14 @@ async function _POST(req: Request) {
       return { doc: { ...d, jobs: { ...d.jobs, [job.id]: job } }, result: job.id }
     })
     return result ? NextResponse.json({ ok: true, id: result }) : no('That job was not found.', 404)
+  }
+
+  if (b.action === 'draft_job') {
+    if (!(await loadHiring(bid)).settings.ai_on) return no('AI help in hiring is off. Switch it on in Settings first.')
+    const bad = protectedTopic(b.notes)
+    if (bad) return no(topicWords(bad))
+    const d = await writeAd(bid, b.title, KIND_WORDS[b.kind], b.notes)
+    return d ? NextResponse.json({ ok: true, draft: d }) : no('Aria could not draft that just now. Your notes are still there.', 503)
   }
 
   const doc = await loadHiring(bid), cur = doc.apps[b.app_id]

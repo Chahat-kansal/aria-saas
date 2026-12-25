@@ -73,7 +73,7 @@ export default async function DownloadPage() {
         <h1 style={{ fontSize: 36, fontWeight: 700, color: '#fff', margin: '0 0 12px', fontFamily: "var(--font-fraunces, Fraunces),serif" }}>
           The desktop app
         </h1>
-        <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.5)', margin: '0 0 40px', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.7)', margin: '0 0 40px', lineHeight: 1.6 }}>
           Your business, one machine, always on. Boots straight into Aria OS — no browser tab to lose.
         </p>
 
@@ -105,10 +105,10 @@ export default async function DownloadPage() {
                 </svg>
                 Download for Windows
               </a>
-              <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.4)', margin: 0 }}>
+              <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.7)', margin: 0 }}>
                 {release.version && <>Version {release.version} · </>}{release.sizeLabel} · Windows 10/11 · .exe installer
               </p>
-              <a href={release.releaseUrl} style={{ fontSize: 12.5, color: 'rgba(127,184,151,0.75)', textDecoration: 'none' }}>
+              <a href={release.releaseUrl} style={{ fontSize: 12.5, color: 'rgba(127,184,151,0.95)', textDecoration: 'none' }}>
                 Release notes ↗
               </a>
             </>
@@ -124,17 +124,17 @@ export default async function DownloadPage() {
               >
                 Download for Windows
               </a>
-              <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.4)', margin: 0 }}>Windows 10/11 · .exe installer</p>
+              <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.7)', margin: 0 }}>Windows 10/11 · .exe installer</p>
             </>
           ) : (
             <>
               <div style={{
                 padding: '12px 22px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)',
-                color: 'rgba(255,255,255,0.5)', fontWeight: 600, fontSize: 15,
+                color: 'rgba(255,255,255,0.7)', fontWeight: 600, fontSize: 15,
               }}>
                 Coming soon
               </div>
-              <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.35)', margin: 0, maxWidth: 320 }}>
+              <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.7)', margin: 0, maxWidth: 320 }}>
                 The Windows installer isn't published yet — check back shortly, or{' '}
                 <a href="/contact" style={{ color: '#7FB897' }}>get in touch</a> for early access.
               </p>
@@ -142,8 +142,8 @@ export default async function DownloadPage() {
           )}
         </div>
 
-        <p style={{ marginTop: 32, fontSize: 12, color: 'rgba(255,255,255,0.2)' }}>
-          Prefer the browser? <a href="https://www.ariaos.site" style={{ color: 'rgba(127,184,151,0.6)' }}>ariaos.site</a> works exactly the same, no install required.
+        <p style={{ marginTop: 32, fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
+          Prefer the browser? <a href="https://www.ariaos.site" style={{ color: 'rgba(127,184,151,0.95)' }}>ariaos.site</a> works exactly the same, no install required.
         </p>
       </div>
     </div>

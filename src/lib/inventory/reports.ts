@@ -1,3 +1,6 @@
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { businessToday, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { computeStockValue } from '@/lib/inventory/stock-value'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
@@ -61,24 +64,22 @@ const money = (n: number) => `$${(Number(n) || 0).toLocaleString('en-AU', { mini
 function aestDate(d = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
 }
-/** Period window in ISO (UTC) with an AEST-day basis. daily = the given date (default today); weekly = 7 days back. */
-export function periodRange(period: Period, dateStr?: string): { start: string; end: string; label: string } {
-  const day = dateStr || aestDate()
+/** Period window as instants, in the shop's own days. daily = the given date (default today); weekly = 7 days back. */
+export function periodRange(period: Period, dateStr?: string, tz?: string | null): { start: string; end: string; label: string } {
+  const day = dateStr || businessToday(tz)
   if (period === 'weekly') {
-    const endD = new Date(`${day}T23:59:59+10:00`)
-    const startD = new Date(endD.getTime() - 7 * 86400_000 + 1000)
-    const startDay = aestDate(startD)
-    return { start: new Date(`${startDay}T00:00:00+10:00`).toISOString(), end: endD.toISOString(), label: `${startDay} → ${day} (7 days)` }
+    const startDay = addDaysYmd(day, -6)
+    return { start: toAESTStart(startDay, tz), end: toAESTEnd(day, tz), label: `${startDay} → ${day} (7 days)` }
   }
-  return { start: new Date(`${day}T00:00:00+10:00`).toISOString(), end: new Date(`${day}T23:59:59+10:00`).toISOString(), label: day }
+  return { start: toAESTStart(day, tz), end: toAESTEnd(day, tz), label: day }
 }
 
 /** Net units sold per product in the window (completed sales, quantity − returned_quantity). */
 async function soldByProduct(sb: SupabaseClient, bid: string, start: string, end: string): Promise<Map<string, { name: string; sold: number }>> {
-  const { data } = await sb.from('pos_sale_items')
+  const { data } = await allRows(sb.from('pos_sale_items')
     .select('product_id, product_name, quantity, returned_quantity, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
-    .gte('pos_sales.created_at', start).lte('pos_sales.created_at', end).limit(40000)
+    .gte('pos_sales.created_at', start).lte('pos_sales.created_at', end).order('id'))
   const m = new Map<string, { name: string; sold: number }>()
   for (const r of (data ?? []) as Array<{ product_id: string | null; product_name: string | null; quantity: number | null; returned_quantity: number | null }>) {
     if (!r.product_id) continue
@@ -95,10 +96,10 @@ async function soldByProduct(sb: SupabaseClient, bid: string, start: string, end
  *  `costed_revenue`, so realised margin reflects only the costed portion (never a fabricated 100%). Used by Top
  *  sellers (ABC) and Margin. */
 async function soldDetailByProduct(sb: SupabaseClient, bid: string, start: string, end: string): Promise<Map<string, { name: string; units: number; revenue: number; cost: number; costed_revenue: number }>> {
-  const { data } = await sb.from('pos_sale_items')
+  const { data } = await allRows(sb.from('pos_sale_items')
     .select('product_id, product_name, quantity, returned_quantity, line_total, unit_price, cost_price, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
-    .gte('pos_sales.created_at', start).lte('pos_sales.created_at', end).limit(40000)
+    .gte('pos_sales.created_at', start).lte('pos_sales.created_at', end).order('id'))
   const m = new Map<string, { name: string; units: number; revenue: number; cost: number; costed_revenue: number }>()
   for (const r of (data ?? []) as Array<{ product_id: string | null; product_name: string | null; quantity: number | null; returned_quantity: number | null; line_total: number | null; unit_price: number | null; cost_price: number | null }>) {
     if (!r.product_id) continue
@@ -120,7 +121,7 @@ async function soldDetailByProduct(sb: SupabaseClient, bid: string, start: strin
 
 /** product_id → category (null → 'Uncategorised'). One query; used by the Margin report's category roll-up. */
 async function productCategories(sb: SupabaseClient, bid: string): Promise<Map<string, string>> {
-  const { data } = await sb.from('pos_products').select('id, category').eq('business_id', bid).limit(20000)
+  const { data } = await allRows(sb.from('pos_products').select('id, category').eq('business_id', bid).order('id'))
   const m = new Map<string, string>()
   for (const p of (data ?? []) as Array<{ id: string; category: string | null }>) m.set(p.id, (p.category ?? '').trim() || 'Uncategorised')
   return m
@@ -136,9 +137,9 @@ export async function reportKpis(sb: SupabaseClient, bid: string, outletId: stri
   const [sv, sold] = await Promise.all([computeStockValue(sb, bid, outletId), soldByProduct(sb, bid, range.start, range.end)])
   let unitsSold = 0; for (const v of sold.values()) unitsSold += v.sold
   // shrinkage = waste $ (cents→$) + |negative adjustments × cost|
-  const { data: waste } = await sb.from('pos_waste_log').select('cost_cents').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end)
+  const { data: waste } = await allRows(sb.from('pos_waste_log').select('cost_cents').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).order('id'))
   const wasteDollars = (waste ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0) / 100
-  const { data: adj } = await sb.from('pos_stock_adjustments').select('product_id, adjustment_qty').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end)
+  const { data: adj } = await allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).order('id'))
   let adjDollars = 0
   if ((adj ?? []).length) {
     const sv2 = sv.products
@@ -205,8 +206,8 @@ async function rShrinkageWaste(sb: SupabaseClient, bid: string, outletId: string
   const sv = await computeStockValue(sb, bid, outletId)
   const costMap = new Map(sv.products.map(p => [p.id, p.unit_cost ?? 0]))
   const nameMap = new Map(sv.products.map(p => [p.id, p.name]))
-  const { data: waste } = await sb.from('pos_waste_log').select('product_id, product_name, quantity, reason, recorded_by, cost_cents').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).limit(2000)
-  const { data: adj } = await sb.from('pos_stock_adjustments').select('product_id, adjustment_qty, reason, adjusted_by').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).limit(2000)
+  const { data: waste } = await allRows(sb.from('pos_waste_log').select('product_id, product_name, quantity, reason, recorded_by, cost_cents').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).order('id'))
+  const { data: adj } = await allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty, reason, adjusted_by').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).order('id'))
 
   const byProduct = new Map<string, { name: string; units: number; dollars: number }>()
   const byStaff = new Map<string, { units: number; dollars: number }>()
@@ -289,17 +290,17 @@ async function rCountAccuracy(sb: SupabaseClient, bid: string, range: { start: s
 }
 
 async function rReceivedVsOrdered(sb: SupabaseClient, bid: string, range: { start: string; end: string }): Promise<{ sections: ReportSection[]; note: string | null }> {
-  const { data: pos, error: posErr } = await sb.from('pos_purchase_orders')
+  const { data: pos, error: posErr } = await allRows(sb.from('pos_purchase_orders')
     .select('id, order_number, total, status, created_at, received_at, pos_suppliers(name)')
-    .eq('business_id', bid).gte('created_at', range.start).lte('created_at', range.end).limit(500)
+    .eq('business_id', bid).gte('created_at', range.start).lte('created_at', range.end).order('id'))
 
   if (posErr) throw new Error('Purchase orders could not be read: ' + posErr.message) // an empty report would say nothing was ordered
 
   const receivedIds = (pos ?? []).filter(p => p.status === 'received').map(p => p.id as string)
   const { data: items } = receivedIds.length
-    ? await sb.from('pos_purchase_order_items')
+    ? await allRowsFor(receivedIds, some => sb.from('pos_purchase_order_items')
         .select('order_id, product_name, quantity_ordered, quantity_received, unit_cost')
-        .in('order_id', receivedIds).limit(5000)
+        .in('order_id', some).order('id'))
     : { data: [] as Array<Record<string, unknown>> }
 
   const poLabel = (p: Record<string, unknown>) => String(p.order_number ?? p.id).slice(0, 14)
@@ -359,8 +360,8 @@ async function rMovementAudit(sb: SupabaseClient, bid: string, range: { start: s
   const sv = await computeStockValue(sb, bid, null)
   const nameMap = new Map(sv.products.map(p => [p.id, p.name]))
   const [{ data: adj }, { data: waste }] = await Promise.all([
-    sb.from('pos_stock_adjustments').select('product_id, adjustment_qty, reason, adjusted_by, created_at').eq('business_id', bid).gte('created_at', range.start).lte('created_at', range.end).order('created_at', { ascending: false }).limit(500),
-    sb.from('pos_waste_log').select('product_id, product_name, quantity, reason, recorded_by, recorded_at').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).order('recorded_at', { ascending: false }).limit(500),
+    allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty, reason, adjusted_by, created_at').eq('business_id', bid).gte('created_at', range.start).lte('created_at', range.end).order('created_at', { ascending: false }).order('id')),
+    allRows(sb.from('pos_waste_log').select('product_id, product_name, quantity, reason, recorded_by, recorded_at').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).order('recorded_at', { ascending: false }).order('id')),
   ])
   const ev: Array<{ at: string; name: string; type: string; qty: string; by: string }> = []
   for (const a of adj ?? []) ev.push({ at: a.created_at as string, name: nameMap.get(a.product_id as string) ?? 'Item', type: (a.reason as string) ?? 'adjust', qty: `${Number(a.adjustment_qty) > 0 ? '+' : ''}${Number(a.adjustment_qty)}`, by: (a.adjusted_by as string) ?? '—' })
@@ -536,7 +537,7 @@ async function rFoodCostVariance(sb: SupabaseClient, bid: string, outletId: stri
 
 /** Main entry — generate one report's structured data for a period/outlet. */
 export async function generateReport(sb: SupabaseClient, bid: string, type: ReportType, period: Period, outletId: string | null, dateStr?: string): Promise<ReportData> {
-  const range = periodRange(period, dateStr)
+  const range = periodRange(period, dateStr, await resolveBusinessTimezone(bid))
   const title = REPORT_LIBRARY.find(r => r.type === type)?.title ?? type
   const [bizName, built, kpis] = await Promise.all([
     businessName(sb, bid),

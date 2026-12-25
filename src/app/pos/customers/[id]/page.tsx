@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { LineChart, Line, ResponsiveContainer, Tooltip } from 'recharts';
+import EditCustomer from '@/components/pos/EditCustomer';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
 
 interface Customer {
@@ -57,6 +58,9 @@ export default function CustomerDetailPage() {
   const [consentSaving, setConsentSaving] = useState(false);
   const [insight, setInsight] = useState<string[] | null>(null);
   const [insightLoading, setInsightLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
+  // The list's Edit button lands here with ?edit=1.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('edit') === '1') setEditing(true); }, []);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsText, setSmsText] = useState('');
   const [smsSending, setSmsSending] = useState(false);
@@ -234,6 +238,7 @@ export default function CustomerDetailPage() {
 
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
+      {editing && <EditCustomer customer={customer} onClose={() => setEditing(false)} onSaved={c => setCustomer({ ...customer, ...c })} />}
       {/* Header */}
       <div style={{ padding: '16px 24px', background: 'var(--bg-surface)', borderBottom: '1px solid var(--divider)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -249,7 +254,7 @@ export default function CustomerDetailPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Link href={`/pos/customers/${id}/edit`} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>✏️ Edit</Link>
+          <button onClick={() => setEditing(true)} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>✏️ Edit</button>
           {customer.phone && (
             <button onClick={() => { setSmsText(''); setSmsResult(null); setShowSmsModal(true); }} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               💬 Send SMS
@@ -323,9 +328,9 @@ export default function CustomerDetailPage() {
         </div>
 
         {/* Tabs */}
-        <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--divider)' }}>
+        <div style={{ display: 'flex', gap: 0, overflowX: 'auto', borderBottom: '1px solid var(--divider)' }}>
           {TABS.map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)} style={{ padding: '9px 18px', border: 'none', borderBottom: `2px solid ${activeTab === tab ? C.violet : 'transparent'}`, background: 'transparent', color: activeTab === tab ? C.violet : C.muted, fontSize: 13, fontWeight: activeTab === tab ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <button key={tab} onClick={() => setActiveTab(tab)} style={{ flexShrink: 0, whiteSpace: 'nowrap', padding: '9px 18px', border: 'none', borderBottom: `2px solid ${activeTab === tab ? C.violet : 'transparent'}`, background: 'transparent', color: activeTab === tab ? C.violet : C.muted, fontSize: 13, fontWeight: activeTab === tab ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit' }}>
               {tab}
             </button>
           ))}

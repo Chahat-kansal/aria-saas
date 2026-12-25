@@ -18,14 +18,15 @@ const tables: string[] = []
 function builder(table: string) {
   let single = false
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'not', 'neq', 'or', 'order', 'limit', 'filter', 'in', 'is', 'ilike']) b[m] = () => b
+  for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'not', 'neq', 'or', 'order', 'limit', 'filter', 'in', 'is', 'ilike', 'range']) b[m] = () => b
   b.single = () => { single = true; return b }
   b.maybeSingle = () => { single = true; return b }
   b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
     inFlight++; peak = Math.max(peak, inFlight); tables.push(table)
     return new Promise(r => setTimeout(r, 15)).then(() => {
       inFlight--
-      return single ? { data: null, error: null, count: 0 } : { data: [], error: null, count: 0 }
+      // One sale, so the chained line-item read has an id to ask for (COLUMN-TRUTH: no ids, no request).
+      return single ? { data: null, error: null, count: 0 } : { data: table === 'pos_sales' ? [{ id: 's1', total_amount: 5, created_at: new Date().toISOString() }] : [], error: null, count: 0 }
     }).then(res, rej)
   }
   return b

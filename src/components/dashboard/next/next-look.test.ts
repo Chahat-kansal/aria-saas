@@ -46,7 +46,7 @@ describe('the painter', () => {
     expect(to('#1877f2', 'bg')).toBeNull(); expect(to('#fef3c7', 'bg')).toBe('rgb(240 163 94/.12)'); expect(to('rgba(0,0,0,0)', 'bg')).toBeNull()
   })
   it('leaves alone what the owner coloured: a price ticket prints in its own colours', () => {
-    for (const [f, n] of [['components/tickets/PriceTicketApp.tsx', 2], ['app/dashboard/website-chat/page.tsx', 1], ['app/dashboard/studio/page.tsx', 1], ['app/dashboard/staff/page.tsx', 1], ['app/dashboard/staff/new/page.tsx', 1], ['app/dashboard/staff/messages/page.tsx', 1], ['app/dashboard/staff/[id]/page.tsx', 1], ['app/dashboard/staff/inventory-team/page.tsx', 3], ['components/staff/RosterGrid.tsx', 1], ['components/dashboard/LoyaltyExtensions.tsx', 2]] as const) expect(read('src/' + f).match(/\bdata-own\b/g)?.length, f).toBe(n)
+    for (const [f, n] of [['components/tickets/PriceTicketApp.tsx', 2], ['app/dashboard/website-chat/page.tsx', 1], ['app/dashboard/studio/page.tsx', 1], ['components/staff/TeamList.tsx', 1], ['app/dashboard/staff/new/page.tsx', 1], ['app/dashboard/staff/[id]/page.tsx', 1], ['app/dashboard/staff/inventory-team/page.tsx', 3], ['components/staff/RosterGrid.tsx', 1], ['components/dashboard/LoyaltyExtensions.tsx', 2]] as const) expect(read('src/' + f).match(/\bdata-own\b/g)?.length, f).toBe(n)
   })
   it('a phone can always open the menu: the bottom tabs clear the browser toolbar, and the top bar has a button too', () => {
     expect(read('src/styles/look-next.css')).toMatch(/\.aria-shell \{ height: 100dvh; \}/)

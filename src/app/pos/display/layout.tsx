@@ -5,10 +5,10 @@ export const metadata: Metadata = {
 };
 
 export default function DisplayLayout({ children }: { children: React.ReactNode }) {
+  // The app already gives every page its <html> and <body>. A second pair here made the browser throw the server's
+  // page away and draw it again. The fonts and styles below work from inside the page.
   return (
-    <html lang="en">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <div data-pos="customer-display" style={{ width: '100%', height: '100dvh' }}>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
@@ -16,7 +16,7 @@ export default function DisplayLayout({ children }: { children: React.ReactNode 
         />
         <style>{`
           *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-          html, body, #__next { width: 100%; height: 100%; overflow: hidden; background: #050308; }
+          html, body { width: 100%; height: 100%; overflow: hidden; background: #050308; }
           @keyframes idle-float  { 0%,100%{transform:translateY(0)}  50%{transform:translateY(-10px)} }
           @keyframes orb-breathe { 0%,100%{transform:scale(1);opacity:0.8} 50%{transform:scale(1.08);opacity:1} }
           @keyframes paid-ring   { 0%{transform:scale(0.5);opacity:0.8} 100%{transform:scale(2.2);opacity:0} }
@@ -25,8 +25,7 @@ export default function DisplayLayout({ children }: { children: React.ReactNode 
           @keyframes fade-up     { from{transform:translateY(14px);opacity:0} to{transform:translateY(0);opacity:1} }
           @keyframes float-in    { from{transform:translateX(22px) scale(0.97);opacity:0} to{transform:translateX(0) scale(1);opacity:1} }
         `}</style>
-      </head>
-      <body style={{ width: '100%', height: '100%' }}>{children}</body>
-    </html>
+      {children}
+    </div>
   );
 }

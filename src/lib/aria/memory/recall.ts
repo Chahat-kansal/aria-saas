@@ -119,6 +119,8 @@ export async function fetchRecentSummaries(
   days = 7
 ): Promise<ConversationSummary[]> {
   try {
+    // FEAT-186 — a paused memory (or a chat with memory off) must not come back in through the day's summaries.
+    if (!(await readPrivacySettings(businessId)).memoryEnabled) return []
     const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
     const { data } = await supabaseAdmin
       .from('aria_conversation_summaries')

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -39,12 +40,11 @@ async function _POST(req: Request) {
   // Multi-candidate selection when no productId provided
   if (!resolvedProductId) {
     const cutoff = new Date(Date.now() - 28 * 86400_000).toISOString()
-    const { data: items } = await supabase
+    const { data: items } = await allRows(supabase
       .from('pos_sale_items')
       .select('product_id, quantity, pos_products!inner(id, name, price, alcohol_percentage, age_restricted, category)')
       .eq('pos_products.business_id', bid)
-      .gte('created_at', cutoff)
-      .limit(2000)
+      .gte('created_at', cutoff).order('id'))
 
     const byProduct = new Map<string, { units: number; product: Record<string, unknown> }>()
     for (const item of items ?? []) {

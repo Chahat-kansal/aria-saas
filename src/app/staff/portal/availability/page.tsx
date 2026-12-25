@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import WantsCard from './WantsCard'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -211,6 +212,8 @@ export default function StaffAvailabilityPage() {
           <b>Saved. You are already rostered on {landsOn.join(', ')}.</b> This does not take you off {landsOn.length === 1 ? 'that shift' : 'those shifts'}. Open <a href="/staff/portal/schedule" style={{ color: '#8f5a10', fontWeight: 700 }}>Shifts</a> and tap “I can’t” on {landsOn.length === 1 ? 'it' : 'each one'} so your manager can find cover.
         </div>
       )}
+
+      <WantsCard />
 
       {/* ── Weekly recurring section ──────────────────────────────────────── */}
       <div style={{ marginBottom: 32 }}>

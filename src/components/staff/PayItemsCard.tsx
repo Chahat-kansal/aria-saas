@@ -1,10 +1,11 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — on a person's profile: regular allowances and deductions, their super fund, the guardian's agreement for an
  * under-18, and what a final pay would hold as far as Aria can say. A deduction needs the date the person agreed in
  * writing; without it the pay run will not take it, and says so.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 
 interface Item { id: string; kind: 'allowance' | 'deduction'; label: string; cents: number; per: 'pay' | 'hour'; super: boolean; paid_to: string | null; authorised_on: string | null; authorised_by: string | null; withdrawn_on: string | null }
@@ -18,7 +19,9 @@ const NEW = { kind: 'allowance' as 'allowance' | 'deduction', label: '', dollars
 
 export function PayItemsCard({ staffId }: { staffId: string }) {
   const [d, setD] = useState<Data | null>(null), [n, setN] = useState(NEW), [fund, setFund] = useState({ name: '', usi: '', member_number: '' }), [busy, setBusy] = useState(false), [final, setFinal] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch(`/api/staff/pay-items?staff_member_id=${staffId}`); if (r.ok) { const j = await r.json() as Data; setD(j); setFund({ name: j.super_fund?.name ?? '', usi: j.super_fund?.usi ?? '', member_number: j.super_fund?.member_number ?? '' }) } } catch { /* the rest of the profile still shows */ } }, [staffId])
+  const read = useReader(), kept = useRef('')   // the fund as last read: what is being typed is never read over
+  const load = useCallback(async () => { try { const j = await read<Data>(`/api/staff/pay-items?staff_member_id=${staffId}`, { quiet: 'first' }); setD(j); const f = { name: j.super_fund?.name ?? '', usi: j.super_fund?.usi ?? '', member_number: j.super_fund?.member_number ?? '' }, was = kept.current; kept.current = JSON.stringify(f); setFund(x => (!was || JSON.stringify(x) === was ? f : x)) } catch { /* the rest of the profile still shows */ } }, [staffId, read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   if (!d) return null
   const put = async (body: Record<string, unknown>) => { setBusy(true); const r = await saveFetch('/api/staff/pay-items', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_member_id: staffId, ...body }) }); setBusy(false); if (r.ok) { setN(NEW); void load() } }

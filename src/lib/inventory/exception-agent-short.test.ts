@@ -30,7 +30,7 @@ function fakeSb(inserted: Array<Record<string, unknown>>): SupabaseClient {
     let cols: string[] = []
     const q = {
       select(s: string) { cols = s.split(',').map(c => c.trim()); return q },
-      eq() { return q }, gte() { return q }, in() { return q }, not() { return q }, gt() { return q }, lt() { return q }, lte() { return q }, order() { return q },
+      eq() { return q }, gte() { return q }, in() { return q }, not() { return q }, gt() { return q }, lt() { return q }, lte() { return q }, order() { return q }, range() { return q },
       limit() { return q },
       insert(row: Record<string, unknown>) { inserted.push(row); return Promise.resolve({ error: null }) },
       then(res: (v: unknown) => unknown) {

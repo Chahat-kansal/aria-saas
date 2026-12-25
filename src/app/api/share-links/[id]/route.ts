@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -33,7 +34,7 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   const link = await verifyOwnership(params.id, user.id)
   if (!link) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('dashboard_share_links').update({ is_active: false }).eq('id', params.id)
+  must(await supabaseAdmin.from('dashboard_share_links').update({ is_active: false }).eq('id', params.id), 'dashboard_share_links update')
   return NextResponse.json({ ok: true })
 }
 
@@ -48,7 +49,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const parsed = await validateOptionalBody(req, ShareLinkPatchBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
-  await supabaseAdmin.from('dashboard_share_links').update({ is_active: body.is_active }).eq('id', params.id)
+  must(await supabaseAdmin.from('dashboard_share_links').update({ is_active: body.is_active }).eq('id', params.id), 'dashboard_share_links update')
   return NextResponse.json({ ok: true })
 }
 

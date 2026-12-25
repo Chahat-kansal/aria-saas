@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // I10 BENCHMARK — surface where THIS business sits vs anonymized industry peers. Reads only the
@@ -71,13 +72,12 @@ export async function computeBenchmarkContext(businessId: string): Promise<Bench
 
   // This business's own current weekly metrics (same definitions as the cron)
   const since7d = new Date(Date.now() - 7 * 86400000).toISOString()
-  const { data: sales } = await supabaseAdmin
+  const { data: sales } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('total_amount, customer_id')
     .eq('business_id', businessId)
     .eq('status', 'completed')
-    .gte('created_at', since7d)
-    .limit(100000)
+    .gte('created_at', since7d).order('id'))
 
   const s = (sales ?? []) as Array<{ total_amount: number | null; customer_id: string | null }>
   const rev = s.reduce((acc, r) => acc + Number(r.total_amount ?? 0), 0)

@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -56,7 +57,7 @@ export async function GET(_request: Request): Promise<NextResponse> {
   }
 
   const [productsResult, categoriesResult, outletsResult] = await Promise.all([
-    supabaseAdmin
+    allRows(supabaseAdmin
       .from('pos_products')
       .select(
         'id, name, description, price, category_id, is_active, show_online, ordering_mode, ordering_archetype, builder_type, kds_station, prep_time_seconds, allergens, is_gluten_free, is_vegan, is_vegetarian, notes, tags, image_url, image_thumb_url, image_source, sort_order, display_order'
@@ -64,7 +65,7 @@ export async function GET(_request: Request): Promise<NextResponse> {
       .eq('business_id', bid)
       .is('deleted_at', null)
       .order('sort_order', { ascending: true })
-      .order('name', { ascending: true }),
+      .order('name', { ascending: true }).order('id')),
 
     supabaseAdmin
       .from('pos_categories')

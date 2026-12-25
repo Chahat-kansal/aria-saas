@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -34,12 +35,12 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   // Fetch all active products
-  const { data: products, error } = await supabase
+  const { data: products, error } = await allRows(supabase
     .from('pos_products')
     .select('id, name, sku, barcode, price, source, created_at')
     .eq('business_id', business_id)
     .eq('is_active', true)
-    .order('name');
+    .order('name').order('id'));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

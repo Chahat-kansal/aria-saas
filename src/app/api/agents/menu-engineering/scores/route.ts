@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -44,12 +45,11 @@ async function _GET(req: Request) {
   const bid = biz.id;
 
   // Latest score per product (unique UNIQUE(business_id,product_id) constraint)
-  const { data: scores, error } = await supabaseAdmin
+  const { data: scores, error } = await allRows(supabaseAdmin
     .from('product_performance_scores')
     .select('product_id,performance_tier,velocity_vs_avg,margin_score,halo_score,composite_score,recommended_grid_position,scored_at,revenue_4h_before_change,revenue_4h_after_change,recommendation_outcome')
     .eq('business_id', bid)
-    .order('composite_score', { ascending: false })
-    .limit(500);
+    .order('composite_score', { ascending: false }).order('id'));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

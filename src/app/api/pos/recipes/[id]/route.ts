@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -163,11 +164,11 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   const owned = await ownerRecipe(supabase, user.id, params.id)
   if (!owned) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('recipes').update({
+  must(await supabaseAdmin.from('recipes').update({
     is_active: false,
     deleted_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-  }).eq('id', params.id)
+  }).eq('id', params.id), 'recipes update')
   return NextResponse.json({ ok: true })
 }
 

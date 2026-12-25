@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must, noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -133,9 +134,9 @@ async function _DELETE(req: Request, { params }: Params) {
   const permanent = new URL(req.url).searchParams.get('permanent') === 'true'
   if (permanent) {
     // Hard-delete for GDPR/Privacy Act right to erasure
-    await supabaseAdmin.from('customers').delete().eq('id', params.id)
+    must(await supabaseAdmin.from('customers').delete().eq('id', params.id), 'customers delete')
   } else {
-    await supabaseAdmin.from('customers').update({ archived: true, updated_at: new Date().toISOString() }).eq('id', params.id)
+    noted(await supabaseAdmin.from('customers').update({ archived: true, updated_at: new Date().toISOString() }).eq('id', params.id), 'customers update')
   }
   return NextResponse.json({ ok: true })
 }

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate, addDaysYmd } from '@/lib/date-au'
+import { finishDay } from '@/lib/staff/roster-shape'
 
 const T = { ink: '#1F2A24', muted: '#55655C', card: '#FFFFFF', line: '#DDE5DF', green: '#2D5240', amber: '#8A5A00', red: '#A32A1F' }
 const card: React.CSSProperties = { background: T.card, border: '1px solid ' + T.line, borderRadius: 14, padding: 14, marginBottom: 12 }
@@ -109,25 +110,25 @@ function LeaveList({ me, say }: { me: Me; say: (s: string) => void }) {
 }
 
 function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showCost: boolean }) {
-  const [week, setWeek] = useState(me.this_week), [shifts, setShifts] = useState<Shift[] | null>(null), [published, setPublished] = useState(false), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false)
+  const [week, setWeek] = useState(me.this_week), [shifts, setShifts] = useState<Shift[] | null>(null), [published, setPublished] = useState(false), [waiting, setWaiting] = useState(false), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false)
   const [f, setF] = useState({ who: '', day: '', from: '09:00', to: '15:00' })
   const load = useCallback(async () => {
     const r = await fetch(`/api/staff/roster?week_start=${week}`)
-    const j = r.ok ? await r.json() as { shifts: Shift[]; roster: { published?: boolean; status?: string } | null } : { shifts: [], roster: null }
-    setShifts(j.shifts ?? []); setPublished(!!j.roster && (j.roster.published === true || j.roster.status === 'published')); setDirty(false)
+    const j = r.ok ? await r.json() as { shifts: Shift[]; roster: { published?: boolean; status?: string } | null; waiting?: unknown } : { shifts: [], roster: null, waiting: null }
+    setShifts(j.shifts ?? []); setPublished(!!j.roster && (j.roster.published === true || j.roster.status === 'published')); setWaiting(!!j.waiting); setDirty(false)
   }, [week])
   useEffect(() => { setShifts(null); void load() }, [load])
   const days = Array.from({ length: 7 }, (_, i) => addDaysYmd(week, i))
   const add = () => {
     const p = me.team.find(t => t.id === f.who)
-    if (!p || !f.day || f.to <= f.from) return
-    setShifts(s => [...(s ?? []), { id: 'm' + Date.now().toString(36), staff_member_id: p.id, staff_name: p.name, start_time: `${f.day}T${f.from}:00`, end_time: `${f.day}T${f.to}:00`, break_minutes: 0, role: p.position, cost_cents: null }]); setDirty(true)
+    if (!p || !f.day || f.to === f.from) return
+    setShifts(s => [...(s ?? []), { id: 'm' + Date.now().toString(36), staff_member_id: p.id, staff_name: p.name, start_time: `${f.day}T${f.from}:00`, end_time: `${finishDay(f.day, f.from, f.to)}T${f.to}:00`, break_minutes: 0, role: p.position, cost_cents: null }]); setDirty(true)
   }
   const send = async (publish: boolean) => {
     setBusy(true)
-    const r = await saveFetch(publish ? '/api/staff/roster/publish' : '/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week, shifts, status: published ? 'published' : 'draft', replace: true }) })
+    const r = await saveFetch(publish ? '/api/staff/roster/publish' : '/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week, shifts, status: 'draft', replace: true }) })
     setBusy(false)
-    if (r.ok) { say(publish ? 'Published. People whose shifts are new or moved have been told.' : 'Saved as a draft. Staff cannot see it until it is published.'); void load() }
+    if (r.ok) { say(publish ? 'Published. People whose shifts are new or moved have been told.' : published ? 'Saved. Staff still see the week as it was until you publish.' : 'Saved as a draft. Staff cannot see it until it is published.'); void load() }
   }
   return (
     <section style={card} aria-label="Roster">
@@ -137,7 +138,7 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
         <button type="button" style={btn(week !== me.this_week)} onClick={() => setWeek(addDaysYmd(me.this_week, 7))}>Next week</button>
       </div>
       {!shifts ? <p style={{ color: T.muted, fontSize: 14.5 }}>Loading…</p> : <>
-        <p style={{ fontSize: 14.5, color: T.muted, margin: '0 0 6px' }}>{published ? 'Published: staff can see this week.' : 'Draft: staff cannot see this week yet.'}{dirty ? ' You have changes that are not saved.' : ''}</p>
+        <p style={{ fontSize: 14.5, color: T.muted, margin: '0 0 6px' }}>{published ? waiting ? 'Published. There are saved changes staff do not see yet: publish to show them.' : 'Published: staff can see this week.' : 'Draft: staff cannot see this week yet.'}{dirty ? ' You have changes that are not saved.' : ''}</p>
         {days.map(day => {
           const on = shifts.filter(s => s.start_time.slice(0, 10) === day).sort((a, b) => a.start_time.localeCompare(b.start_time))
           return (
@@ -158,7 +159,7 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
           <label style={{ minWidth: 0, fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Day<select value={f.day} onChange={e => setF(v => ({ ...v, day: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick a day</option>{days.map(x => <option key={x} value={x}>{formatAuDate(x)}</option>)}</select></label>
           <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>From<input type="time" value={f.from} onChange={e => setF(v => ({ ...v, from: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
           <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>To<input type="time" value={f.to} onChange={e => setF(v => ({ ...v, to: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
-          <button type="button" disabled={!f.who || !f.day || f.to <= f.from} style={{ ...btn(), gridColumn: '1 / -1' }} onClick={add}>Add this shift</button>
+          <button type="button" disabled={!f.who || !f.day || f.to === f.from} style={{ ...btn(), gridColumn: '1 / -1' }} onClick={add}>Add this shift</button>
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <button type="button" disabled={busy || !dirty} style={{ ...btn(), flex: 1, opacity: dirty ? 1 : 0.55 }} onClick={() => void send(false)}>Save</button>

@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
@@ -65,10 +66,10 @@ async function _POST(req: Request) {
   const sixDaysAgoStart = toAESTStart(sixDaysAgo);
 
   const [todayRes, yesterdayRes, lastWeekRes, topProductRes] = await Promise.all([
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', todayStart),
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', yesterdayStart).lt('created_at', todayStart),
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', lastWeekStart).lt('created_at', sixDaysAgoStart),
-    supabase.from('pos_sale_items').select('product_name, quantity').gte('created_at', todayStart).in('sale_id', (await supabase.from('pos_sales').select('id').eq('business_id', business_id).eq('status', 'completed').gte('created_at', todayStart)).data?.map((s: any) => s.id) ?? []),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', todayStart).order('id')),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', yesterdayStart).lt('created_at', todayStart).order('id')),
+    allRows(supabase.from('pos_sales').select('total_amount').eq('business_id', business_id).eq('status', 'completed').gte('created_at', lastWeekStart).lt('created_at', sixDaysAgoStart).order('id')),
+    allRows(supabase.from('pos_sale_items').select('product_name, quantity, pos_sales!inner(id)').gte('created_at', todayStart).eq('pos_sales.business_id', business_id).eq('pos_sales.status', 'completed').order('id')),
   ]);
 
   const todayRev = (todayRes.data ?? []).reduce((s, x) => s + (x.total_amount ?? 0), 0);

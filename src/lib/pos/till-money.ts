@@ -1,3 +1,4 @@
+import { readAll, allRowsFor, allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { paidFromNote } from '@/lib/pos/gift-card-money'
 import { addUp } from '@/lib/pos/sale-lines'
@@ -70,24 +71,15 @@ export interface SessionRow { id: string; opened_at: string | null; closed_at?: 
 export async function readTillMoney(db: SupabaseClient, businessId: string, session: SessionRow): Promise<TillMoney> {
   const from = session.opened_at ?? new Date(0).toISOString(), to = session.closed_at ?? null
   const PAGE = 1000
-  const all = async <T,>(page: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> => {
-    const out: T[] = []
-    for (let at = 0; ; at += PAGE) {
-      const { data, error } = await page(at, at + PAGE - 1)
-      if (error) throw new Error(error.message)
-      out.push(...((data ?? []) as T[]))
-      if ((data ?? []).length < PAGE) return out
-    }
-  }
   const [sales, moves] = await Promise.all([
-    all<TillSaleRow>((a, b) => {
+    readAll<TillSaleRow>((a, b) => {
       // This register's own sales, and the ones that were saved without a register.
       let q = db.from('pos_sales').select('id, status, total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code, tip_total, session_id')
         .eq('business_id', businessId).in('status', ['completed', 'refunded']).gte('created_at', from).or(`session_id.eq.${session.id},session_id.is.null`)
       if (to) q = q.lte('created_at', to)
       return q.order('id').range(a, b)
     }),
-    all<CashMove>((a, b) => {
+    readAll<CashMove>((a, b) => {
       let q = db.from('pos_cash_movements').select('id, type, amount').eq('business_id', businessId).gte('created_at', from)
       if (to) q = q.lte('created_at', to)
       return q.order('id').range(a, b)
@@ -97,7 +89,7 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const tipped = new Map(sales.filter(s => s.payment_method === 'split' && Number(s.tip_total) > 0).map(s => [String(s.id), s]))
   const ids = [...tipped.keys()]
   for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await db.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', ids.slice(i, i + 100))
+    const { data, error } = await allRowsFor(ids.slice(i, i + 100), some => db.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', some).order('id'))
     if (error) throw new Error(error.message)
     for (const l of (data ?? []) as Array<{ sale_id: string; tip_amount: number | null }>) { const s = tipped.get(l.sale_id)!; s.cash_tip = (s.cash_tip ?? 0) + (Number(l.tip_amount) || 0) }
   }
@@ -113,18 +105,18 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const worth = (l: Part) => (Number(l.amount) || 0) + (Number(l.tip_amount) || 0)
   let q = db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('business_id', businessId).eq('method', 'cash').in('reference', ['part:', 'part:' + session.id]).gte('created_at', from)
   if (to) q = q.lte('created_at', to)
-  const taken = await q.limit(1000)
+  const taken = await allRows(q.order('id'))
   if (taken.error) throw new Error(taken.error.message)
   let part = addUp((taken.data ?? []) as Part[], worth)
   const split = sales.filter(s => s.payment_method === 'split' && s.status === 'completed').map(s => String(s.id))
   for (let i = 0; i < split.length; i += 100) {
-    const { data, error } = await db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('method', 'cash').like('reference', 'part:%').in('sale_id', split.slice(i, i + 100))
+    const { data, error } = await allRowsFor(split.slice(i, i + 100), some => db.from('pos_sale_payments').select('sale_id, amount, tip_amount').eq('method', 'cash').like('reference', 'part:%').in('sale_id', some).order('id'))
     if (error) throw new Error(error.message)
     part -= addUp((data ?? []) as Part[], worth)
   }
   let cards = db.from('gift_card_transactions').select('amount, note').eq('business_id', businessId).in('type', ['issue', 'topup']).gte('created_at', from)
   if (to) cards = cards.lte('created_at', to)
-  const { data: sold, error: soldErr } = await cards.limit(PAGE)
+  const { data: sold, error: soldErr } = await allRows(cards.order('id'))
   if (soldErr) throw new Error(soldErr.message)
   const byCard = addUp((sold ?? []) as Array<{ amount: number; note: string | null }>, t => paidFromNote(t.note) === 'card' ? c(t.amount) : 0)
   return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100, laybyByCard }

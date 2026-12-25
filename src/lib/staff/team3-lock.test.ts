@@ -51,6 +51,12 @@ const load: Record<string, () => Promise<Mod>> = {
   'staff/rules': () => import('@/app/api/staff/rules/route') as unknown as Promise<Mod>,
   'staff/cover/plan': () => import('@/app/api/staff/cover/plan/route') as unknown as Promise<Mod>,
   'staff/roster/outlook': () => import('@/app/api/staff/roster/outlook/route') as unknown as Promise<Mod>,
+  'staff/roster/breaks': () => import('@/app/api/staff/roster/breaks/route') as unknown as Promise<Mod>,
+  'staff/roster/typed': () => import('@/app/api/staff/roster/typed/route') as unknown as Promise<Mod>,
+  'staff/handbook': () => import('@/app/api/staff/handbook/route') as unknown as Promise<Mod>,
+  'staff/import': () => import('@/app/api/staff/import/route') as unknown as Promise<Mod>,
+  'staff/people/record': () => import('@/app/api/staff/people/record/route') as unknown as Promise<Mod>,
+  'training/draft-from-notes': () => import('@/app/api/training/draft-from-notes/route') as unknown as Promise<Mod>,
   'staff/skills': () => import('@/app/api/staff/skills/route') as unknown as Promise<Mod>,
   'staff/sites': () => import('@/app/api/staff/sites/route') as unknown as Promise<Mod>,
   'staff/early-pay': () => import('@/app/api/staff/early-pay/route') as unknown as Promise<Mod>,
@@ -63,6 +69,7 @@ const load: Record<string, () => Promise<Mod>> = {
   'staff/documents/file': () => import('@/app/api/staff/documents/file/route') as unknown as Promise<Mod>,
   'staff/roster': () => import('@/app/api/staff/roster/route') as unknown as Promise<Mod>,
   'staff/roster/publish': () => import('@/app/api/staff/roster/publish/route') as unknown as Promise<Mod>,
+  'staff/roster/dayline': () => import('@/app/api/staff/roster/dayline/route') as unknown as Promise<Mod>,
   'staff/roster/check': () => import('@/app/api/staff/roster/check/route') as unknown as Promise<Mod>,
   'staff/roster/price': () => import('@/app/api/staff/roster/price/route') as unknown as Promise<Mod>,
   'staff/roster/price/ledger': () => import('@/app/api/staff/roster/price/ledger/route') as unknown as Promise<Mod>,
@@ -91,7 +98,7 @@ const call = async (route: string, method: string) => {
 }
 /** [route, method, the permission that lets a manager in; null = the owner only] */
 const ROUTES: Array<[string, string, string | null]> = [
-  ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null], ['staff/cover/plan', 'GET', null], ['staff/roster/outlook', 'GET', 'edit_roster'],
+  ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null], ['training/draft-from-notes', 'POST', null], ['staff/import', 'POST', null], ['staff/people/record', 'GET', null], ['staff/handbook', 'GET', null], ['staff/handbook', 'POST', null], ['staff/cover/plan', 'GET', null], ['staff/roster/outlook', 'GET', 'edit_roster'], ['staff/roster/breaks', 'POST', 'edit_roster'], ['staff/roster/typed', 'POST', 'edit_roster'],
   ['staff', 'GET', null], ['staff', 'POST', null], ['staff/[id]', 'GET', null], ['staff/[id]', 'PATCH', null],
   ['staff/members', 'GET', null], ['staff/members', 'POST', null], ['staff/members/[id]', 'GET', null], ['staff/members/[id]', 'PATCH', null],
   ['staff/members/[id]/pay-rates', 'GET', 'see_pay_rates'], ['staff/members/[id]/pay-rates', 'POST', null],
@@ -107,7 +114,7 @@ const ROUTES: Array<[string, string, string | null]> = [
   ['staff/early-pay', 'GET', null], ['staff/early-pay', 'PUT', null], ['staff/early-pay/[id]', 'POST', null],
   ['staff/leave', 'GET', 'approve_leave'], ['staff/leave', 'POST', null], ['staff/leave', 'PATCH', null], ['staff/leave/[id]', 'PATCH', 'approve_leave'], ['staff/leave/balances', 'GET', null], ['staff/leave/balances', 'PUT', null], ['staff/leave/calendar', 'GET', 'approve_leave'], ['staff/leave/calendar', 'POST', null],
   ['staff/documents', 'POST', null], ['staff/documents', 'PATCH', null], ['staff/documents/file', 'GET', null],
-  ['staff/roster', 'GET', 'edit_roster'], ['staff/roster', 'POST', 'edit_roster'], ['staff/roster/publish', 'POST', 'edit_roster'], ['staff/roster/check', 'POST', 'edit_roster'], ['staff/roster/check', 'PUT', null], ['staff/roster/price', 'POST', null], ['staff/roster/price/ledger', 'POST', null],
+  ['staff/roster/dayline', 'GET', 'edit_roster'], ['staff/roster/dayline', 'POST', 'edit_roster'], ['staff/roster', 'GET', 'edit_roster'], ['staff/roster', 'POST', 'edit_roster'], ['staff/roster/publish', 'POST', 'edit_roster'], ['staff/roster/check', 'POST', 'edit_roster'], ['staff/roster/check', 'PUT', null], ['staff/roster/price', 'POST', null], ['staff/roster/price/ledger', 'POST', null],
   ['staff/roster/templates', 'GET', null], ['staff/roster/templates', 'POST', null], ['staff/roster/templates', 'DELETE', null], ['staff/roster/ai-draft', 'POST', null], ['staff/cover', 'GET', null], ['staff/cover', 'POST', null], ['staff/open-shifts', 'POST', null], ['staff/open-shifts', 'DELETE', null], ['staff/swap/[id]', 'PATCH', null], ['staff/availability', 'GET', null], ['staff/availability', 'POST', null],
   ['staff/timesheets', 'GET', 'approve_timesheets'], ['staff/timesheets', 'POST', null], ['staff/timesheets', 'DELETE', null], ['staff/timesheets/[id]', 'PATCH', 'approve_timesheets'], ['staff/timesheets/[id]', 'DELETE', null], ['staff/timesheets/review', 'GET', 'approve_timesheets'], ['staff/timesheets/review', 'POST', 'approve_timesheets'], ['staff/timesheets/report', 'GET', null], ['staff/timesheets/rules', 'GET', 'approve_timesheets'], ['staff/timesheets/rules', 'PUT', null],
   ['pos/staff-leave', 'GET', null], ['pos/staff-shifts', 'GET', null], ['pos/shift-reports/labour-this-week', 'GET', null], ['pos/timesheets/export', 'GET', null],

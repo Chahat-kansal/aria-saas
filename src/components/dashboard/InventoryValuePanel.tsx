@@ -1,6 +1,7 @@
 'use client'
+import { useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { TruthBadge } from '@/components/ui'
 import { COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
 
@@ -48,24 +49,13 @@ function Chip({ source }: { source: Source }) {
 }
 
 export default function InventoryValuePanel() {
-  const [data, setData] = useState<Payload | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const read = useRead<Payload>('/api/pos/inventory/cost', { what: 'your stock value', quiet: true }), data = read.data ?? null, loading = read.loading, error = !!read.error && !read.data, load = read.reload
   const [mode, setMode] = useState<'cost' | 'retail'>('cost')
   const [sort, setSort] = useState<'value' | 'margin'>('value')
   const [costInputs, setCostInputs] = useState<Record<string, string>>({})
   const [suspectOnly, setSuspectOnly] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(false)
-    try {
-      const r = await fetch('/api/pos/inventory/cost')
-      if (!r.ok) throw new Error('failed')
-      setData(await r.json())
-    } catch { setError(true) } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { load() }, [load])
 
   async function saveCost(productId: string) {
     const val = Number(costInputs[productId])

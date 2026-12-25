@@ -1,9 +1,11 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — roster rules: how many people by hour, what the auto-built week puts first, the owner's own stops, and areas. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { hourWord, PRIORITIES, type CoverRule, type SchedulePriority } from '@/lib/staff/cover-rules-words'
 import type { TeamRules } from '@/lib/staff/team-rules'
+import AutoRosterSettings from '@/components/staff/AutoRosterSettings'
 import { btn, C, card, field, lab, para, row, send, Switch, Tabs } from '@/components/staff/hr-ui'
 
 interface Site { id: string; name: string; cover: CoverRule[] }
@@ -19,13 +21,16 @@ const HELP: Record<SchedulePriority, string> = {
 
 export default function RulesPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [tab, setTab] = useState('cover'), [busy, setBusy] = useState(false), [site, setSite] = useState('')
-  const load = useCallback(async () => { try { const r = await fetch('/api/staff/rules'); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>('/api/staff/rules', { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'build') setTab('build') }, [])
   const act = async (b: Record<string, unknown>) => { setBusy(true); const r = await send('/api/staff/rules', 'POST', b); setBusy(false); if (r) await load(); return !!r }
   const set = (b: Partial<TeamRules>) => void act({ action: 'settings', ...b })
   return (
     <div style={{ padding: '20px 16px', maxWidth: 760, color: C.text, fontFamily: 'Inter, sans-serif' }}>
-      <Link href="/dashboard/staff/roster" style={{ color: C.muted, fontSize: 14, display: 'inline-block', padding: '10px 0' }}>← Roster</Link>
+      <Link href="/dashboard/staff/roster" style={{ color: C.muted, fontSize: 14, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>← Roster</Link>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '4px 0 10px' }}>Roster rules</h1>
       {d === 'failed' && <p style={para}>This could not be loaded. Reload the page.</p>}
       {!d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
@@ -38,8 +43,9 @@ export default function RulesPage() {
           {!s.cover.length && <p style={para}>No rules yet.</p>}
           <AddCover key={s.id + s.cover.length} jobs={d.jobs} busy={busy} add={r => act({ action: 'cover', outlet_id: s.id, rules: [...s.cover, r] })} />
         </> })()}
+        {tab === 'build' && <AutoRosterSettings jobs={d.jobs} />}
         {tab === 'build' && <section style={card} role="radiogroup" aria-label="What to put first">
-          <p style={{ ...para, marginTop: 0 }}>Leave, availability, rest and the 38-hour week are always kept, and so is the job a cover rule asks for. After that, put first:</p>
+          <b style={{ fontSize: 16 }}>Who goes on first</b><p style={{ ...para, marginTop: 4 }}>Leave, availability, rest and the 38-hour week are always kept, and so is the job a cover rule asks for. After that, put first:</p>
           {(Object.keys(PRIORITIES) as SchedulePriority[]).map(k => <label key={k} style={{ display: 'flex', gap: 12, minHeight: 44, padding: '8px 0', cursor: 'pointer' }}><input type="radio" name="priority" checked={d.rules.schedule_priority === k} disabled={busy} onChange={() => set({ schedule_priority: k })} style={{ width: 22, height: 22, marginTop: 2, flex: '0 0 auto' }} /><span style={{ fontSize: 15.5 }}>{PRIORITIES[k]}<span style={{ ...para, display: 'block', margin: '2px 0 0' }}>{HELP[k]}</span></span></label>)}
         </section>}
         {tab === 'stops' && <>
@@ -47,6 +53,7 @@ export default function RulesPage() {
             <Switch on={d.rules.block_lapsed} disabled={busy} label="A certificate that has run out" help="Uses the newest one on file. Someone with nothing on file is not stopped." flip={v => set({ block_lapsed: v })} />
             <Switch on={d.rules.block_rest} disabled={busy} label="Too little rest between shifts" help="The hours your award asks for. Swaps, open shifts and cover already keep this." flip={v => set({ block_rest: v })} />
             <Switch on={d.rules.block_over_38} disabled={busy} label="More than 38 hours in a week" help="Monday to Sunday, across all your sites." flip={v => set({ block_over_38: v })} />
+            <Switch on={d.rules.block_training} disabled={busy} label="A must-do course not finished" help="Only courses you marked as must-do and gave to that person. Someone who was never given it is not stopped." flip={v => set({ block_training: v })} />
           </section>
           <section style={card}><b style={{ fontSize: 16 }}>Swaps</b>
             <Switch on={d.rules.swap_auto} disabled={busy} label="Let agreed swaps go through without me" help="Only when both people said yes, neither passes 38 hours, each is down for the job on the shift, and wages are known. Everything else still waits for you. Each one is logged." flip={v => set({ swap_auto: v })} />

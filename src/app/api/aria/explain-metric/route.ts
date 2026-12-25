@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
@@ -85,19 +86,19 @@ async function _POST(req: Request): Promise<Response> {
       .split('T')[0];
 
     const [recentSalesRes, prevSalesRes] = await Promise.all([
-      supabase
+      allRows(supabase
         .from('pos_sales')
         .select('total_amount, created_at')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', `${sevenDaysAgo}T00:00:00`),
-      supabase
+        .gte('created_at', `${sevenDaysAgo}T00:00:00`).order('id')),
+      allRows(supabase
         .from('pos_sales')
         .select('total_amount, created_at')
         .eq('business_id', business_id)
         .eq('status', 'completed')
         .gte('created_at', `${fourteenDaysAgo}T00:00:00`)
-        .lt('created_at', `${sevenDaysAgo}T00:00:00`),
+        .lt('created_at', `${sevenDaysAgo}T00:00:00`).order('id')),
     ]);
 
     const recentRevenue = (recentSalesRes.data ?? []).reduce(

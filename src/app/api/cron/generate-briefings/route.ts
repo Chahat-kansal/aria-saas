@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -104,15 +105,15 @@ async function generateMorning(
     // same function for the same date, so the two numbers can no longer disagree).
     getRevenueSnapshot(biz.id, yday),
     // 28-35 day baseline for daily average
-    supabaseAdmin.from('pos_sales').select('total_amount, created_at')
+    allRows(supabaseAdmin.from('pos_sales').select('total_amount, created_at')
       .eq('business_id', biz.id).eq('status', 'completed')
-      .gte('created_at', new Date(now - 35 * 86_400_000).toISOString()).lte('created_at', new Date(now - 28 * 86_400_000).toISOString()),
+      .gte('created_at', new Date(now - 35 * 86_400_000).toISOString()).lte('created_at', new Date(now - 28 * 86_400_000).toISOString()).order('id')),
     // This week product sales (last 7d) for movers
-    supabaseAdmin.from('pos_sale_items').select('product_name, line_total')
-      .eq('business_id', biz.id).gte('created_at', sevenDaysAgo),
+    allRows(supabaseAdmin.from('pos_sale_items').select('product_name, line_total')
+      .eq('business_id', biz.id).gte('created_at', sevenDaysAgo).order('id')),
     // Prior week product sales (7-14d ago) for movers
-    supabaseAdmin.from('pos_sale_items').select('product_name, line_total')
-      .eq('business_id', biz.id).gte('created_at', sevenDaysAgoWeekStart).lt('created_at', sevenDaysAgo),
+    allRows(supabaseAdmin.from('pos_sale_items').select('product_name, line_total')
+      .eq('business_id', biz.id).gte('created_at', sevenDaysAgoWeekStart).lt('created_at', sevenDaysAgo).order('id')),
     // Low stock
     supabaseAdmin.from('pos_products').select('name, stock_quantity')
       .eq('business_id', biz.id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).lte('stock_quantity', 5).limit(5),
@@ -228,10 +229,10 @@ async function generateMorning(
   let weeklyLabourSection: string | null = null
   if (new Date(today + 'T12:00:00Z').getUTCDay() === 1) {
     const [{ data: weekTs }, { data: weekSales }] = await Promise.all([
-      supabaseAdmin.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents')
-        .eq('business_id', biz.id).gte('clock_in', sevenDaysAgo).limit(2000),
-      supabaseAdmin.from('pos_sales').select('total_amount')
-        .eq('business_id', biz.id).eq('status', 'completed').gte('created_at', sevenDaysAgo).limit(5000),
+      allRows(supabaseAdmin.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents')
+        .eq('business_id', biz.id).gte('clock_in', sevenDaysAgo).order('id')),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount')
+        .eq('business_id', biz.id).eq('status', 'completed').gte('created_at', sevenDaysAgo).order('id')),
     ])
     const weekLabourCents = (weekTs ?? []).reduce((s, t) => {
       return s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0)))

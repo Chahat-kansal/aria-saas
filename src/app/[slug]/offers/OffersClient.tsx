@@ -7,7 +7,7 @@ const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
@@ -202,10 +202,10 @@ export function OffersClient({ slug, bizName, offers: ssrOffers }: {
                       </div>
                       {canRedeem && (
                         <a
-                          href={'/' + slug + '/menu'}
+                          href={'/' + slug + '/scan'} // staff take it off at the counter; the menu it used to open could not
                           style={{
                             background: ACCENT, color: ACCENT_TEXT,
-                            padding: '9px 18px', borderRadius: 10,
+                            padding: '13px 20px', borderRadius: 10,
                             fontFamily: FB, fontSize: 13, fontWeight: 700, textDecoration: 'none',
                             flexShrink: 0, boxShadow: '0 0 12px rgba(217,245,78,0.35)',
                           }}
@@ -330,7 +330,7 @@ export function OffersClient({ slug, bizName, offers: ssrOffers }: {
               Sign in to see your personalised challenges
             </p>
             <a
-              href={'/' + slug + '/onboarding'}
+              href={'/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/offers')}
               style={{ background: ACCENT, color: ACCENT_TEXT, padding: '9px 20px', borderRadius: 10, fontFamily: FB, fontSize: 13, fontWeight: 700, textDecoration: 'none' }}
             >
               Sign in

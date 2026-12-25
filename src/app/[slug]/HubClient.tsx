@@ -2,13 +2,15 @@
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
 import { CxTabBar } from './CxTabBar'
+import { useVenue } from '@/components/public/venue'
+import { ItemLetter } from '@/components/public/ItemPicture'
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const CARD_DARK = '#14130f'
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
@@ -116,7 +118,7 @@ function UsualStrip({ usual, slug }: { usual: UsualProduct; slug: string }) {
           background: usual.image_url ? ('url(' + usual.image_url + ') center/cover no-repeat #efefef') : '#efefef',
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28,
         }}>
-          {!usual.image_url && '☕'}
+          {!usual.image_url && <ItemLetter name={usual.name} size={36} />}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, margin: '0 0 1px', lineHeight: 1.2 }}>
@@ -132,7 +134,7 @@ function UsualStrip({ usual, slug }: { usual: UsualProduct; slug: string }) {
           )}
         </div>
         <a
-          href={'/menu/' + slug}
+          href={usual.product_id ? '/' + slug + '/item/' + usual.product_id : '/menu/' + slug}
           style={{
             flexShrink: 0, background: ACCENT, color: ACCENT_TEXT,
             borderRadius: 14, padding: '10px 14px',
@@ -143,9 +145,8 @@ function UsualStrip({ usual, slug }: { usual: UsualProduct; slug: string }) {
           }}
         >
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" style={{ display: 'block', flexShrink: 0 }}>
-            <path d="M15 7h1a3 3 0 010 6h-1"/>
-            <path d="M2 7h13v7a3 3 0 01-3 3H5a3 3 0 01-3-3V7z"/>
-            <path d="M5.5 1v2M8.5 1v2M11.5 1v2"/>
+            <path d="M4 8a7 7 0 1 1-1 4"/>
+            <path d="M3 3v5h5"/>
           </svg>
           <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
             <span>Reorder</span>
@@ -169,7 +170,7 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
         <h2 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: 0, color: INK }}>
           Today&apos;s picks
         </h2>
-        <a href={'/menu/' + slug} style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, textDecoration: 'none' }}>
+        <a href={'/menu/' + slug} style={{ fontFamily: FB, fontSize: 14, fontWeight: 600, color: '#4b5563', textDecoration: 'none', padding: '12px 0 12px 12px', margin: '-12px 0' }}>
           See all →
         </a>
       </div>
@@ -188,7 +189,7 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
               background: p.image_url ? ('url(' + p.image_url + ') center/cover no-repeat #efefef') : '#efefef',
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, color: '#ccc',
             }}>
-              {!p.image_url && '☕'}
+              {!p.image_url && <ItemLetter name={p.name} size={54} />}
             </div>
             <div style={{ padding: '9px 10px 11px' }}>
               <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 14, fontWeight: 600, margin: '0 0 3px', color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -242,13 +243,14 @@ function WhatsNewCard({ post, slug }: { post: HubBusiness['latestPost']; slug: s
 // ── Hub feature cards (preserved) ─────────────────────────────────────────────
 
 function HubLinks({ biz, onTrack }: { biz: HubBusiness; onTrack: (t: string) => void }) {
+  const { words } = useVenue()
   const has = (f: string) => biz.features.includes(f)
   type HubCard = { target: string; title: string; sub: string; href: string; external?: boolean; emoji: string }
   const cards: HubCard[] = []
   if (has('loyalty'))
     cards.push({ target: 'loyalty', title: 'Loyalty rewards', sub: 'Earn points every visit', href: '/loyalty/' + biz.id, emoji: '⭐' })
   if (has('booking') && biz.bookingSlug)
-    cards.push({ target: 'booking', title: 'Book with us', sub: 'Reserve a table or appointment', href: '/book/' + biz.bookingSlug, emoji: '📅' })
+    cards.push({ target: 'booking', title: 'Book with us', sub: words.bookHint, href: '/book/' + biz.bookingSlug, emoji: '📅' })
   if (has('community'))
     cards.push({ target: 'community', title: 'Follow on Aria', sub: 'Latest posts & offers', href: '/community/' + biz.slug, emoji: '💬' })
   if (has('review') && biz.reviewUrl)
@@ -357,8 +359,9 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
             <a
               href={'/' + b.slug + '/account'}
+              aria-label="Your account"
               style={{
-                width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
+                width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
                 background: 'rgba(255,255,255,0.18)',
                 backdropFilter: 'blur(8px)',
                 WebkitBackdropFilter: 'blur(8px)',
@@ -399,8 +402,8 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
               display: 'inline-flex', alignItems: 'center', gap: 8,
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
-              background: 'rgba(255,255,255,0.30)',
-              border: '1px solid rgba(255,255,255,0.35)',
+              background: 'rgba(20,19,15,0.92)',
+              border: '1px solid rgba(255,255,255,0.18)',
               borderRadius: 100, padding: '9px 20px',
               boxShadow: '0 4px 20px rgba(0,0,0,0.18)',
               transform: 'translateY(-50%)',
@@ -415,12 +418,12 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
             <a
               href={'/' + b.slug + '/onboarding'}
               style={{
-                background: 'rgba(255,255,255,0.30)',
+                background: ACCENT,
                 backdropFilter: 'blur(12px)',
                 WebkitBackdropFilter: 'blur(12px)',
                 border: '1px solid rgba(255,255,255,0.35)',
-                borderRadius: 100, padding: '9px 20px',
-                fontFamily: FB, fontSize: 14, color: '#fff', fontWeight: 600,
+                borderRadius: 100, padding: '13px 24px',
+                fontFamily: FB, fontSize: 15, color: ACCENT_TEXT, fontWeight: 700,
                 transform: 'translateY(-50%)',
                 boxShadow: '0 4px 20px rgba(0,0,0,0.18)',
                 textDecoration: 'none', display: 'inline-block',

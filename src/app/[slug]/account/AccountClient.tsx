@@ -1,7 +1,9 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 
 import { useState, useEffect, useCallback } from 'react'
 import { CxTabBar } from '../CxTabBar'
+import { ItemLetter } from '@/components/public/ItemPicture'
 
 interface LinkedCard {
   id: string
@@ -14,7 +16,7 @@ const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
@@ -39,7 +41,7 @@ function formatDate(s: string | null | undefined): string {
 
 function SectionLabel({ title }: { title: string }) {
   return (
-    <p style={{ fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px', paddingLeft: 4 }}>
+    <p style={{ fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px', paddingLeft: 4 }}>
       {title}
     </p>
   )
@@ -74,20 +76,24 @@ function RowItem({ label, value, href }: { label: string; value?: string; href?:
   return <div>{content}</div>
 }
 
-function Toggle({ label, value, onToggle }: { label: string; value: boolean; onToggle: () => void }) {
+function Toggle({ label, value, onToggle, busy }: { label: string; value: boolean; onToggle: () => void; busy: boolean }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
       <span style={{ fontFamily: FB, fontSize: 15, color: INK }}>{label}</span>
       <button
         onClick={onToggle}
+        role="switch"
+        aria-checked={value}
+        aria-label={label}
+        disabled={busy}
         style={{
-          width: 44, height: 26, borderRadius: 13, border: 'none', cursor: 'pointer',
-          background: value ? ACCENT : 'rgba(0,0,0,0.15)',
+          width: 52, height: 44, padding: '9px 4px', backgroundClip: 'content-box', borderRadius: 22, border: 'none', cursor: 'pointer', opacity: busy ? 0.6 : 1,
+          backgroundColor: value ? '#7a9a12' : 'rgba(0,0,0,0.28)',
           position: 'relative', transition: 'background 0.2s', flexShrink: 0,
         }}
       >
         <span style={{
-          position: 'absolute', top: 3, left: value ? 21 : 3,
+          position: 'absolute', top: 12, left: value ? 25 : 7,
           width: 20, height: 20, borderRadius: '50%', background: '#fff',
           boxShadow: '0 1px 4px rgba(0,0,0,0.2)', transition: 'left 0.2s',
           display: 'block',
@@ -97,7 +103,7 @@ function Toggle({ label, value, onToggle }: { label: string; value: boolean; onT
   )
 }
 
-export function AccountClient({ slug, bizName, logoUrl, customerId, name: initialName, email: initialEmail, phone, memberSince, pointsBalance, loyaltyTier, visitCount, totalSpent, lastVisitAt }: {
+export function AccountClient({ slug, bizName, logoUrl, customerId, name: initialName, email: initialEmail, phone, memberSince, pointsBalance, loyaltyTier, visitCount, totalSpent, lastVisitAt, smsConsent = false, emailConsent = false }: {
   slug: string
   bizId: string
   bizName: string
@@ -112,9 +118,22 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
   visitCount: number
   totalSpent: string
   lastVisitAt: string | null
+  smsConsent?: boolean
+  emailConsent?: boolean
 }) {
-  const [sms, setSms]     = useState(true)
-  const [emailNotif, setEmailNotif] = useState(true)
+  const [sms, setSms]     = useState(smsConsent)
+  const [emailNotif, setEmailNotif] = useState(emailConsent)
+  const [consentBusy, setConsentBusy] = useState(false)
+  const [consentErr, setConsentErr] = useState('')
+
+  /** Saved first, then shown: a switch that looks off while the texts keep coming is worse than none. */
+  const saveConsent = async (key: 'sms_consent' | 'email_consent', on: boolean) => {
+    setConsentBusy(true); setConsentErr('')
+    const res = await saveFetch('/api/public/cx/' + slug + '/me', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: on }) }).catch(() => null)
+    if (res?.ok) (key === 'sms_consent' ? setSms : setEmailNotif)(on)
+    else setConsentErr('This was not saved. Please try again.')
+    setConsentBusy(false)
+  }
 
   const [linkedCards, setLinkedCards] = useState<LinkedCard[]>([])
   const [cardsLoading, setCardsLoading] = useState(true)
@@ -133,12 +152,12 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
   async function unlink(id: string) {
     setUnlinkingId(id)
     try {
-      await fetch('/api/public/cx/' + slug + '/linked-cards', {
+      const res = await fetch('/api/public/cx/' + slug + '/linked-cards', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ link_id: id }),
       })
-      setLinkedCards(cards => cards.filter(c => c.id !== id))
+      if (res.ok) setLinkedCards(cards => cards.filter(c => c.id !== id))
     } catch { /* ok — leave it listed, they can retry */ }
     setUnlinkingId(null)
   }
@@ -196,8 +215,8 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
         <div style={{
           width: 72, height: 72, borderRadius: '50%', margin: '0 auto 14px',
           background: logoUrl ? ('url(' + logoUrl + ') center/cover no-repeat #f0ede8') : '#f0ede8',
-          border: '2px solid rgba(0,0,0,0.08)',
-        }} />
+          border: '2px solid rgba(0,0,0,0.08)', overflow: 'hidden',
+        }}>{!logoUrl && <ItemLetter name={currentName || bizName} size={36} />}</div>
         <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 28, margin: '0 0 8px', color: INK }}>
           {currentName || bizName}
         </h1>
@@ -235,22 +254,22 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
           {editing ? (
             <div style={{ padding: '16px 18px' }}>
               <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Name</label>
+                <label style={{ display: 'block', fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Name</label>
                 <input
                   value={editName}
                   onChange={e => setEditName(e.target.value)}
                   placeholder="Your name"
-                  style={{ width: '100%', border: '1.5px solid rgba(0,0,0,0.14)', borderRadius: 10, padding: '11px 14px', fontFamily: FB, fontSize: 15, color: INK, background: '#fff', outline: 'none' }}
+                  style={{ width: '100%', border: '1.5px solid rgba(0,0,0,0.14)', borderRadius: 10, padding: '11px 14px', fontFamily: FB, fontSize: 16, color: INK, background: '#fff', outline: 'none' }}
                 />
               </div>
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Email</label>
+                <label style={{ display: 'block', fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Email</label>
                 <input
                   type="email"
                   value={editEmail}
                   onChange={e => setEditEmail(e.target.value)}
                   placeholder="email@example.com"
-                  style={{ width: '100%', border: '1.5px solid rgba(0,0,0,0.14)', borderRadius: 10, padding: '11px 14px', fontFamily: FB, fontSize: 15, color: INK, background: '#fff', outline: 'none' }}
+                  style={{ width: '100%', border: '1.5px solid rgba(0,0,0,0.14)', borderRadius: 10, padding: '11px 14px', fontFamily: FB, fontSize: 16, color: INK, background: '#fff', outline: 'none' }}
                 />
               </div>
               {editErr && (
@@ -276,25 +295,25 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
                 <div>
-                  <p style={{ fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Name</p>
+                  <p style={{ fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Name</p>
                   <p style={{ fontFamily: FB, fontSize: 15, color: INK, margin: 0 }}>{currentName || '—'}</p>
                 </div>
                 {customerId && (
-                  <button onClick={() => { setEditName(currentName); setEditEmail(currentEmail); setEditErr(''); setEditing(true) }} style={{ background: ACCENT + '33', border: 'none', fontFamily: FB, fontSize: 13, color: ACCENT_TEXT, cursor: 'pointer', fontWeight: 700, padding: '6px 12px', borderRadius: 8 }}>
+                  <button onClick={() => { setEditName(currentName); setEditEmail(currentEmail); setEditErr(''); setEditing(true) }} style={{ background: ACCENT + '33', border: 'none', fontFamily: FB, fontSize: 13, color: ACCENT_TEXT, cursor: 'pointer', fontWeight: 700, minHeight: 44, padding: '6px 18px', borderRadius: 10 }}>
                     Edit
                   </button>
                 )}
               </div>
               <div style={{ padding: '14px 18px', borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
-                <p style={{ fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Email</p>
+                <p style={{ fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Email</p>
                 <p style={{ fontFamily: FB, fontSize: 15, color: currentEmail ? INK : INK_MUTED, margin: 0 }}>{currentEmail || 'Not set'}</p>
               </div>
               <div style={{ padding: '14px 18px', borderBottom: '1px solid rgba(0,0,0,0.04)' }}>
-                <p style={{ fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Mobile</p>
+                <p style={{ fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Mobile</p>
                 <p style={{ fontFamily: FB, fontSize: 15, color: INK, margin: 0 }}>{formatPhone(phone)}</p>
               </div>
               <div style={{ padding: '14px 18px' }}>
-                <p style={{ fontFamily: FB, fontSize: 11, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Member since</p>
+                <p style={{ fontFamily: FB, fontSize: 12, fontWeight: 700, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 2px' }}>Member since</p>
                 <p style={{ fontFamily: FB, fontSize: 15, color: INK, margin: 0 }}>{formatDate(memberSince)}</p>
               </div>
             </>
@@ -313,10 +332,11 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
         {/* Notifications */}
         <SectionLabel title="Notifications" />
         <GlassCard>
-          <Toggle label="SMS updates" value={sms} onToggle={() => setSms(v => !v)} />
+          <Toggle label="SMS updates" value={sms} busy={consentBusy} onToggle={() => void saveConsent('sms_consent', !sms)} />
           <div style={{ borderBottom: 'none' }}>
-            <Toggle label="Email updates" value={emailNotif} onToggle={() => setEmailNotif(v => !v)} />
+            <Toggle label="Email updates" value={emailNotif} busy={consentBusy} onToggle={() => void saveConsent('email_consent', !emailNotif)} />
           </div>
+          {consentErr && <p role="alert" style={{ fontFamily: FB, fontSize: 13, color: '#b91c1c', margin: 0, padding: '0 18px 14px' }}>{consentErr}</p>}
         </GlassCard>
 
         {/* Linked cards — LOYALTY-LOOP-2: tap-to-earn, customer-managed */}

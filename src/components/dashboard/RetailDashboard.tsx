@@ -1,9 +1,9 @@
 'use client';
 import { isStockTracked } from '@/lib/products/availability'
-import { shareRequest } from '@/lib/api/share-request'
+import { useRead } from '@/lib/query/use-read'
 import { revenueAxisTick } from '@/lib/aria/fix-round-4a-data'
-import { pulseFromSeries } from '@/lib/pos/daily-series';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { pulseFromSeries, type DayTotal } from '@/lib/pos/daily-series';
+import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MorningCommandCentre } from '@/components/dashboard/MorningCommandCentre';
@@ -20,7 +20,6 @@ import { useLook } from '@/lib/ui/look';
 import NextHome from './next/NextHome';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
-interface DailySale { total_amount: number; }
 interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; track_stock?: boolean | null; track_inventory?: boolean | null; }
 interface Leak     { id: string; title: string; monthly_loss: number; }
 interface ActivityEvent { time: string; icon: string; narrative: string; link: string | null; }
@@ -44,6 +43,10 @@ const QUICK_ACTIONS = [
   { label: 'Staff',         href: '/dashboard/staff',                     icon: '👤', badgeKey: 'staff_alerts'  },
   { label: 'Reports',       href: '/pos/reports',                         icon: '📊', badgeKey: null            },
 ] as const;
+
+// M23 — the pulse and the chart show the same 15 venue days, so they share one answer.
+const SALES_15 = '/api/pos/reports?days=15';
+type SalesSeries = { daily?: DayTotal[] | null; today?: string | null };
 
 function PulseSkeleton() {
   return (
@@ -69,27 +72,16 @@ function TrendBadge({ pct }: { pct: number | null }) {
 
 
 function RevenueChart({ businessId }: { businessId: string }) {
-  const [data, setData] = React.useState<Array<{ day: string; revenue: number }>>([])
-  const [loading, setLoading] = React.useState(true)
+  // FIX-SWEEP-A P12 — venue days from the reports route (revenue rail, venue-day grouping, zero-filled) instead of
+  // `!== 'voided'` grouped by UTC day in the browser. M23 — the last 7 of the 15 the pulse above reads: one request.
+  const series = useRead<SalesSeries>(businessId ? SALES_15 : null, { what: 'your sales' })
+  const loading = series.loading
+  const data = React.useMemo(() => (series.data?.daily ?? []).slice(-7).map(x => ({
+    day: new Date(x.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }),
+    revenue: Math.round(Number(x.revenue ?? 0)),
+  })), [series.data])
   const chartRef = React.useRef<HTMLCanvasElement>(null)
   const chartInst = React.useRef<unknown>(null)
-
-  React.useEffect(() => {
-    if (!businessId) return
-    // FIX-SWEEP-A P12 — 7 venue days from the reports route (revenue rail, venue-day grouping,
-    // zero-filled) instead of `!== 'voided'` grouped by UTC day in the browser.
-    fetch('/api/pos/reports?days=7')
-      .then(r => r.json())
-      .then((d: { daily?: Array<{ date: string; revenue: number }> }) => {
-        const last7 = (d.daily ?? []).map(x => ({
-          day: new Date(x.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }),
-          revenue: Math.round(Number(x.revenue ?? 0)),
-        }))
-        setData(last7)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
-  }, [businessId])
 
   React.useEffect(() => {
     if (loading || !chartRef.current || data.length === 0) return
@@ -148,107 +140,39 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
   const look = useLook();
   const firstName = business.owner_name?.trim().split(' ')[0] ?? '';
 
-  // Live pulse data
-  const [todaySales,      setTodaySales]      = useState<DailySale[] | null>(null);
-  const [weekSales,       setWeekSales]       = useState<number | null>(null);
-  const [lastWeekSales,   setLastWeekSales]   = useState<number | null>(null);
-  const [todayLastWeek,   setTodayLastWeek]   = useState<number | null>(null);
-  const [lowStock,        setLowStock]        = useState<Product[] | null>(null);
+  // M23 — each block reads for itself through the one cache (lib/query): the sidebar's badge counts and the briefing card
+  // below ask for the same addresses and share the answer, and everything here reads again after a save or on coming back.
+  // FIX-SWEEP-A P12 — ONE venue-day series (15 days ending the venue's today) replaces four requests whose dates were UTC
+  // days built in the browser. pulseFromSeries keeps the windows the pulse already used, counted in venue days.
+  const series   = useRead<SalesSeries>(SALES_15, { what: 'your sales' });
+  const stock    = useRead<{ products?: Product[] }>('/api/pos/products', { what: 'your stock' });
+  // Costly: each call also writes a line to the leak history, so it is asked once and not again on its own.
+  const leaksR   = useRead<{ leaks?: Leak[] }>('/api/aria/profit-analysis', { body: { business_id: business.id }, costly: true, what: 'profit leaks' });
+  const badges   = useRead<Record<string, number>>(`/api/aria/badge-counts?business_id=${business.id}`, { what: 'your counts' });
+  const activityR = useRead<{ events?: ActivityEvent[] }>(`/api/aria/activity-narrative?business_id=${business.id}`, { costly: true, what: 'recent activity' });
+  // Primary: Aria Council briefing (3-brain multi-agent deliberation). The card shows its failure; here it only decides
+  // whether to ask the older route for its recommendations.
+  const council  = useRead<{ briefing?: unknown }>('/api/aria/briefing?businessId=' + business.id, { costly: true, quiet: true, what: 'your briefing' });
+  const councilBriefing = council.data?.briefing ? council.data : null;
+  const legacy   = useRead<{ recommendations?: Recommendation[] }>(!council.loading && !councilBriefing && !council.refused && !council.lost ? '/api/aria/daily-briefing' : null, { body: { business_id: business.id }, costly: true, quiet: true, what: 'your recommendations' });
+  const briefingRecs = (legacy.data?.recommendations ?? []).slice(0, 4);
+
+  const pulse = Array.isArray(series.data?.daily) && typeof series.data?.today === 'string' ? pulseFromSeries(series.data.daily, series.data.today) : null;
+  const pulseLoading = series.loading, activityLoading = activityR.loading, activity = activityR.data?.events ?? null;
+  const badgeCounts = badges.data ?? {};
+  const leaks = leaksR.data?.leaks ?? null;
   // FIX-ROUND-3A P2 — how many products Aria can actually see. null = the read failed (unknown).
   // "All stock levels healthy ✓" was shown on an EMPTY list (0 products) and on a failed fetch.
-  const [stockProductCount, setStockProductCount] = useState<number | null>(null);
-  const [leaks,           setLeaks]           = useState<Leak[] | null>(null);
-  const [activity,        setActivity]        = useState<ActivityEvent[] | null>(null);
-  const [badgeCounts,     setBadgeCounts]     = useState<Record<string, number>>({});
-  const [briefingRecs,    setBriefingRecs]    = useState<Recommendation[]>([]);
-  const [councilBriefing, setCouncilBriefing] = useState<any>(null);
-  const [pulseLoading,    setPulseLoading]    = useState(true);
-  const [activityLoading, setActivityLoading] = useState(true);
-
-  const loadPulse = useCallback(async () => {
-    // FIX-SWEEP-A P12 — ONE venue-day series (15 days ending the venue's today) replaces four
-    // requests whose dates were UTC days built in the browser. pulseFromSeries keeps the windows the
-    // pulse already used, counted in venue days.
-    try {
-      const [seriesRes, stockRes, leaksRes, badgeRes] = await Promise.all([
-        fetch('/api/pos/reports?days=15').then(r => r.json()).catch(() => ({ daily: null, today: null })),
-        fetch('/api/pos/products').then(r => r.json()).catch(() => ({ products: null })),
-        fetch('/api/aria/profit-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => ({ leaks: [] })),
-        // SPEED-1 — the sidebar asks for the same counts at the same moment; one request answers both.
-        shareRequest(`badge-counts:${business.id}`, () => fetch(`/api/aria/badge-counts?business_id=${business.id}`).then(r => r.json())).catch(() => ({})),
-      ]);
-
-      const pulse = Array.isArray(seriesRes.daily) && typeof seriesRes.today === 'string'
-        ? pulseFromSeries(seriesRes.daily, seriesRes.today)
-        : null;
-      const todayRevenue = pulse?.todayRevenue ?? 0;
-      const todayCount   = pulse?.todayCount ?? 0;
-      const todayAvg     = todayCount > 0 ? todayRevenue / todayCount : 0;
-
-      setTodaySales([{ total_amount: todayRevenue }] as DailySale[]);
-      setWeekSales(pulse?.week ?? 0);
-      setLastWeekSales(pulse?.lastWeek ?? 0);
-      setTodayLastWeek(pulse ? pulse.todayLastWeek : null);
-
-      setStockProductCount(Array.isArray(stockRes.products) ? stockRes.products.length : null);
-      const prods = stockRes.products ?? [];
-      setLowStock(prods.filter((p: Product) => isStockTracked(p) && p.stock_quantity <= (p.low_stock_threshold ?? 5)));
-      setLeaks(leaksRes.leaks ?? []);
-      setBadgeCounts(badgeRes ?? {});
-
-      // Synthetic "today's sales" list for display
-      setTodaySales(Array(todayCount).fill(null).map(() => ({ total_amount: todayAvg })));
-    } catch { /* silent */ }
-    setPulseLoading(false);
-  }, [business.id]);
-
-  const loadActivity = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/aria/activity-narrative?business_id=${business.id}`);
-      if (res.ok) {
-        const d = await res.json();
-        setActivity(d.events ?? []);
-      }
-    } catch { /* silent */ }
-    setActivityLoading(false);
-  }, [business.id]);
-
-  const loadBriefing = useCallback(async () => {
-    try {
-      // Primary: Aria Council briefing (3-brain multi-agent deliberation)
-      const res = await fetch('/api/aria/briefing?businessId=' + business.id);
-      if (res.status === 401 || res.status === 429) return;
-      if (res.ok) {
-        const d = await res.json();
-        if (d?.briefing) {
-          setCouncilBriefing(d);
-          return;
-        }
-      }
-      // Fallback: legacy daily-briefing recommendations
-      const legacyRes = await fetch('/api/aria/daily-briefing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: business.id }),
-      });
-      if (!legacyRes.ok) return;
-      const legacyData = await legacyRes.json();
-      setBriefingRecs((legacyData.recommendations ?? []).slice(0, 4));
-    } catch { /* silent */ }
-  }, [business.id]);
-
-  useEffect(() => {
-    loadPulse();
-    loadActivity();
-    loadBriefing();
-  }, [loadPulse, loadActivity, loadBriefing]);
+  const stockProductCount = Array.isArray(stock.data?.products) ? stock.data.products.length : null;
+  const lowStock = stock.data?.products?.filter(p => isStockTracked(p) && p.stock_quantity <= (p.low_stock_threshold ?? 5)) ?? null;
 
   // Derived numbers
-  const todayRevenue  = todaySales?.reduce((s, r) => s + (r.total_amount ?? 0), 0) ?? 0;
-  const todayCount    = todaySales?.length ?? 0;
-  const weekRevenue   = weekSales ?? 0;
+  const todayRevenue  = pulse?.todayRevenue ?? 0;
+  const todayCount    = pulse?.todayCount ?? 0;
+  const weekRevenue   = pulse?.week ?? 0;
+  const lastWeekSales = pulse?.lastWeek ?? null;
   const vsLastWeek    = lastWeekSales && lastWeekSales > 0 ? ((weekRevenue - lastWeekSales) / lastWeekSales) * 100 : null;
-  const vsYesterday   = todayLastWeek != null && todayLastWeek > 0 ? ((todayRevenue - todayLastWeek) / todayLastWeek) * 100 : null;
+  const vsYesterday   = pulse && pulse.todayLastWeek > 0 ? ((todayRevenue - pulse.todayLastWeek) / pulse.todayLastWeek) * 100 : null;
   const weekPct       = lastWeekSales && lastWeekSales > 0 ? Math.min(100, (weekRevenue / lastWeekSales) * 100) : 50;
   const topPriority   = briefingRecs[0] ?? null;
 
@@ -355,14 +279,15 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
                 <TruthBadge grounding="verified" />
               </div>
               <div className="flex items-end gap-3 mb-1">
-                <span className="text-3xl font-bold text-white">A${Math.round(todayRevenue).toLocaleString('en-AU')}</span>
+                <span className="text-3xl font-bold text-white">{pulse ? 'A$' + Math.round(todayRevenue).toLocaleString('en-AU') : '—'}</span>
                 <TrendBadge pct={vsYesterday} />
               </div>
               <p className="text-xs text-[rgba(255,255,255,0.55)]">
-                {todayCount} transaction{todayCount !== 1 ? 's' : ''}
+                {/* M23 — sales that could not be read are unknown, not A$0. */}
+                {pulse ? `${todayCount} transaction${todayCount !== 1 ? 's' : ''}` : 'Couldn’t read your sales just now.'}
                 {todayCount > 0 ? ` · avg A$${Math.round(todayRevenue / todayCount).toLocaleString('en-AU')}` : ''}
               </p>
-              {todayRevenue === 0 && business.pos_enabled !== false && (
+              {pulse && todayRevenue === 0 && business.pos_enabled !== false && (
                 <Link href="/pos" className="text-xs text-[#1D9E75] hover:text-[#8ff1c9] mt-2 inline-block transition-colors">
                   Open the register →
                 </Link>
@@ -376,7 +301,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
                 <TruthBadge grounding="verified" />
               </div>
               <div className="flex items-end gap-3 mb-2">
-                <span className="text-3xl font-bold text-white">A${Math.round(weekRevenue).toLocaleString('en-AU')}</span>
+                <span className="text-3xl font-bold text-white">{pulse ? 'A$' + Math.round(weekRevenue).toLocaleString('en-AU') : '—'}</span>
                 <TrendBadge pct={vsLastWeek} />
               </div>
               <div className="w-full h-1.5 rounded-full bg-[rgba(255,255,255,0.06)] overflow-hidden mb-1">
@@ -441,7 +366,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
             <p className="text-sm font-semibold text-white">Inventory health</p>
             <Link href="/pos/products" className="text-xs text-[rgba(255,255,255,0.55)] hover:text-white transition-colors">Review →</Link>
           </div>
-          {pulseLoading ? (
+          {stock.loading ? (
             <div className="space-y-2 animate-pulse">
               <div className="h-3 bg-[rgba(255,255,255,0.06)] rounded w-3/4" />
               <div className="h-3 bg-[rgba(255,255,255,0.04)] rounded w-1/2" />
@@ -475,7 +400,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
             <p className="text-sm font-semibold text-white">Profit leaks</p>
             <Link href="/dashboard/profit-leaks" className="text-xs text-[rgba(255,255,255,0.55)] hover:text-white transition-colors">Analyse →</Link>
           </div>
-          {pulseLoading ? (
+          {leaksR.loading ? (
             <div className="space-y-2 animate-pulse">
               <div className="h-3 bg-[rgba(255,255,255,0.06)] rounded w-3/4" />
               <div className="h-3 bg-[rgba(255,255,255,0.04)] rounded w-1/2" />
@@ -495,7 +420,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
               </ul>
             </>
           ) : (
-            <p className="text-xs text-[rgba(255,255,255,0.55)]">Run analysis to detect profit leaks</p>
+            <p className="text-xs text-[rgba(255,255,255,0.55)]">{leaksR.error ? 'Couldn’t check for leaks just now.' : 'Run analysis to detect profit leaks'}</p>
           )}
         </div>
         <StaffOnShift businessId={business.id} />
@@ -524,7 +449,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         ) : !activity || activity.length === 0 ? (
           <div className="py-6 text-center">
             <p className="text-3xl mb-2">🌅</p>
-            <p className="text-sm text-[rgba(255,255,255,0.5)]">No recent activity yet.</p>
+            <p className="text-sm text-[rgba(255,255,255,0.5)]">{activityR.error ? 'Recent activity couldn’t be read just now.' : 'No recent activity yet.'}</p>
             <p className="text-xs text-[rgba(255,255,255,0.55)] mt-1">Start by opening the register or recording a sale.</p>
           </div>
         ) : (

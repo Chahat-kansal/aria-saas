@@ -1,6 +1,8 @@
 'use client'
 import { useState } from 'react'
 import type { ShiftEntry } from '@/lib/staff/roster'
+import { finishDay } from '@/lib/staff/roster-shape'
+import { whyOf } from '@/lib/staff/auto-roster'
 
 interface StaffOption { id: string; first_name: string; last_name: string; color: string; position: string }
 interface AreaOption { id: string; name: string }
@@ -22,16 +24,19 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
   const [startTime, setStartTime] = useState(initialShift?.start_time?.slice(11, 16) ?? '09:00')
   const [endTime, setEndTime] = useState(initialShift?.end_time?.slice(11, 16) ?? '17:00')
   const [breakMins, setBreakMins] = useState(String(initialShift?.break_minutes ?? 30))
+  const [breakAt, setBreakAt] = useState(initialShift?.break_at ?? '')
   const [areaId, setAreaId] = useState(initialShift?.area_id ?? '')
   const [notes, setNotes] = useState(initialShift?.notes ?? '')
   const [jobs, setJobs] = useState((initialShift?.tasks ?? []).filter(t => !t.list).map(t => t.title).join('\n'))
 
+  const why = initialShift?.staff_member_id && initialShift.start_time && initialShift.end_time ? whyOf(initialShift as ShiftEntry) : null
+  const endDay = finishDay(day, startTime, endTime)
   const startMs = new Date(`${day}T${startTime}`).getTime()
-  const endMs = new Date(`${day}T${endTime}`).getTime()
+  const endMs = new Date(`${endDay}T${endTime}`).getTime()
   const diffHours = Math.max(0, (endMs - startMs) / 3600_000 - (Number(breakMins) || 0) / 60)
 
   const handleSave = () => {
-    if (!staffId || !startTime || !endTime) return
+    if (!staffId || !startTime || !endTime || startTime === endTime) return
     const sm = staff.find(s => s.id === staffId)
     const area = areas.find(a => a.id === areaId)
     onSave({
@@ -44,8 +49,9 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
       area_name: area?.name ?? null,
       role: sm?.position ?? null,
       start_time: `${day}T${startTime}:00`,
-      end_time: `${day}T${endTime}:00`,
+      end_time: `${endDay}T${endTime}:00`,
       break_minutes: Number(breakMins) || 0,
+      break_at: Number(breakMins) > 0 && breakAt ? breakAt : null,
       notes: notes || null,
       // TEAM-1 — a job keeps its id when its words are unchanged, so one already ticked stays ticked.
       // TEAM-2 — ticks on a job list are kept as they are; only the jobs typed here change.
@@ -66,6 +72,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
           <button onClick={onClose} className="text-sm" style={{ color: 'rgba(255,255,255,0.55)' }}>✕</button>
         </div>
 
+        {why && <p data-why style={{ margin: 0, padding: '10px 12px', borderRadius: 10, background: 'rgba(127,184,151,0.1)', color: '#CFE3D6', fontSize: 14, lineHeight: 1.5 }}><b>Why Aria put it here:</b> {why}</p>}
         <div className="space-y-3">
           <div>
             <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.5)' }}>Staff member</label>
@@ -90,7 +97,12 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
             </div>
           </div>
 
-          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{diffHours.toFixed(1)}h paid · cost calculated on save</p>
+          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{diffHours.toFixed(1)}h paid{endDay !== day ? ', finishes the next morning' : ''} · cost calculated on save</p>
+
+          {Number(breakMins) > 0 && <div>
+            <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.6)' }} htmlFor="shift-break-at">Break starts at (optional)</label>
+            <input id="shift-break-at" type="time" value={breakAt} onChange={e => setBreakAt(e.target.value)} className={INP} style={{ ...INP_STYLE, minHeight: 44 }} />
+          </div>}
 
           {areas.length > 0 && (
             <div>
@@ -114,7 +126,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
         </div>
 
         <div className="flex gap-2 pt-1">
-          <button onClick={handleSave} disabled={!staffId}
+          <button onClick={handleSave} disabled={!staffId || startTime === endTime}
             className="flex-1 py-2 rounded-xl text-sm font-medium transition-opacity disabled:opacity-40"
             style={{ background: '#2D5240', color: '#fff' }}>
             {initialShift?.id ? 'Update shift' : 'Add shift'}

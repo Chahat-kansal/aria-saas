@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import { P, JAKARTA, HARD_SHADOW, greetWord as pgreet, pipelDate, pfirst } from '@/lib/inventory/ui/pipel-tokens'
+import { QtyNumber } from '@/components/inventory/ui/QtyNumber'
 import { PipelStatusBar, PipelTopBar, PipelGreeting, PipelTitle, PipelBottomNav, PipelSegment, PipelSectionHead, PipelHero, PipelTile, PipelNeed, PipelButton, PipelStat, PIcon } from '@/components/inventory/ui/pipel'
 import { PipelScanner } from '@/components/inventory/ui/PipelScanner'
 import { enqueueWrite, allWrites, removeWrite, markFailed, mintKey } from '@/lib/inventory/offline-queue'
@@ -727,7 +728,7 @@ export default function InventoryStaffApp() {
     try {
       const r = await fetch(`/api/inventory/app/${slug}/transfer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transfer_id: id, action }) })
       const d = await r.json().catch(() => ({}))
-      if (r.ok && d.ok) { setTransferMsg(d.stock_changed ? `✓ ${action === 'send' ? 'Sent — stock left the origin outlet.' : 'Received — stock landed at the destination.'}` : d.idempotent ? 'Already done.' : '✓ Approved.'); setTransferData(null); loadTransfer(); loadHome(outletId) }
+      if (r.ok && d.ok) { setTransferMsg(d.not_saved?.length ? `Done, except for ${d.not_saved.join(', ')}. Please count these.` : d.stock_changed ? `✓ ${action === 'send' ? 'Sent — stock left the origin outlet.' : 'Received — stock landed at the destination.'}` : d.idempotent ? 'Already done.' : '✓ Approved.'); setTransferData(null); loadTransfer(); loadHome(outletId) }
       else setTransferMsg(d.error ? `Couldn't ${action}: ${d.error}` : `Could not ${action}.`)
     } catch { setTransferMsg('Something went wrong.') }
     setTransferBusy(null)
@@ -1082,8 +1083,8 @@ export default function InventoryStaffApp() {
       const r = await fetch(`/api/inventory/app/${slug}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_id: selStaff.id, pin: p }) })
       const d = await r.json().catch(() => ({}))
       if (r.ok && d.ok) { setActing({ id: d.staff.id, name: d.staff.name }); setPin(''); await loadHome(outletId); setStage('app') }
-      else { setPinErr('Incorrect PIN'); setPin(''); }
-    } catch { setPinErr('Something went wrong') }
+      else { setPinErr(typeof d.error === 'string' ? d.error : 'Incorrect PIN'); setPin('') } // after five tries it kept saying "Incorrect PIN", to the right PIN too
+    } catch { setPinErr('No connection. Please try again.'); setPin('') }
     setBusy(false); pinSubmitting.current = false
   }
   function pushDigit(n: string) {
@@ -1124,12 +1125,12 @@ export default function InventoryStaffApp() {
       <div style={{ width: '100%', maxWidth: 440, background: P.bg, color: P.ink, minHeight: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', boxShadow: '0 0 60px rgba(20,30,20,.18)' }}>{offlineBanner}{children}{offlineToastEl}{undoTaskToast}</div>
     </div>
   )
-  const statusbar = <PipelStatusBar right={`${boot?.business.name ?? 'Sip'} · PWA`} />
-  const neutralStatusbar = <PipelStatusBar right="Aria Inventory · PWA" />
+  const statusbar = <PipelStatusBar right={boot?.business.name ?? ''} />
+  const neutralStatusbar = <PipelStatusBar right="Aria Inventory" />
   const header = (mini?: boolean, title?: string, subtitle?: string) => (
     <>
       <PipelTopBar word={(boot?.business.name ?? 'sip').toLowerCase()} crest={((boot?.business.name ?? 'S')[0] ?? 'S').toUpperCase()} acting={acting} onSwitch={logout} />
-      {!mini && acting && <PipelGreeting word={pgreet()} name={pfirst(acting.name)} dateLine={`${pipelDate()}${(boot?.outlets.length ?? 0) > 1 ? ' · stock is per-outlet' : ''}`} />}
+      {!mini && acting && <PipelGreeting word={pgreet()} name={pfirst(acting.name)} dateLine={`${pipelDate()}${(boot?.outlets.length ?? 0) > 1 ? ' · ' : ''}`} />}
       {mini && title && <PipelTitle title={title.toLowerCase()} subtitle={subtitle} />}
     </>
   )
@@ -1182,13 +1183,13 @@ export default function InventoryStaffApp() {
             {(boot?.staff ?? []).map((s, i) => (
               <button key={s.id}
                 onClick={() => { if (!s.has_pin) return; setSelStaff(s); setPin(''); setPinErr(''); setStage('pin') }}
-                style={{ background: s.has_pin ? '#fff' : P.soft, border: '1.5px solid ' + (s.has_pin ? T.line : P.muted), borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9, cursor: s.has_pin ? 'pointer' : 'not-allowed', fontFamily: BODY, boxShadow: s.has_pin ? '0 1px 3px rgba(20,30,50,.03)' : 'none', opacity: s.has_pin ? 1 : 0.6 }}>
-                <div style={{ width: 52, height: 52, borderRadius: '50%', background: avColor(s, i), color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18 }}>{initials(s.name)}</div>
+                style={{ background: s.has_pin ? '#fff' : P.soft, border: '1.5px solid ' + (s.has_pin ? T.line : P.muted), borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9, cursor: s.has_pin ? 'pointer' : 'not-allowed', fontFamily: BODY, boxShadow: s.has_pin ? '0 1px 3px rgba(20,30,50,.03)' : 'none' }}>
+                <div style={{ opacity: s.has_pin ? 1 : 0.6, width: 52, height: 52, borderRadius: '50%', background: avColor(s, i), color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18 }}>{initials(s.name)}</div>
                 <div style={{ textAlign: 'center' }}>
                   <b style={{ fontSize: 13.5, fontWeight: 600, display: 'block' }}>{s.name}</b>
                   {s.has_pin
                     ? <span style={{ fontSize: 11, color: T.muted, textTransform: 'capitalize' }}>{s.role}</span>
-                    : <span style={{ fontSize: 10.5, color: T.red, fontWeight: 600 }}>No PIN — ask manager</span>}
+                    : <span style={{ fontSize: 12, color: '#b3261e', fontWeight: 600 }}>No PIN yet. Ask your manager.</span>}
                 </div>
               </button>
             ))}
@@ -1203,7 +1204,7 @@ export default function InventoryStaffApp() {
     <>
       {statusbar}{header()}
       <div style={{ flex: 1, overflowY: 'auto', padding: 22, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <button onClick={() => { setStage('pick'); setPin('') }} style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: T.muted, fontSize: 13, cursor: 'pointer', fontFamily: BODY }}>← Back</button>
+        <button onClick={() => { setStage('pick'); setPin('') }} style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: T.muted, fontSize: 15, minHeight: 44, cursor: 'pointer', fontFamily: BODY }}>← Back</button>
         <div style={{ width: 64, height: 64, borderRadius: '50%', background: avColor(selStaff, 0), color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 22, marginTop: 10 }}>{initials(selStaff.name)}</div>
         <h2 style={{ fontSize: 18, fontWeight: 600, marginTop: 12 }}>Hi {firstName(selStaff.name)}</h2>
         <p style={{ fontSize: 12.5, color: T.muted, marginTop: 2 }}>Enter your 4-digit PIN</p>
@@ -1214,7 +1215,7 @@ export default function InventoryStaffApp() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 72px)', gap: 14 }}>
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) => k === '' ? <div key={i} /> : (
             <button key={i} disabled={busy} onClick={() => k === 'del' ? setPin(p => p.slice(0, -1)) : pushDigit(k)}
-              style={{ height: 64, borderRadius: 16, border: `1.5px solid ${T.line}`, background: '#fff', fontFamily: DISPLAY, fontSize: k === 'del' ? 16 : 28, fontWeight: 600, color: T.ink, cursor: 'pointer' }}>{k === 'del' ? '⌫' : k}</button>
+              style={{ height: 64, borderRadius: 16, border: `1.5px solid ${T.line}`, background: '#fff', fontFamily: DISPLAY, fontSize: k === 'del' ? 16 : 28, fontWeight: 600, color: T.ink, cursor: 'pointer' }} aria-label={k === 'del' ? 'Delete' : k}>{k === 'del' ? '⌫' : k}</button>
           ))}
         </div>
       </div>
@@ -1345,7 +1346,7 @@ export default function InventoryStaffApp() {
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '6px 2px 10px' }}>
                 <b style={{ fontSize: 14, fontWeight: 600 }}>Today&apos;s tasks</b>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 600, color: T.amber, background: T.amberSoft, padding: '3px 8px', borderRadius: 7 }}>🇯🇵 Tanpin Kanri</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 600, color: T.amber, background: T.amberSoft, padding: '3px 8px', borderRadius: 7 }}>One item at a time</span>
               </div>
               {done.map(t => <div key={t.id}>{taskCard(checkRow(t, true))}</div>)}
 
@@ -1362,7 +1363,7 @@ export default function InventoryStaffApp() {
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '6px 0 14px' }}>
                         <button onClick={() => setCountVal(v => Math.max(0, v - 1))} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>−</button>
-                        <div style={{ fontFamily: DISPLAY, fontSize: 48, fontWeight: 600, minWidth: 70, textAlign: 'center', lineHeight: 1 }}>{countVal}</div>
+                        <QtyNumber label="Count" size={48} value={countVal} onChange={setCountVal} />
                         <button onClick={() => setCountVal(v => v + 1)} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>+</button>
                       </div>
                       {/* MS7 PHASE 2 — revealed only AFTER the count is recorded (`countMsg`).
@@ -1609,7 +1610,7 @@ export default function InventoryStaffApp() {
         <div style={{ fontSize: 11, fontWeight: 700, color: P.muted, marginBottom: 5 }}>{label}{required ? ' *' : ''}</div>
         <input value={value} onChange={e => onChange(e.target.value)} placeholder={ph} inputMode={dec ? 'decimal' : undefined}
           onFocus={e => { e.currentTarget.style.boxShadow = `0 0 0 3px ${P.lime}` }} onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}
-          style={{ width: '100%', padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 14, outline: 'none' }} />
+          style={{ width: '100%', padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 16, outline: 'none' }} />
       </div>
     )
     return shell(
@@ -1734,7 +1735,7 @@ export default function InventoryStaffApp() {
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '2px 0 12px' }}>
                       <button onClick={() => setScanCount(v => Math.max(0, (v ?? 0) - 1))} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>−</button>
-                      <div style={{ fontFamily: DISPLAY, fontSize: 44, fontWeight: 600, minWidth: 64, textAlign: 'center', lineHeight: 1 }}>{scanCount}</div>
+                      <QtyNumber label="Count" value={scanCount} onChange={setScanCount} />
                       <button onClick={() => setScanCount(v => (v ?? 0) + 1)} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>+</button>
                     </div>
                     <button onClick={() => submitScanCount(scanResult)} disabled={scanCounting} style={{ width: '100%', background: P.lime, color: P.ink, border: 0, borderRadius: 13, padding: 13, fontFamily: BODY, fontSize: 14, fontWeight: 600, cursor: 'pointer', opacity: scanCounting ? 0.6 : 1 }}>{scanCounting ? 'Submitting…' : 'Submit count'}</button>
@@ -1805,7 +1806,7 @@ export default function InventoryStaffApp() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '2px 0 14px' }}>
                   <button onClick={() => setWasteQty(v => Math.max(1, v - 1))} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>−</button>
-                  <div style={{ fontFamily: DISPLAY, fontSize: 44, fontWeight: 600, minWidth: 64, textAlign: 'center', lineHeight: 1 }}>{wasteQty}</div>
+                  <QtyNumber label="How many" min={1} max={wasteProduct.on_hand || 9999} value={wasteQty} onChange={setWasteQty} />
                   <button onClick={() => setWasteQty(v => Math.min(wasteProduct.on_hand || 9999, v + 1))} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>+</button>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 12 }}>
@@ -1937,7 +1938,7 @@ export default function InventoryStaffApp() {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '2px 0 14px' }}>
                     <button onClick={() => setAdjustValue(v => Math.max(adjustMode === 'set' ? 0 : 1, Math.round(v) - 1))} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>−</button>
-                    <div style={{ fontFamily: DISPLAY, fontSize: 44, fontWeight: 600, minWidth: 64, textAlign: 'center', lineHeight: 1 }}>{Math.round(adjustValue)}</div>
+                    <QtyNumber label="New number" min={adjustMode === 'set' ? 0 : 1} value={Math.round(adjustValue)} onChange={setAdjustValue} />
                     <button onClick={() => setAdjustValue(v => Math.round(v) + 1)} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${T.line}`, background: '#fff', fontSize: 24, fontWeight: 600, color: T.green, cursor: 'pointer' }}>+</button>
                   </div>
                   <div style={{ fontSize: 11, fontWeight: 600, color: T.muted, marginBottom: 7 }}>Reason (required)</div>
@@ -2118,7 +2119,7 @@ export default function InventoryStaffApp() {
                   {(receiveData?.recent ?? []).map(p => (
                     <div key={p.id} style={{ background: '#fff', border: `1.5px solid ${T.line}`, borderRadius: 12, padding: '11px 14px', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div><b style={{ fontSize: 13, fontWeight: 600 }}>{p.order_number}</b><div style={{ fontSize: 11, color: T.muted }}>by {p.received_by ?? '—'} · {fmtDate(p.received_at)}</div></div>
-                      <span style={{ fontSize: 10, fontWeight: 700, color: T.sage, background: T.sageSoft, borderRadius: 7, padding: '4px 9px' }}>✓ done</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: P.ink, background: T.sageSoft, borderRadius: 7, padding: '4px 9px' }}>✓ done</span>
                     </div>
                   ))}
                 </>
@@ -2264,7 +2265,7 @@ export default function InventoryStaffApp() {
     ) : null
     return shell(
       <>
-        {statusbar}{header(true, 'Expiring', 'FEFO — earliest expiry first')}
+        {statusbar}{header(true, 'Expiring', 'Earliest expiry first. Use these before the rest')}
         {body(
           expState === 'loading' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>{[...Array(3)].map((_, i) => <div key={i} style={{ height: 90, borderRadius: 16, background: '#fff', border: '1.5px solid ' + T.line }} />)}</div>
@@ -2345,7 +2346,7 @@ export default function InventoryStaffApp() {
                 <div key={m.k} onClick={() => !stBusy && openStocktakeUi(m.k)} style={{ display: 'flex', alignItems: 'center', gap: 13, background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 20, padding: '14px 15px', boxShadow: HARD_SHADOW, cursor: 'pointer' }}>
                   <div style={{ width: 46, height: 46, borderRadius: 13, border: `1.5px solid ${P.ink}`, background: P.lime, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><PIcon name={m.icon} size={22} /></div>
                   <div style={{ flex: 1 }}><div style={{ fontWeight: 800, fontSize: 16, lineHeight: 1.1 }}>{m.label}</div><div style={{ fontSize: 12, color: P.muted, fontWeight: 500, marginTop: 2 }}>{m.sub}</div></div>
-                  <PIcon name="back" size={18} stroke={P.muted} />
+                  <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={18} stroke={P.muted} /></span>
                 </div>
               ))}
             </div>
@@ -2394,11 +2395,11 @@ export default function InventoryStaffApp() {
               {stPick ? (
                 <div style={{ background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 22, padding: 16, boxShadow: HARD_SHADOW, marginBottom: 14 }}>
                   <div style={{ fontWeight: 800, fontSize: 17, lineHeight: 1.1 }}>{stPick.name}</div>
-                  <div style={{ fontSize: 12, color: P.muted, fontWeight: 600, marginTop: 2 }}>Aria expects <b style={{ color: P.ink }}>{stPick.expected}</b> on hand</div>
+                  {/* The count is blind: what the system expects is said after it is recorded (the tasks list already worked that way). */}
                   {stPattern && <div style={{ fontSize: 11.5, color: P.amber, fontWeight: 700, background: P.amberSoft, border: `1.5px solid ${P.amber}`, borderRadius: 12, padding: '8px 11px', marginTop: 11, lineHeight: 1.4 }}>⚑ {stPattern} — flagged for the owner</div>}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '16px 0' }}>
                     <button onClick={() => setStCountVal(v => Math.max(0, v - 1))} style={{ width: 48, height: 48, borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', fontSize: 24, fontWeight: 800, cursor: 'pointer' }}>−</button>
-                    <input value={stCountVal} onChange={e => setStCountVal(Math.max(0, Math.round(Number(e.target.value) || 0)))} inputMode="numeric" style={{ width: 84, textAlign: 'center', fontSize: 40, fontWeight: 800, border: 'none', outline: 'none', color: P.ink, fontFamily: BODY }} />
+                    <input aria-label="Count" value={stCountVal} onChange={e => setStCountVal(Math.max(0, Math.round(Number(e.target.value) || 0)))} inputMode="numeric" style={{ width: 84, textAlign: 'center', fontSize: 40, fontWeight: 800, border: 'none', outline: 'none', color: P.ink, fontFamily: BODY }} />
                     <button onClick={() => setStCountVal(v => v + 1)} style={{ width: 48, height: 48, borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', fontSize: 24, fontWeight: 800, cursor: 'pointer' }}>+</button>
                   </div>
                   {/* MS7 PHASE 2 — no live variance during entry. The recorded lines list below
@@ -2424,7 +2425,7 @@ export default function InventoryStaffApp() {
                                  counter had even opened the product. Days-since-count stays: it explains why the item is
                                  on today's list without telling anyone what they are expected to find. */}
                             <div style={{ flex: 1 }}><div style={{ fontWeight: 700, fontSize: 13.5 }}>{c.name}</div><div style={{ fontSize: 11, color: P.muted, fontWeight: 500 }}>{c.abc_tier}-tier · {c.last_counted_at ? `${c.days_since}d since count` : 'never counted'}</div></div>
-                            {done ? <PIcon name="check-square" size={20} /> : <PIcon name="back" size={16} stroke={P.muted} />}
+                            {done ? <PIcon name="check-square" size={20} /> : <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={16} stroke={P.muted} /></span>}
                           </div>
                         )
                       })}
@@ -2434,13 +2435,13 @@ export default function InventoryStaffApp() {
                       <div style={{ display: 'flex', gap: 8, marginBottom: 11 }}>
                         <input value={stSearch} onChange={e => setStSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') stSearchRun(stSearch) }} placeholder="Find a product to count…"
                           onFocus={e => { e.currentTarget.style.boxShadow = `0 0 0 3px ${P.lime}` }} onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}
-                          style={{ flex: 1, padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 14, outline: 'none' }} />
+                          style={{ flex: 1, padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 16, outline: 'none' }} />
                         <button onClick={() => stSearchRun(stSearch)} style={{ background: P.lime, color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 14, padding: '0 16px', fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>Find</button>
                       </div>
                       {stMatches.map(m => (
                         <div key={m.id} onClick={() => stPickProduct(m.id, m.name, m.on_hand)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 16, padding: '11px 13px', marginBottom: 9, cursor: 'pointer' }}>
-                          <div><div style={{ fontWeight: 700, fontSize: 13.5 }}>{m.name}</div><div style={{ fontSize: 11, color: P.muted }}>{m.sku ? `SKU ${m.sku} · ` : ''}expect {m.on_hand}</div></div>
-                          <PIcon name="back" size={16} stroke={P.muted} />
+                          <div><div style={{ fontWeight: 700, fontSize: 13.5 }}>{m.name}</div><div style={{ fontSize: 11, color: P.muted }}>{m.sku ? `SKU ${m.sku}` : 'Tap to count'}{/* the expected number is not shown before a count, here either */}</div></div>
+                          <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={16} stroke={P.muted} /></span>
                         </div>
                       ))}
                     </div>
@@ -2548,7 +2549,7 @@ export default function InventoryStaffApp() {
                   {buyPos.map(p => (
                     <div key={p.id} onClick={() => openBuyPo(p.id)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 16, padding: '12px 14px', marginBottom: 9, cursor: 'pointer' }}>
                       <div><div style={{ fontWeight: 800, fontSize: 13.5 }}>{p.order_number}</div><div style={{ fontSize: 11, color: P.muted }}>{p.supplier_name}{p.total != null ? ' · $' + Number(p.total).toFixed(2) : ''}</div></div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>{statusChip(p.status)}<PIcon name="back" size={16} stroke={P.muted} /></div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>{statusChip(p.status)}<span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={16} stroke={P.muted} /></span></div>
                     </div>
                   ))}
                 </>
@@ -2566,7 +2567,7 @@ export default function InventoryStaffApp() {
     const inp = (val: string, onCh: (v: string) => void, ph: string, dec?: boolean) => (
       <input value={val} onChange={e => onCh(e.target.value)} placeholder={ph} inputMode={dec ? 'decimal' : undefined}
         onFocus={e => { e.currentTarget.style.boxShadow = `0 0 0 3px ${P.lime}` }} onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}
-        style={{ width: '100%', padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 14, outline: 'none' }} />
+        style={{ width: '100%', padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 16, outline: 'none' }} />
     )
     return shell(
       <>
@@ -2590,7 +2591,7 @@ export default function InventoryStaffApp() {
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '16px 0' }}>
                       <button onClick={() => setPrepBatches(v => Math.max(1, v - 1))} style={{ width: 48, height: 48, borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', fontSize: 24, fontWeight: 800, cursor: 'pointer' }}>−</button>
-                      <div style={{ fontWeight: 800, fontSize: 36, minWidth: 56, textAlign: 'center' }}>{prepBatches}</div>
+                      <QtyNumber label="Batches" min={1} size={36} value={prepBatches} onChange={setPrepBatches} />
                       <button onClick={() => setPrepBatches(v => v + 1)} style={{ width: 48, height: 48, borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', fontSize: 24, fontWeight: 800, cursor: 'pointer' }}>+</button>
                     </div>
                     <div style={{ textAlign: 'center', fontSize: 11, color: P.muted, fontWeight: 600, marginBottom: 14 }}>batches to prep — depletes ingredients now</div>
@@ -2601,7 +2602,7 @@ export default function InventoryStaffApp() {
                     <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>depleted (−${prepResult.total_value.toFixed(2)})</div>
                     {prepResult.lines.map((l, i) => (
                       <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 2px', borderTop: `1.5px solid ${P.ink}`, fontSize: 13 }}>
-                        <span style={{ fontWeight: 700, flex: 1 }}>{l.name}{l.fefo_batch ? <span style={{ fontSize: 10, color: P.muted }}> · FEFO {l.fefo_batch}</span> : ''}</span>
+                        <span style={{ fontWeight: 700, flex: 1 }}>{l.name}{l.fefo_batch ? <span style={{ fontSize: 10, color: P.muted }}> · use first {l.fefo_batch}</span> : ''}</span>
                         <span style={{ fontWeight: 800 }}>−{l.depleted} → {l.new_on_hand}</span>
                       </div>
                     ))}
@@ -2617,7 +2618,7 @@ export default function InventoryStaffApp() {
                 {freshRecipes.map(r => (
                   <div key={r.id} onClick={() => { setPrepPick(r); setPrepBatches(1); setPrepResult(null) }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 16, padding: '12px 14px', marginBottom: 9, cursor: 'pointer' }}>
                     <div><div style={{ fontWeight: 800, fontSize: 14 }}>{r.name}</div><div style={{ fontSize: 11, color: P.muted }}>{r.linked}/{r.ingredients} linked · serves {r.serves}{r.cost != null ? ` · $${r.cost.toFixed(2)}` : ''}</div></div>
-                    <PIcon name="back" size={16} stroke={P.muted} />
+                    <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={16} stroke={P.muted} /></span>
                   </div>
                 ))}
               </>
@@ -2717,7 +2718,7 @@ export default function InventoryStaffApp() {
                 <div style={{ fontSize: 12, color: P.muted, fontWeight: 600, marginTop: 2 }}>place on hold — pulls it from sellable stock</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, justifyContent: 'center', margin: '16px 0' }}>
                   <button onClick={() => setRecallQty(v => Math.max(1, v - 1))} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', fontSize: 22, fontWeight: 800, cursor: 'pointer' }}>−</button>
-                  <div style={{ fontWeight: 800, fontSize: 34, minWidth: 52, textAlign: 'center' }}>{recallQty}</div>
+                  <QtyNumber label="How many" min={1} size={34} value={recallQty} onChange={setRecallQty} />
                   <button onClick={() => setRecallQty(v => v + 1)} style={{ width: 46, height: 46, borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', fontSize: 22, fontWeight: 800, cursor: 'pointer' }}>+</button>
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 700, color: P.muted, marginBottom: 5 }}>Reason</div>
@@ -2734,13 +2735,13 @@ export default function InventoryStaffApp() {
                 <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                   <input value={recallSearch} onChange={e => setRecallSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') recallSearchRun(recallSearch) }} placeholder="Find the product to recall…"
                     onFocus={e => { e.currentTarget.style.boxShadow = `0 0 0 3px ${P.lime}` }} onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}
-                    style={{ flex: 1, padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 14, outline: 'none' }} />
+                    style={{ flex: 1, padding: '11px 13px', borderRadius: 14, border: `1.5px solid ${P.ink}`, background: '#fff', color: P.ink, fontFamily: BODY, fontSize: 16, outline: 'none' }} />
                   <button onClick={() => recallSearchRun(recallSearch)} style={{ background: P.lime, color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 14, padding: '0 16px', fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>Find</button>
                 </div>
                 {recallMatches.map(m => (
                   <div key={m.id} onClick={() => { setRecallPick({ id: m.id, name: m.name }); setRecallQty(1); setRecallReason("supplier recall") }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 16, padding: "11px 13px", marginBottom: 9, cursor: "pointer" }}>
                     <div><div style={{ fontWeight: 700, fontSize: 13.5 }}>{m.name}</div><div style={{ fontSize: 11, color: P.muted }}>{m.on_hand} on hand</div></div>
-                    <PIcon name="back" size={16} stroke={P.muted} />
+                    <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={16} stroke={P.muted} /></span>
                   </div>
                 ))}
                 {recallFromCache && recallMatches.length > 0 && <div style={{ fontSize: 11, color: T.amber, background: T.amberSoft, borderRadius: 9, padding: "8px 12px", marginBottom: 9, lineHeight: 1.5 }}>⚡ Offline — saved catalog. Stock levels may be slightly stale.</div>}
@@ -2814,11 +2815,14 @@ export default function InventoryStaffApp() {
       case 'tickets': setTab('tickets'); break
       case 'reports': setTab('reports'); break
       case 'review': setTab('review'); break
-      default: setTab('home')
+      default: setTab('home'); document.getElementById('inv-stock-value')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
   }
+  // A tile whose screen is not built yet pointed at this page, so a tap did nothing: a bottle shop had six of those
+  // among its tools. They come back by themselves when the manifest gives them a screen. "Stock value" is this page's
+  // own top card, so it goes there.
   const tilesToShow: VisibleTile[] = (home?.visible_tiles?.length)
-    ? home.visible_tiles
+    ? home.visible_tiles.filter(t => t.route !== 'home' || t.id === 'stock_value')
     : TILES.filter(t => t.key !== 'transfer' || multiOutlet).map(t => ({ id: t.key, label: t.label, sublabel: t.sub, icon: t.key, route: t.key, badge: t.badge }))
 
   // INV-PIPEL — "needs you" surfaces EXISTING home counts (no new data) as actionable rows to real screens.
@@ -2875,7 +2879,7 @@ export default function InventoryStaffApp() {
             <p style={{ fontSize: 12.5, color: P.muted, lineHeight: 1.5, fontWeight: 500 }}>Add products in the dashboard and your live stock value appears here.</p>
           </div>
         ) : vh && vh.at_cost != null ? (
-          <PipelHero
+          <div id="inv-stock-value"><PipelHero
             caption="Stock value on hand · at cost"
             value={money(vh.at_cost)}
             costPct={costPct}
@@ -2887,7 +2891,7 @@ export default function InventoryStaffApp() {
               { n: home!.mini_stats.tasks_open, k: 'tasks open', tone: home!.mini_stats.tasks_open > 0 ? 'warn' : undefined, onClick: home!.mini_stats.tasks_open > 0 ? () => setTab('tasks') : undefined },
               { n: home!.mini_stats.to_review, k: 'to review', tone: home!.mini_stats.to_review > 0 ? 'alert' : undefined, onClick: (isMgr && home!.mini_stats.to_review > 0) ? () => setTab('review') : undefined },
             ]}
-          />
+          /></div>
         ) : vh ? (
           <div style={{ margin: '16px 16px 0', padding: '20px 22px', borderRadius: 28, background: P.card, border: `1.5px solid ${P.ink}`, boxShadow: '0 4px 18px rgba(20,30,20,.08)' }}>
             <div style={{ fontSize: 11, color: P.muted, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 6 }}>stock snapshot</div>

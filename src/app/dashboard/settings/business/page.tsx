@@ -1,5 +1,7 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useFill, useRead } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -13,41 +15,24 @@ const isValidReviewLink = (v: string) => v === '' || /google\.com\/maps|g\.page\
 
 export default function BusinessHubSettingsPage() {
   const vcBiz = useVerticalCopy() // FIX-ROUND-5 P6 (row 60)
-  const { business } = useBusinessContext()
+  const { business, refreshBusiness } = useBusinessContext()
   const [reviewLink, setReviewLink] = useState('')
   const [bookingSlug, setBookingSlug] = useState('')
-  const [slug, setSlug] = useState('')
   const [weeklyTarget, setWeeklyTarget] = useState('')
   const [address, setAddress] = useState({ address: '', city: '', business_state: '', postcode: '', lat: '', lng: '', place_id: '', formatted_address: '' })
   const [manualAddress, setManualAddress] = useState(false)
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    if (!business?.id) return
-    fetch('/api/settings/business').then(r => r.json()).then(d => {
-      if (d.business) {
-        setReviewLink(d.business.google_review_link ?? '')
-        setBookingSlug(d.business.booking_link_slug ?? '')
-        setSlug(d.business.slug ?? '')
-        setWeeklyTarget(d.business.weekly_revenue_target != null && Number(d.business.weekly_revenue_target) > 0 ? String(d.business.weekly_revenue_target) : '')
-        setAddress({
-          address: d.business.address ?? '',
-          city: d.business.city ?? '',
-          business_state: d.business.business_state ?? '',
-          postcode: d.business.postcode ?? '',
-          lat: d.business.lat != null ? String(d.business.lat) : '',
-          lng: d.business.lng != null ? String(d.business.lng) : '',
-          place_id: d.business.place_id ?? '',
-          formatted_address: d.business.formatted_address ?? '',
-        })
-        setManualAddress(!!d.business.address && d.business.lat == null)
-      }
-      setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [business?.id])
+  // M23 — kept in step with the server until someone types; then what is typed stays (useFill).
+  const read = useRead<{ business?: Record<string, string | number | null> | null }>('/api/settings/business', { what: 'your business details' })
+  const b = read.data?.business ?? null, loading = read.loading, slug = String(b?.slug ?? ''), str = (v: unknown) => (v == null ? '' : String(v))
+  const form = { reviewLink, bookingSlug, weeklyTarget, address }
+  useFill<typeof form>(b && {
+    reviewLink: str(b.google_review_link), bookingSlug: str(b.booking_link_slug), weeklyTarget: Number(b.weekly_revenue_target) > 0 ? str(b.weekly_revenue_target) : '',
+    address: { address: str(b.address), city: str(b.city), business_state: str(b.business_state), postcode: str(b.postcode), lat: str(b.lat), lng: str(b.lng), place_id: str(b.place_id), formatted_address: str(b.formatted_address) },
+  }, form, f => { setReviewLink(f.reviewLink); setBookingSlug(f.bookingSlug); setWeeklyTarget(f.weeklyTarget); setAddress(f.address); setManualAddress(!!f.address.address && !f.address.lat) })
 
   async function save() {
     setError(''); setMsg('')
@@ -57,7 +42,8 @@ export default function BusinessHubSettingsPage() {
     }
     setSaving(true)
     try {
-      const r = await fetch('/api/settings/business', {
+      const r = await saveFetch('/api/settings/business', {
+        inline: true,
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           google_review_link: reviewLink.trim(), booking_link_slug: bookingSlug.trim() || slug,
@@ -68,6 +54,7 @@ export default function BusinessHubSettingsPage() {
       })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error ?? 'Save failed')
+      await refreshBusiness() // the name and address in the menu and on every other screen
       setMsg('Saved'); setTimeout(() => setMsg(''), 2200)
     } catch (e) { setError((e as Error).message) }
     setSaving(false)

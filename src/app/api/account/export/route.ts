@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -53,10 +54,10 @@ async function _GET(req?: Request) {
 
   const [customers, sales, products, conversations] = businessIds.length > 0
     ? await Promise.all([
-        supabaseAdmin.from('pos_customers').select('*').in('business_id', businessIds),
-        supabaseAdmin.from('pos_sales').select('*').in('business_id', businessIds),
-        supabaseAdmin.from('pos_products').select('*').in('business_id', businessIds),
-        supabaseAdmin.from('aria_conversations').select('*').in('business_id', businessIds),
+        allRowsFor(businessIds, some => supabaseAdmin.from('pos_customers').select('*').in('business_id', some).order('id')),
+        allRowsFor(businessIds, some => supabaseAdmin.from('pos_sales').select('*').in('business_id', some).order('id')),
+        allRowsFor(businessIds, some => supabaseAdmin.from('pos_products').select('*').in('business_id', some).order('id')),
+        allRowsFor(businessIds, some => supabaseAdmin.from('aria_conversations').select('*').in('business_id', some).order('id')),
       ])
     : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }]
 

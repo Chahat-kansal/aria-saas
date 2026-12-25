@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
   const cutoff = new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0]
   const future = new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0]
 
-  const { data: batches } = await supabase
+  const { data: batches } = await allRows(supabase
     .from('pos_product_batches')
     .select('id, product_id, expiry_date, quantity_remaining, batch_ref')
     .eq('business_id', bid)
@@ -34,16 +35,16 @@ export async function GET(req: Request) {
     .gt('quantity_remaining', 0)
     .gte('expiry_date', cutoff)
     .lte('expiry_date', future)
-    .order('expiry_date', { ascending: true })
+    .order('expiry_date', { ascending: true }).order('id'))
 
   if (!batches?.length) return NextResponse.json({ batches: [] })
 
   // Fetch product names
   const productIds = [...new Set(batches.map(b => b.product_id))]
-  const { data: products } = await supabase
+  const { data: products } = await allRowsFor(productIds, some => supabase
     .from('pos_products')
     .select('id, name')
-    .in('id', productIds)
+    .in('id', some).order('id'))
 
   const productMap = Object.fromEntries((products ?? []).map(p => [p.id, p.name]))
 

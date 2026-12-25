@@ -2,6 +2,7 @@
 // Create via Supabase dashboard → Storage → New bucket → name "receipt-ocr", public OFF.
 // If the bucket is missing, persistence is skipped with a console warning — the Claude vision
 // call itself still works on the in-memory buffer.
+import { noted } from '@/lib/db/saved'
 import { checkScannedBill, readPayment, type BillCheck } from '@/lib/inventory/bill-checks'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -321,7 +322,7 @@ If this is not an invoice/receipt, return: {"supplier_name":null,"invoice_date":
       const oldCost = Number(prev?.cost_price ?? 0)
       const sellPrice = Number(prev?.price ?? 0)
       const marginPct = sellPrice > 0 ? Math.round(((sellPrice - newCost) / sellPrice) * 1000) / 10 : null
-      await supabaseAdmin.from('pos_products').update({ cost_price: newCost }).eq('id', line.matched_item.id)
+      noted(await supabaseAdmin.from('pos_products').update({ cost_price: newCost }).eq('id', line.matched_item.id), 'pos_products update')
       cost_updates.push({ product_id: line.matched_item.id, product_name: line.matched_item.name, old_cost: oldCost, new_cost: newCost, margin_pct: marginPct })
     }
   }

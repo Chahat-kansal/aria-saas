@@ -7,6 +7,7 @@
  * hours in the week. Overtime always waits for a person. The hours approved are the hours clocked: never trimmed to the roster.
  * Each one is marked on the timesheet ("Approved by your rule") with no person's name, so it never reads as someone's decision.
  */
+import { allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -39,7 +40,7 @@ export async function runAutoApprove(businessId: string, now = new Date()): Prom
   const { sheets } = await loadCheckedDays(businessId, from, today, { now })
   const waiting = sheets.filter(s => !s.approved && !s.running)
   if (!waiting.length) return { on: true, approved: 0, left: 0, ids: [] }
-  const { data, error } = await supabaseAdmin.from('pos_timesheets').select('id,clock_out,allowances,updated_at').eq('business_id', businessId).in('id', waiting.map(s => s.id))
+  const { data, error } = await allRowsFor(waiting.map(s => s.id), some => supabaseAdmin.from('pos_timesheets').select('id,clock_out,allowances,updated_at').eq('business_id', businessId).in('id', some).order('id'))
   if (error) throw new Error('pos_timesheets read failed: ' + error.message)
   const rows = new Map(((data ?? []) as Array<{ id: string; clock_out: string | null; allowances: unknown; updated_at: string }>).map(r => [r.id, r]))
   const ids = pickAuto(sheets, Object.fromEntries([...rows].map(([id, r]) => [id, r.clock_out])), rules.timesheet_tolerance_min, now.toISOString())

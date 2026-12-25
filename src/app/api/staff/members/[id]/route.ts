@@ -5,7 +5,8 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { dollarsToCents } from '@/lib/staff/pay-rates'
+import { dollarsToCents, followRate } from '@/lib/staff/pay-rates'
+import { logAuditEvent } from '@/lib/audit'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
@@ -113,8 +114,22 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     if (f in body) update[f] = body[f] ?? null
   }
 
+  // TEAM-3 — who changed someone's pay is on the record, first, and without the figures: more people can read the log than may see pay.
+  const pay = ['pay_rate_cents', 'pay_type', 'pay_frequency', 'superannuation_rate'].filter(k => k in update)
+  if (pay.length) {
+    const { data: was, error: wasErr } = await supabaseAdmin.from('staff_members').select('first_name,last_name,pay_rate_cents,pay_type,pay_frequency,superannuation_rate').eq('id', params.id).eq('business_id', bid).maybeSingle()
+    if (wasErr) return NextResponse.json({ error: wasErr.message }, { status: 500 })
+    const old = (was ?? {}) as Record<string, unknown>, moved = pay.filter(k => String(old[k] ?? '') !== String(update[k] ?? ''))
+    if (moved.length) {
+      const logged = await logAuditEvent(supabaseAdmin, { businessId: bid, userId: user.id, action: 'team.pay_changed', resourceType: 'staff_member', resourceId: params.id, request: req, metadata: { staff_name: `${old.first_name ?? ''} ${old.last_name ?? ''}`.trim(), what: moved } })
+      if (logged.error) return NextResponse.json({ error: 'This could not be recorded, so nothing was changed. Try again.' }, { status: 500 })
+    }
+  }
+
   const { data, error } = await supabase.from('staff_members').update(update).eq('id', params.id).select('*').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  const behind = update.pay_rate_cents ? await followRate(bid, params.id, Number(update.pay_rate_cents)) : null
+  if (behind) return NextResponse.json({ error: `The profile is saved, but this person also has a dated pay rate and that could not be changed (${behind}). Pay still uses the old rate. Try again.` }, { status: 500 })
   return NextResponse.json({ member: data })
 }
 

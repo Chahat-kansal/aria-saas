@@ -20,7 +20,7 @@ function fake(): SupabaseClient {
   const from = (t: string) => {
     const rows = TABLES[t] ?? []
     const chain: Record<string, unknown> = {}
-    for (const m of ['select', 'order', 'limit', 'in', 'gt', 'gte', 'lte', 'lt', 'eq', 'neq', 'not', 'is']) chain[m] = () => chain
+    for (const m of ['select', 'order', 'limit', 'range', 'in', 'gt', 'gte', 'lte', 'lt', 'eq', 'neq', 'not', 'is']) chain[m] = () => chain
     chain.maybeSingle = () => Promise.resolve({ data: rows[0] ?? null, error: null })
     chain.single = chain.maybeSingle
     chain.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve({ data: rows, error: null, count: rows.length }).then(res, rej)

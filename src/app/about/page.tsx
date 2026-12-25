@@ -27,7 +27,7 @@ export default function AboutPage() {
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '64px 24px 96px' }}>
 
         {/* Nav */}
-        <Link href="/" style={{ fontSize: 13, color: 'rgba(127,184,151,0.7)', textDecoration: 'none', display: 'inline-block', marginBottom: 64 }}>
+        <Link href="/" style={{ fontSize: 13, color: 'rgba(127,184,151,0.95)', textDecoration: 'none', display: 'inline-block', marginBottom: 64 }}>
           ← Aria OS
         </Link>
 
@@ -69,7 +69,7 @@ export default function AboutPage() {
             <div key={v.label} style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.12)', borderRadius: 14, padding: '20px' }}>
               <div style={{ fontSize: 28, marginBottom: 10 }}>{v.icon}</div>
               <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6, color: '#e8f0ea' }}>{v.label}</div>
-              <p style={{ fontSize: 13, color: 'rgba(232,240,234,0.55)', margin: 0, lineHeight: 1.5 }}>{v.desc}</p>
+              <p style={{ fontSize: 13, color: 'rgba(232,240,234,0.7)', margin: 0, lineHeight: 1.5 }}>{v.desc}</p>
             </div>
           ))}
         </div>
@@ -84,7 +84,7 @@ export default function AboutPage() {
           </Link>
         </div>
 
-        <p style={{ marginTop: 32, fontSize: 12, color: 'rgba(232,240,234,0.2)' }}>
+        <p style={{ marginTop: 32, fontSize: 12, color: 'rgba(232,240,234,0.7)' }}>
           © {new Date().getFullYear()} Aria OS · Melbourne, Australia · hello@ariaos.site
         </p>
       </div>

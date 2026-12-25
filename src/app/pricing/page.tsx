@@ -66,21 +66,21 @@ export default function PricingPage() {
       >
       <div id="plans" style={{ background: '#030510' }}>
       <div style={{ maxWidth: 960, margin: '0 auto', padding: '64px 24px' }}>
-        <Link href="/" style={{ fontSize: 13, color: 'rgba(130,160,200,0.6)', textDecoration: 'none', display: 'inline-block', marginBottom: 48 }}>← Aria</Link>
+        <Link href="/" style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', textDecoration: 'none', display: 'inline-block', marginBottom: 48 }}>← Aria</Link>
 
         {/* Early customer banner */}
         <div style={{ background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.25)', borderRadius: 12, padding: '14px 20px', marginBottom: 40, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 16 }}>⚡</span>
           <div style={{ flex: 1 }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: '#34D399' }}>First 100 customers: 60 days free + free data import.</span>
-            <span style={{ fontSize: 13, color: 'rgba(130,160,200,0.75)', marginLeft: 8 }}>Limited spots. No credit card required.</span>
+            <span style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', marginLeft: 8 }}>Limited spots. No credit card required.</span>
           </div>
           <Link href="/signup" style={{ fontSize: 13, fontWeight: 700, color: '#34D399', textDecoration: 'none', whiteSpace: 'nowrap' }}>Claim your spot →</Link>
         </div>
 
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
           <h1 style={{ fontSize: 42, fontWeight: 900, margin: '0 0 12px', letterSpacing: '-0.03em' }}>Simple, transparent pricing</h1>
-          <p style={{ fontSize: 16, color: 'rgba(130,160,200,0.75)', margin: '0 0 28px' }}>14-day free trial. No credit card. Cancel anytime.</p>
+          <p style={{ fontSize: 16, color: 'rgba(170,195,225,0.9)', margin: '0 0 28px' }}>14-day free trial. No credit card. Cancel anytime.</p>
 
           {/* Toggle */}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14, background: '#0A0E1E', borderRadius: 99, padding: '6px 8px', border: '1px solid #1A2240' }}>
@@ -92,7 +92,7 @@ export default function PricingPage() {
               <span style={{ fontSize: 10, background: 'rgba(52,211,153,0.2)', color: '#34D399', padding: '2px 7px', borderRadius: 99, fontWeight: 800 }}>−20%</span>
             </button>
           </div>
-          {isYearly && <p style={{ fontSize: 12, color: 'rgba(130,160,200,0.5)', marginTop: 12 }}>Billed annually · Prices shown per month</p>}
+          {isYearly && <p style={{ fontSize: 12, color: 'rgba(170,195,225,0.9)', marginTop: 12 }}>Billed annually · Prices shown per month</p>}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 16, marginBottom: 64 }}>
@@ -104,14 +104,14 @@ export default function PricingPage() {
               <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 8 }}>{plan.label}</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 3, marginBottom: 4 }}>
                 <span style={{ fontSize: 36, fontWeight: 900, color: '#8B5CF6' }}>${prices[plan.id]}</span>
-                <span style={{ fontSize: 13, fontWeight: 500, color: 'rgba(130,160,200,0.5)' }}>/outlet/mo</span>
+                <span style={{ fontSize: 13, fontWeight: 500, color: 'rgba(170,195,225,0.9)' }}>/outlet/mo</span>
               </div>
-              <p style={{ fontSize: 12, color: 'rgba(130,160,200,0.5)', marginBottom: 20 }}>
+              <p style={{ fontSize: 12, color: 'rgba(170,195,225,0.9)', marginBottom: 20 }}>
                 {isYearly ? `A$${prices[plan.id] * 12}/yr · GST extra` : 'AUD + GST · billed monthly'}
               </p>
               <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 28px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {plan.features.map(f => (
-                  <li key={f} style={{ fontSize: 13, color: 'rgba(130,160,200,0.8)', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <li key={f} style={{ fontSize: 13, color: 'rgba(170,195,225,0.9)', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                     <span style={{ color: '#34D399', flexShrink: 0 }}>✓</span>{f}
                   </li>
                 ))}
@@ -128,9 +128,9 @@ export default function PricingPage() {
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 480 }}>
             <thead>
               <tr style={{ background: '#0A0E1E' }}>
-                <th style={{ padding: '14px 20px', textAlign: 'left', fontSize: 12, fontWeight: 700, color: 'rgba(130,160,200,0.6)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Feature</th>
+                <th style={{ padding: '14px 20px', textAlign: 'left', fontSize: 12, fontWeight: 700, color: 'rgba(170,195,225,0.9)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Feature</th>
                 {['Starter', 'Growth', 'Autonomous'].map(h => (
-                  <th key={h} style={{ padding: '14px 20px', textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'rgba(130,160,200,0.6)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                  <th key={h} style={{ padding: '14px 20px', textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'rgba(170,195,225,0.9)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -158,7 +158,7 @@ export default function PricingPage() {
                 <span style={{ color: '#8B5CF6', fontSize: 18, flexShrink: 0, marginLeft: 16 }}>{openFaq === i ? '−' : '+'}</span>
               </div>
               {openFaq === i && (
-                <p style={{ fontSize: 14, color: 'rgba(130,160,200,0.75)', padding: '0 0 18px', margin: 0, lineHeight: 1.65 }}>{faq.a}</p>
+                <p style={{ fontSize: 14, color: 'rgba(170,195,225,0.9)', padding: '0 0 18px', margin: 0, lineHeight: 1.65 }}>{faq.a}</p>
               )}
             </div>
           ))}
@@ -166,7 +166,7 @@ export default function PricingPage() {
 
         <div style={{ textAlign: 'center', padding: '48px', background: '#0A0E1E', borderRadius: 20, border: '1px solid #1A2240' }}>
           <h2 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 12px' }}>Ready to put your shop on autopilot?</h2>
-          <p style={{ fontSize: 15, color: 'rgba(130,160,200,0.75)', marginBottom: 28 }}>14 days free. No credit card required.</p>
+          <p style={{ fontSize: 15, color: 'rgba(170,195,225,0.9)', marginBottom: 28 }}>14 days free. No credit card required.</p>
           <Link href="/signup" style={{ display: 'inline-block', padding: '14px 32px', borderRadius: 12, background: '#8B5CF6', color: '#fff', fontSize: 15, fontWeight: 700, textDecoration: 'none' }}>
             Start Free Trial →
           </Link>

@@ -68,7 +68,7 @@ const NAV: NavSection[] = [
       { label: 'Overview',            href: '/pos/reports'           },
       { label: 'Sales',               href: '/pos/reports/sales'     },
       { label: 'Inventory',           href: '/pos/reports/inventory' },
-      { label: 'Customers',           href: '/pos/reports/customers' },
+      { label: 'Customers',           href: '/pos/customers' },
       { label: 'Purchase Orders',     href: '/pos/reports/purchases' },
       { label: 'End of Day / Z-Report', href: '/pos/reports/closures'   },
       { label: 'Cashier',               href: '/pos/reports/cashier'    },

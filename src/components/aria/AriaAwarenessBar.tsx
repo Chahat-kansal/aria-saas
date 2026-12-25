@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
+import { useReader } from '@/lib/query/use-read';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { isPageInsightClaimed, ARIA_SAYS_CLAIM_EVENT, normalisePath } from '@/lib/aria/aria-says-registry';
 
@@ -56,6 +57,7 @@ export function AriaAwarenessBar() {
   const page = pageSlug(pathname);
   const cacheKey = business?.id ? SESSION_KEY(page, business.id) : null;
 
+  const read = useReader();
   const fetchInsight = useCallback(async () => {
     if (!business?.id || dismissed) return;
     if (isPageInsightClaimed(pathname)) { setClaimedByCard(true); return; }
@@ -73,23 +75,16 @@ export function AriaAwarenessBar() {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/aria/page-insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: business.id, page }),
-      });
-      if (res.ok) {
-        const data: Insight = await res.json();
-        if (data.insight) {
-          setInsight(data);
-          if (cacheKey) {
-            try { sessionStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() })); } catch (e) { console.warn('[non-fatal]', e) }
-          }
+      const data = await read<Insight>('/api/aria/page-insight', { body: { business_id: business.id, page }, costly: true, quiet: true });
+      if (data.insight) {
+        setInsight(data);
+        if (cacheKey) {
+          try { sessionStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() })); } catch (e) { console.warn('[non-fatal]', e) }
         }
       }
     } catch { /* silent — awareness bar is non-critical */ }
     setLoading(false);
-  }, [business?.id, page, dismissed, cacheKey, pathname]);
+  }, [business?.id, page, dismissed, cacheKey, pathname, read]);
 
   useEffect(() => {
     setInsight(null);

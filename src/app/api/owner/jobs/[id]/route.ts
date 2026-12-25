@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -43,11 +44,11 @@ async function _GET(req: Request, { params }: Params) {
   const { data: row } = await supabase.from('aria_user_tasks').select('*').eq('id', id).eq('business_id', business_id).maybeSingle()
   if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: producedRows } = await supabase
+  const { data: producedRows } = await allRows(supabase
     .from('aria_autopilot_actions')
     .select('id, title, domain, status')
     .eq('business_id', business_id)
-    .contains('action_data', { source_job_id: id })
+    .contains('action_data', { source_job_id: id }).order('id'))
 
   return NextResponse.json({ job: toOwnerJob(row), produced_decisions: producedRows ?? [] })
 }

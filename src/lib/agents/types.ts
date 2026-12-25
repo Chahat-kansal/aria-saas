@@ -24,7 +24,8 @@ export interface AgentDecision {
   decision_data: Record<string, unknown>;
   reasoning: string;
   confidence_score: number; // 0-1
-  projected_impact_cents: number;
+  /** null = not measured. Never a guess. */
+  projected_impact_cents: number | null;
   status: 'pending' | 'approved' | 'rejected' | 'snoozed' | 'auto_executed' | 'expired';
   expires_at: string | null;
   created_at: string;
@@ -69,7 +70,7 @@ export interface AgentCouncilProposal {
   agent_type: string;
   proposal_type: string;
   proposal_data: Record<string, unknown>;
-  projected_impact_dollars: number;
+  projected_impact_dollars: number | null; // null: the agent gave no figure
   confidence: number;
   urgency: 'critical' | 'high' | 'normal' | 'low';
   conflicts_with: string[] | null;

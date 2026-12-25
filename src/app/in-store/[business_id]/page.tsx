@@ -4,7 +4,7 @@ import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { redirect } from 'next/navigation'
 import KioskClient from './KioskClient'
 
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5f5f5f', ACCENT = '#d9f54e'
 
 function ScanLanding({ old }: { old: boolean }) {
   return (

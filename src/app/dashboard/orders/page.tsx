@@ -1,4 +1,6 @@
 'use client';
+import { useRead, useReader } from '@/lib/query/use-read'
+import { useBusiness } from '@/components/providers/BusinessProvider'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
@@ -6,7 +8,7 @@ import { AriaSays } from '@/components/dashboard/AriaSays';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897' /* FIX-ROUND-4B — was 8B5CF6 purple (audit N20) */, green: '#22C55E', red: '#EF4444', amber: '#F59E0B' };
 
-interface OrderItem { product_id: string; product_name: string; barcode: string | null; sku: string | null; category: string; current_stock: number; days_of_stock: number; daily_velocity: number; suggested_qty: number; manual_qty: number | null; unit_cost_cents: number; total_cost_cents: number; reason: string; weather_uplift: number | null; }
+interface OrderItem { product_id: string; product_name: string; barcode: string | null; sku: string | null; category: string; current_stock: number; days_of_stock: number; daily_velocity: number; suggested_qty: number; manual_qty: number | null; unit_cost_cents: number | null; total_cost_cents: number | null; reason: string; weather_uplift: number | null; }
 interface Draft { id: string; status: string; draft_type: string; items: OrderItem[]; total_cost_cents: number; aria_reasoning: string | null; week_starting: string | null; created_at: string; approved_at: string | null; }
 interface SettingsProduct { id: string; name: string; sku: string | null; stock_quantity: number | null; reorder_qty: number | null; reorder_point: number | null; target_stock: number | null; reorder_notes: string | null; }
 
@@ -14,12 +16,17 @@ function fmtCents(c: number) { return `A$${(c / 100).toFixed(2)}`; }
 function daysColor(d: number) { return d < 3 ? C.red : d < 7 ? C.amber : C.text; }
 
 export default function OrdersPage() {
-  const [bid, setBid] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [activeDraft, setActiveDraft] = useState<Draft | null>(null);
-  const [editItems, setEditItems] = useState<OrderItem[]>([]);
+  // M23 — the drafts are the server's list, read again after every answer: an approved order moves by itself, one that was
+  // not approved stays. What the owner typed is kept beside it, per product, so a second read never loses it. The business
+  // comes from the provider; this page used to read every product only to learn it.
+  const bid = useBusiness()?.id ?? null;
+  const draftsR = useRead<{ drafts?: Draft[] }>(bid ? `/api/aria/weekly-order?business_id=${bid}` : null, { what: 'your orders' });
+  const drafts = draftsR.data?.drafts ?? [], loading = draftsR.loading;
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [typed, setTyped] = useState<Record<string, number>>({});
+  const activeDraft = drafts.find(d => d.id === activeId && d.status !== 'cancelled') ?? drafts.find(d => d.status === 'pending_approval') ?? null;
+  const editItems: OrderItem[] = (activeDraft?.items ?? []).map(i => (i.product_id in typed ? { ...i, manual_qty: typed[i.product_id], total_cost_cents: i.unit_cost_cents ? typed[i.product_id] * i.unit_cost_cents : null } : i));
   const [approving, setApproving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'orders' | 'settings'>('orders');
@@ -30,9 +37,11 @@ export default function OrdersPage() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
+  const read = useReader();
   const loadSettings = useCallback(async () => {
     setSettingsLoading(true);
-    const res = await fetch('/api/aria/reorder-settings').then(r => r.json()).catch(() => ({}));
+    const res = await read<{ settings?: Partial<typeof settings>; products?: SettingsProduct[] }>('/api/aria/reorder-settings', { what: 'your reorder settings' }).catch(() => null);
+    if (!res) { setSettingsLoading(false); return; } // said as a toast
     if (res.settings) setSettings(s => ({ ...s, ...res.settings }));
     const prods: SettingsProduct[] = res.products ?? [];
     setSettingsProducts(prods);
@@ -47,27 +56,10 @@ export default function OrdersPage() {
     });
     setProductOverrides(overrides);
     setSettingsLoading(false);
-  }, []);
-
-  useEffect(() => {
-    fetch('/api/pos/products').then(r => r.json()).then(d => {
-      if (d.business_id) { setBid(d.business_id); loadDrafts(d.business_id); }
-      else setLoading(false);
-    });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- settings is only named for its type
+  }, [read]);
 
   useEffect(() => { if (tab === 'settings') loadSettings(); }, [tab, loadSettings]);
-
-  async function loadDrafts(businessId: string) {
-    setLoading(true);
-    const res = await fetch(`/api/aria/weekly-order?business_id=${businessId}`);
-    const d = await res.json();
-    const all = d.drafts ?? [];
-    setDrafts(all);
-    const pending = all.find((dr: Draft) => dr.status === 'pending_approval');
-    if (pending) { setActiveDraft(pending); setEditItems(pending.items ?? []); }
-    setLoading(false);
-  }
 
   async function saveSettings() {
     setSettingsSaving(true);
@@ -94,10 +86,10 @@ export default function OrdersPage() {
     const res = await saveFetch('/api/aria/weekly-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) });
     const d = await res.json();
     if (d.draft) {
-      setActiveDraft(d.draft);
-      setEditItems(d.draft.items ?? []);
-      setDrafts(prev => [d.draft, ...prev.filter(dr => dr.id !== d.draft.id)]);
-    } else {
+      setTyped({});
+      setActiveId(d.draft.id);
+      await draftsR.reload();
+    } else if (res.ok) {
       alert(d.reasoning || 'No reorder needed this week — all products are well stocked.');
     }
     setGenerating(false);
@@ -108,22 +100,23 @@ export default function OrdersPage() {
     setApproving(true);
     const res = await saveFetch('/api/aria/weekly-order/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft_id: activeDraft.id, business_id: bid, items: editItems }) });
     const d = await res.json();
-    if (d.draft) { setActiveDraft(d.draft); setDrafts(prev => prev.map(dr => dr.id === d.draft.id ? d.draft : dr)); }
+    if (d.draft) { setActiveId(d.draft.id); setTyped({}); }
+    await draftsR.reload();
     setApproving(false);
   }
 
   async function discard() {
     if (!bid || !activeDraft) return;
     if (!(await saveFetch(`/api/aria/weekly-order/${activeDraft.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, status: 'cancelled' }) })).ok) return
-    setActiveDraft(null); setEditItems([]);
-    setDrafts(prev => prev.filter(dr => dr.id !== activeDraft.id));
+    setActiveId(null); setTyped({});
+    await draftsR.reload();
   }
 
   function setQty(productId: string, qty: number) {
-    setEditItems(prev => prev.map(i => i.product_id === productId ? { ...i, manual_qty: qty, total_cost_cents: qty * i.unit_cost_cents } : i));
+    setTyped(t => ({ ...t, [productId]: qty }));
   }
 
-  const totalEdited = editItems.reduce((s, i) => s + ((i.manual_qty ?? i.suggested_qty) * i.unit_cost_cents), 0);
+  const totalEdited = editItems.reduce((s, i) => s + ((i.manual_qty ?? i.suggested_qty) * (i.unit_cost_cents ?? 0)), 0);
   const iS: React.CSSProperties = { background: 'rgba(15,20,40,0.9)', border: `1px solid ${C.border}`, borderRadius: 6, padding: '5px 8px', fontSize: 13, color: C.text, outline: 'none', fontFamily: 'inherit', width: 70, textAlign: 'center' };
   const iStyle: React.CSSProperties = { background: 'var(--bg-base)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: C.text, outline: 'none', fontFamily: 'inherit', width: '100%' };
   const lStyle: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' };
@@ -204,8 +197,8 @@ export default function OrdersPage() {
                             <td style={{ padding: '10px 12px' }}>
                               <input type="number" min="0" value={myQty} onChange={e => setQty(item.product_id, parseInt(e.target.value) || 0)} style={iS} />
                             </td>
-                            <td style={{ padding: '10px 12px', fontSize: 12, color: C.muted, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{fmtCents(item.unit_cost_cents)}</td>
-                            <td style={{ padding: '10px 12px', fontSize: 13, fontWeight: 700, color: C.text, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{fmtCents(myQty * item.unit_cost_cents)}</td>
+                            <td style={{ padding: '10px 12px', fontSize: 12, color: C.muted, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{item.unit_cost_cents ? fmtCents(item.unit_cost_cents) : 'No cost on file'}</td>
+                            <td style={{ padding: '10px 12px', fontSize: 13, fontWeight: 700, color: C.text, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{item.unit_cost_cents ? fmtCents(myQty * item.unit_cost_cents) : '–'}</td>
                             <td style={{ padding: '10px 12px', fontSize: 11, color: C.muted, maxWidth: 180 }}>{item.reason}</td>
                           </tr>
                         );
@@ -281,8 +274,8 @@ export default function OrdersPage() {
                               <tr key={item.product_id}>
                                 <td style={{ padding: '5px 8px', fontSize: 12, color: C.text }}>{item.product_name}</td>
                                 <td style={{ padding: '5px 8px', fontSize: 12, color: C.muted, fontFamily: 'monospace' }}>{item.manual_qty ?? item.suggested_qty}</td>
-                                <td style={{ padding: '5px 8px', fontSize: 12, color: C.muted, fontFamily: 'monospace' }}>{fmtCents(item.unit_cost_cents)}</td>
-                                <td style={{ padding: '5px 8px', fontSize: 12, color: C.text, fontFamily: 'monospace' }}>{fmtCents((item.manual_qty ?? item.suggested_qty) * item.unit_cost_cents)}</td>
+                                <td style={{ padding: '5px 8px', fontSize: 12, color: C.muted, fontFamily: 'monospace' }}>{item.unit_cost_cents ? fmtCents(item.unit_cost_cents) : 'No cost on file'}</td>
+                                <td style={{ padding: '5px 8px', fontSize: 12, color: C.text, fontFamily: 'monospace' }}>{item.unit_cost_cents ? fmtCents((item.manual_qty ?? item.suggested_qty) * item.unit_cost_cents) : '–'}</td>
                               </tr>
                             ))}
                           </tbody>

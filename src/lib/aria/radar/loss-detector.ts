@@ -1,3 +1,4 @@
+import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 import { computeSlowDay } from '@/lib/aria/slow-day'
@@ -83,23 +84,21 @@ async function detectMarginLeaks(businessId: string, since: string): Promise<Los
   // INTEL-CONTRACT-1 VERIFY finding — same recurring bug class as INTEL-COMPUTE-2/3/4:
   // neq('status','voided') admits draft (unsent/in-progress) and refunded rows into the margin-leak
   // calculation. Fixed to the canonical status='completed' filter.
-  const { data: recentSales } = await supabaseAdmin
+  const { data: recentSales } = await allRows(supabaseAdmin
     .from('pos_sales')
     .select('id')
     .eq('business_id', businessId)
     .eq('status', 'completed')
-    .gte('created_at', since)
-    .limit(400)
+    .gte('created_at', since).order('id'))
 
   if (!recentSales || recentSales.length === 0) return null
   const saleIds = recentSales.map((s: { id: string }) => s.id)
 
-  const { data: items } = await supabaseAdmin
+  const { data: items } = await allRowsFor(saleIds, some => supabaseAdmin
     .from('pos_sale_items')
     .select('product_id, product_name, unit_price, cost_price, quantity')
-    .in('sale_id', saleIds)
-    .gt('cost_price', 0)
-    .limit(3000)
+    .in('sale_id', some)
+    .gt('cost_price', 0).order('id'))
 
   if (!items || items.length < 5) return null
 

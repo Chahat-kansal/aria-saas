@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -16,7 +17,7 @@ async function _POST(req: Request) {
 
   const { data: row } = await supabaseAdmin.from('business_features').select('upvotes').eq('id', id).maybeSingle();
   const next = (Number(row?.upvotes ?? 0) + 1);
-  await supabaseAdmin.from('business_features').update({ upvotes: next }).eq('id', id);
+  must(await supabaseAdmin.from('business_features').update({ upvotes: next }).eq('id', id), 'business_features update');
 
   return NextResponse.json({ ok: true, upvotes: next });
 }

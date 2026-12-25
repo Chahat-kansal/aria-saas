@@ -37,13 +37,15 @@
 // without explicit owner confirmation. Intercepted in the main tool-loop's executeTool below.
 const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'send_sms_now'])
 
+import { allRows } from '@/lib/pos/read-all'
 import { draftFromTool, planMessage } from '@/lib/aria/ask/message-draft'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { makeTurnResult } from '../pipeline/types'
 import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
 import { capabilityAllowed } from '@/lib/aria/capabilities'
-import { lastSaleFact, judgementSentences, mindFacts, mindSystemPrompt, oneMindOn } from '@/lib/aria/mind'
+import { lastSaleFact, judgementSentences, mindFacts, mindSystemPrompt, oneMindOn, withoutToolNames } from '@/lib/aria/mind'
+import { HAIKU_55_MODEL_ID, resolveMindModelId } from '@/lib/ai/model-rules'
 import { groundBlocks } from '@/lib/aria/block-grounding'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
@@ -169,8 +171,8 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
     // same-week-last-month figure. status='completed' matches getRevenueSnapshot()'s canonical rule.
     const [{ data: bizTarget }, { data: swlmRows }] = await Promise.all([
       supabaseAdmin.from('businesses').select('weekly_revenue_target').eq('id', bid).maybeSingle(),
-      supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid)
-        .gte('created_at', d35str).lt('created_at', d28str).eq('status', 'completed'),
+      allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid)
+        .gte('created_at', d35str).lt('created_at', d28str).eq('status', 'completed').order('id')),
     ])
     const wTarget = bizTarget?.weekly_revenue_target ? Number(bizTarget.weekly_revenue_target) : null
     const swlmRev = (swlmRows ?? []).reduce(
@@ -998,10 +1000,11 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // PARITY-2A P5 — "Think it through": Haiku → Sonnet unless the monthly Sonnet budget is spent.
   // Quick returns the routed model unchanged. No new model id; Opus stays escalation-only.
   routedModel = modelForDepth(routedModel, input.depth, sonnetExhausted)
-  // MIND-1 — a real question gets the strong model and the short page. A plain look-up stays on the cheap slim
-  // path, a picture on its own path, and a spent monthly budget on Haiku with the long prompt, as before.
-  const useMind = oneMindOn() && !sonnetExhausted && !features.isDataLookup && !features.isImageRequest
-  if (useMind && routedModel !== 'opus') routedModel = 'mind'
+  // MIND-1/2 — every question but a picture gets the one mind, plain look-ups included: Haiku 5.5 with the full page
+  // costs less than the slim look-up did on Haiku 4.5. The monthly cap is for the dearer models only.
+  const mindIsCheap = resolveMindModelId() === HAIKU_55_MODEL_ID
+  const useMind = oneMindOn() && (mindIsCheap || !sonnetExhausted) && !features.isImageRequest
+  if (useMind) routedModel = 'mind'
 
   console.log('[ask-aria] route', {
     bid,
@@ -1052,7 +1055,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // surfaced it, because Anthropic does not error on a too-short prefix — it just doesn't cache.
   let effectiveSystemPrompt = systemPrompt
   let effectiveTools = allTools
-  if (features.isDataLookup && !features.isImageRequest) {
+  if (features.isDataLookup && !features.isImageRequest && !useMind) {
     effectiveTools = slimTools()
     // PARITY-RESEARCH P2 — a web turn keeps its web tools on the slim lookup path too (the slim set has
     // none, so "Search the web" would otherwise silently do nothing on a lookup-shaped question).
@@ -1092,7 +1095,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // BRAIN-2B P2 — the slim lookup prompt carried NO date at all ("days until Christmas?", "are we open?"
   // went to a model that did not know today). Its system prompt stays byte-identical (PROMPT-CACHE-1
   // measures and caches it); the venue facts travel with the question instead.
-  const lookupFacts = features.isDataLookup && !features.isImageRequest
+  const lookupFacts = features.isDataLookup && !features.isImageRequest && !useMind
     ? `\n\n[Venue facts for this answer — computed by Aria, quote exactly, never work a date or count out yourself]\n${venueFacts}\n${costCoverageLine(ctx.cost_coverage)}\n${consentLine(grounding.anchorSet)}\n${stageLine}\n${SUPER_GUARANTEE_LINE}`
     : ''
   if (lookupFacts && typeof userPrompt === 'string') userPrompt = userPrompt + lookupFacts
@@ -1100,7 +1103,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // it would never reach a data lookup — the very question ("what did I take today?") an owner is most
   // likely to mark wrong. Like the venue facts, it travels with the question, so the cached slim system
   // prompt stays byte-identical. With attachments (content blocks) it is one extra text block.
-  const slimFeedback = features.isDataLookup && !features.isImageRequest ? turnFeedbackFact() : ''
+  const slimFeedback = features.isDataLookup && !features.isImageRequest && !useMind ? turnFeedbackFact() : ''
   if (slimFeedback) {
     if (typeof userPrompt === 'string') userPrompt = userPrompt + slimFeedback
     else if (Array.isArray(userPrompt)) userPrompt = [...userPrompt, { type: 'text', text: slimFeedback.trim() }]
@@ -1373,6 +1376,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   const rawResponse = toolResult.raw
   const action = extractAction(rawResponse)
   let cleanResponse = stripAction(rawResponse)
+  if (useMind) cleanResponse = withoutToolNames(cleanResponse, effectiveTools.map(t => (t as { name: string }).name))
 
   // I8 SELF-VERIFY — Aria self-checks complex non-haiku responses BEFORE emitting (moved out of the
   // fire-and-forget waitUntil so a flagged contradiction can actually shape the output). The reviewer
@@ -1532,13 +1536,18 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Write any new memories from this conversation — non-blocking (regex, AI extraction, outcome)
-  maybeWriteMemory(bid, message, historyContent, savedConvId).catch(() => {})
-  extractAndStoreMemories(bid, message, historyContent, savedConvId).catch(() => {})
-  maybeWriteOutcome(bid, message, historyContent, savedConvId).catch(() => {})
+  // FEAT-186 — held open with waitUntil. Left loose, the function could be paused as soon as the answer had gone:
+  // the extractor's own log shows calls "timed out after 30000ms" that way, and what was learned was lost.
+  const quiet = (what: string) => (e: unknown) => { console.error('[aria/ask] after the answer, ' + what + ' failed:', (e as Error)?.message) }
+  waitUntil(Promise.all([
+    maybeWriteMemory(bid, message, historyContent, savedConvId).catch(quiet('memory')),
+    extractAndStoreMemories(bid, message, historyContent, savedConvId).catch(quiet('memory extraction')),
+    maybeWriteOutcome(bid, message, historyContent, savedConvId).catch(quiet('outcome')),
+  ]))
   // Summarise conversation for multi-session context — fire-and-forget
   if (savedConvId) {
     const _scid = savedConvId
-    Promise.resolve(supabaseAdmin.from('aria_conversations').select('messages').eq('id', _scid).eq('business_id', bid).maybeSingle())
+    waitUntil(Promise.resolve(supabaseAdmin.from('aria_conversations').select('messages').eq('id', _scid).eq('business_id', bid).maybeSingle())
       .then(({ data: conv }) => {
         const msgs = Array.isArray((conv as { messages?: Array<{ role: string; content: string }> } | null)?.messages)
           ? (conv as { messages: Array<{ role: string; content: string }> }).messages
@@ -1550,8 +1559,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
           revenue_this_week_calendar: +(ctx.revenue_week_cents / 100).toFixed(2),
           revenue_this_month: +(ctx.revenue_month_cents / 100).toFixed(2),
         })
-        summariseConversation(bid, msgs, _scid, mainGroundTruth).catch(() => {})
-      }).catch(() => {})
+        return summariseConversation(bid, msgs, _scid, mainGroundTruth)
+      }).catch(quiet('the summary')))
   }
 
   // Track actual spend in DB for cost guard
@@ -1641,8 +1650,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     tool_calls: toolResult.tool_calls.map(t => ({ name: t.name, ms: t.ms })),
     blocks: richBlocks ?? undefined,
     used_council: false,
-    ai_mode: routedModel === 'mind' ? 'sonnet' : routedModel,
-    model_used: routedModel === 'mind' ? 'sonnet' : routedModel,
+    ai_mode: routedModel === 'mind' ? (mindIsCheap ? 'haiku' : 'sonnet') : routedModel,
+    model_used: routedModel === 'mind' ? (mindIsCheap ? 'haiku' : 'sonnet') : routedModel,
     sonnet_used_cents: sonnetUsed,
     sonnet_budget_cents: sonnetBudget,
     sonnet_percent_used: Math.min(100, Math.round((sonnetUsed / Math.max(1, sonnetBudget)) * 100)),

@@ -23,6 +23,7 @@ function clause(e: string): (r: Row) => boolean {
   if (o === 'is') return r => (r[k] ?? null) === null
   if (o === 'eq') return r => String(r[k]) === v
   if (o === 'gte') return r => r[k] != null && String(r[k]) >= v
+  if (o === 'gt') return r => r[k] != null && String(r[k]) > v
   if (o === 'not') { const list = v.replace(/^in\.\(|\)$/g, '').split(','); return r => r[k] != null && !list.includes(String(r[k])) }
   throw new Error('test db: unknown or() clause ' + e)
 }
@@ -57,7 +58,7 @@ export function from(table: string) {
   }
   const q: Record<string, unknown> = {}, t = (f: (r: Row) => boolean) => { tests.push(f); return q }
   q.select = (_c?: string, o?: { head?: boolean }) => { if (o?.head) head = true; return q }
-  q.order = (k: string, o?: { ascending?: boolean }) => { order ??= { k, up: o?.ascending !== false }; return q }
+  q.order = (k: string, o?: { ascending?: boolean }) => { order ??= { k, up: o?.ascending !== false }; q.range = () => q; return q }
   q.limit = (n: number) => { max = n; return q }
   q.eq = (k: string, v: unknown) => t(r => r[k] === v); q.neq = (k: string, v: unknown) => t(r => r[k] !== v); q.in = (k: string, v: unknown[]) => t(r => v.includes(r[k])); q.is = (k: string, v: unknown) => t(r => (r[k] ?? null) === v)
   q.not = (k: string, o: string, v: string) => t(r => (o === 'is' ? (r[k] ?? null) !== null : o === 'like' ? !String(r[k]).startsWith(v.replace(/%$/, '')) : true))
@@ -71,7 +72,7 @@ export function from(table: string) {
   q.then = (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no)
   return q
 }
-export const storage = { from: () => ({ upload: async (p: string, b: unknown) => { db.files.set(p, b); return { error: null } }, createSignedUrl: async (p: string) => ({ data: db.files.has(p) ? { signedUrl: 'https://signed/' + p } : null, error: null }) }) }
+export const storage = { from: () => ({ upload: async (p: string, b: unknown) => { db.files.set(p, b); return { error: null } }, download: async (p: string) => ({ data: db.files.get(p) ?? null, error: db.files.has(p) ? null : { message: 'not found' } }), createSignedUrl: async (p: string) => ({ data: db.files.has(p) ? { signedUrl: 'https://signed/' + p } : null, error: null }) }) }
 export const B = 'b1'
 export function seed() {
   const p = (id: string, first: string, last: string, user: string | null, more: Row = {}): Row => ({ id, business_id: B, first_name: first, last_name: last, preferred_name: null, user_id: user, portal_enabled: !!user && user !== 'owner1', status: 'active', custom_fields: {}, pos_staff_id: null, employment_type: 'casual', pay_rate_cents: 3000, color: '#111111', ...more })

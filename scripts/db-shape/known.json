@@ -1,0 +1,126 @@
+{
+ "left": [
+  {
+   "file": "src/app/api/account/security/sessions/route.ts",
+   "fault": "aria_list_user_sessions rpc FUNCTION missing",
+   "since": "2026-12-24",
+   "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The page says the list is not available."
+  },
+  {
+   "file": "src/app/api/account/security/sessions/route.ts",
+   "fault": "aria_revoke_user_session rpc FUNCTION missing",
+   "since": "2026-12-24",
+   "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The page says the list is not available."
+  },
+  {
+   "file": "src/app/api/aria/security-check/route.ts",
+   "fault": "aria_list_user_sessions rpc FUNCTION missing",
+   "since": "2026-12-24",
+   "why": "docs/aria/DDL-AUTH-HARDEN-1.sql is not applied. The check reports sign-ins as not known."
+  },
+  {
+   "file": "src/app/api/billing/reels-usage/route.ts",
+   "fault": "increment_reel_invoice rpc FUNCTION missing",
+   "since": "2026-12-24",
+   "why": "Would charge a business through Stripe for each reel. Nothing calls this route. A money decision, see ddl-pack/23 block 6."
+  },
+  {
+   "file": "src/app/api/billing/reels-usage/route.ts",
+   "fault": "business_subscriptions select reels_stripe_item_id",
+   "since": "2026-12-24",
+   "why": "Would charge a business through Stripe for each reel. Nothing calls this route. A money decision, see ddl-pack/23 block 6."
+  },
+  {
+   "file": "src/app/api/billing/reels-usage/route.ts",
+   "fault": "business_subscriptions update reels_stripe_item_id",
+   "since": "2026-12-24",
+   "why": "Would charge a business through Stripe for each reel. Nothing calls this route. A money decision, see ddl-pack/23 block 6."
+  },
+  {
+   "file": "src/app/api/invoices/[id]/xero/route.ts",
+   "fault": "invoices update xero_invoice_id",
+   "since": "2026-12-24",
+   "why": "Waits for ddl-pack/23 block 3. Nothing calls this route; it says the link was not kept."
+  },
+  {
+   "file": "src/app/api/social/callback/tiktok/route.ts",
+   "fault": "social_connections upsert CHECK platform=tiktok",
+   "since": "2026-12-24",
+   "why": "Waits for ddl-pack/16_broken_writes_1 block 1. The page says TikTok could not be saved."
+  },
+  {
+   "file": "src/app/api/warehouse/suppliers/[id]/route.ts",
+   "fault": "pos_suppliers update is_active",
+   "since": "2026-12-24",
+   "why": "Waits for ddl-pack/23 block 4. Nothing calls it; it answers with an error, not a false ok."
+  }
+ ],
+ "fine": [
+  {
+   "file": "src/app/api/admin/cost-subscriptions/route.ts",
+   "fault": "cost_subscriptions insert CHECK billing_cadence=",
+   "since": "2026-12-24",
+   "why": "The empty value is refused with a clear message two lines above the insert."
+  },
+  {
+   "file": "src/app/api/admin/cost-subscriptions/route.ts",
+   "fault": "cost_subscriptions insert CHECK category=",
+   "since": "2026-12-24",
+   "why": "The empty value is refused with a clear message two lines above the insert."
+  },
+  {
+   "file": "src/app/api/admin/support/route.ts",
+   "fault": "support_tickets insert NOT NULL user_email not given",
+   "since": "2026-12-24",
+   "why": "Admin only. The three fields come from the request body, and a missing one is answered with an error."
+  },
+  {
+   "file": "src/app/api/admin/support/route.ts",
+   "fault": "support_tickets insert NOT NULL subject not given",
+   "since": "2026-12-24",
+   "why": "Admin only. The three fields come from the request body, and a missing one is answered with an error."
+  },
+  {
+   "file": "src/app/api/admin/support/route.ts",
+   "fault": "support_tickets insert NOT NULL message not given",
+   "since": "2026-12-24",
+   "why": "Admin only. The three fields come from the request body, and a missing one is answered with an error."
+  },
+  {
+   "file": "src/app/api/aria/autopilot/route.ts",
+   "fault": "aria_autopilot_actions insert CHECK priority=",
+   "since": "2026-12-24",
+   "why": "The empty value is turned into routine before it is written."
+  },
+  {
+   "file": "src/app/api/customers/route.ts",
+   "fault": "customers filter CHECK churn_risk=",
+   "since": "2026-12-24",
+   "why": "The filter is only added when a value was asked for."
+  },
+  {
+   "file": "src/app/api/pos/hardware-devices/[id]/route.ts",
+   "fault": "pos_hardware_events insert CHECK event_type=test_print",
+   "since": "2026-12-24",
+   "why": "test_print is mapped to an allowed event before the write."
+  },
+  {
+   "file": "src/app/api/pos/manager-verify/route.ts",
+   "fault": "pos_users filter CHECK role=admin",
+   "since": "2026-12-24",
+   "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
+  },
+  {
+   "file": "src/app/api/pos/migrate/route.ts",
+   "fault": "pos_migrations insert CHECK source=custom_csv",
+   "since": "2026-12-24",
+   "why": "custom_csv is mapped to an allowed source before the write; ddl-pack/16 block 3 would keep the real name."
+  },
+  {
+   "file": "src/app/api/pos/users/verify-override/route.ts",
+   "fault": "pos_users filter CHECK role=admin",
+   "since": "2026-12-24",
+   "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
+  }
+ ]
+}

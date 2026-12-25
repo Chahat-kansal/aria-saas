@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -69,12 +70,12 @@ async function _GET(req: Request) {
     }
 
     // 3-day advance reminders: sent invoices with auto_reminders=true due in exactly 3 days
-    const { data: upcomingInvs } = await supabaseAdmin
+    const { data: upcomingInvs } = await allRows(supabaseAdmin
       .from('invoices')
       .select('id, invoice_number, bill_to_name, bill_to_email, total, business_id, due_date')
       .eq('status', 'sent')
       .eq('auto_reminders', true)
-      .eq('due_date', in3Days)
+      .eq('due_date', in3Days).order('id'))
 
     for (const inv of upcomingInvs ?? []) {
       if (!inv.bill_to_email) continue
@@ -92,12 +93,12 @@ async function _GET(req: Request) {
 
     // 7-day final notice: overdue invoices with due_date <= 7 days ago
     // Guard with invoice_reminders to avoid re-sending
-    const { data: sevenDayOverdue } = await supabaseAdmin
+    const { data: sevenDayOverdue } = await allRows(supabaseAdmin
       .from('invoices')
       .select('id, invoice_number, bill_to_name, bill_to_email, total, business_id, due_date')
       .eq('status', 'overdue')
       .eq('auto_reminders', true)
-      .lte('due_date', sevenDaysAgo)
+      .lte('due_date', sevenDaysAgo).order('id'))
 
     for (const inv of sevenDayOverdue ?? []) {
       if (!inv.bill_to_email) continue

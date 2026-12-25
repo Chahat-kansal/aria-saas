@@ -1,6 +1,9 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { readAll, readAllFor, allRows, allRowsFor } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDailySeries } from '@/lib/pos/daily-series'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -82,14 +85,17 @@ async function getDashboard(
 
   // INTEL-COMPUTE-3 — was neq('voided'), admitted draft/refunded rows. status='completed' matches
   // getRevenueSnapshot()'s canonical rule. Live handler — feeds /pos/reports/sales's dashboard tab.
-  let q = supabase.from('pos_sales')
+  const tz = await resolveBusinessTimezone(bid);
+  const sales = await readAll((a, b) => {
+    let q = supabase.from('pos_sales')
     .select('id,total_amount,tax_amount,discount_amount,payment_method,created_at,outlet_id,served_by,pos_customers(name)')
     .eq('business_id', bid)
     .in('status', REPORTABLE_STATUSES)
     .gte('created_at', fromISO)
     .lte('created_at', toISO);
-  if (outletId) q = q.eq('outlet_id', outletId);
-  const { data: sales } = await q.order('created_at');
+    if (outletId) q = q.eq('outlet_id', outletId);
+    return q.order('created_at').order('id').range(a, b);
+  });
 
   const rows = (sales ?? []) as unknown as Array<{
     id: string; total_amount: number; tax_amount: number; discount_amount: number;
@@ -103,17 +109,7 @@ async function getDashboard(
   const avgSale  = count ? revenue / count : 0;
 
   // Daily breakdown
-  const dayMap = new Map<string, { revenue: number; count: number }>();
-  for (const r of rows) {
-    const day = r.created_at.slice(0, 10);
-    const e = dayMap.get(day) ?? { revenue: 0, count: 0 };
-    e.revenue += r.total_amount ?? 0;
-    e.count += 1;
-    dayMap.set(day, e);
-  }
-  const daily = Array.from(dayMap.entries())
-    .map(([date, v]) => ({ date, ...v }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const daily = venueDailySeries(rows, tz); // the shop's day: a sale before 11 am was counted on the day before
 
   // Top 20 products — try RPC first, fall back to JS aggregation
   let topProducts: Array<{ name: string; revenue: number; quantity: number }> = [];
@@ -132,12 +128,11 @@ async function getDashboard(
 
   // Fallback: JS-side aggregation from fetched sales
   if (topProducts.length === 0 && rows.length > 0) {
-    const { data: topItems } = await supabase.from('pos_sale_items')
+    const { data: topItems } = await allRows(supabase.from('pos_sale_items')
       .select('product_name,quantity,line_total')
       .eq('business_id', bid)
       .gte('created_at', fromISO)
-      .lte('created_at', toISO)
-      .limit(2000);
+      .lte('created_at', toISO).order('id'));
 
     const prodMap = new Map<string, { revenue: number; qty: number }>();
     for (const item of (topItems ?? []) as Array<{ product_name: string; quantity: number; line_total: number }>) {
@@ -184,7 +179,7 @@ async function getInventory(
     .select('id,name,sku,stock_quantity,low_stock_threshold,price,track_stock,track_inventory,pos_categories(name)')
     .eq('business_id', bid).eq('is_active', true);
   if (search) q = q.ilike('name', `%${search}%`);
-  const { data: products } = await q.limit(500);
+  const { data: products } = await allRows(q.order('id'));
   // MS11 PHASE 2 — resolved cost, and the total states what it covers. The old value_cost summed
   // `cost_price ?? 0`: a fabricated price*0.4 where recorded, a silent $0.00 exclusion where not,
   // presented as a complete stock value.
@@ -198,11 +193,10 @@ async function getInventory(
 
   // 30-day velocity using AEST-aware cutoff
   const fromDate = thirtyDaysAgoAEST();
-  const { data: saleItems } = await supabase.from('pos_sale_items')
+  const { data: saleItems } = await allRows(supabase.from('pos_sale_items')
     .select('product_id,quantity,created_at')
     .eq('business_id', bid)
-    .gte('created_at', fromDate)
-    .limit(5000);
+    .gte('created_at', fromDate).order('id'));
 
   const velocityMap = new Map<string, number>();
   for (const si of (saleItems ?? []) as Array<{ product_id: string; quantity: number; created_at: string }>) {
@@ -263,19 +257,17 @@ async function getCashier(
   const fromISO = toAESTStart(from);
   const toISO   = toAESTEnd(to);
 
-  const { data: sales } = await supabase.from('pos_sales')
+  const { data: sales } = await allRows(supabase.from('pos_sales')
     .select('id,total_amount,served_by,payment_method,created_at')
     .eq('business_id', bid)
     .in('status', REPORTABLE_STATUSES)
-    .gte('created_at', fromISO).lte('created_at', toISO)
-    .limit(2000);
+    .gte('created_at', fromISO).lte('created_at', toISO).order('id'));
 
-  const { data: actions } = await supabase.from('activity_log')
+  const { data: actions } = await allRows(supabase.from('activity_log')
     .select('action_type,metadata,created_at')
     .eq('business_id', bid)
     .gte('created_at', fromISO).lte('created_at', toISO)
-    .in('action_type', ['void','refund','no_sale_open','discount_apply','register_opened','register_closed','sale_completed'])
-    .limit(2000);
+    .in('action_type', ['void','refund','no_sale_open','discount_apply','register_opened','register_closed','sale_completed']).order('id'));
 
   // served_by is already a text display name — no join needed
   const salesTyped = (sales ?? []) as Array<{ id: string; total_amount: number; served_by: string; payment_method: string; created_at: string }>;
@@ -331,7 +323,7 @@ async function getCommission(
   const toISO   = toAESTEnd(to);
 
   const { data: rules } = await supabase.from('pos_commission_rules').select('*').eq('business_id', bid).is('effective_until', null).limit(50);
-  const { data: sales }  = await supabase.from('pos_sales').select('id,total_amount,served_by,created_at').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', fromISO).lte('created_at', toISO).limit(2000);
+  const { data: sales }  = await allRows(supabase.from('pos_sales').select('id,total_amount,served_by,created_at').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', fromISO).lte('created_at', toISO).order('id'));
 
   const staffMap = new Map<string, { name: string; total: number }>();
   for (const s of (sales ?? []) as Array<{ id: string; total_amount: number; served_by: string }>) {
@@ -384,8 +376,8 @@ async function getClosures(
   // Compute per-session totals from actual pos_sales (session columns may be null)
   const sessionIds = (sessions ?? []).map((s: Record<string, unknown>) => s.id as string);
   const { data: salesData } = sessionIds.length > 0
-    ? await supabase.from('pos_sales').select('session_id, payment_method, total_amount')
-        .in('session_id', sessionIds).in('status', REPORTABLE_STATUSES)
+    ? await allRowsFor(sessionIds, some => supabase.from('pos_sales').select('session_id, payment_method, total_amount')
+        .in('session_id', some).in('status', REPORTABLE_STATUSES).order('id'))
     : { data: [] };
 
   const salesMap: Record<string, { cash: number; card: number; total: number; count: number }> = {};
@@ -486,15 +478,13 @@ async function getAdvanced(
     // profit is not silently computed against a $0.00 (or fabricated price*0.4) cost.
     const profCostMap = await resolveCostBatch(supabase, bid, null);
     if (!includeDeleted) q = q.eq('is_active', true);
-    const { data: prods } = await q.limit(500);
+    const { data: prods } = await allRows(q.order('id'));
 
     // INTEL-COMPUTE-3 — had NO status filter at all (worse than neq('voided')) — draft, voided, and
     // refunded sales all leaked into this product-level revenue/profit report.
-    const { data: salesIds } = await supabase.from('pos_sales').select('id').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', fromISO).lte('created_at', toISO).limit(1000);
-    const { data: si } = await supabase.from('pos_sale_items')
-      .select('product_id,quantity,line_total,discount_percent')
-      .in('sale_id', (salesIds ?? []).map((s: { id: string }) => s.id))
-      .limit(5000);
+    const salesIds = await readAll<{ id: string }>((a, b) => supabase.from('pos_sales').select('id').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', fromISO).lte('created_at', toISO).order('id').range(a, b));
+    const si = await readAllFor(salesIds.map(s => s.id), (some, a, b) => supabase.from('pos_sale_items')
+      .select('id,product_id,quantity,line_total,discount_percent').in('sale_id', some).order('id').range(a, b));
 
     const salesByProd = new Map<string, { revenue: number; qty: number; discount: number }>();
     for (const s of (si ?? []) as Array<{ product_id: string; quantity: number; line_total: number; discount_percent: number }>) {
@@ -560,7 +550,7 @@ async function getBriefing(supabase: ReturnType<typeof createServerSupabaseClien
   // INTEL-COMPUTE-3 — was neq('voided'), admitted draft/refunded rows. Live handler — feeds the
   // cached daily-briefing bullets on /pos/reports's landing page.
   const from7d = buildDateRange('week').from;
-  const { data: salesW } = await supabase.from('pos_sales').select('total_amount,created_at').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', from7d).limit(500);
+  const { data: salesW } = await allRows(supabase.from('pos_sales').select('total_amount,created_at').eq('business_id', bid).in('status', REPORTABLE_STATUSES).gte('created_at', from7d).order('id'));
   const revenue7d = ((salesW ?? []) as Array<{ total_amount: number }>).reduce((s, r) => s + (r.total_amount ?? 0), 0);
 
   const { data: lowStock } = await supabase.from('pos_products').select('name,stock_quantity,low_stock_threshold').eq('business_id', bid).eq('is_active', true).lt('stock_quantity', 5).limit(5);

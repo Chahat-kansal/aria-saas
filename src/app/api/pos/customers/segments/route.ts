@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { generateInsight } from '@/lib/aria-insights';
@@ -21,7 +22,7 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ segments: [] });
 
-  const { data: customers } = await supabase.from('customers').select('id,customer_segment,total_spent,churn_risk').eq('business_id', bid).limit(10000);
+  const { data: customers } = await allRows(supabase.from('customers').select('id,customer_segment,total_spent,churn_risk').eq('business_id', bid).order('id'));
 
   const segMap = new Map<string, { count: number; ltv: number }>();
   for (const c of (customers ?? [])) {

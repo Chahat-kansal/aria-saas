@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -22,9 +23,10 @@ async function _GET(_req: Request) {
   const g = await ownerRoute()
   if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ templates: [] }) : g.denied
   const { bid } = g
-  const { data } = await supabaseAdmin.from('pos_roster_templates')
+  const { data, error } = await supabaseAdmin.from('pos_roster_templates')
     .select('id,name,week_starting,shifts,total_hours,total_cost_cents,status,created_at')
-    .eq('business_id', bid).order('created_at', { ascending: false }).limit(20)
+    .eq('business_id', bid).order('created_at', { ascending: false }).limit(100)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ templates: data ?? [] })
 }
 
@@ -58,7 +60,7 @@ async function _DELETE(req: Request) {
   const { bid } = g
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  await supabaseAdmin.from('pos_roster_templates').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('pos_roster_templates').delete().eq('id', id).eq('business_id', bid), 'pos_roster_templates delete')
   return NextResponse.json({ ok: true })
 }
 

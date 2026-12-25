@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { noted } from '@/lib/db/saved'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -322,10 +323,10 @@ async function _PATCH(req: Request): Promise<Response> {
 
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  await supabase
+  noted(await supabase
     .from('seo_issues')
     .update({ state: 'applied', applied_at: new Date().toISOString() })
-    .eq('id', issue_id);
+    .eq('id', issue_id), 'seo_issues update');
 
   return NextResponse.json({ ok: true });
 }

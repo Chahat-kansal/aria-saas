@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
+const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#5f5f5f', ACCENT = '#d9f54e'
 const BORDER = `1.5px solid ${INK}`
 const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif"
@@ -70,7 +70,7 @@ export default function WalletPage() {
   }
 
   const card: React.CSSProperties = { background: SURFACE, border: BORDER, borderRadius: 18, boxShadow: '4px 4px 0 #0a0a0a' }
-  const link: React.CSSProperties = { background: 'none', border: 'none', color: INK, textDecoration: 'underline', cursor: 'pointer', fontSize: 13, fontFamily: FONT, padding: 0 }
+  const link: React.CSSProperties = { background: 'none', border: 'none', color: INK, textDecoration: 'underline', cursor: 'pointer', fontSize: 14, minHeight: 44, fontFamily: FONT, padding: '0 2px' }
 
   if (loading) return (
     <div style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

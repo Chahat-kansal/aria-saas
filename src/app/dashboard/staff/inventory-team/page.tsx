@@ -1,7 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useState } from 'react'
-import { loadJson } from '@/lib/ui/load-json'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 
 const ROLES = ['staff', 'cashier', 'manager', 'owner'] as const
 type Role = (typeof ROLES)[number]
@@ -80,11 +80,11 @@ export default function InventoryTeamPage() {
   // "Loading…" on screen forever. Now loadJson (30 s timeout, non-OK = error) and the error is shown
   // with a Retry button instead of an empty list or a permanent loader.
   const [loadError, setLoadError] = useState<string | null>(null)
+  const read = useReader()
   const load = useCallback(async () => {
-    setLoading(true)
     setLoadError(null)
     try {
-      const j = await loadJson<{ staff?: InvStaff[] }>('/api/pos/staff', { what: 'your team list' })
+      const j = await read<{ staff?: InvStaff[] }>('/api/pos/staff', { what: 'your team list', quiet: true })
       setStaff(j.staff ?? [])
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Could not load the team list.')
@@ -92,9 +92,10 @@ export default function InventoryTeamPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   function showToast(msg: string) {
     setToast(msg)
@@ -107,7 +108,8 @@ export default function InventoryTeamPage() {
     const body: Record<string, unknown> = { name: addName.trim(), role: addRole, color: addColor }
     if (addEmail.trim()) body.email = addEmail.trim()
     if (addPin.length === 4) body.pin = addPin
-    const r = await fetch('/api/pos/staff', {
+    const r = await saveFetch('/api/pos/staff', {
+      inline: true,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -130,7 +132,8 @@ export default function InventoryTeamPage() {
       return
     }
     setPinBusy(true)
-    const r = await fetch('/api/pos/staff?id=' + id, {
+    const r = await saveFetch('/api/pos/staff?id=' + id, {
+      inline: true,
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pin: pinVal }),
@@ -160,7 +163,8 @@ export default function InventoryTeamPage() {
 
   async function saveRole(id: string) {
     setRoleBusy(true)
-    const r = await fetch('/api/pos/staff?id=' + id, {
+    const r = await saveFetch('/api/pos/staff?id=' + id, {
+      inline: true,
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role: roleVal }),

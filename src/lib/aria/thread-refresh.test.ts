@@ -235,7 +235,7 @@ describe('M11 phase 1 · THE RAIL — the surface actually carries the identity'
     expect(c).toMatch(/const newChat = useCallback\(\(\) => \{[\s\S]{0,220}syncThreadUrl\(null\)/)
     // PARITY-2A P1/P3 widened openThread's message type (blocks, followups, earlier_versions), so the
     // window to the first statement grew; the assertion is unchanged in meaning.
-    expect(c).toMatch(/const openThread = useCallback\([\s\S]{0,360}syncThreadUrl\(id\)/)
+    expect(c).toMatch(/const openThread = useCallback\([\s\S]{0,460}syncThreadUrl\(id\)/) // FEAT-186: openThread also takes the chat's memory switch
   })
 
   it('the reload restore exists, enters WORKING, and reuses openThread', () => {
@@ -250,7 +250,7 @@ describe('M11 phase 1 · THE RAIL — the surface actually carries the identity'
     // private banner survives a reload). Still the SAME openThread a click uses; the regex allows
     // that third argument rather than demanding the old two-argument call.
     // PARITY-FEAT-1 P4 — …and the thread's goal (so its goal chip shows after a reload).
-    expect(c).toMatch(/openThread\(restored\.id, restored\.messages(, restored\.isIncognito === true(, restored\.goalId \?\? null)?)?\)/)
+    expect(c).toMatch(/openThread\(restored\.id, restored\.messages(, restored\.isIncognito === true(, restored\.goalId \?\? null(, restored\.memoryOff === true)?)?)?\)/)
   })
 
   it('a thread that no longer resolves falls back to welcome AND drops the stale id', () => {

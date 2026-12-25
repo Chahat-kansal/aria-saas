@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
@@ -33,7 +34,7 @@ function normaliseHeader(h: string): string {
   return h.toLowerCase().trim().replace(/[_\-]/g, ' ')
 }
 
-function parseCSV(text: string): { headers: string[]; rows: Record<string, string>[] } {
+export function parseCSV(text: string): { headers: string[]; rows: Record<string, string>[] } {
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
   if (!lines.length) return { headers: [], rows: [] }
 
@@ -136,15 +137,15 @@ export async function importCSV(
 
   try {
     for (let i = 0; i < withBarcode.length; i += 250) {
-      await supabaseAdmin.from('pos_products').upsert(withBarcode.slice(i, i + 250) as never[])
+      noted(await supabaseAdmin.from('pos_products').upsert(withBarcode.slice(i, i + 250) as never[]), 'pos_products upsert')
       imported += Math.min(250, withBarcode.length - i)
     }
     for (let i = 0; i < withSku.length; i += 250) {
-      await supabaseAdmin.from('pos_products').upsert(withSku.slice(i, i + 250) as never[])
+      noted(await supabaseAdmin.from('pos_products').upsert(withSku.slice(i, i + 250) as never[]), 'pos_products upsert')
       imported += Math.min(250, withSku.length - i)
     }
     for (let i = 0; i < withNeither.length; i += 250) {
-      await supabaseAdmin.from('pos_products').insert(withNeither.slice(i, i + 250) as never[])
+      noted(await supabaseAdmin.from('pos_products').insert(withNeither.slice(i, i + 250) as never[]), 'pos_products insert')
       imported += Math.min(250, withNeither.length - i)
     }
   } catch (e) {

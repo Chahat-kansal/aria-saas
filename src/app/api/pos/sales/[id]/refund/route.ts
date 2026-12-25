@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -40,7 +42,7 @@ async function _POST(req: Request, { params }: Params) {
   // between a double-click and a double refund — and because the stock restore below runs AFTER the
   // insert, it is also the only thing preventing double-restocking. Shipped in the same commit as
   // the write for exactly that reason.
-  const { data: priorRefunds } = await supabase.from('pos_sales').select('total_amount').eq('parent_sale_id', id).eq('status', 'refunded')
+  const { data: priorRefunds } = await allRows(supabase.from('pos_sales').select('total_amount').eq('parent_sale_id', id).eq('status', 'refunded').order('id'))
   let alreadyRefunded = 0
   for (const r of priorRefunds ?? []) alreadyRefunded += Math.abs(Number(r.total_amount) || 0)
   const refundAmount = amount ?? original.total_amount
@@ -83,7 +85,7 @@ async function _POST(req: Request, { params }: Params) {
     for (const it of refundItems) {
       // SECURITY-P5 Tier 2 — supabaseAdmin (not the caller's session role) keeps this RPC callable
       // after EXECUTE is revoked from anon/authenticated at the DB level.
-      await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: it.product_id, p_column: 'stock_quantity', p_amount: Math.abs(it.quantity) }) // cache
+      noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: it.product_id, p_column: 'stock_quantity', p_amount: Math.abs(it.quantity) }), 'increment_numeric rpc') // cache
       const itemsOnHand = await adjustOutletStock(supabase, { businessId: bid, outletId: refundOutletId, productId: it.product_id, delta: Math.abs(Number(it.quantity)) }) // canonical
       refundMovementLines.push({ itemId: it.product_id, quantitySold: Math.abs(Number(it.quantity)), newStock: itemsOnHand })
     }

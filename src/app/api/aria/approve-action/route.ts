@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -28,11 +29,12 @@ async function _POST(req: Request) {
   const { action_id, decision } = body
   if (!action_id || !decision) return NextResponse.json({ error: 'action_id and decision required' }, { status: 400 })
 
-  const { data: action } = await supabaseAdmin.from('aria_agent_actions')
+  const { data: action, error: readErr } = await supabaseAdmin.from('aria_agent_actions')
     .select('*')
     .eq('id', action_id)
     .maybeSingle()
 
+  if (readErr) return NextResponse.json({ error: 'That could not be read just now, so nothing was changed. Try again.' }, { status: 503 })
   if (!action) return NextResponse.json({ error: 'Action not found' }, { status: 404 })
 
   // Verify business ownership
@@ -40,9 +42,11 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   if (decision === 'dismiss') {
-    await supabaseAdmin.from('aria_agent_actions').update({
+    // M23 (RULE 7) — both answers discarded a refused write and said ok, so the row "stayed pending" after an approval.
+    const { error: noErr } = await supabaseAdmin.from('aria_agent_actions').update({
       approved: false, approved_at: new Date().toISOString(), approved_by: user.id,
     }).eq('id', action_id)
+    if (noErr) return NextResponse.json({ error: 'Your answer was not saved. Try again.' }, { status: 503 })
 
     // Write rejection to memory for learning
     if (action.agent_name === 'automation_agent' && action.action_output?.triggered) {
@@ -55,9 +59,11 @@ async function _POST(req: Request) {
   }
 
   // Approve: mark approved and execute
-  await supabaseAdmin.from('aria_agent_actions').update({
+  // Nothing is carried out unless the yes itself was kept.
+  const { error: yesErr } = await supabaseAdmin.from('aria_agent_actions').update({
     approved: true, approved_at: new Date().toISOString(), approved_by: user.id,
   }).eq('id', action_id)
+  if (yesErr) return NextResponse.json({ error: 'Your answer was not saved, so nothing was done. Try again.' }, { status: 503 })
 
   let executed = false
   try {
@@ -77,9 +83,9 @@ async function _POST(req: Request) {
       }).eq('id', action_id)
     }
   } catch (e) {
-    await supabaseAdmin.from('aria_agent_actions').update({
+    noted(await supabaseAdmin.from('aria_agent_actions').update({
       error_detail: (e as Error).message,
-    }).eq('id', action_id)
+    }).eq('id', action_id), 'aria_agent_actions update')
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 })
   }
 

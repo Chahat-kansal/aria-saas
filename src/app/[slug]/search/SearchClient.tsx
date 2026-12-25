@@ -3,13 +3,15 @@
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useRef, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
+import { ItemLetter } from '@/components/public/ItemPicture'
+import { useVenue } from '@/components/public/venue'
 import type { SearchProduct } from './page'
 
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const INK_MUTED = '#6b7280'
+const INK_MUTED = '#5a6070'
 const CARD_BG = '#fff'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
@@ -18,6 +20,7 @@ export function SearchClient({ slug, products }: {
   slug: string
   products: SearchProduct[]
 }) {
+  const { words } = useVenue()
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -70,7 +73,8 @@ export function SearchClient({ slug, products }: {
             type="text" inputMode="search" enterKeyHint="search"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Find a menu item…"
+            placeholder={words.find}
+            aria-label={words.find}
             style={{
               width: '100%',
               padding: '14px 40px 14px 42px',
@@ -104,7 +108,7 @@ export function SearchClient({ slug, products }: {
       }}>
         {!hasSearched ? (
           <p style={{ fontFamily: FB, fontSize: 14, color: INK_MUTED, textAlign: 'center', paddingTop: 60 }}>
-            Start typing to search the menu
+            {words.startTyping}
           </p>
         ) : results.length === 0 ? (
           <p style={{ fontFamily: FB, fontSize: 14, color: INK_MUTED, textAlign: 'center', paddingTop: 60 }}>
@@ -129,6 +133,7 @@ export function SearchClient({ slug, products }: {
                   <div style={{
                     width: 68, height: 68, flexShrink: 0, borderRadius: 12, overflow: 'hidden', background: '#f0ede8',
                   }}>
+                    {!product.image_url && <ItemLetter name={product.name} size={30} />}
                     {product.image_url && <img src={product.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
                   </div>
 

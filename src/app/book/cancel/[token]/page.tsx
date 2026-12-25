@@ -17,15 +17,16 @@ export default function CancelPage() {
   const token = (useParams()?.token as string) ?? ''
   const [booking, setBooking] = useState<Booking | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     fetch('/api/bookings/public?token=' + token)
-      .then(r => r.json())
+      .then(r => { if (r.status >= 500) throw new Error('server'); return r.json() })
       .then(d => { if (d.booking) setBooking(d.booking); setLoading(false) })
-      .catch(() => setLoading(false))
+      .catch(() => { setFailed(true); setLoading(false) })
   }, [token])
 
   async function cancel() {
@@ -48,7 +49,7 @@ export default function CancelPage() {
   if (!booking) return (
     <div style={center}>
       <div style={{ textAlign: 'center' }}>
-        <p style={{ color: INK_MUTED, marginBottom: 12 }}>Booking not found. The link may have expired.</p>
+        <p style={{ color: INK_MUTED, marginBottom: 12 }}>{failed ? 'Your booking could not be loaded just now. Please open the link again in a moment.' : 'Booking not found. The link may have expired.'}</p>
       </div>
     </div>
   )
@@ -84,10 +85,10 @@ export default function CancelPage() {
         ) : (
           <div>
             <div style={{ ...glassCard, padding: '16px 18px', marginBottom: 20 }}>
-              {booking.booking_services && <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📋 {booking.booking_services.name}</p>}
-              <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>📅 {fmtD(booking.booking_date)}</p>
-              {booking.booking_time && <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>🕐 {fmtTime(booking.booking_time)}</p>}
-              <p style={{ fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>👤 {booking.customer_name}</p>
+              {booking.booking_services && <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>📋 {booking.booking_services.name}</p>}
+              <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>📅 {fmtD(booking.booking_date)}</p>
+              {booking.booking_time && <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>🕐 {fmtTime(booking.booking_time)}</p>}
+              <p style={{ fontSize: 14, color: INK, margin: '6px 0' }}>👤 {booking.customer_name}</p>
               <span style={{ display: 'inline-block', marginTop: 8, fontSize: 11, padding: '3px 10px', borderRadius: 100, background: ACCENT, color: ACCENT_TEXT, fontWeight: 700, textTransform: 'capitalize' }}>{booking.status}</span>
             </div>
             <p style={{ fontSize: 13, color: INK_MUTED, marginBottom: 16, textAlign: 'center' }}>

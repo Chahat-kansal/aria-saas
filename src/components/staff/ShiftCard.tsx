@@ -19,7 +19,8 @@ export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
     <div
       className="rounded px-1.5 py-1 text-xs cursor-pointer group relative select-none mb-1"
       style={{ background: color + '33', borderLeft: `3px solid ${color}` }}
-      onClick={() => onEdit(shift)}
+      // TEAM-5 — the tap also reached the day cell behind, which opened a blank "Add shift" over this one: an edit made a second shift.
+      onClick={e => { e.stopPropagation(); onEdit(shift) }}
     >
       {shift.ai_generated && (
         <span className="absolute top-0.5 right-4 text-[9px] opacity-60">✨</span>
@@ -36,7 +37,10 @@ export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
       )}
       <button
         onClick={e => { e.stopPropagation(); onDelete(shift.id) }}
-        className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-500 text-[10px] leading-none"
+        type="button"
+        aria-label={`Take ${shift.staff_name} off, ${start} to ${end}`}
+        className="absolute top-0 right-0 text-red-300 hover:text-red-400 leading-none"
+        style={{ minWidth: 28, minHeight: 28, fontSize: 14 }}
       >
         ✕
       </button>

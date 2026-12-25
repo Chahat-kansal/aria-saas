@@ -111,7 +111,7 @@ async function _PATCH(req: Request) {
   const updates: Record<string, unknown> = {};
   if (body.status !== undefined) updates.status = body.status;
   if (body.notes !== undefined) updates.notes = body.notes;
-  if (body.sold_order_id !== undefined) updates.sold_order_id = body.sold_order_id;
+  if (body.sold_order_id !== undefined) updates.sale_id = body.sold_order_id; // the column is sale_id
   if (body.sold_at !== undefined) updates.sold_at = body.sold_at;
 
   const { data, error } = await supabase

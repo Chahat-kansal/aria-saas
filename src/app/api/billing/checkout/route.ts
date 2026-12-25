@@ -1,4 +1,5 @@
 export const runtime = 'nodejs'
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -68,10 +69,10 @@ export async function POST(req: Request) {
       metadata: { business_id: business.id, user_id: user.id },
     })
     customerId = customer.id
-    await supabase.from('business_subscriptions').upsert(
+    must(await supabase.from('business_subscriptions').upsert(
       { business_id: business.id, stripe_customer_id: customerId, updated_at: new Date().toISOString() },
       { onConflict: 'business_id' }
-    )
+    ), 'business_subscriptions upsert')
   }
 
   const base = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_BASE_URL ?? 'https://ariaos.site'

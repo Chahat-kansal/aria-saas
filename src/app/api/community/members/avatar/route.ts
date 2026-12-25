@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
 import { getCommunityMember } from '@/lib/community/session'
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
     const safeName = (file.name || 'avatar.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-40)
     const blob = await put(`community/members/${member.id}/${Date.now()}-${safeName}`, file, { access: 'public' })
 
-    await supabaseAdmin.from('community_members').update({ avatar_url: blob.url }).eq('id', member.id)
+    must(await supabaseAdmin.from('community_members').update({ avatar_url: blob.url }).eq('id', member.id), 'community_members update')
     return NextResponse.json({ ok: true, avatar_url: blob.url })
   } catch (err) {
     console.error('[community/members/avatar]', err)

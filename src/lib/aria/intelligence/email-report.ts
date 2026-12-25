@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
 
@@ -39,13 +40,13 @@ export async function sendDailySummaryReport(
   const yesterdayStart = new Date(todayStart.getTime() - 86400_000)
 
   const [todayQ, yesterdayQ, lowStockQ, bizQ] = await Promise.all([
-    supabase.from('pos_sales').select('total_amount')
+    allRows(supabase.from('pos_sales').select('total_amount')
       .eq('business_id', businessId)
-      .gte('created_at', todayStart.toISOString()),
-    supabase.from('pos_sales').select('total_amount')
+      .gte('created_at', todayStart.toISOString()).order('id')),
+    allRows(supabase.from('pos_sales').select('total_amount')
       .eq('business_id', businessId)
       .gte('created_at', yesterdayStart.toISOString())
-      .lt('created_at', todayStart.toISOString()),
+      .lt('created_at', todayStart.toISOString()).order('id')),
     supabase.from('pos_outlet_inventory').select('items_on_hand,items_reorder_level,pos_products!inner(name)')
       .eq('business_id', businessId)
       .not('pos_products.track_stock', 'is', false).not('pos_products.track_inventory', 'is', false)

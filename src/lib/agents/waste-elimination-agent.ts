@@ -1,9 +1,13 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, toAESTStart } from '@/lib/date-au'
+import { addDaysYmd, todayAEST, toAESTStart } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { localWallClock } from '@/lib/staff/award-pay'
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types'
 import { BaseAgent } from './base-agent'
 import { sendSMS } from '@/lib/clicksend'
 import { auPublicHolidayDates } from '@/lib/au-public-holidays'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 
 // Australian public holidays (VIC, whole-day). FIX-MONEY-1: was a hand-typed 2026-only list; now
 // read from the ONE official-source table (src/lib/au-public-holidays.ts). Name kept for the call site.
@@ -40,6 +44,20 @@ function weatherToMultiplier(code: number, maxTemp: number, productCategory: str
   return 1.0
 }
 
+/**
+ * LABOUR-TRUTH-1 (24 Dec 2026). This agent read and wrote columns that do not exist (prep_time_minutes, shelf_life_hours, waste_threshold_pct,
+ * recommended_prep_qty, discount_pct and nine more), so it has never made one prediction. With the real columns it can, and that would also have
+ * switched on a nightly text to the owner and 20% / 50% discounts on the till, which nobody has asked for. Both stay off unless the agent's config
+ * says `send_texts: true` / `auto_discounts: true`.
+ */
+const NOTE = 'Made by the waste agent'
+function told(what: string, error: { message: string } | null, errors?: Error[]): boolean {
+  if (!error) return false
+  console.error('[waste-elimination] ' + what + ':', error.message)
+  errors?.push(new Error(what + ': ' + error.message))
+  return true
+}
+
 export class WasteEliminationAgent extends BaseAgent {
   type: AgentType = 'waste_elimination'
 
@@ -48,18 +66,24 @@ export class WasteEliminationAgent extends BaseAgent {
     const errors: Error[] = []
 
     try {
-      const tomorrow = targetDate ?? new Date(Date.now() + 86400000)
-      const tomorrowStr = tomorrow.toISOString().slice(0, 10)
-      const dow = tomorrow.getDay()
+      const settings = await this.getSettings(business_id)
+      if (!settings.enabled) return { decisions: [], errors, duration_ms: Date.now() - start }
+      // Days are the venue's. A sale's UTC date is the day before for everything sold before 10 or 11 am here, so breakfast trade was
+      // counted under the wrong weekday.
+      const tz = await resolveBusinessTimezone(business_id)
+      const tomorrowStr = targetDate ? localWallClock(targetDate.toISOString(), tz).slice(0, 10) : addDaysYmd(localWallClock(new Date().toISOString(), tz).slice(0, 10), 1)
+      const tomorrow = new Date(tomorrowStr + 'T12:00:00Z')
+      const dow = tomorrow.getUTCDay()
 
       // STEP 1: Fetch products needing prep prediction
-      const { data: products } = await supabaseAdmin
+      const { data: products, error: prodErr } = await allRows(supabaseAdmin
         .from('pos_products')
-        .select('id,name,cost_price,price,category,prep_time_minutes,shelf_life_hours,waste_threshold_pct')
+        .select('id,name,category,prep_time_seconds,shelf_life_days')
         .eq('business_id', business_id)
         .eq('is_active', true)
-        .or('prep_time_minutes.gt.0,shelf_life_hours.not.is.null')
+        .or('prep_time_seconds.gt.0,shelf_life_days.not.is.null').order('id'))
 
+      told('products could not be read', prodErr, errors)
       if (!products || products.length === 0) {
         return { decisions: [], errors, duration_ms: Date.now() - start }
       }
@@ -79,6 +103,7 @@ export class WasteEliminationAgent extends BaseAgent {
       // Fetch weather forecast
       let weatherCode = 0
       let maxTemp = 20
+      let weatherKnown = false
       if (biz?.lat && biz?.lng) {
         try {
           const wRes = await fetch(
@@ -86,6 +111,7 @@ export class WasteEliminationAgent extends BaseAgent {
             '&daily=weathercode,temperature_2m_max&timezone=Australia%2FSydney&forecast_days=2'
           )
           if (wRes.ok) {
+            weatherKnown = true
             const wd = await wRes.json() as { daily?: { weathercode?: number[]; temperature_2m_max?: number[] } }
             weatherCode = wd.daily?.weathercode?.[1] ?? 0
             maxTemp = wd.daily?.temperature_2m_max?.[1] ?? 20
@@ -95,19 +121,13 @@ export class WasteEliminationAgent extends BaseAgent {
 
       const pubHoliday = isPublicHoliday(tomorrow)
 
-      // STEP 3: Build predictions per product
+      // STEP 3: Build predictions per product. The table stores the units expected; how many to prep and when is worked out from that.
       const predictions: Array<{
-        business_id: string
         product_id: string
-        prediction_date: string
-        day_of_week: number
-        weather_code: number
-        is_public_holiday: boolean
-        predicted_units_sold: number
-        prediction_confidence: number
-        recommended_prep_qty: number
-        recommended_prep_time: string
-        prep_guide_narrative: string
+        predicted_units: number
+        confidence: number
+        prepQty: number
+        prepTime: string
       }> = []
 
       const twelveWeeksAgo = new Date(tomorrow.getTime() - 84 * 86400000).toISOString().slice(0, 10)
@@ -117,20 +137,23 @@ export class WasteEliminationAgent extends BaseAgent {
       for (const product of products) {
         try {
           // Historical sales on same day of week for last 12 weeks
-          const { data: historicalSales } = await supabaseAdmin
+          const { data: historicalSales, error: histErr } = await allRows(supabaseAdmin
             .from('pos_sale_items')
             .select('quantity, pos_sales!inner(created_at, business_id, status)')
             .eq('product_id', product.id)
             .gte('pos_sales.created_at', twelveWeeksAgo)
             .eq('pos_sales.status', 'completed')
-            .eq('pos_sales.business_id', business_id)
+            .eq('pos_sales.business_id', business_id).order('id'))
+
+          if (told('sales history could not be read', histErr, errors)) continue
 
           // Group by day and filter to same dow
           const byDay: Record<string, number> = {}
           for (const item of historicalSales ?? []) {
-            const saleDate = (item as { pos_sales?: { created_at?: string } }).pos_sales?.created_at?.slice(0, 10)
-            if (!saleDate) continue
-            const saleDow = new Date(saleDate).getDay()
+            const soldAt = (item as { pos_sales?: { created_at?: string } }).pos_sales?.created_at
+            if (!soldAt) continue
+            const saleDate = localWallClock(soldAt, tz).slice(0, 10)
+            const saleDow = new Date(saleDate + 'T12:00:00Z').getUTCDay()
             if (saleDow !== dow) continue
             byDay[saleDate] = (byDay[saleDate] ?? 0) + Number(item.quantity ?? 0)
           }
@@ -161,16 +184,18 @@ export class WasteEliminationAgent extends BaseAgent {
           const holidayMult = pubHoliday ? 1.25 : 1.0
 
           // Sell-through buffer: check if recent predictions show we under-prepped
-          const { data: recentPreds } = await supabaseAdmin
+          const { data: recentPreds, error: predErr } = await supabaseAdmin
             .from('prep_predictions')
-            .select('recommended_prep_qty, actual_units_sold')
+            .select('predicted_units, actual_units_sold')
             .eq('business_id', business_id)
             .eq('product_id', product.id)
             .gte('prediction_date', eightWeeksAgo)
             .not('actual_units_sold', 'is', null)
 
+          told('earlier predictions could not be read', predErr, errors)
+
           const soldOutDays = (recentPreds ?? []).filter(
-            p => Number(p.actual_units_sold) >= Number(p.recommended_prep_qty) * 0.95
+            p => Number(p.actual_units_sold) >= Number(p.predicted_units) * 0.95
           ).length
           const sellThroughBuffer = soldOutDays >= 3 ? 1.15 : 1.0
 
@@ -186,7 +211,7 @@ export class WasteEliminationAgent extends BaseAgent {
           if (weatherCode >= 61 || pubHoliday) confidence = Math.min(confidence, 0.65)
 
           // Recommended prep qty and timing
-          const shelfLife = Number(product.shelf_life_hours ?? 24)
+          const shelfLife = product.shelf_life_days != null ? Number(product.shelf_life_days) * 24 : 24
           let prepQty: number
           let prepTime: string
 
@@ -203,19 +228,7 @@ export class WasteEliminationAgent extends BaseAgent {
             prepTime = 'Prep ' + prepQty + ' any time before open.'
           }
 
-          predictions.push({
-            business_id,
-            product_id: product.id,
-            prediction_date: tomorrowStr,
-            day_of_week: dow,
-            weather_code: weatherCode,
-            is_public_holiday: pubHoliday,
-            predicted_units_sold: predicted,
-            prediction_confidence: confidence,
-            recommended_prep_qty: prepQty,
-            recommended_prep_time: prepTime,
-            prep_guide_narrative: '',
-          })
+          predictions.push({ product_id: product.id, predicted_units: predicted, confidence, prepQty, prepTime })
         } catch (e) {
           errors.push(e instanceof Error ? e : new Error(String(e)))
         }
@@ -227,11 +240,11 @@ export class WasteEliminationAgent extends BaseAgent {
 
       // STEP 3b: Generate narrative prep briefing via Haiku (routed through logged helper)
       const topItems = [...predictions]
-        .sort((a, b) => b.recommended_prep_qty - a.recommended_prep_qty)
+        .sort((a, b) => b.prepQty - a.prepQty)
         .slice(0, 6)
         .map(p => {
           const prod = products.find(pr => pr.id === p.product_id)
-          return (prod?.name ?? 'Item') + ': prep ' + p.recommended_prep_qty + ' (' + p.recommended_prep_time + ')'
+          return (prod?.name ?? 'Item') + ': prep ' + p.prepQty + ' (' + p.prepTime + ')'
         })
         .join('\n')
 
@@ -240,7 +253,7 @@ export class WasteEliminationAgent extends BaseAgent {
         narrative = await this.claudeReason({
           system: 'You are a head chef writing a kitchen prep briefing. Be practical and direct — 3-4 sentences.',
           user: 'Write a kitchen briefing for tomorrow (' + tomorrowStr + ').' +
-            ' Weather code: ' + weatherCode + ', max temp: ' + maxTemp + 'C.' +
+            (weatherKnown ? ' Weather code: ' + weatherCode + ', max temp: ' + maxTemp + 'C.' : ' The weather is not known: do not mention it.') +
             (pubHoliday ? ' Public holiday — expect higher traffic.' : '') +
             ' Prep plan:\n' + topItems +
             '\nHighlight top 3 items, mention weather if notable. Tone: practical, like a head chef briefing.',
@@ -251,23 +264,32 @@ export class WasteEliminationAgent extends BaseAgent {
         }) || narrative
       } catch (e) { console.error('[non-fatal]', e) }
 
-      // Attach narrative to all predictions
-      for (const p of predictions) {
-        p.prep_guide_narrative = narrative
+      // STEP 4: Save predictions. There is no unique key on (business, product, date), so an upsert is refused: find, then write.
+      const { data: already, error: alreadyErr } = await supabaseAdmin
+        .from('prep_predictions')
+        .select('id,product_id')
+        .eq('business_id', business_id)
+        .eq('prediction_date', tomorrowStr)
+      if (told('saved predictions could not be read', alreadyErr, errors)) return { decisions: [], errors, duration_ms: Date.now() - start }
+      const idOf = new Map((already ?? []).map(a => [String(a.product_id), String(a.id)]))
+      const fresh = predictions.filter(p => !idOf.has(p.product_id))
+      if (fresh.length) {
+        const { error } = await supabaseAdmin.from('prep_predictions').insert(fresh.map(p => ({ business_id, product_id: p.product_id, prediction_date: tomorrowStr, predicted_units: p.predicted_units })))
+        told('predictions were not saved', error, errors)
+      }
+      for (const p of predictions.filter(p => idOf.has(p.product_id))) {
+        const { error } = await supabaseAdmin.from('prep_predictions').update({ predicted_units: p.predicted_units }).eq('id', idOf.get(p.product_id)!).eq('business_id', business_id)
+        told('a prediction was not updated', error, errors)
       }
 
-      // STEP 4: Upsert predictions
-      await supabaseAdmin
-        .from('prep_predictions')
-        .upsert(predictions, { onConflict: 'business_id,product_id,prediction_date' })
-
-      // STEP 5: Send SMS prep guide (9pm trigger)
-      {
-        const { data: bizContact } = await supabaseAdmin
+      // STEP 5: Send SMS prep guide (9pm trigger), only when the owner has switched it on
+      if (settings.config.send_texts === true) {
+        const { data: bizContact, error: contactErr } = await supabaseAdmin
           .from('businesses')
           .select('phone')
           .eq('id', business_id)
           .maybeSingle()
+        told('owner phone could not be read', contactErr, errors)
         const phone = (bizContact as { phone?: string } | null)?.phone
         if (phone) {
           // AUD-1: ClickSend SMS helper (Twilio npm pkg dropped); no-op if SMS unconfigured.
@@ -281,12 +303,13 @@ export class WasteEliminationAgent extends BaseAgent {
       // STEP 6: Build agent decisions for high-waste-risk products
       const decisions: AgentDecisionInput[] = []
 
+      // A dollar figure needs a cost on file. Without one the item is left out, not valued at $0 or at a share of its price.
+      const costs = await resolveCostBatch(supabaseAdmin, business_id, null)
       const wasteRisks = predictions
         .map(p => {
           const prod = products.find(pr => pr.id === p.product_id)
-          const costPrice = Number(prod?.cost_price ?? 0)
-          const wasteUnits = Math.max(0, p.recommended_prep_qty - p.predicted_units_sold)
-          const wasteValue = wasteUnits * costPrice
+          const wasteUnits = Math.max(0, p.prepQty - p.predicted_units)
+          const wasteValue = wasteUnits * (costs.get(p.product_id)?.cost ?? 0)
           return { p, prod, wasteUnits, wasteValue }
         })
         .filter(r => r.wasteValue > 0.5) // only flag significant waste risk
@@ -302,35 +325,39 @@ export class WasteEliminationAgent extends BaseAgent {
             product_id: risk.p.product_id,
             product_name: risk.prod?.name ?? 'Unknown',
             prediction_date: tomorrowStr,
-            predicted_units: risk.p.predicted_units_sold,
-            prep_qty: risk.p.recommended_prep_qty,
+            predicted_units: risk.p.predicted_units,
+            prep_qty: risk.p.prepQty,
             waste_risk_units: Math.round(risk.wasteUnits * 10) / 10,
             waste_risk_value: Math.round(risk.wasteValue * 100) / 100,
-            confidence: risk.p.prediction_confidence,
+            confidence: risk.p.confidence,
           },
           reasoning: narrative,
-          confidence_score: risk.p.prediction_confidence,
+          confidence_score: risk.p.confidence,
           projected_impact_cents: Math.round(risk.wasteValue * 100),
           expires_at: tomorrowStr + 'T23:59:59.000Z',
         })
       }
 
-      // STEP 7: T-1 escalating markdowns — 20% on top waste-risk items (≥$5 exposure)
-      for (const risk of wasteRisks.slice(0, 3)) {
+      // STEP 7: T-1 escalating markdowns — 20% on top waste-risk items (≥$5 exposure). Off unless the owner switched discounts on.
+      for (const risk of settings.config.auto_discounts === true ? wasteRisks.slice(0, 3) : []) {
         if (risk.wasteValue < 5 || !risk.prod) continue
         try {
           const tomorrowOpen = new Date(tomorrowStr + 'T08:00:00')
           const tomorrowClose = new Date(tomorrowStr + 'T21:59:59')
-          await supabaseAdmin.from('pos_promotions').insert({
+          const { error } = await supabaseAdmin.from('pos_promotions').insert({
             business_id,
             name: '20% Off — ' + String(risk.prod.name) + ' (limited stock)',
-            discount_pct: 20,
+            type: 'percentage',
+            discount_type: 'percentage',
+            discount_percent: 20,
+            applies_to: 'product',
             product_ids: [risk.p.product_id],
             valid_from: tomorrowOpen.toISOString(),
             valid_until: tomorrowClose.toISOString(),
             is_active: true,
-            created_by: 'waste_agent',
+            notes: NOTE,
           })
+          told('a discount was not saved', error, errors)
         } catch { /* promo creation non-fatal */ }
       }
 
@@ -344,139 +371,116 @@ export class WasteEliminationAgent extends BaseAgent {
   }
 
   async runNoonCheck(business_id: string): Promise<void> {
+    // Everything this check does is a same-day 50% discount, so it does nothing until the owner switches discounts on.
+    const settings = await this.getSettings(business_id)
+    if (!settings.enabled || settings.config.auto_discounts !== true) return
     const todayStr = todayAEST() // TZ-1: AEST calendar date, was UTC date
 
-    const { data: todayPreds } = await supabaseAdmin
+    const { data: todayPreds, error: predErr } = await supabaseAdmin
       .from('prep_predictions')
-      .select('id,product_id,recommended_prep_qty,promotion_triggered')
+      .select('id,product_id,predicted_units,promotion_id')
       .eq('business_id', business_id)
       .eq('prediction_date', todayStr)
+    told('today’s predictions could not be read', predErr)
 
     for (const pred of todayPreds ?? []) {
-      if (pred.promotion_triggered) continue
+      if (pred.promotion_id) continue
 
       // Get actual sales so far today
-      const midnightToday = new Date(toAESTStart(todayAEST())) // TZ-1: true AEST-midnight instant
-      const { data: salesItems } = await supabaseAdmin
-        .from('pos_sale_items')
-        .select('quantity, pos_sales!inner(created_at, business_id, status)')
-        .eq('product_id', pred.product_id)
-        .gte('pos_sales.created_at', midnightToday.toISOString())
-        .eq('pos_sales.status', 'completed')
-        .eq('pos_sales.business_id', business_id)
-
-      const actualSoFar = (salesItems ?? []).reduce((s, i) => s + Number(i.quantity ?? 0), 0)
+      const actualSoFar = await this.soldSince(business_id, pred.product_id, new Date(toAESTStart(todayAEST())).toISOString())
+      if (actualSoFar === null) continue
       const projectedEod = actualSoFar * 2
-
-      const overPrepped = Number(pred.recommended_prep_qty) - projectedEod
+      const overPrepped = Number(pred.predicted_units) - projectedEod
 
       // Check shelf life
-      const { data: product } = await supabaseAdmin
+      const { data: product, error: prodErr } = await supabaseAdmin
         .from('pos_products')
-        .select('shelf_life_hours,name')
+        .select('shelf_life_days,name')
         .eq('id', pred.product_id)
         .maybeSingle()
+      if (told('a product could not be read', prodErr)) continue
 
-      if (overPrepped > 3 && Number(product?.shelf_life_hours ?? 24) < 6) {
+      // Only something that does not keep past today. No shelf life on file is not a reason to discount it.
+      if (overPrepped > 3 && product?.shelf_life_days != null && Number(product.shelf_life_days) < 1) {
         // Escalate to 50% same-day (T-1 ran at 20%; noon escalation to clear remaining stock)
-        try {
-          const closeTime = new Date()
-          closeTime.setHours(22, 0, 0, 0)
+        const closeTime = new Date()
+        closeTime.setHours(22, 0, 0, 0)
 
-          // Deactivate any existing T-1 20% promo for this product
-          await supabaseAdmin.from('pos_promotions')
-            .update({ is_active: false })
-            .eq('business_id', business_id)
-            .eq('discount_pct', 20)
-            .eq('created_by', 'waste_agent')
-            .filter('product_ids', 'cs', JSON.stringify([pred.product_id]))
-            .gte('valid_until', new Date().toISOString())
+        // Deactivate any existing T-1 20% promo for this product
+        const { error: offErr } = await supabaseAdmin.from('pos_promotions')
+          .update({ is_active: false })
+          .eq('business_id', business_id)
+          .eq('discount_percent', 20)
+          .eq('notes', NOTE)
+          .filter('product_ids', 'cs', JSON.stringify([pred.product_id]))
+          .gte('valid_until', new Date().toISOString())
+        if (told('the earlier discount could not be switched off', offErr)) continue   // never both at once
 
-          const { data: promo } = await supabaseAdmin
-            .from('pos_promotions')
-            .insert({
-              business_id,
-              name: '50% Off — ' + (product?.name ?? 'Item') + ' TODAY ONLY',
-              discount_pct: 50,
-              product_ids: [pred.product_id],
-              valid_from: new Date().toISOString(),
-              valid_until: closeTime.toISOString(),
-              is_active: true,
-              created_by: 'waste_agent',
-            })
-            .select('id')
-            .maybeSingle()
+        const { data: promo, error: promoErr } = await supabaseAdmin
+          .from('pos_promotions')
+          .insert({
+            business_id,
+            name: '50% Off — ' + (product?.name ?? 'Item') + ' TODAY ONLY',
+            type: 'percentage',
+            discount_type: 'percentage',
+            discount_percent: 50,
+            applies_to: 'product',
+            product_ids: [pred.product_id],
+            valid_from: new Date().toISOString(),
+            valid_until: closeTime.toISOString(),
+            is_active: true,
+            notes: NOTE,
+          })
+          .select('id')
+          .maybeSingle()
+        if (told('a discount was not saved', promoErr)) continue
 
-          await supabaseAdmin
-            .from('prep_predictions')
-            .update({ promotion_triggered: true, promotion_id: promo?.id ?? null })
-            .eq('id', pred.id)
-        } catch { /* promo creation non-fatal */ }
+        const { error: linkErr } = await supabaseAdmin
+          .from('prep_predictions')
+          .update({ promotion_id: promo?.id ?? null })
+          .eq('id', pred.id)
+        told('the discount was not linked to its prediction', linkErr)
       }
     }
   }
 
+  /** Units of one product sold since a time. null = could not be read, which is not the same as none. */
+  private async soldSince(business_id: string, product_id: string, from: string): Promise<number | null> {
+    const { data, error } = await allRows(supabaseAdmin
+      .from('pos_sale_items')
+      .select('quantity, pos_sales!inner(created_at, business_id, status)')
+      .eq('product_id', product_id)
+      .gte('pos_sales.created_at', from)
+      .eq('pos_sales.status', 'completed')
+      .eq('pos_sales.business_id', business_id).order('id'))
+    return told('sales could not be read', error) ? null : (data ?? []).reduce((s, i) => s + Number(i.quantity ?? 0), 0)
+  }
+
   async runEndOfDay(business_id: string): Promise<void> {
     const todayStr = todayAEST() // TZ-1: AEST calendar date, was UTC date
-    const midnightToday = new Date(toAESTStart(todayAEST())) // TZ-1: true AEST-midnight instant
 
-    const { data: todayPreds } = await supabaseAdmin
+    const { data: todayPreds, error: predErr } = await supabaseAdmin
       .from('prep_predictions')
-      .select('id,product_id,recommended_prep_qty,prediction_confidence')
+      .select('id,product_id,predicted_units')
       .eq('business_id', business_id)
       .eq('prediction_date', todayStr)
       .is('actual_units_sold', null)
+    told('today’s predictions could not be read', predErr)
 
     for (const pred of todayPreds ?? []) {
-      const { data: salesItems } = await supabaseAdmin
-        .from('pos_sale_items')
-        .select('quantity, pos_sales!inner(created_at, business_id, status)')
-        .eq('product_id', pred.product_id)
-        .gte('pos_sales.created_at', midnightToday.toISOString())
-        .eq('pos_sales.status', 'completed')
-        .eq('pos_sales.business_id', business_id)
+      const actualSold = await this.soldSince(business_id, pred.product_id, new Date(toAESTStart(todayAEST())).toISOString())
+      if (actualSold === null) continue
 
-      const actualSold = (salesItems ?? []).reduce((s, i) => s + Number(i.quantity ?? 0), 0)
-      const wasteUnits = Math.max(0, Number(pred.recommended_prep_qty) - actualSold)
-
-      const { data: product } = await supabaseAdmin
-        .from('pos_products')
-        .select('cost_price')
-        .eq('id', pred.product_id)
-        .maybeSingle()
-
-      const costPerUnit = Number((product as { cost_price?: number } | null)?.cost_price ?? 0)
-      const wasteValue = wasteUnits * costPerUnit
-      const predError = actualSold > 0
-        ? Math.abs(Number(pred.recommended_prep_qty) - actualSold) / actualSold * 100
-        : 0
-
-      await supabaseAdmin
+      // What was sold, and how close the prediction was. Waste is NOT worked out here: this used to assume the kitchen prepped exactly what was
+      // suggested and log the difference as thrown away, with a dollar value. Nobody told us that. Waste is what someone records.
+      const { error } = await supabaseAdmin
         .from('prep_predictions')
         .update({
           actual_units_sold: actualSold,
-          actual_waste_units: wasteUnits,
-          actual_waste_value: wasteValue,
-          prediction_error_pct: Math.round(predError * 10) / 10,
-          waste_reason: wasteUnits > 0 ? 'over_prepped' : null,
+          prediction_error_pct: actualSold > 0 ? Math.round(Math.abs(Number(pred.predicted_units) - actualSold) / actualSold * 1000) / 10 : null,
         })
         .eq('id', pred.id)
-
-      if (wasteUnits > 0) {
-        await supabaseAdmin
-          .from('waste_log')
-          .insert({
-            business_id,
-            product_id: pred.product_id,
-            waste_date: todayStr,
-            units_wasted: wasteUnits,
-            cost_per_unit: costPerUnit,
-            total_waste_value: wasteValue,
-            reason: 'over_prepped',
-            prevented_by_agent: false,
-            logged_by: 'waste_agent',
-          })
-      }
+      told('the day’s result was not saved', error)
     }
   }
 }

@@ -24,12 +24,15 @@ export function Chat({ owner = false }: { owner?: boolean }) {
     try { const r = await fetch(url); if ([401, 403, 400].includes(r.status)) { setState('denied'); return } if (!r.ok) throw new Error(); setD(await r.json() as ChatHome); setState('ok') } catch { setState(s => (s === 'ok' ? s : 'failed')) }
   }, [url])
   useEffect(() => { if (open) return; void load(); const t = setInterval(() => { if (document.visibilityState === 'visible') void load() }, 20_000); return () => clearInterval(t) }, [load, open])
+  // TEAM-5 — "Ask someone about it" on a shift: pick who, and the message is started for them. Nothing is sent until they press Send.
+  const [about, setAbout] = useState('')
+  useEffect(() => { const a = owner ? null : new URLSearchParams(window.location.search).get('about'); if (a) { setAbout(`About ${a.slice(0, 120)}: `); setSheet('new') } }, [owner])
   const act = useCallback(async (body: Record<string, unknown>) => { setErr(''); setSaid(''); const r = await send(url, 'POST', body); if (!r.ok) setErr(r.error); return r }, [url])
   const shut = useCallback(() => { setSheet(null); setErr('') }, [])
 
   if (state === 'denied') return <Card style={{ marginTop: 40 }}><p style={{ margin: 0, fontSize: 16, color: T.ink, lineHeight: 1.5 }}>{owner ? 'This page is for the owner. Sign in with the owner’s login.' : 'Your login isn’t on a team yet. Ask your manager for an invite.'}</p></Card>
   if (!d) return state === 'failed' ? <Card style={{ marginTop: 40 }}><Note>The chat could not be loaded. Check your signal.</Note><Btn style={{ width: '100%', marginTop: 12 }} onClick={() => void load()}>Try again</Btn></Card> : <div aria-busy="true" aria-label="Loading" className="animate-pulse">{[60, 78, 78, 78].map((h, i) => <div key={i} style={{ height: h, borderRadius: 18, background: 'rgba(45,82,64,.08)', marginBottom: 12 }} />)}</div>
-  if (open) return <Thread key={open.key} url={url} join={join} thread={open} owner={owner} lang={d.language} onLang={l => setD({ ...d, language: l })} onBack={() => setOpen(null)} />
+  if (open) return <Thread key={open.key} start={about} url={url} join={join} thread={open} owner={owner} lang={d.language} onLang={l => setD({ ...d, language: l })} onBack={() => { setAbout(''); setOpen(null) }} />
 
   const row = (t: ThreadRow, i: number) => (
     <button type="button" key={t.key} onClick={() => setOpen({ key: t.key, name: t.name })} style={{ display: 'flex', width: '100%', gap: 12, alignItems: 'center', minHeight: 68, padding: '10px 16px', background: 'none', border: 'none', borderTop: i ? '1px solid ' + T.line : 'none', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer' }}>
@@ -66,8 +69,8 @@ export function Chat({ owner = false }: { owner?: boolean }) {
 }
 type Act = (body: Record<string, unknown>) => Promise<{ ok: boolean; error: string; data: Record<string, unknown> }>
 
-function Thread({ url, join, thread, owner, lang, onLang, onBack }: { url: string; join: string; thread: { key: string; name: string }; owner: boolean; lang: string | null; onLang: (l: string) => void; onBack: () => void }) {
-  const [list, setList] = useState<ChatMessage[] | null>(null), [more, setMore] = useState(false), [members, setMembers] = useState<string[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [tr, setTr] = useState<Record<string, { text: string; label: string }>>({}), [pick, setPick] = useState<string | null>(null), [menu, setMenu] = useState<string | null>(null)
+function Thread({ start = '', url, join, thread, owner, lang, onLang, onBack }: { start?: string; url: string; join: string; thread: { key: string; name: string }; owner: boolean; lang: string | null; onLang: (l: string) => void; onBack: () => void }) {
+  const [list, setList] = useState<ChatMessage[] | null>(null), [more, setMore] = useState(false), [members, setMembers] = useState<string[]>([]), [text, setText] = useState(start), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [tr, setTr] = useState<Record<string, { text: string; label: string }>>({}), [pick, setPick] = useState<string | null>(null), [menu, setMenu] = useState<string | null>(null)
   const foot = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), pending = useRef<{ text: string; id: string } | null>(null), count = useRef(0)
   const get = useCallback(async (before?: string) => {
     try {

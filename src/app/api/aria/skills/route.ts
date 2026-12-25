@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -196,7 +197,7 @@ async function _DELETE(req: Request, _context: unknown, { businessId: bid }: Bus
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.built_in) return NextResponse.json({ error: 'Built-in skills cannot be deleted — toggle off instead' }, { status: 400 })
 
-  await supabaseAdmin.from('aria_skills').delete().eq('id', id).eq('business_id', bid)
+  must(await supabaseAdmin.from('aria_skills').delete().eq('id', id).eq('business_id', bid), 'aria_skills delete')
   return NextResponse.json({ ok: true })
 }
 

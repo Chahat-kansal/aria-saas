@@ -1,8 +1,9 @@
+import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { kindBrief } from '@/lib/aria/business-kind'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
-import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone, addDaysYmd } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone, addDaysYmd, toAESTWallClock, nowAEST, businessToday } from '@/lib/date-au'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayRange } from '@/lib/agents/council-day'
@@ -201,12 +202,12 @@ export async function buildAskAriaContext(
     actionsExecutedRes, hoursRes,
   ] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,industry_subtype,enterprise_policies,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,business_state,timezone').eq('id', businessId).maybeSingle(),
-    viaSnapshot('today', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed')),
-    viaSnapshot('week_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed')),
-    viaSnapshot('month_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed')),
+    viaSnapshot('today', () => allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed').order('id'))),
+    viaSnapshot('week_to_date', () => allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed').order('id'))),
+    viaSnapshot('month_to_date', () => allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed').order('id'))),
     // BRAIN-2B P4 — every row, filtered below: "low" is at/below the product's OWN reorder level, or
     // under 5 when it has none (was `.lt('items_on_hand', 5)` only — 7 chai with a reorder level of 12 was "fine").
-    supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name,track_stock,track_inventory)').eq('business_id', businessId).limit(2000),
+    allRows(supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name,track_stock,track_inventory)').eq('business_id', businessId).order('id')),
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
     // Fetch top pending items + count for self-state grounding (canonical recommendations table)
@@ -230,7 +231,7 @@ export async function buildAskAriaContext(
           .gte('pos_sales.created_at', monthStartIso)
           .order('id', { ascending: true }) // a stable order, or pages can overlap / skip rows
           .range(page * 1000, page * 1000 + 999)
-        if (error) return { data: out.length ? out : null, error }
+        if (error) return { data: null, error } // some pages are not the month
         out.push(...((data ?? []) as Array<Record<string, unknown>>))
         if ((data ?? []).length < 1000) break
       }
@@ -258,21 +259,21 @@ export async function buildAskAriaContext(
       .order('expected_date', { ascending: true, nullsFirst: false })
       .limit(5),
     // Loyalty stats — all customers with loyalty_points
-    supabaseAdmin.from('pos_customers')
+    allRows(supabaseAdmin.from('pos_customers')
       .select('loyalty_points', { count: 'exact' })
-      .eq('business_id', businessId),
+      .eq('business_id', businessId).order('id')),
     // Active customers last 30 days
     supabaseAdmin.from('pos_customers')
       .select('id', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .gte('last_visit', thirtyDaysAgo.toISOString()),
     // Last month sales for comparison
-    supabaseAdmin.from('pos_sales')
+    allRows(supabaseAdmin.from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
       .eq('status', 'completed')
       .gte('created_at', lastMonthStartIso)
-      .lt('created_at', monthStartIso),
+      .lt('created_at', monthStartIso).order('id')),
     // Subscription tier
     supabaseAdmin.from('business_subscriptions')
       .select('tier')
@@ -411,7 +412,7 @@ export async function buildAskAriaContext(
   try {
     const [costs, { data: prodRows, error: prodErr }] = await Promise.all([
       resolveCostBatch(supabaseAdmin, businessId, null),
-      supabaseAdmin.from('pos_products').select('id, name').eq('business_id', businessId).eq('is_active', true).limit(10000),
+      allRows(supabaseAdmin.from('pos_products').select('id, name').eq('business_id', businessId).eq('is_active', true).order('id')),
     ])
     if (prodErr) throw new Error(prodErr.message)
     const rows = (prodRows ?? []) as Array<{ id: string; name: string | null }>
@@ -541,23 +542,23 @@ export async function buildAskAriaContext(
   }
 
   // Sales prediction — last 30 days pattern by day of week + busiest hour (skip on quick)
-  const { data: salesPattern } = isQuick ? { data: null } : await supabaseAdmin
+  const { data: salesPattern } = isQuick ? { data: null } : await allRows(supabaseAdmin
     .from('pos_sales')
     .select('total_amount, created_at')
     .eq('business_id', businessId)
+    .eq('status', 'completed') // RULE 6: held carts and voided sales were in the pattern
     .gte('created_at', thirtyDaysAgo.toISOString())
-    .order('created_at', { ascending: false })
-    .limit(200)
+    .order('created_at', { ascending: false }).order('id'))
 
   // Group revenue by day-of-week and individual date so we can compute avg daily revenue per DOW
   // (not avg transaction value — 6 Fridays vs 5 Sundays must be normalised)
   const dayRevByDate: Record<number, Record<string, number>> = {}
   const hourRevByDate: Record<number, Record<string, number>> = {}
   for (const s of salesPattern ?? []) {
-    const d = new Date(String(s.created_at))
-    const day = d.getDay()
-    const hour = d.getHours()
-    const dateStr = String(s.created_at).slice(0, 10)
+    const d = toAESTWallClock(String(s.created_at), tz) // the shop's clock: getUTC* reads its local parts
+    const day = d.getUTCDay()
+    const hour = d.getUTCHours()
+    const dateStr = businessToday(tz, new Date(String(s.created_at)))
     const amt = Number(s.total_amount) || 0
     if (!dayRevByDate[day]) dayRevByDate[day] = {}
     dayRevByDate[day][dateStr] = (dayRevByDate[day][dateStr] ?? 0) + amt
@@ -566,7 +567,7 @@ export async function buildAskAriaContext(
   }
 
   const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-  const todayDow = now.getDay()
+  const todayDow = nowAEST(tz).getUTCDay()
   const tomorrowDow = (todayDow + 1) % 7
   const avgDailyForDow = (dow: number) => {
     const dateMap = dayRevByDate[dow]

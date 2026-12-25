@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -27,7 +28,7 @@ async function _GET(req: Request, _c: unknown, { supabase, businessId }: Busines
   }
   const cash = new Map<string, number>(), mixed = sales.filter(s => s.payment_method === 'split').map(s => s.id)
   for (let i = 0; i < mixed.length; i += 100) {
-    const { data, error } = await supabase.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', mixed.slice(i, i + 100))
+    const { data, error } = await allRowsFor(mixed.slice(i, i + 100), some => supabase.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', some).order('id'))
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     for (const p of (data ?? []) as Array<{ sale_id: string; tip_amount: number | null }>) cash.set(p.sale_id, (cash.get(p.sale_id) ?? 0) + (Number(p.tip_amount) || 0))
   }

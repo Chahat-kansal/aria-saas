@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -32,9 +33,9 @@ async function _POST(req: Request) {
 
   await supabaseAdmin.from('bank_transactions').delete().eq('business_id', business_id);
   await supabaseAdmin.from('bank_accounts').delete().eq('business_id', business_id);
-  await supabaseAdmin.from('businesses').update({
+  must(await supabaseAdmin.from('businesses').update({
     basiq_user_id: null, basiq_connected: false, basiq_connected_at: null,
-  }).eq('id', business_id);
+  }).eq('id', business_id), 'businesses update');
 
   return NextResponse.json({ ok: true });
 }

@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 
@@ -23,14 +24,16 @@ export default function InventoryReportsPanel() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
 
+  const read = useReader()
   const load = useCallback(async () => {
-    setState('loading')
     try {
-      const d = await fetch('/api/inventory/reports?schedules=1').then(r => r.json())
+      const d = await read<{ library?: typeof lib; schedules?: typeof schedules }>('/api/inventory/reports?schedules=1', { what: 'your reports', quiet: 'first' })
       setLib(d.library ?? []); setSchedules(d.schedules ?? []); setState('ok')
-    } catch { setState('error') }
-  }, [])
-  useEffect(() => { load() }, [load])
+    } catch { setState(s => (s === 'ok' ? s : 'error')) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lib and schedules are only named for their types
+  }, [read])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   const exportPdf = (type: string) => window.open(`/api/inventory/reports?type=${type}&period=${period}&format=pdf`, '_blank')
 
@@ -38,7 +41,7 @@ export default function InventoryReportsPanel() {
     if (!schedEmail.trim()) { setMsg('Enter a recipient email.'); return }
     setSaving(true); setMsg('')
     try {
-      const r = await fetch('/api/inventory/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: schedType, period: schedFreq, frequency: schedFreq, day_of_week: schedFreq === 'weekly' ? schedDow : undefined, send_hour_aest: 8, recipients: [schedEmail.trim()] }) })
+      const r = await saveFetch('/api/inventory/reports', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: schedType, period: schedFreq, frequency: schedFreq, day_of_week: schedFreq === 'weekly' ? schedDow : undefined, send_hour_aest: 8, recipients: [schedEmail.trim()] }) })
       const d = await r.json().catch(() => ({}))
       if (r.ok && d.ok) { setMsg('✓ Scheduled — it will auto-email.'); setSchedEmail(''); load() }
       else setMsg(d.error ? `Couldn't schedule: ${d.error}` : 'Could not schedule.')

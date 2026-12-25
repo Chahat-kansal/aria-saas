@@ -1,3 +1,4 @@
+import { allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // INV-AVT — theoretical-vs-actual food cost variance. Read-only computation; no writes.
@@ -78,11 +79,11 @@ export async function computeAvT(
 
   // 2. Units sold + revenue per linked-product in period (completed sales only, excl. voided)
   const linkedPids = linked.map(r => (r.product_id ?? r.linked_product_id) as string)
-  const { data: saleRows } = await sb.from('pos_sale_items')
+  const { data: saleRows } = await allRowsFor(linkedPids, some => sb.from('pos_sale_items')
     .select('product_id, quantity, returned_quantity, line_total, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', rangeStart).lte('pos_sales.created_at', rangeEnd)
-    .in('product_id', linkedPids).limit(40000)
+    .in('product_id', some).order('id'))
   const soldMap = new Map<string, { units: number; revenue: number }>()
   for (const it of (saleRows ?? []) as Array<{ product_id: string | null; quantity: number | null; returned_quantity: number | null; line_total: number | null }>) {
     if (!it.product_id) continue
@@ -109,22 +110,23 @@ export async function computeAvT(
   const depMap = new Map<string, { qty: number; events: number }>()
   const wasteQtyMap = new Map<string, number>()
   if (ingPids.length) {
-    let dq = sb.from('pos_stock_adjustments')
-      .select('product_id, adjustment_qty')
-      .eq('business_id', businessId).ilike('reason', 'recipe_depletion%')
-      .gte('created_at', rangeStart).lte('created_at', rangeEnd)
-      .in('product_id', ingPids).limit(10000)
-    if (outletId) dq = dq.eq('outlet_id', outletId)
-    const { data: depRows } = await dq
+    const { data: depRows } = await allRowsFor(ingPids, some => {
+      const dq = sb.from('pos_stock_adjustments')
+        .select('product_id, adjustment_qty')
+        .eq('business_id', businessId).ilike('reason', 'recipe_depletion%')
+        .gte('created_at', rangeStart).lte('created_at', rangeEnd)
+        .in('product_id', some).order('id')
+      return outletId ? dq.eq('outlet_id', outletId) : dq
+    })
     for (const d of (depRows ?? []) as Array<{ product_id: string; adjustment_qty: number }>) {
       const cur = depMap.get(d.product_id) ?? { qty: 0, events: 0 }
       cur.qty += Math.abs(Number(d.adjustment_qty) || 0); cur.events++
       depMap.set(d.product_id, cur)
     }
-    const { data: wRows } = await sb.from('pos_waste_log')
+    const { data: wRows } = await allRowsFor(ingPids, some => sb.from('pos_waste_log')
       .select('product_id, quantity')
       .eq('business_id', businessId).gte('recorded_at', rangeStart).lte('recorded_at', rangeEnd)
-      .in('product_id', ingPids).limit(5000)
+      .in('product_id', some).order('id'))
     for (const w of (wRows ?? []) as Array<{ product_id: string | null; quantity: number }>) {
       if (!w.product_id) continue
       wasteQtyMap.set(w.product_id, (wasteQtyMap.get(w.product_id) ?? 0) + (Number(w.quantity) || 0))
@@ -212,7 +214,7 @@ export async function computeAvT(
   // 6. Resolve real product names (initial value was placeholder pid)
   const allPids = product_results.map(r => r.product_id).filter(Boolean)
   if (allPids.length) {
-    const { data: prods } = await sb.from('pos_products').select('id, name').in('id', allPids)
+    const { data: prods } = await allRowsFor(allPids, some => sb.from('pos_products').select('id, name').in('id', some).order('id'))
     const pnames = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
     for (const r of product_results) { const n = pnames.get(r.product_id); if (n) r.product_name = n }
   }

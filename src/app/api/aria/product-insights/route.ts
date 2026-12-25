@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
@@ -49,19 +50,18 @@ async function _POST(req: Request) {
       supabase.from('pos_products')
         .select('name,price,is_active')
         .eq('id', product_id).maybeSingle(),
-      supabase.from('pos_sale_items')
+      allRows(supabase.from('pos_sale_items')
         .select('quantity,line_total,created_at')
         .eq('product_id', product_id)
-        .gte('created_at', from30d).limit(500),
-      supabase.from('pos_sale_items')
+        .gte('created_at', from30d).order('id')),
+      allRows(supabase.from('pos_sale_items')
         .select('quantity,line_total,created_at')
         .eq('product_id', product_id)
-        .gte('created_at', `${from12m}T00:00:00`)
-        .limit(2000),
+        .gte('created_at', `${from12m}T00:00:00`).order('id')),
       // FAB-FIX-1 — canonical on-hand (items_on_hand summed across outlets), NOT the stock_quantity cache.
-      supabase.from('pos_outlet_inventory')
+      allRows(supabase.from('pos_outlet_inventory')
         .select('items_on_hand')
-        .eq('business_id', business_id).eq('product_id', product_id).limit(10000),
+        .eq('business_id', business_id).eq('product_id', product_id).order('id')),
     ])
 
     if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })

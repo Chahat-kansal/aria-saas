@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /**
  * TEAM-3 — on a pay run: is every pay slip complete under Fair Work, what was not paid or not taken and why, when super has
  * to reach the funds under Payday Super, and the files for other software. Sending to the ATO only appears as a button once
@@ -19,7 +20,9 @@ const money = (c: number) => '$' + ((Number(c) || 0) / 100).toFixed(2)
 
 export function PayRunExtras({ runId }: { runId: string }) {
   const [d, setD] = useState<Data | null>(null), [said, setSaid] = useState(''), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch(`/api/staff/payroll/${runId}/payslips`); if (r.ok) setD(await r.json() as Data) } catch { /* the run itself still shows */ } }, [runId])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(`/api/staff/payroll/${runId}/payslips`, { quiet: 'first' })) } catch { /* the run itself still shows */ } }, [runId, read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   if (!d) return null
   const lodge = async () => { setBusy(true); const r = await saveFetch(`/api/staff/payroll/${runId}/lodge`, { method: 'POST' }); setBusy(false); if (r.ok) { setSaid('Sent to the lodging service.'); void load() } }

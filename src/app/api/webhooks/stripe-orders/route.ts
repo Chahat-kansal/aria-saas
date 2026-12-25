@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
@@ -221,7 +222,7 @@ async function linkOrAutoAttachCard(
   const matchedCustomerId = (existingCust as { id: string } | null)?.id
   if (!matchedCustomerId) return // no existing membership at this business to attach to
 
-  await supabaseAdmin.from('pos_online_orders').update({ customer_id: matchedCustomerId }).eq('id', orderId)
+  noted(await supabaseAdmin.from('pos_online_orders').update({ customer_id: matchedCustomerId }).eq('id', orderId), 'pos_online_orders update')
   await logCardLinkEvent({
     businessId, actionType: 'loyalty_card_auto_attach',
     description: 'Customer auto-attached via linked card — no scan, no sign-in',

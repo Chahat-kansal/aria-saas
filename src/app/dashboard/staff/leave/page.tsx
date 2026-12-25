@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { formatAuDate } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
@@ -17,7 +18,7 @@ interface LeaveRequest {
   staff_members?: { first_name: string; last_name: string }
 }
 
-const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sick leave', personal: 'Personal leave', parental: 'Parental leave', other: 'Other' }
+const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sick leave', personal: 'Personal leave', parental: 'Parental leave', unpaid: 'Unpaid leave', other: 'Other' }
 
 function statusColor(s: string) {
   if (s === 'approved') return { bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }
@@ -45,24 +46,27 @@ export default function LeavePage() {
   // TEAM-3 — what to know before saying yes (clashes, blocked-out dates, rostered shifts, balance), per waiting request.
   const [warn, setWarn] = useState<Record<string, string[]>>({})
 
+  const read = useReader()
   const load = useCallback(async () => {
-    setLoading(true)
-    const [leaveRes, membersRes] = await Promise.all([
-      fetch(`/api/staff/leave?status=${filter}`),
-      fetch('/api/staff/members?status=active'),
+    const [leaveData, membersData] = await Promise.all([
+      read<{ leave?: LeaveRequest[] }>(`/api/staff/leave?status=${filter}`, { what: 'leave requests' }).catch(() => null),
+      read<{ members?: typeof staffList; business_id?: string }>('/api/staff/members?status=active', { what: 'your team' }).catch(() => null),
     ])
-    const [leaveData, membersData] = await Promise.all([leaveRes.json(), membersRes.json()])
-    setLeave(leaveData.leave ?? [])
-    setStaffList(membersData.members ?? [])
-    if (membersData.business_id) setBid(membersData.business_id)
+    // Not read is not "none": what was there stays, and the failure is said.
+    if (leaveData) setLeave(leaveData.leave ?? [])
+    if (membersData) setStaffList(membersData.members ?? [])
+    if (membersData?.business_id) setBid(membersData.business_id)
     setLoading(false)
     try {
-      const c = await fetch('/api/staff/leave/calendar')
-      if (c.ok) { const j = await c.json() as { leave?: Array<{ id: string; warnings?: string[] }> }; setWarn(Object.fromEntries((j.leave ?? []).map(l => [l.id, l.warnings ?? []]))) }
+      const j = await read<{ leave?: Array<{ id: string; warnings?: string[] }> }>('/api/staff/leave/calendar', { what: 'leave clashes', quiet: true })
+      setWarn(Object.fromEntries((j.leave ?? []).map(l => [l.id, l.warnings ?? []])))
     } catch { /* the requests still show; only the warnings are missing */ }
-  }, [filter])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- staffList is only named for its type
+  }, [filter, read])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { setLoading(true); setLeave([]) }, [filter])
+  useEffect(() => { void load() }, [load])
+  useOnDataChanged(() => void load())
 
   const action = async (id: string, status: 'approved' | 'declined') => {
     setActioning(id)

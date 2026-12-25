@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -47,7 +48,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   }
 
   const merged = [...new Set([...ruleDetected, ...aiDetected])]
-  await supabaseAdmin.from('recipes').update({ allergens: merged, updated_at: new Date().toISOString() }).eq('id', params.id)
+  must(await supabaseAdmin.from('recipes').update({ allergens: merged, updated_at: new Date().toISOString() }).eq('id', params.id), 'recipes update')
 
   return NextResponse.json({ allergens: merged, detected_from: ingredientNames.length + ' ingredients' })
 }

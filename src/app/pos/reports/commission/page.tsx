@@ -9,7 +9,7 @@ import { fmtAUD, fmtPct } from '@/lib/recharts-theme';
 import { track } from '@/lib/analytics';
 
 interface CommRow extends Record<string, unknown> { name: string; total: number; rule: string; commission: number; }
-interface Rule { id: string; staff_id: string | null; rule_type: string; rate_pct: number; flat_cents: number; applies_to: string; effective_from: string; }
+interface Rule { id: string; name: string; text: string; applies_to_pos_users: string[] | null; created_at: string | null; }
 
 const iS: React.CSSProperties = { background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 8, padding: '5px 10px', fontSize: 12, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit' };
 const pBtn = (active: boolean): React.CSSProperties => ({ padding: '5px 12px', borderRadius: 6, border: '1px solid', borderColor: active ? 'var(--violet)' : 'var(--border-default)', background: active ? 'var(--violet-dim)' : 'var(--bg-elevated)', color: active ? 'var(--violet)' : 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' });
@@ -24,14 +24,15 @@ export default function CommissionReportPage() {
   const [totalCommission, setTotalCommission] = useState(0);
   const [commPct, setCommPct] = useState(0);
   const [showAddRule, setShowAddRule] = useState(false);
-  const [newRule, setNewRule] = useState({ rule_type: 'pct_sale', rate_pct: '5', applies_to: 'all', effective_from: new Date().toISOString().split('T')[0] });
+  const [newRule, setNewRule] = useState({ name: '', rule_type: 'percentage', rate: '5', min: '', who: '' });
+  const [failed, setFailed] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
     const from = rangeYmd(range.from);
     const to = rangeYmd(range.to);
     fetch(`/api/pos/reports/commission?from=${from}&to=${to}`)
-      .then(r => r.json())
+      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setFailed(null); return d; })
       .then(d => {
         setRows(d.rows ?? []);
         setRules(d.rules ?? []);
@@ -42,7 +43,7 @@ export default function CommissionReportPage() {
         setLoading(false);
         track('report_viewed', { type: 'commission' });
       })
-      .catch(() => setLoading(false));
+      .catch(e => { setRows([]); setFailed((e as Error).message || 'The report could not be read.'); setLoading(false); });
   }, [range]);
 
   useEffect(() => { load(); }, [load]);
@@ -86,7 +87,7 @@ export default function CommissionReportPage() {
           ))}
         </div>
 
-        <ReportTable columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="💰" emptyMessage="No commission data for this period." />
+        <ReportTable columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="💰" emptyMessage={failed ?? 'No commission data for this period.'} />
 
         {/* Rules list */}
         {rules.length > 0 && (
@@ -95,9 +96,9 @@ export default function CommissionReportPage() {
             <div style={{ background: 'var(--bg-surface)', borderRadius: 10, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
               {rules.map((r, i) => (
                 <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', borderTop: i > 0 ? '1px solid var(--divider)' : 'none', fontSize: 13 }}>
-                  <span style={{ color: 'var(--text-primary)' }}>{r.staff_id ? `Staff #${r.staff_id.slice(0,8)}` : 'All Staff'} — {r.applies_to}</span>
-                  <span style={{ color: 'var(--violet)', fontWeight: 700 }}>{r.rate_pct}% of sale</span>
-                  <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}>from {r.effective_from}</span>
+                  <span style={{ color: 'var(--text-primary)' }}>{r.name} — {r.applies_to_pos_users?.length ? r.applies_to_pos_users.join(', ') : 'Everyone'}</span>
+                  <span style={{ color: 'var(--violet)', fontWeight: 700 }}>{r.text}</span>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{r.created_at ? 'since ' + new Date(r.created_at).toLocaleDateString('en-AU') : ''}</span>
                 </div>
               ))}
             </div>
@@ -108,41 +109,41 @@ export default function CommissionReportPage() {
       {/* Add Rule Modal */}
       {showAddRule && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: 'var(--bg-elevated)', borderRadius: 16, padding: 24, width: 400, boxShadow: 'var(--shadow-lg)' }}>
+          <div style={{ background: 'var(--bg-elevated)', borderRadius: 16, padding: 24, width: 400, maxWidth: 'calc(100vw - 32px)', boxShadow: 'var(--shadow-lg)' }}>
             <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 16, color: 'var(--text-primary)' }}>Add Commission Rule</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
-                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Rule Type</label>
+                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Name</label>
+                <input value={newRule.name} onChange={e => setNewRule(p => ({ ...p, name: e.target.value }))} placeholder="Weekend sales" style={iS} />
+              </div>
+              <div>
+                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>What they earn</label>
                 <select value={newRule.rule_type} onChange={e => setNewRule(p => ({ ...p, rule_type: e.target.value }))} style={iS}>
-                  <option value="pct_sale">% of Sale</option>
-                  <option value="pct_margin">% of Margin</option>
-                  <option value="flat_per_item">Flat per Item</option>
-                  <option value="tiered">Tiered</option>
+                  <option value="percentage">A percentage of each sale</option>
+                  <option value="fixed_per_sale">A fixed amount per sale</option>
                 </select>
               </div>
               <div>
-                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Rate %</label>
-                <input type="number" value={newRule.rate_pct} onChange={e => setNewRule(p => ({ ...p, rate_pct: e.target.value }))} style={iS} />
+                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>{newRule.rule_type === 'percentage' ? 'Percent (of the sale total, GST included)' : 'Dollars per sale'}</label>
+                <input type="number" min="0" step="0.1" value={newRule.rate} onChange={e => setNewRule(p => ({ ...p, rate: e.target.value }))} style={iS} />
               </div>
               <div>
-                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Applies To</label>
-                <select value={newRule.applies_to} onChange={e => setNewRule(p => ({ ...p, applies_to: e.target.value }))} style={iS}>
-                  <option value="all">All</option>
-                  <option value="category">Category</option>
-                  <option value="brand">Brand</option>
-                  <option value="supplier">Supplier</option>
+                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Only sales of at least ($, optional)</label>
+                <input type="number" min="0" value={newRule.min} onChange={e => setNewRule(p => ({ ...p, min: e.target.value }))} style={iS} />
+              </div>
+              <div>
+                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Who</label>
+                <select value={newRule.who} onChange={e => setNewRule(p => ({ ...p, who: e.target.value }))} style={iS}>
+                  <option value="">Everyone</option>
+                  {rows.filter(r => r.name !== 'Unknown').map(r => <option key={r.name} value={r.name}>{r.name}</option>)}
                 </select>
-              </div>
-              <div>
-                <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Effective From</label>
-                <input type="date" value={newRule.effective_from} onChange={e => setNewRule(p => ({ ...p, effective_from: e.target.value }))} style={iS} />
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowAddRule(false)} style={{ ...pBtn(false), padding: '8px 18px' }}>Cancel</button>
               <button onClick={() => {
                 // LIVE-REPAIR-5 B8 — surface the route's error instead of closing as if it saved.
-                fetch('/api/pos/commission-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newRule) })
+                fetch('/api/pos/commission-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newRule.name.trim(), rule_type: newRule.rule_type, rate: newRule.rate, min_sale_cents: Math.round((Number(newRule.min) || 0) * 100), applies_to_pos_users: newRule.who ? [newRule.who] : null }) })
                   .then(async r => {
                     if (!r.ok) { const d = await r.json().catch(() => ({})) as { error?: string }; alert('Rule not saved: ' + (d.error ?? `HTTP ${r.status}`)); return; }
                     setShowAddRule(false); load();

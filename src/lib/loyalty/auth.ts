@@ -1,3 +1,4 @@
+import { noted } from '@/lib/db/saved'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { randomBytes, createHash } from 'crypto'
@@ -99,10 +100,10 @@ export async function getLoyaltyMembership(businessId: string): Promise<LoyaltyM
 /** Issue a fresh session token for an identity and set the cookie (login / set-PIN / accept-invite). */
 export async function setLoyaltySession(identityId: string): Promise<void> {
   const token = genToken()
-  await supabaseAdmin
+  noted(await supabaseAdmin
     .from('loyalty_identity')
     .update({ session_token: token, updated_at: new Date().toISOString() })
-    .eq('id', identityId)
+    .eq('id', identityId), 'loyalty_identity update')
 
   const store = await cookies()
   store.set({
@@ -121,7 +122,7 @@ export async function clearLoyaltySession(): Promise<void> {
   const store = await cookies()
   const token = store.get(LOYALTY_COOKIE)?.value
   if (token) {
-    await supabaseAdmin.from('loyalty_identity').update({ session_token: null }).eq('session_token', token)
+    noted(await supabaseAdmin.from('loyalty_identity').update({ session_token: null }).eq('session_token', token), 'loyalty_identity update')
   }
   store.set({ name: LOYALTY_COOKIE, value: '', maxAge: 0, path: '/' })
 }

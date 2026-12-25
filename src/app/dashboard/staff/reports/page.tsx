@@ -1,4 +1,5 @@
 'use client'
+import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 /** TEAM-3 — staff reports: seven ready ones, a builder for anything else, saved, downloaded, or emailed to yourself. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -13,7 +14,9 @@ const API = '/api/staff/reports/builder', DAYS = ['Monday', 'Tuesday', 'Wednesda
 
 export default function StaffReportsPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [cur, setCur] = useState<SavedReport | null>(null), [edit, setEdit] = useState(false), [out, setOut] = useState<Out | null>(null), [busy, setBusy] = useState(false), [mail, setMail] = useState(false)
-  const load = useCallback(async () => { try { const r = await fetch(API); if (!r.ok) throw new Error(); setD(await r.json() as Data) } catch { setD('failed') } }, [])
+  const read = useReader()
+  const load = useCallback(async () => { try { setD(await read<Data>(API, { quiet: 'first' })) } catch { setD(p => (p && p !== 'failed' ? p : 'failed')) } }, [read])
+  useOnDataChanged(() => void load())
   useEffect(() => { void load() }, [load])
   const run = async (def: ReportDef) => { setBusy(true); setOut(null); const r = await send(API, 'POST', { action: 'run', def }); setBusy(false); if (r) setOut(r as unknown as Out) }
   const open = (r: SavedReport, building = false) => { setCur(r); setEdit(building); setMail(false); setOut(null); window.scrollTo(0, 0); if (!building) void run(r.def) }

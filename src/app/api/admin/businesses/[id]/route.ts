@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getAdminClient, logAdminAction, isAdminEmail } from '@/lib/admin';
 import { NextResponse } from 'next/server';
@@ -25,7 +26,7 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   ] = await Promise.all([
     db.from('businesses').select('*').eq('id', id).maybeSingle(),
     db.from('pos_sales').select('*').eq('business_id', id).order('created_at', { ascending: false }).limit(50),
-    db.from('pos_products').select('id,name,price,cost_price,stock_quantity,barcode,is_active,track_stock,pos_categories(name)').eq('business_id', id).order('name'),
+    allRows(db.from('pos_products').select('id,name,price,cost_price,stock_quantity,barcode,is_active,track_stock,pos_categories(name)').eq('business_id', id).order('name').order('id')),
     db.from('pos_customers').select('*').eq('business_id', id).order('created_at', { ascending: false }).limit(50),
     db.from('staff_members').select('*').eq('business_id', id).order('created_at', { ascending: false }),
     db.from('usage_logs').select('event_type,created_at,metadata').eq('business_id', id).order('created_at', { ascending: false }).limit(100),

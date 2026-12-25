@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
 import { noShowUpdate } from '@/lib/bookings/no-show'
 import { toAESTWallClock } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -27,12 +29,12 @@ export async function GET(req: Request) {
   let sent24h = 0, sent24hEmail = 0, sent2h = 0, noShows = 0
 
   // 24h SMS reminders — tomorrow, confirmed, has phone
-  const { data: tomorrowBookings } = await supabaseAdmin
+  const { data: tomorrowBookings } = await allRows(supabaseAdmin
     .from('bookings')
     .select('id,customer_name,customer_phone,booking_time')
     .eq('booking_date', tomorrowStr)
     .eq('status', 'confirmed')
-    .not('customer_phone', 'is', null)
+    .not('customer_phone', 'is', null).order('id'))
 
   for (const b of tomorrowBookings ?? []) {
     const { data: already } = await supabaseAdmin
@@ -52,7 +54,7 @@ export async function GET(req: Request) {
       await supabaseAdmin.from('booking_reminder_log').insert({
         booking_id: b.id, reminder_type: '24h', channel: 'sms', sent_at: new Date().toISOString(),
       })
-      await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id)
+      noted(await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id), 'bookings update')
       sent24h++
     }
   }
@@ -60,14 +62,14 @@ export async function GET(req: Request) {
   // 24h email fallback — tomorrow, confirmed, no phone but has email, reminder_sent_at IS NULL
   const resendKey = process.env.RESEND_API_KEY
   if (resendKey) {
-    const { data: emailBookings } = await supabaseAdmin
+    const { data: emailBookings } = await allRows(supabaseAdmin
       .from('bookings')
       .select('id,customer_name,customer_email,booking_time,business_id,booking_token')
       .eq('booking_date', tomorrowStr)
       .eq('status', 'confirmed')
       .is('customer_phone', null)
       .not('customer_email', 'is', null)
-      .is('reminder_sent_at', null)
+      .is('reminder_sent_at', null).order('id'))
 
     for (const b of emailBookings ?? []) {
       const { data: already } = await supabaseAdmin
@@ -99,19 +101,19 @@ export async function GET(req: Request) {
         await supabaseAdmin.from('booking_reminder_log').insert({
           booking_id: b.id, reminder_type: '24h', channel: 'email', sent_at: new Date().toISOString(),
         })
-        await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id)
+        noted(await supabaseAdmin.from('bookings').update({ reminder_sent_at: new Date().toISOString() }).eq('id', b.id), 'bookings update')
         sent24hEmail++
       }
     }
   }
 
   // 2h reminders — bookings today, status confirmed, booking time in 100-140 min from now
-  const { data: todayBookings } = await supabaseAdmin
+  const { data: todayBookings } = await allRows(supabaseAdmin
     .from('bookings')
     .select('id,customer_name,customer_phone,booking_time')
     .eq('booking_date', todayStr)
     .eq('status', 'confirmed')
-    .not('customer_phone', 'is', null)
+    .not('customer_phone', 'is', null).order('id'))
 
   for (const b of todayBookings ?? []) {
     const bookingMin = toMin(b.booking_time as string | null)
@@ -144,11 +146,11 @@ export async function GET(req: Request) {
   // response counted them as done. booking_time is venue time, so it is compared with venue time (this
   // job runs once a day in UTC; yesterday's late bookings are picked up by the next run).
   const yesterdayStr = new Date(now.getTime() - 86400000).toISOString().slice(0, 10)
-  const { data: confirmedToday, error: confirmedErr } = await supabaseAdmin
+  const { data: confirmedToday, error: confirmedErr } = await allRows(supabaseAdmin
     .from('bookings')
     .select('id,business_id,booking_date,booking_time,duration_minutes')
     .in('booking_date', [yesterdayStr, todayStr, tomorrowStr])
-    .eq('status', 'confirmed')
+    .eq('status', 'confirmed').order('id'))
   if (confirmedErr) console.error('[booking-reminders] no-show read failed:', confirmedErr.message)
 
   const idsToMark: string[] = []

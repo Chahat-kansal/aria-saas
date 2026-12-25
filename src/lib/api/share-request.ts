@@ -1,4 +1,7 @@
 /**
+ * M23 — nothing in the app calls this any more: useRead / useReader (lib/query) share a running request, and more. Use those.
+ * Kept because a branch in flight may still import it.
+ *
  * SPEED-1 — one request for one question.
  *
  * The dashboard shell mounts the sidebar twice (desktop, and the phone drawer), and two widgets on the

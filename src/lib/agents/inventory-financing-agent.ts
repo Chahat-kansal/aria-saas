@@ -1,3 +1,7 @@
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { payForSheets } from '@/lib/staff/rates-on-file'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { BaseAgent } from './base-agent'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
@@ -70,13 +74,20 @@ export class InventoryFinancingAgent extends BaseAgent {
       const { currentCash, isEstimated } = await this.estimateCash(business_id)
 
       // STEP 2: Predict reorder events for next 14 weeks
-      const reorderByWeek = await this.predictReorderEvents(business_id)
+      const { byWeek: reorderByWeek, noCost } = await this.predictReorderEvents(business_id)
 
       // STEP 3: Predict weekly revenue
       const weeklyRevenue = await this.predictWeeklyRevenue(business_id)
 
       // STEP 4: Predict fixed outflows
       const outflows = await this.predictOutflows(business_id)
+
+      // What the forecast could not count. It used to be left out in silence, at $0.
+      const leftOut = [
+        outflows.unpaidHours > 0 ? outflows.unpaidHours + ' hours of work with no pay rate on file' : '',
+        noCost.length ? noCost.length + (noCost.length === 1 ? ' product' : ' products') + ' due to be reordered with no cost on file' : '',
+      ].filter(Boolean)
+      const caveat = leftOut.length ? ' Money going out is higher than this: it leaves out ' + leftOut.join(' and ') + '.' : ''
 
       // STEP 4b: BAS/GST quarterly payment weeks (direct-method: lump-sum when due)
       const basPaymentsByWeek = await this.predictBasPayments(business_id)
@@ -127,6 +138,7 @@ export class InventoryFinancingAgent extends BaseAgent {
             risk_reason: worstWeek.risk_reason,
             critical_weeks: criticalWeeks.length,
             opportunities: opportunities.length,
+            not_counted: leftOut,
           }),
           maxTokens: 150,
           agent_key: 'inventory_financing',
@@ -150,8 +162,9 @@ export class InventoryFinancingAgent extends BaseAgent {
             critical_weeks_count: criticalWeeks.length,
             opportunities_generated: opportunities.length,
             owner_message: aiReasoning?.owner_message,
+            not_counted: leftOut,
           },
-          reasoning: aiReasoning?.reasoning || worstWeek.risk_reason || ('Cash drops to $' + Math.round(worstWeek.closing_cash_position) + ' in week ' + worstWeek.week_number + ' (safety threshold $' + Math.round(safetyThreshold) + ')'),
+          reasoning: (aiReasoning?.reasoning || worstWeek.risk_reason || ('Cash drops to $' + Math.round(worstWeek.closing_cash_position) + ' in week ' + worstWeek.week_number + ' (safety threshold $' + Math.round(safetyThreshold) + ')')) + caveat,
           confidence_score: 0.72,
           projected_impact_cents: impactCents,
           expires_at: addWeeks(new Date(), 2).toISOString(),
@@ -191,17 +204,17 @@ export class InventoryFinancingAgent extends BaseAgent {
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - 30)
     const [salesRes, expenseRes] = await Promise.all([
-      supabaseAdmin
+      allRows(supabaseAdmin
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', business_id)
         .eq('status', 'completed')
-        .gte('created_at', cutoff.toISOString()),
-      supabaseAdmin
+        .gte('created_at', cutoff.toISOString()).order('id')),
+      allRows(supabaseAdmin
         .from('business_expenses')
         .select('amount')
         .eq('business_id', business_id)
-        .gte('created_at', cutoff.toISOString()),
+        .gte('created_at', cutoff.toISOString()).order('id')),
     ])
     const revenue30d = (salesRes.data ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
     const expenses30d = (expenseRes.data ?? []).reduce((s, r) => s + Number(r.amount ?? 0), 0)
@@ -209,18 +222,20 @@ export class InventoryFinancingAgent extends BaseAgent {
     return { currentCash: estimated, isEstimated: true }
   }
 
-  private async predictReorderEvents(business_id: string): Promise<Map<number, ReorderEvent[]>> {
+  private async predictReorderEvents(business_id: string): Promise<{ byWeek: Map<number, ReorderEvent[]>; noCost: string[] }> {
     const byWeek = new Map<number, ReorderEvent[]>()
+    const noCost: string[] = []
 
-    const { data: products } = await supabaseAdmin
+    const { data: products, error: prodErr } = await allRows(supabaseAdmin
       .from('pos_products')
-      .select('id,name,stock_quantity,cost_price,supplier_id,reorder_point,reorder_qty,case_quantity')
+      .select('id,name,stock_quantity,supplier_id,reorder_point,reorder_qty,case_quantity')
       .eq('business_id', business_id)
       .eq('is_active', true)
-      .not('track_stock', 'is', false).not('track_inventory', 'is', false)
-      .limit(300)
+      .not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'))
 
-    if (!products?.length) return byWeek
+    if (prodErr) throw new Error('products could not be read: ' + prodErr.message)
+    if (!products?.length) return { byWeek, noCost }
+    const costs = await resolveCostBatch(supabaseAdmin, business_id, null)
 
     const supplierIds = [...new Set(products.map(p => p.supplier_id).filter(Boolean))] as string[]
     const { data: suppliers, error: supErr } = supplierIds.length > 0 ? await supabaseAdmin
@@ -232,23 +247,23 @@ export class InventoryFinancingAgent extends BaseAgent {
 
     // Sales velocity: last 30 days
     const cutoff = new Date(Date.now() - 30 * 86400000).toISOString()
-    const { data: recentSales } = await supabaseAdmin
+    const { data: recentSales, error: salesErr } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('id')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', cutoff)
-      .limit(2000)
+      .gte('created_at', cutoff).order('id'))
 
+    if (salesErr) throw new Error('recent sales could not be read: ' + salesErr.message)
     const soldMap = new Map<string, number>()
     if ((recentSales ?? []).length > 0) {
       const ids = (recentSales ?? []).map(s => s.id)
-      const { data: items } = await supabaseAdmin
+      const { data: items, error: itemErr } = await allRowsFor(ids, some => supabaseAdmin
         .from('pos_sale_items')
         .select('product_id,quantity')
-        .in('sale_id', ids)
-        .in('product_id', products.map(p => p.id))
-        .limit(10000)
+        .in('sale_id', some)
+        .in('product_id', products.map(p => p.id)).order('id'))
+      if (itemErr) throw new Error('sale items could not be read: ' + itemErr.message)
       for (const item of items ?? []) {
         soldMap.set(item.product_id, (soldMap.get(item.product_id) ?? 0) + Number(item.quantity ?? 0))
       }
@@ -276,7 +291,9 @@ export class InventoryFinancingAgent extends BaseAgent {
       const paymentWeek = Math.min(14, weekNum + Math.floor(leadDays / 7))
 
       const orderQty = Number(p.reorder_qty ?? p.case_quantity ?? Math.ceil(avgDailyUnits * 14))
-      const estimatedCost = orderQty * Number(p.cost_price ?? 0)
+      const unit = costs.get(p.id)?.cost ?? null
+      if (unit === null) { noCost.push(p.name ?? 'Unknown product'); continue }
+      const estimatedCost = orderQty * unit
       if (estimatedCost <= 0) continue
 
       const event: ReorderEvent = {
@@ -293,7 +310,7 @@ export class InventoryFinancingAgent extends BaseAgent {
       byWeek.set(wNum, existing)
     }
 
-    return byWeek
+    return { byWeek, noCost }
   }
 
   private async predictWeeklyRevenue(business_id: string): Promise<number[]> {
@@ -302,13 +319,12 @@ export class InventoryFinancingAgent extends BaseAgent {
 
     const cutoff = new Date()
     cutoff.setFullYear(cutoff.getFullYear() - 2)
-    const { data: historicalSales } = await supabaseAdmin
+    const { data: historicalSales } = await allRows(supabaseAdmin
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
       .eq('status', 'completed')
-      .gte('created_at', cutoff.toISOString())
-      .limit(10000)
+      .gte('created_at', cutoff.toISOString()).order('id'))
 
     if (!historicalSales?.length) {
       // No history — return zeros (will use fallback)
@@ -375,40 +391,31 @@ export class InventoryFinancingAgent extends BaseAgent {
     weeklyPayroll: number
     weeklyRentUtil: number
     weeklyOther: number
+    unpaidHours: number
   }> {
     const cutoff = new Date()
     cutoff.setMonth(cutoff.getMonth() - 3)
 
-    // Payroll from timesheets
-    const { data: timesheets } = await supabaseAdmin
+    // Payroll from timesheets. LABOUR-TRUTH-1 — this ignored the pay recorded on the sheet and paid anyone without a profile rate $0. Each sheet
+    // now costs what was recorded on it, else that person's own rate; hours nobody can price are counted and said out loud.
+    const { data: timesheets, error: sheetErr } = await allRows(supabaseAdmin
       .from('pos_timesheets')
-      .select('hours_worked,staff_id')
+      .select('clock_in,hours_worked,staff_member_id,staff_id,total_pay_cents,pay_rate_cents')
       .eq('business_id', business_id)
-      .gte('clock_in', cutoff.toISOString())
-      .limit(2000)
-
-    let totalPayroll = 0
-    if ((timesheets ?? []).length > 0) {
-      const staffIds = [...new Set((timesheets ?? []).map(t => t.staff_id).filter(Boolean))] as string[]
-      const { data: staffRows } = await supabaseAdmin
-        .from('staff_members')
-        .select('id,pay_rate_cents')
-        .in('id', staffIds)
-      const rateMap = new Map((staffRows ?? []).map(s => [s.id, Number(s.pay_rate_cents ?? 0) / 100]))
-      for (const t of timesheets ?? []) {
-        totalPayroll += Number(t.hours_worked ?? 0) * (rateMap.get(t.staff_id) ?? 0)
-      }
-    }
+      .gte('clock_in', cutoff.toISOString()).order('id'))
+    if (sheetErr) throw new Error('timesheets could not be read: ' + sheetErr.message)
+    const paid = await payForSheets(business_id, timesheets ?? [], await resolveBusinessTimezone(business_id))
+    const totalPayroll = paid.total / 100
     const weeklyPayroll = totalPayroll / 13 // 3 months ≈ 13 weeks
 
     // Expenses from business_expenses
-    const { data: expenses } = await supabaseAdmin
+    const { data: expenses, error: expErr } = await allRows(supabaseAdmin
       .from('business_expenses')
       .select('amount,label')
       .eq('business_id', business_id)
-      .gte('created_at', cutoff.toISOString())
-      .limit(1000)
+      .gte('created_at', cutoff.toISOString()).order('id'))
 
+    if (expErr) throw new Error('expenses could not be read: ' + expErr.message)
     let rentUtil = 0
     let other = 0
     const rentKeywords = ['rent', 'utilities', 'electricity', 'gas', 'water', 'rates', 'insurance']
@@ -423,6 +430,7 @@ export class InventoryFinancingAgent extends BaseAgent {
       weeklyPayroll,
       weeklyRentUtil: rentUtil / 13,
       weeklyOther: other / 13,
+      unpaidHours: paid.unknown_hours,
     }
   }
 
@@ -651,14 +659,13 @@ export class InventoryFinancingAgent extends BaseAgent {
       // Get last December revenue
       const lastDecStart = new Date(now.getFullYear() - 1, 11, 1).toISOString()
       const lastDecEnd = new Date(now.getFullYear() - 1, 11, 31).toISOString()
-      const { data: decSales } = await supabaseAdmin
+      const { data: decSales } = await allRows(supabaseAdmin
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', business_id)
         .eq('status', 'completed')
         .gte('created_at', lastDecStart)
-        .lte('created_at', lastDecEnd)
-        .limit(5000)
+        .lte('created_at', lastDecEnd).order('id'))
 
       const decRevenue = (decSales ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
       const avgWeeklyRevenue = weeks.length > 0

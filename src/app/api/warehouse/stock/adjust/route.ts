@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -46,14 +47,14 @@ async function _POST(req: Request) {
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 });
 
   if (variance !== 0) {
-    await supabase.from('stock_movements').insert({
+    noted(await supabase.from('stock_movements').insert({
       business_id,
       item_id,
       movement_type: 'manual_adjustment',
       quantity_added: variance,
       new_stock: new_quantity,
       notes: reason ?? 'Manual stock adjustment',
-    }).then(() => null, () => null);
+    }), 'stock_movements insert');
   }
 
   return NextResponse.json({ ok: true, new_stock: new_quantity, variance });

@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 
@@ -72,7 +73,7 @@ export default function PickingPage() {
         .map(s => s.trim())
         .filter(Boolean)
         .map(item_name => ({ item_name }));
-      await fetch('/api/warehouse/pick-lists', {
+      await saveFetch('/api/warehouse/pick-lists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, ...form, items }),
@@ -88,7 +89,7 @@ export default function PickingPage() {
   async function handleStart(id: string) {
     setActionId(id);
     try {
-      await fetch(`/api/warehouse/pick-lists/${id}`, {
+      await saveFetch(`/api/warehouse/pick-lists/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'in_progress' }),
@@ -102,7 +103,7 @@ export default function PickingPage() {
   async function handleComplete(id: string) {
     setActionId(id);
     try {
-      await fetch(`/api/warehouse/pick-lists/${id}/complete`, {
+      await saveFetch(`/api/warehouse/pick-lists/${id}/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business?.id }),

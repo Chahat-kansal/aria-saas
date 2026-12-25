@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -33,11 +34,11 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (!report) return NextResponse.json({ error: 'not_found' }, { status: 404 });
 
   // Hourly breakdown of revenue within the shift
-  const { data: sales, error: salesErr } = await supabase.from('pos_sales')
+  const { data: sales, error: salesErr } = await allRows(supabase.from('pos_sales')
     .select('total_amount, created_at, status')
     .eq('business_id', bid)
     .gte('created_at', report.shift_start)
-    .lte('created_at', report.shift_end);
+    .lte('created_at', report.shift_end).order('id'));
   // FIX-SWEEP-A P13 — a failed read used to hand the model an empty hourly breakdown to analyse.
   if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
 

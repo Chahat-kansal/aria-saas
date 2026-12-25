@@ -14,6 +14,7 @@ interface TodayData {
   sales: number
   covers: number
   labour_pct: number
+  labour_known?: boolean
   active_staff_names: string[]
   handled_today: number
   exceptions: Array<{ id: string; title: string; description: string | null; monthly_loss: number | null }>
@@ -64,7 +65,7 @@ export default function OwnerTodayPage() {
             <div style={{ fontFamily: FONT_MONO, fontSize: 10, color: '#8a8a8a', marginTop: 2 }}>COVERS</div>
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 24, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{data.labour_pct}%</div>
+            <div style={{ fontWeight: 700, fontSize: 24, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{data.labour_known === false ? 'Unknown' : data.labour_pct + '%'}</div>
             <div style={{ fontFamily: FONT_MONO, fontSize: 10, color: '#8a8a8a', marginTop: 2 }}>LABOUR</div>
           </div>
         </div>

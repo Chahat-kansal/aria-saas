@@ -9,6 +9,7 @@
  * MINIMUM PERSONAL DATA (aria-privacy): staff → name, role, employment type (never pay, bank, TFN, visa,
  * contact); customers → name, visits, spend, last visit (never phone, email, address, notes).
  */
+import { allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // GAPS-1 — in its own file because the floating Ask (client) reads page-context.ts, which needs them.
@@ -72,11 +73,11 @@ export async function mentionContextBlock(businessId: string, refs: readonly Men
   if (!refs.length) return ''
   const ids = (t: MentionType) => refs.filter(r => r.type === t).map(r => r.id)
   const [prod, inv, staff, sup, cust] = await Promise.all([
-    ids('product').length ? supabaseAdmin.from('pos_products').select('id, name, price, category').eq('business_id', businessId).in('id', ids('product')) : null,
-    ids('product').length ? supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).in('product_id', ids('product')) : null,
+    ids('product').length ? allRowsFor(ids('product'), some => supabaseAdmin.from('pos_products').select('id, name, price, category').eq('business_id', businessId).in('id', some).order('id')) : null,
+    ids('product').length ? allRowsFor(ids('product'), some => supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).in('product_id', some).order('id')) : null,
     ids('staff').length ? supabaseAdmin.from('staff_members').select('id, first_name, last_name, preferred_name, position, employment_type, status').eq('business_id', businessId).in('id', ids('staff')) : null,
     ids('supplier').length ? supabaseAdmin.from('pos_suppliers').select('id, name, contact_name, delivery_days').eq('business_id', businessId).in('id', ids('supplier')) : null,
-    ids('customer').length ? supabaseAdmin.from('pos_customers').select('id, name, visit_count, total_spent, last_visit').eq('business_id', businessId).in('id', ids('customer')) : null,
+    ids('customer').length ? allRowsFor(ids('customer'), some => supabaseAdmin.from('pos_customers').select('id, name, visit_count, total_spent, last_visit').eq('business_id', businessId).in('id', some).order('id')) : null,
   ])
   for (const [label, r] of [['pos_products', prod], ['pos_outlet_inventory', inv], ['staff_members', staff], ['pos_suppliers', sup], ['pos_customers', cust]] as const) {
     if (r?.error) throw new Error(label + ' mention read failed: ' + r.error.message)

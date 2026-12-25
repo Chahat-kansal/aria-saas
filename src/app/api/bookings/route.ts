@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NO_SHOW_REASON, bookingStatus, noShowUpdate } from '@/lib/bookings/no-show'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -35,12 +36,11 @@ async function _GET(req: Request) {
     .select('*')
     .eq('business_id', business_id)
     .order('booking_date', { ascending: true })
-    .order('booking_time', { ascending: true })
-    .limit(200);
+    .order('booking_time', { ascending: true });
   if (date) q = (q as typeof q).eq('booking_date', date);
   if (status === 'no_show') q = (q as typeof q).eq('status', 'cancelled').eq('cancellation_reason', NO_SHOW_REASON);
   else if (status) q = (q as typeof q).eq('status', status);
-  const { data, error: e } = await q;
+  const { data, error: e } = await allRows(q.order('id'));
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
   // Normalize booking_date to YYYY-MM-DD
   const normalized = (data ?? []).map(b => ({

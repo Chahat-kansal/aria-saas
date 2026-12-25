@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -22,15 +23,15 @@ async function _GET(req: Request) {
 
   const [enrolled, active, config, txns] = await Promise.all([
     supabaseAdmin.from('pos_customers').select('id', { count: 'exact', head: true }).eq('business_id', business_id).gt('points_balance', 0),
-    supabaseAdmin.from('pos_loyalty_transactions').select('customer_id').eq('business_id', business_id).eq('type', 'earn').gte('created_at', d30),
+    allRows(supabaseAdmin.from('pos_loyalty_transactions').select('customer_id').eq('business_id', business_id).eq('type', 'earn').gte('created_at', d30).order('id')),
     supabaseAdmin.from('pos_loyalty_config').select('point_value_cents').eq('business_id', business_id).maybeSingle(),
-    supabaseAdmin.from('pos_loyalty_transactions').select('type, points_delta').eq('business_id', business_id).gte('created_at', d30),
+    allRows(supabaseAdmin.from('pos_loyalty_transactions').select('type, points_delta').eq('business_id', business_id).gte('created_at', d30).order('id')),
   ])
 
-  const { data: allCustomers } = await supabaseAdmin
+  const { data: allCustomers } = await allRows(supabaseAdmin
     .from('pos_customers')
     .select('points_balance, loyalty_points')
-    .eq('business_id', business_id)
+    .eq('business_id', business_id).order('id'))
 
   const totalPoints = (allCustomers ?? []).reduce((s, c) => s + Number(c.points_balance ?? c.loyalty_points ?? 0), 0)
   const pointValueCents = Number(config.data?.point_value_cents ?? 1)

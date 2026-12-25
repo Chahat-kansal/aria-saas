@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRowsFor } from '@/lib/pos/read-all'
+import { must } from '@/lib/db/saved'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -25,7 +27,7 @@ async function _GET(req: Request) {
   const itemIds = [...new Set((data ?? []).map((il: any) => il.item_id))];
   let itemNames: Record<string, string> = {};
   if (itemIds.length) {
-    const { data: products } = await supabase.from('pos_products').select('id, name').in('id', itemIds);
+    const { data: products } = await allRowsFor(itemIds, some => supabase.from('pos_products').select('id, name').in('id', some).order('id'));
     for (const p of products ?? []) itemNames[p.id] = p.name;
   }
 
@@ -64,7 +66,7 @@ async function _DELETE(req: Request) {
   const item_id = searchParams.get('item_id');
   const business_id = searchParams.get('business_id');
   if (!item_id || !business_id) return NextResponse.json({ error: 'item_id and business_id required' }, { status: 400 });
-  await supabase.from('warehouse_item_locations').delete().eq('item_id', item_id).eq('business_id', business_id);
+  must(await supabase.from('warehouse_item_locations').delete().eq('item_id', item_id).eq('business_id', business_id), 'warehouse_item_locations delete');
   return NextResponse.json({ ok: true });
 }
 

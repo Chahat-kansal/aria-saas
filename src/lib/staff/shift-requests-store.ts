@@ -14,6 +14,7 @@ import { mondayOf, venueToday } from './schedule-week'
 import { whyNotFree, type FreeCheck } from './who-is-free'
 import { parseRequest, type RequestDetail, type RequestRow, type ShiftRef, type ShiftRequest } from './shift-requests'
 import { currentDocs, loadStaffDocs } from './staff-docs'
+import { mustDo } from './must-do'
 import { loadTeamRules } from './team-rules'
 import { shiftInstant } from './roster-shape'
 
@@ -33,12 +34,13 @@ export async function awardRestHours(businessId: string): Promise<number | null>
   return effectiveRules((await loadAwardContext(businessId)).awards).rest_hours
 }
 /** The stops the owner switched on (Staff, Roster rules), for swaps, offers, open shifts and cover. Nothing extra is read while they are off. */
-async function ownerStops(businessId: string, from: string, to: string, tz: string): Promise<{ lapsed?: Map<string, string>; week?: TeamDays['shifts'] }> {
-  const r = await loadTeamRules(businessId), out: { lapsed?: Map<string, string>; week?: TeamDays['shifts'] } = {}
+async function ownerStops(businessId: string, from: string, to: string, tz: string): Promise<{ lapsed?: Map<string, string>; untrained?: Map<string, string[]>; week?: TeamDays['shifts'] }> {
+  const r = await loadTeamRules(businessId), out: { lapsed?: Map<string, string>; untrained?: Map<string, string[]>; week?: TeamDays['shifts'] } = {}
   if (r.block_lapsed) {
     out.lapsed = new Map()
     for (const d of currentDocs(await loadStaffDocs(businessId))) if (d.expiry && d.expiry < (out.lapsed.get(d.staff_id) ?? '9999')) out.lapsed.set(d.staff_id, d.expiry)
   }
+  if (r.block_training) out.untrained = await mustDo(businessId)
   // Hours are counted Monday to Sunday, so the whole of each week in view is needed, not only the days asked for.
   if (r.block_over_38) out.week = (await loadTeamDays(businessId, addDaysYmd(mondayOf(from), -1), addDaysYmd(mondayOf(to), 7), tz)).shifts
   return out
@@ -51,7 +53,7 @@ export async function loadPicture(businessId: string, from?: string, to?: string
   const [days, absences] = await Promise.all([loadTeamDays(businessId, addDaysYmd(a, -1), addDaysYmd(b, 1), timezone), loadAbsences(businessId, a, b)])
   // TEAM-3 — swaps, offers and open shifts keep the award's own rest between shifts (12 hours in retail), not a flat 10.
   const [rest_hours, stops] = await Promise.all([awardRestHours(businessId), ownerStops(businessId, a, b, timezone)])
-  return { days, shifts: stops.week ?? days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours, lapsed: stops.lapsed, max_week_hours: stops.week ? 38 : null }
+  return { days, shifts: stops.week ?? days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours, lapsed: stops.lapsed, untrained: stops.untrained, max_week_hours: stops.week ? 38 : null }
 }
 
 const refOf = (s: { id: string; start_time: string; end_time: string; role: string | null; break_minutes: number }): ShiftRef => ({ shift_id: s.id, break_minutes: s.break_minutes, week_start: mondayOf(s.start_time.slice(0, 10)), start: s.start_time, end: s.end_time, role: s.role })

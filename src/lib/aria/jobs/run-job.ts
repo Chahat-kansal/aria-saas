@@ -83,19 +83,25 @@ export function stepWriter(taskId: string) {
   }
 }
 
-const READ_TOOLS = new Set(['query_sales', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings', 'query_calendar', 'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales', 'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks', 'web_search'])
+const READ_TOOLS = new Set(['query_sales', 'get_sales_list', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings', 'query_calendar', 'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales', 'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks', 'web_search'])
 const LABEL: Record<string, string> = { query_inventory: 'Reading your stock', query_customers: 'Reading your customers', query_bookings: 'Reading your bookings', query_calendar: 'Reading your calendar', get_reviews: 'Reading your reviews', query_bank_balance: 'Reading your bank balance', get_business_profile: 'Reading your business details', run_calculation: 'Working out the figures', web_search: 'Searching the web', query_online_orders: 'Reading your online orders' }
 const stepFor = (tool: string, input: unknown) => {
   const e = (input as { entity?: unknown } | null)?.entity
   return tool === 'query_business_data' && typeof e === 'string' ? 'Reading your ' + e.replace(/_/g, ' ') : LABEL[tool] ?? 'Reading your sales'
 }
 
-/** Drop every line whose figures were in nothing that was read. Table rows and prose alike. Pure. */
+const DATES = /\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g
+const datesIn = (t: string) => [...t.matchAll(DATES)].map(m => (m[1] ? m[1] + '-' + m[2] + '-' + m[3] : m[6] + '-' + m[5].padStart(2, '0') + '-' + m[4].padStart(2, '0')))
+/**
+ * Drop every line whose figures were in nothing that was read. Table rows and prose alike. A date proves only that date:
+ * its parts used to count as figures, so on the 25th of a month an invented $25.00 passed. Pure.
+ */
 export function keepCheckedLines(markdown: string, sources: string): { text: string; dropped: number } {
   let dropped = 0
+  const days = new Set(datesIn(sources)), figures = sources.replace(DATES, ' ')
   const text = markdown.split('\n').filter(l => {
     if (!/\d/.test(l) || /^\s*\|?[\s:|-]+\|?\s*$/.test(l)) return true
-    const ok = filterUngrounded([l], sources).dropped.length === 0
+    const ok = datesIn(l).every(d => days.has(d)) && filterUngrounded([l.replace(DATES, ' ')], figures).dropped.length === 0
     if (!ok) dropped++
     return ok
   }).join('\n').trim()
