@@ -28,7 +28,9 @@ export async function browser(BASE, FAKE, size, session) {
   await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'), url: BASE }])
   await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
   const p = await c.newPage(); p.setDefaultTimeout(60000)
-  await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async x => { await x.click() })
+  // Aria's morning brief opens over the page at its own moment. Its button can lie under the round Aria button or an open panel, and a mouse click
+  // on it then waits for ever and holds up everything else, so it is pressed directly.
+  await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async x => { await x.evaluate(e => e.click()).catch(() => {}) }, { noWaitAfter: true })
   return { b, c, p, go: path => p.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 240000 }), close: () => b.close().catch(() => {}) }
 }
 
@@ -55,6 +57,7 @@ export class NotBuilt extends Error { constructor(name) { super(`not built: ${na
 export const sel = (name, a = {}) => `[data-testid="${name}"]` + Object.entries(a).map(([k, v]) => `[data-${k}="${v}"]`).join('')
 /** The element by its contract name, or NotBuilt. `inside` = a locator or the page. */
 export async function must(inside, name, a = {}, wait = 6000) {
+  wait = Math.min(wait, 60000) // a page that has not drawn its main thing in a minute is not going to
   const l = inside.locator(sel(name, a))
   try { await l.first().waitFor({ state: 'attached', timeout: wait }) } catch { throw new NotBuilt(name + Object.entries(a).filter(([, v]) => String(v).length <= 12).map(([k, v]) => `[data-${k}="${v}"]`).join('')) } // long ids are left out of the message
   return l
@@ -130,7 +133,9 @@ export const appFetch = (p, method, url, body) => p.evaluate(async ([m, u, b]) =
 
 // ── third batch ──
 /** Right-click a thing, then the named item of the menu that opens: the two clicks of bar 7. */
-export async function menuPick(p, target, action) { await target.click({ button: 'right' }); await (await must(p, 'roster-menu-item', { action })).first().click(); await p.waitForTimeout(400) }
+export async function menuPick(p, target, action) { await target.click({ button: 'right' }); await openMenu(p); await (await must(p, 'roster-menu-item', { action })).first().click(); await p.waitForTimeout(400) }
+/** The menu ignores a press in its first sixth of a second, so a finger still down cannot choose by accident. A hand is slower than that; so is this. */
+export const openMenu = async p => { await must(p, 'roster-menu'); await p.waitForTimeout(300) }
 export const bodyText = async p => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ')
 /** "8 am", "8:06 am", "4:06 pm" and the 24-hour form, as a pattern: the ways a time may be written in words. */
 export const timeWords = hm => { const h = +hm.slice(0, 2), m = hm.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm'; return new RegExp(`(\\b${h12}${m === '00' ? `(:00)?` : `[:.]${m}`}\\s?${ap}\\b|\\b0?${h}[:.]${m}\\b)`, 'i') }

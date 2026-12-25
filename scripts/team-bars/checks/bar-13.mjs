@@ -39,7 +39,7 @@ export default async function (t) {
   const free = t.staff.find(s => !cant.includes(s.id) && !away.includes(s.id) && !shifts.some(x => x.staff_member_id === s.id && x.start_time.slice(0, 10) === day)), area = areas.find(a => a.name === free.department), before = Number(cells.find(x => x.area === area.id && x.hour === 13)?.rostered)
   await (await must((await must(p, 'roster-cell', { 'staff-id': free.id, day })).first(), 'roster-add')).first().click()
   const box = (await must(p, 'roster-type-shift')).first(); await box.fill('12-4p'); const t0 = Date.now(); await box.press('Enter')
-  const went = await p.waitForFunction(([s, n]) => Number(document.querySelector(s)?.getAttribute('data-rostered')) === n + 1, [sel('roster-shape-hour', { day: sat, hour: 13, area: area.id }), before], { timeout: 5000, polling: 50 }).then(() => Date.now() - t0, () => null)
+  const went = await p.waitForFunction(([s, n]) => Number(document.querySelector(s)?.getAttribute('data-rostered')) === n + 1, [sel('roster-shape-hour', { day, hour: 13, area: area.id }), before], { timeout: 5000, polling: 50 }).then(() => Date.now() - t0, () => null)
   t.shown('while editing, the hour a new shift covers goes up by one in its area without saving', went !== null, went === null ? `stayed at ${before}` : `${before} to ${before + 1} in ${ms(went)}`, 'up by one')
   const shopNow = await p.locator(sel('roster-shape-hour', { day, hour: 13, area: 'all' })).first().getAttribute('data-rostered', { timeout: 1000 }).catch(() => null), shopWas = shop(13)?.rostered ?? null
   t.shown('while editing, the whole shop figure for that hour goes up by one too', shopWas !== null && Number(shopNow) === Number(shopWas) + 1, `${shopWas ?? 'not shown'} to ${shopNow ?? 'not shown'}`, 'up by one')

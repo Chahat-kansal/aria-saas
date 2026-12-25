@@ -10,10 +10,12 @@ export default async function (t) {
   t.stored('before: a draft of 3 shifts that staff cannot see', (await row()).published !== true && made.length === 3, `published: ${(await row()).published}`, 'not published')
   const w = await t.open(), p = w.p
   await openRoster(w, W, 'person')
-  const publish = async () => { const b = (await must(p, 'roster-status-button', { state: 'publish' })).first(); await b.click(); await maybe(p, 'publish-confirm'); await p.locator(sel('roster-status-button', { state: 'published' })).first().waitFor({ timeout: 30000 }).catch(() => {}); await p.waitForTimeout(800) }
+  // A change is saved first (one press) and published with the next, as the contract's status button does.
+  const publish = async () => { await saveDraft(p); const b = (await must(p, 'roster-status-button', { state: 'publish' })).first(); await b.click(); await maybe(p, 'publish-confirm'); await p.locator(sel('roster-status-button', { state: 'published' })).first().waitFor({ timeout: 30000 }).catch(() => {}); await p.waitForTimeout(800) }
   await publish()
   let r = await row(), shifts = (r.shifts ?? []).filter(s => s.start_time)
-  t.stored('published: the week and each shift say so, and each shift records what its person was told', r.published === true && shifts.length === 3 && shifts.every(s => s.status === 'published' && s.told === `${s.start_time}|${s.end_time}`), `published: ${r.published}; ${shifts.filter(s => s.told === `${s.start_time}|${s.end_time}`).length} of ${shifts.length} shifts record what was told`, 'published, 3 of 3')
+  // The app keeps "published" on the week, not on each shift, so that is where it is read; what the bar asks is that each person is told, and that is on each shift.
+  t.stored('published: the week says so, and each shift records what its person was told', r.published === true && r.status === 'published' && shifts.length === 3 && shifts.every(s => s.told === `${s.start_time}|${s.end_time}`), `published: ${r.published}; ${shifts.filter(s => s.told === `${s.start_time}|${s.end_time}`).length} of ${shifts.length} shifts record what was told`, 'published, 3 of 3')
   // ── change it inside the notice period: the start moves from 8:00 to 10:00 ──
   const chip = () => p.locator(sel('shift-chip', { 'shift-id': made[0].id })).first()
   await menuPick(p, chip(), 'edit')

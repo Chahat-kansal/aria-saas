@@ -13,11 +13,12 @@ export default async function (t) {
   await openRoster(w, W, 'person')
   const at = Date.now(); await (await must(p, 'roster-auto-build')).first().click(); await maybe(p, 'roster-auto-confirm')
   await p.waitForFunction(s => document.querySelectorAll(s).length > 40, sel('shift-chip'), { timeout: 180000, polling: 500 }).catch(() => {})
-  const took = Date.now() - at, drawn = await p.locator(sel('shift-chip')).count()
-  // one undo takes the whole build back; redo brings it again, and that is what is saved
-  await (await must(p, 'roster-undo')).first().click(); await p.waitForTimeout(1500)
-  const back = await p.locator(sel('shift-chip')).count()
-  await (await must(p, 'roster-redo')).first().click(); await p.waitForTimeout(1500)
+  const took = Date.now() - at; await p.waitForTimeout(1000); const drawn = await p.locator(sel('shift-chip')).count()
+  // One undo takes the whole build back; redo brings it again, and that is what is saved. If there is nothing to undo, that is a red line of its
+  // own and the rest of the bar is still judged. (It used to wait a minute for a button that was off and then stop: the check's own fault.)
+  await p.locator(sel('roster-save-state')).first().waitFor({ state: 'attached' }); await p.waitForTimeout(1500)
+  const undo = (await must(p, 'roster-undo')).first(), canUndo = await undo.isEnabled(); let back = null
+  if (canUndo) { await undo.click(); await p.waitForTimeout(1500); back = await p.locator(sel('shift-chip')).count(); await (await must(p, 'roster-redo')).first().click(); await p.waitForTimeout(1500) }
   await saveDraft(p)
   await t.sabotage('a shift on a day of approved leave is added to the stored week after it was built', async () => { const r = (await db.rows('pos_rosters', `&week_start=eq.${W}`))[0], who = t.staff.find(s => s.id === leave[0].staff_id), d = [leave[0].start_date, W].sort().pop(); await db.patch('pos_rosters', `id=eq.${r.id}`, { shifts: [...r.shifts, { ...r.shifts[0], id: 'broken-1', locked: false, staff_member_id: who.id, staff_name: who.first_name, start_time: `${d}T09:00:00`, end_time: `${d}T13:00:00` }] }) })
   const built = await weekShifts(db, W), open = (await openShifts(db)).filter(o => days.includes(venueYmd(o.start_time, key.timezone)))
@@ -40,6 +41,6 @@ export default async function (t) {
   const openAt = (d, h) => open.filter(o => venueYmd(o.start_time, key.timezone) === d && +venueHm(o.start_time, key.timezone).slice(0, 2) <= h && +venueHm(o.end_time, key.timezone).slice(0, 2) > h).length
   const known = shape.filter(c => c.needed !== null && c.needed !== 'unknown' && !isNaN(Number(c.needed))), short = known.filter(c => c.rostered + openAt(c.day, c.hour) < Number(c.needed))
   t.shown('every needed hour is covered or has an open shift', known.length >= 7 * 10 && short.length === 0, `${known.length} hours with a known need, ${short.length} short${short[0] ? ` (first: ${short[0].day} ${short[0].hour}:00 needs ${short[0].needed}, has ${short[0].rostered})` : ''}`, 'needs known for the week, 0 short')
-  t.stored('one undo took the whole build back, leaving only the locked shift', back === 1, `${back} shifts on screen after one undo (${drawn} were drawn)`, '1')
+  t.stored('one undo took the whole build back, leaving only the locked shift', back === 1, canUndo ? `${back} shifts on screen after one undo (${drawn} were drawn)` : 'Undo is switched off straight after the build: the build is saved as it lands and nothing can be taken back', '1')
   t.measured(`${built.length} shifts built in ${ms(took)}; rules broken ${broken.length}; outside 2 h of agreed ${far.length}; on leave ${onLeave.length}; hours short ${short.length}`)
 }
