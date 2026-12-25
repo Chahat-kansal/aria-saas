@@ -8,7 +8,10 @@
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { BIZ, USER, OUTLET, OVERRIDES, FIXED_TABLES } from './fixtures.mjs'
+import { BIZ, USER, OUTLET, OVERRIDES as SMALL, FIXED_TABLES } from './fixtures.mjs'
+// SHOP=big — the 35-person store in big-shop.mjs is laid over the small cafe. Nothing set = the small cafe, exactly as before.
+const BIG = process.env.SHOP === 'big' ? await import('./big-shop.mjs') : null
+const OVERRIDES = BIG ? { ...SMALL, ...BIG.overrides } : SMALL
 
 const here = p => fileURLToPath(new URL(p, import.meta.url))
 const TYPES = JSON.parse(readFileSync(here('./column-types.json'), 'utf8'))
@@ -83,6 +86,8 @@ function rowsOf(t) {
   if (db[t]) return db[t]
   if (mode === 'empty' && !FIXED_TABLES.includes(t)) return (db[t] = [])
   const o = OVERRIDES[t], now = Date.now(), n = o?.count ?? 14, out = []
+  // A table the big shop gives whole: its rows as they are, and nothing made up. A column it does not name is empty (false where the table needs a yes or no).
+  if (typeof o?.rows === 'function') return (db[t] = o.rows(now).map(r => { for (const k of Object.keys(r)) if (!(k in typeOf[t])) console.log('FIXTURE column not in table', t, k); return { ...Object.fromEntries(Object.entries(TYPES[t]).flatMap(([ty, cs]) => cs.map(c => [c, ty === 'bool!' ? false : null]))), ...r } }))
   for (let i = 0; i < n; i++) {
     const r = {}; for (const c of Object.keys(typeOf[t] ?? {})) r[c] = value(t, c, i, now)
     const extra = typeof o?.row === 'function' ? o.row(i, now) : (o?.row ?? {})
@@ -184,6 +189,7 @@ const server = http.createServer(async (req, res) => {
   if (path === '/__reset') { db = {}; log = []; return send(200, {}) }
   if (path === '/__log') return send(200, log)
   if (path === '/__session') return send(200, session())
+  if (path === '/__shop') return send(200, BIG ? BIG.bigShop(Date.now()).key : { shop: 'small' })
   if (path.startsWith('/auth/v1/user')) return send(200, user)
   if (path.startsWith('/auth/v1/token')) return send(200, session())
   if (path.startsWith('/auth/v1/admin/users')) return send(200, path.split('/').length > 5 ? user : { users: [user] })
@@ -224,4 +230,5 @@ const server = http.createServer(async (req, res) => {
     return send(e.status ?? 500, { code: e.code ?? 'STUB', message: e.message, details: null, hint: null })
   }
 })
+if (BIG) { const bad = BIG.checkShape(); if (bad.length) { console.log('BIG SHOP does not fit the tables:\n' + bad.join('\n')); process.exit(1) } const k = BIG.bigShop().key; console.log(`big shop: ${k.people} people, ${k.shifts_this_week} shifts and ${k.open_shifts} open in the week of ${k.week_start}, ${k.timesheets} clock records, ${k.sales_rows} sales`) }
 server.listen(PORT, '127.0.0.1', () => console.log('fake supabase on ' + PORT))

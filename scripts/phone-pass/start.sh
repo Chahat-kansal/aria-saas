@@ -4,6 +4,7 @@
 # A script that opens /dashboard or /pos MUST make its browser context with bypassCSP: true. The app's own security header lets a page talk
 # to *.supabase.co only, so without it the browser refuses the pretend database, no business loads and the dashboard has nothing to draw.
 # No key is set, so nothing can be sent, charged or looked up. Ctrl-C stops both.
+# SHOP=big starts it with the 35-person store (scripts/phone-pass/big-shop.mjs) instead of the small cafe.
 set -u
 L=${1:-$(mktemp -d)}; echo "logs in $L"
 node scripts/phone-pass/fake-supabase.mjs ${FAKE_PORT:-54399} > "$L/fake.log" 2>&1 & F=$!
