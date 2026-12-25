@@ -88,3 +88,39 @@ export const openShifts = async db => (await db.rows('staff_shifts', '&status=eq
 export const venueHm = (iso, tz = 'Australia/Melbourne') => new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 export const venueYmd = (iso, tz = 'Australia/Melbourne') => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz })
 export const person = (staff, first) => { const p = staff.find(x => x.first_name === first); if (!p) throw new Error('no such person in the seed: ' + first); return p }
+
+// ── timecards (bars 22 to 26) ──
+export const timecardUrl = (staffId, week) => `/dashboard/staff/timecard?staff=${staffId}&week=${week}`
+/** Opens one person's timecard, or NotBuilt. */
+export async function openTimecard(w, staffId, week) {
+  await w.go(timecardUrl(staffId, week))
+  await w.p.locator(`${sel('timecard')}, main`).first().waitFor({ state: 'attached', timeout: 240000 }).catch(() => {})
+  const card = (await must(w.p, 'timecard', { 'staff-id': staffId }, 20000)).first()
+  await w.p.waitForTimeout(1200)
+  return card
+}
+/** A person's stored clock records for a venue week, oldest first. */
+export async function sheetsOf(db, key, staffId, week) {
+  const all = await db.rows('pos_timesheets', `&staff_member_id=eq.${staffId}&order=clock_in`)
+  return all.filter(s => { const d = venueYmd(s.clock_in, key.timezone); return d >= week && d <= addDays(week, 6) })
+}
+/** Set-up for closing a week: every OTHER person's record of that week is finished and approved in the stored data, so only one person is left to do by hand. */
+export async function approveOthers(db, key, week, exceptId) {
+  const all = (await db.rows('pos_timesheets', '&order=clock_in')).filter(s => { const d = venueYmd(s.clock_in, key.timezone); return d >= week && d <= addDays(week, 6) && s.staff_member_id !== exceptId })
+  const at = new Date().toISOString()
+  for (const s of all) if (!s.approved || !s.clock_out) { const out = s.clock_out ?? new Date(Date.parse(s.clock_in) + 6 * 3600000).toISOString(); await db.patch('pos_timesheets', `id=eq.${s.id}`, { clock_out: out, hours_worked: s.hours_worked ?? 5.5, approved: true, approved_at: at, status: 'approved' }) }
+  return all.length
+}
+/** The whole close: the person confirms on their phone, the manager approves on the timecard, the period is closed. Returns how many clicks each step took. */
+export async function closeWeek(t, w, me, week) {
+  const p = w.p
+  await w.go('/staff/portal/timesheets')
+  await p.locator(`${sel('timecard-confirm')}, main`).first().waitFor({ state: 'attached', timeout: 240000 }).catch(() => {})
+  await (await must(p, 'timecard-confirm', { week }, 15000)).first().click(); await p.waitForTimeout(1200)
+  await openTimecard(w, me.id, week)
+  await (await must(p, 'timecard-approve')).first().click(); await p.waitForTimeout(1200)
+  await w.go('/dashboard/staff/timesheets?week=' + week)
+  await (await must(p, 'period-close', {}, 60000)).first().click()
+  await (await must(p, 'period-close-confirm')).first().click(); await p.waitForTimeout(1500)
+}
+export const appFetch = (p, method, url, body) => p.evaluate(async ([m, u, b]) => { const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json' }, ...(b ? { body: JSON.stringify(b) } : {}) }); return { status: r.status, body: await r.json().catch(() => ({})) } }, [method, url, body ?? null])

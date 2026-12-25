@@ -263,6 +263,8 @@ export function bigShop(now = Date.now()) {
     leave_approved: leave.filter(l => l.status === 'approved').length, leave_waiting: leave.filter(l => l.status === 'pending').length, availability_people: new Set(cant.map(c => c.staff_member_id)).size,
     // null = the app's holiday table could not be read from here; [] = it has no public holiday in this week.
     public_holidays_this_week: hol ? hol.filter(h => h.date >= week && h.date <= addDays(week, 6)) : null,
+    // Days in the clock weeks that the app pays as a public holiday, so a check can look for that pay.
+    public_holidays_in_clock_weeks: hol ? hol.filter(h => h.date >= addDays(week, -WEEKS_BACK * 7) && h.date < today) : null,
     timesheets: sheets.length, timesheets_last_week: sheets.filter(s => s.clock_in >= iso(instant(last, '00:00')) && s.clock_in < iso(instant(week, '00:00'))).length, clock_weeks: WEEKS_BACK,
     sales_rows: sales.length, sales_from: addDays(week, -WEEKS_BACK * 7), sales_to: addDays(today, -1),
     problems: PROBLEMS.map(({ who: _w, ...x }) => x),
