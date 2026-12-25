@@ -33,7 +33,7 @@ function PayLine({ l, day, seesPay, wide }: { l: CardLine; day?: string; seesPay
   )
 }
 
-export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashboard/staff/timecard' }: { staffId: string; week: string; /** The page this card sits on: its address keeps the person and the week. */ base?: string }) {
+export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashboard/staff/timecard', onGo, onClose }: { /** Beside the roster: the roster owns who and which week, so asking for another is passed to it. */ onGo?: (staffId: string, week: string) => void; /** Beside the roster: put it away. */ onClose?: () => void; staffId: string; week: string; /** The page this card sits on: its address keeps the person and the week. */ base?: string }) {
   const [staffId, setStaffId] = useState(firstStaff), [week, setWeek] = useState(firstWeek)
   const [d, setD] = useState<Card | null>(null), [failed, setFailed] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState('')
   const [edit, setEdit] = useState<{ day: string; sheet: string | 'new' } | null>(null), [leaveDay, setLeaveDay] = useState<string | null>(null), [fixDay, setFixDay] = useState<string | null>(null), [fixNo, setFixNo] = useState('')
@@ -45,7 +45,7 @@ export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashbo
   }, [staffId, week, read])
   useEffect(() => { setD(null); setEdit(null); setLeaveDay(null); setFixDay(null); setFixNo(''); void load() }, [load])
   // The address always says who and which week, so a link to here, or back from the roster, lands on the same card.
-  const go = (nextStaff: string, nextWeek: string) => { setStaffId(nextStaff); setWeek(nextWeek); setSaid(''); window.history.replaceState(null, '', `${base}?staff=${nextStaff}&week=${nextWeek}`) }
+  const go = (nextStaff: string, nextWeek: string) => { if (onGo) { onGo(nextStaff, nextWeek); return } setStaffId(nextStaff); setWeek(nextWeek); setSaid(''); window.history.replaceState(null, '', `${base}?staff=${nextStaff}&week=${nextWeek}`) }
 
   const send = async (key: string, url: string, method: string, body: unknown, ok: string) => {
     setBusy(key); setSaid('')
@@ -72,7 +72,7 @@ export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashbo
   const seesPay = d.sees_pay, to = d.to
 
   return (
-    <section data-testid="timecard" data-staff-id={d.staff.id} data-from={d.from} data-to={d.to} {...(d.locked ? { 'data-locked': 'true' } : {})} {...(d.confirmed ? { 'data-confirmed': 'true' } : {})} aria-label={`Timecard for ${d.staff.name}`} className="tc" style={{ color: C.text }}>
+    <section data-testid="timecard" data-staff-id={d.staff.id} data-from={d.from} data-to={d.to} {...(d.locked ? { 'data-locked': 'true' } : {})} {...(d.confirmed ? { 'data-confirmed': 'true' } : {})} aria-label={`Timecard for ${d.staff.name}`} className={onGo ? 'tc tc-side' : 'tc'} style={{ color: C.text }}>
       <style>{CSS}</style>
       <header className="tc-head">
         <div style={{ minWidth: 0 }}>
@@ -86,7 +86,9 @@ export function Timecard({ staffId: firstStaff, week: firstWeek, base = '/dashbo
           <button type="button" data-testid="timecard-next" disabled={!d.next} title={d.next ? d.next.name : 'This is the last person'} style={btn()} onClick={() => d.next && go(d.next.id, week)}>{d.next ? d.next.name.split(' ')[0] : 'Last'} ›</button>
           <button type="button" data-testid="timecard-week-prev" aria-label="The week before" style={btn()} onClick={() => go(staffId, addDaysYmd(d.from, -7))}>‹ Week</button>
           <button type="button" data-testid="timecard-week-next" aria-label="The week after" style={btn()} onClick={() => go(staffId, addDaysYmd(d.from, 7))}>Week ›</button>
-          <a data-testid="timecard-to-roster" href={`/dashboard/staff/roster?week=${d.from}&person=${d.staff.id}`} style={btn()}>Roster</a>
+          {onGo ? <button type="button" data-testid="split-close" style={btn()} onClick={onClose}>Close</button> : <>
+            <a data-testid="timecard-to-roster" href={`/dashboard/staff/roster?week=${d.from}&person=${d.staff.id}`} style={btn()}>Roster</a>
+            <a data-testid="split-open" className="tc-beside" title="The roster and this card side by side" href={`/dashboard/staff/roster?week=${d.from}&person=${d.staff.id}&split=1`} style={btn()}>Beside the roster</a></>}
           <button type="button" data-testid="timecard-print" style={btn()} onClick={() => window.print()}>Print</button>
           <button type="button" data-testid="timecard-approve" data-state={d.state === 'approved' ? 'approved' : 'waiting'} disabled={!d.clean_ids.length || !!busy} style={btn(d.clean_ids.length > 0)}
             onClick={() => void send('approve', '/api/staff/timesheets/review', 'POST', { week_start: d.from, ids: d.clean_ids }, 'Approved.')}>
@@ -243,9 +245,24 @@ function LeaveForm({ day, busy, onCancel, onSave }: { day: string; busy: boolean
   )
 }
 
+/** Stacked days: on a phone, and beside the roster, where the card is a third of the screen. */
+const NARROW = `  .tc-row{display:block;padding:10px 12px}
+  .tc-row.tc-labels{display:none}
+  .tc-row>span{display:block;margin:2px 0}
+  .tc-lab{display:inline}
+  .tc-stack{display:inline;margin-right:8px}
+  .tc-quiet{position:static;width:auto;height:auto;clip:auto;white-space:normal;display:block}
+  .tc-line{white-space:normal;display:block}
+  .tc-acts{justify-content:flex-start;margin-top:6px}
+  .tc-acts button,.tc-tools button,.tc-tools a{min-height:44px!important}
+  .tc-under{grid-template-columns:minmax(0,1fr)}
+  .tc-form-fields label,.tc-form-fields .tc-form-why{flex:1 1 100%}
+  .tc-totals,.tc-history{max-height:none}
+  .tc-tools{justify-content:flex-start}`
 const CSS = `
 .tc{font-size:14px;line-height:1.3}
 .tc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.tc-beside{white-space:nowrap}@media (max-width:1099px){.tc-tools .tc-beside{display:none!important}}
 .tc-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tc-grid{background:${C.card};border-radius:10px;overflow:hidden}
 .tc-row{display:grid;grid-template-columns:104px 150px 58px 96px 64px 96px minmax(0,1fr) 132px;gap:8px;align-items:center;padding:3px 10px;min-height:42px;border-top:1px solid ${C.line}}
@@ -271,19 +288,11 @@ const CSS = `
 .tc-box h2{font-size:13px;font-weight:700;margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em;color:${C.muted}}
 .tc-totals,.tc-history{max-height:170px;overflow:auto}
 @media (max-width:820px){
-  .tc-row{display:block;padding:10px 12px}
-  .tc-row.tc-labels{display:none}
-  .tc-row>span{display:block;margin:2px 0}
-  .tc-lab{display:inline}
-  .tc-stack{display:inline;margin-right:8px}
-  .tc-quiet{position:static;width:auto;height:auto;clip:auto;white-space:normal;display:block}
-  .tc-line{white-space:normal;display:block}
-  .tc-acts{justify-content:flex-start;margin-top:6px}
-  .tc-acts button,.tc-tools button,.tc-tools a{min-height:44px!important}
-  .tc-under{grid-template-columns:minmax(0,1fr)}
-  .tc-form-fields label,.tc-form-fields .tc-form-why{flex:1 1 100%}
-  .tc-totals,.tc-history{max-height:none}
-  .tc-tools{justify-content:flex-start}
+${NARROW}
+}
+.tc-side{container-type:inline-size}
+@container (max-width:820px){
+${NARROW}
 }
 @media print{
   @page{size:A4 landscape;margin:10mm}

@@ -24,6 +24,15 @@ export function inOneArea(shifts: ShiftEntry[], area: string): LineShift[] {
   return shifts.flatMap(s => { if (!s.parts?.length) return s.area_id === area ? [s] : []; const day = s.start_time.slice(0, 10); return partTimes(s).filter((p, i, all) => (p.kind === 'work' ? p.area_id === area : all[i - 1]?.area_id === area && all[i + 1]?.area_id === area)).map(p => ({ ...s, start_time: at(day, p.from), end_time: at(day, p.to) })) })
 }
 
+/** The week read back after a save says the same thing as the week on screen. Cost, colour and the order things come in are not edits, so they never count. */
+export function sameWeek(a: ShiftEntry[], b: ShiftEntry[]): boolean {
+  const say = (l: ShiftEntry[]) => l.map(s => JSON.stringify([s.id, s.staff_member_id, s.start_time.slice(0, 16), s.end_time.slice(0, 16), Number(s.break_minutes) || 0, s.break_at ?? null, s.area_id || null, s.role || null, s.notes || null, (s.tasks ?? []).map(t => t.title), s.parts?.length ? s.parts : null, !!s.locked, !!s.absent])).sort().join()
+  return a.length === b.length && say(a) === say(b)
+}
+
+/** Someone else's shift arrived, or went, with this save. The steps kept for Undo have to know, or undoing would take their change out. */
+export const othersChanged = (sent: ShiftEntry[], saved: ShiftEntry[]): boolean => { const ids = (l: ShiftEntry[]) => l.map(s => s.id).sort().join(); return ids(sent) !== ids(saved) }
+
 /** A save came back, and the week was edited while it was on its way. What was edited since stays as edited; everything else is as it was saved. */
 export function carryOver(sent: ShiftEntry[], now: ShiftEntry[], saved: ShiftEntry[]): ShiftEntry[] {
   const was = new Map(sent.map(s => [s.id, s])), got = new Map(saved.map(s => [s.id, s])), here = new Set(now.map(s => s.id))
