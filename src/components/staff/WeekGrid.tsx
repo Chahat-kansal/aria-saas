@@ -9,6 +9,7 @@ import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type Mo
 import { at, dayName, dayShort, freeCheck, minuteOf, timesOf } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import { fitFor } from '@/lib/staff/fit-words'
+import { holdPress } from '@/lib/staff/hold'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { intoSight, cellState, chipTimes, chipWords, daysBetween, GRID, holidayOf, initials, RULE_WORD, wordWidth, type CellState } from '@/lib/staff/schedule-grid'
 import { hatchOf, LOOKS, stripeOf, type Colours, type Look } from '@/lib/staff/schedule-look'
@@ -95,6 +96,8 @@ const PersonRow = memo(function PersonRow({ x, k, said, days, cols, left, h, day
   </div>
 }, sameRow)
 
+/** How long a finger rests on a shift before it can be dragged; let go without moving, that is press and hold. */
+const LIFT_MS = 320
 type InHand = { k: 'shift'; s: ShiftEntry; el: HTMLElement } | { k: 'usual'; u: Usual; el: HTMLElement }
 export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts, breaches, editing, roomy, look, areas, foot, usual, brush, picked, focus, onTick, onTickAll, onShift, onCover, onEmpty, onPerson, onPeek, onDay, onOpen, onAddOpen, onMove, onPlace, onBrush, onUsual, onMenu }: {
   data: DayLineData; days: string[]; rows: Row[]; view: View; /** The columns this person may see, in order. */ cols: Col[]; onSort: (k: SortBy) => void; shifts: ShiftEntry[]; breaches: RuleBreach[]; /** The shift on the panel. */ editing: string | null
@@ -143,7 +146,7 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
   const cellUnder = (x: number, y: number) => document.elementsFromPoint(x, y).map(e => (e as HTMLElement).closest?.<HTMLElement>('[data-testid="roster-cell"]')).find(e => e && box.current?.contains(e) && e.dataset.staffId !== 'open') ?? null
   const areaOf = (c: HTMLElement) => c.closest<HTMLElement>('[data-area]')?.dataset.area ?? null
   const grab = (e: RPointer<HTMLElement>, hand: InHand) => {
-    const id = e.pointerId, x0 = e.clientX, y0 = e.clientY, touch = e.pointerType === 'touch', g = ghost.current!, b = box.current!, el = hand.el, r = el.getBoundingClientRect()
+    const id = e.pointerId, at0 = e.timeStamp, x0 = e.clientX, y0 = e.clientY, touch = e.pointerType === 'touch', g = ghost.current!, b = box.current!, el = hand.el, r = el.getBoundingClientRect()
     let live = false, ready = !touch, x = x0, y = y0, cell: HTMLElement | null = null, copy = e.ctrlKey || e.altKey || e.metaKey, raf = 0, fitDay = '', fits = new Map<string, { ok: boolean; word: string; why: string | null }>()
     const span = (day: string): [string, string, number] => { if (hand.k === 'shift') { const d = hand.s.start_time.slice(0, 10), a = minuteOf(d, hand.s.start_time), z = minuteOf(d, hand.s.end_time); return [at(day, a), at(day, z), Number(hand.s.break_minutes) || 0] } const a = minuteOf(day, `${day}T${hand.u.start}`), z = minuteOf(day, `${day}T${hand.u.end}`); return [at(day, a), at(day, z <= a ? z + 1440 : z), hand.u.break_minutes] }
     const say = (day: string) => { if (day === fitDay) return; fitDay = day; const n = now.current, c = freeCheck(hand.k === 'shift' ? n.shifts.filter(s => s.id !== hand.s.id || copy) : n.shifts, n.data.check), [a, z, brk] = span(day); fits = new Map()
@@ -156,12 +159,14 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
     let away = false
     const edge = () => { const c = b.getBoundingClientRect(); if (live) { const dy = y > c.bottom - 30 ? 9 : y < c.top + GRID.head + 24 && y > c.top - 40 ? -9 : 0, dx = x > c.right - 26 && x < c.right + 40 ? 10 : 0; if (!dy && !dx) away = true; else if (away) { b.scrollBy(dx, dy); if (!raf) raf = requestAnimationFrame(paint) } } tick = requestAnimationFrame(edge) }
     let tick = requestAnimationFrame(edge)
-    const timer = touch ? setTimeout(() => { ready = true; try { navigator.vibrate?.(12) } catch { /* no buzz */ } }, 320) : undefined
-    const mv = (ev: PointerEvent) => { if (ev.pointerId !== id) return; x = ev.clientX; y = ev.clientY; copy = ev.ctrlKey || ev.altKey || ev.metaKey; const far = Math.hypot(x - x0, y - y0); if (!ready) { if (far > 9) end(); return } if (!live) { if (far < 5) return; begin() } if (!raf) raf = requestAnimationFrame(paint) }
+    const timer = touch ? setTimeout(() => { ready = true; try { navigator.vibrate?.(12) } catch { /* no buzz */ } }, LIFT_MS) : undefined
+    const mv = (ev: PointerEvent) => { if (ev.pointerId !== id) return; x = ev.clientX; y = ev.clientY; copy = ev.ctrlKey || ev.altKey || ev.metaKey; const far = Math.hypot(x - x0, y - y0); if (ev.timeStamp - at0 >= LIFT_MS) ready = true; if (!ready) { if (far > 9) end(); return } if (!live) { if (far < 5) return; begin() } if (!raf) raf = requestAnimationFrame(paint) }
     const hold = (ev: TouchEvent) => { if (ready) ev.preventDefault() }
     const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); end() } else if (['Control', 'Alt', 'Meta'].includes(ev.key) && live) { ev.preventDefault(); copy = ev.type === 'keydown'; fitDay = ''; if (!raf) raf = requestAnimationFrame(paint) } }
     const end = () => { clearTimeout(timer); cancelAnimationFrame(raf); cancelAnimationFrame(tick); el.style.opacity = ''; delete b.dataset.dragging; g.style.display = 'none'; cell?.classList.remove('wg-over'); b.querySelectorAll<HTMLElement>('[data-fit]').forEach(t => { if (t.textContent) { t.textContent = ''; t.dataset.fit = '' } }); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', no); window.removeEventListener('touchmove', hold); window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true); stop.current = null }
-    const up = (ev: PointerEvent) => { if (ev.pointerId !== id) return; const was = live, held = touch && ready && !live, c = was ? cellUnder(ev.clientX, ev.clientY) : null; end(); setTimeout(() => { used.current = false }, 0)
+    const up = (ev: PointerEvent) => { if (ev.pointerId !== id) return; const was = live, held = touch && (ready || ev.timeStamp - at0 >= LIFT_MS) && !live, c = was ? cellUnder(ev.clientX, ev.clientY) : null; end()
+      // The click that follows a finger comes a moment after it lifts: the next press clears this, or half a second does. It used to be cleared first, and the panel opened over the menu.
+      setTimeout(() => { used.current = false }, touch ? 500 : 0)
       if (held && hand.k === 'shift') { used.current = true; now.current.onMenu({ k: 'shift', id: hand.s.id }, { x: x0, y: y0 }); return }
       if (!was || !c) return
       if (hand.k === 'usual') { now.current.onPlace(hand.u, c.dataset.staffId!, c.dataset.day!, areaOf(c)); return }
@@ -188,7 +193,7 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
     else if (e.pointerType === 'touch') { const n = t.closest<HTMLElement>('[data-testid="roster-person-name"]'); if (n) press(e, { k: 'person', id: n.closest<HTMLElement>('[data-person]')!.dataset.person! }); else if (cell && cell.dataset.staffId !== 'open') press(e, { k: 'empty', staff: cell.dataset.staffId!, day: cell.dataset.day!, area: areaOf(cell) }) }
   }
   /** Press and hold on a phone or tablet: the same menu as a right click. */
-  const press = (e: RPointer<HTMLElement>, m: MenuFor) => { const x = e.clientX, y = e.clientY, t = setTimeout(() => { off(); used.current = true; now.current.onMenu(m, { x, y }) }, 480), mv = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > 9) off() }, off = () => { clearTimeout(t); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', off); window.addEventListener('pointercancel', off) }
+  const press = (e: RPointer<HTMLElement>, m: MenuFor) => { const x = e.clientX, y = e.clientY; holdPress({ x, y, at: e.timeStamp }, () => { used.current = true; now.current.onMenu(m, { x, y }) }) }
   const menu = (e: RMouse<HTMLDivElement>) => {
     const t = e.target as HTMLElement, chip = t.closest<HTMLElement>('.wg-chip'), cell = t.closest<HTMLElement>('[data-testid="roster-cell"]'), row = t.closest<HTMLElement>('[data-person]'), p = { x: e.clientX, y: e.clientY }
     if (chip && chip.dataset.staffId === 'open') { e.preventDefault(); onOpen(chip.dataset.shiftId!) } else if (chip) { e.preventDefault(); onMenu({ k: 'shift', id: chip.dataset.shiftId! }, p) } else if (cell && cell.dataset.staffId !== 'open') { e.preventDefault(); onMenu({ k: 'empty', staff: cell.dataset.staffId!, day: cell.dataset.day!, area: areaOf(cell) }, p) } else if (row) { e.preventDefault(); onMenu({ k: 'person', id: row.dataset.person! }, p) }

@@ -30,6 +30,7 @@ import type { Opening } from '@/lib/staff/scheduler'
 import { Timecard } from '@/components/staff/Timecard'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
+import { planWeek, type SalesPlan } from '@/lib/staff/sales-plan'
 import SalesPlanDrawer from '@/components/staff/SalesPlanDrawer'
 import RosterPriceCard from '@/components/staff/RosterPriceCard'
 import RosterRuleCheck, { type RuleBreach } from '@/components/staff/RosterRuleCheck'
@@ -508,6 +509,16 @@ export default function RosterPage() {
     more: moreItems,
   }
   const drawn = !loadFailed && !lineFailed && !loading && !!line && line.week === weekStart
+  // TEAM-7 — the week's forecast and wage target are the sales plan's, worked out once, by the same code. Read after the roster is up, so opening it
+  // costs nothing, and again only when the week, the site or the owner's target changes.
+  const [plan, setPlan] = useState<SalesPlan | null>(null), seesPay = line?.pay === true
+  useEffect(() => {
+    if (!drawn || !seesPay) return
+    let live = true
+    const t = setTimeout(() => { read<SalesPlan>(`/api/staff/sales-plan?week=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { what: 'the sales plan', quiet: true }).then(p => { if (live) setPlan(p) }).catch(() => undefined) }, 1200)
+    return () => { live = false; clearTimeout(t) }
+  }, [drawn, seesPay, weekStart, site, targetPct, read])
+  const planned = plan && plan.week === weekStart && plan.money ? planWeek(plan, new Set(shifts.filter(s => !s.absent).map(s => s.start_time.slice(0, 10)))) : null
   // The cards that stood in a column under the schedule. On a laptop they are in the drawer over the strip; on a phone they are in the page as before.
   const tabs: DrawerTab[] = [
     { id: 'bad', label: 'Problems', n: breaches.length + conflicts.length, body: <>
@@ -515,7 +526,7 @@ export default function RosterPage() {
       {conflicts.length > 0 && <div className="py-2" style={{ marginBottom: 8 }}>{conflicts.map((c, i) => <p key={i} className="text-sm" style={{ color: 'var(--team-bad, #F6A5A0)', margin: '2px 0' }}>{c}</p>)}</div>}
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
       {shifts.length > 0 ? <>
-        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} line={line} listed={drawn} onChecked={onChecked} />
+        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} line={line} listed={drawn} plan={planned} onChecked={onChecked} />
         <a href={printHref} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print {seen.published ? 'what staff can see' : 'the saved roster'} for the wall →</a>
       </> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>No shifts on this week yet, so there is nothing to check.</p>}
     </> },
@@ -592,7 +603,7 @@ export default function RosterPage() {
       {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
       <div style={wide ? { position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : { position: 'relative' }}>
         {drawn ? <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
-          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy} saved={savedAs.current} priced={pricedDays} targetPct={targetPct} side={split && wide && focus ? <Timecard key={focus + weekStart} staffId={focus} week={weekStart} onGo={beside} onClose={() => beside(focus, weekStart, false)} /> : null} bid={(business as unknown as { id?: string } | null)?.id ?? null} focus={focus}
+          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy} saved={savedAs.current} priced={pricedDays} wageTarget={planned?.target_cents ?? null} side={split && wide && focus ? <Timecard key={focus + weekStart} staffId={focus} week={weekStart} onGo={beside} onClose={() => beside(focus, weekStart, false)} /> : null} bid={(business as unknown as { id?: string } | null)?.id ?? null} focus={focus}
           onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onPatch={patchShift} templates={usualFrom} past={{ undo, redo }} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />
         : <>
           <RosterBar base={barBase} />

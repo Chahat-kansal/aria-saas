@@ -50,7 +50,7 @@ async function _POST(req: Request) {
   const budget = siteId ? rules.outlet_budget_cents[siteId] ?? null : null
   const eff = effectiveRules(ctx.awards)
   return NextResponse.json({
-    week_start: week, published, breaches, stops: stopped(breaches, rules).map(b => b.text), budget: may(actor, 'see_pay_rates') && budget && cost !== null ? { cents: budget, cost_cents: cost.cents, missing: cost.missing } : null, target, target_pct: rules.labour_target_pct, pay_notes: [...payNotes],
+    week_start: week, published, breaches, stops: stopped(breaches, rules).map(b => b.text), budget: may(actor, 'see_pay_rates') && budget && cost !== null ? { cents: budget, cost_cents: cost.cents, missing: cost.missing } : null, target, cost, target_pct: rules.labour_target_pct, pay_notes: [...payNotes],
     rules: { confirmed: eff.confirmed, names: eff.names, read_on: AWARD_RULES[eff.awards[0]].read_on, sources: eff.awards.map(k => ({ name: AWARD_RULES[k].name, url: AWARD_RULES[k].source_url, current_to: AWARD_RULES[k].current_to })) },
   })
 }

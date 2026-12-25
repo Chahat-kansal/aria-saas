@@ -186,3 +186,19 @@ describe('sales per hour of work', () => {
   })
   it('nonsense is refused, and a manager without pay rights is not told the figure', async () => { expect(await put(0)).toBe(400); h.actor = manager('edit_roster'); expect((await read()).plan.per_hour).toBeNull() })
 })
+
+describe('TEAM-7 round 3 — one wage target for the week, on every screen', async () => {
+  const { planWeek } = await import('./sales-plan'), { targetLine } = await import('./roster-check')
+  const d = (date: string, o: Record<string, unknown> = {}) => ({ date, holiday: null, past: false, till: 1000, typed: null, forecast: 1000, source: 'till', week_before: null, year_before: null, actual: null, hours_needed: 10, needed_note: null, hours_rostered: 0, cost_cents: null, target_cents: 25000, target_from: 'share', ...o }) as never
+  it('adds up the days the shop needs people or has them on', () => { expect(planWeek({ target_pct: 25, days: [d('1'), d('2')] }, new Set())).toEqual({ forecast: 2000, target_cents: 50000, target_pct: 25 }) })
+  it('a shut day adds nothing; a day with people on and no figure makes the week unknown, never smaller', () => {
+    const shut = d('2', { forecast: null, target_cents: null, hours_needed: null, needed_note: 'Closed' })
+    expect(planWeek({ target_pct: 25, days: [d('1'), shut] }, new Set(['1']))).toMatchObject({ forecast: 1000, target_cents: 25000 }); expect(planWeek({ target_pct: 25, days: [d('1'), shut] }, new Set(['1', '2']))).toMatchObject({ forecast: null, target_cents: null })
+    expect(planWeek({ target_pct: 25, days: [shut] }, new Set())).toMatchObject({ forecast: null, target_cents: null })
+  })
+  it('the roster check’s sentence comes out the same as the plan’s own sum', () => { const w = planWeek({ target_pct: 25, days: [d('1'), d('2')] }, new Set()), t = targetLine(w.target_pct, 60000, w.forecast, 0); expect(t).toMatchObject({ pct: 30, over: true }); expect(t.text).toContain('over your 25% target by about $100') })
+  it('the strip and the check read the plan, and nothing on the roster page works a target out for itself', async () => {
+    const read = (f: string) => readFileSync(f, 'utf8'), page = read('src/app/dashboard/staff/roster/page.tsx'), sched = read('src/components/staff/Schedule.tsx')
+    expect(page).toContain('wageTarget={planned?.target_cents ?? null}'); expect(page).toContain('plan={planned}'); expect(sched).not.toMatch(/forecast_sales|targetPct/)
+  })
+})
