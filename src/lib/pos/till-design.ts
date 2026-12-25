@@ -17,6 +17,29 @@ const EVENT = 'aria:till-design'
 /** Anything unknown is the first design. */
 export const tillDesignFrom = (stored: string | null): TillDesign => TILL_DESIGNS.find(d => d.id === stored)?.id ?? TILL_DESIGNS[0].id
 
+/** What this device picked. null: nothing yet, or the current till, so Terminal opens the current till. */
+export const tillChoiceFrom = (stored: string | null): TillDesign | null => TILL_DESIGNS.find(d => d.id === stored)?.id ?? null
+
+/** undefined until it has been read. */
+export function useTillChoice(): TillDesign | null | undefined {
+  const [choice, show] = useState<TillDesign | null | undefined>(undefined)
+  useEffect(() => {
+    const read = () => { let v: string | null = null; try { v = localStorage.getItem(TILL_DESIGN_KEY) } catch { /* private window: the current till */ } show(tillChoiceFrom(v)) }
+    const here = (e: Event) => show(tillChoiceFrom((e as CustomEvent<string>).detail))
+    const elsewhere = (e: StorageEvent) => { if (e.key === TILL_DESIGN_KEY) read() }
+    read()
+    window.addEventListener(EVENT, here); window.addEventListener('storage', elsewhere)
+    return () => { window.removeEventListener(EVENT, here); window.removeEventListener('storage', elsewhere) }
+  }, [])
+  return choice
+}
+
+/** Back to the current till on this device. */
+export function leaveNewTill() {
+  try { localStorage.removeItem(TILL_DESIGN_KEY) } catch { /* private window */ }
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: 'current' }))
+}
+
 export type Mode = 'dark' | 'light'
 export const modeFrom = (v: string | null): Mode => (v === 'light' ? 'light' : 'dark')
 /** Light or dark: the same switch as in the side menu's account menu (html[data-theme] and `pos_theme`), only easier to find. */
@@ -38,7 +61,7 @@ export function useTillDesign(): [TillDesign, (d: TillDesign) => void] {
   const [design, show] = useState<TillDesign>(TILL_DESIGNS[0].id)
   useEffect(() => {
     const read = () => { try { show(tillDesignFrom(localStorage.getItem(TILL_DESIGN_KEY))) } catch { /* private window: the first design */ } }
-    const here = (e: Event) => show((e as CustomEvent<TillDesign>).detail)
+    const here = (e: Event) => show(tillDesignFrom((e as CustomEvent<string>).detail))
     const elsewhere = (e: StorageEvent) => { if (e.key === TILL_DESIGN_KEY) read(); if (e.key === 'pos_theme' && e.newValue) document.documentElement.setAttribute('data-theme', modeFrom(e.newValue)) } // changed in Settings in another tab: an open till follows without a reload
     read()
     window.addEventListener(EVENT, here); window.addEventListener('storage', elsewhere)

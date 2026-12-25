@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { modeFrom, TILL_DESIGNS, tillDesignFrom } from './till-design'
+import { modeFrom, TILL_DESIGNS, tillChoiceFrom, tillDesignFrom } from './till-design'
 
 /**
  * TILL-NEXT — /pos/terminal-next is a copy of the till in a new design, on trial beside the current one.
@@ -61,5 +61,12 @@ describe('the new till does what the current till does', () => {
     expect(TILL_DESIGNS.map(d => d.id)).toEqual(['docket', 'counter', 'tiles'])
     expect([modeFrom('light'), modeFrom('dark'), modeFrom(null)]).toEqual(['light', 'dark', 'dark'])
     expect([tillDesignFrom('counter'), tillDesignFrom('nonsense'), tillDesignFrom(null)]).toEqual(['counter', 'docket', 'docket'])
+  })
+  it('the Terminal button opens what this device chose, and the current till until it chooses', () => {
+    expect([null, 'nonsense', 'current', 'docket', 'counter', 'tiles'].map(tillChoiceFrom)).toEqual([null, null, null, 'docket', 'counter', 'tiles'])
+    const layout = read('terminal/layout.tsx')
+    expect(layout).toMatch(/choice === undefined\) return wait/) // never start one till and swap it for the other
+    expect(layout).toMatch(/choice \? <NewTill \/> : <>\{children\}<\/>/)
+    expect(NEW).toMatch(/href="\/pos\/terminal" onClick=\{leaveNewTill\}/) // or "Back to the current till" would come straight back here
   })
 })

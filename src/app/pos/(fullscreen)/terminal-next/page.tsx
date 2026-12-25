@@ -7,7 +7,7 @@
 'use client'
 import './till-next.css';
 import './till-designs.css';
-import { useTillDesign } from '@/lib/pos/till-design';
+import { leaveNewTill, useTillDesign } from '@/lib/pos/till-design';
 import DesignPicker from '@/components/pos/till-next/DesignPicker';
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost';
 import { useEffect, useCallback, useRef, useMemo } from 'react';
@@ -3071,7 +3071,7 @@ export default function TerminalPage() {
                   <a href="/pos/cash"><Wallet size={19} aria-hidden />Cash Management</a>
                   <Link href="/pos/ask"><Sparkles size={19} aria-hidden />Ask Aria, full page</Link>
                   <button onClick={() => window.dispatchEvent(new CustomEvent('pos-open-sidebar'))}><Menu size={19} aria-hidden />Everything else</button>
-                  <a href="/pos/terminal"><ArrowLeftRight size={19} aria-hidden />Back to the current till</a>
+                  <a href="/pos/terminal" onClick={leaveNewTill}><ArrowLeftRight size={19} aria-hidden />Back to the current till</a>
                 </ToolGroup>
               </div>
               {lowStockItems.length > 0 && (
