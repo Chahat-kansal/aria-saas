@@ -89,12 +89,12 @@ async function judge(bar, size, file) {
   return { size, status: why.length ? 'RED' : 'GREEN', why, clean, bent, mustGoRed, proven: flipped.length > 0, flipped }
 }
 
-const save = opt('save', '')
+const save = opt('save', ''), about = opt('about', '') // --about "production build of 1e83a6d2": what was running, kept with the result and printed on the board
 /** Kept after every bar, so a run that is cut short still leaves what it measured. */
 function keep(r) {
   if (!save || r.status === 'NOT WRITTEN') return
   const kept = existsSync(save) ? JSON.parse(readFileSync(save, 'utf8')) : {}, at = new Date().toISOString(), was = kept[r.bar.id]
-  const sizes = (onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes).map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, proven: s.proven === true, at: s.at ?? at, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } }))
+  const sizes = (onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes).map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, proven: s.proven === true, at: s.at ?? at, about: s.about ?? about, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } }))
   kept[r.bar.id] = { status: sizes.every(s => s.status === 'GREEN') && r.bar.sizes.every(z => sizes.some(s => s.size === z)) ? 'GREEN' : 'RED', at, sizes }
   writeFileSync(save, JSON.stringify(kept, null, 1))
 }
@@ -126,7 +126,6 @@ for (const bar of wanted) {
 // held for a few minutes at a time). --md with --save writes the board from everything kept; a bar whose check has not been run says so, and is red.
 if (save) {
   const kept = existsSync(save) ? JSON.parse(readFileSync(save, 'utf8')) : {}, at = new Date().toISOString()
-  for (const r of []) if (r.status !== 'NOT WRITTEN') { const was = kept[r.bar.id]; const sizes = onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes; kept[r.bar.id] = { status: sizes.every(s => s.status === 'GREEN') && r.bar.sizes.every(z => sizes.some(s => s.size === z)) ? 'GREEN' : 'RED', at, sizes: sizes.map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, proven: s.proven === true, at: s.at ?? at, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } })) } }
   writeFileSync(save, JSON.stringify(kept, null, 1))
   if (md) { results.length = 0; for (const bar of BARS) { const k = kept[bar.id], file = here(`./checks/bar-${String(bar.id).padStart(2, '0')}.mjs`); results.push(k ? { bar, status: k.status, sizes: k.sizes } : existsSync(file) ? { bar, status: 'RED', sizes: [], unrun: true } : { bar, status: 'NOT WRITTEN', sizes: [] }) } }
 }
@@ -137,12 +136,12 @@ if (md) {
   if ((only || onlySize) && !save) { console.log('The scoreboard file is only written from a full run (no --bar, no --size), or from kept results (--save).'); process.exit(2) }
   const key = await db.shop().catch(() => ({})), git = (() => { try { return execSync('git rev-parse --short HEAD', { cwd: here('.') }).toString().trim() } catch { return 'unknown' } })()
   const cell = s => String(s).replace(/\|/g, '/').replace(/\n/g, ' ')
-  const line = r => r.unrun ? 'the check is written and has not been run yet' : r.status === 'NOT WRITTEN' ? 'no check written yet' : r.sizes.map(s => `${s.size}: ${s.clean.measured || (s.clean.crashed ? 'the check stopped' : 'nothing measured')}`).join('. ')
+  const line = r => r.unrun ? 'the check is written and has not been run yet' : r.status === 'NOT WRITTEN' ? 'no check written yet' : r.sizes.map(s => `${s.size}${s.about ? ` (${s.about})` : ''}: ${s.clean.measured || (s.clean.crashed ? 'the check stopped' : 'nothing measured')}`).join('. ')
   const L = []
   L.push('# Team scoreboard', '')
   L.push(`Written by \`node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md\` from a real run. Do not edit by hand: run it again.`, '')
   L.push(`- Run on ${key.today ?? 'unknown'} (venue day), code at commit \`${git}\`, against the 35-person pretend shop (\`SHOP=big\`, week of ${key.week_start ?? 'unknown'}). No real database was touched.`)
-  L.push('- The app ran on the development server, which is slower than the built app. Every time below is from that server.')
+  L.push('- The app ran on the development server, which is slower than the built app. Every time below is from that server, unless the line names another build or branch in brackets.')
   L.push('- GREEN needs every pass condition of the bar proved at every size it is judged at, from stored data and from the screen after a reload, and the check must go red when one thing is deliberately broken. NOT WRITTEN counts as red.')
   L.push('- "Goes red when broken" is yes only when the whole check, as it is now, ran to its end at every size and turned red on its deliberate break. A check that stops at a missing name is "not yet", whatever an earlier version of it proved.')
   L.push('', `**${count('GREEN')} green, ${count('RED')} red, ${count('NOT WRITTEN')} not written, of ${results.length}.**`, '')

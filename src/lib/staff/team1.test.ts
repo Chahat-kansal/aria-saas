@@ -255,6 +255,24 @@ describe('leave', () => {
     expect(res.status).toBe(200)
     expect(h.t.staff_availability.map(r => [r.unavailable_from, r.unavailable_until])).toEqual([['00:00', '09:00'], ['15:00', '23:59']])
   })
+  it("TEAM-7 — can't work on one date: one dated row, their usual week untouched, the same one twice is one, and a bad or past date is refused", async () => {
+    const { POST } = await import('@/app/api/staff/availability/route')
+    h.t.staff_availability = [{ id: 'old', business_id: 'b1', staff_member_id: 'ana', day_of_week: 2, unavailable_from: null, unavailable_until: null, is_recurring: true }]
+    const put = async (b: object) => (POST as (r: Request) => Promise<Response>)(new Request('http://x', { method: 'POST', body: JSON.stringify({ staff_member_id: 'ana', available: false, ...b }) })), on = '2099-03-03'
+    expect((await put({ specific_date: on })).status).toBe(200); expect((await put({ specific_date: on })).status).toBe(200)
+    expect(h.t.staff_availability).toHaveLength(2); expect(h.t.staff_availability[0].id).toBe('old'); expect(h.t.staff_availability[1]).toMatchObject({ specific_date: on, is_recurring: false, unavailable_from: null }); expect(h.t.staff_availability[1].day_of_week ?? null).toBeNull()
+    for (const bad of ['2020-01-01', '2099-13-40', 'tuesday']) expect((await put({ specific_date: bad })).status, bad).toBe(400)
+    expect((await put({ specific_date: on, start_time: '15:00', end_time: '09:00' })).status).toBe(400); expect(h.t.staff_availability).toHaveLength(2)
+  })
+  it('TEAM-7 — every reader takes a dated row as that one date, never as every week', async () => {
+    const { unavailableOn, clashesWithAvailability } = await import('./roster-shape'), { isUnavailable } = await import('./roster-cover'), { cantWork } = await import('./dayline'), { whyNotFree } = await import('./who-is-free'), { cellState } = await import('./schedule-grid')
+    // 3 March 2099 is a Tuesday. day_of_week is set on purpose: the date must win over it.
+    const row = { staff_member_id: 'ana', day_of_week: 2, specific_date: '2099-03-03', unavailable_from: null, unavailable_until: null }, that = '2099-03-03', next = '2099-03-10'
+    for (const [day, off] of [[that, true], [next, false]] as const) {
+      expect(unavailableOn(row, day)).toBe(off); expect(clashesWithAvailability(row, `${day}T09:00:00`, `${day}T12:00:00`)).toBe(off); expect(isUnavailable([row] as never, 'ana', day, '09:00', '12:00')).toBe(off)
+      expect(cantWork([row], 'ana', day).length > 0).toBe(off); expect(!!cellState('ana', day, [], [row]).cant).toBe(off); expect(!!whyNotFree('ana', `${day}T09:00:00`, `${day}T12:00:00`, { shifts: [], leave: [], unavailable: [row] })).toBe(off)
+    }
+  })
 })
 
 describe('what the staff member is told', () => {

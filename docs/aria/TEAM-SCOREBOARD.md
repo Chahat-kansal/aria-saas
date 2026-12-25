@@ -2,8 +2,8 @@
 
 Written by `node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md` from a real run. Do not edit by hand: run it again.
 
-- Run on 2026-12-25 (venue day), code at commit `bfdd614c`, against the 35-person pretend shop (`SHOP=big`, week of 2026-12-21). No real database was touched.
-- The app ran on the development server, which is slower than the built app. Every time below is from that server.
+- Run on 2026-12-25 (venue day), code at commit `0769e53e`, against the 35-person pretend shop (`SHOP=big`, week of 2026-12-21). No real database was touched.
+- The app ran on the development server, which is slower than the built app. Every time below is from that server, unless the line names another build or branch in brackets.
 - GREEN needs every pass condition of the bar proved at every size it is judged at, from stored data and from the screen after a reload, and the check must go red when one thing is deliberately broken. NOT WRITTEN counts as red.
 - "Goes red when broken" is yes only when the whole check, as it is now, ran to its end at every size and turned red on its deliberate break. A check that stops at a missing name is "not yet", whatever an earlier version of it proved.
 
@@ -13,7 +13,7 @@ Written by `node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md` fr
 |---|---|---|---|---|
 | 1 | RED | not yet | laptop: not built: sales-plan[data-week="2026-12-28"] not found | Sales forecast per day appears with no typing, from the till |
 | 2 | RED | not yet | laptop: not built: sales-plan[data-week="2026-12-21"] not found | Each day shows hours needed and a wage target, with rostered hours and cost against them, live |
-| 3 | RED | not yet | laptop: 0 of 35 people in sight without scrolling (needs 20); week opened in 4.0 s (needs under 2 s); row shows name, rostered hours, agreed hours; name column fixed, day row fixed | At 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference |
+| 3 | RED | yes | laptop (roster branch 1e83a6d2, production build): 20 of 35 people in sight without scrolling (needs 20); week opened in 3.05 s, middle of five (needs under 2 s); row shows name, area, rostered hours, agreed hours, difference; name column fixed, day row fixed; sorts by 5 of 5 | At 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference |
 | 4 | RED | not yet | laptop: not built: roster-grid not found | Day, week, 4 weeks and custom dates, with presets (today, this week, next week, last week) |
 | 5 | RED | not yet | laptop: not built: roster-grid not found | Availability and approved leave are painted on every row before the first shift is added |
 | 6 | RED | not yet | laptop: not built: roster-grid not found. phone: not built: roster-grid not found | Add a shift in one drag in under 3 seconds |
@@ -23,7 +23,7 @@ Written by `node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md` fr
 | 10 | RED | not yet | laptop: not built: roster-grid not found | A 1 to 4 week repeating pattern per person fills future weeks |
 | 11 | RED | not yet | laptop: not built: roster-grid not found | One button builds the week: no rule broken, everyone within 2 hours of agreed hours, nobody on leave rostered, every needed hour covered or shown as an open shift |
 | 12 | RED | not yet | laptop: not built: roster-grid not found | Breaking a rule shows a named alert on that shift within a second, in words |
-| 13 | RED | not yet | laptop: not built: roster-grid not found | Open shifts sit in a top row |
+| 13 | RED | not yet | laptop (roster branch 1e83a6d2, production build): not built: roster-drawer-tab[data-tab="shape"] not found | Open shifts sit in a top row |
 | 14 | RED | not yet | laptop: not built: roster-grid not found | One entry for many people at once (a public holiday, a meeting) |
 | 15 | RED | not yet | laptop: not built: roster-grid not found | Publishing tells each person their shifts |
 | 16 | RED | yes | laptop: 1 of 1 coming shifts in words; the week's 38 hours shown: no (it says 7h 36m). phone: 1 of 1 coming shifts in words; the week's 38 hours shown: no (it says 7h 36m) | Staff see their shifts and hours on their phone, in words |
@@ -68,22 +68,23 @@ Each day shows hours needed and a wage target, with rostered hours and cost agai
 
 At 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference. Name column and day row stay fixed. Sort by any column in one click. A week opens in under 2 seconds.
 
-**laptop (1366x768): RED.** 0 of 35 people in sight without scrolling (needs 20); week opened in 4.0 s (needs under 2 s); row shows name, rostered hours, agreed hours; name column fixed, day row fixed
+**laptop (1366x768): RED.** 20 of 35 people in sight without scrolling (needs 20); week opened in 3.05 s, middle of five (needs under 2 s); row shows name, area, rostered hours, agreed hours, difference; name column fixed, day row fixed; sorts by 5 of 5
 
 - ok, stored data: 35 people and the week of about 150 shifts are stored: 35 people, 146 shifts
 - ok, on screen after a reload: all 35 stored people have a row on the roster: 35 rows
-- RED, on screen after a reload: at least 20 people rows wholly in sight without scrolling: 0 of 35 in sight (a row is 53px tall) (needs 20 or more)
+- ok, on screen after a reload: at least 20 people rows wholly in sight without scrolling: 20 of 35 in sight (a row is 26px tall)
 - ok, on screen after a reload: each row shows the name: 35 of 35
-- RED, on screen after a reload: each row shows the area or areas the person is rostered in: 0 of 35 rostered people (needs 35 of 35)
+- ok, on screen after a reload: each row shows the area or areas the person is rostered in: 35 of 35 rostered people
 - ok, on screen after a reload: each row shows the rostered hours stored for that person: 35 of 35
 - ok, on screen after a reload: each row with agreed hours shows them: 23 of 23
-- RED, on screen after a reload: each row whose rostered and agreed hours differ shows the difference: 0 of 4 (needs 4 of 4)
-- ok, on screen after a reload: the name column stays fixed when the week is scrolled sideways: fixed over a 330px scroll
-- ok, on screen after a reload: the day row stays fixed when the people are scrolled down: fixed over a 400px scroll
-- RED, on screen after a reload: one click on a heading sorts by it, for name, area, rostered hours, agreed hours and difference: headings that sort: name, hours, agreed or wanted; none for area, difference (needs all five)
-- RED, on screen after a reload: the week opens in under 2 seconds: 4.0 s at best (three opens: 11.5 s, 4.0 s, 4.4 s) (needs under 2 s)
-- note: The time is from asking for the page to the first person row and the first shift being drawn, on the development server.
-- must go red: went red as it must (10 of the 35 people are dropped from what the screen is sent): 1 thing turned red
+- ok, on screen after a reload: each row whose rostered and agreed hours differ shows the difference, over or under: 4 of 4
+- ok, on screen after a reload: one click on a heading sorts by it, for name, area, rostered hours, agreed hours and difference: all five
+- ok, on screen after a reload: the name column stays fixed when the week is scrolled sideways: fixed over a 400px scroll (in a 1000px wide window)
+- ok, on screen after a reload: the day row stays fixed when the people are scrolled down: fixed over a 382px scroll
+- RED, on screen after a reload: the week opens in under 2 seconds: 3.1 s, the middle of five opens (3.85, 3.05, 2.91, 2.95, 3.13 s) (needs under 2 s)
+- note: Cut short with dots on screen: 11 names, 15 areas. The full words are in the row but a person cannot read the end of them.
+- note: The time is from asking for the page to the first person row and the first shift being drawn.
+- must go red: went red as it must (10 of the 35 people are dropped from what the screen is sent): 3 things turned red
 
 ### Bar 4: RED
 
@@ -185,11 +186,12 @@ Breaking a rule shows a named alert on that shift within a second, in words.
 
 Open shifts sit in a top row. People needed against rostered shows per hour, by area, while editing.
 
-**laptop (1366x768): RED.** not built: roster-grid not found
+**laptop (1366x768): RED.** not built: roster-drawer-tab[data-tab="shape"] not found
 
 - ok, stored data: this week has 3 open shifts stored: 3
-- RED, not built: roster-grid not found
-- must go red: cannot be tried until it is built
+- ok, on screen after a reload: the open row is above every person row and holds the 3 stored open shifts: above the people, 3 open chips
+- RED, not built: roster-drawer-tab[data-tab="shape"] not found
+- must go red: not proven yet: the check ends at a missing name, so its broken run cannot be tried
 
 ### Bar 14: RED
 

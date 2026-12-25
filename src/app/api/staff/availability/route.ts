@@ -6,6 +6,9 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+import { checkOneOff } from '@/lib/staff/availability-rules'
+import { venueToday } from '@/lib/staff/schedule-week'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
 // M21 — one staff member's availability for one weekday. The handler keeps its own defaults.
 const AvailabilityBody = z.object({
@@ -15,6 +18,8 @@ const AvailabilityBody = z.object({
   start_time: z.string().nullish(),
   end_time: z.string().nullish(),
   notes: z.string().nullish(),
+  /** TEAM-7 — one date only, from the roster: they can't work then. Their usual week is not touched. */
+  specific_date: z.string().nullish(),
 }).passthrough()
 
 async function _GET(req: Request) {
@@ -49,6 +54,18 @@ async function _POST(req: Request) {
     .select('id').eq('id', staff_member_id).eq('business_id', bid).maybeSingle()
   if (memberErr) return NextResponse.json({ error: memberErr.message }, { status: 500 })
   if (!member) return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
+  if (body.specific_date) {
+    // The same row, by the same rule, as the staff app writes for a one-off: a date, no weekday, not repeating.
+    const one = checkOneOff({ specific_date: body.specific_date, unavailable_from: start_time, unavailable_until: end_time, reason: notes }, venueToday(await resolveBusinessTimezone(bid)))
+    if (!one.ok) return NextResponse.json({ error: one.error }, { status: 400 })
+    const { data: had, error: hadErr } = await supabaseAdmin.from('staff_availability').select('*').eq('business_id', bid).eq('staff_member_id', staff_member_id).eq('is_recurring', false).eq('specific_date', one.row.specific_date).limit(20)
+    if (hadErr) return NextResponse.json({ error: hadErr.message }, { status: 500 })
+    const hm = (v: string | null) => (v ? v.slice(0, 5) : null), dup = (had ?? []).find(r => hm(r.unavailable_from) === one.row.unavailable_from && hm(r.unavailable_until) === one.row.unavailable_until)
+    if (dup) return NextResponse.json({ availability: dup, rows: [dup] })
+    const { data: made, error: madeErr } = await supabaseAdmin.from('staff_availability').insert({ business_id: bid, staff_member_id, ...one.row, is_recurring: false }).select()
+    if (madeErr) return NextResponse.json({ error: madeErr.message }, { status: 500 })
+    return NextResponse.json({ availability: made?.[0] ?? null, rows: made ?? [] })
+  }
   const day = Number(day_of_week)
   if (day_of_week == null || !Number.isInteger(day) || day < 0 || day > 6) return NextResponse.json({ error: 'day_of_week must be 0 (Sunday) to 6 (Saturday)' }, { status: 400 })
   // TEAM-1 — the table holds when someone CAN'T work: unavailable_from, unavailable_until, reason. This wrote available, start_time,

@@ -24,6 +24,8 @@ async function _GET(req: Request) {
 }
 const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), staff_id: z.string().min(1).max(40), pattern: z.unknown(), weeks_ahead: z.number().int().min(1).max(12) }),
+  /** TEAM-7 — fill the weeks ahead again, as the pattern stands. Weeks it has filled once are left alone, so a shift the owner took off stays off. */
+  z.object({ action: z.literal('fill'), staff_id: z.string().min(1).max(40), weeks_ahead: z.number().int().min(1).max(12) }),
   z.object({ action: z.literal('auto'), on: z.boolean() }),
   z.object({ action: z.literal('clear'), staff_id: z.string().min(1).max(40) }),
 ])
@@ -44,6 +46,11 @@ async function _POST(req: Request) {
   const by = { user_id: g.actor.userId, name: `${g.actor.name} (repeating pattern)` }, fail = (error: string, status = 400) => NextResponse.json({ error }, { status })
   if (isOwn(g.actor, b.staff_id)) return deny(OWN_RECORD)
   const was = readPattern(await readOwnFields(g.bid, b.staff_id))
+  if (b.action === 'fill') {
+    if (!was) return fail('There is no pattern to fill from yet. Save one first.', 409)
+    const refused = await logTeamUse(g.actor, 'edit_roster', 'Filled the weeks ahead from a repeating pattern', { type: 'staff_members', id: b.staff_id }); if (refused) return refused
+    return NextResponse.json({ ok: true, ...(await fillPattern(g.bid, b.staff_id, was, { weeks: b.weeks_ahead, by, onlyNew: true })) })
+  }
   const next = b.action === 'save' ? checkPattern(b.pattern) : null
   if (next && 'error' in next) return fail(next.error)
   if (!next && !was) return NextResponse.json({ ok: true, weeks: [] })

@@ -110,6 +110,12 @@ describe('on the saved roster', () => {
     at(NEXT)!.shifts = []; rowsOf('agent_settings').push({ business_id: 'b1', agent_type: 'roster_patterns', enabled: false, config: { on: true }, updated_at: 'v1' }); expect(await keepPatternsFilled()).toEqual({ people: 1, added: 0, failed: [] }); expect(live(NEXT)).toHaveLength(0)
     await call(POSTpattern, { action: 'clear', staff_id: ANA }); expect(live('2027-02-22')).toHaveLength(0)
   })
+  it('TEAM-7 — filling again adds only weeks not filled before, so a shift taken off stays off; with no pattern it says so; a manager needs the same permission as to save', async () => {
+    expect((await call(POSTpattern, { action: 'fill', staff_id: ANA, weeks_ahead: 4 })).status).toBe(409)
+    await call(POSTpattern, { action: 'save', staff_id: ANA, pattern, weeks_ahead: 1 }); expect(live(NEXT)).toHaveLength(1); at(NEXT)!.shifts = []
+    const r = await call(POSTpattern, { action: 'fill', staff_id: ANA, weeks_ahead: 4 }); expect(r.status).toBe(200); expect(live(NEXT), 'the one taken off').toHaveLength(0); expect(live('2027-02-22')).toHaveLength(1); expect(r.j.weeks.some((w: J) => w.week === NEXT)).toBe(false)
+    manager(BEN, ['approve_leave']); expect((await call(POSTpattern, { action: 'fill', staff_id: ANA, weeks_ahead: 4 })).status).toBe(403); manager(BEN, ['edit_roster']); expect((await call(POSTpattern, { action: 'fill', staff_id: BEN, weeks_ahead: 4 })).status, 'never their own').toBe(403)
+  })
   it('nothing is filled by itself until the owner says so, and only the owner can', async () => {
     await call(POSTpattern, { action: 'save', staff_id: ANA, pattern, weeks_ahead: 1 }); expect(await keepPatternsFilled()).toMatchObject({ people: 0, added: 0 }); expect(at('2027-02-22')).toBeUndefined()
     expect((await call(POSTpattern, { action: 'auto', on: true })).status).toBe(200); expect(rowsOf('audit_logs').some(l => l.resource_type === 'roster_patterns')).toBe(true); expect(await keepPatternsFilled()).toEqual({ people: 1, added: 1, failed: [] }); expect(live('2027-02-22')).toHaveLength(1)
