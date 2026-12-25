@@ -91,7 +91,7 @@ export async function publishWeek(i: PublishInput): Promise<{ status: number; bo
   }
 
   const shiftsByStaff = new Map<string, ShiftEntry[]>()
-  for (const s of saved.roster ? usableShifts(saved.roster.shifts, venueTz).shifts : shifts) {
+  for (const s of Array.isArray(saved.roster?.shifts) ? usableShifts(saved.roster.shifts, venueTz).shifts : shifts) {
     if (s.absent) continue   // TEAM-5 — marked off it, so it is not in their message
     if (!shiftsByStaff.has(s.staff_member_id)) shiftsByStaff.set(s.staff_member_id, [])
     shiftsByStaff.get(s.staff_member_id)!.push(s)

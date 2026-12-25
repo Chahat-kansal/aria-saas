@@ -128,7 +128,7 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
     if (error.code === '23505' && !i.replace) return { ok: false, exists }
     return { ok: false, error: now.outletId ? error.message : 'Set up an outlet before saving a roster (' + error.message + ')' }
   }
-  await remember(String((data as RosterRow).id))
+  if (data) await remember(String((data as RosterRow).id))   // the history never undoes a save
   return { ok: true, roster: data as RosterRow }
 }
 
