@@ -40,7 +40,7 @@ const small = async () => { const s = await p.evaluate(() => [...document.queryS
 
 const W = (await rows('pos_rosters', '&published=eq.true'))[0].week_start, week = async () => (await rows('pos_rosters', '&week_start=eq.' + W))[0], state = () => p.locator('[data-seen]').first()
 // On a phone the views and the rarer buttons open from one button (TEAM-5B).
-const choices = async () => { const b = btn('Views, rules and more'); if (await b.count() && await b.isVisible()) await b.click() }
+const choices = async () => { const b = btn('Rules, breaks and more'); if (await b.count() && await b.isVisible()) await b.click() }
 const yes = () => p.once('dialog', d => d.accept().catch(() => {}))
 
 const ymd = d => d.toISOString().slice(0, 10), day = (s, n) => ymd(new Date(Date.parse(s + 'T12:00:00Z') + n * 86400000))
@@ -63,7 +63,7 @@ await step('today: it says a roster is waiting', async () => { const more = btn(
 await go('/dashboard/staff/roster?week=' + next)
 await step('roster: the top of the page, short', async () => { await see(/Your staff can.t see this week yet/); await p.evaluate(() => scrollTo(0, 0)); await wide() })
 await step('roster: Aria built it, and why there are gaps', async () => { await see(/Aria built this week by itself/); if (await p.getByText(/^Add shift/).count()) throw new Error('add form'); const w = btn('See why'); if (await w.count()) await w.click(); await p.locator('[aria-label="What Aria built"]').scrollIntoViewIfNeeded() })
-await step('roster: a shift says why it is there', async () => { await choices(); if (await btn('See the grid').count()) await tap('See the grid'); await p.locator('[aria-label^="Take "]').first().locator('xpath=..').click(); await p.locator('[data-why]').waitFor(); if (!(await p.getByText(/^Edit shift/).count())) throw new Error('not the edit form'); console.log('    ', await p.locator('[data-why]').innerText()) })
+await step('roster: a shift says why it is there', async () => { await p.locator('[data-shift]').first().click(); await p.locator('[data-why]').waitFor(); console.log('    ', await p.locator('[data-why]').innerText()) })
 // Staff: the first person's own shifts, published this week, marked as Aria's.
 const me = (await rows('staff_members', '&portal_enabled=eq.true'))[0]
 const r0 = await week(), me2 = r0.shifts.map(s => (s.start_time.slice(0, 10) >= today && s.staff_member_id === me.id ? { ...s, staff_member_id: me.id, ai_generated: true, why: 'Costs least of the 4 people free.' } : s)); await patch('pos_rosters', 'id=eq.' + r0.id, { shifts: me2 })

@@ -10,10 +10,9 @@ import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week
 import { clashesWithAvailability, finishDay, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
 import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
-import DayLine from '@/components/staff/DayLine'
+import Schedule from '@/components/staff/Schedule'
 import { awayWord, paidHours } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
-import RosterByArea from '@/components/staff/RosterByArea'
 import AriaBuilt from '@/components/staff/AriaBuilt'
 import RosterDraftPanel, { type DraftExtras } from '@/components/staff/RosterDraftPanel'
 import RosterGrid from '@/components/staff/RosterGrid'
@@ -74,11 +73,6 @@ export default function RosterPage() {
   const [conflicts, setConflicts] = useState<string[]>([])
   const [more, setMore] = useState(false)
   const [loadNote, setLoadNote] = useState<string | null>(null), [loadFailed, setLoadFailed] = useState(false)
-  const [byArea, setByArea] = useState(false)
-  // TEAM-2 — the third view. A phone opens on it, because the grid needs a wide screen; after that it opens on whichever was used last.
-  const [view, setView] = useState<'grid' | 'line'>('grid')
-  const pickView = (v: 'grid' | 'line') => { setView(v); try { localStorage.setItem('aria.roster.view', v) } catch { /* not kept */ } }
-  useEffect(() => { let v: string | null = null; try { v = localStorage.getItem('aria.roster.view') } catch { /* none kept */ } if (v === 'line' || (v === null && window.innerWidth < 820)) setView('line') }, [])
   const [line, setLine] = useState<DayLineData | null>(null), [lineFailed, setLineFailed] = useState(false)
   // M23 — read through the one cache: after a save on any screen this page reads again, and hours changed in Settings are
   // here when the owner comes back. Edits not yet saved are never read over (`dirty`, looked at when the answer lands).
@@ -113,6 +107,8 @@ export default function RosterPage() {
   }
 
   const weekDays = weekDatesFrom(weekStart)
+  /** Another week. Changes that are not saved would be lost, so it asks; false = the owner stayed. */
+  const openWeek = (m: string): boolean => { if (dirty.current && !confirm('This week has changes you have not saved. Leave them?')) return false; setWeekStart(m); return true }
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), Math.max(3000, msg.length * 70)) }
 
@@ -421,7 +417,7 @@ export default function RosterPage() {
         </div>
         {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         {/* TEAM-5 — on a phone this row pushed the shifts off the screen, so it opens from one button there. On a wide screen it is always out. */}
-        <button type="button" className="md:hidden" aria-expanded={more} onClick={() => setMore(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{more ? 'Fewer choices' : 'Views, rules and more'}</button>
+        <button type="button" className="md:hidden" aria-expanded={more} onClick={() => setMore(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{more ? 'Fewer choices' : 'Rules, breaks and more'}</button>
         <div className={more ? 'flex' : 'hidden md:flex'} style={{ flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
           <button type="button" className="md:hidden" onClick={() => void handleCopyLastWeek()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>Copy last week</button>
           <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
@@ -429,13 +425,11 @@ export default function RosterPage() {
           {seen.waiting && <button type="button" onClick={() => void dropChanges()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Drop my changes</button>}
           {seen.published && <button type="button" onClick={() => void takeBack()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Take it back from staff</button>}
           {shifts.length > 0 && <button type="button" onClick={handleClear} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Clear the week</button>}
-          {(areas.length > 0 || byArea) && <button type="button" aria-pressed={byArea && view === 'grid'} onClick={() => { pickView('grid'); setByArea(v => view === 'line' ? true : !v) }} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>{byArea && view === 'grid' ? 'See it by person' : 'See it by area'}</button>}
-          <button type="button" aria-pressed={view === 'line'} onClick={() => pickView(view === 'line' ? 'grid' : 'line')} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{view === 'line' ? 'See the grid' : 'Day line'}</button>
         </div>
         <RosterToolbar
           weekStart={weekStart}
-          onPrevWeek={() => setWeekStart(prev => addWeeks(prev, -1))}
-          onNextWeek={() => setWeekStart(prev => addWeeks(prev, 1))}
+          onPrevWeek={() => openWeek(addWeeks(weekStart, -1))}
+          onNextWeek={() => openWeek(addWeeks(weekStart, 1))}
           onCopyLastWeek={handleCopyLastWeek}
           onAIDraft={() => setDrafting(v => !v)}
           onSave={handleSave}
@@ -453,9 +447,10 @@ export default function RosterPage() {
 
       {!loading && !loadFailed && shifts.length > 0 && <div className="px-3 md:px-6 pt-3 flex-shrink-0"><AriaBuilt week={weekStart} site={site} published={seen.published} /></div>}
 
-      {view === 'line' && <div className="px-3 md:px-6 py-3 flex-shrink-0">
-        {loading ? <div aria-busy="true" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <DayLine data={line} failed={lineFailed} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} dirty={isDirty}
-          onChange={(next, said) => { setShifts(next); setIsDirty(true); detectConflicts(next); if (said) showToast(said) }} onEdit={handleShiftEdit} onAdd={handleCellClick} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} />}
+      {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
+      {!loadFailed && !lineFailed && <div className="px-3 md:px-6 py-3 flex-shrink-0">
+        {loading || !line || line.week !== weekStart ? <div aria-busy="true" aria-label="Loading the schedule" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} dirty={isDirty} areas={areas} published={seen.published}
+          onChange={(next, said) => { setShifts(next); setIsDirty(true); detectConflicts(next); if (said) showToast(said) }} onEdit={handleShiftEdit} onAdd={handleCellClick} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />}
       </div>}
 
       {/* AI Reasoning banner */}
@@ -571,13 +566,9 @@ export default function RosterPage() {
         </div>
       )}
 
-      {/* Grid */}
-      {view === 'grid' && <div className="flex-1 overflow-auto px-6 py-4">
-        {loading ? (
-          <div className="flex items-center justify-center h-32">
-            <div className="w-6 h-6 rounded-full border-2 border-[#7FB897] border-t-transparent animate-spin" />
-          </div>
-        ) : loadFailed ? null : byArea ? <RosterByArea shifts={shifts} days={weekDays} areas={areas} onEdit={handleShiftEdit} /> : (
+      {/* The plain grid, only when the schedule above could not be read */}
+      {lineFailed && !loading && !loadFailed && <div className="flex-1 overflow-auto px-6 py-4">
+        <p role="alert" style={{ fontSize: 14.5, margin: '0 0 10px' }}>Leave, open shifts and what each hour needs could not be read, so this is the plain week. You can still change it. <button type="button" onClick={() => void loadLine()} style={{ minHeight: 44, textDecoration: 'underline', background: 'none', border: 'none', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button></p>
           <RosterGrid
             loading={loading}
             weekDays={weekDays}
@@ -591,7 +582,6 @@ export default function RosterPage() {
             onShiftDelete={handleShiftDelete}
             timezone={venueTz}
           />
-        )}
       </div>}
 
       {/* Shift modal */}

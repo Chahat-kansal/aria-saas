@@ -156,7 +156,7 @@ function BidSheet({ id, onClose, onDone }: { id: string; onClose: () => void; on
   )
 }
 
-function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: (said: string) => void }) {
+export function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: (said: string) => void }) {
   const [f, setF] = useState({ date: '', start: '09:00', end: '15:00', break_minutes: '30', role: '', people: '1' }), [need, setNeed] = useState({ skill_id: '', cert: '', auto: false, max: '' }), [skills, setSkills] = useState<Array<{ id: string; name: string }>>([]), [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(v => ({ ...v, [k]: e.target.value }))
   const L = ({ t, children }: { t: string; children: ReactNode }) => <label style={{ display: 'block', fontSize: 14, color: C.muted }}><span style={{ display: 'block', margin: '0 0 5px' }}>{t}</span>{children}</label>

@@ -110,6 +110,11 @@ describe('the day it runs', () => {
   })
   it('not before 5 am, not on another day', async () => { set({}); await runAutoRosters(new Date('2027-01-25T17:30:00Z')); await runAutoRosters(new Date('2027-01-26T20:00:00Z')); expect(rowsOf('pos_rosters')).toHaveLength(0) })
   it('a week with anything on it is left exactly as it is', async () => { rowsOf('pos_rosters').push({ id: uid(9), business_id: 'b1', outlet_id: 'o1', week_start: WEEK, status: 'draft', published: false, updated_at: 'x', shifts: [{ id: 'mine', staff_member_id: uid(1), staff_name: 'Ana', start_time: WEEK + 'T09:00:00', end_time: WEEK + 'T12:00:00' }] }); const was = JSON.stringify(week()); set({}); await runAutoRosters(TUE); expect(JSON.stringify(week())).toBe(was); expect(doc().last.said).toContain('left as it is') })
+  it('agreed hours already on a person’s file count too, and a casual has none', async () => {
+    const on = (n: number, x: J) => Object.assign(rowsOf('staff_members')[n], x); on(3, { employment_type: 'part_time', custom_fields: { hr: { week_hours: 30 } } }); on(2, { custom_fields: { hr: { week_hours: 30 } } })
+    expect((await call(GET, '')).j.people.map((x: J) => x.on_file)).toEqual([null, null, null, 30]); set({}); await runAutoRosters(TUE)
+    const s = week()!.shifts as J[]; expect(s.filter(x => x.staff_member_id === uid(4)).reduce((t, x) => t + x.hours, 0)).toBeGreaterThanOrEqual(27); expect(s.some(x => x.staff_member_id === uid(3) && /contracted/.test(x.why ?? ''))).toBe(false)
+  })
   it('jobs and contracted hours the owner typed reach the draft', async () => { set({ works: [{ id: 'w', name: 'Cleaning', days: [1], from: '15:00', to: '16:00', people: 1 }], contract: { [uid(4)]: 20 } }); await runAutoRosters(TUE); const s = week()!.shifts as J[]; expect(s.some(x => x.end_time === WEEK + 'T16:00:00')).toBe(true); expect(s.filter(x => x.staff_member_id === uid(4)).reduce((t, x) => t + x.hours, 0)).toBeGreaterThanOrEqual(17) })
 })
 describe('publishing by itself', () => {

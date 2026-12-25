@@ -4,20 +4,20 @@ export const maxDuration = 30
 /**
  * TEAM-2 — Day line. The owner, or a manager the owner lets edit the roster. READS ONLY, apart from the hours the owner says someone wants: a moved
  * shift is an edit on the page, saved by the roster's own Save draft and Publish.
- * GET  ?week_start&outlet_id   the week. ?call=<staff id>  one person's number, for the owner's call button only.
+ * GET  ?week_start&outlet_id   the week. &to=<date>  several weeks. ?phones=1  every number, for the owner. ?call=<staff id>  one person's number, for the owner's call button only.
  * POST who | cost | wants
  */
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { validateBody, validateQuery } from '@/lib/api/validate'
-import { costChange, loadDayLine, phoneOf, whoFor } from '@/lib/staff/dayline-load'
+import { costChange, loadDayLine, loadSpan, phoneOf, phonesOf, whoFor } from '@/lib/staff/dayline-load'
 import { saveWants } from '@/lib/staff/hours-wanted-store'
 import { checkSite } from '@/lib/staff/sites'
 import { deny, may, OWNER_ONLY, routeGate } from '@/lib/staff/team-actor'
 
 const YMD = z.string().regex(/^\d{4}-\d{2}-\d{2}$/), no = (error: string, status = 400) => NextResponse.json({ error }, { status })
-const Query = z.object({ week_start: YMD.optional(), outlet_id: z.string().optional(), call: z.string().max(40).optional() }).passthrough()
+const Query = z.object({ week_start: YMD.optional(), outlet_id: z.string().optional(), call: z.string().max(40).optional(), phones: z.string().max(3).optional(), to: YMD.optional() }).passthrough()
 const NOT_YOURS = 'That site is not one of yours.'
 
 async function _GET(req: Request) {
@@ -27,10 +27,15 @@ async function _GET(req: Request) {
   if ('error' in qp) return qp.error
   const owner = g.actor.kind === 'owner', call = qp.params.get('call')
   if (call) return owner ? NextResponse.json({ phone: await phoneOf(g.bid, call) }) : deny(OWNER_ONLY)
+  // The owner's phone column and call list. Asked for only when one of them is on screen.
+  if (qp.params.get('phones')) return owner ? NextResponse.json({ phones: await phonesOf(g.bid) }) : deny(OWNER_ONLY)
   const week = qp.params.get('week_start')
   if (!week) return no('week_start required')
   const site = await checkSite(g.bid, qp.params.get('outlet_id'))
   if (site === undefined) return no(NOT_YOURS, 404)
+  // TEAM-5 — several weeks, read only: ?week_start is the first day and ?to the last.
+  const to = qp.params.get('to')
+  if (to) return to < week || Date.parse(to) - Date.parse(week) > 41 * 86_400_000 ? no('Pick up to 6 weeks.') : NextResponse.json(await loadSpan(g.bid, week, to, site, owner))
   return NextResponse.json(await loadDayLine(g.bid, week, site, { owner, pay: may(g.actor, 'see_pay_rates') }))
 }
 

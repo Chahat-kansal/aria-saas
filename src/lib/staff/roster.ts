@@ -7,6 +7,7 @@ import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-p
 import { awardCandidatesFor, localWallClock, priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from './roster-shape'
+import type { ShiftPart } from './shift-parts'
 
 export interface ShiftEntry {
   id: string
@@ -42,6 +43,12 @@ export interface ShiftEntry {
   told?: string | null
   /** TEAM-3 — when the break is planned to start, 'HH:MM' venue time. Absent = no time planned (break-plan.ts). */
   break_at?: string | null
+  /** TEAM-5 — work, break, work, each part with its own area (shift-parts.ts). Only stored when one break and one area do not say it all. */
+  parts?: ShiftPart[] | null
+  /** TEAM-5 — the owner fixed this one: not moved, given away or redrawn until it is unlocked. */
+  locked?: boolean
+  /** TEAM-5 — marked absent, or time off covers the shift. Written by the server only. */
+  absent?: ShiftAbsent | null
   /** TEAM-5 — why Aria put it there, for the owner only, and the shift it was said about (auto-roster.ts whyOf). */
   why?: string | null
   why_for?: string | null
@@ -49,6 +56,7 @@ export interface ShiftEntry {
   auto_published?: boolean
 }
 
+export interface ShiftAbsent { reason: string; at: string; by: string; /** The staff_leave row that covers it, when time off does. */ leave_id?: string | null }
 export interface ShiftTask { id: string; title: string; done_at: string | null; /** The job list it came from (job-lists.ts). Absent = typed for this shift. */ list?: string }
 
 export interface RosterSummary {

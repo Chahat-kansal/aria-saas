@@ -7,6 +7,7 @@ import { AWARD_RULES, effectiveRules, mealMinutesNeeded } from './award-rules'
 import { mealLimitHours, planBreaks } from './break-plan'
 import { shiftsElsewhere } from './sites'
 import { loadTeamRules, type SchedulePriority } from './team-rules'
+import { readHr } from './person-hr'
 import { inUse, loadAuto, loadNoticed } from './auto-roster-store'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
@@ -172,6 +173,8 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
 
   const eff = effectiveRules(ctx.awards), [teamRules, auto] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId)])
   // TEAM-5 — what the owner usually changes is only read when they said to use it.
+  // Agreed hours on a person's file count too; a number typed for the auto-built week wins. Casual people have none.
+  const onFile = Object.fromEntries(((staffQ.data ?? []) as unknown as Array<{ id: string; employment_type: string | null; custom_fields: unknown }>).flatMap(m => { const h = m.employment_type === 'casual' ? null : readHr(m.custom_fields).week_hours; return h && h > 0 && h <= 38 ? [[m.id, h]] : [] }))
   const habits = auto.learn ? inUse(auto, await loadNoticed(businessId, auto, tz)) : []
   const rates = ((staffQ.data ?? []) as unknown as Array<{ pay_rate_cents: number | null }>).map(m => Number(m.pay_rate_cents) || 0).filter(r => r > 0)
   const priority = await priorityFor(businessId, teamRules.schedule_priority, staff.map(s => s.id), weekStart, today, tz, d => isAuPublicHoliday(d, ctx.state) === true)
@@ -192,7 +195,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     minCover: opts.minCover ?? (Number(cfg.minimum_staff) > 0 ? Number(cfg.minimum_staff) : undefined),
     salesPerPersonHour: Number(cfg.target_revenue_per_staff_hour) > 0 ? Number(cfg.target_revenue_per_staff_hour) : undefined,
     openHolidays: opts.openHolidays, fromDate, outletId,
-    works: auto.works, noticed: habits, steady: { contract: auto.contract, ...(auto.same_days ? { last: before.shifts } : {}) },
+    works: auto.works, noticed: habits, steady: { contract: { ...onFile, ...auto.contract }, ...(auto.same_days ? { last: before.shifts } : {}) },
     // TEAM-3 — the award's limits (award-rules.ts, the strictest of the awards that may cover the business) and the owner's wage target.
     limits: {
       restHours: eff.rest_hours, maxOrdinaryDayHours: eff.max_ordinary_day.ft_pt, minShiftHours: Math.max(eff.min_engagement.casual ?? 0, eff.min_engagement.part_time ?? 0) || null,

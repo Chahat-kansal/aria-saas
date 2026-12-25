@@ -7,10 +7,11 @@ import { isOver, type Wants } from './hours-wanted'
 import type { ShiftEntry } from './roster'
 import type { AvailabilityRow } from './roster-shape'
 import { unavailableOn } from './roster-shape'
+import { fitParts, withParts, type ShiftPart } from './shift-parts'
 import { whyNotFree, type FreeCheck } from './who-is-free'
 
 export const STEP = 15
-export type LineShift = Pick<ShiftEntry, 'id' | 'staff_member_id' | 'start_time' | 'end_time' | 'break_minutes'> & { break_at?: string | null }
+export type LineShift = Pick<ShiftEntry, 'id' | 'staff_member_id' | 'start_time' | 'end_time' | 'break_minutes'> & { break_at?: string | null; parts?: ShiftPart[] | null; absent?: unknown }
 const ms = (naive: string) => Date.parse(naive.slice(0, 16) + ':00Z')
 const naive = (t: number) => new Date(t).toISOString().slice(0, 16) + ':00'
 export const addDays = (ymd: string, d: number) => new Date(Date.parse(ymd + 'T12:00:00Z') + d * 86_400_000).toISOString().slice(0, 10)
@@ -47,7 +48,7 @@ export interface HourCell { hour: number; on: number; need: number | null; short
 /** Fewest people on at any quarter of the hour: someone who leaves at half past does not cover the hour. A break does not count as leaving, as in the cover rules. */
 export function onIn(date: string, hour: number, shifts: LineShift[]): number {
   const t0 = ms(date + 'T00:00') + hour * 3600_000
-  return Math.min(...[0, 1, 2, 3].map(q => new Set(shifts.filter(s => ms(s.start_time) <= t0 + q * 900_000 && ms(s.end_time) > t0 + q * 900_000).map(s => s.staff_member_id)).size))
+  return Math.min(...[0, 1, 2, 3].map(q => new Set(shifts.filter(s => !s.absent && ms(s.start_time) <= t0 + q * 900_000 && ms(s.end_time) > t0 + q * 900_000).map(s => s.staff_member_id)).size))
 }
 export function hourCells(date: string, from: number, to: number, shifts: LineShift[], need: DayNeed | undefined): HourCell[] {
   return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i).map(hour => {
@@ -84,12 +85,15 @@ export function shiftFor(from: number, to: number, shortestHours: number | null,
 export type Move = 'earlier' | 'later' | 'longer' | 'shorter' | 'day_before' | 'day_after'
 /** The same shift at new times. A planned break moves with it, or loses its time when it would fall outside. */
 export function retime<T extends LineShift>(s: T, start: string, end: string): T {
-  const d = ms(start) - ms(s.start_time); let break_at = s.break_at ?? null
+  // TEAM-5 — a shift in parts keeps them: the first and last part take up the change. When they cannot, it goes back to one break.
+  const d = ms(start) - ms(s.start_time), fitted = s.parts ? fitParts(s.parts, d / 60_000, (ms(end) - ms(s.end_time)) / 60_000) : null
+  if (fitted) return withParts({ ...s, start_time: start, end_time: end }, fitted)
+  let break_at = s.break_at ?? null
   if (break_at) {
     const day = s.start_time.slice(0, 10), b = ms(day + 'T' + break_at) + (ms(day + 'T' + break_at) < ms(s.start_time) ? 86_400_000 : 0) + d
     break_at = b > ms(start) && b + (Number(s.break_minutes) || 0) * 60_000 < ms(end) ? naive(b).slice(11, 16) : null
   }
-  const next = { ...s, start_time: start, end_time: end, break_at }
+  const next = { ...s, start_time: start, end_time: end, break_at, ...(s.parts ? { parts: null } : {}) }
   return 'hours' in s ? { ...next, hours: paidHours(next) } : next
 }
 export function move<T extends LineShift>(s: T, how: Move, by = STEP): T {
@@ -111,7 +115,7 @@ export function freeCheck(shifts: LineShift[], c: LineCheck): FreeCheck {
 const mondayOf = (ymd: string) => addDays(ymd, -((new Date(ymd + 'T12:00:00Z').getUTCDay() + 6) % 7))
 export function weekHours(staffId: string, day: string, shifts: Array<Pick<LineShift, 'staff_member_id' | 'start_time' | 'end_time'> & { break_minutes?: number }>): number {
   const m = mondayOf(day), end = addDays(m, 6)
-  return +shifts.filter(s => s.staff_member_id === staffId && s.start_time.slice(0, 10) >= m && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + paidHours({ ...s, break_minutes: s.break_minutes ?? 0 }), 0).toFixed(2)
+  return +shifts.filter(s => !(s as { absent?: unknown }).absent && s.staff_member_id === staffId && s.start_time.slice(0, 10) >= m && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + paidHours({ ...s, break_minutes: s.break_minutes ?? 0 }), 0).toFixed(2)
 }
 /** Sentences about one shift, checked as it moves. Empty = nothing in the way. The award check still runs over the whole week afterwards. */
 export function landing(s: LineShift, shifts: LineShift[], c: LineCheck, who: { first: string; wants: Wants | null }): string[] {

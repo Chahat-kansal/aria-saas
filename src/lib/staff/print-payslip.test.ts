@@ -24,7 +24,7 @@ describe('pay slips', () => {
     const out = await build({ entryPoints: [path.resolve('src/components/staff/PayslipBody.tsx')], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', external: ['react', 'react-dom', 'react/jsx-runtime'], alias: { '@': path.resolve('src') }, logLevel: 'silent' })
     const m = { exports: {} as Record<string, never> }; new Function('require', 'module', 'exports', out.outputFiles[0].text)(createRequire(path.resolve('package.json')), m, m.exports)
     const { createElement } = await import('react'), { renderToStaticMarkup } = await import('react-dom/server'), text = renderToStaticMarkup(createElement(m.exports.default, { p, fundNote: 'none' })).replace(/<[^>]+>/g, ' ')
-    const shown = [...text.matchAll(/\$([\d.]+)/g)].map(x => Math.round(Number(x[1]) * 100)).sort((a, b) => a - b)
+    const shown = [...text.matchAll(/\$(\d+\.\d\d)/g)].map(x => Math.round(Number(x[1]) * 100)).sort((a, b) => a - b)
     expect(shown).toEqual([1000, 1500, 3000, 5000, 6000, 8100, 8700, 60000, 63400, 72500, 912300].sort((a, b) => a - b)); expect(text).toContain('Good Super'); expect(text).toContain('paid to The union')
   })
 })

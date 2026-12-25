@@ -39,15 +39,14 @@ const small = async () => { const s = await p.evaluate(() => [...document.queryS
 
 const W = (await rows('pos_rosters', '&published=eq.true'))[0].week_start, week = async () => (await rows('pos_rosters', '&week_start=eq.' + W))[0], state = () => p.locator('[data-seen]').first()
 // On a phone the views and the rarer buttons open from one button (TEAM-5B).
-const choices = async () => { const b = btn('Views, rules and more'); if (await b.count() && await b.isVisible()) await b.click() }
+const choices = async () => { const b = btn('Rules, breaks and more'); if (await b.count() && await b.isVisible()) await b.click() }
 const yes = () => p.once('dialog', d => d.accept().catch(() => {}))
 await open()
 await go('/dashboard/staff/roster?week=' + W)
 await step('roster: says staff can see this week', async () => { await see(/Your staff can see this week/); await wide() })
 await step('roster: change a shift and save, staff keep the week', async () => {
-  await choices(); if (await btn('See the grid').count()) await tap('See the grid')   // a phone opens on the Day line
   const was = JSON.stringify((await week()).shifts)
-  await p.getByRole('button', { name: /^Delete|^Remove|^Take .* off/ }).first().click(); await see(/changes that are not saved/)
+  await p.locator('[data-shift]').first().click(); await tap('Take it off'); await see(/changes that are not saved/)
   await tap('Save draft'); await see(/changes your staff can.t see yet/)
   const now = await week(); if (!now.published || JSON.stringify(now.shifts) !== was) throw new Error('the published row moved')
 })

@@ -6,7 +6,7 @@ import { dayName, type AutoRoster, type Noticed } from '@/lib/staff/auto-roster'
 import { formatAuDate } from '@/lib/date-au'
 import { btn, C, card, field, lab, para, row, send, Switch } from './hr-ui'
 
-interface Data { settings: Omit<AutoRoster, 'builds'>; noticed: Noticed[]; next: { day: string; week: string; notice_days: number }; award_notice_days: number | null; people: Array<{ id: string; name: string; type: string | null; contract: number | null }> }
+interface Data { settings: Omit<AutoRoster, 'builds'>; noticed: Noticed[]; next: { day: string; week: string; notice_days: number }; award_notice_days: number | null; people: Array<{ id: string; name: string; type: string | null; contract: number | null; on_file: number | null }> }
 const DAYS: Array<[number, string]> = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']]
 const URL = '/api/staff/roster/auto', head = { fontSize: 16 } as const
 const daysWord = (d: number[]) => (d.length === 7 ? 'Every day' : DAYS.filter(([n]) => d.includes(n)).map(([, w]) => w).join(', '))
@@ -41,7 +41,7 @@ export default function AutoRosterSettings({ jobs }: { jobs: string[] }) {
     <section style={card}><b style={head}>Steady hours</b>
       <Switch on={s.same_days} disabled={busy} label="Start from last week" help="People keep the same days and times where the shop still needs them, they are free, and the rules allow it. Then the gaps are filled." flip={v => set({ same_days: v })} />
       <p style={{ ...para, marginTop: 10 }}>Contracted hours a week. Anyone with a number here is rostered up to it before others get more. Leave it empty if they have none.</p>
-      {d.people.map(p => <Contract key={p.id + p.contract} name={p.name} hours={p.contract} busy={busy} save={h => act({ action: 'contract', staff_id: p.id, hours: h })} />)}
+      {d.people.map(p => <Contract key={p.id + p.contract} name={p.name} hours={p.contract} onFile={p.on_file} busy={busy} save={h => act({ action: 'contract', staff_id: p.id, hours: h })} />)}
     </section>
     <section style={card}><b style={head}>What Aria noticed</b><p style={para}>Aria looks at its own drafts beside what you published. Something you have done in at least three weeks, and most of the time, shows here.</p>
       <Switch on={s.learn} disabled={busy} label="Use these in the next draft" help="Leave, availability, rest and your cover rules still come first." flip={v => set({ learn: v })} />
@@ -50,9 +50,9 @@ export default function AutoRosterSettings({ jobs }: { jobs: string[] }) {
     </section>
   </>
 }
-function Contract({ name, hours, busy, save }: { name: string; hours: number | null; busy: boolean; save: (h: number | null) => Promise<boolean> }) {
+function Contract({ name, hours, onFile, busy, save }: { name: string; hours: number | null; onFile: number | null; busy: boolean; save: (h: number | null) => Promise<boolean> }) {
   const [v, setV] = useState(hours === null ? '' : String(hours)), n = Number(v), ok = v.trim() === '' || (n > 0 && n <= 38), same = (v.trim() === '' ? null : n) === hours
-  return <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}><label style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 15 }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}</span><input inputMode="decimal" value={v} aria-invalid={!ok} onChange={e => setV(e.target.value)} style={{ ...field, width: 84, marginTop: 0 }} /></label><button type="button" disabled={busy || !ok || same} style={{ ...btn(!same), opacity: ok && !same ? 1 : 0.5 }} onClick={() => void save(v.trim() === '' ? null : n)}>Save</button></div>
+  return <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}><label style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 15 }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}{onFile !== null && hours === null && <span style={{ display: 'block', fontSize: 14, color: C.muted }}>{onFile} on their file, used unless you type another</span>}</span><input inputMode="decimal" value={v} aria-invalid={!ok} onChange={e => setV(e.target.value)} style={{ ...field, width: 84, marginTop: 0 }} /></label><button type="button" disabled={busy || !ok || same} style={{ ...btn(!same), opacity: ok && !same ? 1 : 0.5 }} onClick={() => void save(v.trim() === '' ? null : n)}>Save</button></div>
 }
 function AddWork({ jobs, busy, add }: { jobs: string[]; busy: boolean; add: (w: Record<string, unknown>) => Promise<boolean> }) {
   const [name, setName] = useState(''), [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]), [from, setFrom] = useState('15:00'), [to, setTo] = useState('16:00'), [people, setPeople] = useState(1), [role, setRole] = useState('')

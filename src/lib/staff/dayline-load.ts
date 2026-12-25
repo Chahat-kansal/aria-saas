@@ -14,8 +14,12 @@ import { usableShifts } from './roster-shape'
 import { mondayOf } from './schedule-week'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { shiftsElsewhere } from './sites'
+import { accrualPerson, type PersonRow } from './leave-accrual-load'
+import { weekHoursOf } from './leave-accrual'
+import { loadAuto } from './auto-roster-store'
+import type { ShiftPart } from './shift-parts'
 
-export interface LinePerson { id: string; name: string; first: string; job: string; color: string | null; wants: Wants | null; /** What the other of the two said, when it is different. */ they_said: Wants | null; elsewhere_hours: number }
+export interface LinePerson { id: string; name: string; first: string; job: string; color: string | null; /** TEAM-5 — agreed hours a week: on their file, or typed for the auto-built week; 38 for full-time unless the owner said otherwise. null = not recorded. */ agreed: number | null; type: string | null; /** Has a shift here but is not on the active team list. */ gone?: boolean; wants: Wants | null; /** What the other of the two said, when it is different. */ they_said: Wants | null; elsewhere_hours: number }
 export interface DayLineData {
   week: string; today: string; timezone: string; owner: boolean; pay: boolean
   people: LinePerson[]
@@ -44,24 +48,24 @@ async function needsFor(bid: string, week: string, site: string | null, now: Dat
 
 export async function loadDayLine(bid: string, weekStart: string, site: string | null, who: { owner: boolean; pay: boolean }, now = new Date()): Promise<DayLineData> {
   const week = mondayOf(weekStart), end = addDaysYmd(week, 6)
-  const [pic, staffQ, requests, n] = await Promise.all([
+  const [pic, staffQ, requests, n, auto] = await Promise.all([
     loadPicture(bid, week, end, now),
-    supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,color,custom_fields').eq('business_id', bid).eq('status', 'active').order('first_name').limit(200),
-    loadRequests(bid, week), needsFor(bid, week, site, now),
+    supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,employment_type,color,custom_fields').eq('business_id', bid).eq('status', 'active').order('first_name').limit(200),
+    loadRequests(bid, week), needsFor(bid, week, site, now), loadAuto(bid),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const other = await shiftsElsewhere(bid, week, pic.timezone, site)
   // This site's own week is on screen, edits and all; everything else around it comes from what is saved.
   const here = (s: { source: string; week_start: string; outlet_id: string | null }) => s.source === 'roster' && s.week_start === week && (!site || !s.outlet_id || s.outlet_id === site)
   const near = [...pic.days.shifts.filter(s => !here(s)), ...other.filter(s => !pic.days.shifts.some(x => x.id === s.id))].map(s => ({ id: s.id, staff_member_id: s.staff_member_id, start_time: s.start_time, end_time: s.end_time, break_minutes: s.break_minutes }))
-  const team = (staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string | null; preferred_name: string | null; position: string | null; color: string | null; custom_fields: unknown }>
+  const team = (staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string | null; preferred_name: string | null; position: string | null; employment_type: string | null; color: string | null; custom_fields: unknown }>
   return {
     week, today: pic.today, timezone: pic.timezone, ...who,
     people: team.map(p => { const w = readWants(p.custom_fields); return {
-      id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), first: p.preferred_name || p.first_name, job: p.position?.trim() || 'No job set', color: p.color, wants: settled(w), they_said: w.owner && w.person && !sameWants(w.owner, w.person) ? w.person : null,
+      id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), first: p.preferred_name || p.first_name, job: p.position?.trim() || 'No job set', color: p.color, agreed: auto.contract[p.id] ?? agreedHours(p), type: p.employment_type, wants: settled(w), they_said: w.owner && w.person && !sameWants(w.owner, w.person) ? w.person : null,
       elsewhere_hours: +near.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) >= week && s.start_time.slice(0, 10) <= end).reduce((t, s) => t + paidHours(s), 0).toFixed(2),
     } }),
-    away: pic.leave.map(l => ({ staff_id: l.staff_id, from: l.start_date, to: l.end_date, word: awayWord(l.leave_type, who.owner), asked: l.status !== 'approved' })),
+    away: pic.leave.map(l => awayRow(l, who.owner)),
     open: pic.days.open.filter(o => o.date >= week && o.date <= end && (!site || !o.outlet_id || o.outlet_id === site)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time, role: o.role, asked: requests.filter(r => r.status === 'pending' && r.detail.kind === 'claim' && r.detail.shift.shift_id === o.id).length })),
     needs: n.needs,
     check: {
@@ -70,6 +74,32 @@ export async function loadDayLine(bid: string, weekStart: string, site: string |
       lapsed: pic.lapsed ? [...pic.lapsed] : undefined, untrained: pic.untrained ? [...pic.untrained.keys()] : undefined, shortest_hours: n.shortest,
     },
   }
+}
+
+const agreedHours = (p: unknown): number | null => { const x = p as PersonRow; return x.employment_type === 'casual' ? null : weekHoursOf(accrualPerson(x)) }
+const awayRow = (l: { staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }, owner: boolean) => ({ staff_id: l.staff_id, from: l.start_date, to: l.end_date, word: awayWord(l.leave_type, owner) as string, asked: l.status !== 'approved' })
+
+export interface SpanShift { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; break_minutes: number; area_id: string | null; area_name: string | null; parts?: ShiftPart[] | null; published: boolean; absent: boolean; elsewhere: boolean }
+export interface SpanData { from: string; to: string; today: string; timezone: string; shifts: SpanShift[]; /** Monday to what staff can see of it. */ weeks: Record<string, 'published' | 'draft' | 'empty'>; away: DayLineData['away']; open: Array<{ id: string; start: string; end: string }> }
+/** TEAM-5 — several weeks as they are saved, for the 4-week view. No pay, no phone, no kind of leave. */
+export async function loadSpan(bid: string, from: string, to: string, site: string | null, owner: boolean): Promise<SpanData> {
+  const pic = await loadPicture(bid, from, to), inside = (d: string) => d >= from && d <= to, weeks: SpanData['weeks'] = {}
+  for (let w = mondayOf(from); w <= to; w = addDaysYmd(w, 7)) weeks[w] = 'empty'
+  const elsewhere = (o: string | null | undefined) => !!site && !!o && o !== site
+  const shifts = pic.days.shifts.filter(s => inside(s.start_time.slice(0, 10)))
+  for (const s of shifts) if (s.source === 'roster' && !elsewhere(s.outlet_id) && s.week_start in weeks) weeks[s.week_start] = s.published ? 'published' : 'draft'
+  return {
+    from, to, today: pic.today, timezone: pic.timezone, weeks, away: pic.leave.map(l => awayRow(l, owner)),
+    shifts: shifts.map(s => ({ id: s.id, staff_member_id: s.staff_member_id, staff_name: s.staff_name, start_time: s.start_time, end_time: s.end_time, break_minutes: s.break_minutes, area_id: s.area_id, area_name: s.area_name, parts: s.parts ?? null, published: s.published, absent: !!s.absent, elsewhere: elsewhere(s.outlet_id) })),
+    open: pic.days.open.filter(o => inside(o.date) && !elsewhere(o.outlet_id)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time })),
+  }
+}
+
+/** TEAM-5 — everyone's number, for the owner's phone column only. */
+export async function phonesOf(bid: string): Promise<Record<string, string>> {
+  const { data, error } = await supabaseAdmin.from('staff_members').select('id,mobile').eq('business_id', bid).eq('status', 'active').order('id').limit(300)
+  if (error) throw new Error('staff_members read failed: ' + error.message)
+  return Object.fromEntries(((data ?? []) as Array<{ id: string; mobile: string | null }>).flatMap(p => { const n = p.mobile?.replace(/[^\d+]/g, ''); return n ? [[p.id, n]] : [] }))
 }
 
 export type LineCandidate = Omit<Candidate, 'mobile'>

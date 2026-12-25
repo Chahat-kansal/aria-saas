@@ -16,6 +16,7 @@ import { addDaysYmd } from '@/lib/date-au'
 import { dowOf, MAX_WORKS, readWork, type AutoRoster } from '@/lib/staff/auto-roster'
 import { changeAuto, loadAuto, loadNoticed } from '@/lib/staff/auto-roster-store'
 import { weekBuilt } from '@/lib/staff/auto-roster-run'
+import { readHr } from '@/lib/staff/person-hr'
 import { effectiveRules } from '@/lib/staff/award-rules'
 import { loadAwardContext } from '@/lib/staff/roster'
 import { venueToday } from '@/lib/staff/schedule-week'
@@ -39,14 +40,14 @@ async function _GET(req: Request) {
   const g = await teamGate(null)
   if ('denied' in g) return g.denied
   const bid = g.actor.businessId
-  const [a, tz, ctx, staffQ] = await Promise.all([loadAuto(bid), resolveBusinessTimezone(bid), loadAwardContext(bid), supabaseAdmin.from('staff_members').select('id,first_name,last_name,employment_type').eq('business_id', bid).eq('status', 'active').order('first_name').limit(200)])
+  const [a, tz, ctx, staffQ] = await Promise.all([loadAuto(bid), resolveBusinessTimezone(bid), loadAwardContext(bid), supabaseAdmin.from('staff_members').select('id,first_name,last_name,employment_type,custom_fields').eq('business_id', bid).eq('status', 'active').order('first_name').limit(200)])
   if (staffQ.error) return no(staffQ.error.message, 500)
   const today = venueToday(tz), wait = (a.build_dow - dowOf(today) + 7) % 7, next = addDaysYmd(today, wait === 0 && a.last?.day === today ? 7 : wait), week_next = weekBuilt(a, next)
   const { builds: _b, ...settings } = a
   return NextResponse.json({
     settings, noticed: await loadNoticed(bid, a, tz), next: { day: next, week: week_next, notice_days: Math.round((Date.parse(week_next) - Date.parse(next)) / 86_400_000) - (a.publish ? a.publish_after : 0) },
     award_notice_days: effectiveRules(ctx.awards).roster_change_notice_days,
-    people: ((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string | null; employment_type: string | null }>).map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), type: p.employment_type, contract: a.contract[p.id] ?? null })),
+    people: ((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string | null; employment_type: string | null; custom_fields: unknown }>).map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim(), type: p.employment_type, contract: a.contract[p.id] ?? null, on_file: p.employment_type === 'casual' ? null : readHr(p.custom_fields).week_hours ?? null })),
   })
 }
 
