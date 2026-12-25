@@ -41,6 +41,8 @@ export interface SalesPlan {
   target_pct: number | null
   /** The team's average ordinary pay an hour, cents: what a target with no share set is worked out on. */
   avg_hour_cents: number | null
+  /** Dollars of sales one hour of work is reckoned on in "hours needed", and whose figure that is. null = the week is over. */
+  per_hour: { dollars: number; from: 'own' | 'target' | 'standard' } | null
   /** false = this person may not see pay, so every dollar figure is left out. */
   money: boolean
   may_change: boolean
@@ -84,3 +86,9 @@ export function liveDay(shifts: LiveShift[], priced: PricedDay[] | null, date: s
   return Math.abs(p.hours - hours) <= 0.05 && p.shift_count === mine.length ? { hours, cost_cents: p.cost_cents, settling: false } : { hours: p.hours, cost_cents: p.cost_cents, settling: true }
 }
 export const dollars = (n: number) => '$' + Math.round(n).toLocaleString('en-AU')
+/** What "hours needed" is reckoned on, so the app's own figure is never taken for the shop's. */
+export function perHourWords(p: NonNullable<SalesPlan['per_hour']>, targetPct: number | null): string {
+  const d = '$' + (Number.isInteger(p.dollars) ? String(p.dollars) : p.dollars.toFixed(2))
+  return p.from === 'own' ? `Hours needed: using ${d} of sales per hour of work, as you set it.` : p.from === 'target' ? `Hours needed: using ${d} of sales per hour of work, worked out from your ${targetPct}% wage target and your team’s average pay.`
+    : `Hours needed: using ${d} of sales per hour of work, the app’s standard, until you set your own.`
+}

@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { localWallClock } from './award-pay'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { allRows } from '@/lib/pos/read-all'
 
 /**
  * TEAM-3 — a rate typed on the profile has to be the rate that is paid. Pricing reads the dated rates first and the profile only when there
@@ -19,6 +20,23 @@ export async function followRate(businessId: string, staffId: string, cents: num
   return w.error ? w.error.message : null
 }
 
+/** TEAM-7 — every rate the lookup below could need for some people, read once instead of twice for every shift. */
+export interface RateBook { dated: Map<string, Array<Record<string, unknown>>>; profile: Map<string, number> }
+/** Throws when it cannot be read: a price from half a book would look like a price. */
+export async function loadRateBook(businessId: string, staffIds: string[], db: SupabaseClient): Promise<RateBook> {
+  const ids = [...new Set(staffIds.filter(Boolean))], book: RateBook = { dated: new Map(), profile: new Map() }
+  if (!ids.length) return book
+  const [d, p] = await Promise.all([
+    allRows(db.from('staff_pay_rates').select('*').eq('business_id', businessId).in('staff_member_id', ids).order('effective_from', { ascending: false }).order('id')),
+    db.from('staff_members').select('id,pay_rate_cents').eq('business_id', businessId).in('id', ids),
+  ])
+  if (d.error) throw new Error('staff_pay_rates read failed: ' + d.error.message)
+  if (p.error) throw new Error('staff_members rate read failed: ' + p.error.message)
+  for (const r of (d.data ?? []) as Array<Record<string, unknown>>) { const k = String(r.staff_member_id); book.dated.set(k, [...(book.dated.get(k) ?? []), r]) }
+  for (const r of (p.data ?? []) as Array<{ id: string; pay_rate_cents: number | null }>) book.profile.set(r.id, Number(r.pay_rate_cents) || 0)
+  return book
+}
+
 export async function resolveHourlyRateCents(
   businessId: string,
   staffMemberId: string,
@@ -30,13 +48,17 @@ export async function resolveHourlyRateCents(
   timezone?: string | null,
   /** ROSTER-ONE — read with this client instead of the caller's session (a cron has none). */
   db?: SupabaseClient,
+  /** TEAM-7 — already read (loadRateBook): nothing is asked of the database. */
+  book?: RateBook,
 ): Promise<number> {
-  const supabase = db ?? createServerSupabaseClient()
   const wall = timezone ? localWallClock(onDate.toISOString(), timezone) : null
   const dateStr = wall ? wall.slice(0, 10) : onDate.toISOString().slice(0, 10)
   const dayIndex = wall ? new Date(dateStr + 'T12:00:00Z').getUTCDay() : onDate.getDay()
 
-  const { data: rates, error: ratesErr } = await supabase
+  const supabase = book ? null : db ?? createServerSupabaseClient()
+  const { data: rates, error: ratesErr } = !supabase
+    ? { data: (book!.dated.get(staffMemberId) ?? []).filter(r => String(r.effective_from).slice(0, 10) <= dateStr && (r.effective_until == null || String(r.effective_until).slice(0, 10) >= dateStr)), error: null }
+    : await supabase
     .from('staff_pay_rates')
     .select('*')
     .eq('business_id', businessId)
@@ -49,6 +71,7 @@ export async function resolveHourlyRateCents(
   if (ratesErr) console.error('[pay-rates] staff_pay_rates read failed, using the profile rate:', ratesErr.message)
 
   if (!rates || rates.length === 0) {
+    if (!supabase) return book!.profile.get(staffMemberId) ?? 0
     const { data: sm, error: smErr } = await supabase.from('staff_members')
       .select('pay_rate_cents').eq('id', staffMemberId).maybeSingle()
     if (smErr) console.error('[pay-rates] staff_members rate read failed:', smErr.message)

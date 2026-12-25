@@ -194,6 +194,15 @@ function openingFor(dow: number, hours: HoursRow[]): { open: number; close: numb
 
 const sum = (o: Record<number, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + b, 0)
 
+/** How many dollars of sales an hour one person is reckoned on, and whose figure that is: the owner's own, their wage target turned into one, or the app's standard. */
+export function salesPerWorkHour(input: Pick<ScheduleInput, 'salesPerPersonHour' | 'limits'>): { dollars: number; from: 'own' | 'target' | 'standard' } {
+  const l = input.limits ?? {}
+  if (input.salesPerPersonHour && input.salesPerPersonHour > 0) return { dollars: input.salesPerPersonHour, from: 'own' }
+  // The owner's wage target turns into "one person per $X of sales an hour": X = the average wage an hour ÷ the target share.
+  if (l.labourTargetPct && l.avgHourCents && l.labourTargetPct > 0 && l.avgHourCents > 0) return { dollars: (l.avgHourCents / 100) / (l.labourTargetPct / 100), from: 'target' }
+  return { dollars: DEFAULT_SALES_PER_PERSON_HOUR, from: 'standard' }
+}
+
 export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const { timezone, staff, sales } = input
   const week = weekDatesFrom(input.weekStart)
@@ -206,9 +215,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const maxDayOnSite = lim.maxOrdinaryDayHours && lim.maxOrdinaryDayHours > 0 ? Math.round(lim.maxOrdinaryDayHours * 60) : null
   const MAX_ON_SITE_MIN = maxDayOnSite != null ? Math.min(10 * 60, maxDayOnSite + breakFor(maxDayOnSite + BREAK_MIN)) : 10 * 60
   const PLANNED_ON_SITE_MIN = Math.min(8 * 60 + 30, MAX_ON_SITE_MIN)
-  // The owner's wage target turns into "one person per $X of sales an hour": X = the average wage an hour ÷ the target share.
-  const targetPerPerson = lim.labourTargetPct && lim.avgHourCents && lim.labourTargetPct > 0 && lim.avgHourCents > 0 ? (lim.avgHourCents / 100) / (lim.labourTargetPct / 100) : null
-  const perPerson = input.salesPerPersonHour && input.salesPerPersonHour > 0 ? input.salesPerPersonHour : targetPerPerson ?? DEFAULT_SALES_PER_PERSON_HOUR
+  const { dollars: perPerson, from: perPersonFrom } = salesPerWorkHour(input)
   const restMs = (lim.restHours && lim.restHours > 0 ? lim.restHours : input.awards.includes('retail') || input.awards.length === 0 ? 12 : 10) * 3_600_000
   const newId = input.newId ?? (() => crypto.randomUUID())
   const approved = input.leave.filter(l => l.status === 'approved')
@@ -578,7 +585,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     !open.length ? '' : basis === 'opening_hours'
       ? 'There are no recent sales to go on, so this is based on your opening hours only.'
       : `Busier hours have more people, based on your last 4 weeks of sales (one person for every $${Math.round(perPerson)} an hour).`
-        + (targetPerPerson != null && perPerson === targetPerPerson ? ` That is your ${lim.labourTargetPct}% wage target at an average of $${((lim.avgHourCents ?? 0) / 100).toFixed(2)} an hour before weekend and evening rates.` : '')
+        + (perPersonFrom === 'target' ? ` That is your ${lim.labourTargetPct}% wage target at an average of $${((lim.avgHourCents ?? 0) / 100).toFixed(2)} an hour before weekend and evening rates.` : '')
         + (thin.length ? ` ${list(thin.map(d => DAY_NAMES[d.dow]))} ${thin.length === 1 ? 'has' : 'have'} too few recent sales, so ${thin.length === 1 ? 'it uses' : 'they use'} opening hours only.` : ''),
     shifts.length && input.priority && input.priority.kind !== 'balanced' ? { lowest_cost: 'You asked for the lowest wage cost, so whoever costs least on an ordinary weekday hour was put on first, within the work rules.', equal_hours: 'You asked for equal hours, so whoever had the fewest was put on first.', past_pattern: 'You asked for your usual pattern, so people who have worked that weekday in the last 8 weeks were put on first.' }[input.priority.kind] : '',
     closedDays.length ? `Nothing on ${list(closedDays.map(d => dayLabel(d.date)))}: your opening hours say you're closed.` : '',

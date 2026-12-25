@@ -1,13 +1,13 @@
 'use client'
 /** TEAM-7 (bars 1 and 2) — the week's sales plan: forecast from the till, the manager's own figure over it, hours and wages against it, and what was sold. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { TargetNote } from '@/components/staff/SalesPlanDrawer'
 import { btn, C, card, field, lab, para, send } from '@/components/staff/hr-ui'
 import { addDaysYmd, formatAuDate } from '@/lib/date-au'
 import { useRead } from '@/lib/query/use-read'
-import { againstPlan, dollars, type PlanDay, type SalesPlan } from '@/lib/staff/sales-plan'
+import { againstPlan, dollars, perHourWords, type PlanDay, type SalesPlan } from '@/lib/staff/sales-plan'
 import { mondayOf, venueMonday } from '@/lib/staff/schedule-week'
 
 const CSS = `.sp-r{display:grid;grid-template-columns:minmax(118px,1.3fr) repeat(var(--n),minmax(78px,1fr));gap:0 10px;align-items:center;padding:9px 12px;border-top:1px solid ${C.line};font-variant-numeric:tabular-nums}
@@ -55,9 +55,11 @@ export default function SalesPlanPage() {
         {plan.money ? <>
           <p style={para}>The forecast is what this shop usually takes on that weekday: the average of the 4 weeks before, public holidays left out. Fewer than 2 such days on record and it says unknown. Type over any day; clear your figure to go back.</p>
           <TargetNote plan={plan} />
-          {plan.owner && <Target pct={plan.target_pct} done={reload} />}
+          {plan.owner && <Setting key={String(plan.target_pct)} label="Wages, % of sales to aim for" now={plan.target_pct} save={v => send('/api/staff/roster/check', 'PUT', { labour_target_pct: v === '' ? null : v })} done={reload} />}
         </> : <p style={para}>The owner has not let you see dollar figures, so this shows hours only.</p>}
-        <p style={para}>Hours needed follow your opening hours, cover rules and usual sales by hour, and move with a figure you type here. The roster&apos;s own people-needed line does not use typed figures yet.</p>
+        <p style={para}>Hours needed follow your opening hours, cover rules and usual sales by hour, and move with a figure you type, here, on the roster and when Aria builds the week.</p>
+        {plan.per_hour && <p style={para} data-testid="plan-per-hour" data-from={plan.per_hour.from}>{perHourWords(plan.per_hour, plan.target_pct)}</p>}
+        {plan.owner && plan.per_hour && <Setting key={plan.per_hour.from + plan.per_hour.dollars} label="Sales for each hour of work, $" now={plan.per_hour.from === 'own' ? plan.per_hour.dollars : null} save={v => send('/api/staff/sales-plan', 'PUT', { sales_per_hour: v === '' ? null : Number(v) })} done={reload} />}
       </>}
     </div>
   )
@@ -86,10 +88,8 @@ function Day({ d, year, money, mayChange, value, type }: { d: PlanDay; year: boo
   )
 }
 
-/** The owner's own target: the same one Roster rules keeps, through the same route. */
-function Target({ pct, done }: { pct: number | null; done: () => Promise<void> }) {
-  const [v, setV] = useState(pct === null ? '' : String(pct)), [busy, setBusy] = useState(false), was = useRef(pct)
-  useEffect(() => { if (was.current !== pct) { was.current = pct; setV(pct === null ? '' : String(pct)) } }, [pct])
-  const keep = useCallback(async () => { setBusy(true); if (await send('/api/staff/roster/check', 'PUT', { labour_target_pct: v.trim() === '' ? null : v.trim() })) await done(); setBusy(false) }, [v, done])
-  return <div style={{ display: 'flex', gap: 8, alignItems: 'end', margin: '6px 0' }}><label style={{ ...lab, marginTop: 0 }}>Wages, % of sales to aim for<input inputMode="decimal" value={v} onChange={e => setV(e.target.value)} style={{ ...field, width: 150, display: 'block' }} /></label><button type="button" disabled={busy || v.trim() === (pct === null ? '' : String(pct))} style={btn()} onClick={() => void keep()}>Set it</button></div>
+/** One number the owner may set. Empty takes it away. */
+function Setting({ label, now, save, done }: { label: string; now: number | null; save: (v: string) => Promise<unknown>; done: () => Promise<void> }) {
+  const was = now === null ? '' : String(now), [v, setV] = useState(was), [busy, setBusy] = useState(false), t = v.replace(/[$%,\s]/g, '')
+  return <div style={{ display: 'flex', gap: 8, alignItems: 'end', margin: '6px 0 12px' }}><label style={{ ...lab, marginTop: 0 }}>{label}<input inputMode="decimal" value={v} onChange={e => setV(e.target.value)} style={{ ...field, width: 150, display: 'block' }} /></label><button type="button" disabled={busy || t === was || (t !== '' && !(Number(t) >= 1))} style={btn()} onClick={() => { setBusy(true); void save(t).then(async ok => { if (ok) await done(); setBusy(false) }) }}>Set it</button></div>
 }
