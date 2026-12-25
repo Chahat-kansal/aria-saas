@@ -273,15 +273,15 @@ export default function RosterPage() {
         inline: true,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site }),
+        body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site, base: savedAs.current ?? undefined }),   // TEAM-7 — the week as it was loaded, so nobody else's change is saved over
       })
-      const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string }
+      const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string; notice?: string | null }
       if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return false }
       if (data.shifts) { savedAs.current = data.shifts; setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
       setIsDirty(false)
       setSeen(v => ({ ...v, saved: true, waiting: data.waiting === true }))
-      showToast(data.waiting ? 'Saved. Staff still see the week as you published it. Publish to show them the changes.' : 'Roster saved as draft')
+      showToast((data.notice ? data.notice + ' ' : '') + (data.waiting ? 'Saved. Staff still see the week as you published it. Publish to show them the changes.' : 'Roster saved as draft'))
       done = true
     } catch { showToast('Save failed — try again') }
     setIsSaving(false)
@@ -295,7 +295,7 @@ export default function RosterPage() {
   }
   const takeBack = async () => {
     if (!confirm('Take this week back from your staff? They stop seeing it straight away, until you publish it again.')) return
-    if ((await saveFetch('/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site, hide: true }) })).ok) { await loadWeek(); showToast('Staff can’t see this week now.') }
+    if ((await saveFetch('/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft', outlet_id: site, hide: true, base: savedAs.current ?? undefined }) })).ok) { await loadWeek(); showToast('Staff can’t see this week now.') }
   }
   const deleteTemplate = async (t: typeof templates[0]) => {
     if (!confirm(`Delete the template "${t.name}"? This can't be undone.`)) return
@@ -336,12 +336,13 @@ export default function RosterPage() {
         inline: true,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week_start: weekStart, shifts, outlet_id: site }),
+        body: JSON.stringify({ week_start: weekStart, shifts, outlet_id: site, base: savedAs.current ?? undefined }),
       })
       const data = await res.json() as { notified?: number; unchanged?: number; unreached?: string[]; removed?: Array<{ name: string; day: string }>; error?: string }
       // ROSTER-ONE — a refused publish said "Published! 0 staff notified."
       if (!res.ok) { showToast(data.error ?? 'Publish failed'); setIsPublishing(false); return }
       recordPriceEdit('publish', shifts)
+      savedAs.current = shifts   // TEAM-7 — what staff now have is what the next save starts from
       showToast(publishedWords(data))
       setIsDirty(false)
       setSeen({ published: true, waiting: false, saved: true })
@@ -381,7 +382,7 @@ export default function RosterPage() {
             inline: true,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site }),
+            body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site, base: savedAs.current ?? undefined }),
           })
           const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean }
           if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); savedAs.current = saved.shifts; setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }

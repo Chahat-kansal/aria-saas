@@ -28,6 +28,11 @@ const RosterBody = z.object({
   replace: z.boolean().nullish(),
   /** TEAM-5 — true with status draft = take a published week back from staff. Otherwise it keeps showing and the changes wait. */
   hide: z.boolean().nullish(),
+  /**
+   * TEAM-7 — the week as this page loaded it (or last saved it). The save is then put together shift by shift with whatever anyone else
+   * saved meanwhile. A page that does not send it (one opened before this existed) may add and change shifts, never take one off.
+   */
+  base: z.array(z.unknown()).nullish(),
 }).passthrough()
 
 /** TEAM-5 — the reason on a shift can say who costs less, so it goes only to someone who may see pay. */
@@ -94,16 +99,24 @@ async function _POST(req: Request) {
     saved = await saveWeek(supabase, {
       businessId: bid, weekStart, timezone, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents,
       status, outletId: site, replace: body.replace !== false, hide: body.hide === true, by: { user_id: actor.userId, name: actor.name },
+      guarded: true, base: Array.isArray(body.base) ? usableShifts(body.base, timezone).shifts : undefined,
+      totals: s => { const t = summariseRoster(s, { timezone }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } },
     })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })
   }
   if (!saved.ok) {
+    // TEAM-7 — this page was behind the saved week and could not say what it meant to take off. Nothing was written.
+    if ('stale' in saved && saved.stale) return NextResponse.json({ error: saved.error, code: 'roster_changed', stale: saved.stale }, { status: 409 })
     return 'exists' in saved
       ? NextResponse.json({ error: existsMessage(saved.exists), code: 'roster_exists', exists: saved.exists }, { status: 409 })
       : NextResponse.json({ error: saved.error }, { status: 500 })
   }
-  return NextResponse.json(hidePay(actor, { roster: may(actor, 'see_pay_rates') ? saved.roster : { ...saved.roster, shifts: hideWhy(false, usableShifts(saved.roster.shifts, timezone).shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), shifts), summary, waiting: saved.waiting === true }))
+  // TEAM-7 — when somebody else changed the week meanwhile, what was saved is not what this page sent: the page gets the week as saved,
+  // and is told in plain words what was kept and what could not be saved. Otherwise the answer is exactly as before.
+  const m = saved.merged, out = m ? usableShifts(saved.roster.shifts, timezone).shifts : shifts
+  const notice = m ? [...m.clashes.map(c => c.text), m.others ? `${m.others} ${m.others === 1 ? 'change' : 'changes'} someone else made while this page was open ${m.others === 1 ? 'was' : 'were'} kept.` : ''].filter(Boolean).join(' ') : null
+  return NextResponse.json(hidePay(actor, { roster: may(actor, 'see_pay_rates') ? saved.roster : { ...saved.roster, shifts: hideWhy(false, usableShifts(saved.roster.shifts, timezone).shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), out), summary: m ? summariseRoster(out, { timezone }) : summary, waiting: saved.waiting === true, merged: !!m, clashes: m?.clashes ?? [], kept: m?.others ?? 0, notice, ...(m?.clashes.length ? { not_saved: m.clashes.map(c => c.text) } : {}) }))
 }
 
 /** TEAM-5 — drop the changes waiting on a published week. What staff see does not change. */

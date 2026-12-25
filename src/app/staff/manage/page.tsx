@@ -4,7 +4,7 @@
  * button goes through the same server routes the owner uses, which check the permission again and record the use. A
  * manager's own timesheet and leave are shown as "the owner decides this", never as a button.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate, addDaysYmd } from '@/lib/date-au'
@@ -112,9 +112,11 @@ function LeaveList({ me, say }: { me: Me; say: (s: string) => void }) {
 function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showCost: boolean }) {
   const [week, setWeek] = useState(me.this_week), [shifts, setShifts] = useState<Shift[] | null>(null), [published, setPublished] = useState(false), [waiting, setWaiting] = useState(false), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false)
   const [f, setF] = useState({ who: '', day: '', from: '09:00', to: '15:00' })
+  const loaded = useRef<Shift[] | null>(null)   // TEAM-7 — the week as it was read, sent with a save so nobody else's change is saved over
   const load = useCallback(async () => {
     const r = await fetch(`/api/staff/roster?week_start=${week}`)
     const j = r.ok ? await r.json() as { shifts: Shift[]; roster: { published?: boolean; status?: string } | null; waiting?: unknown } : { shifts: [], roster: null, waiting: null }
+    loaded.current = r.ok ? j.shifts ?? [] : null
     setShifts(j.shifts ?? []); setPublished(!!j.roster && (j.roster.published === true || j.roster.status === 'published')); setWaiting(!!j.waiting); setDirty(false)
   }, [week])
   useEffect(() => { setShifts(null); void load() }, [load])
@@ -126,7 +128,7 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
   }
   const send = async (publish: boolean) => {
     setBusy(true)
-    const r = await saveFetch(publish ? '/api/staff/roster/publish' : '/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week, shifts, status: 'draft', replace: true }) })
+    const r = await saveFetch(publish ? '/api/staff/roster/publish' : '/api/staff/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week, shifts, status: 'draft', replace: true, base: loaded.current ?? undefined }) })
     setBusy(false)
     if (r.ok) { say(publish ? 'Published. People whose shifts are new or moved have been told.' : published ? 'Saved. Staff still see the week as it was until you publish.' : 'Saved as a draft. Staff cannot see it until it is published.'); void load() }
   }

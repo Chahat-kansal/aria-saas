@@ -18,6 +18,8 @@ const PublishRosterBody = z.object({
   outlet_id: z.string().nullish(),
   /** TEAM-1 — true = tell everyone again. Omitted = only people whose shifts are new or moved since they were last told. */
   notify_all: z.boolean().nullish(),
+  /** TEAM-7 — the week as this page loaded it. A page that is behind the saved week is refused (409 roster_changed), never published over it. */
+  base: z.array(z.unknown()).nullish(),
 }).passthrough()
 
 async function _POST(req: Request) {
@@ -35,7 +37,7 @@ async function _POST(req: Request) {
   { const refused = await logTeamUse(actor, 'edit_roster', `Published the roster for the week of ${weekStart}`, { type: 'pos_rosters' }); if (refused) return refused }
   const site = await checkSite(bid, body.outlet_id)
   if (site === undefined) return NextResponse.json({ error: 'That site is not one of yours.' }, { status: 404 })
-  const r = await publishWeek({ db: supabase, bid, weekStart, shifts: body.shifts, site, notifyAll: body.notify_all === true, by: { user_id: actor.userId, name: actor.name } })
+  const r = await publishWeek({ db: supabase, bid, weekStart, shifts: body.shifts, site, notifyAll: body.notify_all === true, by: { user_id: actor.userId, name: actor.name }, guarded: true, base: body.base })
   return NextResponse.json(r.body, { status: r.status })
 }
 

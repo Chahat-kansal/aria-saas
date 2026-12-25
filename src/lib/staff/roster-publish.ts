@@ -47,7 +47,7 @@ async function sendShiftEmail(to: string, staffName: string, bizName: string, we
   return r.ok
 }
 
-export interface PublishInput { db: ReturnType<typeof createServerSupabaseClient> | typeof supabaseAdmin; bid: string; weekStart: string; shifts: unknown; site: string | null; notifyAll: boolean; /** Whose tap it was, for the week's history. */ by?: Author; /** Aria is publishing by itself. Staff see that on the shift. */ auto?: boolean }
+export interface PublishInput { db: ReturnType<typeof createServerSupabaseClient> | typeof supabaseAdmin; bid: string; weekStart: string; shifts: unknown; site: string | null; notifyAll: boolean; /** Whose tap it was, for the week's history. */ by?: Author; /** Aria is publishing by itself. Staff see that on the shift. */ auto?: boolean; /** TEAM-7 — `shifts` is a page's own copy of the week: it is not published over changes that page has not seen (saveWeek). */ guarded?: boolean; /** TEAM-7 — the week as that page loaded it. */ base?: unknown }
 export async function publishWeek(i: PublishInput): Promise<{ status: number; body: Record<string, unknown> }> {
   const { bid, weekStart, site } = i, supabase = i.db as typeof supabaseAdmin
   const { data: biz, error: bizErr } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
@@ -78,10 +78,13 @@ export async function publishWeek(i: PublishInput): Promise<{ status: number; bo
     saved = await saveWeek(supabase, {
       stamp: ({ auto_published: _was, ...s }) => ({ ...s, told: toldKey(s), ...(i.auto ? { auto_published: true } : {}) }),
       businessId: bid, weekStart, timezone: venueTz, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents, status: 'published', outletId: site, replace: true, by: i.by ?? (i.auto ? { user_id: null, name: 'Aria, by itself' } : undefined),
+      guarded: i.guarded === true, strict: true, base: Array.isArray(i.base) ? usableShifts(i.base, venueTz).shifts : undefined,
     })
   } catch (e) {
     return { status: 500, body: { error: e instanceof Error ? e.message : 'Could not read the roster' } }
   }
+  // TEAM-7 — the page was behind the saved week. Nothing was written and nobody is told; the page is asked to load the week again.
+  if (!saved.ok && 'stale' in saved && saved.stale) return { status: 409, body: { error: saved.error, code: 'roster_changed', stale: saved.stale } }
   if (!saved.ok) return { status: 500, body: { error: 'error' in saved ? saved.error : 'The roster could not be saved.' } }
   // Someone whose shift was taken away sees it in the staff app. The text message wording has no line for that, so the owner is told who.
   const stillOn = new Set(shifts.map(s => s.staff_member_id + s.start_time))

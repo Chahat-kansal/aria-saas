@@ -13,6 +13,7 @@ import { usableShifts, type UsableShifts } from './roster-shape'
 import type { ShiftEntry } from './roster'
 import { removedShifts } from './roster-shape'
 import { loadPending, savePending, withPending } from './roster-pending'
+import { shiftNoticeParts } from './roster-notify'
 import { recordChanges, type Author } from './roster-history'
 import { carryAnswers, tombstones } from './shift-answers'
 
@@ -81,30 +82,113 @@ export interface SaveWeekInput {
   hide?: boolean
   /** TEAM-5 — whose change this is, for the week's history and the waiting copy. */
   by?: Author
+  /**
+   * TEAM-7 — true = `shifts` is a page's own copy of the week (the roster screen, the manager app), not a list built on the server just now.
+   * Such a save never takes off or overwrites what somebody else did after the page was opened: see `base`.
+   */
+  guarded?: boolean
+  /**
+   * TEAM-7 — the week as that page loaded it (or last saved it). With it, the save is put together shift by shift (mergeWeek).
+   * Left out by a page from before this existed: that save may add and change shifts, never take one off.
+   */
+  base?: ShiftEntry[] | null
+  /** TEAM-7 — publish: staff are told about this list, so it is refused rather than mixed with changes the publisher has not seen. */
+  strict?: boolean
+  /** TEAM-7 — the week's totals when the saved list is not the one that was sent. */
+  totals?: (shifts: ShiftEntry[]) => { total_hours: number; total_cost_cents: number }
 }
-export type SaveWeekResult = { ok: true; roster: RosterRow; /** Kept beside the published week, which staff still see as it was. */ waiting?: boolean } | { ok: false; exists: RosterExists } | { ok: false; error: string }
+/** TEAM-7 — why a page's save was refused whole. Nothing was written. */
+export interface StaleSave { reason: 'no_version' | 'changed'; /** Shifts on the saved week that the page does not have, or that changed under it. */ shifts: Array<{ shift_id: string; staff_name: string; day: string }> }
+export type SaveWeekResult = { ok: true; roster: RosterRow; /** Kept beside the published week, which staff still see as it was. */ waiting?: boolean; /** TEAM-7 — set when what was saved is not exactly what the page sent. */ merged?: WeekMerge } | { ok: false; exists: RosterExists } | { ok: false; error: string; stale?: StaleSave }
+
+/** TEAM-7 — one shift both people changed. The saved week keeps the other person's version and the saver is told. */
+export interface WeekClash { shift_id: string; staff_member_id: string; staff_name: string; day: string; text: string }
+export interface WeekMerge { shifts: ShiftEntry[]; clashes: WeekClash[]; /** Changes somebody else made since the page was opened (added, changed or taken off), all kept. */ others: number }
+
+/** Did the part of a shift an owner edits change? Asked of withPending, so there is one definition of "changed" (roster-pending's `core`). */
+const touched = (a: ShiftEntry, b: ShiftEntry) => withPending([], { base: [a], shifts: [b] }).length > 0
+const whose = (s: ShiftEntry, timezone: string | null) => ({ shift_id: s.id, staff_name: s.staff_name || 'Someone', day: shiftNoticeParts(s, timezone, 'short').day })
+
+/**
+ * TEAM-7 — a page's copy of the week, put on top of the week as it is now, shift by shift.
+ *   base = the week as the page loaded it · now = the week as it is stored · mine = what the page is saving
+ * What the saver added, changed or took off applies. Everything else stays as it is now, including what somebody else added,
+ * changed or took off meanwhile. A shift both changed keeps the stored version and comes back as a clash, in plain words.
+ * A staff answer (confirm, decline, a ticked job) is not a change to the shift: it never clashes, and carryAnswers keeps it.
+ */
+export function mergeWeek(base: ShiftEntry[], now: ShiftEntry[], mine: ShiftEntry[], timezone: string | null): WeekMerge {
+  const was = new Map(base.map(s => [s.id, s])), live = new Map(now.map(s => [s.id, s])), sent = new Set(mine.map(s => s.id))
+  const clashes: WeekClash[] = [], out: ShiftEntry[] = []
+  const clash = (s: ShiftEntry, text: string) => { const w = whose(s, timezone); clashes.push({ ...w, staff_member_id: s.staff_member_id, text: `${w.staff_name}'s ${w.day} shift ${text}` }) }
+  for (const s of mine) {
+    const b = was.get(s.id), n = live.get(s.id)
+    if (!b) { out.push(s); continue }                       // new on this page
+    const mineChanged = touched(b, s)
+    if (!n) { if (mineChanged) clash(b, 'was taken off by someone else while you had this page open, so your change to it was not saved.'); continue }
+    if (!mineChanged) { out.push(n); continue }             // untouched here: as it is now
+    if (!touched(b, n) || !touched(n, s)) { out.push(s); continue }   // only the saver changed it, or both made the same change
+    clash(n, 'was changed by someone else while you had this page open, so your change to it was not saved. It is shown as they left it.'); out.push(n)
+  }
+  for (const b of base) {
+    if (sent.has(b.id)) continue                            // the saver took this one off
+    const n = live.get(b.id)
+    if (n && touched(b, n)) { clash(n, 'was changed by someone else while you had this page open, so it was not taken off.'); out.push(n) }
+  }
+  for (const n of now) if (!was.has(n.id) && !sent.has(n.id)) out.push(n)   // added by someone else since
+  const others = now.filter(n => { const b = was.get(n.id); return !b || touched(b, n) }).length + base.filter(b => !live.has(b.id)).length
+  return { shifts: out, clashes, others }
+}
+
+/** A save always gets a later stamp than the row it read, so the "nobody wrote in between" check can never be fooled by two saves in one millisecond. */
+const laterThan = (was: string | null | undefined) => { const t = Date.now(), w = was ? Date.parse(was) : NaN; return new Date(Number.isFinite(w) && w >= t ? w + 1 : t).toISOString() }
+const SAVE_RACE = 'The roster changed while this was being saved. Please try again.'
 
 /** Draft or published, always in the ShiftEntry shape, always under a Monday, always with an outlet. */
 export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<SaveWeekResult> {
   const weekStart = mondayOf(i.weekStart)
+  // TEAM-7 — the write lands only on the row that was read. If anyone (a second manager, a staff member answering a shift) saved in
+  // between, it is read again and put together again, so their change is never written over. It used to be checked only for replace:false.
+  for (let attempt = 0; attempt < 4; attempt++) {
   const now = await readWeek(db, i.businessId, weekStart, i.timezone, i.outletId)
   const exists: RosterExists = { published: now.published, shift_count: now.shifts.length, unreadable: now.skipped }
   if (!i.replace && now.row && (now.stored > 0 || now.published)) return { ok: false, exists }
 
   const published = i.status === 'published'
-  const at = new Date().toISOString()
+  const at = laterThan(now.row?.updated_at)
+  // TEAM-7 — a page's copy of the week is compared with the week as it is now (waiting changes included: that is what the page was shown).
+  let shifts = i.shifts, merged: WeekMerge | undefined
+  if (i.guarded && now.row) {
+    let working = now.shifts
+    try { const p = now.published ? await loadPending(i.businessId, now.outletId, weekStart) : null; if (p) working = withPending(now.shifts, p) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The roster could not be read.' } }
+    if (!Array.isArray(i.base)) {
+      // A page from before saves carried what they loaded: it cannot say whether a shift it does not have was taken off or never seen.
+      const sent = new Set(i.shifts.map(s => s.id)), unseen = working.filter(s => !sent.has(s.id))
+      if (unseen.length) {
+        const first = whose(unseen[0], i.timezone)
+        return { ok: false, stale: { reason: 'no_version', shifts: unseen.map(s => whose(s, i.timezone)) }, error: `This page is out of date, so it cannot take shifts off the roster safely. ${first.staff_name}'s ${first.day} shift${unseen.length > 1 ? ` and ${unseen.length - 1} more` : ''} would have been removed. Nothing was changed. Reload the page, then make your change again.` }
+      }
+    } else {
+      const m = mergeWeek(i.base, working, i.shifts, i.timezone)
+      if (i.strict && m.others) {
+        const theirs = [...working.filter(n => { const b = i.base!.find(x => x.id === n.id); return !b || touched(b, n) }), ...i.base.filter(b => !working.some(n => n.id === b.id))].map(s => whose(s, i.timezone))
+        return { ok: false, stale: { reason: 'changed', shifts: theirs }, error: `This week was changed after you opened this page (${theirs[0].staff_name}'s ${theirs[0].day} shift${theirs.length > 1 ? ` and ${theirs.length - 1} more` : ''}). Nothing was published and nobody was told. Reload the page to see the week as it is now, then publish.` }
+      }
+      if (m.others || m.clashes.length) { shifts = m.shifts; merged = m }
+    }
+  }
+  const sums = merged && i.totals ? i.totals(shifts) : { total_hours: i.totalHours, total_cost_cents: i.totalCostCents }
   // TEAM-5 — a draft saved over a published week used to hide the week from the whole team. It waits beside it until it is published.
   if (!published && now.published && now.row && !i.hide) {
-    try { await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts: i.shifts, at, by: i.by?.name ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
-    return { ok: true, roster: { ...now.row, shifts: i.shifts }, waiting: true }
+    try { await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts, at, by: i.by?.name ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
+    return { ok: true, roster: { ...now.row, shifts }, waiting: true, ...(merged ? { merged } : {}) }
   }
   // TEAM-1 — a browser sends back the week as it was when the page opened. Confirmations, declines and ticked jobs that
   // arrived since then live only in the stored row, so they are read from there, never from the request.
-  const carried = carryAnswers(now.shifts, i.shifts, { wasPublished: now.published, at }).map(i.stamp ?? (s => s))
+  const carried = carryAnswers(now.shifts, shifts, { wasPublished: now.published, at }).map(i.stamp ?? (s => s))
   const gone = tombstones(now.shifts, carried, { wasPublished: now.published, at }, removedShifts(now.row?.shifts))
   const values = {
     business_id: i.businessId, week_start: weekStart, shifts: [...carried, ...gone],
-    total_hours: i.totalHours, total_cost_cents: i.totalCostCents,
+    total_hours: sums.total_hours, total_cost_cents: sums.total_cost_cents,
     published, published_at: published ? at : null, status: i.status, updated_at: at,
     ...(now.outletId ? { outlet_id: now.outletId } : {}),
     ...i.extra,
@@ -112,24 +196,28 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
   const remember = (id: string) => recordChanges({ businessId: i.businessId, rosterId: id, week: weekStart, before: now.shifts, after: carried, published, wasPublished: now.published, by: i.by })
   if (now.row) {
     let q = db.from('pos_rosters').update(values).eq('id', String(now.row.id)).eq('business_id', i.businessId)
-    // Someone else may have saved between the check and this write; a guarded save must not win that race.
-    if (!i.replace && now.row.updated_at) q = q.eq('updated_at', now.row.updated_at)
+    // Someone else may have saved between the read and this write; no save may win that race.
+    if (now.row.updated_at) q = q.eq('updated_at', now.row.updated_at)
     const { data, error } = await q.select('*').maybeSingle()
     if (error) return { ok: false, error: error.message }
     if (!data && !i.replace) return { ok: false, exists }
+    if (!data && now.row.updated_at) continue   // the row moved on: read it again and put the save together again
     if (!data) return { ok: false, error: 'The roster could not be saved. Reload the page and try again.' }
     // Published, or taken back: nothing is waiting any more. If this fails the week is still right, so it is logged, not reported as a failed save.
     if (now.published || published) await dropPending(i.businessId, now.outletId, weekStart)
     await remember(String(now.row.id))
-    return { ok: true, roster: data as RosterRow }
+    return { ok: true, roster: data as RosterRow, ...(merged ? { merged } : {}) }
   }
   const { data, error } = await db.from('pos_rosters').insert(values).select('*').single()
   if (error) {
     if (error.code === '23505' && !i.replace) return { ok: false, exists }
+    if (error.code === '23505') continue   // somebody made the week's row first: read it and save onto it
     return { ok: false, error: now.outletId ? error.message : 'Set up an outlet before saving a roster (' + error.message + ')' }
   }
   if (data) await remember(String((data as RosterRow).id))   // the history never undoes a save
   return { ok: true, roster: data as RosterRow }
+  }
+  return { ok: false, error: SAVE_RACE }
 }
 
 const dropPending = async (businessId: string, outletId: string | null, week: string) => { try { if (await loadPending(businessId, outletId, week)) await savePending(businessId, outletId, week, null) } catch (e) { console.error('[roster-store] waiting changes were not cleared:', e instanceof Error ? e.message : String(e)) } }

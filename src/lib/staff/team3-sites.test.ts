@@ -47,7 +47,7 @@ describe('each site has its own week', () => {
   it('opens and saves the site asked for and leaves the other alone', async () => {
     expect((await get('&outlet_id=o2')).shifts.map((s: J) => s.id)).toEqual(['b', 'c']); expect((await get('&outlet_id=o1')).shifts.map((s: J) => s.id)).toEqual(['a'])
     expect((await get()).sites.map((s: J) => s.name)).toEqual(['Fitzroy', 'Carlton'])
-    expect((await send(rosterPost, { week_start: WEEK, outlet_id: 'o2', status: 'draft', hide: true /* TEAM-5: without it a published week is left showing */, shifts: [shift('c', MIA, '2026-12-15', '09:00', '13:00')] })).status).toBe(200)
+    expect((await send(rosterPost, { week_start: WEEK, outlet_id: 'o2', status: 'draft', hide: true /* TEAM-5: without it a published week is left showing */, /* TEAM-7: a save that takes a shift off says what it loaded (`base`), as the page now does; without it the save is refused, see roster-save-guard.test.ts */ base: [shift('b', SAM, '2026-12-15', '07:00', '11:00'), shift('c', MIA, '2026-12-15', '09:00', '13:00')], shifts: [shift('c', MIA, '2026-12-15', '09:00', '13:00')] })).status).toBe(200)
     expect((rowsOf('pos_rosters')[0].shifts as J[]).map(s => s.id)).toEqual(['a']); expect((rowsOf('pos_rosters')[1].shifts as J[]).filter(s => s.id && !s.removed_at).map(s => s.id)).toEqual(['c'])
   })
   it('refuses another business’s site everywhere it can be sent', async () => {

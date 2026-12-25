@@ -92,7 +92,8 @@ describe('3. a shift past midnight', () => {
   it('finishes the next day, saves, and comes back whole', async () => {
     expect([finishDay('2027-02-28', '18:00', '01:00'), finishDay('2027-02-03', '09:00', '15:00')]).toEqual(['2027-03-01', '2027-02-03'])
     Object.assign(stored(), { published: false, status: 'draft' })
-    const r = await call(rosterPost, '', { week_start: W, status: 'draft', shifts: [shift('n', SAM, '2027-02-05', '18:00', '01:00')] }); expect(r.status).toBe(200); expect(r.j.shifts[0]).toMatchObject({ end_time: '2027-02-06T01:00:00', hours: 7 })
+    // TEAM-7: this save takes the week's other shifts off, so it says what it loaded (`base`), as the page now does; without it the save is refused (roster-save-guard.test.ts).
+    const r = await call(rosterPost, '', { week_start: W, status: 'draft', base: stored().shifts, shifts: [shift('n', SAM, '2027-02-05', '18:00', '01:00')] }); expect(r.status).toBe(200); expect(r.j.shifts[0]).toMatchObject({ end_time: '2027-02-06T01:00:00', hours: 7 })
   })
   it('meets a time they can’t work in the evening', () => { expect(clashesWithAvailability({ staff_member_id: SAM, day_of_week: 5, unavailable_from: '20:00:00', unavailable_until: '22:00:00' }, '2027-02-05T18:00:00', '2027-02-06T01:00:00')).toBe(true) })
   // The shift form is the shift line now (TEAM-6); its finish past midnight is tested in shift-line.test.ts.
