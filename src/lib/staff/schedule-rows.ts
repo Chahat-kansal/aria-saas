@@ -87,6 +87,8 @@ export function emptyAreaDays(areas: Array<{ id: string; name: string }>, shown:
 }
 
 export type Zoom = 'day' | 'week' | 'weeks'
+/** "35 people". In bands by area somebody who works in two has two rows, and is still one person. */
+export function peopleWords(rows: Array<{ p: { id: string } }>): string { const n = new Set(rows.map(r => r.p.id)).size; return `${n} ${n === 1 ? 'person' : 'people'}` }
 /** People with a shift here who are not on the active list (they left, or were paused): their shifts must not vanish from the page. */
 export function offTheList(people: LinePerson[], shifts: Array<{ staff_member_id: string; staff_name: string }>): LinePerson[] {
   const known = new Set(people.map(p => p.id)), out = new Map<string, LinePerson>()

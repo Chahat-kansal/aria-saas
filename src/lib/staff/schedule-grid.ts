@@ -29,6 +29,18 @@ export function chipWords(s: Pick<LineShift, 'start_time' | 'end_time'>, width: 
   return { time, extra: extra && wordWidth(time, size) + 6 + wordWidth(extra, size) <= width ? extra : null }
 }
 
+/** The words for a bar on the phone's day: on it when the whole of them fits, else beside it, else without the last part (`more`), which the row says as "to fix" too, else in the `short` form. All in px. */
+export function barWords(i: { left: number; width: number; track: number; time: string; more: string; short: string; size: (t: string) => number }): { text: string; at: 'on' | 'after' | 'before' } {
+  const after = i.track - i.left - i.width - 7, before = i.left - 7
+  for (const text of [i.time + i.more, i.time, i.short]) {
+    const w = i.size(text)
+    if (w <= i.width - 12) return { text, at: 'on' }
+    if (w <= after) return { text, at: 'after' }
+    if (w <= before) return { text, at: 'before' }
+  }
+  return { text: i.short, at: after >= before ? 'after' : 'before' }
+}
+
 /** What one person's day is before any shift is on it. Leave and "can't work" are kept apart, because a day can be both. null = no such thing that day. */
 export interface CellState { leave: { word: string; asked: boolean; /** Only some hours. */ part: boolean } | null; cant: { word: string; whole: boolean } | null }
 const hm = (m: number) => { const h = Math.floor(m / 60) % 24, r = m % 60; return `${h % 12 || 12}${r ? ':' + String(r).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}` }

@@ -4,12 +4,12 @@ import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
+import { barWords, cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
 import { intoSight } from './schedule-grid'
 import type { ShiftEntry } from './roster'
 import { carryOver, inOneArea, moved, othersChanged, sameWeek, stamped } from './schedule-moves'
-import { diffOf, diffWords, scheduleRows, VIEW, EVERYONE, COLS } from './schedule-rows'
+import { peopleWords, diffOf, diffWords, scheduleRows, VIEW, EVERYONE, COLS } from './schedule-rows'
 import type { LinePerson } from './dayline-load'
 
 const s = (a: string, z: string, zd = '2026-12-21') => ({ start_time: `2026-12-21T${a}:00`, end_time: `${zd}T${z}:00` })
@@ -248,4 +248,22 @@ describe('what the roster waits for before the grid draws', () => {
     expect(page).toContain("url + '&part=grid'"); expect(page.indexOf('/api/staff/members?')).toBeGreaterThan(page.indexOf('setLoading(false)\n    // TEAM-7'))
   })
   it('while the needs are on their way the strip does not say nobody is short', () => { expect(stripCounts({ week: '2026-12-21', shifts: [], open: [], away: [], breaches: [], shortStretches: null, published: false, waiting: false, dirty: false }).short).toBeNull() })
+})
+
+describe('the phone', () => {
+  // Priyanka's bar in the pictures: 137px of a 322px track, and words of 142px that ran off its end in white.
+  const size = (t: string) => Math.ceil(t.length * 5.9), bar = (left: number, width: number, time: string, more = ' · Notice') => barWords({ left, width, track: 322, time, more, short: '10:30a-2:06p', size })
+  it('words that nearly fit a bar go beside it, never off its end', () => {
+    expect(bar(17, 137, '6 am to 2:06 pm')).toEqual({ text: '6 am to 2:06 pm · Notice', at: 'after' })
+    expect(bar(17, 160, '6 am to 2:06 pm')).toEqual({ text: '6 am to 2:06 pm · Notice', at: 'on' })
+    expect(bar(180, 66, '3 to 7 pm').at).toBe('before')
+  })
+  it('with no room beside it either, the last part is left off first', () => { expect(bar(100, 137, '6 am to 2:06 pm')).toEqual({ text: '6 am to 2:06 pm', at: 'on' }) })
+  it('wherever a bar is, words it is given fit where they are put', () => {
+    for (let left = 0; left < 310; left += 7) for (let width = 12; left + width <= 322; width += 7) { const w = bar(left, width, '10:30 am to 2:06 pm'), room = w.at === 'on' ? width - 11 : w.at === 'after' ? 322 - left - width - 5 : left - 5; expect(size(w.text), `${left} ${width}`).toBeLessThanOrEqual(room) }
+  })
+  it('somebody in two areas has two rows and is counted once, on the phone’s week as on the laptop’s', () => {
+    expect(peopleWords([{ p: { id: 'a' } }, { p: { id: 'b' } }, { p: { id: 'a' } }])).toBe('2 people'); expect(peopleWords([{ p: { id: 'a' } }, { p: { id: 'a' } }])).toBe('1 person')
+    for (const f of ['WeeksView', 'WeekGrid']) { const t = readFileSync(`src/components/staff/${f}.tsx`, 'utf8'); expect(t).toContain('peopleWords(rows)'); expect(t).not.toMatch(/rows\.length\} people/) }
+  })
 })
