@@ -22,6 +22,9 @@ export const COLUMNS: Record<string, string[]> = {
   payroll_runs: ['id', 'business_id', 'period_start', 'period_end', 'status', 'pay_frequency', 'total_gross_cents', 'total_super_cents', 'total_net_estimate_cents', 'staff_count', 'approved_by', 'approved_at', 'notes', 'created_by', 'created_at', 'updated_at', 'total_tax_cents', 'aba_generated_at', 'stp_lodged_at', 'line_items'],
   staff_documents: ['id', 'business_id', 'staff_id', 'document_type', 'document_name', 'file_url', 'file_size', 'expiry_date', 'notes', 'uploaded_at', 'is_verified', 'verified_by', 'verified_at'],
   staff_availability: ['id', 'business_id', 'staff_member_id', 'day_of_week', 'specific_date', 'unavailable_from', 'unavailable_until', 'reason', 'is_recurring', 'created_at'],
+  staff_invites: ['id', 'business_id', 'staff_member_id', 'email', 'token', 'status', 'invited_by', 'expires_at', 'accepted_at', 'created_at'],
+  staff_portal_sessions: ['id', 'staff_member_id', 'business_id', 'token_hash', 'expires_at', 'revoked_at', 'created_at'],
+  staff_messages: ['id', 'business_id', 'sender_id', 'recipient_id', 'subject', 'body', 'is_broadcast', 'read_at', 'created_at', 'thread_id', 'audience_tag_id', 'scheduled_for', 'sent_at', 'held_reason', 'override_reason', 'source_lang', 'safety_class'],
   team_kudos: ['id', 'business_id', 'from_staff_id', 'to_staff_id', 'shift_date', 'created_at'],
   aria_scheduled_reports: ['id', 'business_id', 'name', 'report_type', 'frequency', 'send_at_hour', 'send_on_days', 'recipients', 'format', 'last_sent_at', 'is_active', 'created_at', 'deliverable_spec'],
   pos_rosters: ['id', 'business_id', 'outlet_id', 'week_start', 'shifts', 'total_hours', 'total_cost_cents', 'published', 'published_at', 'generated_by_agent', 'created_at', 'status', 'aria_reasoning', 'approved_by', 'updated_at'],
@@ -139,6 +142,7 @@ export function from(table: string) {
   // A JSON path the way PostgREST writes it: config->>key compares as text.
   // A filter on a column that is not there refuses the call, as the live one does (42703).
   q.eq = (k: string, v: unknown) => { state.touched.push(`${table} eq ${k}`); const [col, key] = k.split('->>'); missing ??= badRead(table, col); tests.push(key ? r => { const x = (r[col] as Row | null)?.[key]; return x != null && String(x) === v } : r => r[k] === v); return q }
+  q.ilike = (k: string, v: string) => { const re = new RegExp('^' + v.replace(/\\([\\%_])/g, '$1').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'); tests.push(r => re.test(String(r[k] ?? ''))); return q }   // no wildcards: nothing here uses one
   q.neq = (k: string, v: unknown) => { tests.push(r => r[k] !== v); return q }
   q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
   q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }
