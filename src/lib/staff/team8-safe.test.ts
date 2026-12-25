@@ -176,7 +176,7 @@ describe('S3 — a lost phone', () => {
     state.token = null; expect((await call(LEAVE, 'GET')).status).toBe(401)
   })
   it('a manager who lost their phone loses the manager screens on it too', async () => {
-    of(SAM).custom_fields = { hr: { permissions: ['approve_leave'] } }; phone(900); expect(await resolveTeamActor()).toMatchObject({ staffId: SAM }); expect(await signOutEverywhere(BIZ, SAM)).toBeNull(); expect(await resolveTeamActor()).not.toMatchObject({ staffId: SAM }); expect(of(SAM).custom_fields.hr).toEqual({ permissions: ['approve_leave'] })
+    of(SAM).custom_fields = { hr: { permissions: ['approve_leave'] } }; phone(900); expect(await resolveTeamActor()).toMatchObject({ staffId: SAM }); expect(await signOutEverywhere(BIZ, SAM)).toBeNull(); expect(await resolveTeamActor()).not.toMatchObject({ staffId: SAM }); expect((of(SAM).custom_fields as J).hr).toEqual({ permissions: ['approve_leave'] })
   })
   it('the person signs out of all their phones, and only their own', async () => {
     phone(900); expect((await call(OUT_ALL, 'DELETE')).status).toBe(200); expect(state.touched).toContain('auth signOut global'); expect((await call(LEAVE, 'GET')).status).toBe(401); expect(of(SAM).portal_enabled).toBe(true); expect((await call(OUT_ALL, 'DELETE')).status).toBe(401)
