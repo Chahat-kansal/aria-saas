@@ -150,3 +150,7 @@ Gates: tsc 0. Whole suite 8,990 of 8,993; the three red are in the pay and day l
 - The draft panel's chart library (about 400 kB, 118 kB sent) and the timecard are fetched after the grid is up. The team list and the outlook card no longer go first either.
 - The reads behind the grid go together where they went in turn.
 - Not measured in a browser.
+
+## Round 6 (26 December): two from the phone pictures
+- **Words on a day bar.** The whole text is measured in the font on screen. It sits on the bar if it fits, else beside it, else the rule word is left off, else the times are shortened.
+- **"38 people".** The count was of rows. By area, somebody who works in two areas has two rows. Each person is now counted once, on the phone and the laptop, from one function. Open shifts were never in it.

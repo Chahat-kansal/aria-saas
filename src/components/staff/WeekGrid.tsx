@@ -13,7 +13,7 @@ import { holdPress } from '@/lib/staff/hold'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { intoSight, cellState, chipTimes, chipWords, daysBetween, GRID, holidayOf, initials, RULE_WORD, wordWidth, type CellState } from '@/lib/staff/schedule-grid'
 import { hatchOf, LOOKS, stripeOf, type Colours, type Look } from '@/lib/staff/schedule-look'
-import { COLS, inArea, type Col, type Row, type SortBy, type View } from '@/lib/staff/schedule-rows'
+import { COLS, inArea, peopleWords, type Col, type Row, type SortBy, type View } from '@/lib/staff/schedule-rows'
 import { heldFast } from '@/lib/staff/shift-edits'
 import { areasOf } from '@/lib/staff/shift-parts'
 import type { Usual } from '@/lib/staff/shift-line'
@@ -212,7 +212,7 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
         <div data-day-row style={{ display: 'flex', position: 'sticky', top: 0, zIndex: 10, height: GRID.head, background: k.up, borderBottom: '1px solid ' + k.line, boxSizing: 'border-box' }}>
           <div style={{ position: 'sticky', left: 0, zIndex: 11, width: left, flexShrink: 0, display: 'flex', alignItems: 'center', background: k.up, borderRight: '1px solid ' + k.line, boxSizing: 'border-box' }}>
             <button type="button" data-testid="roster-select-all" aria-pressed={all} aria-label={all ? 'Pick nobody' : 'Pick everyone shown'} title={all ? 'Pick nobody' : 'Pick everyone shown'} onClick={onTickAll} className="m-tap-ok" style={{ ...bare, height: '100%', width: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span aria-hidden style={{ width: 13, height: 13, borderRadius: 3, border: `1.5px solid ${k.muted}`, background: all ? '#2D5240' : k.paper, color: '#fff', fontSize: 10, lineHeight: '13px', textAlign: 'center' }}>{all ? '✓' : ''}</span></button>
-            {(['name', ...cols] as SortBy[]).map(c => { const on = view.sort === c, col = c === 'name' ? null : COLS[c as Col], label = col ? col.short ?? col.label : `${people.length} ${people.length === 1 ? 'person' : 'people'}`, say = col ? col.say ?? col.label.toLowerCase() : 'name'
+            {(['name', ...cols] as SortBy[]).map(c => { const on = view.sort === c, col = c === 'name' ? null : COLS[c as Col], label = col ? col.short ?? col.label : peopleWords(rows), say = col ? col.say ?? col.label.toLowerCase() : 'name'
               return <button key={c} type="button" data-testid="roster-sort" data-col={c} data-dir={on ? (view.down ? 'down' : 'up') : undefined} className="m-tap-ok" onClick={() => onSort(c)} aria-label={`Sort by ${say}`} aria-pressed={on} title={col ? `${col.help}. Click to sort.` : 'Click to sort by name'} style={{ ...headCell, width: col ? col.slim : GRID.name - 30, flexShrink: 0, textAlign: col && ['hours', 'agreed', 'diff'].includes(c) ? 'right' : 'left', fontWeight: on ? 700 : 500, color: on ? k.text : k.muted }}>{label}{on ? (view.down ? '↓' : '↑') : ''}</button> })}
           </div>
           {days.map(d => { const hol = holidayOf(data.needs.find(n => n.date === d)), today = d === data.today
