@@ -11,7 +11,7 @@ import { NextResponse } from 'next/server'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isLiveRun } from '@/lib/staff/payroll-once'
+import { isLiveRun, keysOf } from '@/lib/staff/payroll-once'
 
 async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const g = await ownerRoute()
@@ -19,10 +19,13 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const { bid } = g
 
   const { data: run, error: runErr } = await supabaseAdmin.from('payroll_runs')
-    .select('status').eq('id', params.id).eq('business_id', bid).limit(1).maybeSingle()
+    .select('status, period_start, period_end, line_items').eq('id', params.id).eq('business_id', bid).limit(1).maybeSingle()
   if (runErr) return NextResponse.json({ error: runErr.message }, { status: 500 })
   if (!run) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const status = String((run as { status: string }).status)
+  const r = run as { status: string; period_start: string; period_end: string; line_items: unknown }, status = String(r.status)
+  // What cancelling lets go of, so the screen can say it: timesheets, days of paid leave, regular allowances and deductions.
+  const keys = keysOf(r.line_items, String(r.period_start), String(r.period_end))
+  const freed = { timesheets: keys.filter(k => !k.startsWith('leave:') && !k.startsWith('item:')).length, leave_days: keys.filter(k => k.startsWith('leave:')).length, pay_items: new Set(keys.filter(k => k.startsWith('item:')).map(k => k.slice(0, k.lastIndexOf(':')))).size }
   if (status === 'approved') return NextResponse.json({ error: 'This pay run has been approved, so it cannot be cancelled.' }, { status: 409 })
   if (!isLiveRun(status)) return NextResponse.json({ ok: true, status })
 
@@ -32,7 +35,7 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
     .eq('id', params.id).eq('business_id', bid).eq('status', status).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!done || done.length === 0) return NextResponse.json({ error: 'This pay run changed while you were cancelling it. Look at it again.' }, { status: 409 })
-  return NextResponse.json({ ok: true, status: 'cancelled' })
+  return NextResponse.json({ ok: true, status: 'cancelled', freed })
 }
 
 export const POST = withErrorCapture('staff/payroll/[id]/cancel', _POST)

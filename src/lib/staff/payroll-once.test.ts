@@ -18,6 +18,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  *   M7 cancel route: let it cancel an approved run                                        → "an approved run cannot be cancelled"
  *   M8 approve: drop the `!isLiveRun(opts.currentStatus)` refusal                          → "a cancelled run cannot be approved"
  *   M9 runsAround: drop the throw on a failed read                                         → "a run that cannot be read stops the pay run"
+ * Job 3 (paid leave and regular pay items):
+ *   M10 pay-extras-load: never skip a held day of leave (`held.has(leaveKey…)` → false)    → "a second run for a late timesheet…", "with no new hours…", "leave that runs past…"
+ *   M11 pay-extras-load: never skip a held per-pay item (`hit` always undefined)           → "a second run for a late timesheet…"
+ *   M12 keysOf: leave and item keys not made (timesheets only)                             → the same three, and "saving and approving look again…"
+ *   M13 item keys made for per-hour allowances too                                         → "a second run for a late timesheet…" (the hourly allowance must follow the new hours)"
  */
 vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('./team3-fake-db')).fakeDb }))
 vi.mock('@/lib/supabase-server', async () => { const { fakeDb } = await import('./team3-fake-db'); return { createServerSupabaseClient: () => fakeDb } })
@@ -98,7 +103,7 @@ describe('hours are paid once: making a pay run', () => {
 
   it('a cancelled run lets go of its timesheets; a rejected one too', async () => {
     const first = await call(makeRun, 'POST', WEEK)
-    expect((await call(cancelRun, 'POST', undefined, { params: { id: first.json.run_id } })).json).toEqual({ ok: true, status: 'cancelled' })
+    expect((await call(cancelRun, 'POST', undefined, { params: { id: first.json.run_id } })).json).toEqual({ ok: true, status: 'cancelled', freed: { timesheets: 4, leave_days: 0, pay_items: 0 } })
     const again = await call(makeRun, 'POST', WEEK)
     expect(again).toMatchObject({ status: 201, json: { line_count: 2, left_out_count: 0 } })
     runs().find(r => r.id === again.json.run_id)!.status = 'rejected'
@@ -204,6 +209,102 @@ describe('hours are paid once: approving looks again', () => {
     await call(approveRun, 'POST', { run_id: first.json.run_id })
     expect(await call(cancelRun, 'POST', undefined, { params: { id: first.json.run_id } })).toMatchObject({ status: 409, json: { error: 'This pay run has been approved, so it cannot be cancelled.' } })
     expect(runs()[0].status).toBe('approved')
+  })
+})
+
+describe('paid leave and regular pay items are paid once (job 3)', () => {
+  // Kit is full time with two days of annual leave in the week, a laundry allowance each pay, a tool allowance each hour
+  // and an authorised deduction each pay.
+  const ITEMS = [
+    { id: 'a1', kind: 'allowance', label: 'Laundry', cents: 500, per: 'pay', super: true },
+    { id: 'h1', kind: 'allowance', label: 'Tools', cents: 100, per: 'hour', super: false },
+    { id: 'd1', kind: 'deduction', label: 'Staff meals', cents: 1500, per: 'pay', authorised_on: '2026-12-01', paid_to: 'Sip Cafe' },
+  ]
+  type Line = { staff_member_id: string; leave_items?: Array<{ cents: number; dates?: string[]; leave_id?: string }>; allowance_items?: Array<{ label: string; cents: number }>; deduction_items?: Array<{ label: string }>; pay_notes?: string[]; timesheet_ids: string[] }
+  const kitOn = (run: Record<string, unknown>) => (run.line_items as Line[]).find(l => l.staff_member_id === KIT)
+  beforeEach(() => {
+    Object.assign(rowsOf('staff_members').find(m => m.id === KIT)!, { employment_type: 'full_time', pay_rate_cents: 3000, custom_fields: { hr: { pay_items: ITEMS } } })
+    rowsOf('staff_leave').push({ id: 'lv', business_id: 'b1', staff_id: KIT, leave_type: 'annual', start_date: '2026-12-17', end_date: '2026-12-18', days_taken: 2, status: 'approved' })
+  })
+
+  it('the first run pays the leave, the allowances and the deduction, and writes down exactly what it paid', async () => {
+    const first = await call(makeRun, 'POST', WEEK)
+    expect(first).toMatchObject({ status: 201, json: { left_out_count: 0, left_out_leave_days: 0, left_out_pay_items: 0, notice: null } })
+    const kit = kitOn(runs()[0])!
+    expect(kit.leave_items).toEqual([{ leave_type: 'annual', hours: 15.2, cents: 45600, leave_id: 'lv', dates: ['2026-12-17', '2026-12-18'] }])
+    expect(kit.allowance_items).toEqual([{ label: 'Laundry', cents: 500, super: true, id: 'a1', per: 'pay' }, { label: 'Tools', cents: 1000, super: false, id: 'h1', per: 'hour' }])
+    expect(kit.deduction_items).toEqual([{ label: 'Staff meals', cents: 1500, paid_to: 'Sip Cafe', id: 'd1' }])
+  })
+
+  it('a second run for a late timesheet pays the new hours only: no leave again, no laundry again, no deduction again', async () => {
+    const first = await call(makeRun, 'POST', WEEK)
+    await call(approveRun, 'POST', { run_id: first.json.run_id })
+    rowsOf('pos_timesheets').push(sheet('late', KIT, 16))
+    const second = await call(makeRun, 'POST', WEEK)
+    expect(second).toMatchObject({ status: 201, json: { line_count: 1, left_out_count: 4, left_out_leave_days: 2, left_out_pay_items: 2 } })
+    expect(second.json.notice).toBe('4 timesheets, 2 days of paid leave and 2 regular allowances or deductions were left out because they are already in the pay run for 14 Dec to 20 Dec (approved). Each is only paid once.')
+    const kit = kitOn(runs().find(r => r.id === second.json.run_id)!)!
+    expect(kit.timesheet_ids).toEqual(['late'])
+    expect(kit.leave_items).toBeUndefined()
+    expect(kit.allowance_items).toEqual([{ label: 'Tools', cents: 500, super: false, id: 'h1', per: 'hour' }])   // the hourly one follows the 5 new hours
+    expect(kit.deduction_items).toBeUndefined()
+    expect(kit.pay_notes).toEqual([
+      'Laundry was left out: it is already on the pay run for 14/12 to 20/12 (approved). A regular allowance is paid once for the same dates.',
+      'Staff meals was left out: it is already on the pay run for 14/12 to 20/12 (approved). A regular deduction is taken once for the same dates.',
+      '2 days of annual leave were left out: they are already in the pay run for 14/12 to 20/12 (approved). Leave is paid once.',
+    ])
+  })
+
+  it('with no new hours, a second run is not made for the leave alone, and the words say why', async () => {
+    await call(makeRun, 'POST', WEEK)
+    rowsOf('pos_timesheets').length = 0   // as if there had been leave only
+    runs()[0].line_items = (runs()[0].line_items as Line[]).map(l => ({ ...l, timesheet_ids: [] }))
+    const second = await call(makeRun, 'POST', WEEK)
+    expect(second.status).toBe(422)
+    expect(second.json.error).toBe('No pay run was made: there are no approved timesheets left to pay in these dates, and 2 days of paid leave are already in the pay run for 14 Dec to 20 Dec (not approved yet). Each is only paid once. To make it again, cancel the one that is not approved yet first.')
+    expect(runs()).toHaveLength(1)
+  })
+
+  it('leave that runs past the first run: only the days not yet paid are paid, in proportion', async () => {
+    Object.assign(rowsOf('staff_leave')[0], { end_date: '2026-12-22', days_taken: 4 })   // Thu 17, Fri 18, Mon 21, Tue 22
+    await call(makeRun, 'POST', WEEK)
+    expect(kitOn(runs()[0])!.leave_items![0]).toMatchObject({ dates: ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'] })
+    const paidFirst = kitOn(runs()[0])!.leave_items![0].cents
+    // A run whose dates overlap the first by two days.
+    const { lines, left_out } = await buildPayrollRunChecked('b1', '2026-12-19', '2026-12-25')
+    const kit = lines.find(l => l.staff_member_id === KIT)!
+    expect(left_out.leave_days).toBe(2)                                   // the 19th and 20th are already paid
+    expect(kit.leave_items![0].dates).toEqual(['2026-12-21', '2026-12-22'])
+    // 4 days over 6 calendar days: the first run paid 4 of the 6 parts, this one pays the other 2. Together: the whole leave, once.
+    expect(paidFirst + kit.leave_items![0].cents).toBe(Math.round(4 * 7.6 * 3000))
+  })
+
+  it('a run in the next week still gets its own laundry allowance and deduction', async () => {
+    const first = await call(makeRun, 'POST', WEEK)
+    await call(approveRun, 'POST', { run_id: first.json.run_id })
+    rowsOf('pos_timesheets').push({ ...sheet('next', KIT, 22) })
+    const { lines, left_out } = await buildPayrollRunChecked('b1', '2026-12-21', '2026-12-27')
+    const kit = lines.find(l => l.staff_member_id === KIT)!
+    expect(left_out.pay_items ?? 0).toBe(0)
+    expect(kit.allowance_items!.map(a => a.label)).toEqual(['Laundry', 'Tools'])
+    expect(kit.deduction_items!.map(d => d.label)).toEqual(['Staff meals'])
+  })
+
+  it('saving and approving look again for leave and pay items, not only timesheets', async () => {
+    // Two runs holding the same leave day and the same laundry allowance, and no timesheet in common (made by hand: the builder no longer makes them).
+    const mk = (id: string, sheets: string[]) => ({ id, business_id: 'b1', ...WEEK, status: 'draft', line_items: [{ staff_member_id: KIT, staff_name: 'Kit Lane', gross_pay_cents: 100, tax_withheld_cents: 0, super_cents: 0, timesheet_ids: sheets, leave_items: [{ leave_type: 'annual', hours: 7.6, cents: 22800, leave_id: 'lv', dates: ['2026-12-17'] }], allowance_items: [{ label: 'Laundry', cents: 500, super: true, id: 'a1', per: 'pay' }] }] })
+    const A = '00000000-0000-4000-8000-0000000000f1', B = '00000000-0000-4000-8000-0000000000f2'
+    runs().push(mk(A, ['t140']), mk(B, ['t141']))
+    expect((await call(approveRun, 'POST', { run_id: A })).status).toBe(200)
+    state.log.length = 0
+    const second = await call(approveRun, 'POST', { run_id: B })
+    expect(second.status).toBe(409)
+    expect(second.json.error).toBe('This pay run cannot be approved: 1 day of paid leave and 1 regular allowance or deduction on it have already been paid in the pay run for 14 Dec to 20 Dec (approved). Each is only paid once. Cancel this one and make the pay run again.')
+    expect(state.log.filter(w => w.op === 'update')).toEqual([])
+    // Saving a third with the same leave day is refused as well.
+    const saved = await savePayrollRunChecked('b1', 'u-owner', WEEK.period_start, WEEK.period_end, mk('x', []).line_items as never)
+    expect(saved).toMatchObject({ refused: expect.stringMatching(/1 day of paid leave and 1 regular allowance or deduction on it are already in/) })
+    expect(runs()).toHaveLength(2)
   })
 })
 

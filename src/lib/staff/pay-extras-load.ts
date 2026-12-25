@@ -7,17 +7,26 @@ import { readHr } from './person-hr'
 import { accrualPerson, baseRateCents, dayHoursOf, type PersonRow } from './leave-accrual-load'
 import { applyPayExtras, PAID_LEAVE, type LeaveToPay, type PersonExtras } from './pay-extras'
 import { owedByStaff } from './early-pay-store'
+import { datesBetween, heldBy, itemKey, leaveKey, runsAround, type RunHold } from './payroll-once'
 
 type Member = PersonRow & { pay_frequency: string | null; superannuation_rate: number | null; tax_free_threshold: boolean | null; ytd_gross_cents: number | null; bank_bsb: string | null; bank_account: string | null; bank_account_number: string | null; bank_account_name: string | null; end_date: string | null }
 const days = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000) + 1
 
-export async function addPayExtras(businessId: string, lines: PayrollLineItem[], periodStart: string, periodEnd: string): Promise<PayrollLineItem[]> {
+/**
+ * TEAM-7 job 3 — `once.held` is what other live pay runs already hold (payroll-once.ts heldBy); when the caller has not read
+ * it, it is read here. A day of paid leave or a per-pay allowance or deduction that another run holds is left out, with a
+ * note on the person's line, and its key is pushed onto `once.leftOut` so the caller can say how much was left out.
+ */
+export async function addPayExtras(businessId: string, lines: PayrollLineItem[], periodStart: string, periodEnd: string, once: { held?: Map<string, RunHold>; leftOut?: string[] } = {}): Promise<PayrollLineItem[]> {
+  const held = once.held ?? heldBy(await runsAround(businessId, periodStart, periodEnd)), periodDays = datesBetween(periodStart, periodEnd)
+  const au = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`
+  const runOf = (h: RunHold) => `the pay run for ${au(h.period_start)} to ${au(h.period_end)} (${h.status === 'approved' ? 'approved' : 'not approved yet'})`
   const [leaveQ, owed] = await Promise.all([
-    supabaseAdmin.from('staff_leave').select('staff_id,leave_type,start_date,end_date,days_taken').eq('business_id', businessId).eq('status', 'approved').lte('start_date', periodEnd).gte('end_date', periodStart),
+    supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,days_taken').eq('business_id', businessId).eq('status', 'approved').lte('start_date', periodEnd).gte('end_date', periodStart),
     owedByStaff(businessId),
   ])
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
-  const leave = ((leaveQ.data ?? []) as Array<{ staff_id: string | null; leave_type: string; start_date: string; end_date: string; days_taken: number | string | null }>).filter(l => l.staff_id && Number(l.days_taken) > 0)
+  const leave = ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string | null; leave_type: string; start_date: string; end_date: string; days_taken: number | string | null }>).filter(l => l.staff_id && Number(l.days_taken) > 0)
   const ids = [...new Set([...lines.map(l => l.staff_member_id), ...leave.map(l => l.staff_id), ...owed.keys()].filter((x): x is string => !!x))]
   if (!ids.length) return lines
   const { data, error } = await supabaseAdmin.from('staff_members')
@@ -26,18 +35,33 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const people = new Map(((data ?? []) as Member[]).map(m => [m.id, m]))
 
-  const extrasFor = (id: string): PersonExtras => {
-    const m = people.get(id), x: PersonExtras = { items: m ? readHr(m.custom_fields).pay_items : [], leave: [], early: [], notes: [] }
+  // `withItems` false = a leave-only line, which carries no regular allowances or deductions, so none is looked at or counted.
+  const extrasFor = (id: string, withItems = true): PersonExtras => {
+    const m = people.get(id), x: PersonExtras = { items: [], leave: [], early: [], notes: [] }
+    // A per-pay allowance or deduction another run over these dates already holds is not put on this one.
+    for (const i of m && withItems ? readHr(m.custom_fields).pay_items : []) {
+      const hit = i.per === 'hour' ? undefined : periodDays.map(d => itemKey(id, i.id, d)).find(k => held.has(k))
+      if (!hit) { x.items.push(i); continue }
+      once.leftOut?.push(hit)
+      x.notes!.push(`${i.label} was left out: it is already on ${runOf(held.get(hit)!)}. A regular ${i.kind} is ${i.kind === 'allowance' ? 'paid' : 'taken'} once for the same dates.`)
+    }
     for (const l of leave.filter(r => r.staff_id === id)) {
       const from = l.start_date > periodStart ? l.start_date : periodStart, to = l.end_date < periodEnd ? l.end_date : periodEnd
-      const part = Number(l.days_taken) * days(from, to) / days(l.start_date, l.end_date)
+      // Days of this leave that another run already holds are not paid again; what is left is paid in proportion.
+      const inPeriod = datesBetween(from, to), paidKeys = inPeriod.map(d => leaveKey(String(l.id), d)).filter(k => held.has(k)), dates = inPeriod.filter(d => !held.has(leaveKey(String(l.id), d)))
+      if (paidKeys.length) {
+        once.leftOut?.push(...paidKeys)
+        x.notes!.push(`${paidKeys.length} day${paidKeys.length === 1 ? '' : 's'} of ${l.leave_type.replace(/_/g, ' ')} leave ${paidKeys.length === 1 ? 'was' : 'were'} left out: ${paidKeys.length === 1 ? 'it is' : 'they are'} already in ${runOf(held.get(paidKeys[0])!)}. Leave is paid once.`)
+        if (!dates.length) continue
+      }
+      const part = Number(l.days_taken) * (paidKeys.length ? dates.length : days(from, to)) / days(l.start_date, l.end_date)
       if (!PAID_LEAVE.has(l.leave_type)) {
-        if (l.leave_type === 'long_service' || l.leave_type === 'other') x.leave.push({ leave_type: l.leave_type, days: part, hours: null, rate_cents: null, why_not: l.leave_type === 'long_service' ? 'long service leave is paid under state law, so check the amount with your accountant' : 'Aria does not know whether this leave is paid' })
+        if (l.leave_type === 'long_service' || l.leave_type === 'other') x.leave.push({ leave_type: l.leave_type, days: part, hours: null, rate_cents: null, leave_id: String(l.id), dates, why_not: l.leave_type === 'long_service' ? 'long service leave is paid under state law, so check the amount with your accountant' : 'Aria does not know whether this leave is paid' })
         continue
       }
       const dh = m ? dayHoursOf(accrualPerson(m)) : null, rate = m ? baseRateCents(m) : null
       const why = !m ? 'the staff record was not found' : m.employment_type === 'casual' ? 'casual staff do not get paid leave' : m.employment_type !== 'full_time' && m.employment_type !== 'part_time' ? 'their employment type is not recorded' : dh == null ? 'their usual day length is not set (Leave → Balances)' : !rate ? 'no pay rate is on file' : null
-      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : part * dh, rate_cents: rate, why_not: why }
+      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : part * dh, rate_cents: rate, why_not: why, leave_id: String(l.id), dates }
       x.leave.push(item)
     }
     const left = !!m && (m.status === 'terminated' || !!m.end_date)
@@ -53,7 +77,7 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
   for (const id of new Set(leave.map(l => l.staff_id as string))) {
     if (lines.some(l => l.staff_member_id === id)) continue
     const m = people.get(id); if (!m) continue
-    const x = extrasFor(id)
+    const x = extrasFor(id, false)
     if (!x.leave.length) continue
     const base: PayrollLineItem = {
       staff_member_id: id, staff_name: `${m.first_name} ${m.last_name}`.trim(), position: m.position ?? 'Staff', employment_type: m.employment_type ?? 'unknown', pay_frequency: m.pay_frequency ?? 'weekly',

@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { alreadyInARun, approveRefusedWords, isLiveRun, timesheetIdsOf } from './payroll-once'
+import { alreadyInARun, anyLeftOut, approveRefusedWords, isLiveRun, keysOf, timesheetIdsOf } from './payroll-once'
 
 // LIVE-REPAIR-4 B3 follow-up — the ONE place a payroll run becomes 'approved'.
 //
@@ -39,15 +39,17 @@ export async function approvePayrollRunOnce(opts: {
 
   // TEAM-7 — hours are paid once. A run is made first and approved later; in between, another run holding the same
   // timesheets may have been approved. Asked here, before the flip, and again after it (two approvals at the same moment).
-  const sheetIds = timesheetIdsOf(opts.lineItems)
+  // Job 3 — a line with paid leave or a per-pay item and no timesheets is checked too.
+  const hasExtras = (Array.isArray(opts.lineItems) ? opts.lineItems : []).some(l => { const x = (l ?? {}) as { leave_items?: unknown[]; allowance_items?: unknown[]; deduction_items?: unknown[] }; return !!(x.leave_items?.length || x.allowance_items?.length || x.deduction_items?.length) })
   let paidElsewhere: (() => ReturnType<typeof alreadyInARun>) | null = null
-  if (sheetIds.length) {
+  if (timesheetIdsOf(opts.lineItems).length || hasExtras) {
     const { data: own, error: ownErr } = await supabaseAdmin.from('payroll_runs').select('business_id, period_start, period_end').eq('id', opts.runId).limit(1).maybeSingle()
     if (ownErr || !own) return { kind: 'error', message: ownErr?.message ?? 'Not found' }
     const o = own as { business_id: string; period_start: string; period_end: string }
-    paidElsewhere = () => alreadyInARun(String(o.business_id), String(o.period_start), String(o.period_end), sheetIds, { exceptRunId: opts.runId, approvedOnly: true })
+    const keys = keysOf(opts.lineItems, String(o.period_start), String(o.period_end))
+    paidElsewhere = () => alreadyInARun(String(o.business_id), String(o.period_start), String(o.period_end), keys, { exceptRunId: opts.runId, approvedOnly: true })
     const clash = await paidElsewhere()
-    if (clash.count) return { kind: 'error', message: approveRefusedWords(clash), status: 409 }
+    if (anyLeftOut(clash)) return { kind: 'error', message: approveRefusedWords(clash), status: 409 }
   }
 
   // TEAM-3 — early pay comes off only under an agreement that still stands at the moment of approval.
@@ -70,7 +72,7 @@ export async function approvePayrollRunOnce(opts: {
   // moment, this approval is taken back before any year-to-date is added. Both may be taken back; neither pays twice.
   if (paidElsewhere) {
     const clash = await paidElsewhere()
-    if (clash.count) {
+    if (anyLeftOut(clash)) {
       const { error: backErr } = await supabaseAdmin.from('payroll_runs').update({ status: opts.currentStatus, approved_by: null, approved_at: null })
         .eq('id', opts.runId).eq('status', 'approved')
       if (backErr) return { kind: 'error', message: `${approveRefusedWords(clash)} Aria could not take this approval back (${backErr.message}), so do not pay from this run.` }

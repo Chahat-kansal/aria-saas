@@ -13,7 +13,7 @@ import { withholdingCents } from './pay-tax'
 import type { PayItem } from './person-hr'
 import type { PayrollLineItem } from './payroll'
 
-export interface LeaveToPay { leave_type: string; days: number; hours: number | null; rate_cents: number | null; why_not: string | null }
+export interface LeaveToPay { leave_type: string; days: number; hours: number | null; rate_cents: number | null; why_not: string | null; /** TEAM-7 — which staff_leave row and which days of it this pays, kept on the pay line so no later run pays them again. */ leave_id?: string; dates?: string[] }
 export interface EarlyOwed { id: string; cents: number; paid_on: string }
 export interface PersonExtras { items: PayItem[]; leave: LeaveToPay[]; early: EarlyOwed[]; notes?: string[] }
 
@@ -24,12 +24,12 @@ const kindWords: Record<string, string> = { annual: 'Annual leave', sick: 'Sick 
 export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollLineItem {
   if (!x.items.length && !x.leave.length && !x.early.length && !(x.notes ?? []).length) return line
   const notes = [...(x.notes ?? [])], wages = line.wages_cents ?? line.gross_pay_cents
-  const allowance_items = x.items.filter(i => i.kind === 'allowance').map(i => ({ label: i.label, cents: i.per === 'hour' ? Math.round(i.cents * line.hours_worked) : i.cents, super: i.super !== false })).filter(a => a.cents > 0)
+  const allowance_items = x.items.filter(i => i.kind === 'allowance').map(i => ({ label: i.label, cents: i.per === 'hour' ? Math.round(i.cents * line.hours_worked) : i.cents, super: i.super !== false, id: i.id, per: i.per })).filter(a => a.cents > 0)
   const leave_items: NonNullable<PayrollLineItem['leave_items']> = []
   for (const l of x.leave) {
     const name = kindWords[l.leave_type] ?? l.leave_type
     if (l.why_not || l.hours == null || !l.rate_cents) { notes.push(`${name} (${+l.days.toFixed(2)} ${l.days === 1 ? 'day' : 'days'}) was not paid here: ${l.why_not ?? 'the amount could not be worked out'}.`); continue }
-    leave_items.push({ leave_type: l.leave_type, hours: +l.hours.toFixed(2), cents: Math.round(l.hours * l.rate_cents) })
+    leave_items.push({ leave_type: l.leave_type, hours: +l.hours.toFixed(2), cents: Math.round(l.hours * l.rate_cents), ...(l.leave_id ? { leave_id: l.leave_id, dates: l.dates ?? [] } : {}) })
   }
   const allow = allowance_items.reduce((s, a) => s + a.cents, 0), leavePay = leave_items.reduce((s, a) => s + a.cents, 0)
   const gross = wages + allow + leavePay
@@ -42,7 +42,7 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
     if (d.withdrawn_on) { notes.push(`${d.label} was not taken: ${line.staff_name} withdrew the authorisation on ${d.withdrawn_on}.`); continue }
     const take = Math.min(d.cents, net)
     if (take < d.cents) notes.push(`${d.label}: ${money(take)} taken of ${money(d.cents)}, because a pay never goes below zero.`)
-    if (take > 0) { deduction_items.push({ label: d.label, cents: take, paid_to: d.paid_to }); net -= take }
+    if (take > 0) { deduction_items.push({ label: d.label, cents: take, paid_to: d.paid_to, id: d.id }); net -= take }
   }
   const early_pay: NonNullable<PayrollLineItem['early_pay']> = []
   for (const e of x.early) {

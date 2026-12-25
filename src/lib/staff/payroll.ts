@@ -8,7 +8,7 @@ import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayWindow } from './schedule-week'
 import { awardContextFor, DEFAULT_AWARD_CONTEXT, loadPayPersons, type AwardContext } from './roster'
-import { alreadyInARun, clashes, heldBy, NOTHING_LEFT_OUT, runsAround, SAVE_RACE_WORDS, saveRefusedWords, timesheetIdsOf, type LeftOut } from './payroll-once'
+import { alreadyInARun, anyLeftOut, clashes, heldBy, keysOf, runsAround, SAVE_RACE_WORDS, saveRefusedWords, type LeftOut } from './payroll-once'
 
 export interface PayrollLineItem {
   staff_member_id: string | null
@@ -42,10 +42,11 @@ export interface PayrollLineItem {
    * after tax, authorised deductions and early pay already received. All optional: an older stored run has none of them.
    */
   wages_cents?: number
-  allowance_items?: Array<{ label: string; cents: number; super: boolean }>
-  leave_items?: Array<{ leave_type: string; hours: number; cents: number }>
+  /** TEAM-7 — `id`/`per`, `leave_id`/`dates` and the deduction's `id` say exactly what was paid, so it is paid once (payroll-once.ts). A run saved before has none. */
+  allowance_items?: Array<{ label: string; cents: number; super: boolean; id?: string; per?: 'pay' | 'hour' }>
+  leave_items?: Array<{ leave_type: string; hours: number; cents: number; leave_id?: string; dates?: string[] }>
   leave_pay_cents?: number
-  deduction_items?: Array<{ label: string; cents: number; paid_to: string | null }>
+  deduction_items?: Array<{ label: string; cents: number; paid_to: string | null; id?: string }>
   deductions_cents?: number
   early_pay?: Array<{ id: string; cents: number; paid_on: string }>
   early_pay_cents?: number
@@ -177,8 +178,9 @@ export async function buildPayrollRunChecked(
   if (tsErr) throw new Error('pos_timesheets read failed: ' + tsErr.message) // was an empty pay run
 
   // TEAM-7 — every approved timesheet in the dates used to go in, whether or not an earlier run had already paid it.
-  const held = (approvedSheets ?? []).length ? heldBy(await runsAround(businessId, periodStart, periodEnd)) : new Map()
-  const left_out = held.size ? clashes((approvedSheets ?? []).map(t => String(t.id)), held) : NOTHING_LEFT_OUT
+  // Job 3 — read even when there are no timesheets: paid leave and per-pay items are held by earlier runs too.
+  const held = heldBy(await runsAround(businessId, periodStart, periodEnd))
+  const heldKeys: string[] = (approvedSheets ?? []).map(t => String(t.id)).filter(id => held.has(id))
   const timesheets = (approvedSheets ?? []).filter(t => !held.has(String(t.id)))
 
   const memberIds = [...new Set((timesheets ?? []).map(t => t.staff_member_id).filter(Boolean))] as string[]
@@ -283,7 +285,9 @@ export async function buildPayrollRunChecked(
   // TEAM-3 — allowances, paid leave, authorised deductions and early pay already received (pay-extras.ts). A business with
   // none of them gets the same lines back.
   const { addPayExtras } = await import('./pay-extras-load')
-  return { lines: await addPayExtras(businessId, priced, periodStart, periodEnd), left_out }
+  // TEAM-7 job 3 — the same once-only rule for paid leave and per-pay allowances and deductions: `heldKeys` collects what was left out.
+  const withExtras = await addPayExtras(businessId, priced, periodStart, periodEnd, { held, leftOut: heldKeys })
+  return { lines: withExtras, left_out: clashes(heldKeys, held) }
 }
 
 // ─── Save Payroll Run ──────────────────────────────────────────────────────
@@ -319,9 +323,10 @@ export async function savePayrollRunChecked(
   lines: PayrollLineItem[],
   opts: { notes?: string | null } = {},
 ): Promise<SaveResult> {
-  const sheetIds = timesheetIdsOf(lines)
+  // Timesheets, days of paid leave, and per-pay allowances and deductions: each is paid once (payroll-once.ts keysOf).
+  const sheetIds = keysOf(lines, periodStart, periodEnd)
   const before = await alreadyInARun(businessId, periodStart, periodEnd, sheetIds)
-  if (before.count) return { refused: saveRefusedWords(before), clash: before }
+  if (anyLeftOut(before)) return { refused: saveRefusedWords(before), clash: before }
 
   const totalGross = lines.reduce((s, l) => s + l.gross_pay_cents, 0)
   const totalSuper = lines.reduce((s, l) => s + l.super_cents, 0)
@@ -379,7 +384,7 @@ export async function savePayrollRunChecked(
 
   // TEAM-7 — look again now that this run is written. Another run holding the same hours means two were saved at once.
   const after = await alreadyInARun(businessId, periodStart, periodEnd, sheetIds, { exceptRunId: String(run.id) })
-  if (after.count) {
+  if (anyLeftOut(after)) {
     const { error: backErr } = await supabaseAdmin.from('payroll_runs').update({ status: 'cancelled', notes: SAVE_RACE_WORDS, updated_at: new Date().toISOString() })
       .eq('id', run.id).eq('business_id', businessId).eq('status', 'draft')
     if (backErr) console.error('[payroll] a second pay run for the same hours could not be cancelled; approval will still refuse it:', run.id, backErr.message)

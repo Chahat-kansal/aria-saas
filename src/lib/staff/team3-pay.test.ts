@@ -76,7 +76,9 @@ describe('what a pay run adds after the hours are priced', () => {
     expect(none.pay_notes?.[0]).toBe('Staff meals ($20.00) was not taken: there is no written authorisation from Sam Ortiz on record.')
     const ok = applyPayExtras(line(), { items: [item({ kind: 'deduction', label: 'Staff meals', cents: 2000, authorised_on: '2026-12-01', paid_to: 'Sip Cafe' })], leave: [], early: [] })
     expect(ok.net_pay_cents).toBe(net - 2000)
-    expect(ok.deduction_items).toEqual([{ label: 'Staff meals', cents: 2000, paid_to: 'Sip Cafe' }])
+    // TEAM-7 (25 Dec 2026) — the stored item now also carries the pay item's id, so the same deduction is not taken by a second run over the same dates.
+    expect(ok.deduction_items).toEqual([{ label: 'Staff meals', cents: 2000, paid_to: 'Sip Cafe', id: ok.deduction_items![0].id }])
+    expect(ok.deduction_items![0].id).toBeTruthy()
     const gone = applyPayExtras(line(), { items: [item({ kind: 'deduction', label: 'Staff meals', cents: 2000, authorised_on: '2026-12-01', withdrawn_on: '2026-12-10' })], leave: [], early: [] })
     expect(gone.net_pay_cents).toBe(net)
     expect(gone.pay_notes?.[0]).toMatch(/withdrew the authorisation on 2026-12-10/)
@@ -374,8 +376,9 @@ describe('the whole path, against the fake database', () => {
     as('u-kit')
     expect((await call(payItemsPut, 'PUT', { staff_member_id: KIT, pay_items: [] })).status).toBe(403)         // nobody edits their own pay items
     const kit = (await buildPayrollRun('b1', '2026-12-14', '2026-12-20')).find(l => l.staff_member_id === KIT)!
-    expect(kit.leave_items).toEqual([{ leave_type: 'annual', hours: 15.2, cents: 45600 }])                     // 2 days × 7.6 h × $30
-    expect(kit.deduction_items).toEqual([{ label: 'Staff meals', cents: 1500, paid_to: 'Sip Cafe' }])
+    // TEAM-7 (25 Dec 2026) — the stored leave now also says which leave row and which days it paid, so they are paid once. Hours and dollars are unchanged.
+    expect(kit.leave_items).toEqual([{ leave_type: 'annual', hours: 15.2, cents: 45600, leave_id: 'lv', dates: ['2026-12-17', '2026-12-18'] }])   // 2 days × 7.6 h × $30
+    expect(kit.deduction_items).toEqual([{ label: 'Staff meals', cents: 1500, paid_to: 'Sip Cafe', id: kit.deduction_items![0].id }])
     expect(kit.gross_pay_cents).toBe(kit.wages_cents! + 45600)
     expect(kit.net_pay_cents).toBe(kit.gross_pay_cents - kit.tax_withheld_cents - 1500)
   })
