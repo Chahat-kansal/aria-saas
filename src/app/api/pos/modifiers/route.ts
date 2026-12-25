@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
+import { withBothPrices } from '@/lib/pos/extra-price'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
@@ -77,7 +78,7 @@ async function _POST(req: Request) {
 
   const { data, error } = await supabase
     .from('pos_modifiers')
-    .insert({
+    .insert(withBothPrices({
       name,
       price_adjustment: price_adjustment ?? 0,
       group_id: group_id ?? null,
@@ -86,7 +87,7 @@ async function _POST(req: Request) {
       max_quantity: Number.isFinite(Number(max_quantity)) && Number(max_quantity) > 0 ? Math.round(Number(max_quantity)) : 1,
       is_default: is_default ?? false,
       business_id: bid,
-    })
+    }))
     .select()
     .single();
 
@@ -112,7 +113,7 @@ async function _PATCH(req: Request) {
 
   const { error } = await supabase
     .from('pos_modifiers')
-    .update(fields)
+    .update(withBothPrices(fields))
     .eq('id', id as string)
     .eq('business_id', bid);
 

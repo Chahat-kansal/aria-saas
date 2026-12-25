@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
+import { withBothPrices } from '@/lib/pos/extra-price'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -37,7 +38,7 @@ async function _PATCH(req: Request, { params }: Params) {
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   for (const k of allowed) if (k in body) updates[k] = body[k]
 
-  const { data, error } = await supabase.from('pos_modifiers').update(updates).eq('id', id).select().single()
+  const { data, error } = await supabase.from('pos_modifiers').update(withBothPrices(updates)).eq('id', id).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true, data })
 }

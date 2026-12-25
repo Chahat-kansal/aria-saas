@@ -274,6 +274,10 @@ Return ONLY valid JSON:
 {"plan":"one sentence","verify_findings":"what the data showed","observations":["external signal with evidence"],"recommendations":["how to respond to this signal"],"confidence":"high|medium|low"}`
 
 // ── Brain Runner ───────────────────────────────────────────────────
+// Was 18 s. Measured 12-25 Dec 2026: a finished advisor takes 12-16 s (p50) and 17-18 s (p95), so the limit cut
+// off 37 of 124. Three usable advisors still end the wait early (gatherAdvisors), so only a short council waits longer.
+const ADVISOR_TIMEOUT_MS = 30_000
+
 async function callBrain(
   model: string,
   systemPrompt: string,
@@ -1104,10 +1108,10 @@ export async function runAriaCouncil(
   const absent = (i: number): BrainOutput => ({ role: ROLES[i], observations: [], recommendations: [], confidence: 'low', raw: '', succeeded: false })
   const [[growth, risk, strategy, context], ctxOutput, bizInfo] = await Promise.all([
     pre?.status ? Promise.resolve(ROLES.map((_, i) => absent(i))) : gatherAdvisors([
-      callBrain(HAIKU, buildGrowthPrompt(activeQuestion)   + growthSkills.text,   userPrompt, 'growth',   businessId, 18000, activeQuestion.slice(0, 100)),
-      callBrain(HAIKU, buildRiskPrompt(activeQuestion)     + riskSkills.text,     userPrompt, 'risk',     businessId, 18000, activeQuestion.slice(0, 100)),
-      callBrain(HAIKU, buildStrategyPrompt(activeQuestion) + strategySkills.text, userPrompt, 'strategy', businessId, 18000, activeQuestion.slice(0, 100)),
-      callBrain(HAIKU, CONTEXT_PROMPT                      + contextSkills.text,  userPrompt, 'context',  businessId, 18000, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, buildGrowthPrompt(activeQuestion)   + growthSkills.text,   userPrompt, 'growth',   businessId, ADVISOR_TIMEOUT_MS, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, buildRiskPrompt(activeQuestion)     + riskSkills.text,     userPrompt, 'risk',     businessId, ADVISOR_TIMEOUT_MS, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, buildStrategyPrompt(activeQuestion) + strategySkills.text, userPrompt, 'strategy', businessId, ADVISOR_TIMEOUT_MS, activeQuestion.slice(0, 100)),
+      callBrain(HAIKU, CONTEXT_PROMPT                      + contextSkills.text,  userPrompt, 'context',  businessId, ADVISOR_TIMEOUT_MS, activeQuestion.slice(0, 100)),
     ], absent),
     geminiPromise,
     bizInfoPromise,

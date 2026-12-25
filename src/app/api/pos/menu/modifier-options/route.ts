@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { withBothPrices } from '@/lib/pos/extra-price'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
 
   const { data, error } = await supabaseAdmin
     .from('pos_modifiers')
-    .insert({
+    .insert(withBothPrices({
       business_id: bid,
       group_id,
       name: name.trim(),
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
       max_quantity: max_quantity ?? 1,
       is_default: is_default ?? false,
       is_active: is_active ?? true,
-    })
+    }))
     .select()
     .maybeSingle()
 

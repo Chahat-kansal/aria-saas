@@ -325,8 +325,8 @@ async function analyse(mode: AriaBrainMode, data: AriaBusinessData, context?: ob
       systemPrompt: systemPromptOverride ?? SYSTEM_PROMPT,
       schema: OUTPUT_SCHEMA,
       temperature: 0.15,
-      // 800 cut almost every reply off mid-JSON (production, 13 Jul - 25 Dec 2026: every failed reply
-      // that returned text stopped at exactly 800 tokens). The parse failed, the repair call hit the
+      // 800 cut almost every reply off mid-JSON (production, 13 Jul - 25 Dec 2026: 815 of the 816
+      // failed replies that returned text stopped at exactly 800 tokens). The parse failed, the repair call hit the
       // same 800, and the chain then paid for each fallback provider to fail the same way.
       maxTokens: BRAIN_MAX_TOKENS,
       tools,
