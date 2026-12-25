@@ -21,6 +21,12 @@ import { NOTICE_THREADS } from './notices'
 import { POST as REPLY } from '@/app/api/staff/portal/messages/route'
 import { GET as MAIL } from '@/app/api/staff/messages/route'
 import { PATCH as OPENED } from '@/app/api/staff/messages/[id]/route'
+import { POST as SWITCH } from '@/app/api/staff/[id]/access/route'
+import { DELETE as OUT_ALL, GET as STILL } from '@/app/api/staff/portal/session/route'
+import { PATCH as MEMBER } from '@/app/api/staff/members/[id]/route'
+import { feedFor, makeFeed } from './roster-feed'
+import { resolveTeamActor } from './team-actor'
+import { beganAt, signOutEverywhere } from './app-access'
 import { POST as ACCEPT } from '@/app/api/staff/portal/accept-invite/route'
 
 type J = Record<string, any>
@@ -145,5 +151,67 @@ describe('a send button always comes back', () => {
     const at = (q: string, n = 0) => k.dom.window.document.querySelectorAll(q)[n] as HTMLInputElement
     await k.press('+ Request leave'); await k.set(at('input[type=date]'), '2027-01-04'); await k.set(at('input[type=date]', 1), '2027-01-05'); await k.set(at('input[type=text]'), 'Wedding'); await k.press('Submit request')
     expect(k.text()).toContain('No connection'); expect(at('input[type=text]').value).toBe('Wedding'); expect(k.text()).toContain('Submit request'); expect(k.text()).not.toContain('Submitting'); await k.close()
+  })
+})
+
+describe('S3 — a lost phone', () => {
+  // A login that began this many seconds ago, with its token made fresh a moment ago, as a phone that has been refreshing it all week has.
+  const phone = (ago: number, id = 'u-sam') => { as(id); const now = Math.floor(Date.now() / 1000); state.token = `h.${Buffer.from(JSON.stringify({ sub: id, iat: now, amr: [{ method: 'totp', timestamp: now }, { method: 'password', timestamp: now - ago }] })).toString('base64url')}.s` }
+  const BIZ = uid(90)   // the calendar address only takes a real id
+  beforeEach(() => { for (const m of rowsOf('staff_members')) m.business_id = BIZ; rowsOf('businesses')[0].id = BIZ })
+  const flip = (on: boolean, id = SAM) => { as('u-owner'); return call(SWITCH, 'POST', { on }, { id }) }
+  const still = async () => (await call(STILL, 'GET')).body.state
+  it('the owner switches it off: every phone is refused at its next request, the calendar link stops, an open invite does not let them back', async () => {
+    const link = await makeFeed(BIZ, SAM) as { token: string }, was = of(SAM).status; expect(await feedFor(link.token)).toContain('BEGIN:VCALENDAR')
+    rowsOf('staff_invites').push({ id: uid(50), business_id: BIZ, staff_member_id: SAM, email: 'sam@x.co', status: 'pending', expires_at: new Date(Date.now() + 1e7).toISOString() }); rowsOf('staff_portal_sessions').push({ id: uid(51), business_id: BIZ, staff_member_id: SAM, revoked_at: null })
+    phone(900); expect((await call(LEAVE, 'GET')).status).toBe(200); expect(await still()).toBe('ok')
+    expect((await flip(false)).body).toEqual({ ok: true, portal_enabled: false }); expect(of(SAM)).toMatchObject({ portal_enabled: false, status: was, user_id: 'u-sam' })
+    phone(900); expect((await call(LEAVE, 'GET')).status).toBe(401); expect(await still()).toBe('off'); expect(await feedFor(link.token)).toBeNull(); state.user = { id: 'u-sam', email: 'sam@x.co', email_confirmed_at: 'x' } as never; expect((await call(ACCEPT)).status).toBe(403)
+    expect(rowsOf('staff_portal_sessions')[0].revoked_at).toBeTruthy(); expect(of(MIA).portal_enabled).toBe(true)
+  })
+  it('switched on again, the lost phone stays out and a new sign-in works; the old calendar link stays dead', async () => {
+    const link = await makeFeed(BIZ, SAM) as { token: string }; await flip(false); expect((await flip(true)).status).toBe(200)
+    phone(900); expect((await call(LEAVE, 'GET')).status).toBe(401); expect(await still()).toBe('off'); expect(await feedFor(link.token)).toBeNull()
+    phone(-1); expect((await call(LEAVE, 'GET')).status).toBe(200); expect(await still()).toBe('ok')
+    state.token = null; expect((await call(LEAVE, 'GET')).status).toBe(401)
+  })
+  it('a manager who lost their phone loses the manager screens on it too', async () => {
+    of(SAM).custom_fields = { hr: { permissions: ['approve_leave'] } }; phone(900); expect(await resolveTeamActor()).toMatchObject({ staffId: SAM }); expect(await signOutEverywhere(BIZ, SAM)).toBeNull(); expect(await resolveTeamActor()).not.toMatchObject({ staffId: SAM }); expect(of(SAM).custom_fields.hr).toEqual({ permissions: ['approve_leave'] })
+  })
+  it('the person signs out of all their phones, and only their own', async () => {
+    phone(900); expect((await call(OUT_ALL, 'DELETE')).status).toBe(200); expect(state.touched).toContain('auth signOut global'); expect((await call(LEAVE, 'GET')).status).toBe(401); expect(of(SAM).portal_enabled).toBe(true); expect((await call(OUT_ALL, 'DELETE')).status).toBe(401)
+    phone(900, 'u-mia'); expect(await still()).toBe('ok')
+  })
+  it('a write that failed is an error, and pressing again finishes it', async () => {
+    state.fail = (t, op) => (t === 'staff_members' && op === 'update' ? 'connection lost' : null); expect((await flip(false)).status).toBeGreaterThan(399); expect(of(SAM).portal_enabled).toBe(true)
+    state.fail = (t, op) => (t === 'staff_invites' && op === 'update' ? 'connection lost' : null); const half = await flip(false); expect(half.status).toBe(500); expect(half.body.error).toMatch(/Press it again/); state.fail = null; expect((await flip(false)).status).toBe(200)
+  })
+  it('only the owner, only their own team; nobody is switched on without a login or after they left', async () => {
+    as('u-mia'); expect((await call(SWITCH, 'POST', { on: false }, { id: SAM })).status).toBeGreaterThan(399); expect(of(SAM).portal_enabled).toBe(true)
+    rowsOf('staff_members').push(person(uid(9), 'Far', { business_id: 'b2' })); expect((await flip(false, uid(9))).status).toBe(404); expect(of(uid(9)).portal_enabled).toBe(true)
+    Object.assign(of(SAM), { portal_enabled: false, user_id: null }); expect((await flip(true)).body.error).toMatch(/Send them an invite/); Object.assign(of(SAM), { user_id: 'u-sam', status: 'terminated' }); expect((await flip(true)).status).toBe(409); expect(of(SAM).portal_enabled).toBe(false)
+  })
+  it('the older switch on the member record signs them out as well', async () => { as('u-owner'); expect((await call(MEMBER, 'PATCH', { portal_enabled: false }, { id: SAM })).status).toBe(200); expect(of(SAM)).toMatchObject({ portal_enabled: false, custom_fields: { access: { out_at: expect.any(String) } } }) })
+  it('the check never sends the owner away, and a database fault is an error and not "off"', async () => {
+    phone(900, 'u-owner'); expect(await still()).toBe('none'); as('u-nobody'); expect(await still()).toBe('none'); as(null); expect(await still()).toBe('signed_out')
+    phone(900); state.fail = (t, op) => (t === 'staff_members' && op === 'select' ? 'connection lost' : null); expect((await call(STILL, 'GET')).status).toBe(500)
+  })
+  it('when a login began is its first way in, not the last refresh; a token that says nothing counts as old', () => { phone(900); expect(Math.floor(Date.now() / 1000) - beganAt(state.token)!).toBeGreaterThan(898); expect(beganAt('nonsense')).toBeNull() })
+
+  const shell = async (path: string, answer: (c: Call) => Answer) => { const k = await screens(`export { default as S } from '@/app/staff/StaffShell'`, answer); k.kit.path = path; await k.open(k.React.createElement(k.X.S, null, 'the page')); return k }
+  it('the app leaves within a minute of being switched off, and not for a bad signal or for an owner', async () => {
+    for (const [a, gone] of [[{ body: { state: 'off' } }, true], [{ body: { state: 'ok' } }, false], [{ body: { state: 'none' } }, false], [{ status: 500 }, false], ['dropped', false]] as Array<[Answer, boolean]>) { const k = await shell('/staff/portal/more', () => a); expect(k.asked('/portal/session')).toBe(1); expect(k.kit.out, JSON.stringify(a)).toEqual(gone ? ['local'] : []); await k.close() }
+    const k = await shell('/staff/portal/more', () => ({ body: { state: 'signed_out' } })); expect(k.kit.out).toEqual([]); await k.close()
+  })
+  it('"Sign out of all my phones" takes two taps, and says so when it did not work', async () => {
+    let up = false; const k = await shell('/staff/portal/more', c => (c.method === 'DELETE' && !up ? { status: 500 } : { body: { state: 'ok', ok: true } }))
+    await k.press('Sign out of all my phones'); expect(k.asked('/portal/session', 'DELETE')).toBe(0); await k.press('Yes, sign out everywhere'); expect(k.text()).toContain('did not save'); expect(k.kit.out).toEqual([])
+    up = true; await k.press('Yes, sign out everywhere'); expect(k.kit.out).toEqual(['local']); await k.close()
+  })
+  it('the owner’s switch takes two taps to turn off, and a failure is said', async () => {
+    let up = false; const k = await screens(`export { AppAccess } from '@/components/staff/AppAccess'`, () => (up ? { body: { ok: true } } : { status: 500, body: { error: 'Press it again.' } })); let changed = 0
+    await k.open(k.React.createElement(k.X.AppAccess, { staffId: SAM, name: 'Sam', on: true, onChanged: () => { changed++ } }))
+    await k.press('Switch off app access'); expect(k.asked('/access', 'POST')).toBe(0); await k.press('Yes, switch it off'); expect(k.text()).toContain('Press it again.'); expect(changed).toBe(0)
+    up = true; await k.press('Yes, switch it off'); expect(k.text()).toContain('signed out on every phone'); expect(changed).toBe(1); expect(k.calls.at(-1)!.body).toEqual({ on: false }); await k.close()
   })
 })

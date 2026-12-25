@@ -21,7 +21,7 @@ const t = globalThis.__kit
 const chain = rows => { const c = { select: () => c, eq: () => c, or: () => c, order: () => Promise.resolve({ data: rows, error: null }), maybeSingle: () => Promise.resolve({ data: { business_id: t.active }, error: null }), single: () => Promise.resolve({ data: { ...rows.find(r => r.id === t.active) }, error: null }), upsert: r => { t.active = r.business_id; return Promise.resolve({ error: null }) } }; return c }
 const channel = { on: () => channel, subscribe: () => channel }
 export const supabase = {
-  auth: { getUser: async () => ({ data: { user: t.user }, error: null }), onAuthStateChange: fn => { t.auth.add(fn); return { data: { subscription: { unsubscribe: () => t.auth.delete(fn) } } } }, signOut: async () => ({ error: null }) },
+  auth: { getUser: async () => ({ data: { user: t.user }, error: t.noUser ?? null }), getSession: async () => ({ data: { session: t.user ? { user: t.user } : null } }), onAuthStateChange: fn => { t.auth.add(fn); return { data: { subscription: { unsubscribe: () => t.auth.delete(fn) } } } }, signOut: async o => { t.out.push(o?.scope ?? 'this login'); return { error: null } } },
   from: () => chain(t.businesses), channel: () => channel, removeChannel: () => {},
 }
 export const supabaseAdmin = null`
@@ -33,7 +33,7 @@ export async function screens(imports: string, answer: (c: Call) => Answer) {
   // jsdom cannot leave a page; it says so, and that is how a test sees the attempt.
   const left: string[] = [], out0 = new VirtualConsole(); out0.on('jsdomError', e => { if (/navigation/i.test(e.message)) left.push(e.message) })
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { virtualConsole: out0, url: 'http://localhost/dashboard', pretendToBeVisual: true }), w = dom.window
-  const calls: Call[] = [], kit = { user: { id: 'owner-1' } as { id: string } | null, active: A, businesses: [{ id: A, name: 'Sip', timezone: 'Australia/Melbourne', industry: 'cafe' }, { id: B, name: 'Second', timezone: 'Australia/Melbourne', industry: 'cafe' }], auth: new Set<(e: string, s: unknown) => void>(), path: '/dashboard', went: [] as string[] }
+  const calls: Call[] = [], kit = { user: { id: 'owner-1' } as { id: string } | null, active: A, businesses: [{ id: A, name: 'Sip', timezone: 'Australia/Melbourne', industry: 'cafe' }, { id: B, name: 'Second', timezone: 'Australia/Melbourne', industry: 'cafe' }], auth: new Set<(e: string, s: unknown) => void>(), path: '/dashboard', went: [] as string[], out: [] as string[], noUser: null as { name: string } | null }
   for (const [k, v] of Object.entries({ __kit: kit, window: w, self: w, document: w.document, navigator: w.navigator, localStorage: w.localStorage, sessionStorage: w.sessionStorage, CustomEvent: w.CustomEvent, Event: w.Event, HTMLElement: w.HTMLElement, Node: w.Node, Element: w.Element, getComputedStyle: w.getComputedStyle, MutationObserver: w.MutationObserver, requestAnimationFrame: (f: () => void) => setTimeout(f, 0), cancelAnimationFrame: (n: number) => clearTimeout(n), IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(k, v)
   // jsdom draws nothing, so it has no sizes and nothing is ever in view: both watchers are there and never call back.
   class Watcher { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }

@@ -79,8 +79,8 @@ export const UNIQUE: Record<string, string[][]> = {
 const UUID_COLS: Record<string, string[]> = { audit_logs: ['resource_id'] }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], /** Every column a call named, as "table op column", whether it is there or not. */ touched: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
-export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.touched = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
+export const state = { t: {} as Record<string, Row[]>, n: 0, may_delete: [] as string[], /** The signed-in person's access token. */ token: null as string | null, /** Every column a call named, as "table op column", whether it is there or not. */ touched: [] as string[], fail: null as null | ((table: string, op: string, payload: Row[]) => string | null), user: { id: 'u-owner' } as { id: string } | null, log: [] as Array<{ table: string; op: string; payload: Row[] }> }
+export function reset(tables: Record<string, Row[]> = {}) { state.t = {}; state.n = 0; state.may_delete = []; state.token = null; state.touched = []; state.fail = null; state.user = { id: 'u-owner' }; state.log = []; files.clear(); for (const [k, v] of Object.entries(tables)) state.t[k] = v.map(r => ({ ...r })) }
 export const rowsOf = (table: string) => (state.t[table] ??= [])
 
 function bad(table: string, p: Row, existing: Row[], self?: Row): string | null {
@@ -168,4 +168,4 @@ const storage = { from: () => ({
   download: async (path: string) => (files.has(path) ? { data: { text: async () => new TextDecoder().decode(files.get(path)) }, error: null } : { data: null, error: { message: 'Object not found' } }),
   createSignedUrl: async (path: string) => (files.has(path) ? { data: { signedUrl: 'https://files.test/' + path }, error: null } : { data: null, error: { message: 'Object not found' } }),
 }) }
-export const fakeDb = { from, storage, auth: { getUser: async () => ({ data: { user: state.user }, error: null }) } }
+export const fakeDb = { from, storage, auth: { getUser: async () => ({ data: { user: state.user }, error: null }), getSession: async () => ({ data: { session: state.token ? { access_token: state.token } : null } }), signOut: async (o: { scope: string }) => { state.touched.push('auth signOut ' + o.scope); return { error: null } } } }
