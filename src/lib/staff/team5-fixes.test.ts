@@ -18,6 +18,7 @@ import { reset, rowsOf, state } from './team3-fake-db'
 import { cell } from './hours-export'
 import { matchLogins } from './logins'
 import { combine } from './performance'
+import { checkWeek } from './roster-check-load'
 import { withPending } from './roster-pending'
 import { clashesWithAvailability, finishDay } from './roster-shape'
 import type { ShiftEntry } from './roster'
@@ -82,6 +83,18 @@ describe('2 and 7. saving never hides, or quietly changes, a published week', ()
     rowsOf('staff_shifts').push(open('seen', '2027-01-19T00:00:00Z'), open('waits', '2027-01-21T00:00:00Z'), open('owner', '2027-01-21T00:00:00Z', { ai_generated: false }))
     await save(mine()); expect((await call(rosterDrop, '?week_start=' + W, undefined, 'DELETE')).status).toBe(200)
     expect(rowsOf('staff_shifts').filter(r => r.status === 'open').map(r => r.id).sort()).toEqual(['owner', 'seen'])
+  })
+  it('published and not touched: no notice warnings and nobody to tell again, also for a week published before this was fixed; one minute moved: one warning, one person', async () => {
+    rowsOf('businesses')[0].industry = 'retail'
+    const was = stored().shifts as ShiftEntry[], warned = async (l = stored().shifts as unknown[]) => (await checkWeek('b1', W, l, 'o1')).breaches.filter(b => b.kind === 'short_notice')
+    const first = await call(publish, '', { week_start: W, shifts: was }); expect(first.status).toBe(200); expect(await warned()).toEqual([])
+    const again = async (shifts: unknown[]) => { const r = await call(publish, '', { week_start: W, shifts }); expect(r.status).toBe(200); return r.j }
+    expect(await again(stored().shifts as unknown[])).toMatchObject({ notified: 0, unchanged: 2 })
+    // What real shops have stored: the times with their seconds.
+    const old = (stored().shifts as ShiftEntry[]).map(s => ({ ...s, told: `${s.start_time}|${s.end_time}` })); expect(old[0].told).toBe('2027-02-03T09:00:00|2027-02-03T15:00:00')
+    stored().shifts = old; expect(await warned()).toEqual([]); expect(await again(old)).toMatchObject({ notified: 0, unchanged: 2 })
+    stored().shifts = old; const moved = old.map((s, i) => (i ? s : { ...s, end_time: '2027-02-03T15:01:00' })); expect((await warned(moved)).map(b => b.shift_id)).toEqual(['s1'])
+    expect(await again(moved)).toMatchObject({ unchanged: 1 })
   })
   it('taking a week back from staff is its own choice', async () => { await save(mine(), { hide: true }); expect(stored()).toMatchObject({ published: false, status: 'draft' }) })
   it('a week that could not be read is never drawn as an empty one, or drafted over', () => { const s = readFileSync('src/app/dashboard/staff/roster/page.tsx', 'utf8'); expect(s).not.toContain('keep empty state'); expect(s).toMatch(/catch \{[^}]*?\n?[^}]*setShifts\(\[\]\)[\s\S]{0,200}setLoadFailed\(true\)/); expect(s).toContain('if (loadFailed) { showToast('); expect(s).toContain('{!loadFailed && !lineFailed && <div'); expect(s).toContain('{!loading && !loadFailed && <WageSummary') })

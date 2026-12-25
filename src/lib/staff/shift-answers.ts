@@ -11,10 +11,10 @@
  */
 import type { ShiftEntry, ShiftTask } from './roster'
 import { jobsOn, type JobList } from './job-lists'
+import { wasTold } from './roster-check'
 import type { RemovedShift } from './roster-shape'
 
 type When = { wasPublished: boolean; at: string }
-export const toldKey = (s: Pick<ShiftEntry, 'start_time' | 'end_time'>) => `${s.start_time}|${s.end_time}`
 const NO_ANSWER = { confirmed_by_staff: false, answered_at: null, declined_at: null, decline_reason: null } as const
 /** TEAM-5 — who is absent is the server's to say, like an answer: a browser's copy of it is never believed. */
 const absentOf = (stored: ShiftEntry | null, raw: ShiftEntry): Partial<ShiftEntry> => (stored?.absent ? { absent: stored.absent } : raw.absent !== undefined ? { absent: null } : {})
@@ -70,5 +70,5 @@ export function applyAnswer(shifts: ShiftEntry[], shiftId: string, staffId: stri
 
 /** Who has something new to hear: a shift they have not been told at these times. */
 export function peopleToTell(shifts: ShiftEntry[]): Set<string> {
-  return new Set(shifts.filter(s => s.told !== toldKey(s)).map(s => s.staff_member_id))
+  return new Set(shifts.filter(s => !wasTold(s)).map(s => s.staff_member_id))
 }

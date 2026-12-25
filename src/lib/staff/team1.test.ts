@@ -61,7 +61,8 @@ vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1' }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f, withBusinessContext: (_n: string, f: unknown) => f }))
 
-import { applyAnswer, carryAnswers, peopleToTell, toldKey } from './shift-answers'
+import { toldKey } from './roster-check'
+import { applyAnswer, carryAnswers, peopleToTell } from './shift-answers'
 import { usableShifts } from './roster-shape'
 import { saveWeek } from './roster-store'
 import type { ShiftEntry } from './roster'

@@ -40,7 +40,10 @@ const clock = (naive: string) => { const h = Number(naive.slice(11, 13)), m = na
 const hrs = (x: number) => `${+x.toFixed(2)} ${+x.toFixed(2) === 1 ? 'hour' : 'hours'}`
 export const paidHoursOf = (s: Pick<CheckShift, 'start_time' | 'end_time' | 'break_minutes'>) => Math.max(0, (ms(s.end_time) - ms(s.start_time)) / 3_600_000 - (Number(s.break_minutes) || 0) / 60)
 /** What staff were last told for a shift (shift-answers.ts writes the same string). */
-export const toldKeyOf = (s: Pick<CheckShift, 'start_time' | 'end_time'>) => `${s.start_time}|${s.end_time}`
+/** The times a person was told, to the minute. One rule for publishing, for who still has to hear, and for the notice check: they used to have one each. */
+export const toldKey = (s: Pick<CheckShift, 'start_time' | 'end_time'>) => `${s.start_time.slice(0, 16)}|${s.end_time.slice(0, 16)}`
+/** Were they told of the shift at these times? What is already stored carries seconds, and is read to the minute like everything else. */
+export const wasTold = (s: Pick<CheckShift, 'start_time' | 'end_time' | 'told'>): boolean => { const [start, end] = (s.told ?? '').split('|'); return !!end && toldKey({ start_time: start, end_time: end }) === toldKey(s) }
 
 export function checkRoster(input: RosterCheckInput): Breach[] {
   const eff = effectiveRules(input.awards), out: Breach[] = []
@@ -88,7 +91,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
       // A published week changed inside the award's notice period.
       const notice = eff.roster_change_notice_days
       const daysAhead = Math.round((Date.parse(date + 'T00:00:00Z') - Date.parse(input.today + 'T00:00:00Z')) / 86_400_000)
-      if (input.published && notice != null && daysAhead >= 0 && daysAhead < notice && s.told !== toldKeyOf(s)) add({
+      if (input.published && notice != null && daysAhead >= 0 && daysAhead < notice && !wasTold(s)) add({
         kind: 'short_notice', level: casual ? 'check' : 'breach', staff_member_id: id, shift_id: s.id, date,
         text: `${name}’s ${dayOf(s.start_time)} shift is ${s.told ? 'changed' : 'new'} with ${daysAhead === 0 ? 'no notice' : `${daysAhead} ${daysAhead === 1 ? 'day' : 'days'}’ notice`}. ${casual ? 'They are casual, so make sure they have agreed.' : `${under[0].toUpperCase() + under.slice(1)} asks for ${notice} days’ notice of a roster change unless they agree.`}`,
       })
