@@ -42,6 +42,18 @@ export default async function (t) {
   const phLine = ph.find(l => l.type === 'public_holiday'), otLine = ot.find(l => l.type === 'overtime')
   t.shown('the public holiday worked is paid on a public holiday line, with rate and reason', !!phLine && sound(phLine) && Math.abs(phLine.hours - (holSheet ? paid(holSheet) : -1)) <= 0.03, phLine ? `${phLine.hours} h at ${phLine.rate} cents: "${phLine.words.slice(0, 70)}"` : `no public holiday line on ${hol?.date ?? 'any day'}`, holSheet ? `${paid(holSheet)} h` : 'a line')
   t.shown('the hours past the ordinary day are on an overtime line, with rate and reason', !!otLine && sound(otLine) && otLine.hours > 0 && otLine.hours <= paid(meiWeek[0] ?? { clock_out: 0, clock_in: 0, break_minutes: 0 }) - 7.5, otLine ? `${otLine.hours} h of ${meiWeek[0] ? paid(meiWeek[0]) : '?'} h at ${otLine.rate} cents` : 'no overtime line', 'some overtime hours, the rest ordinary')
+  // ── weekly overtime: a full-timer with a sixth 7.6-hour shift in one week (45.6 hours, no day over 9) ──
+  // What the award text in the app supports and is asserted: ordinary hours for a full-timer are 38 a week, so the 7.6 hours past 38 are
+  // overtime, and Monday to Saturday overtime is paid at 150% for the first 3 hours and 200% after. Dollar amounts are not asserted.
+  const OW = addDays(W, -14), base = await sheetsOf(db, key, mei.id, OW)
+  if (base.length === 5) { const { id: _i, ...c } = base[4], shift = 86400000; await db.put('pos_timesheets', { ...c, clock_in: new Date(Date.parse(c.clock_in) + shift).toISOString(), clock_out: new Date(Date.parse(c.clock_out) + shift).toISOString(), created_at: c.clock_in, updated_at: c.clock_out }) }
+  const six = await sheetsOf(db, key, mei.id, OW), week = +six.reduce((n, x) => n + paid(x), 0).toFixed(2)
+  t.stored('a full-time week of six shifts, over 38 hours with no day over 9, is stored', six.length === 6 && week > 38 && six.every(x => paid(x) <= 9), `${six.length} records, ${week} h`, '6 records, over 38 h')
+  const oc = await openTimecard(w, mei.id, OW); await t.shot(w, 'six-shift-week')
+  const totals = await oc.locator(`${sel('pay-line')}:not([data-day])`).evaluateAll(l => l.map(x => ({ type: x.getAttribute('data-type'), hours: Number(x.getAttribute('data-hours')), rate: Number(x.getAttribute('data-rate-cents')) })))
+  const otHours = +totals.filter(l => l.type === 'overtime').reduce((n, l) => n + l.hours, 0).toFixed(2), ordRate = totals.find(l => l.type === 'ordinary')?.rate ?? null, ratios = totals.filter(l => l.type === 'overtime').map(l => +(l.rate / ordRate).toFixed(2))
+  t.shown('the hours past 38 in the week are on overtime lines', Math.abs(otHours - (week - 38)) <= 0.1, `${otHours} h of overtime in a ${week} h week`, `${(week - 38).toFixed(2)} h`)
+  t.shown('that overtime is paid at 150% for the first 3 hours and 200% after, of the ordinary rate', ratios.length > 0 && ratios.every(r => r === 1.5 || r === 2) && ratios.includes(1.5), ratios.length ? `rates are ${ratios.join(' and ')} times the ordinary rate` : 'no overtime lines', '1.5, then 2')
   t.todo("they match Fair Work's own pay calculator (no figures from the calculator are stored to compare with yet)")
-  t.measured(`right pay type on ${typed} of ${kitWeek.length} days; lines add up on ${summed} of ${kitWeek.length}; ${good} of ${total} lines complete; public holiday line: ${phLine ? 'yes' : 'no'}; overtime line: ${otLine ? 'yes' : 'no'}; Fair Work comparison: not possible yet`)
+  t.measured(`right pay type on ${typed} of ${kitWeek.length} days; lines add up on ${summed} of ${kitWeek.length}; ${good} of ${total} lines complete; public holiday line: ${phLine ? 'yes' : 'no'}; overtime line: ${otLine ? 'yes' : 'no'}; weekly overtime: ${otHours} of ${(week - 38).toFixed(2)} h; Fair Work comparison: not possible yet`)
 }

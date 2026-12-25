@@ -124,3 +124,12 @@ export async function closeWeek(t, w, me, week) {
   await (await must(p, 'period-close-confirm')).first().click(); await p.waitForTimeout(1500)
 }
 export const appFetch = (p, method, url, body) => p.evaluate(async ([m, u, b]) => { const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json' }, ...(b ? { body: JSON.stringify(b) } : {}) }); return { status: r.status, body: await r.json().catch(() => ({})) } }, [method, url, body ?? null])
+
+// ── third batch ──
+/** Right-click a thing, then the named item of the menu that opens: the two clicks of bar 7. */
+export async function menuPick(p, target, action) { await target.click({ button: 'right' }); await (await must(p, 'roster-menu-item', { action })).first().click(); await p.waitForTimeout(400) }
+export const bodyText = async p => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ')
+/** "8 am", "8:06 am", "4:06 pm" and the 24-hour form, as a pattern: the ways a time may be written in words. */
+export const timeWords = hm => { const h = +hm.slice(0, 2), m = hm.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm'; return new RegExp(`(\\b${h12}${m === '00' ? `(:00)?` : `[:.]${m}`}\\s?${ap}\\b|\\b0?${h}[:.]${m}\\b)`, 'i') }
+/** Clicks an optional second-step button if it turns up within a moment. */
+export async function maybe(p, name, wait = 1500) { const l = p.locator(sel(name)).first(); if (await l.waitFor({ timeout: wait }).then(() => true, () => false)) { await l.click(); return true } return false }
