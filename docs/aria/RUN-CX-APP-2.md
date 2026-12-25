@@ -35,3 +35,6 @@ Settings: one `agent_settings` row, `agent_type = 'cx_app'`. **No schema change.
 - **Unslop** audit, polish depth on the item page and home. Fixed: lime glow on buttons, pills and tabs (DESIGN.md allows glow in one place only), tracked capitals, the dot-joined lines, a bouncing spring, a height that was animated, steam that never stopped.
 - **Hairline** `Basket` on the empty cart, in place of an emoji.
 - **21st** not used: its key is not in this workspace.
+
+## Second look at the video (same day)
+The first reel is a SwiftUI fan concept, drawn in code. Added what we had missed: the drink pours in as a stream, layer by layer, and pours again when the order changes; sizes are cups of different heights; "Add to cart" turns the glass into a lidded takeaway cup with the shop's own name; the next and last items peek in on the home screen; ready-made gift messages. No new library.

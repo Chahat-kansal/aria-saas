@@ -20,11 +20,16 @@ export function SeasonHero({ slug, season, slides, greeting, children }: { slug:
       <div ref={strip} className="cx-season" tabIndex={0} onScroll={e => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
         style={{ position: 'absolute', inset: 0, display: 'flex', overflowX: 'auto', scrollSnapType: 'x mandatory', scrollbarWidth: 'none' }}>
         {slides.map((s, i) => (
-          <div key={s.product_id} aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}: ${s.name}`} style={{ flex: '0 0 100%', scrollSnapAlign: 'center', scrollSnapStop: 'always', padding: '142px 20px 92px', display: 'flex', flexDirection: 'column' }}>
+          <div key={s.product_id} aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}: ${s.name}`} style={{ flex: '0 0 100%', scrollSnapAlign: 'center', scrollSnapStop: 'always', overflow: 'hidden', padding: '142px 20px 92px', display: 'flex', flexDirection: 'column' }}>
             <h2 style={{ fontFamily: FD, fontStyle: 'italic', fontWeight: 500, fontSize: 44, lineHeight: 0.98, letterSpacing: '-0.01em', color: WHITE, margin: 0, maxWidth: '9em', textWrap: 'balance' as never }}>{s.headline || s.name}</h2>
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+              {/* The next and the last one, so it is plain there is more to swipe to. */}
+              {[slides[i - 1], slides[i + 1]].map((n, side) => n && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={n.product_id} src={n.image_url} alt="" aria-hidden draggable={false} style={{ position: 'absolute', [side ? 'right' : 'left']: -66, top: '30%', width: 150, height: '46%', objectFit: 'contain', opacity: 0.55, filter: 'drop-shadow(0 10px 12px rgba(0,0,0,0.25))' }} />
+              ))}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="cx-season-pic" data-on={i === at} src={s.image_url} alt={s.name} draggable={false} style={{ maxWidth: '86%', width: 320, height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 22px 26px rgba(0,0,0,0.35))' }} />
+              <img className="cx-season-pic" data-on={i === at} src={s.image_url} alt={s.name} draggable={false} style={{ position: 'relative', maxWidth: '78%', width: 300, height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 22px 26px rgba(0,0,0,0.35))' }} />
             </div>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14 }}>
               <div style={{ flex: 1, minWidth: 0, color: WHITE, fontFamily: FB }}>

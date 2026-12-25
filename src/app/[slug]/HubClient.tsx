@@ -342,7 +342,7 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
             <span style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: '#fff', fontWeight: 600, letterSpacing: '-0.01em', textShadow: '0 1px 8px rgba(0,0,0,0.4)', whiteSpace: 'nowrap' }}>
               {b.name}
               {b.verified && (
-                <BadgeCheck size={16} strokeWidth={1.5} aria-label="Verified" style={{ marginLeft: 5, verticalAlign: '-2px' }} />
+                <BadgeCheck size={16} strokeWidth={1.5} aria-label="Verified" style={{ display: 'inline-block', marginLeft: 5, verticalAlign: '-2px' }} />
               )}
             </span>
           </div>

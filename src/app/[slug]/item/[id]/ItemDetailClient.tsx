@@ -86,7 +86,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
   modifierGroups: ModGroup[]
   notes?: Record<string, string>
 }) {
-  const { words } = useVenue()
+  const { words, name: shop } = useVenue()
   const [qty, setQty] = useState(1)
   const [selectedMods, setSelectedMods] = useState<Record<string, string[]>>(() => {
     const defaults: Record<string, string[]> = {}
@@ -161,6 +161,9 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
       return { ...prev, [group.id]: [...current, modId] }
     })
   }
+
+  /** A drink's sizes, few enough to stand in a row. */
+  const isSize = (g: ModGroup) => !!look && /size/i.test(g.name) && g.max <= 1 && g.options.length >= 2 && g.options.length <= 5
 
   // ── Price computation ──────────────────────────────────────────────────────
   const selectedFlat: ModOption[] = modifierGroups.flatMap(g =>
@@ -260,7 +263,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
           : 'linear-gradient(160deg, #e8e4dc 0%, #f5f3ef 100%)',
       }}>
         {!showLive && !product.image_url && <ItemLetter name={product.name} size={150} />}
-        {showLive && look && <LiveCup look={look} name={product.name} apart={apart} notes={notes} />}
+        {showLive && look && <LiveCup look={look} name={product.name} apart={apart} notes={notes} pour sealed={added ? { colour: '#2d5240', shop: shop || product.name } : null} />}
         {showLive && food && <LiveFood picture={food} name={product.name} apart={apart} notes={notes} width={wide} />}
         {live && (
           <div style={{ position: 'absolute', left: 16, right: 16, bottom: 12, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -376,6 +379,23 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
                   </span>
                 )}
               </div>
+              {/* Sizes are told apart by looking, not by reading. */}
+              {isSize(group) && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(' + group.options.length + ', minmax(0, 1fr))', gap: 6 }}>
+                  {group.options.map((opt, i) => {
+                    const on = current.includes(opt.id), h = 28 + (24 * i) / Math.max(1, group.options.length - 1)
+                    return (
+                      <button key={opt.id} className="cx-focus" aria-pressed={on} disabled={opt.out} onClick={() => toggleMod(group, opt.id)} style={{ minHeight: 116, padding: '8px 2px', border: 'none', background: 'none', fontFamily: FB, color: INK, cursor: opt.out ? 'default' : 'pointer', opacity: opt.out ? 0.5 : 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                        <span aria-hidden style={{ width: 64, height: 64, borderRadius: 32, background: on ? ACCENT : 'transparent', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 6, transition: 'background-color 180ms' }}>
+                          <svg width={h * 0.82} height={h} viewBox="0 0 41 50"><path d="M5 9 H36 L31.5 45 Q31 48 28 48 H13 Q10 48 9.5 45 Z" fill={on ? INK : WHITE} stroke={INK} strokeWidth="2" strokeLinejoin="round" /><rect x="2" y="3" width="37" height="6" rx="2.5" fill={on ? INK : WHITE} stroke={INK} strokeWidth="2" /></svg>
+                        </span>
+                        <span style={{ fontSize: 14, fontWeight: on ? 700 : 500, marginTop: 4 }}>{opt.name}</span>
+                        <span style={{ fontSize: 12, color: INK_MUTED }}>{opt.out ? 'Run out today' : opt.price_cents !== 0 ? money(opt.price_cents) : 'Included'}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {!isSingle && (food || group.options.length > 3) && (
                 <div style={{ background: WHITE, borderRadius: 20, padding: '4px 14px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
                   {group.options.map((opt, i) => {
@@ -396,7 +416,7 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
                   })}
                 </div>
               )}
-              {(isSingle || !(food || group.options.length > 3)) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {!isSize(group) && (isSingle || !(food || group.options.length > 3)) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {group.options.map(opt => {
                   const on = current.includes(opt.id)
                   return (
