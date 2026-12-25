@@ -21,8 +21,8 @@ import { downloadArtifactFile, insertVersion, listWorkshopFiles, nextVersionNo, 
 import type { ArtifactOutcome } from '../engine'
 import { kindOf, opensAs, readableText, safeOutputName } from './files'
 
-/** Sonnet 5.5 is the newer and cheaper Sonnet; 4.6 is the fallback when an account or the tool refuses it. */
-const MAKERS = () => [process.env.ARIA_WORKSHOP_MODEL?.trim(), 'claude-sonnet-5-5', 'claude-sonnet-4-6'].filter((m, i, a): m is string => !!m && a.indexOf(m) === i)
+/** Haiku 5.5 first (DESIGN-ROUTER-1); Sonnet 5.5, then 4.6, when it is refused or delivers nothing usable. */
+const MAKERS = () => [process.env.ARIA_WORKSHOP_MODEL?.trim(), 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-sonnet-4-6'].filter((m, i, a): m is string => !!m && a.indexOf(m) === i)
 const READERS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6']
 export const WORKSHOP_DAILY_LIMIT = 40
 
@@ -147,8 +147,8 @@ export async function runWorkshop(artifactId: string, p: WorkshopInput, deps: Wo
   const owner = p.request + '\n' + (p.instruction ?? '')
   const check = (files: readonly RunnerFile[]) => checkFiles(files, [...ledgerNumbers(ledger), ...extractAnswerFigures(owner).map(f => f.value)], given)
 
-  const r = await (deps.run ?? runInCodeSandbox)({
-    models: MAKERS(), system: MAKER, inputs: [{ name: 'records.json', bytes: Buffer.from(JSON.stringify(records)), mime: 'application/json' }, ...inputs],
+  const make = (models: string[], budgetMs: number) => (deps.run ?? runInCodeSandbox)({
+    models, budgetMs, system: MAKER, inputs: [{ name: 'records.json', bytes: Buffer.from(JSON.stringify(records)), mime: 'application/json' }, ...inputs],
     prompt: ['WHAT THE OWNER ASKED FOR:\n' + p.request, p.instruction ? 'CHANGE TO MAKE NOW (the current files are attached; keep everything else as it is):\n' + p.instruction : '',
       'BUSINESS: ' + (ledger.business_name ?? 'not named') + (brand?.accent ? '\nBRAND COLOUR: ' + brand.accent : '') + (brand?.font ? '\nBRAND FONT: ' + brand.font : ''),
       inputs.length ? 'FILES GIVEN: ' + inputs.map(f => f.name).join(', ') : ''].filter(Boolean).join('\n\n'),
@@ -164,7 +164,16 @@ export async function runWorkshop(artifactId: string, p: WorkshopInput, deps: Wo
       return wrong.length ? 'Checked. Fix this and write the corrected files to $OUTPUT_DIR again, with the same names:\n- ' + wrong.join('\n- ') : null
     },
   })
-  const cents = await record(p.businessId, r, 'workshop' + (p.instruction ? '/change' : ''), deps)
+  // DESIGN-ROUTER-1 — Haiku 5.5 makes it at a twentieth of the price; Sonnet only when nothing usable came out.
+  const [first, ...rest] = MAKERS(), t0 = Date.now()
+  let r = await make([first], rest.length ? 130_000 : 240_000)
+  let cents = await record(p.businessId, r, 'workshop' + (p.instruction ? '/change' : ''), deps)
+  const usable = async () => { const c = await check(r.files); return c.good.length > 0 && c.dietary.length === 0 }
+  if (rest.length && !(await usable())) {
+    console.error('[workshop] ' + first + ' made nothing usable, using ' + rest[0] + ':', r.error ?? 'files did not pass')
+    r = await make(rest, Math.max(60_000, 270_000 - (Date.now() - t0)))
+    cents += await record(p.businessId, r, 'workshop' + (p.instruction ? '/change' : '') + '/again', deps)
+  }
   const c = await check(r.files)
   // A file still carrying an allergy claim after being told is not handed over.
   if (c.good.length === 0 || c.dietary.length > 0) {
