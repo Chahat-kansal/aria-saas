@@ -48,6 +48,16 @@ describe.each(['2026-12-29T01:00:00Z', '2026-12-26T01:00:00Z', '2027-02-10T01:00
     expect(lapsed).toHaveLength(1); expect(hours(lapsed[0])).toBe(0)
     expect(d.warnings.filter(w => w.startsWith('Al Reyes'))).toEqual([expect.stringContaining('was left off: their First aid certificate ran out')])
     expect(d.shifts.filter(s => leave.some((l: J) => l.staff_id === s.staff_member_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date))).toEqual([])
+    // Everybody's shifts are in an area, and it is one they have worked in.
+    const been = new Map<string, Set<string>>(); for (const r of shop.tables.pos_rosters) for (const s of r.shifts) been.set(s.staff_member_id, (been.get(s.staff_member_id) ?? new Set()).add(s.area_id))
+    expect(d.shifts.filter(s => !s.area_id || !s.area_name || !been.get(s.staff_member_id)!.has(s.area_id)).map(s => s.staff_name)).toEqual([])
+    // The night-fill team: nights only, at times each has worked in the last weeks. Nobody else is put on nights.
+    const night = shop.tables.staff_members.filter((s: J) => /^Night Fill/.test(s.position)).map((s: J) => s.id), late = d.shifts.filter(s => s.end_time.slice(0, 10) > s.start_time.slice(0, 10)), theirs = d.shifts.filter(s => night.includes(s.staff_member_id))
+    expect(night).toHaveLength(6); expect(theirs.length).toBeGreaterThan(15); expect(theirs.filter(s => !late.includes(s))).toEqual([]); expect(late.filter(s => !night.includes(s.staff_member_id))).toEqual([])
+    const starts = new Set(shop.tables.pos_rosters.flatMap((r: J) => r.shifts.map((s: J) => s.staff_member_id + s.start_time.slice(11, 16)))); expect(theirs.filter(s => !starts.has(s.staff_member_id + s.start_time.slice(11, 16)))).toEqual([])
+    // Leave asked for and not answered: either they are off, or it is said by name.
+    const asks = shop.tables.staff_leave.filter((l: J) => l.status === 'pending' && l.start_date <= end && l.end_date >= W); expect(asks.length).toBeGreaterThan(0)
+    for (const l of asks) { const on = d.shifts.some(s => s.staff_member_id === l.staff_id && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date); expect(d.warnings.some(w => w.startsWith(l.staff_name + ' has asked for leave on')), l.staff_name).toBe(on) }
     const check = await checkWeek(BIZ, W, d.shifts, site); expect(check.breaches.filter(b => b.level === 'breach').map(b => b.text)).toEqual([])
     // ── the bar's own sum: people on, counted as the Shape tab counts them, plus open shifts whose hours span this one ──
     const made = await setBuildOpenings(BIZ, site, W, d.openings); expect(made.made).toBe(d.openings.length)

@@ -124,7 +124,7 @@ describe('people', () => {
     for (const s of r.shifts.filter(x => x.staff_member_id === 'ben' && x.start_time.startsWith('2027-02-01'))) {
       expect(s.end_time.slice(11, 16) <= '12:00' || s.start_time.slice(11, 16) >= '15:00').toBe(true)
     }
-    expect(r.warnings.join(' ')).toContain('Cas is rostered on days they have asked for as leave')
+    expect(r.warnings.join(' ')).toMatch(/Cas has asked for leave on .* and is rostered then, because nobody else could do it/)   // TEAM-7: names the day, and why; others are now tried first
     expectLegal(r, MEL, 10)
   })
   it('a day nobody can work is said, with the reason, and not filled', () => {

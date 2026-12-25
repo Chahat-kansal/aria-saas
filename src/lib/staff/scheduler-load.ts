@@ -4,6 +4,7 @@
  */
 import { readStaffingRules } from './cover-rules'
 import { usualArea as usualAreaOf } from './schedule-grid'
+import { usualNights } from './usual-nights'
 import { keepsOff } from './work-papers'
 import { currentDocs, loadStaffDocs } from './staff-docs'
 import { allRows } from '@/lib/pos/read-all'
@@ -184,7 +185,13 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
   const eff = effectiveRules(ctx.awards), [teamRules, auto, docs, areasQ] = await Promise.all([loadTeamRules(businessId), loadAuto(businessId), loadStaffDocs(businessId), supabaseAdmin.from('staff_areas').select('id,name,is_active').eq('business_id', businessId)])
   if (areasQ.error) throw new Error('staff_areas read failed: ' + areasQ.error.message)
   const areas = ((areasQ.data ?? []) as Array<{ id: string; name: string; is_active: boolean | null }>).filter(a => a.is_active !== false), live = new Set(areas.map(a => a.id))
-  const usualArea = Object.fromEntries(staff.flatMap(s => { const id = usualAreaOf(s.id, before.shifts); return id && live.has(id) ? [[s.id, id]] : [] }))
+  // TEAM-7 — four weeks back: where each person mostly works, and who works nights. Last week alone may be a week of leave.
+  let recentQ = supabaseAdmin.from('pos_rosters').select('week_start,shifts').eq('business_id', businessId).gte('week_start', addDaysYmd(weekStart, -28)).lt('week_start', weekStart)
+  if (outletId) recentQ = recentQ.eq('outlet_id', outletId)
+  const { data: recentRows, error: recentErr } = await recentQ
+  if (recentErr) throw new Error('pos_rosters read failed: ' + recentErr.message)
+  const recent = ((recentRows ?? []) as Array<{ week_start: string; shifts: unknown }>).flatMap(w => usableShifts(w.shifts, tz).shifts.filter(s => !s.absent)), nights = usualNights(recent, (hoursQ.data ?? []) as HoursRow[])
+  const usualArea = Object.fromEntries(staff.flatMap(s => { const id = usualAreaOf(s.id, recent); return id && live.has(id) ? [[s.id, id]] : [] }))
   // Open shifts the owner made fill their hours. The ones Aria's last build made are left out: this build makes that list again.
   const openNow = ((extraQ.data ?? []) as Array<Record<string, unknown>>).filter(s => s.status === 'open' && !s.staff_member_id && s.ai_generated !== true && s.end_time && (!s.outlet_id || !outletId || s.outlet_id === outletId)).map(s => ({ start_time: naiveWall(String(s.start_time), tz), end_time: naiveWall(String(s.end_time), tz), area_id: (s.area_id as string | null) ?? null }))
   // TEAM-5 — what the owner usually changes is only read when they said to use it.
@@ -208,7 +215,7 @@ async function loadScheduleInput(businessId: string, week: string, opts: DraftOp
     // TEAM-7 — a figure the manager typed on the sales plan comes first (the scheduler takes the first one for a day).
     forecast: [...typed, ...(opts.forecast ?? [])],
     rules: ((rulesQ.data ?? []) as Array<StaffingRule & { outlet_id: string | null }>).filter(r => (!r.outlet_id || !outletId || r.outlet_id === outletId) && (!r.area_id || live.has(r.area_id))),
-    areas, usualArea, openNow,
+    areas, usualArea, openNow, nights,
     booked: [...extra, ...before.shifts, ...after.shifts, ...keep.filter(s => !s.absent)],
     // TEAM-3 — drafts at the other site count too: a new draft here must not take someone already pencilled in there.
     away: [...(severalOutlets ? await shiftsElsewhere(businessId, weekStart, tz, outletId) : []), ...keep.filter(s => s.absent)],

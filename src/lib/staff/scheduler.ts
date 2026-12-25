@@ -119,7 +119,9 @@ export interface ScheduleInput {
   works?: WorkTask[]
   /** TEAM-7 — open shifts already waiting for someone, so an hour they fill is not opened twice. Naive venue time. */
   openNow?: Array<{ start_time: string; end_time: string; area_id?: string | null }>
-  /** TEAM-7 — the shop's areas, and the one each person is mostly in. Only used once an area has needs of its own. */
+  /** TEAM-7 — the shifts of people who mostly work while the shop is shut (night fill), from their own recent weeks: one for each weekday they usually do. `end` runs past 1440 into the next morning. They are given nights like these and never a day shift. */
+  nights?: Record<string, NightShift[]>
+  /** TEAM-7 — the shop's areas, and the one each person is mostly in, from their recent weeks. */
   areas?: Array<{ id: string; name: string }>
   usualArea?: Record<string, string>
   /** TEAM-7 — certificates that have run out, or will during the week (the newest of each kind). Nobody is drafted after the date; the owner can still put them on. */
@@ -159,6 +161,7 @@ export interface ScheduledDay {
   /** TEAM-7 — people each area needs, by hour, for areas with rules of their own. An area that is not here has said nothing: unknown, not none. */
   areas?: Array<{ area_id: string; hour: number; people: number }>
 }
+export interface NightShift { dow: number; start: number; end: number; break_minutes: number }
 /** TEAM-7 — a shift nobody could be put on, in whole hours, long enough to offer. */
 export interface Opening { date: string; start: string; end: string; break_minutes: number; area_id: string | null }
 export interface CoverGap { date: string; from: string; to: string; short_by: number; nobody: boolean; /** TEAM-5 — in words, with who was looked at. */ why: string }
@@ -189,13 +192,13 @@ export const breakFor = (onSiteMin: number): number => (onSiteMin > BREAK_AFTER_
 
 /** How far either side of someone's agreed hours the builder may land. */
 export const AGREED_SLACK_HOURS = 2
-type Refusal = 'agreed_hours' | 'certificate' | 'leave' | 'unavailable' | 'already_working' | 'rest' | 'week_hours' | 'week_days' | 'too_long'
+type Refusal = 'nights' | 'asked_leave' | 'agreed_hours' | 'certificate' | 'leave' | 'unavailable' | 'already_working' | 'rest' | 'week_hours' | 'week_days' | 'too_long'
 const REFUSAL_TEXT: Record<Refusal, string> = {
-  agreed_hours: 'at their agreed hours', certificate: 'a certificate has run out', leave: 'on approved leave', unavailable: 'not available', already_working: 'already working that day',
+  nights: 'on nights', asked_leave: 'has asked for leave', agreed_hours: 'at their agreed hours', certificate: 'a certificate has run out', leave: 'on approved leave', unavailable: 'not available', already_working: 'already working that day',
   rest: 'too little rest between shifts', week_hours: `at ${MAX_WEEK_HOURS} hours`, week_days: `at ${MAX_DAYS} days`, too_long: 'shift too long',
 }
 
-interface Placed { date: string; start: number; end: number; startMs: number; endMs: number; paidMin: number; drafted: boolean; id: string; /** How it came to be there. */ from?: 'last_week' | 'contract' | 'need'; who?: string }
+interface Placed { date: string; start: number; end: number; startMs: number; endMs: number; paidMin: number; drafted: boolean; id: string; /** How it came to be there. */ from?: 'last_week' | 'contract' | 'need' | 'nights'; /** Unpaid break, when it is not the ordinary one for that length. */ brk?: number; who?: string }
 interface Person { s: SchedulePerson; placed: Placed[]; target: number }
 
 interface OpenDay { date: string; dow: number; open: number; close: number; slots: number; need: number[]; cover: number[]; roles: Array<string | null>; why: Array<'rule' | 'sales' | 'minimum' | 'work'>; dollars: number[]; works: Array<{ name: string; from: number; to: number }>; /** People each area needs, by quarter hour. */ areas: Map<string, number[]> }
@@ -237,7 +240,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const approved = input.leave.filter(l => l.status === 'approved')
   const holidayName = new Map(auPublicHolidaysFor(input.state).map(h => [h.date, h.name]))
   const instant = (date: string, min: number) =>
-    shiftInstant((min >= 1440 ? addDaysYmd(date, 1) : date) + 'T' + (min >= 1440 ? '00:00' : hhmm(min)), timezone).getTime()
+    shiftInstant((min >= 1440 ? addDaysYmd(date, 1) : date) + 'T' + (min >= 1440 ? hhmm(min - 1440) : hhmm(min)), timezone).getTime()
 
   // ── 1. The days ────────────────────────────────────────────────────────────────────────────
   const days: ScheduledDay[] = []
@@ -327,6 +330,11 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     }
   }
 
+  const nightsOf = (p: Person) => (input.nights?.[p.s.id]?.length ? input.nights[p.s.id] : null)
+  /** At least half of it while the shop is shut. */
+  const atNight = (date: string, start: number, end: number) => { const d = open.find(o => o.date === date); return !!d && Math.max(0, Math.min(end, d.close) - Math.max(start, d.open)) * 2 <= end - start }
+  /** Leave they have asked for and nobody has answered: other people go first. */
+  const asksOff = (p: Person, date: string) => input.leave.some(l => l.status === 'pending' && l.staff_id === p.s.id && date >= l.start_date && date <= l.end_date)
   const lapsedOn = (p: Person, date: string) => (input.lapsed ?? []).find(c => c.staff_id === p.s.id && date > c.expiry.slice(0, 10))
   /** Why this person cannot work this shift, or null when they can. `ignore` = their shift being changed. */
   function refusal(p: Person, date: string, start: number, end: number, ignore?: Placed): Refusal | null {
@@ -334,7 +342,9 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     if (end - start > MAX_ON_SITE_MIN) return 'too_long'
     if (approved.some(l => l.staff_id === p.s.id && date >= l.start_date && date <= l.end_date)) return 'leave'
     if (lapsedOn(p, date)) return 'certificate'
+    if (nightsOf(p) && !atNight(date, start, end)) return 'nights'
     if (isUnavailable(input.unavailable, p.s.id, date, hhmm(start), end >= 1440 ? '24:00' : hhmm(end))) return 'unavailable'
+    if (end > 1440 && isUnavailable(input.unavailable, p.s.id, addDaysYmd(date, 1), '00:00', hhmm(end - 1440))) return 'unavailable'
     if (others.some(x => x.date === date)) return 'already_working'
     const s = instant(date, start), e = instant(date, end)
     if (others.some(x => (s >= x.endMs ? s - x.endMs : x.startMs - e) < restMs)) return 'rest'
@@ -385,7 +395,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
           : kind === 'equal_hours' ? [skill, paidMin(p), past, owed, -(end - start), dayCount(p), 0]
             : kind === 'past_pattern' ? [skill, full, -(input.priority?.worked?.[p.s.id]?.[d.dow] ?? 0), past, owed, -(end - start), after]
               : [skill, Math.max(full, past), owed, -(end - start), after, dayCount(p)]
-        const key = [usual[0], ...steady, ...usual.slice(1)]   // the job first, then steady hours, then the owner's own order
+        const key = [usual[0], asksOff(p, d.date) ? 1 : 0, ...steady, ...usual.slice(1)]   // the job first, then whoever has not asked for that day off, then steady hours, then the owner's own order
         if (!best || compare(key, best.key) < 0) best = { p, end, key }
         break
       }
@@ -414,12 +424,24 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   for (const b of [...(input.steady?.last ?? [])].sort((a, z) => Number(!!input.steady?.contract?.[z.staff_member_id]) - Number(!!input.steady?.contract?.[a.staff_member_id]) || a.start_time.localeCompare(z.start_time) || a.staff_member_id.localeCompare(z.staff_member_id))) {
     const p = people.find(x => x.s.id === b.staff_member_id), d = open.find(o => o.date === addDaysYmd(b.start_time.slice(0, 10), 7)), a = minutes(b.start_time.slice(11, 16)), z = minutes(b.end_time.slice(11, 16))
     if (!p || !d || b.end_time.slice(0, 10) !== b.start_time.slice(0, 10) || a < d.open || z > d.close || z - a < least(d) || habit(p, d.dow, 'avoid') || refusal(p, d.date, a, z)) continue
+    if (asksOff(p, d.date)) continue   // somebody else first: they are looked at again when the day is filled
     if (p.s.wants?.max != null && (paidMin(p) + z - a - breakFor(z - a)) / 60 > p.s.wants.max + 1e-9) continue
     const slots = d.need.map((_, i) => i).filter(i => d.open + i * SLOT >= a && d.open + i * SLOT < z)
     if (slots.filter(i => d.cover[i] < d.need[i]).length * 2 < slots.length) continue   // mostly covered already: it would only add cost
     place(p, d, a, z, 'last_week', `${p.s.name.split(' ')[0]} worked the same day and times last week.`)
   }
   
+  // ── 2c. TEAM-7 — people who work nights get nights, on the weekdays and at the times of their own recent weeks. The shop's opening hours say
+  //        nothing about how many are needed then, so nobody else is put there and no hour is called short. ──
+  const placeNight = (p: Person, d: OpenDay, n: NightShift): boolean => {
+    if (asksOff(p, d.date) || refusal(p, d.date, n.start, n.end)) return false
+    const brk = Math.max(n.break_minutes, breakFor(n.end - n.start)), of = `${hhmm(n.start)} to ${hhmm(n.end % 1440)}`
+    place(p, d, n.start, n.end, 'nights', n.dow === d.dow ? `${p.s.name.split(' ')[0]} usually works ${of} on ${DAY_NAMES[d.dow]}s.` : `${p.s.name.split(' ')[0]} works nights, usually ${of}.`)
+    const x = p.placed[p.placed.length - 1]; x.brk = brk; x.paidMin = n.end - n.start - brk
+    return true
+  }
+  for (const p of people) for (const d of [...open].sort((a, b) => a.date.localeCompare(b.date))) { const n = nightsOf(p)?.find(x => x.dow === d.dow); if (n) placeNight(p, d, n) }
+
   // ── 3. Fill in layers: one person everywhere first, then two, … so a short team is spread, and the
   //       hardest-to-staff day is filled first within a layer. ───────────────────────────────────
   const canWorkDay = (d: OpenDay) => people.filter(p => {
@@ -448,12 +470,17 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   /** `from` = how short they have to be for another shift to be worth it. The shift is never shorter than the shortest one allowed. */
   const topUp = (p: Person, from: number) => {
     const c = contractOf(p)
+    const nights = nightsOf(p)
+    if (nights) {   // another night of the kind they usually do, on a day they are not on yet
+      for (const d of [...open].sort((a, b) => a.date.localeCompare(b.date))) if (c !== null && c * 60 - paidMin(p) >= from) placeNight(p, d, nights.find(n => n.dow === d.dow) ?? nights[0])
+      return
+    }
     while (c !== null && c * 60 - paidMin(p) >= from) {
       const left = Math.max(MIN_SHIFT_MIN, c * 60 - paidMin(p)), span = Math.floor(Math.min(left > BREAK_AFTER_MIN ? left + breakFor(left) : left, PLANNED_ON_SITE_MIN) / SLOT) * SLOT
       let pick: { d: OpenDay; a: number; z: number; key: number[] } | null = null
       for (const d of open) for (let a = d.open; a + Math.min(span, d.close - d.open) <= d.close; a += SLOT * 2) {
         const z = a + Math.min(span, d.close - d.open)
-        if (z - a < MIN_SHIFT_MIN || refusal(p, d.date, a, z)) continue
+        if (z - a < MIN_SHIFT_MIN || asksOff(p, d.date) || refusal(p, d.date, a, z)) continue
         let over = 0
         for (let i = 0; i < d.slots; i++) { const t = d.open + i * SLOT; if (t >= a && t < z) over += d.cover[i] - d.need[i] }
         const key = [habit(p, d.dow, 'avoid') ? 1 : 0, -(z - a), over]
@@ -465,6 +492,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   }
   for (const p of people) topUp(p, MIN_SHIFT_MIN)
 
+  const usualBreak = breakFor
   // ── 3c. TEAM-7 — still short, and no day left to add (a week with public holidays): the shifts they have are made longer, up to a planned
   //        day, first where that covers a need and last where the shop is already full. A shift the owner put in is never changed. ──
   for (const p of people) {
@@ -472,12 +500,13 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     while (c !== null && c * 60 - paidMin(p) >= SLOT) {
       const left = c * 60 - paidMin(p); let pick: { d: OpenDay; x: Placed; a: number; z: number; paid: number; key: number[] } | null = null
       for (const x of inWeek(p)) {
-        const d = x.drafted ? open.find(o => o.date === x.date) : undefined; if (!d) continue
+        const d = x.drafted ? open.find(o => o.date === x.date) : undefined, night = x.from === 'nights'; if (!d || asksOff(p, x.date)) continue
+        const breakFor = (m: number) => Math.max(night ? x.brk ?? 0 : 0, usualBreak(m))
         for (const by of [SLOT, SLOT * 4]) for (const [a, z] of [[x.start, x.end + by], [x.start - by, x.end]]) {
           const paid = z - a - breakFor(z - a), gain = paid - x.paidMin   // passing five hours brings a break, so a quarter of an hour can be a loss
-          if (gain <= 0 || gain > left || a < d.open || z > d.close || z - a > PLANNED_ON_SITE_MIN || refusal(p, d.date, a, z, x)) continue
+          if (gain <= 0 || gain > left || (!night && (a < d.open || z > d.close)) || z - a > PLANNED_ON_SITE_MIN || refusal(p, d.date, a, z, x)) continue
           const i = Math.floor(((z > x.end ? x.end : a) - d.open) / SLOT)
-          const key = [d.cover[i] - d.need[i], x.paidMin, by]
+          const key = [(d.cover[i] ?? 0) - (d.need[i] ?? 0), x.paidMin, by]
           if (!pick || compare(key, pick.key) < 0) pick = { d, x, a, z, paid, key }
         }
       }
@@ -491,10 +520,20 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   // ── 3d. Still more than two hours short after that: one more shift, the shortest there is, lands them within two hours over instead. ──
   for (const p of people) topUp(p, AGREED_SLACK_HOURS * 60 + 1)
 
+  // ── 3e. Somebody is still on a day they have asked to have off. By now everyone's week is known, so it is offered to the others once more:
+  //        whoever can do all of it takes it. If nobody can, they stay on and it is said by name, below. ──
+  const asked = () => people.flatMap(p => p.placed.filter(x => x.drafted && asksOff(p, x.date)).map(x => ({ p, x })))
+  for (const { p, x } of asked()) {
+    const d = open.find(o => o.date === x.date)!, to = people.filter(o => o !== p && !asksOff(o, x.date) && !refusal(o, x.date, x.start, x.end)).sort((a, b) => paidMin(a) / a.target - paidMin(b) / b.target || a.s.name.localeCompare(b.s.name))[0]
+    if (!to) continue
+    p.placed.splice(p.placed.indexOf(x), 1); mark(d, x.start, x.end, -1)
+    place(to, d, x.start, x.end, 'need', `${p.s.name.split(' ')[0]} has asked for that day off, and ${to.s.name.split(' ')[0]} can do it.`)
+  }
+
   /** Nobody free for the edge of a day: someone already on may stay longer, up to 10 hours on site. */
   function stretch(p: Person, d: OpenDay) {
     const x = p.placed.find(y => y.drafted && y.date === d.date)
-    if (!x) return
+    if (!x || x.from === 'nights') return
     const at = (m: number) => Math.floor((m - d.open) / SLOT)
     const tryTo = (start: number, end: number) => {
       if (refusal(p, d.date, start, end, x)) return false
@@ -523,6 +562,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     return [shop, jobs.length ? `${shop ? 'and ' : ''}for ${list(jobs)}` : ''].filter(Boolean).join(' ')
   }
   function shiftWords(d: OpenDay, x: Placed): string {
+    if (x.from === 'nights') return x.who ?? ''
     let top = -1
     for (let i = 0; i < d.slots; i++) { const t = d.open + i * SLOT; if (t >= x.start && t < x.end && (top < 0 || d.need[i] > d.need[top])) top = i }
     const need = top < 0 ? '' : `${plural(d.need[top], 'person', 'people')} needed at ${hhmm(d.open + top * SLOT)} ${needWords(d, top)}.`
@@ -534,9 +574,9 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     const why = new Map<string, string[]>()
     for (const d of [...open].sort((a, b) => a.date.localeCompare(b.date))) {
       if (p.placed.some(x => x.date === d.date)) continue
-      const tried: Refusal[] = []
-      for (let a = d.open; a + least(d) <= d.close; a += SLOT * 2) { const r = refusal(p, d.date, a, a + least(d)); if (r) tried.push(r) }
-      const top = (['certificate', 'leave', 'unavailable', 'rest', 'week_days', 'week_hours'] as const).find(k => tried.includes(k))
+      const tried: Refusal[] = asksOff(p, d.date) ? ['asked_leave'] : [], n = nightsOf(p)?.find(x => x.dow === d.dow) ?? nightsOf(p)?.[0]
+      if (n) { const r = refusal(p, d.date, n.start, n.end); if (r) tried.push(r) } else for (let a = d.open; a + least(d) <= d.close; a += SLOT * 2) { const r = refusal(p, d.date, a, a + least(d)); if (r) tried.push(r) }
+      const top = (['certificate', 'leave', 'asked_leave', 'unavailable', 'rest', 'week_days', 'week_hours'] as const).find(k => tried.includes(k))
       if (top) why.set(REFUSAL_TEXT[top], [...(why.get(REFUSAL_TEXT[top]) ?? []), dayLabel(d.date).slice(0, 3)])
     }
     const shut = 7 - open.length, on = dayCount(p)
@@ -557,12 +597,12 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     }
   }
 
-  // ── 4b. TEAM-7 — which area each new shift is for, once an area has needs of its own: where it covers most of what is missing, their usual
-  //        area first among equals. With no area needs on file every shift is left without one, as before. ──
+  // ── 4b. TEAM-7 — which area each new shift is for: the person's usual one, or, once an area has needs of its own, where it covers most of what
+  //        is missing, their usual area first among equals. Nobody's usual area is guessed: with none on file the shift has none. ──
   const areaOf = new Map<string, string>(), areaCover = new Map<OpenDay, Map<string, number[]>>()
   const spanOf = (d: OpenDay, a: number, z: number) => d.need.map((_, i) => i).filter(i => d.open + i * SLOT >= a && d.open + i * SLOT < z)
   const minsOf = (x: { start_time: string; end_time: string }) => { const a = minutes(x.start_time.slice(11, 16)); return [a, a + (Date.parse(x.end_time.slice(0, 16) + 'Z') - Date.parse(x.start_time.slice(0, 16) + 'Z')) / 60_000] as const }
-  for (const d of open.filter(o => o.areas.size)) {
+  for (const d of open) {
     const cover = new Map([...d.areas.keys()].map(id => [id, d.need.map(() => 0)])); areaCover.set(d, cover)
     for (const b of [...(input.booked ?? []), ...(input.openNow ?? [])]) { const c = b.area_id && b.start_time.startsWith(d.date) ? cover.get(b.area_id) : undefined; if (c) { const [a, z] = minsOf(b); for (const i of spanOf(d, a, z)) c[i]++ } }
     const mine = people.flatMap(p => p.placed.filter(x => x.drafted && x.date === d.date).map(x => ({ p, x }))).sort((a, b) => a.x.start - b.x.start || a.p.s.name.localeCompare(b.p.s.name))
@@ -597,8 +637,8 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const shifts: DraftedShift[] = people.flatMap(p => p.placed.filter(x => x.drafted).map(x => ({
     id: x.id, staff_member_id: p.s.id, staff_name: p.s.name, staff_color: p.s.color || '#6366f1',
     outlet_id: input.outletId ?? null, area_id: areaOf.get(x.id) ?? null, area_name: areaName(areaOf.get(x.id)), role: p.s.position ?? null,
-    start_time: `${x.date}T${hhmm(x.start)}:00`, end_time: `${x.date}T${hhmm(x.end)}:00`,
-    break_minutes: breakFor(x.end - x.start), hours: +(x.paidMin / 60).toFixed(2),
+    start_time: `${x.date}T${hhmm(x.start)}:00`, end_time: x.end > 1440 ? `${addDaysYmd(x.date, 1)}T${hhmm(x.end - 1440)}:00` : `${x.date}T${hhmm(x.end)}:00`,
+    break_minutes: x.brk ?? breakFor(x.end - x.start), hours: +(x.paidMin / 60).toFixed(2),
     notes: null, ai_generated: true, confirmed_by_staff: false, status: 'scheduled' as const,
   }))).map(s => {
     const d = open.find(o => o.date === s.start_time.slice(0, 10)), x = people.find(p => p.s.id === s.staff_member_id)?.placed.find(y => y.id === s.id && y.date === s.start_time.slice(0, 10))
@@ -655,8 +695,10 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     if (role && !people.some(p => hasRole(p, role) && p.placed.some(x => x.date === d.date && x.start <= at && x.end > at))) roleMissing.add(`${dayLabel(d.date)} needs a ${role} and has no one with that role for all of it.`)
   })
   warnings.push(...roleMissing)
-  const pending = input.leave.filter(l => l.status === 'pending' && people.some(p => p.s.id === l.staff_id && p.placed.some(x => x.drafted && x.date >= l.start_date && x.date <= l.end_date)))
-  for (const l of pending) warnings.push(`${people.find(p => p.s.id === l.staff_id)?.s.name} is rostered on days they have asked for as leave (${dayLabel(l.start_date)} to ${dayLabel(l.end_date)}). Answer the request first.`)
+  for (const p of people) {
+    const days = [...new Set(p.placed.filter(x => x.drafted && asksOff(p, x.date)).map(x => x.date))].sort()
+    if (days.length) warnings.push(`${p.s.name} has asked for leave on ${list(days.map(dayLabel))} and is rostered then, because nobody else could do it. Answer the request first.`)
+  }
 
   if (lim.labourTargetPct && !lim.avgHourCents) warnings.push(`Your ${lim.labourTargetPct}% wage target was not used: no pay rates are on file, so Aria cannot turn it into people per hour.`)
   const basis: ScheduleResult['basis'] = open.some(d => (sales.tradedDays[d.dow] ?? 0) >= MIN_SAMPLES) ? 'sales' : 'opening_hours'

@@ -10,6 +10,7 @@ import { areaNeed } from './dayline'
 import { checkRoster } from './roster-check'
 import { stopped } from './roster-check-load'
 import { scheduleWeek, type ScheduleInput } from './scheduler'
+import { usualNights } from './usual-nights'
 import { keepsOff, paperKind } from './work-papers'
 
 const WAS = [...COLUMNS.pos_staffing_rules], apply = () => { COLUMNS.pos_staffing_rules = [...WAS, 'area_id'] }
@@ -31,7 +32,11 @@ const WEEK = '2027-02-01', names = ['ana', 'ben', 'cas', 'dee', 'eve', 'fay']
 const plan = (x: Partial<ScheduleInput> = {}) => { let n = 0; return scheduleWeek({ weekStart: WEEK, timezone: 'Australia/Melbourne', state: 'VIC', awards: ['retail'], staff: names.map(i => ({ id: i, name: i })), hours: [0, 1, 2, 3, 4, 5, 6].map(d => ({ day_of_week: d, open_time: '09:00:00', close_time: '15:00:00', is_closed: d !== 1 })) as never, unavailable: [], leave: [], sales: { byDowHour: {}, tradedDays: {} }, newId: () => 's' + n++, minCover: 1, ...x }) }
 const areaRules = (id: string, min: number, from = 9, to = 15) => Array.from({ length: to - from }, (_, i) => ({ day_of_week: 1, hour_of_day: from + i, min_staff: min, area_id: id })), areas = [{ id: 'bakery', name: 'Bakery' }, { id: 'deli', name: 'Deli' }]
 describe('the build, area by area', () => {
-  it('with no area rules nothing is given an area and nothing is said to be needed there', () => { const r = plan({ areas, usualArea: { ana: 'deli' } }); expect(r.shifts.every(s => s.area_id === null)).toBe(true); expect(r.days[0].areas).toBeUndefined() })
+  // This used to say that with no area rules no shift is given an area. That is what emptied the Area column on every built week, so it was the test that was wrong.
+  it('with no area rules everyone is in their usual area, nobody’s is guessed, and nothing is said to be needed there', () => {
+    const r = plan({ minCover: 2, staff: names.slice(0, 2).map(i => ({ id: i, name: i })), areas, usualArea: { ana: 'deli' } }), of = (id: string) => r.shifts.find(s => s.staff_member_id === id)!
+    expect(of('ana')).toMatchObject({ area_id: 'deli', area_name: 'Deli' }); expect(of('ben')).toMatchObject({ area_id: null, area_name: null }); expect(r.days[0].areas).toBeUndefined()
+  })
   it('the shop needs at least what its areas need between them; people go where they are needed, their usual area first', () => {
     const r = plan({ rules: [...areaRules('bakery', 1), ...areaRules('deli', 2)], areas, usualArea: { ana: 'deli', ben: 'bakery', cas: 'deli' } }), by = (a: string) => r.shifts.filter(s => s.area_id === a)
     expect(r.days[0].needs!.every(n => n.people === 3)).toBe(true); expect(by('bakery').map(s => s.staff_member_id)).toEqual(['ben']); expect(by('deli')).toHaveLength(2); expect(by('deli')[0].area_name).toBe('Deli'); expect(r.openings).toEqual([])
@@ -46,6 +51,35 @@ describe('the build, area by area', () => {
   })
   it('an area with no rule of its own is unknown, not nought', () => {
     const n = { date: WEEK, hours: [], closed: null, why: null, areas: [{ area_id: 'deli', hour: 9, people: 2 }] }; expect([areaNeed(n, 'deli', 9), areaNeed(n, 'deli', 10), areaNeed(n, 'bakery', 9), areaNeed(undefined, 'deli', 9)]).toEqual([2, 0, null, null])
+  })
+})
+describe('leave asked for and not yet answered', () => {
+  const ask = (id: string) => ({ staff_id: id, start_date: WEEK, end_date: WEEK, leave_type: 'annual', status: 'pending' }), two = names.slice(0, 2).map(i => ({ id: i, name: i }))
+  it('other people go first', () => { const r = plan({ staff: two, leave: [ask('ana')] as never }); expect(r.shifts.map(s => s.staff_member_id)).toEqual(['ben']); expect(r.warnings.join(' ')).not.toContain('asked for leave') })
+  it('even over somebody with fewer agreed hours left, or who usually works that day', () => { const r = plan({ staff: two, leave: [ask('ana')] as never, steady: { contract: { ana: 5 } }, noticed: [{ kind: 'prefer', staff: 'ana', dow: 1 }] }); expect(r.shifts.map(s => s.staff_member_id)).toEqual(['ben']) })
+  it('if nobody else can, they stay on and it is said, by name and day', () => {
+    const r = plan({ staff: two, minCover: 2, leave: [ask('ana')] as never }); expect(r.shifts).toHaveLength(2)
+    expect(r.warnings).toContain('ana has asked for leave on Mon 1 Feb and is rostered then, because nobody else could do it. Answer the request first.')
+  })
+  it('nobody is put on such a day only to make up their agreed hours', () => { const r = plan({ staff: two, booked: [{ staff_member_id: 'ben', start_time: WEEK + 'T09:00:00', end_time: WEEK + 'T15:00:00' }], leave: [ask('ana')] as never, steady: { contract: { ana: 6 } } }); expect(r.shifts).toEqual([]); expect(r.warnings.join(' ')).toContain('Has asked for leave on Mon') })
+})
+describe('people who work nights', () => {
+  const hours = [0, 1, 2, 3, 4, 5, 6].map(d => ({ day_of_week: d, open_time: '09:00:00', close_time: '15:00:00', is_closed: false })), night = { dow: 1, start: 1320, end: 1680, break_minutes: 30 }, day = (d: string) => `2027-01-${d}`
+  const past = (id: string, ds: string[], a: string, z: string, over = true) => ds.map(d => ({ staff_member_id: id, start_time: `${day(d)}T${a}:00`, end_time: `${day(over ? String(+d + 1).padStart(2, '0') : d)}T${z}:00`, break_minutes: 30 }))
+  it('are known from their own recent weeks: two shifts in three while the shop is shut, and at least three of them', () => {
+    // Mondays 4, 11, 18, 25 and Tuesdays 5, 12; one odd Friday.
+    const r = usualNights([...past('nia', ['04', '11', '18', '25', '05', '12'], '22:00', '04:00'), ...past('nia', ['08'], '09:00', '12:00', false), ...past('dan', ['04', '11', '18'], '09:00', '15:00', false), ...past('dan', ['05'], '22:00', '04:00'), ...past('new', ['04', '05'], '22:00', '04:00')], hours as never)
+    expect(r).toEqual({ nia: [night, { ...night, dow: 2 }] })
+  })
+  it('get their own nights, into the next morning, with their own break, and never a day shift even when the day is short', () => {
+    const r = plan({ staff: names.slice(0, 1).map(i => ({ id: i, name: i })), hours: hours as never, nights: { ana: [night, { ...night, dow: 3 }] } })
+    expect(r.shifts.map(s => [s.start_time, s.end_time, s.break_minutes, s.hours])).toEqual([['2027-02-01T22:00:00', '2027-02-02T04:00:00', 30, 5.5], ['2027-02-03T22:00:00', '2027-02-04T04:00:00', 30, 5.5]]); expect(r.shifts[0].why).toBe('ana usually works 22:00 to 04:00 on Mondays.'); expect(r.openings.length).toBeGreaterThan(5)
+  })
+  it('short of their agreed hours, they get another night of the same kind', () => { const r = plan({ staff: [{ id: 'ana', name: 'ana' }], hours: hours as never, nights: { ana: [night] }, steady: { contract: { ana: 11 } } }); expect(r.shifts.map(s => s.start_time.slice(11, 16))).toEqual(['22:00', '22:00']) })
+  it('not on leave, and not into a morning they can’t work', () => {
+    const one = { staff: [{ id: 'ana', name: 'ana' }], nights: { ana: [night] } }
+    expect(plan({ ...one, leave: [{ staff_id: 'ana', start_date: WEEK, end_date: WEEK, leave_type: 'annual', status: 'approved' }] as never }).shifts).toEqual([])
+    expect(plan({ ...one, unavailable: [{ staff_member_id: 'ana', day_of_week: 2, specific_date: null, unavailable_from: '00:00:00', unavailable_until: '12:00:00' }] as never }).shifts).toEqual([])
   })
 })
 describe('agreed hours are a ceiling as well as a floor', () => {
