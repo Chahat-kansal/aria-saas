@@ -70,7 +70,7 @@ async function judge(bar, size, file) {
   if (clean.could_not_start) why.push('could not start: ' + clean.could_not_start)
   if (clean.crashed) why.push('the check stopped: ' + clean.crashed)
   // The check exists and the thing does not: RED, with the first missing name. The broken run cannot be tried until it is built.
-  if (clean.not_built) { clean.measured = clean.measured ? `${clean.measured}; then ${clean.not_built}` : clean.not_built; for (const a of clean.asserts) if (!a.ok) why.push(`${a.name}: ${a.got}`); return { size, status: 'RED', why: [clean.not_built, ...why], clean, bent: null, mustGoRed: 'cannot be tried until it is built', flipped: [] } }
+  if (clean.not_built) { clean.measured = clean.measured ? `${clean.measured}; then ${clean.not_built}` : clean.not_built; for (const a of clean.asserts) if (!a.ok) why.push(`${a.name}: ${a.got}`); return { size, status: 'RED', why: [clean.not_built, ...why], clean, bent: null, mustGoRed: 'not proven yet: the check ends at a missing name, so its broken run cannot be tried', proven: false, flipped: [] } }
   for (const a of clean.asserts) if (!a.ok) why.push(`${a.name}: ${a.got}${a.want ? ` (needs ${a.want})` : ''}`)
   if (!clean.could_not_start && !clean.asserts.some(a => a.kind === 'stored')) why.push('the check judged no stored data')
   if (!clean.could_not_start && !clean.asserts.some(a => a.kind === 'shown')) why.push('the check judged nothing on the screen after a reload')
@@ -84,7 +84,9 @@ async function judge(bar, size, file) {
   }
   const mustGoRed = !bent ? 'not run' : !bent.sabotaged ? 'CHECK BROKEN: it has no deliberate break' : flipped.length ? `went red as it must (${bent.sabotaged}): ${flipped.length} thing${flipped.length === 1 ? '' : 's'} turned red` : failedNames(clean).size ? `not proven yet: with it broken (${bent.sabotaged}) nothing more turned red, because the clean run was already red there` : `CHECK BROKEN: it did not go red when broken (${bent.sabotaged})`
   if (bent && !flipped.length) why.push(mustGoRed)
-  return { size, status: why.length ? 'RED' : 'GREEN', why, clean, bent, mustGoRed, flipped }
+  // Proven only when this very run, start to end, went red on being broken. Anything proved by an earlier, shorter version of the check does not count.
+  if (!why.length && !flipped.length) why.push(mustGoRed)
+  return { size, status: why.length ? 'RED' : 'GREEN', why, clean, bent, mustGoRed, proven: flipped.length > 0, flipped }
 }
 
 const save = opt('save', '')
@@ -92,7 +94,7 @@ const save = opt('save', '')
 function keep(r) {
   if (!save || r.status === 'NOT WRITTEN') return
   const kept = existsSync(save) ? JSON.parse(readFileSync(save, 'utf8')) : {}, at = new Date().toISOString(), was = kept[r.bar.id]
-  const sizes = (onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes).map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, at: s.at ?? at, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } }))
+  const sizes = (onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes).map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, proven: s.proven === true, at: s.at ?? at, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } }))
   kept[r.bar.id] = { status: sizes.every(s => s.status === 'GREEN') && r.bar.sizes.every(z => sizes.some(s => s.size === z)) ? 'GREEN' : 'RED', at, sizes }
   writeFileSync(save, JSON.stringify(kept, null, 1))
 }
@@ -124,7 +126,7 @@ for (const bar of wanted) {
 // held for a few minutes at a time). --md with --save writes the board from everything kept; a bar whose check has not been run says so, and is red.
 if (save) {
   const kept = existsSync(save) ? JSON.parse(readFileSync(save, 'utf8')) : {}, at = new Date().toISOString()
-  for (const r of []) if (r.status !== 'NOT WRITTEN') { const was = kept[r.bar.id]; const sizes = onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes; kept[r.bar.id] = { status: sizes.every(s => s.status === 'GREEN') && r.bar.sizes.every(z => sizes.some(s => s.size === z)) ? 'GREEN' : 'RED', at, sizes: sizes.map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, at: s.at ?? at, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } })) } }
+  for (const r of []) if (r.status !== 'NOT WRITTEN') { const was = kept[r.bar.id]; const sizes = onlySize && was ? [...was.sizes.filter(s => !r.sizes.some(x => x.size === s.size)), ...r.sizes] : r.sizes; kept[r.bar.id] = { status: sizes.every(s => s.status === 'GREEN') && r.bar.sizes.every(z => sizes.some(s => s.size === z)) ? 'GREEN' : 'RED', at, sizes: sizes.map(s => ({ size: s.size, status: s.status, mustGoRed: s.mustGoRed, proven: s.proven === true, at: s.at ?? at, clean: { measured: s.clean.measured, asserts: s.clean.asserts, todos: s.clean.todos, notes: s.clean.notes, crashed: s.clean.crashed, could_not_start: s.clean.could_not_start, not_built: s.clean.not_built } })) } }
   writeFileSync(save, JSON.stringify(kept, null, 1))
   if (md) { results.length = 0; for (const bar of BARS) { const k = kept[bar.id], file = here(`./checks/bar-${String(bar.id).padStart(2, '0')}.mjs`); results.push(k ? { bar, status: k.status, sizes: k.sizes } : existsSync(file) ? { bar, status: 'RED', sizes: [], unrun: true } : { bar, status: 'NOT WRITTEN', sizes: [] }) } }
 }
@@ -142,9 +144,11 @@ if (md) {
   L.push(`- Run on ${key.today ?? 'unknown'} (venue day), code at commit \`${git}\`, against the 35-person pretend shop (\`SHOP=big\`, week of ${key.week_start ?? 'unknown'}). No real database was touched.`)
   L.push('- The app ran on the development server, which is slower than the built app. Every time below is from that server.')
   L.push('- GREEN needs every pass condition of the bar proved at every size it is judged at, from stored data and from the screen after a reload, and the check must go red when one thing is deliberately broken. NOT WRITTEN counts as red.')
+  L.push('- "Goes red when broken" is yes only when the whole check, as it is now, ran to its end at every size and turned red on its deliberate break. A check that stops at a missing name is "not yet", whatever an earlier version of it proved.')
   L.push('', `**${count('GREEN')} green, ${count('RED')} red, ${count('NOT WRITTEN')} not written, of ${results.length}.**`, '')
-  L.push('| Bar | Result | Measured | What it is |', '|---|---|---|---|')
-  for (const r of results) L.push(`| ${r.bar.id} | ${r.status} | ${cell(line(r))} | ${cell(r.bar.words.split('. ')[0].replace(/\.$/, ''))} |`)
+  const proven = r => r.status === 'NOT WRITTEN' ? '' : r.unrun || !r.sizes.length ? 'not yet' : r.sizes.every(s => s.proven === true) && r.bar.sizes.every(z => r.sizes.some(s => s.size === z)) ? 'yes' : 'not yet'
+  L.push('| Bar | Result | Goes red when broken | Measured | What it is |', '|---|---|---|---|---|')
+  for (const r of results) L.push(`| ${r.bar.id} | ${r.status} | ${proven(r)} | ${cell(line(r))} | ${cell(r.bar.words.split('. ')[0].replace(/\.$/, ''))} |`)
   L.push('', '## What is behind each written check', '')
   for (const r of results.filter(x => x.status !== 'NOT WRITTEN' && !x.unrun)) {
     L.push(`### Bar ${r.bar.id}: ${r.status}`, '', r.bar.words, '')
