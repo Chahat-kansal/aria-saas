@@ -25,8 +25,14 @@ export default async function (t) {
   await (await must((await must(p, 'roster-cell', { 'staff-id': ines.id, day: sat })).first(), 'roster-add')).first().click()
   const box = (await must(p, 'roster-type-shift')).first(); await box.fill('12-4p'); const at = Date.now(); await box.press('Enter')
   const moved = await p.waitForFunction(([s, h]) => Math.abs(Number(document.querySelector(s)?.getAttribute('data-value')) - (h + 4)) < 0.05, [`${sel('roster-drawer')} ${sel('plan-day', { day: sat })} ${sel('plan-hours-rostered')}`, h0], { timeout: 5000, polling: 50 }).then(() => Date.now() - at, () => null)
+  // The shift is priced by the server, so the cost follows the hours by a moment: it has 5 seconds from the key press to move. (It was read in the
+  // same instant as the hours: the check's own fault.)
+  const priced = await p.waitForFunction(([s, c]) => Number(document.querySelector(s)?.getAttribute('data-value')) > c, [`${sel('roster-drawer')} ${sel('plan-day', { day: sat })} ${sel('plan-cost-rostered')}`, c0], { timeout: 5000, polling: 50 }).then(() => Date.now() - at, () => null)
   const c1 = Number(await val('plan-cost-rostered'))
+  // The drawer has to say the wage target too, and the same one: in the pictures of run 2 it said unknown while the plan page knew it.
+  const wage = await val('plan-wage-target'), planWage = plan.find(x => x.day === sat)?.target
+  t.shown('the roster drawer shows the same wage target for the day as the plan page', num(wage) && Math.abs(Number(wage) - Number(planWage)) < 1, `drawer ${wage}, plan ${planWage}`, 'the same known figure')
   t.shown('the roster drawer shows the same rostered hours for the day as the plan page', sameAsPlan, `drawer ${h0}, plan ${plan.find(x => x.day === sat)?.rostered}`, 'the same')
-  t.shown('adding a 4-hour shift moves the day\'s rostered hours up by 4 and its cost up, with no save or reload', moved !== null && c1 > c0, moved === null ? `hours stayed at ${h0}` : `${h0} to ${h0 + 4} hours in ${ms(moved)}; cost ${c0} to ${c1}`, '+4 hours, cost up')
+  t.shown('adding a 4-hour shift moves the day\'s rostered hours up by 4 and its cost up, with no save or reload', moved !== null && c1 > c0, moved === null ? `hours stayed at ${h0}` : `${h0} to ${h0 + 4} hours in ${ms(moved)}; cost ${c0} to ${c1}${priced === null ? ' (not within 5 s)' : ' in ' + ms(priced)}`, '+4 hours, cost up')
   t.measured(`needed known ${plan.filter(x => num(x.needed)).length} of 7, wage target known ${plan.filter(x => num(x.target)).length} of 7, rostered right ${okHours} of 7; live on the roster: ${moved === null ? 'no' : 'yes, ' + ms(moved)}`)
 }

@@ -5,6 +5,10 @@ export default async function (t) {
   const { db, key } = t, W = key.week_start, holidays = (key.public_holidays_this_week ?? []).map(h => h.date), day = [5, 2, 1, 0].map(n => addDays(W, n)).find(d => !holidays.includes(d)), dayWord = new Date(day + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' }), areas = await db.rows('staff_areas'), shifts = await weekShifts(db, W)
   const open = (await openShifts(db)).filter(o => { const d = venueYmd(o.start_time, key.timezone); return d >= W && d <= addDays(W, 6) })
   t.stored('this week has 3 open shifts stored', open.length === 3, `${open.length}`, '3')
+  // What an area needs can only be kept once 27_area_needs.sql is applied. Where the column is there, a different number is stored for each area and the
+  // screen must show exactly that; where it is not, "by area" is red and says why.
+  const byArea = (await db.columns('pos_staffing_rules')).includes('area_id'), needOf = a => areas.findIndex(x => x.id === a) + 1
+  if (byArea) { const outlet = (await db.rows('pos_outlets', '&is_default=eq.true'))[0].id, dw = new Date(day + 'T12:00:00Z').getUTCDay(); await db.put('pos_staffing_rules', areas.flatMap(a => Array.from({ length: 16 }, (_, i) => ({ business_id: t.staff[0].business_id, outlet_id: outlet, day_of_week: dw, hour_of_day: 6 + i, min_staff: needOf(a.id), area_id: a.id })))) }
   await t.sabotage('the 3 stored open shifts are marked filled after they were counted', async () => { for (const o of open) await db.patch('staff_shifts', `id=eq.${o.id}`, { status: 'filled' }) })
   // People on, hour by hour, for one area on one day of the week (Saturday, or an earlier day when that is a public holiday: the app
   // does not say how many are needed on one), from the stored week (a shift with parts counts in the area of each part's hours).
@@ -23,7 +27,7 @@ export default async function (t) {
   const cellsOf = () => p.locator(sel('roster-shape-hour', { day })).evaluateAll(c => c.map(x => ({ hour: +x.getAttribute('data-hour'), area: x.getAttribute('data-area'), needed: x.getAttribute('data-needed'), rostered: x.getAttribute('data-rostered') })))
   const cells = await cellsOf(), hours = [7, 9, 11, 13, 15, 17, 19]
   let right = 0, tried = 0, known = 0; const wrong = []
-  for (const a of areas) for (const h of hours) { tried++; const c = cells.find(x => x.area === a.id && x.hour === h), want = onAt(a.id, h); if (c && Number(c.rostered) === want) right++; else if (wrong.length < 3) wrong.push(`${a.name} ${h}:00 shows ${c ? c.rostered : 'nothing'}, stored ${want}`); if (c && c.needed !== 'unknown' && c.needed !== null && !isNaN(Number(c.needed))) known++ }
+  for (const a of areas) for (const h of hours) { tried++; const c = cells.find(x => x.area === a.id && x.hour === h), want = onAt(a.id, h); if (c && Number(c.rostered) === want) right++; else if (wrong.length < 3) wrong.push(`${a.name} ${h}:00 shows ${c ? c.rostered : 'nothing'}, stored ${want}`); if (c && c.needed !== 'unknown' && c.needed !== null && !isNaN(Number(c.needed)) && (!byArea || Number(c.needed) === needOf(a.id))) known++ }
   // The whole shop, hour by hour, on its own lines. This is what the app can know today: its need comes from the shop's sales, not from an area.
   // It is measured so that what works is seen. It does NOT stand in for "by area": the lines after it are the bar's own condition.
   const answer = await p.evaluate(async week => { const r = await fetch('/api/staff/roster/dayline?week_start=' + week); return r.ok ? r.json() : null }, W)
@@ -33,7 +37,7 @@ export default async function (t) {
   t.shown(`whole shop: people rostered per hour on ${dayWord} match the stored week`, shopRostered === hours.length, `${shopRostered} of ${hours.length} hours`, `${hours.length} of ${hours.length}`)
   t.shown(`whole shop: people needed per hour on ${dayWord} is the number the app works out from sales`, shopNeeded === hours.length, `${shopNeeded} of ${hours.length} hours${hours.some(h => needAt(h) === null) ? '; the app itself gives no need for some of them' : ''}`, `${hours.length} of ${hours.length}`)
   t.shown('people rostered per hour, by area, match the stored week', right === tried, `${right} of ${tried} area-hours${wrong.length ? '; ' + wrong.join('; ') : ''}`, `${tried} of ${tried}`)
-  t.shown('people needed is a number for each area and hour', known === tried, `${known} of ${tried} have a number${known === tried ? '' : '. The app knows people needed only for the whole shop per hour, not per area, so this part of the bar is not met'}`, `${tried} of ${tried}`)
+  t.shown('people needed is known for each area and hour, and is the number stored for that area', known === tried, `${known} of ${tried} right${known === tried ? '' : byArea ? '' : '. As production is today the app can keep people needed only for the whole shop, not per area (27_area_needs.sql is not applied), so this part of the bar is not met'}`, `${tried} of ${tried}`)
   // ── while editing: add one shift, nothing saved, and the hour it covers goes up by one ──
   const dow = new Date(day + 'T12:00:00Z').getUTCDay(), cant = (await db.rows('staff_availability')).filter(a => (a.specific_date ? a.specific_date === day : a.day_of_week === dow)).map(a => a.staff_member_id), away = (await db.rows('staff_leave')).filter(l => l.start_date <= day && l.end_date >= day).map(l => l.staff_id)
   const free = t.staff.find(s => !cant.includes(s.id) && !away.includes(s.id) && !shifts.some(x => x.staff_member_id === s.id && x.start_time.slice(0, 10) === day)), area = areas.find(a => a.name === free.department), before = Number(cells.find(x => x.area === area.id && x.hour === 13)?.rostered)

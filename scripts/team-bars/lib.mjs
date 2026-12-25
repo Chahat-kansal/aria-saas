@@ -12,6 +12,8 @@ export function database(FAKE) {
     reset: () => ask('/__reset', { method: 'POST', body: '{}' }),
     shop: () => ask('/__shop'),
     session: () => ask('/__session'),
+    /** The columns a table has right now; none = no such table. Tells "as production is today" from "once the drafts are applied". */
+    columns: async table => (await ask('/__columns?table=' + table)).columns,
     /** Every row, in pages: the pretend database hands back 1,000 at a time, like the real one. */
     rows: async (table, q = '') => { const out = []; for (let off = 0; ; off += 1000) { const page = await ask(`/rest/v1/${table}?select=*${q}&offset=${off}&limit=1000`, { headers: H }); out.push(...page); if (page.length < 1000) return out } },
     patch: (table, q, body) => ask(`/rest/v1/${table}?${q}`, { method: 'PATCH', headers: H, body: JSON.stringify(body) }),
