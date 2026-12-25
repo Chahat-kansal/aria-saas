@@ -6,11 +6,11 @@ import { saveFetch } from '@/lib/api/save-fetch';
 import { useReader } from '@/lib/query/use-read';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { hourOfDayAEST, resolveTimezone } from '@/lib/date-au';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
 import {
-  prepareBriefingRecs, decideBriefingMount, briefingStorageKeys, parseBriefingCache,
+  briefingStaysSmall, prepareBriefingRecs, decideBriefingMount, briefingStorageKeys, parseBriefingCache,
   serializeBriefingCache, BRIEFING_CLIENT_TIMEOUT_MS,
 } from '@/lib/aria/briefing-display';
 
@@ -74,6 +74,9 @@ function greeting(tz?: string | null): string {
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
+/** Where a pill sits on a wide screen: left of both floating buttons, in either dashboard look, and above the strip along the bottom of the roster. */
+const PILL_WIDE = 'aria-brief-pill md:left-auto md:right-[140px] md:bottom-14 md:w-[280px]';
+
 function SkeletonCard() {
   return (
     <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.07)] rounded-xl p-3.5 animate-pulse">
@@ -103,6 +106,7 @@ export function showAriaBriefing() {
 export function DailyBriefingModal() {
   const { business } = useBusinessContext();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Visibility is ALWAYS controlled by user action — never by data state
   const [isBriefingOpen, setIsBriefingOpen] = useState(false);
@@ -116,6 +120,9 @@ export function DailyBriefingModal() {
   // MOBILE-CHECK-2 F1 — the loading state is now a small dismissible pill (mobile) / closable
   // corner card (desktop); a slow load times out client-side instead of holding the screen.
   const [loadingHidden, setLoadingHidden] = useState(false);
+  // TEAM-7 — true once the owner has asked for the brief (the Briefing button, or the small pill): from then on it is the card, on every page.
+  const [asked, setAsked] = useState(false);
+  const small = briefingStaysSmall(pathname, asked);
   const [timedOut, setTimedOut] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -162,6 +169,7 @@ export function DailyBriefingModal() {
       if (decision === 'show-cache' && cached) {
         lsRemove(keys.remindAt);
         lsSet(keys.autoOpened, '1');
+        setAsked(false);
         setRecs(cached.recs);
         setHasLiveData(cached.hasLiveData);
         setIsBriefingOpen(true);
@@ -189,6 +197,7 @@ export function DailyBriefingModal() {
       setIsBriefingLoading(false);
     };
 
+    setAsked(force);
     setLoadingHidden(false);
     setTimedOut(false);
     setIsBriefingLoading(true);
@@ -443,8 +452,8 @@ export function DailyBriefingModal() {
         <motion.div
           key="loading-pill"
           role="status"
-          className="md:hidden fixed z-50 left-4 right-[88px] bottom-[calc(24px+env(safe-area-inset-bottom))]
-            flex items-center gap-2 pl-3 pr-1 py-1.5 rounded-full bg-[#13131a] border border-[rgba(255,255,255,0.1)] shadow-2xl"
+          className={(small ? PILL_WIDE : 'md:hidden') + ` fixed z-50 left-4 right-[88px] bottom-[calc(24px+env(safe-area-inset-bottom))]
+            flex items-center gap-2 pl-3 pr-1 py-1.5 rounded-full bg-[#13131a] border border-[rgba(255,255,255,0.1)] shadow-2xl`}
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 20, opacity: 0 }}
@@ -465,7 +474,7 @@ export function DailyBriefingModal() {
       )}
 
       {/* Desktop loading skeleton — corner card, now with a close. Appears after 1s delay to avoid flash on fast connections */}
-      {isBriefingLoading && !loadingHidden && (
+      {isBriefingLoading && !loadingHidden && !small && (
         <motion.div
           key="skeleton"
           className="hidden md:block fixed z-50 bg-[#13131a] border border-[rgba(255,255,255,0.08)] shadow-2xl
@@ -524,7 +533,39 @@ export function DailyBriefingModal() {
         </motion.div>
       )}
 
-      {isBriefingOpen && !isBriefingLoading && (
+      {/* TEAM-7 — on the Team pages a brief nobody asked for waits here, clear of the floating buttons and of the strip under the roster.
+          Pressed, it is the card. Leave the Team pages without pressing and it opens by itself, as it always has. */}
+      {isBriefingOpen && !isBriefingLoading && small && (
+        <motion.div
+          key="ready-pill"
+          role="status"
+          className={PILL_WIDE + ` fixed z-50 left-4 right-[88px] bottom-[calc(24px+env(safe-area-inset-bottom))]
+            flex items-center gap-1 pl-1 pr-1 py-1 rounded-full bg-[#13131a] border border-[rgba(255,255,255,0.1)] shadow-2xl`}
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 20, opacity: 0 }}
+          transition={moreSprings.sheet}
+        >
+          <button
+            onClick={() => setAsked(true)}
+            className="flex-1 min-w-0 min-h-[44px] md:min-h-[36px] pl-2 pr-1 flex items-center gap-2 text-left rounded-full"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#1D9E75] flex-shrink-0" />
+            <span className="flex-1 min-w-0 truncate text-[13px] text-white">Your brief is ready. Open it</span>
+          </button>
+          <button
+            onClick={() => setIsBriefingOpen(false)}
+            className="w-11 h-11 md:w-8 md:h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.55)] hover:text-white flex-shrink-0"
+            aria-label="Hide briefing"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </motion.div>
+      )}
+
+      {isBriefingOpen && !isBriefingLoading && !small && (
         <motion.div
           key="modal"
           // MOBILE-CHECK-2 F1 (7) — z-[1300] on phones puts the sheet (and its backdrop) above the

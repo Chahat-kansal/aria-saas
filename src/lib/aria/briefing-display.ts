@@ -239,3 +239,11 @@ export function decideBriefingMount(s: {
   }
   return s.hasCache ? 'show-cache' : 'load'
 }
+
+/**
+ * TEAM-7 — on the Team pages (the roster is worked on there, and Today is read at a glance) a brief that arrives by itself stays a small pill.
+ * Asked for, it is the card everywhere; on every other page it opens by itself as before.
+ */
+export function briefingStaysSmall(pathname: string | null | undefined, asked: boolean): boolean {
+  return !asked && /^\/dashboard\/staff(\/|$)/.test(pathname ?? '');
+}

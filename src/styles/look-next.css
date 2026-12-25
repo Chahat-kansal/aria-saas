@@ -42,6 +42,9 @@ html[data-look="next"] .aria-fab-brain::before { content: ""; width: 20px; heigh
 html[data-look="next"] .aria-fab-talk { box-shadow: 0 8px 24px rgb(0 0 0/.45) !important; }
 @media (max-width: 767px) { html[data-look="next"] body .aria-fab-talk { bottom: calc(76px + env(safe-area-inset-bottom)) !important; } html[data-look="next"] body .aria-fab-brain { right: 24px !important; bottom: calc(136px + env(safe-area-inset-bottom)) !important; } html[data-look="next"] .nx-bar button[aria-label="Schedule PDF report"] { min-width: 44px; } }
 
+/* The waiting brief on the Team pages: above the phone tabs, not on them */
+@media (max-width: 767px) { html[data-look="next"] .aria-brief-pill { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
 /* Phones: a row of buttons too long for the screen goes onto a second line instead of pushing the page sideways */
 @media (max-width: 767px) {
   html[data-look="next"] :is(.text-\[11px\], .text-xs, .text-\[12px\], [style*="font-size: 11px"], [style*="font-size: 12px"]):where(:not([data-own], [data-own] *)) { font-size: 12px !important; }
