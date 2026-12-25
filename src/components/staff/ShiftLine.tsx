@@ -10,7 +10,7 @@ import { addPart, dragAll, dragBreak, dragEdge, edgesOf, endOf, splitAt, stretch
 import { hatch, L, plain } from './dayline-bits'
 
 export interface Ground { cant: Array<{ from: number; to: number }>; away: Array<{ from: number; to: number; word: string; asked: boolean }>; others: Array<{ from: number; to: number }> }
-const PAD = 26, UP = 44, BAR = 52, DOWN = 44, HANDLE = 'rgba(255,255,255,.95)'
+const PAD = 14, UP = 44, BAR = 64, DOWN = 44, HANDLE = 'rgba(255,255,255,.95)'
 type Grip = { k: 'edge'; i: number } | { k: 'all' } | { k: 'break'; i: number }
 export default function ShiftLine({ line, hours, ground, cells, picked, held, onPick, onHours, onLive, onDone }: {
   line: Line; hours: Hours; ground: Ground; cells: HourCell[]; /** The part last tapped, and where. */ picked: { i: number; at: number } | null; /** Locked or absent: it is shown and not moved. */ held?: boolean
@@ -57,12 +57,12 @@ export default function ShiftLine({ line, hours, ground, cells, picked, held, on
     <div data-shift-line style={{ position: 'relative', height: UP + BAR + DOWN + 20, padding: `0 ${PAD}px`, userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as React.CSSProperties}>
       <div ref={track} data-track style={{ position: 'relative', height: '100%' }}>
         {/* The day behind it */}
-        <div aria-hidden style={{ position: 'absolute', left: 0, right: 0, top: UP - 6, height: BAR + 12, background: 'rgba(127,184,151,.09)', borderRadius: 6, overflow: 'hidden' }}>
+        <div aria-hidden style={{ position: 'absolute', left: 0, right: 0, top: UP - 6, height: BAR + 12, background: 'rgba(127,184,151,.26)', borderRadius: 6, overflow: 'hidden' }}>
           {Array.from({ length: hours.to - hours.from + 1 }, (_, i) => hours.from + i).map(h => <span key={h} style={{ position: 'absolute', top: 0, bottom: 0, left: pc(h * 60), borderLeft: `${h === 24 ? 2 : 1}px solid ${h === 24 ? L.muted : L.line}` }} />)}
           {hs.length > 0 && <svg viewBox={`0 0 ${hours.to - hours.from} 1`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
             <path d={`${step('on')}L${hs[hs.length - 1].hour + 1 - hours.from} 1L${hs[0].hour - hours.from} 1Z`} fill="rgba(127,184,151,.16)" />{known && <path d={step('need')} fill="none" stroke="#D9A45B" strokeWidth="1.6" vectorEffect="non-scaling-stroke" opacity=".8" />}
           </svg>}
-          {ground.cant.map((c, i) => <span key={'c' + i} style={{ position: 'absolute', top: 0, bottom: 0, left: pc(c.from), width: wide(c.from, c.to), background: hatch }} />)}
+          {ground.cant.map((c, i) => <span key={'c' + i} style={{ position: 'absolute', top: 0, bottom: 0, left: pc(c.from), width: wide(c.from, c.to), background: 'repeating-linear-gradient(45deg, #0b120e 0 5px, #3a453e 5px 8px)' }} />)}
           {ground.away.map((a, i) => <span key={'a' + i} style={{ position: 'absolute', top: 0, bottom: 0, left: pc(a.from), width: wide(a.from, a.to), background: a.asked ? 'transparent' : 'rgba(217,130,43,.24)', border: `1.5px ${a.asked ? 'dashed' : 'solid'} ${L.amber}`, boxSizing: 'border-box' }} />)}
           {ground.others.map((o, i) => <span key={'o' + i} style={{ position: 'absolute', top: 14, bottom: 14, left: pc(o.from), width: wide(o.from, o.to), background: L.up, border: '1.5px dashed ' + L.muted, borderRadius: 6, boxSizing: 'border-box' }} />)}
         </div>
@@ -70,7 +70,7 @@ export default function ShiftLine({ line, hours, ground, cells, picked, held, on
         <div data-bar {...slider('The whole shift', line.start, between(line.start, end), 0, 1425)} onKeyDown={keys({ k: 'all' })} onPointerDown={press({ k: 'all' })}
           style={{ position: 'absolute', top: UP, height: BAR, left: pc(line.start), width: wide(line.start, end), borderRadius: 10, background: '#3B6B54', boxShadow: drag ? '0 8px 22px rgba(0,0,0,.45)' : '0 2px 6px rgba(0,0,0,.3)', outlineOffset: 3, cursor: held ? 'default' : drag?.k === 'all' ? 'grabbing' : 'grab', touchAction: 'none', overflow: 'hidden', border: '1.5px solid #9AD0B2', boxSizing: 'border-box' }}>
           {line.parts.map((p, i) => { const a = ((e[i] - line.start) / (end - line.start)) * 100, w = (p.min / (end - line.start)) * 100; return p.kind === 'break' ? <span key={i} aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${a}%`, width: `${w}%`, background: L.bg, borderLeft: '1.5px solid #9AD0B2', borderRight: '1.5px solid #9AD0B2', opacity: .96 }}><i style={{ position: 'absolute', left: 0, right: 0, top: '50%', borderTop: '2px dotted #9AD0B2' }} /></span>
-            : <span key={i} aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${a}%`, width: `${w}%`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 600, color: '#fff', overflow: 'hidden', whiteSpace: 'nowrap', background: sel?.i === i ? 'rgba(255,255,255,.16)' : undefined, borderLeft: i && line.parts[i - 1].kind === 'work' ? '2px dashed rgba(255,255,255,.75)' : undefined, boxSizing: 'border-box' }}>{p.area_name ?? ''}</span> })}
+            : <span key={i} aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: `${a}%`, width: `${w}%`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 600, color: '#fff', overflow: 'hidden', whiteSpace: 'nowrap', background: sel?.i === i ? 'rgba(255,255,255,.16)' : undefined, borderLeft: i && line.parts[i - 1].kind === 'work' ? '2px dashed rgba(255,255,255,.75)' : undefined, boxSizing: 'border-box' }}>{p.area_name && (p.min / span) * 356 > p.area_name.length * 8 + 14 ? p.area_name : ''}</span> })}
         </div>
         {/* A break as a whole: a target as wide as a thumb, however short the break. */}
         {!held && line.parts.map((p, i) => p.kind === 'break' && <div key={'k' + i} data-break={i} {...slider('Break', e[i], between(e[i], e[i + 1]), e[i - 1], e[i + 2] ?? end)} onKeyDown={keys({ k: 'break', i })} onPointerDown={press({ k: 'break', i })} style={{ position: 'absolute', top: UP, height: BAR, left: `calc(${pc(e[i] + p.min / 2)} - max(22px, ${(p.min / span) * 50}%))`, width: `max(44px, ${wide(e[i], e[i + 1])})`, cursor: 'grab', touchAction: 'none', borderRadius: 8 }} />)}
