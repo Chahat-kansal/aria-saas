@@ -83,6 +83,8 @@ describe('nothing the three views could do was lost', () => {
     ['hours someone wants, and calling them', () => host.includes('<PersonSheet') && line.includes("onSheet({ k: 'person'") && sch.includes('onPerson={')],
     ['the plain grid when the rest cannot be read', () => page.includes('<RosterGrid') && page.includes('{lineFailed && !loading && !loadFailed')],
   ])('%s', (_n, ok) => { expect(ok()).toBe(true) })
-  it('changing week asks before it loses unsaved changes', () => { expect(page).toContain('onPrevWeek={() => openWeek('); expect(page).toContain('onNextWeek={() => openWeek('); expect(page).toContain("if (dirty.current && !confirm(") })
+  // TEAM-7 — rewritten, not dropped. This asserted the old week toolbar's props (onPrevWeek / onNextWeek). The toolbar's place was taken by the one
+  // tool row (RosterBar), which is handed the same asking function for every way of changing week: the arrows, the presets and custom dates.
+  it('changing week asks before it loses unsaved changes', () => { const barSrc = src('src/components/staff/RosterBar.tsx'); expect(page).toContain('onWeek: openWeek'); expect(barSrc).toContain('p.onWeek(shiftWeek(p.weekStart, -1))'); expect(barSrc).toContain('p.onWeek(shiftWeek(p.weekStart, 1))'); expect(barSrc).not.toMatch(/setWeekStart/); expect(page).toContain("if (dirty.current && !confirm(") })
 })
 it('agreed hours on a person’s file count as contracted in a draft, unless another number was typed', () => { const f = readFileSync('src/lib/staff/scheduler-load.ts', 'utf8'); expect(f).toContain('contract: { ...onFile, ...auto.contract }'); expect(f).toContain("m.employment_type === 'casual' ? null") })

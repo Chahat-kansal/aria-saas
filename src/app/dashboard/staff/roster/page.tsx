@@ -1,7 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useOnDataChanged, useReader } from '@/lib/query/use-read'
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import type { PricedDay } from '@/lib/staff/roster-price'
 import { publishedWords } from '@/lib/staff/published-words'
@@ -17,7 +17,10 @@ import type { DayLineData } from '@/lib/staff/dayline-load'
 import AriaBuilt from '@/components/staff/AriaBuilt'
 import RosterDraftPanel, { type DraftExtras } from '@/components/staff/RosterDraftPanel'
 import RosterGrid from '@/components/staff/RosterGrid'
-import RosterToolbar from '@/components/staff/RosterToolbar'
+import RosterBar, { type BarBase, type MenuItem } from '@/components/staff/RosterBar'
+import RosterStrip, { type DrawerTab } from '@/components/staff/RosterStrip'
+import { WIDE } from '@/components/staff/DayLine'
+import { readLook, type Look } from '@/lib/staff/schedule-look'
 import ShiftPanel from '@/components/staff/ShiftPanel'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
@@ -69,11 +72,9 @@ export default function RosterPage() {
   const [availability, setAvailability] = useState<Array<AvailabilityRow & { staff_name: string | null }>>([])
   const [leave, setLeave] = useState<LeaveRecord[]>([])
   const [templates, setTemplates] = useState<Array<{ id: string; name: string; shifts: ShiftEntry[] }>>([])
-  const [showAvailability, setShowAvailability] = useState(false)
-  const [showTemplates, setShowTemplates] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
-  const [more, setMore] = useState(false), [history, setHistory] = useState(false)
+  const [history, setHistory] = useState(false)
   const [loadNote, setLoadNote] = useState<string | null>(null), [loadFailed, setLoadFailed] = useState(false)
   const [line, setLine] = useState<DayLineData | null>(null), [lineFailed, setLineFailed] = useState(false)
   // M23 — read through the one cache: after a save on any screen this page reads again, and hours changed in Settings are
@@ -323,7 +324,7 @@ export default function RosterPage() {
       return { ...s, locked: false, absent: null, pattern: null, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${finishDay(targetDate, s.start_time.slice(11, 16), s.end_time.slice(11, 16))}T${s.end_time.slice(11, 16)}:00` }
     })
     edit(mapped); detectConflicts(mapped)
-    setShowTemplates(false); showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
+    showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
   }
 
   const handlePublish = async () => {
@@ -432,132 +433,58 @@ export default function RosterPage() {
     } catch (e) { showToast((e as Error).message || 'Copy failed') }
   }
 
-  return (
-    <div className="flex flex-col h-full" style={{ background: '#0d0d14', color: '#e5e7eb' }}>
-      {/* Header */}
-      <div className="px-4 md:px-6 py-3 md:py-4 border-b flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)', background: '#13131a' }}>
-        <div className="flex items-baseline justify-between mb-2 md:mb-4">
-          <div>
-            <h1 className="font-semibold text-white text-lg">Roster Builder</h1>
-            {!loading && !loadNote && <p role="status" data-seen={seen.published ? 'published' : 'draft'} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0', color: 'var(--text-secondary, #A8B5A8)' }}><b style={{ color: seen.published ? '#9AD0B2' : '#F2C078' }}>{seen.published ? 'Published' : 'Draft'}</b>{seen.published ? seen.waiting ? '. You have saved changes your staff can’t see yet. Publish to show them.' : '. Your staff can see this week.' : seen.saved ? '. Your staff can’t see this week yet.' : '. Nothing is saved for this week yet.'}{isDirty ? ' You have changes that are not saved.' : ''}</p>}
-          </div>
-        </div>
-        {sites.length > 1 && <label style={{ display: 'block', fontSize: 14, color: 'var(--text-secondary, #A8B5A8)', marginBottom: 12, maxWidth: 320 }}>Site<select value={site ?? ''} onChange={e => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(e.target.value) }} style={{ display: 'block', width: '100%', minHeight: 46, marginTop: 5, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: 'var(--bg-elevated)', color: 'var(--text-primary, #E8EDE7)', padding: '8px 12px', fontSize: 16, fontFamily: 'inherit' }}>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
-        {/* TEAM-5 — on a phone this row pushed the shifts off the screen, so it opens from one button there. On a wide screen it is always out. */}
-        <button type="button" className="md:hidden" aria-expanded={more} onClick={() => setMore(v => !v)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>{more ? 'Fewer choices' : 'Rules, breaks and more'}</button>
-        <div className={more ? 'flex' : 'hidden md:flex'} style={{ flexWrap: 'wrap', gap: '0 18px', marginBottom: 6 }}>
-          <button type="button" className="md:hidden" onClick={() => void handleCopyLastWeek()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', color: 'var(--text-primary, #E8EDE7)', cursor: 'pointer' }}>Copy last week</button>
-          <a href="/dashboard/staff/rules" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Roster rules</a>
-          {shifts.length > 0 && <button type="button" onClick={() => void handlePlanBreaks()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Plan break times</button>}
-          {seen.waiting && <button type="button" onClick={() => void dropChanges()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Drop my changes</button>}
-          {seen.published && <button type="button" onClick={() => void takeBack()} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Take it back from staff</button>}
-          {seen.saved && <button type="button" onClick={() => setHistory(true)} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Who changed it</button>}
-          {shifts.length > 0 && <button type="button" onClick={handleClear} style={{ minHeight: 44, background: 'none', border: 'none', padding: 0, fontSize: 14.5, fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer', color: 'var(--text-primary, #E8EDE7)' }}>Clear the week</button>}
-        </div>
-        <RosterToolbar
-          weekStart={weekStart}
-          onPrevWeek={() => openWeek(addWeeks(weekStart, -1))}
-          onNextWeek={() => openWeek(addWeeks(weekStart, 1))}
-          onCopyLastWeek={handleCopyLastWeek}
-          onAIDraft={() => setDrafting(v => !v)}
-          onSave={() => void handleSave()}
-          onPublish={handlePublish}
-          isDirty={isDirty}
-          isGenerating={isGenerating}
-          isSaving={isSaving}
-          isPublishing={isPublishing}
-          shiftCount={shifts.length}
-        />
-      </div>
-
-      {drafting && <div className="px-3 md:px-6 py-3 flex-shrink-0"><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} onDraft={o => void handleAIDraft(o)}
-        onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; edit(next); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div>}
-
-      {!loading && !loadFailed && shifts.length > 0 && <div className="px-3 md:px-6 pt-3 flex-shrink-0"><AriaBuilt week={weekStart} site={site} published={seen.published} /></div>}
-
-      {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
-      {!loadFailed && !lineFailed && <div className="px-3 md:px-6 py-3 flex-shrink-0">
-        {loading || !line || line.week !== weekStart ? <div aria-busy="true" aria-label="Loading the schedule" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
-          onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onPatch={patchShift} templates={usualFrom} past={{ undo, redo }} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />}
-      </div>}
-
-      {/* AI Reasoning banner */}
-      {aiReasoning && (
-        <div className="px-6 py-2.5 text-xs flex items-start gap-2 flex-shrink-0"
-          style={{ background: 'rgba(127,184,151,0.1)', borderBottom: '1px solid rgba(127,184,151,0.25)', color: '#9AD0B2' }}>
-          <span className="mt-0.5">✨</span>
-          <span>{aiReasoning}</span>
-          <button onClick={() => setAiReasoning(null)} className="ml-auto opacity-60 hover:opacity-100">✕</button>
-        </div>
-      )}
-
-      {/* Wage summary */}
-      <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        {!loading && !loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
-      </div>
-
-      {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
-      {shifts.length > 0 && (
-        <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} />
-        </div>
-      )}
-
-      {!loading && !loadNote && <div className="px-6 py-3 flex-shrink-0"><RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { edit(next); detectConflicts(next); showToast('On the roster now, unsaved.') }} /></div>}
-      <div className="px-6 flex-shrink-0"><WeekOutlook weekStart={weekStart} /></div>
-
-      {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
-      {shifts.length > 0 && (
-        <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} onChecked={setBreaches} />
-          <a href={`/print/roster/${weekStart}${site ? `?site=${site}` : ''}`} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print {seen.published ? 'what staff can see' : 'the saved roster'} for the wall →</a>
-        </div>
-      )}
-
-      {/* Extra toolbar buttons */}
-      <div className="px-6 py-2 flex-shrink-0 flex gap-2 flex-wrap" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <button onClick={() => setShowTemplates(v => !v)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: showTemplates ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.05)', color: showTemplates ? '#7FB897' : 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.1)' }}>Templates</button>
-        <button onClick={() => setShowAvailability(v => !v)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: showAvailability ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.05)', color: showAvailability ? '#7FB897' : 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.1)' }}>Availability</button>
-      </div>
-
-      {loadNote && (
-        <div className="px-6 py-2 flex-shrink-0" role="status" style={{ background: 'rgba(245,158,11,0.08)', borderBottom: '1px solid rgba(245,158,11,0.25)' }}>
-          <p role="alert" style={{ color: '#F2C078', fontSize: 14.5, margin: '2px 0' }}>{loadNote}{loadFailed && <button type="button" onClick={() => void loadWeek()} style={{ minHeight: 44, marginLeft: 12, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(242,192,120,.5)', background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button>}</p>
-        </div>
-      )}
-
+  // TEAM-7 — the look and the row height are the owner's, and are remembered on this device.
+  const [look, setLook] = useState<Look>('board'), [roomy, setRoomy] = useState(false), [wide, setWide] = useState(false), [ask, setAsk] = useState<{ tab: string; n: number } | null>(null)
+  useEffect(() => { try { const k = JSON.parse(localStorage.getItem('aria.roster.look') ?? '{}') as { look?: unknown; roomy?: unknown }; setLook(readLook(k.look)); setRoomy(k.roomy === true) } catch { /* the usual look */ } const m = window.matchMedia(`(min-width:${WIDE}px)`), f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  const looks = (l: Look, r: boolean) => { setLook(l); setRoomy(r); try { localStorage.setItem('aria.roster.look', JSON.stringify({ look: l, roomy: r })) } catch { /* not kept */ } }
+  // On a laptop the roster fills what is left of the window under the Team tabs, so the tool row, the day row and the strip never scroll away.
+  const root = useRef<HTMLDivElement>(null), [fill, setFill] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!wide) { setFill(null); return }
+    const f = () => { const el = root.current; if (el) setFill(Math.max(360, Math.floor(window.innerHeight - el.getBoundingClientRect().top - (el.closest('main')?.scrollTop ?? 0)))) }
+    f(); window.addEventListener('resize', f); const o = new ResizeObserver(f), nav = root.current?.previousElementSibling; if (nav) o.observe(nav)
+    return () => { window.removeEventListener('resize', f); o.disconnect() }
+  }, [wide])
+  const open = (tab: string) => setAsk(v => ({ tab, n: (v?.n ?? 0) + 1 }))
+  const printHref = `/print/roster/${weekStart}${site ? `?site=${site}` : ''}`
+  const moreItems: MenuItem[] = [
+    { label: 'Roster rules', hint: 'Cover, rest, areas and breaks', href: '/dashboard/staff/rules' },
+    ...(shifts.length > 0 ? [{ label: 'Plan break times', hint: 'A time for each break that has none', run: () => void handlePlanBreaks() }] : []),
+    { label: 'Availability', hint: 'Who has said they can’t work, by day', run: () => open('avail') },
+    { label: 'Type a roster', hint: 'Write it in words and Aria lays it out', run: () => open('type') },
+    ...(seen.saved ? [{ label: 'Who changed it', run: () => setHistory(true) }] : []),
+    ...(seen.waiting ? [{ label: 'Drop my changes', hint: 'Back to the week staff can see', run: () => void dropChanges() }] : []),
+    ...(seen.published ? [{ label: 'Take it back from staff', hint: 'They stop seeing this week', run: () => void takeBack() }] : []),
+    ...(shifts.length > 0 ? [{ label: 'Clear the week', run: handleClear }, { label: `Print ${seen.published ? 'what staff can see' : 'the saved roster'} for the wall`, href: printHref, out: true }] : []),
+    { label: 'Roomy rows', hint: 'Taller rows, fewer people on a screen', on: roomy, run: () => looks(look, !roomy) },
+    { label: 'Dark roster', hint: 'The roster in the app’s dark colours', on: look === 'dark', run: () => looks(look === 'dark' ? 'board' : 'dark', roomy) },
+  ]
+  const barBase: BarBase = {
+    look, weekStart, thisWeek: getMondayOfWeek(new Date(), venueTz), onWeek: openWeek, sites, site, onSite: id => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(id) },
+    known: !loading && !loadFailed, status: { dirty: isDirty, published: seen.published, waiting: seen.waiting, saved: seen.saved, count: shifts.length, saving: isSaving, publishing: isPublishing }, onSave: () => void handleSave(), onPublish: () => void handlePublish(),
+    drafting: isGenerating, draftOpen: drafting, onDraft: () => setDrafting(v => !v),
+    copy: { onLastWeek: () => void handleCopyLastWeek(), templates: templates.map(t => ({ id: t.id, name: t.name, count: (t.shifts ?? []).length })), onLoad: id => { const t = templates.find(x => x.id === id); if (t) loadTemplate(t) }, onDelete: id => { const t = templates.find(x => x.id === id); if (t) void deleteTemplate(t) }, name: templateName, setName: setTemplateName, onSaveAs: () => void saveTemplate(), canSave: !!templateName.trim() && shifts.length > 0 },
+    more: moreItems,
+  }
+  // The cards that stood in a column under the schedule. On a laptop they are in the drawer over the strip; on a phone they are in the page as before.
+  const tabs: DrawerTab[] = [
+    { id: 'bad', label: 'Problems', n: breaches.length + conflicts.length, body: <>
       {/* Conflict warnings */}
-      {conflicts.length > 0 && (
-        <div className="px-6 py-2 flex-shrink-0" style={{ background: 'rgba(239,68,68,0.08)', borderBottom: '1px solid rgba(239,68,68,0.2)' }}>
-          {conflicts.map((c, i) => <p key={i} className="text-xs" style={{ color: '#ef4444', margin: '2px 0' }}>{c}</p>)}
-        </div>
-      )}
-
-      {/* Templates panel */}
-      {showTemplates && (
-        <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(127,184,151,0.03)' }}>
-          <p className="text-xs font-semibold mb-2" style={{ color: '#7FB897' }}>Roster templates</p>
-          {templates.length > 0 && (
-            <div className="flex gap-2 flex-wrap mb-2">
-              {templates.map(t => (
-                <span key={t.id} style={{ display: 'inline-flex', border: '1px solid rgba(127,184,151,0.3)', borderRadius: 10, overflow: 'hidden' }}>
-                  <button type="button" onClick={() => loadTemplate(t)} style={{ minHeight: 44, padding: '0 14px', fontSize: 14, background: 'rgba(127,184,151,0.1)', color: 'var(--text-primary, #E8EDE7)', border: 'none', cursor: 'pointer' }}>{t.name} ({(t.shifts ?? []).length} shifts)</button>
-                  <button type="button" aria-label={`Delete the template ${t.name}`} onClick={() => void deleteTemplate(t)} style={{ minWidth: 44, minHeight: 44, fontSize: 14, background: 'transparent', color: 'var(--text-secondary, #A8B5A8)', border: 'none', borderLeft: '1px solid rgba(127,184,151,0.3)', cursor: 'pointer' }}>✕</button>
-                </span>
-              ))}
-            </div>
-          )}
-          {templates.length === 0 && <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>No templates yet. Build a roster then save it.</p>}
-          <div className="flex gap-2">
-            <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name…" className="text-xs px-2 py-1.5 rounded-lg flex-1" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', outline: 'none' }} />
-            <button onClick={saveTemplate} disabled={!templateName.trim() || shifts.length === 0} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: '#2D5240', color: '#9AD0B2', border: 'none', cursor: 'pointer' }}>Save roster as template</button>
-          </div>
-        </div>
-      )}
-
-      {/* Availability panel */}
-      {showAvailability && (
-        <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(127,184,151,0.03)', overflowX: 'auto' }}>
+      {conflicts.length > 0 && <div className="py-2" style={{ marginBottom: 8 }}>{conflicts.map((c, i) => <p key={i} className="text-sm" style={{ color: '#F6A5A0', margin: '2px 0' }}>{c}</p>)}</div>}
+      {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
+      {shifts.length > 0 ? <>
+        <RosterRuleCheck weekStart={weekStart} shifts={shifts} outletId={site} onChecked={setBreaches} />
+        <a href={printHref} target="_blank" rel="noreferrer" style={{ display: 'inline-block', padding: '12px 0 0', fontSize: 14.5, color: 'var(--text-primary, #E8EDE7)' }}>Print {seen.published ? 'what staff can see' : 'the saved roster'} for the wall →</a>
+      </> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>No shifts on this week yet, so there is nothing to check.</p>}
+    </> },
+    { id: 'money', label: 'Hours and wages', body: <>
+      {!loading && !loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
+      {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
+      {shifts.length > 0 && <div className="py-3"><RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} /></div>}
+      <WeekOutlook weekStart={weekStart} />
+    </> },
+    { id: 'type', label: 'Type it', body: !loading && !loadNote ? <RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { edit(next); detectConflicts(next); showToast('On the roster now, unsaved.') }} /> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>The week has to load before a roster can be typed.</p> },
+    { id: 'avail', label: 'Availability', body: <div style={{ overflowX: 'auto' }}>
           <p className="text-xs font-semibold mb-2" style={{ color: '#7FB897' }}>Staff availability</p>
           {availability.length === 0 ? (
             <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>No availability set. Staff can update their availability in the Staff Portal.</p>
@@ -591,11 +518,47 @@ export default function RosterPage() {
               </tbody>
             </table>
           )}
+        </div> },
+    { id: 'aria', label: 'Aria', body: !loading && !loadFailed && shifts.length > 0 ? <AriaBuilt week={weekStart} site={site} published={seen.published} /> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>Nothing built by Aria on this week yet. The star in the tool row drafts one.</p> },
+  ]
+  const money = { hours: loading || loadFailed ? null : summary.total_hours, wages: !line?.pay ? null : !shifts.length ? '$0 wages' : !pricedDays ? 'wages being worked out' : pricedDays.some(d => d.shift_count > 0 && d.cost_cents === null) ? 'wages unknown' : `$${Math.round(pricedDays.reduce((t, d) => t + (d.cost_cents ?? 0), 0) / 100).toLocaleString('en-AU')} wages` }
+  const slot = drafting ? <div data-draft-panel className="px-3 md:px-4 py-3" style={wide ? { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 25, maxHeight: '75%', overflow: 'auto', background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 16px 40px rgba(0,0,0,.45)' } : undefined}><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} onDraft={o => void handleAIDraft(o)}
+        onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; edit(next); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div> : null
+  const drawn = !loadFailed && !lineFailed && !loading && !!line && line.week === weekStart
+
+  return (
+    <div ref={root} data-roster-page className="flex flex-col" style={{ background: '#0d0d14', color: '#e5e7eb', ...(wide ? { height: fill ?? '100%', overflow: 'hidden' } : { minHeight: '100%' }) }}>
+      {/* TEAM-7 — the page title, the status sentence and the row of links are gone from the screen: the tool row carries them (see docs/aria/RUN-TEAM-7-ROSTER.md). */}
+      <h1 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap', margin: 0 }}>Roster</h1>
+
+      {loadNote && (
+        <div className="px-4 py-1 flex-shrink-0" role="status" style={{ background: 'rgba(245,158,11,0.08)', borderBottom: '1px solid rgba(245,158,11,0.25)' }}>
+          <p role="alert" style={{ color: '#F2C078', fontSize: 14.5, margin: '2px 0' }}>{loadNote}{loadFailed && <button type="button" onClick={() => void loadWeek()} style={{ minHeight: 44, marginLeft: 12, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(242,192,120,.5)', background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button>}</p>
         </div>
       )}
 
-      {/* The plain grid, only when the schedule above could not be read */}
-      {lineFailed && !loading && !loadFailed && <div className="flex-1 overflow-auto px-6 py-4">
+      {/* AI Reasoning banner */}
+      {aiReasoning && (
+        <div className="px-4 py-2 text-xs flex items-start gap-2 flex-shrink-0"
+          style={{ background: 'rgba(127,184,151,0.1)', borderBottom: '1px solid rgba(127,184,151,0.25)', color: '#9AD0B2' }}>
+          <span className="mt-0.5">✨</span>
+          <span>{aiReasoning}</span>
+          <button onClick={() => setAiReasoning(null)} className="ml-auto opacity-60 hover:opacity-100">✕</button>
+        </div>
+      )}
+
+      {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
+      <div style={wide ? { position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : { position: 'relative' }}>
+        {drawn ? <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
+          bar={barBase} drawer={tabs} ask={ask} money={money} slot={slot} look={look} roomy={roomy}
+          onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onPatch={patchShift} templates={usualFrom} past={{ undo, redo }} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />
+        : <>
+          <RosterBar base={barBase} />
+          {slot}
+          <div style={wide ? { flex: 1, minHeight: 0, overflow: 'auto' } : undefined}>
+            {!loadFailed && !lineFailed && <div aria-busy="true" aria-label="Loading the schedule" style={{ height: wide ? '100%' : 260, background: 'var(--bg-surface)' }} />}
+            {/* The plain grid, only when the schedule above could not be read */}
+            {lineFailed && !loading && !loadFailed && <div className="px-4 py-4">
         <p role="alert" style={{ fontSize: 14.5, margin: '0 0 10px' }}>Leave, open shifts and what each hour needs could not be read, so this is the plain week. You can still change it. <button type="button" onClick={() => void loadLine()} style={{ minHeight: 44, textDecoration: 'underline', background: 'none', border: 'none', color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Try again</button></p>
           <RosterGrid
             loading={loading}
@@ -610,7 +573,11 @@ export default function RosterPage() {
             onShiftDelete={handleShiftDelete}
             timezone={venueTz}
           />
-      </div>}
+            </div>}
+          </div>
+          <RosterStrip look={look} inline={!wide} counts={null} only={null} onOnly={() => undefined} hours={money.hours} wages={money.wages} tabs={tabs} ask={ask} />
+        </>}
+      </div>
 
       {history && <HistorySheet week={weekStart} site={site} onClose={() => setHistory(false)} />}
 
