@@ -51,6 +51,17 @@ describe('the National Employment Standards rules (fairwork.gov.au, read 23 Dec 
     expect(a.annual_days).toBeNull()        // no day length: hours are shown, days are not guessed
     expect(a.notes.join(' ')).toMatch(/Usual day length is not set/)
   })
+  // TEAM-7 (bar 28) — approving hours builds up leave once. It is worked out from the hours each time, never added on, so there is nothing to add twice.
+  it('approving a week raises the figure once for someone with no agreed hours; a full-timer already had those hours counted', () => {
+    const week = (approved: boolean) => ['07', '08', '09', '10', '11'].map(d => ({ date: `2026-12-${d}`, hours: 7.6, approved }))
+    const got = (p: typeof PT, approved: boolean) => accrueLeave(p, '2026-12-07', '2026-12-13', week(approved), []).annual_hours
+    expect(got(PT, false)).toBeCloseTo(0, 9)
+    expect(got(PT, true)).toBeGreaterThan(2.9)       // 38 / 13
+    expect(got(PT, true)).toBe(got(PT, true))
+    // Full-time: 38 agreed hours count whether or not the timesheets are approved yet, so approval must not add them again.
+    expect(got(FT, false)).toBe(got(PT, true))
+    expect(got(FT, true)).toBe(got(FT, false))
+  })
   it('hours over 38 a week are overtime and earn no leave', () => {
     const a = accrueLeave(PT, '2026-12-07', '2026-12-13', ['07', '08', '09', '10', '11'].map(d => ({ date: `2026-12-${d}`, hours: 9, approved: true })), [])
     expect(a.lines[0].worked).toBe(45)

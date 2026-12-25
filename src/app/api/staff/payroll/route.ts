@@ -21,13 +21,12 @@ async function _GET(_req: Request) {
   // TEAM-3 — the owner as before, or a staff member the owner has let run pay.
   const g = await routeGate('run_pay')
   if ('denied' in g) return g.denied.status === 400 ? NextResponse.json({ runs: [] }) : g.denied
-  const { db: supabase, bid, actor } = g
+  const { db: supabase, bid } = g
 
-  // TEAM-7 — the owner's pay run list has always read total_net_estimate_cents, approved_at, aba_generated_at and line_items
-  // from this answer, and none of them was in it: the opened run showed an empty table and "$NaN" net, and the bank file
-  // button could never switch on. They are sent now, with `notes` (what was left out of the run, in words).
+  // TEAM-7 — the owner's pay run list has always read total_net_estimate_cents, approved_at and aba_generated_at
+  // from this answer, and none of them was in it: the opened run showed "$NaN" net. They are sent now, with `notes` (what was left out of the run, in words).
   const { data, error } = await supabase.from('payroll_runs')
-    .select('id, period_start, period_end, status, total_gross_cents, total_super_cents, total_tax_cents, total_net_estimate_cents, staff_count, created_at, approved_at, aba_generated_at, notes, line_items')
+    .select('id, period_start, period_end, status, total_gross_cents, total_super_cents, total_tax_cents, total_net_estimate_cents, staff_count, created_at, approved_at, aba_generated_at, notes')
     .eq('business_id', bid)
     .order('period_start', { ascending: false })
     .limit(24)
@@ -35,12 +34,9 @@ async function _GET(_req: Request) {
   // RULE 7 — a list that could not be read used to come back as "no pay runs yet".
   if (error) return NextResponse.json({ error: `Your pay runs could not be read: ${error.message}` }, { status: 500 })
 
-  // A manager the owner has let run pay sees the pay lines, not where each person banks: only the owner makes the bank file.
-  // The split by type, with its sentences, is most of the size of a run and this list does not draw it: the run's own page reads it.
-  const runs = (data ?? []).map(r => (Array.isArray(r.line_items)
-    ? { ...r, line_items: (r.line_items as Array<Record<string, unknown>>).map(({ pay_lines: _split, ...l }) => (actor.kind === 'manager' ? { ...l, bank_bsb: null, bank_account: null, bank_account_name: null } : l)) }
-    : r))
-  return NextResponse.json({ runs })
+  // The pay lines are not in the list: 35 people over 24 runs made the page take seconds to open. It reads a run's own lines from
+  // /api/staff/payroll/run when that run is opened.
+  return NextResponse.json({ runs: data ?? [] })
 }
 
 async function _POST(req: Request) {

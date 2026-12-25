@@ -4,7 +4,9 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
-import { abaBusinessAccountProblem, generateABA } from '@/lib/staff/payroll'
+import { abaBusinessAccountProblem, abaLinesProblem, generateABA, type AbaBusiness } from '@/lib/staff/payroll'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueToday } from '@/lib/staff/schedule-week'
 
 export async function GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -31,20 +33,25 @@ export async function GET(req: Request) {
   const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses')
     .select('name, abn').eq('id', run.business_id).maybeSingle()
   if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 })
-  const business: { name: string; abn?: string; bank_bsb?: string | null; bank_account?: string | null } = {
+  const business: AbaBusiness & { name: string } = {
     name: String(biz?.name ?? 'Business'),
     abn: biz?.abn ? String(biz.abn) : undefined,
     bank_bsb: null,
     bank_account: null,
+    bank_code: null,
+    bank_apca_user_id: null,
   }
-  const problem = abaBusinessAccountProblem(business)
+  const lines = (run.line_items ?? []) as Parameters<typeof generateABA>[0]
+  // TEAM-7 — a draft or cancelled run has not claimed its hours, so paying from it could pay them twice.
+  const problem = ['draft', 'cancelled'].includes(String(run.status)) ? "Can't create the bank file: this pay run is not approved." : abaBusinessAccountProblem(business) ?? abaLinesProblem(lines)
   if (problem) {
     // Opened in a new tab by the payroll page (window.open), so the message is plain text the owner reads.
     return new Response(problem, { status: 409, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
   }
 
-  const lines = (run.line_items ?? []) as Parameters<typeof generateABA>[0]
-  const aba = generateABA(lines, business, run.period_end)
+  // The day the bank is asked to pay: never a day already gone.
+  const today = venueToday(await resolveBusinessTimezone(run.business_id)), end = String(run.period_end).slice(0, 10)
+  const aba = generateABA(lines, business, end > today ? end : today)
 
   const filename = `payroll-${run.period_start}-to-${run.period_end}.aba`
 
