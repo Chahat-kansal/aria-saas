@@ -98,7 +98,7 @@ export async function makeCorrection(businessId: string, c: { staffId: string; d
   const person = who as { id: string; first_name: string; last_name: string; employment_type: string | null; pay_rate_cents: number | null }
 
   const w = venueDayWindow(c.day, c.day, tz)
-  const { data: found, error: readErr } = await supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,payroll_run_id').eq('business_id', businessId).eq('staff_member_id', c.staffId).gte('clock_in', w.from).lte('clock_in', w.to).order('clock_in')
+  const { data: found, error: readErr } = await allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,payroll_run_id').eq('business_id', businessId).eq('staff_member_id', c.staffId).gte('clock_in', w.from).lte('clock_in', w.to).order('clock_in').order('id'))
   if (readErr) return no(readErr.message, 500)
   const stored = (found ?? []) as Array<Row & { payroll_run_id: string | null }>, period = await closedOver(businessId, c.day)
   if (!period && !stored.some(s => s.payroll_run_id)) return no('This week is not closed yet and these hours have not been paid, so fix the timesheet itself.', 409)

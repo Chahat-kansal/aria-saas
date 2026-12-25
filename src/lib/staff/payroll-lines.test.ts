@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  *   P2 payroll-lines.ts: no line for what the timesheets recorded above the engine        → "when the timesheets recorded more…"
  *   P3 payroll-lines.ts: merge lines of different rates into one                          → "the same type at the same rate is one line…"
  *   P4 payslip.ts: pay_lines left off the pay slip                                         → "the pay slip carries the same lines…"
- *   P5 list route: a manager is sent the bank details                                     → "the list sends what the page reads…"
+ *   P5 run route: a manager is sent the bank details                                      → "the list is light…"
  *   P6 payroll.ts: junior words not passed to the engine                                  → "a junior's lines say so…"
  */
 vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('./team3-fake-db')).fakeDb }))
@@ -25,8 +25,10 @@ import { reset, rowsOf, state } from './team3-fake-db'
 import { buildPayrollRun, type PayrollLineItem } from './payroll'
 import { mergePayLines, payLineWords, RUN_PAY_LINE_LABEL } from './payroll-lines'
 import { priceShiftPay, type PayLine } from './award-pay'
+import { loadLeaveBalances } from './leave-balance'
 import { buildPayslip } from './payslip'
 import { GET as listRuns, POST as makeRun } from '@/app/api/staff/payroll/route'
+import { GET as oneRun } from '@/app/api/staff/payroll/run/route'
 import { GET as runPayslips } from '@/app/api/staff/payroll/[id]/payslips/route'
 
 type H = (req: Request, ctx?: unknown) => Promise<Response>
@@ -126,22 +128,36 @@ describe('pay split by type on a pay run (engine self-consistency, not Fair Work
     expect(old.pay_lines).toEqual([])
   })
 
-  it('the list sends what the page reads: the lines, the net total, the note; a manager is not sent bank details', async () => {
+  it('the pay slips come with the leave each person has left, the same figure as their phone', async () => {
+    rowsOf('staff_leave_balances').push({ id: 'lb1', business_id: 'b1', staff_member_id: KIT, year: 2026, leave_type: 'annual', opening_balance_days: 10, accrued_days: 0, taken_days: 0, adjusted_days: 0, created_at: '2026-11-30T00:00:00Z', updated_at: null })
+    const made = await call(makeRun, 'POST', WEEK)
+    const phone = (await loadLeaveBalances('b1', KIT)).find(b => b.leave_type === 'annual')!
+    expect(phone.remaining_days).toBeGreaterThan(10)
+    const got = await call(runPayslips, 'GET', undefined, { params: { id: made.json.run_id } })
+    expect(got.json.leave_balances).toEqual([{ staff_member_id: KIT, leave_type: 'annual', days: phone.remaining_days }])
+  })
+
+  it('the list is light; an opened run sends its lines; a manager is not sent bank details', async () => {
     Object.assign(rowsOf('staff_members').find(m => m.id === SAM)!, { bank_bsb: '063000', bank_account_number: '12345678' })
-    await call(makeRun, 'POST', WEEK)
-    const owner = (await call(listRuns, 'GET')).json.runs as Array<{ total_net_estimate_cents: number; notes: string | null; approved_at: string | null; line_items: Array<{ staff_member_id: string; bank_account: string | null; pay_lines?: unknown[] }> }>
-    expect(owner).toHaveLength(1)
-    expect(owner[0].total_net_estimate_cents).toBeGreaterThan(0)
-    expect(owner[0].line_items.find(l => l.staff_member_id === SAM)).toMatchObject({ bank_account: '12345678', gross_pay_cents: expect.any(Number) })
-    // The split is not in the list (the run's own page reads it): 35 people over 24 runs made the pay page slow to open.
-    expect(owner[0].line_items.every(l => l.pay_lines === undefined)).toBe(true)
+    const made = await call(makeRun, 'POST', WEEK)
+    const list = (await call(listRuns, 'GET')).json.runs as Array<Record<string, unknown>>
+    expect(list).toHaveLength(1)
+    expect(Number(list[0].total_net_estimate_cents)).toBeGreaterThan(0)
+    // 35 people over 24 runs made the pay page slow to open, so the lines come with the run that is opened.
+    // (The fake database hands back whole rows whatever is selected, so what the list asks for is read from the route itself.)
+    const { readFileSync } = await import('node:fs')
+    const asked = /\.select\('([^']+)'\)/.exec(readFileSync('src/app/api/staff/payroll/route.ts', 'utf8'))![1]
+    expect(asked).toContain('total_net_estimate_cents')
+    expect(asked).not.toContain('line_items')
+    const open = async () => { const r = await (oneRun as unknown as (q: Request) => Promise<Response>)(new Request(`http://t/x?id=${made.json.run_id}`)); return { status: r.status, sam: ((await r.json()).run.line_items as Array<Record<string, unknown>>).find(l => l.staff_member_id === SAM)! } }
+    expect((await open()).sam).toMatchObject({ bank_account: '12345678', gross_pay_cents: expect.any(Number) })
     // Kit is a manager the owner has let run pay.
     Object.assign(rowsOf('staff_members').find(m => m.id === KIT)!, { user_id: 'u-kit', portal_enabled: true, custom_fields: { hr: { permissions: ['run_pay'] } } })
     state.user = { id: 'u-kit' }
-    const mgr = await call(listRuns, 'GET')
+    expect((await call(listRuns, 'GET')).status).toBe(200)
+    const mgr = await open()
     expect(mgr.status).toBe(200)
-    const seen = (mgr.json.runs as typeof owner)[0].line_items.find(l => l.staff_member_id === SAM)!
-    expect(seen).toMatchObject({ bank_account: null, bank_bsb: null, bank_account_name: null, gross_pay_cents: expect.any(Number) })
+    expect(mgr.sam).toMatchObject({ bank_account: null, bank_bsb: null, bank_account_name: null, gross_pay_cents: expect.any(Number) })
   })
 })
 

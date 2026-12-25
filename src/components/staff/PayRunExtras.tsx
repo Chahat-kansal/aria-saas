@@ -8,8 +8,11 @@ import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { useCallback, useEffect, useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate } from '@/lib/date-au'
+import type { Payslip } from '@/lib/staff/payslip'
+import PayslipBody from './PayslipBody'
 
 interface Data {
+  payslips: Payslip[]; leave_balances: Array<{ staff_member_id: string; leave_type: string; days: number }> | null
   run: { id: string; status: string; paid_on: string | null }; missing: string[]; pay_notes: string[]; payslip_rule: string
   super: { total_cents: number; due: { due: string | null; note?: string } | null; source: string; read_on: string; no_fund: string[] }
   stp: { lodging_connected: boolean; lodged_on: string | null }
@@ -32,6 +35,23 @@ export function PayRunExtras({ runId }: { runId: string }) {
       <b style={{ fontSize: 15.5 }}>{d.missing.length ? `${d.missing.length} ${d.missing.length === 1 ? 'thing is' : 'things are'} missing from these pay slips` : 'Pay slips have everything Fair Work asks for'}</b>
       {d.missing.map(m => <p key={m} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '6px 0 0', paddingLeft: 10, borderLeft: '3px solid ' + C.amber }}>{m}</p>)}
       <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, margin: '8px 0 0' }}>{d.payslip_rule}</p>
+      {/* TEAM-7 (bar 28) — each person's slip, with the leave they have left today: the same figure as on their phone. */}
+      {d.payslips.length > 0 && <div style={{ marginTop: 12 }}>
+        <b style={{ fontSize: 15 }}>Pay slips</b>
+        <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, margin: '4px 0 6px' }}>{d.leave_balances ? 'Leave left is as of today, the same figure each person sees on their phone.' : 'Leave balances could not be read just now. Reload the page to try again.'}</p>
+        {d.payslips.map((p, i) => {
+          const left = (d.leave_balances ?? []).filter(b => p.staff_member_id && b.staff_member_id === p.staff_member_id)
+          return (
+            <details key={p.staff_member_id ?? i} data-testid="payslip" data-staff-id={p.staff_member_id ?? 'unknown'} data-run-id={runId} style={{ borderTop: '1px solid ' + C.line }}>
+              <summary style={{ minHeight: 44, padding: '10px 0', cursor: 'pointer', fontSize: 14.5, lineHeight: 1.5 }}>
+                <b>{p.employee}</b>, {money(p.net_cents)} to the bank
+                {left.map(b => <span key={b.leave_type} data-testid="payslip-leave-balance" data-leave-type={b.leave_type} data-days={b.days} style={{ color: C.muted }}> · {b.days} days {b.leave_type === 'annual' ? 'annual leave' : b.leave_type === 'sick' ? 'sick leave' : `${b.leave_type} leave`} left</span>)}
+              </summary>
+              <div style={{ background: '#fff', color: '#1F2A24', borderRadius: 10, padding: 14, margin: '0 0 12px' }}><PayslipBody p={p} fundNote="Their super fund is not on file. Add it on their profile." /></div>
+            </details>
+          )
+        })}
+      </div>}
       {d.pay_notes.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 15 }}>Not paid, or not taken, in this run</b>{d.pay_notes.map(n => <p key={n} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '6px 0 0' }}>{n}</p>)}</div>}
       <div style={{ marginTop: 14 }}>
         <b style={{ fontSize: 15 }}>Super: {money(d.super.total_cents)}</b>

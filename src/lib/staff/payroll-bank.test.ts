@@ -64,12 +64,28 @@ describe('ABA file — never a fake business account', () => {
     expect(abaBusinessAccountProblem({ bank_bsb: '06300', bank_account: '1234' })).toMatch(/6 digits/)
     expect(abaBusinessAccountProblem({ bank_bsb: '063-000', bank_account: '12345678901' })).toMatch(/1–9 digits/)
   })
-  it('with a real business account, the header and trace carry it — no 000000000', () => {
-    const aba = generateABA([line()], { name: 'Sip Cafe', bank_bsb: '083-004', bank_account: '987654321' }, '2027-01-10')
-    const [header, detail] = aba.split('\n')
-    expect(header).toContain('083004')
-    expect(header).toContain('987654321')
-    expect(detail).toContain('083004 987654321')
-    expect(header).not.toContain('000000000') // (detail records legitimately carry a zero withholding-tax field)
+  const SHOP = { name: 'Sip Café', bank_bsb: '083-004', bank_account: '987654321', bank_code: 'NAB', bank_apca_user_id: '301500' }
+  it('refuses without the bank code or the user ID, and never guesses either', () => {
+    expect(abaBusinessAccountProblem({ ...SHOP, bank_code: null })).toMatch(/3-letter code/)
+    expect(abaBusinessAccountProblem({ ...SHOP, bank_apca_user_id: null })).toMatch(/6-digit Direct Entry user ID/)
+    expect(abaBusinessAccountProblem(SHOP)).toBeNull()
+  })
+  // TEAM-7 — this test used to expect the shop's BSB and account in the FIRST record. The bank format (NAB Direct Entry guide)
+  // has no such field there: positions 2-18 and 24-30 must be blank. They belong in the trace fields of each payment.
+  it('every record is 120 characters with each field where the bank reads it', () => {
+    const recs = generateABA([line({ staff_name: 'Zoë Lee', bank_account_name: null }), line({ staff_name: 'No Bank', bank_bsb: null }), line({ net_pay_cents: 25 })], SHOP, '2027-01-10').split('\r\n')
+    expect(recs.pop()).toBe('')
+    expect(recs.map(r => r.length)).toEqual([120, 120, 120, 120])
+    const at = (r: string, from: number, to: number) => r.slice(from - 1, to)
+    const [h, d, , f] = recs
+    expect([at(h, 1, 18), at(h, 19, 20), at(h, 21, 23), at(h, 24, 30), at(h, 31, 56), at(h, 57, 62), at(h, 63, 74), at(h, 75, 80), at(h, 81, 120).trim()])
+      .toEqual(['0'.padEnd(18), '01', 'NAB', ' '.repeat(7), 'SIP CAFE'.padEnd(26), '301500', 'PAYROLL'.padEnd(12), '100127', ''])
+    expect([at(d, 1, 1), at(d, 2, 8), at(d, 9, 17), at(d, 18, 18), at(d, 19, 20), at(d, 21, 30), at(d, 31, 62), at(d, 63, 80), at(d, 81, 87), at(d, 88, 96), at(d, 97, 112), at(d, 113, 120)])
+      .toEqual(['1', '063-000', ' 12345678', ' ', '53', '0000018000', 'ZOE LEE'.padEnd(32), 'PAYROLL'.padEnd(18), '083-004', '987654321', 'SIP CAFE'.padEnd(16), '00000000'])
+    expect([at(f, 1, 8), at(f, 21, 30), at(f, 31, 40), at(f, 41, 50), at(f, 75, 80)]).toEqual(['7999-999', '0000018025', '0000018025', '0000000000', '000002'])
+  })
+  it('names the person whose account number cannot go in the file', () => {
+    expect(() => generateABA([line({ bank_account: '1234567890' })], SHOP, '2027-01-10')).toThrow(/Sam Lee/)
+    expect(() => generateABA([line({ bank_bsb: '0630' })], SHOP, '2027-01-10')).toThrow(/Sam Lee/)
   })
 })

@@ -14,12 +14,13 @@ export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const { data: run } = await supabaseAdmin
+  const { data: run, error } = await supabaseAdmin
     .from('payroll_runs')
     .select('*')
     .eq('id', id)
     .maybeSingle()
 
+  if (error) return NextResponse.json({ error: `The pay run could not be read: ${error.message}` }, { status: 500 })
   if (!run) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Verify ownership
@@ -34,6 +35,8 @@ export async function GET(req: Request) {
   if (!biz) {
     const mgr = await managerFor(user.id, 'run_pay')
     if (!mgr || 'denied' in mgr || mgr.actor.businessId !== run.business_id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    // TEAM-7 — they see the pay, not where each person banks: only the owner makes the bank file.
+    if (Array.isArray(run.line_items)) run.line_items = (run.line_items as Array<Record<string, unknown>>).map(l => ({ ...l, bank_bsb: null, bank_account: null, bank_account_name: null }))
   }
 
   return NextResponse.json({ run })

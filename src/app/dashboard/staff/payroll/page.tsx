@@ -25,7 +25,7 @@ interface PayrollRun {
   id: string; period_start: string; period_end: string; status: string
   total_gross_cents: number; total_super_cents: number; total_tax_cents: number
   total_net_estimate_cents: number; staff_count: number; created_at: string
-  approved_at: string | null; aba_generated_at: string | null; line_items: LineItem[]
+  approved_at: string | null; aba_generated_at: string | null; line_items?: LineItem[]
   /** TEAM-7 — what was left out of this run because another run already holds it, in words. */
   notes?: string | null
 }
@@ -58,6 +58,16 @@ export default function PayrollPage() {
     try { setRuns((await read<{ runs?: PayrollRun[] }>('/api/staff/payroll', { what: 'your pay runs' })).runs ?? []) } catch { /* said as a toast */ }
     setLoading(false)
   }, [read])
+
+  // TEAM-7 — the list is light; a run's pay lines are read when it is opened (and again after anything changes them).
+  const [linesOf, setLinesOf] = useState<Record<string, LineItem[]>>({})
+  useEffect(() => {
+    if (!expanded) return
+    let live = true
+    read<{ run?: { line_items?: LineItem[] | null } }>(`/api/staff/payroll/run?id=${expanded}`, { what: 'the pay run' })
+      .then(d => { if (live) setLinesOf(m => ({ ...m, [expanded]: d.run?.line_items ?? [] })) }).catch(() => { /* said as a toast */ })
+    return () => { live = false }
+  }, [expanded, runs, read])
 
   useEffect(() => { void load() }, [load])
   useOnDataChanged(() => void load())
@@ -219,7 +229,8 @@ export default function PayrollPage() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {runs.map(run => {
+              {runs.map(listed => {
+                const run: PayrollRun = { ...listed, line_items: linesOf[listed.id] }, linesReady = !!run.line_items
                 const isExpanded = expanded === run.id
                 const statusColor = run.status === 'approved' ? C.green : run.status === 'draft' ? C.amber : C.muted
                 const hasBanking = (run.line_items ?? []).some(l => l.bank_bsb && l.bank_account)
@@ -262,7 +273,7 @@ export default function PayrollPage() {
                           )}
                           {/* TEAM-7 — only a run that is not approved can be cancelled; the server refuses anything else, and anyone but the owner. */}
                           {run.status === 'draft' && (
-                            <button onClick={() => void cancel(run)} disabled={cancelling === run.id || approving === run.id}
+                            <button onClick={() => void cancel(run)} disabled={!linesReady || cancelling === run.id || approving === run.id}
                               style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, background: 'transparent', color: '#FCA5A5', border: '1px solid rgba(248,113,113,0.5)', cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
                               {cancelling === run.id ? 'Cancelling…' : 'Cancel this pay run'}
                             </button>
@@ -272,7 +283,8 @@ export default function PayrollPage() {
                             style={{ padding: '7px 16px', borderRadius: 8, background: hasBanking ? 'rgba(96,165,250,0.1)' : 'transparent', color: hasBanking ? C.blue : C.muted, border: `1px solid ${hasBanking ? C.blue + '44' : C.border}`, cursor: hasBanking ? 'pointer' : 'not-allowed', fontSize: 12 }}>
                             ↓ Download ABA file {run.aba_generated_at ? '(generated)' : ''}
                           </button>
-                          {!hasBanking && <p style={{ fontSize: 11, color: C.muted, alignSelf: 'center' }}>Add bank details in &quot;Staff bank details&quot; tab to enable ABA</p>}
+                          {!linesReady && <p style={{ fontSize: 13, color: C.muted, alignSelf: 'center' }}>Loading the pay lines…</p>}
+                          {linesReady && !hasBanking && <p style={{ fontSize: 11, color: C.muted, alignSelf: 'center' }}>Add bank details in &quot;Staff bank details&quot; tab to enable ABA</p>}
                           {/* TEAM-5 — the only page with the pay slip check and the accountant files had no link to it. */}
                           <a href={`/dashboard/staff/payroll/${run.id}`}
                             style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 16px', borderRadius: 8, background: 'transparent', color: C.text, border: `1px solid ${C.green}66`, fontSize: 14, textDecoration: 'none', fontWeight: 600 }}>

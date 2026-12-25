@@ -425,7 +425,7 @@ export async function savePayrollRunChecked(
  * would reject at best. No business bank account is recorded anywhere in the schema today
  * (businesses has no bank columns), so this refuses until one is.
  */
-export function abaBusinessAccountProblem(business: { bank_bsb?: string | null; bank_account?: string | null } | null | undefined): string | null {
+export function abaBusinessAccountProblem(business: AbaBusiness | null | undefined): string | null {
   const bsb = String(business?.bank_bsb ?? '').replace(/[\s-]/g, '')
   const acct = String(business?.bank_account ?? '').replace(/\s/g, '')
   if (!bsb || !acct) {
@@ -433,25 +433,43 @@ export function abaBusinessAccountProblem(business: { bank_bsb?: string | null; 
   }
   if (!/^\d{6}$/.test(bsb)) return "Can't create the bank file: the business BSB must be 6 digits."
   if (!/^\d{1,9}$/.test(acct)) return "Can't create the bank file: the business account number must be 1–9 digits."
+  // TEAM-7 — two more things the first record of the file must carry. Neither can be worked out, so neither is guessed.
+  if (!/^[A-Z]{3}$/.test(String(business?.bank_code ?? ''))) return "Can't create the bank file: your bank's 3-letter code (your bank can tell you) isn't recorded in Aria yet."
+  if (!/^\d{6}$/.test(String(business?.bank_apca_user_id ?? ''))) return "Can't create the bank file: the 6-digit Direct Entry user ID your bank gives you isn't recorded in Aria yet."
   return null
+}
+
+/** What the bank file says about the shop. `bank_code` and `bank_apca_user_id` go in its first record. */
+export interface AbaBusiness { name?: string; abn?: string; bank_bsb?: string | null; bank_account?: string | null; bank_code?: string | null; bank_apca_user_id?: string | null }
+
+const bsbOf = (v: string) => { const d = v.replace(/[\s-]/g, ''); return /^\d{6}$/.test(d) ? `${d.slice(0, 3)}-${d.slice(3)}` : null }
+const accountOf = (v: string) => { const d = v.replace(/[\s-]/g, ''); return /^\d{1,9}$/.test(d) && Number(d) > 0 ? d : null }
+/** Letters the bank takes, cut or filled to the width of the field. */
+const abaText = (v: string, width: number) => v.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[^\x20-\x7e]/g, ' ').toUpperCase().slice(0, width).padEnd(width, ' ')
+
+/** Why the people in a run cannot be written to a bank file, naming them; null when they can. */
+export function abaLinesProblem(lines: PayrollLineItem[]): string | null {
+  const bad = lines.filter(l => l.net_pay_cents > 0 && l.bank_bsb && l.bank_account && (!bsbOf(l.bank_bsb) || !accountOf(l.bank_account))).map(l => l.staff_name)
+  return bad.length ? `Can't create the bank file: the BSB must be 6 digits and the account number 1–9 digits for ${bad.join(', ')}.` : null
 }
 
 export function generateABA(
   lines: PayrollLineItem[],
-  business: { name: string; abn?: string; bank_bsb?: string | null; bank_account?: string | null },
-  periodEnd: string,
+  business: AbaBusiness & { name: string },
+  /** The day the bank is to process it, YYYY-MM-DD. */
+  processOn: string,
   description: string = 'PAYROLL',
 ): string {
-  const problem = abaBusinessAccountProblem(business)
+  // TEAM-7 — laid out field by field from NAB's Direct Entry guide (nab.com.au, read 25 Dec 2026): every record is 120
+  // characters. Before this the first and payment records came to 122, with no transaction code and the date before the description.
+  const problem = abaBusinessAccountProblem(business) ?? abaLinesProblem(lines)
   if (problem) throw new Error(problem)
-  const bsb = String(business.bank_bsb).replace(/[\s-]/g, '')
+  const bsb = bsbOf(String(business.bank_bsb))!
   const account = String(business.bank_account).replace(/\s/g, '').padStart(9, '0')
-  const businessName = business.name.toUpperCase().slice(0, 26).padEnd(26, ' ')
-  const date = new Date(periodEnd).toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '')
-  const desc = description.toUpperCase().slice(0, 12).padEnd(12, ' ')
+  const [y, m, d] = processOn.slice(0, 10).split('-')
 
-  // Descriptive record (header)
-  const header = `0${' '.repeat(17)}01${bsb.padEnd(7)}${account.padEnd(9)}${' '.repeat(2)}${businessName}${date}${desc}${' '.repeat(40)}`
+  // Descriptive record (header): 0, 17 blank, reel 01, bank code, 7 blank, name, user id, description, DDMMYY, 40 blank
+  const header = `0${' '.repeat(17)}01${business.bank_code}${' '.repeat(7)}${abaText(business.name, 26)}${business.bank_apca_user_id}${abaText(description, 12)}${d}${m}${y.slice(2)}${' '.repeat(40)}`
 
   // Detail records
   const details: string[] = []
@@ -461,17 +479,9 @@ export function generateABA(
 
   for (const line of lines) {
     if (!line.bank_bsb || !line.bank_account || line.net_pay_cents <= 0) continue
-    const staffBsb = line.bank_bsb.replace('-', '').padStart(6, '0')
-    const staffAccount = line.bank_account.padStart(9, '0')
-    const staffName = (line.bank_account_name ?? line.staff_name).toUpperCase().slice(0, 32).padEnd(32, ' ')
     const amount = String(line.net_pay_cents).padStart(10, '0')
-    const lodgement = 'PAYROLL'.padEnd(18, ' ')
-    const traceBsb = bsb.padStart(6, '0')
-    const traceAccount = account.padStart(9, '0')
-    const remitter = businessName.slice(0, 16).padEnd(16, ' ')
-    const withheld = '00000000000'
-
-    details.push(`1${staffBsb} ${staffAccount}0 ${amount}${staffName}${lodgement}${traceBsb} ${traceAccount}${remitter}${withheld}`)
+    // 1, BSB, account, no indicator, 53 = pay, cents, name, reference, trace BSB and account, remitter, no withholding tax
+    details.push(`1${bsbOf(line.bank_bsb)!}${accountOf(line.bank_account)!.padStart(9, ' ')} 53${amount}${abaText(line.bank_account_name || line.staff_name, 32)}${abaText('PAYROLL', 18)}${bsb}${account}${abaText(business.name, 16)}00000000`)
     totalCredit += line.net_pay_cents
     recordCount++
   }
@@ -482,7 +492,7 @@ export function generateABA(
   const debitTotal = String(totalDebit).padStart(10, '0')
   const footer = `7999-999            ${netAmount}${creditTotal}${debitTotal}${' '.repeat(24)}${String(recordCount).padStart(6, '0')}${' '.repeat(40)}`
 
-  return [header, ...details, footer].join('\n')
+  return [header, ...details, footer].join('\r\n') + '\r\n'
 }
 
 // ─── Format helpers ────────────────────────────────────────────────────────

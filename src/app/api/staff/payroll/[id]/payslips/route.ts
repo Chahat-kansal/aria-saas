@@ -6,6 +6,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { teamGate } from '@/lib/staff/team-actor'
 import { loadRunBundle, payslipsOf } from '@/lib/staff/pay-run-load'
 import { PAYDAY_SUPER, superDueDate } from '@/lib/staff/pay-extras'
+import { loadLeaveBalances } from '@/lib/staff/leave-balance'
 import { stpLodgingConnected } from '@/lib/staff/pay-connect'
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
@@ -14,8 +15,12 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   const b = await loadRunBundle(g.actor.businessId, params.id)
   if (!b) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const slips = payslipsOf(b)
+  // TEAM-7 (bar 28) — the leave each person has left: the same call, so the same figure, as their own phone. If it cannot be read the
+  // slips still come, with null, and the page says so instead of showing no balance.
+  const left = await loadLeaveBalances(g.actor.businessId).then(rows => rows.filter(r => slips.some(s => s.staff_member_id === r.staff_member_id)).map(r => ({ staff_member_id: r.staff_member_id, leave_type: r.leave_type, days: r.remaining_days })))
+    .catch(e => { console.error('[payslips] leave balances not read:', e instanceof Error ? e.message : String(e)); return null })
   return NextResponse.json({
-    run: b.run, payslips: slips, missing: [...new Set(slips.flatMap(s => s.missing))],
+    run: b.run, payslips: slips, leave_balances: left, missing: [...new Set(slips.flatMap(s => s.missing))],
     pay_notes: b.lines.flatMap(l => (l.pay_notes ?? []).map(n => `${l.staff_name}: ${n}`)),
     super: { total_cents: b.lines.reduce((s, l) => s + l.super_cents, 0), due: b.run.paid_on ? superDueDate(b.run.paid_on) : null, source: PAYDAY_SUPER.source, read_on: PAYDAY_SUPER.read_on, no_fund: b.lines.filter(l => l.super_cents > 0 && !(l.staff_member_id && b.people[l.staff_member_id]?.fund)).map(l => l.staff_name) },
     stp: { lodging_connected: stpLodgingConnected(), lodged_on: b.run.stp_lodged_on },
