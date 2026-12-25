@@ -76,7 +76,7 @@ const PersonRow = memo(function PersonRow({ x, k, said, days, cols, left, h, day
       {cols.map(c => <ColCell key={c} x={x} c={c} k={k} />)}
     </div>
     {days.map((day, i) => {
-      const st = states[i], on = mine.filter(s => s.start_time.slice(0, 10) === day && (x.area === null || inArea(s, x.area))), off = st.leave && !st.leave.part ? st.leave : null, bit = st.leave?.part ? st.leave : null, cant = st.cant, other = near.includes(day)
+      const st = states[i], off = st.leave && !st.leave.part ? st.leave : null, /* Leave took the shift off them: the word Leave says so, and the shift itself is in the open row. */ on = mine.filter(s => s.start_time.slice(0, 10) === day && (x.area === null || inArea(s, x.area)) && !(s.absent && off && !off.asked)), bit = st.leave?.part ? st.leave : null, cant = st.cant, other = near.includes(day)
       const bg = off && !off.asked ? k.leave : cant?.whole ? hatch : p.gone || !said ? k.paper : k.free, word = off?.word ?? cant?.word ?? (other ? 'Elsewhere' : '')
       return <div key={day} data-testid="roster-cell" data-staff-id={p.id} data-day={day} data-availability={cant ? (cant.whole ? 'cannot' : 'part') : said ? 'can' : undefined} data-leave={st.leave ? (st.leave.asked ? 'pending' : 'approved') : undefined} className="wg-cell" title={word || bit ? `${p.first}: ${[off?.word ?? bit?.word, cant?.word].filter(Boolean).join('. ') || word}` : undefined}
         style={{ position: 'relative', flex: `1 0 ${GRID.day}px`, minWidth: 0, display: 'flex', flexDirection: tall && on.length > 1 ? 'column' : 'row', gap: 2, padding: on.length && cant && !cant.whole ? '2px 2px 4px' : 2, boxSizing: 'border-box', borderLeft: day === today ? `2px solid ${k.accent}` : '1px solid ' + k.line, background: bg, ...(off?.asked ? { boxShadow: `inset 0 0 0 1.5px ${k.warn}` } : {}) }}>
@@ -120,17 +120,23 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
   const used = useRef(false), swallow = () => { if (used.current) { used.current = false; return true } return false }, canCover = !!onCover
   const act = useMemo<Acts>(() => ({ tap: id => { if (!swallow()) now.current.onShift(id) }, cover: canCover ? id => now.current.onCover?.(id) : null, empty: (a, b, c, d) => { if (!swallow()) now.current.onEmpty(a, b, c, d) }, person: id => { if (!swallow()) now.current.onPerson(id) }, tick: id => now.current.onTick(id), peek: (id, p) => now.current.onPeek(id, p) }), [canCover])
   // The shift on the panel, or the person asked for, is brought into sight, once.
-  // Asked after the box has its full height, and never further than to just under the day row: it used to slide the shift beneath the headings.
+  // Asked once the box has a height (it has none for a moment when Week opens), and never further than to just under the day row: it used to slide the shift beneath the headings.
   useEffect(() => {
-    if (!editing) return
-    const f = requestAnimationFrame(() => {
-      const c = box.current, el = c?.querySelector<HTMLElement>(`[data-shift="${CSS.escape(editing)}"]`); if (!c || !el) return
+    const c = box.current; if (!editing || !c) return
+    const f = new ResizeObserver(() => {
+      if (c.clientHeight < 120) return
+      f.disconnect()
+      const el = c.querySelector<HTMLElement>(`[data-shift="${CSS.escape(editing)}"]`); if (!el) return
       const o = c.getBoundingClientRect(), b = el.getBoundingClientRect(), to = intoSight({ top: b.top - o.top, bottom: b.bottom - o.top, left: b.left - o.left, right: b.right - o.left }, { w: o.width, h: o.height, head: GRID.head, side: left })
       if (to.x || to.y) c.scrollBy({ left: to.x, top: to.y })
     })
-    return () => cancelAnimationFrame(f)
+    f.observe(c); return () => f.disconnect()
   }, [editing, left])
-  useEffect(() => { if (focus) box.current?.querySelector(`[data-person="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'center' }) }, [focus])
+  useEffect(() => {
+    const c = box.current; if (!focus || !c) return
+    const f = new ResizeObserver(() => { if (c.clientHeight < 120) return; f.disconnect(); const el = c.querySelector(`[data-person="${CSS.escape(focus)}"]`); if (el) { const o = c.getBoundingClientRect(), b = el.getBoundingClientRect(); c.scrollBy({ top: b.top - o.top - o.height / 2 }) } })
+    f.observe(c); return () => f.disconnect()
+  }, [focus])
 
   // ── In the hand ── Plain DOM, not React: a drag over 35 rows must not draw 35 rows.
   const stop = useRef<(() => void) | null>(null); useEffect(() => () => stop.current?.(), [])
@@ -146,7 +152,9 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
     const paint = () => { raf = 0; const next = cellUnder(x, y); if (next !== cell) { cell?.classList.remove('wg-over'); cell = next; cell?.classList.add('wg-over') } if (cell) say(cell.dataset.day!)
       const f = cell ? fits.get(cell.dataset.staffId!) : null, p = cell ? now.current.data.people.find(q => q.id === cell!.dataset.staffId) : null, t = hand.k === 'shift' ? timesOf(hand.s) : usualTimes(hand.u)
       g.style.transform = `translate(${x + 10}px, ${y + 8}px)`; (g.firstChild as HTMLElement).textContent = `${copy && hand.k === 'shift' ? 'Copy ' : ''}${t}`; (g.lastChild as HTMLElement).textContent = cell && p ? `${p.first}, ${dayShort(cell.dataset.day!)}. ${f?.ok ? 'Free.' : f ? f.word + (f.why ? `: ${f.why}.` : '.') : ''}` : 'Not on a day'; g.dataset.ok = f ? String(f.ok) : '' }
-    const edge = () => { const c = b.getBoundingClientRect(); if (live) { const dy = y > c.bottom - 30 ? 9 : y < c.top + GRID.head + 24 && y > c.top - 40 ? -9 : 0, dx = x > c.right - 26 && x < c.right + 40 ? 10 : 0; if (dy || dx) { b.scrollBy(dx, dy); if (!raf) raf = requestAnimationFrame(paint) } } tick = requestAnimationFrame(edge) }
+    // A shift picked up near an edge does not set the week scrolling under it: only coming back to an edge does.
+    let away = false
+    const edge = () => { const c = b.getBoundingClientRect(); if (live) { const dy = y > c.bottom - 30 ? 9 : y < c.top + GRID.head + 24 && y > c.top - 40 ? -9 : 0, dx = x > c.right - 26 && x < c.right + 40 ? 10 : 0; if (!dy && !dx) away = true; else if (away) { b.scrollBy(dx, dy); if (!raf) raf = requestAnimationFrame(paint) } } tick = requestAnimationFrame(edge) }
     let tick = requestAnimationFrame(edge)
     const timer = touch ? setTimeout(() => { ready = true; try { navigator.vibrate?.(12) } catch { /* no buzz */ } }, 320) : undefined
     const mv = (ev: PointerEvent) => { if (ev.pointerId !== id) return; x = ev.clientX; y = ev.clientY; copy = ev.ctrlKey || ev.altKey || ev.metaKey; const far = Math.hypot(x - x0, y - y0); if (!ready) { if (far > 9) end(); return } if (!live) { if (far < 5) return; begin() } if (!raf) raf = requestAnimationFrame(paint) }
