@@ -20,7 +20,7 @@ export function RequestsButton({ style }: { style: CSSProperties }) {
   // Someone who may not answer requests is not shown the button at all.
   if (!q.data && q.error && !q.lost) return null
   return <>
-    <button type="button" data-testid="requests-open" data-count={n ?? 'unknown'} aria-haspopup="dialog" aria-label={n === undefined ? 'Requests' : `Requests, ${n} waiting`} onClick={() => setOpen(true)} style={{ ...style, gridColumn: 'span 2' }}>Requests{n ? <span style={{ marginLeft: 6, minWidth: 20, padding: '1px 6px', boxSizing: 'border-box', borderRadius: 10, background: '#F2C078', color: '#1C2620', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>{n}</span> : null}</button>
+    <button type="button" data-testid="requests-open" data-count={n ?? 'unknown'} aria-haspopup="dialog" aria-label={n === undefined ? 'Requests' : `Requests, ${n} waiting`} onClick={() => setOpen(true)} style={{ ...style, gridColumn: 'span 2' }}>Requests{n ? <span style={{ marginLeft: 6, minWidth: 20, padding: '1px 6px', boxSizing: 'border-box', borderRadius: 10, background: 'var(--team-accent, #F2C078)', color: 'var(--team-on-accent, #1C2620)', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>{n}</span> : null}</button>
     {open && <RequestsInbox q={q.data ?? null} failed={!!q.error && !q.data} reload={q.reload} onClose={close} />}
   </>
 }
@@ -39,7 +39,7 @@ function RequestsInbox({ q, failed, reload, onClose }: { q: Inbox | null; failed
     await reload(); setBusy('')
   }
   return <OwnerSheet title={q?.count ? `Requests, ${q.count} waiting` : 'Requests'} onClose={onClose}><div data-testid="requests-inbox">
-    {said && <p role="status" style={{ ...para, color: '#9AD0B2' }}>{said}</p>}
+    {said && <p role="status" style={{ ...para, color: 'var(--team-accent, #9AD0B2)' }}>{said}</p>}
     {!q && <p style={para}>{failed ? 'The requests could not be read. Close this and try again.' : 'Reading the requests…'}</p>}
     {q && !q.rows.length && <p style={{ ...para, color: C.text }}>Nothing is waiting for you.</p>}
     <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>{q?.rows.map(r => <li key={r.id} data-testid="request-row" data-kind={r.kind} data-id={r.id} data-staff-id={r.staff_id} style={{ padding: '12px 0', borderTop: '1px solid ' + C.line }}>
