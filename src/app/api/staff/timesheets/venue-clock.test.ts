@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // PHONE-PASS P4 — an owner who typed 9 am got a timesheet at 8 pm: the form sends no zone and it was stored as UTC.
 const saved: Record<string, unknown>[] = []
+// TEAM-7 — the route now also asks whether the day is in a closed pay period and writes the change table. Neither is what this file is about: no period, and any write is accepted.
+const noRows = () => { const q: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'lte', 'gte', 'order']) q[k] = () => q; q.insert = async () => ({ error: null }); q.then = (ok: (v: unknown) => unknown) => ok({ data: [], error: null }); return q }
 // Who may pass the owner gate is tested in lib/staff/team3-lock.test.ts; here the signed-in user is the owner.
 vi.mock('@/lib/staff/team-actor', async orig => (await import('@/lib/staff/test-owner')).ownerGates(orig))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u' } } }) } }) }))
 vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b' }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: () => ({ insert: (r: Record<string, unknown>) => { saved.push(r); return { select: () => ({ single: async () => ({ data: r, error: null }) }) } } }) } }))
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => t !== 'pos_timesheets' ? noRows() : ({ insert: (r: Record<string, unknown>) => { saved.push(r); return { select: () => ({ single: async () => ({ data: r, error: null }) }) } } }) } }))
 const { POST } = await import('./route')
 const post = (body: unknown) => POST(new Request('http://x/api/staff/timesheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), {} as never)
 beforeEach(() => { saved.length = 0 })

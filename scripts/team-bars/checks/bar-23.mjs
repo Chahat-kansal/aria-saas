@@ -1,7 +1,7 @@
 // Bar 23 — exception to timecard to roster and back in 3 clicks, person and week kept, with next and previous person.
 // Roster and timecard can be open side by side on a laptop.
 // The person is one of last week's seeded problems (started 18 minutes late). Every click the check makes is counted.
-import { must, sel, sheetsOf, venueHm, venueYmd, addDays } from '../lib.mjs'
+import { must, openMenu, sel, sheetsOf, venueHm, venueYmd, addDays } from '../lib.mjs'
 
 export default async function (t) {
   const { db, key } = t, W = key.last_week_start, late = key.problems.find(x => x.kind === 'late_in'), id = late.staff_member_id
@@ -23,12 +23,15 @@ export default async function (t) {
   kept.push((await grid.waitFor({ timeout: 30000 }).then(() => true, () => false)) && (await focus.count()) ? 'roster' : 'roster LOST')
   await must(p, 'roster-grid', { from: W })
   // click 3: back to the timecard
-  await (await must(p, 'roster-to-timecard')).first().click(); clicks++
+  // The contract lets the way back be on the row or in the person's menu. Opening a menu is a click too, and is counted: the bar is 3 in all.
+  const way = p.locator(sel('roster-to-timecard')).first(), onRow = await way.waitFor({ timeout: 3000 }).then(() => true, () => false)
+  if (!onRow) { await (await must(focus, 'roster-person-name')).first().click({ button: 'right' }); clicks++; await openMenu(p); await must(p, 'roster-to-timecard') }
+  await way.click(); clicks++
   kept.push((await card().waitFor({ timeout: 30000 }).then(() => true, () => false)) ? 'timecard' : 'timecard LOST')
   // A reload must land on the same person and week: the address has to hold both.
   await t.reload(w, async () => { await must(p, 'timecard', {}, 240000); await p.waitForTimeout(1500) })
   const inShown = await card().locator(sel('timecard-day', { day: late.date })).locator(sel('timecard-in')).first().getAttribute('data-value').catch(() => null)
-  t.shown('exception to timecard to roster and back took 3 clicks, and person and week were kept at each step', clicks === 3 && kept.join() === 'timecard,roster,timecard', `${clicks} clicks: ${kept.join(', ')}`, '3 clicks: timecard, roster, timecard')
+  t.shown('exception to timecard to roster and back took 3 clicks, and person and week were kept at each step', clicks === 3 && kept.join() === 'timecard,roster,timecard', `${clicks} clicks: ${kept.join(', ')}${onRow ? '' : '; the way back is inside the right-click menu, which is one click more'}`, '3 clicks: timecard, roster, timecard')
   t.shown('after a reload it is still that person and week, showing the stored late start', (await card().count()) === 1 && inShown === venueHm(sheet.clock_in, key.timezone), `${(await card().count()) ? 'same person and week' : 'person or week lost'}, in shown as ${inShown ?? 'nothing'}`, `same, ${venueHm(sheet.clock_in, key.timezone)}`)
   // ── next and previous person, same week ──
   const who = async () => ({ id: await p.locator(sel('timecard')).first().getAttribute('data-staff-id'), from: await p.locator(sel('timecard')).first().getAttribute('data-from') })

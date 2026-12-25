@@ -1,6 +1,6 @@
 // Bar 8 — from the roster, give someone leave on a day (whole day or hours, repeat for N days). Their shift becomes an open shift.
 // The leave shows on their row, then on the timecard, then in pay.
-import { must, sel, openRoster, saveDraft, seedDraft, weekShifts, openShifts, addDays, person, venueYmd, venueHm } from '../lib.mjs'
+import { must, openMenu, sel, openRoster, saveDraft, seedDraft, weekShifts, openShifts, addDays, person, venueYmd, venueHm } from '../lib.mjs'
 
 export default async function (t) {
   const { db, key } = t, W = addDays(key.week_start, 7), zara = person(t.staff, 'Zara'), ravi = person(t.staff, 'Ravi'), wed = addDays(W, 2), thu = addDays(W, 3), fri = addDays(W, 4)
@@ -10,7 +10,7 @@ export default async function (t) {
   const w = await t.open(), p = w.p
   await openRoster(w, W, 'person')
   const give = async (shiftId, fill) => {
-    await (await must(p, 'shift-chip', { 'shift-id': shiftId })).first().click({ button: 'right' })
+    await (await must(p, 'shift-chip', { 'shift-id': shiftId })).first().click({ button: 'right' }); await openMenu(p)
     await (await must(p, 'roster-menu-item', { action: 'leave' })).first().click()
     const f = (await must(p, 'roster-leave-form')).first(); await (await must(f, 'roster-leave-type')).first().selectOption('annual'); await fill(f)
     await (await must(f, 'roster-leave-save')).first().click(); await p.waitForTimeout(800); await saveDraft(p)

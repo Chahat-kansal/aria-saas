@@ -1,4 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { claim, correctionIdsOf, release } from './payroll-claim'
+import { alreadyInARun, anyLeftOut, approveRefusedWords, isLiveRun, keysOf, timesheetIdsOf } from './payroll-once'
 
 // LIVE-REPAIR-4 B3 follow-up — the ONE place a payroll run becomes 'approved'.
 //
@@ -33,6 +35,28 @@ export async function approvePayrollRunOnce(opts: {
   fields: Record<string, unknown>
 }): Promise<ApproveResult> {
   if (opts.currentStatus === 'approved') return { kind: 'already_approved' }
+  // TEAM-7 — a cancelled or rejected run pays nobody. Any status but 'approved' used to be approvable.
+  if (!isLiveRun(opts.currentStatus)) return { kind: 'error', message: 'This pay run was cancelled, so it cannot be approved. Make the pay run again.', status: 409 }
+
+  // TEAM-7 — hours are paid once. A run is made first and approved later; in between, another run holding the same
+  // timesheets may have been approved. Asked here, before the flip, and again after it (two approvals at the same moment).
+  // Job 3 — a line with paid leave or a per-pay item and no timesheets is checked too.
+  const hasExtras = (Array.isArray(opts.lineItems) ? opts.lineItems : []).some(l => { const x = (l ?? {}) as { leave_items?: unknown[]; allowance_items?: unknown[]; deduction_items?: unknown[] }; return !!(x.leave_items?.length || x.allowance_items?.length || x.deduction_items?.length) })
+  let paidElsewhere: (() => ReturnType<typeof alreadyInARun>) | null = null
+  const sheetIds = timesheetIdsOf(opts.lineItems), fixIds = correctionIdsOf(opts.lineItems)
+  let business: string | null = null
+  /** Job 8 — takes this run's marks off again when it does not end up approved. */
+  const letGo = async () => { if (business) { if (sheetIds.length) await release('pos_timesheets', business, opts.runId); if (fixIds.length) await release('pay_corrections', business, opts.runId) } }
+  if (sheetIds.length || fixIds.length || hasExtras) {
+    const { data: own, error: ownErr } = await supabaseAdmin.from('payroll_runs').select('business_id, period_start, period_end').eq('id', opts.runId).limit(1).maybeSingle()
+    if (ownErr || !own) return { kind: 'error', message: ownErr?.message ?? 'Not found' }
+    const o = own as { business_id: string; period_start: string; period_end: string }
+    business = String(o.business_id)
+    const keys = keysOf(opts.lineItems, String(o.period_start), String(o.period_end))
+    paidElsewhere = () => alreadyInARun(String(o.business_id), String(o.period_start), String(o.period_end), keys, { exceptRunId: opts.runId, approvedOnly: true })
+    const clash = await paidElsewhere()
+    if (anyLeftOut(clash)) return { kind: 'error', message: approveRefusedWords(clash), status: 409 }
+  }
 
   // TEAM-3 — early pay comes off only under an agreement that still stands at the moment of approval.
   if (Array.isArray(opts.lineItems) && (opts.lineItems as Array<{ early_pay?: unknown[] }>).some(l => l?.early_pay?.length)) {
@@ -43,12 +67,33 @@ export async function approvePayrollRunOnce(opts: {
     if (why) return { kind: 'error', message: why, status: 409 }
   }
 
+  // Job 8 — the database's own hold on "paid once": each timesheet and correction goes from unpaid to this run in one
+  // statement that skips any already taken (payroll-claim.ts). Taken = refused, before anything says approved.
+  if (business) {
+    const why = (sheetIds.length ? await claim('pos_timesheets', business, opts.runId, sheetIds) : null) ?? (fixIds.length ? await claim('pay_corrections', business, opts.runId, fixIds) : null)
+    if (why) { await letGo(); return { kind: 'error', message: why.words, status: why.status } }
+  }
+
   const { data: flipped, error: flipErr } = await supabaseAdmin.from('payroll_runs')
     .update({ ...opts.fields, status: 'approved' })
     .eq('id', opts.runId).eq('status', opts.currentStatus)
     .select('id')
-  if (flipErr) return { kind: 'error', message: flipErr.message }
-  if (!flipped || flipped.length === 0) return { kind: 'already_approved' }
+  if (flipErr) { await letGo(); return { kind: 'error', message: flipErr.message } }
+  // Nothing flipped: approved by another request (release leaves its marks alone) or cancelled in between (marks come off).
+  if (!flipped || flipped.length === 0) { await letGo(); return { kind: 'already_approved' } }
+
+  // TEAM-7 — look again now that this run says approved. If another run holding the same hours was approved at the same
+  // moment, this approval is taken back before any year-to-date is added. Both may be taken back; neither pays twice.
+  if (paidElsewhere) {
+    const clash = await paidElsewhere()
+    if (anyLeftOut(clash)) {
+      const { error: backErr } = await supabaseAdmin.from('payroll_runs').update({ status: opts.currentStatus, approved_by: null, approved_at: null })
+        .eq('id', opts.runId).eq('status', 'approved')
+      if (backErr) return { kind: 'error', message: `${approveRefusedWords(clash)} Aria could not take this approval back (${backErr.message}), so do not pay from this run.` }
+      await letGo()
+      return { kind: 'error', message: approveRefusedWords(clash), status: 409 }
+    }
+  }
 
   const lines = (opts.lineItems ?? []) as PayrollLine[]
   const failed: string[] = []

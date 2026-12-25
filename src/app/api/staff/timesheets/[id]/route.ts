@@ -6,8 +6,11 @@ import { isOwn, logTeamUse, OWN_RECORD, deny, routeGate, ownerRoute } from '@/li
 import { entriesOf } from '@/lib/staff/time-clock'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
+import { lockedWhy, venueDayOf } from '@/lib/staff/payroll-periods'
+import { writeEdits } from '@/lib/staff/timesheet-edits'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
+import { beforeRemoving } from '@/lib/staff/timesheet-remove'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
 
@@ -18,6 +21,8 @@ const TimesheetPatchBody = z.object({
   break_minutes: zNumeric.nullish(),
   notes: z.string().nullish(),
   approved: zFlag.nullish(),
+  /** TEAM-7 — why the time was changed. Kept in the timesheet's history beside what changed. */
+  reason: z.string().nullish(),
 }).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -29,6 +34,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const { data: existing } = await supabase.from('pos_timesheets')
     .select('*').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  // TEAM-7 job 9 — the lock: a closed pay period, or hours already paid, refuses in words.
+  { const why = await lockedWhy(bid, existing, [await venueDayOf(bid, String(existing.clock_in))]); if (why) return NextResponse.json({ error: why, code: 'locked' }, { status: 409 }) }
   if (existing.approved) return NextResponse.json({ error: 'Cannot edit an approved timesheet' }, { status: 409 })
   // TEAM-3 — a manager can never edit or approve their own timesheet; each use is recorded first, with who and when.
   if (isOwn(actor, existing.staff_member_id as string | null)) return deny(OWN_RECORD)
@@ -48,6 +55,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       update[k] = at.toISOString()
     }
   }
+  // Nor may an open timesheet be moved into a closed period.
+  if (update.clock_in) { const why = await lockedWhy(bid, null, [await venueDayOf(bid, String(update.clock_in))]); if (why) return NextResponse.json({ error: why, code: 'locked' }, { status: 409 }) }
   if (body.break_minutes !== undefined) update.break_minutes = Number(body.break_minutes) || 0
   if (body.notes !== undefined) update.notes = body.notes ?? null
 
@@ -66,8 +75,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   // TEAM-3 — edit history: what the clock said before a person changed it, who changed it and when, kept on the timesheet itself.
   const was = { clock_in: existing.clock_in ?? null, clock_out: existing.clock_out ?? null, break_minutes: Number(existing.break_minutes) || 0 }
   const now = { clock_in: update.clock_in ?? was.clock_in, clock_out: update.clock_out ?? was.clock_out, break_minutes: update.break_minutes !== undefined ? Number(update.break_minutes) || 0 : was.break_minutes }
-  if (was.clock_in !== now.clock_in || was.clock_out !== now.clock_out || was.break_minutes !== now.break_minutes) {
-    update.allowances = [...entriesOf(existing.allowances), { type: 'edit', at: new Date().toISOString(), by: user.id, ...(actor.kind === 'manager' ? { by_name: actor.name } : {}), was, now }]
+  const at = new Date().toISOString(), edited = was.clock_in !== now.clock_in || was.clock_out !== now.clock_out || was.break_minutes !== now.break_minutes
+  if (edited) {
+    // Job 8 — the person confirmed the hours as they were: a changed time has to be confirmed again.
+    if (existing.staff_confirmed_at) update.staff_confirmed_at = null
+    update.allowances = [...entriesOf(existing.allowances), { type: 'edit', at, by: user.id, ...(actor.kind === 'manager' ? { by_name: actor.name } : {}), was, now, ...(String(body.reason ?? '').trim() ? { why: String(body.reason).trim().slice(0, 300) } : {}) }]
   }
 
   if (body.approved === true) {
@@ -84,7 +96,10 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data && update.allowances) return NextResponse.json({ error: 'That timesheet changed while you were saving. Reload and try again.' }, { status: 409 })
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  return NextResponse.json({ timesheet: data })
+  // Job 8 — the same change as rows in timesheet_edits. The entry above went in with the change itself, so if these rows cannot be
+  // written the change still has its record; that is logged, and said in the answer.
+  const missed = edited ? await writeEdits(bid, { sheetId: params.id, staffId: (existing.staff_member_id as string | null) ?? null, by: user.id, byName: actor.kind === 'manager' ? actor.name : 'The owner', at, reason: body.reason, changes: (['clock_in', 'clock_out', 'break_minutes'] as const).filter(k => was[k] !== now[k]).map(k => ({ field: k, old: was[k], new: now[k] })) }) : null
+  return NextResponse.json({ timesheet: data, ...(missed ? { history_warning: 'The change is saved and is on the timesheet’s own history, but not in the change table.' } : {}) })
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
@@ -95,6 +110,8 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   // LIVE-REPAIR-4 A1 — scope the delete to the caller's business; supabaseAdmin bypasses RLS,
   // so without the business_id filter any signed-in user could delete any business's timesheet.
   const { supabaseAdmin } = await import('@/lib/supabase-admin')
+  const refused = await beforeRemoving(bid, params.id, user.id)
+  if (refused) return refused
   const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
     .delete().eq('id', params.id).eq('business_id', bid).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

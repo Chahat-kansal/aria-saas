@@ -4,6 +4,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { TimesheetReview } from '@/components/staff/TimesheetReview'
 import TimesheetExport from '@/components/staff/TimesheetExport'
+import { Timecard } from '@/components/staff/Timecard'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueMonday } from '@/lib/staff/schedule-week'
 import { addDaysYmd } from '@/lib/date-au'
@@ -42,6 +43,11 @@ export default function TimesheetsPage() {
   const [stamp, setStamp] = useState(0)
   // TEAM-1 — "Check" on the Staff page opens the week that needs it.
   useEffect(() => { const w = new URLSearchParams(window.location.search).get('week'); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(w) }, [])
+  // TEAM-7 — ?person=<staff id> (or ?staff=) opens that person's timecard for the week in the address, instead of the list.
+  const [person, setPerson] = useState<string | null>(null), [addressRead, setAddressRead] = useState(false)
+  useEffect(() => { const q = new URLSearchParams(window.location.search); setPerson(q.get('person') || q.get('staff') || null); setAddressRead(true) }, [])
+  // The week shown is kept in the address, so a link copied from here, or the way back from a timecard, opens the same week.
+  const showWeek = (w: string) => { setWeekStart(w); window.history.replaceState(null, '', `${window.location.pathname}?week=${w}`) }
 
   const want = useRef(weekStart); want.current = weekStart
   const read = useReader()
@@ -88,8 +94,8 @@ export default function TimesheetsPage() {
     load()
   }
 
-  const prevWeek = () => { const d = new Date(weekStart + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); setWeekStart(d.toISOString().slice(0, 10)) }
-  const nextWeek = () => { const d = new Date(weekStart + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); setWeekStart(d.toISOString().slice(0, 10)) }
+  const prevWeek = () => { const d = new Date(weekStart + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); showWeek(d.toISOString().slice(0, 10)) }
+  const nextWeek = () => { const d = new Date(weekStart + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); showWeek(d.toISOString().slice(0, 10)) }
 
   const totalHours = timesheets.reduce((s, t) => s + (Number(t.hours_worked) || 0), 0)
   const totalPay = timesheets.reduce((s, t) => s + (t.award_pay_cents ?? 0), 0)
@@ -109,13 +115,16 @@ export default function TimesheetsPage() {
 
   const weekEnd = (() => { const d = new Date(weekStart + 'T12:00:00Z'); d.setDate(d.getDate() + 6); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) })()
 
+  // TEAM-7 (bars 22, 23) — one person's timecard takes the page; "Everyone this week" on it comes back to the list.
+  if (person && addressRead) return <div className="m-pad" style={{ padding: '12px 20px', color: C.text, fontFamily: 'Inter, sans-serif' }}><Timecard staffId={person} week={weekStart} /></div>
+
   return (
-    <div className="m-pad" style={{ padding: 24, maxWidth: 1000, color: C.text, fontFamily: 'Inter, sans-serif' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700 }}>Timesheets</h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+    <div className="m-pad" style={{ padding: '12px 24px 24px', maxWidth: 1180, color: C.text, fontFamily: 'Inter, sans-serif' }}>
+      {/* Header. TEAM-7 — the title and the week share one line, and the check comes first, so a laptop shows the people to look at without scrolling. */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Timesheets</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={prevWeek} style={{ ...INP, padding: '4px 10px', cursor: 'pointer' }}>‹</button>
             <span style={{ fontSize: 13, fontWeight: 500, minWidth: 180, textAlign: 'center' }}>
               {new Date(weekStart + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – {weekEnd}
@@ -127,6 +136,10 @@ export default function TimesheetsPage() {
           <button onClick={() => setShowAddForm(v => !v)} style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>+ Add entry</button>
         </div>
       </div>
+
+      {/* TEAM-5 — the one place to approve: the clean ones together, the rest one at a time with what is wrong beside them. */}
+      <div id="timesheet-check" style={{ scrollMarginTop: 80 }} />
+      <TimesheetReview weekStart={weekStart} stamp={stamp} onChanged={() => void load()} />
 
       {business?.id && <TimesheetExport week={weekStart} />}
 
@@ -145,10 +158,6 @@ export default function TimesheetsPage() {
           </div>
         ))}
       </div>
-
-      {/* TEAM-5 — the one place to approve: the clean ones together, the rest one at a time with what is wrong beside them. */}
-      <div id="timesheet-check" style={{ scrollMarginTop: 80 }} />
-      <TimesheetReview weekStart={weekStart} stamp={stamp} onChanged={() => void load()} />
 
       {/* Manual entry form */}
       {showAddForm && (
@@ -208,7 +217,7 @@ export default function TimesheetsPage() {
           {Object.entries(byStaff).map(([name, data]) => (
             <div key={name} style={{ background: C.card, borderRadius: 14, overflow: 'hidden' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto auto', gap: 16, alignItems: 'center', padding: '12px 16px', background: 'rgba(127,184,151,0.06)', borderBottom: `1px solid ${C.border}` }}>
-                <span style={{ fontWeight: 700, fontSize: 14 }}>{name}</span>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>{name}{data.sheets[0]?.staff_member_id && <a href={`/dashboard/staff/timecard?staff=${data.sheets[0].staff_member_id}&week=${weekStart}`} style={{ marginLeft: 10, fontWeight: 600, fontSize: 14, color: C.green, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Timecard</a>}</span>
                 <span style={{ fontSize: 12, color: C.green }}>{fmtHours(data.hours)}</span>
                 <span style={{ fontSize: 12, color: C.muted }}>${(data.pay / 100).toFixed(2)}</span>
                 {data.hours > 38 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: 'rgba(239,68,68,0.15)', color: C.red }}>⚠ {fmtHours(data.hours - 38)} OT</span>}

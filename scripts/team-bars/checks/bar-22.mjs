@@ -52,8 +52,11 @@ export default async function (t) {
   // ── printable ──
   await must(card, 'timecard-print')
   await p.emulateMedia({ media: 'print' }); await p.waitForTimeout(400)
-  const print = await p.evaluate(s => { const c = document.querySelector(s), r = c?.getBoundingClientRect(), nav = document.querySelector('nav, aside'); return { card: !!r && r.width > 300 && getComputedStyle(c).display !== 'none', navHidden: !nav || getComputedStyle(nav).display === 'none' || nav.getBoundingClientRect().width === 0 } }, sel('timecard', { 'staff-id': me.id }))
+  // Hidden for print can be done by display or by visibility; both leave it off the paper. (Only display was looked at: the check's own fault.)
+  const print = await p.evaluate(s => { const on = e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return c.display !== 'none' && c.visibility === 'visible' && r.width > 0 && r.height > 0 }, c = document.querySelector(s); return { card: !!c && on(c) && c.getBoundingClientRect().width > 300, left: [...document.querySelectorAll('nav, aside, header')].filter(e => !e.closest(s) && !e.contains(c)).filter(e => on(e) || [...e.querySelectorAll('a, button')].some(on)).length } }, sel('timecard', { 'staff-id': me.id }))
+  const pages = ((await p.pdf({ preferCSSPageSize: true }).catch(() => Buffer.from(''))).toString('latin1').match(/\/Type\s*\/Page(?!s)/g) ?? []).length
   await p.emulateMedia({ media: 'screen' })
-  t.shown('printing shows the timecard and not the menus', print.card && print.navHidden, `timecard ${print.card ? 'prints' : 'does not print'}, menus ${print.navHidden ? 'hidden' : 'still there'}`, 'timecard only')
+  t.shown('printing shows the timecard and not the menus', print.card && print.left === 0, `timecard ${print.card ? 'prints' : 'does not print'}, ${print.left} menus still on the paper`, 'timecard only')
+  t.note(`Printed, it comes to ${pages || 'an unknown number of'} page${pages === 1 ? '' : 's'}.`)
   t.measured(`${right} of ${after.length} days right; fits one screen: ${fits ? 'yes' : 'no'}; pay types add to ${summed} of ${worked} h; balance ${bal ?? 'none'} against ${theirs ?? 'unknown'}; edit kept: ${kept ? 'yes' : 'no'}`)
 }

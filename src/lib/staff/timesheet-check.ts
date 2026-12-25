@@ -7,7 +7,7 @@
  * Pure and client-safe.
  */
 import { minimumLeft, type Visit } from './engagements'
-import { priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
+import { priceShiftPay, type PayFlag, type PayLineType, type VerifiedAwardKind } from './award-pay'
 import type { AuState } from '@/lib/au-public-holidays'
 import { localWallClock } from './award-pay'
 import { mealMinutesNeeded, payExtras, type PayPerson } from './award-rules'
@@ -17,7 +17,7 @@ export const DRIFT_MIN = 15
 export const BREAK_NEEDED_AFTER_H = 5
 export const OPEN_TOO_LONG_H = 16
 
-export type IssueKind = 'no_clock_out' | 'late' | 'left_early' | 'longer' | 'missed_break' | 'short_break' | 'short_shift' | 'not_rostered' | 'no_rate' | 'finish_entered_later' | 'not_linked' | 'overlap'
+export type IssueKind = 'no_clock_out' | 'late' | 'left_early' | 'longer' | 'missed_break' | 'short_break' | /** TEAM-7 — a break longer than the rostered one. */ 'long_break' | 'short_shift' | 'not_rostered' | 'no_rate' | 'finish_entered_later' | 'not_linked' | 'overlap'
   // TEAM-2 — how it was clocked: with no signal, far from the venue, with no location or photo, or a question worth asking.
   | 'offline' | 'far_away' | 'no_location' | 'no_photo' | 'buddy' | 'query'
   // TEAM-2 — went ahead against one of the owner's clock rules, and an answer at the clock worth a look.
@@ -33,7 +33,15 @@ export interface Checked {
   late_min?: number | null; over_min?: number | null
   /** Hours added to reach the award's shortest shift, and what was changed after the clock, newest last. */
   topup_hours?: number; history?: string[]
+  /** TEAM-7 — the break taken and the break rostered, minutes (rostered is null when there was no shift to compare with). */
+  break_min?: number; planned_break_min?: number | null
+  /** TEAM-7 — the area the person works in; null = not recorded. */
+  area?: string | null
+  /** TEAM-7 (bar 24) — the pay for this timesheet split by type. Money sits under `pay_cents` and `pay_rate_cents` so hidePay blanks it for a manager who may not see pay. */
+  pay_lines?: SheetPayLine[]
 }
+/** One type of pay on one timesheet. The same lines as award-pay.ts PayLine, with the money under the names hidePay knows. */
+export interface SheetPayLine { type: PayLineType; hours: number; pay_rate_cents: number | null; pay_cents: number | null; multiplier: number | null; reason: string; overtime_tier?: 'verified' | 'unverified' }
 export interface PayContext { awards: VerifiedAwardKind[]; state: AuState; timezone: string }
 
 const min = (wall: string) => Date.parse(wall.slice(0, 16) + ':00Z') / 60_000
@@ -43,15 +51,16 @@ export const span = (m: number) => { const h = Math.floor(m / 60), r = Math.roun
  * TEAM-3 — `person` (classification level, date of birth…) lets the engine use their own award minimum, and the award's
  * extras are always applied: paid up to the shortest shift, and the loading for a meal break that was needed and not recorded.
  */
-export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes' | 'break_type'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit): { cents: number | null; hours: number | null; flags: PayFlag[]; topup_hours?: number } {
+export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes' | 'break_type'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit): { cents: number | null; hours: number | null; flags: PayFlag[]; topup_hours?: number; lines?: SheetPayLine[] } {
   if (!s.clock_out) return { cents: null, hours: null, flags: [] }
   const rate = Number(s.pay_rate_cents) || Number(rateOnFile) || null
   const worked = Math.max(0, (Date.parse(s.clock_out) - Date.parse(s.clock_in)) / 3600_000 - (s.break_type === 'paid' ? 0 : Number(s.break_minutes) || 0) / 60)
   const hours = s.hours_worked != null && Number(s.hours_worked) > 0 ? Number(s.hours_worked) : +worked.toFixed(2)
   if (!rate) return { cents: null, hours, flags: ['rate_unknown'] }
   const x = payExtras(person, employmentType, c.awards, localWallClock(s.clock_in, c.timezone).slice(0, 10), { workedHours: hours, breakMinutes: Number(s.break_minutes) || 0 })
-  const p = priceShiftPay({ start: s.clock_in, end: s.clock_out, paidHours: hours, rateCents: rate, employmentType, awards: c.awards, state: c.state, timezone: c.timezone, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, visit), missedMeal: x.missedMeal })
-  return { cents: p.cents, hours, flags: p.flags, ...(p.topup_hours ? { topup_hours: p.topup_hours } : {}) }
+  const p = priceShiftPay({ start: s.clock_in, end: s.clock_out, paidHours: hours, rateCents: rate, employmentType, awards: c.awards, state: c.state, timezone: c.timezone, floor: x.floor, minEngagementHours: minimumLeft(x.minEngagementHours, visit), missedMeal: x.missedMeal, juniorWords: x.notes.find(n => n.startsWith('Junior rate:')) ?? null })
+  const lines: SheetPayLine[] = p.lines.map(l => ({ type: l.type, hours: l.hours, pay_rate_cents: l.rate_cents, pay_cents: l.cents, multiplier: l.multiplier, reason: l.reason, ...(l.overtime_tier ? { overtime_tier: l.overtime_tier } : {}) }))
+  return { cents: p.cents, hours, flags: p.flags, ...(p.topup_hours ? { topup_hours: p.topup_hours } : {}), lines }
 }
 
 export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: boolean, employmentType: string | null, c: PayContext, now: string, rateOnFile: number | null = null, person: PayPerson | null = null, visit?: Visit): Checked {
@@ -82,6 +91,9 @@ export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: b
     const extra = pay.flags.includes('missed_meal_extra') ? ' The award adds 50% for each hour worked past the sixth when no meal break is given; that is in the pay shown.' : ''
     if (need > 0 && took === 0) add('missed_break', `Worked ${span(onSite)} with no break recorded.${need > 1 ? ` The award asks for an unpaid meal break of at least ${need} minutes on a shift that long.` : ''}${extra}`)
     else if (need > took) add('short_break', `Took a ${took}-minute break on a ${span(onSite)} shift. The award asks for at least ${need} minutes.${extra}`)
+    // TEAM-7 — a break longer than the one rostered, by more than the same few minutes of grace a late start gets.
+    const rosteredBreak = planned ? Number(planned.break_minutes) || 0 : 0
+    if (rosteredBreak > 0 && took > rosteredBreak + GRACE_MIN) add('long_break', `Took a ${took} min break on a ${rosteredBreak} min one: ${took - rosteredBreak} min over.`)
     if (visit?.tap && visit.last) add('short_shift', 'On the clock for under 10 minutes, so only that time is paid. If this was someone trying the clock, there is nothing to do. If they came in for a shift and were sent home, the award’s shortest shift is owed: change the finish time.')
     if (pay.topup_hours) add('short_shift', `Shorter than the award’s minimum shift, so ${pay.topup_hours} more ${pay.topup_hours === 1 ? 'hour is' : 'hours are'} paid.`)
     if (pay.cents === null) add('no_rate', 'No pay rate on file, so the pay is unknown.')
@@ -93,6 +105,8 @@ export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: b
     hours: pay.hours, pay_cents: pay.cents, pay_flags: pay.flags, planned: planned ? `${planned.start_time.slice(11, 16)}–${planned.end_time.slice(11, 16)}` : null, from_phone: !!s.from_phone,
     approved: s.approved === true, issues, clean: !!s.clock_out && issues.length === 0, running,
     late_min: lateMin, over_min: overMin, ...(pay.topup_hours ? { topup_hours: pay.topup_hours } : {}),
+    break_min: Number(s.break_minutes) || 0, planned_break_min: planned ? Number(planned.break_minutes) || 0 : null,
+    ...(pay.lines?.length ? { pay_lines: pay.lines } : {}),
   }
 }
 

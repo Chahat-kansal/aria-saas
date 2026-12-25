@@ -4,7 +4,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
 import { localWallClock } from './award-pay'
 import { loadAwardContext, loadPayPersons } from './roster'
-import { loadTeamDays, shiftForClockIn, type TeamDays } from './rostered'
+import { loadAbsences, loadTeamDays, shiftForClockIn, type TeamDays } from './rostered'
+import type { Absent } from './timesheet-exceptions'
 import { mondayOf, venueDayWindow } from './schedule-week'
 import { entriesOf, finishedLater, isFromPhone } from './time-clock'
 import { visits } from './engagements'
@@ -13,7 +14,7 @@ import { buddySignals, clockIssues, type PunchFact } from './clock-checks'
 import { questionWords } from './timesheet-query'
 import { checkSheet, markOverlaps, markSignals, type Checked, type PayContext, type SheetIn } from './timesheet-check'
 
-export interface CheckedDays { sheets: Checked[]; roster_published: boolean; team: TeamDays; pay: PayContext }
+export interface CheckedDays { sheets: Checked[]; roster_published: boolean; team: TeamDays; pay: PayContext; /** TEAM-7 — published shifts that have finished with no clock-in against them, and no approved leave that day. */ absent: Absent[] }
 
 export async function loadCheckedDays(businessId: string, from: string, to: string, opts: { staffId?: string; now?: Date } = {}): Promise<CheckedDays> {
   const ctx = await loadAwardContext(businessId), tz = ctx.timezone as string
@@ -24,12 +25,12 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
   if (opts.staffId) q = q.eq('staff_member_id', opts.staffId)
   const [sheetQ, staffQ, team] = await Promise.all([
     allRows(q.order('clock_in').order('id')),
-    supabaseAdmin.from('staff_members').select('id,employment_type,pay_rate_cents').eq('business_id', businessId),
+    supabaseAdmin.from('staff_members').select('id,employment_type,pay_rate_cents,department').eq('business_id', businessId),
     loadTeamDays(businessId, addDaysYmd(from, -1), addDaysYmd(to, 1), tz),
   ])
   if (sheetQ.error) throw new Error('pos_timesheets read failed: ' + sheetQ.error.message)
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
-  const staff = new Map(((staffQ.data ?? []) as Array<{ id: string; employment_type: string | null; pay_rate_cents: number | null }>).map(s => [s.id, s]))
+  const staff = new Map(((staffQ.data ?? []) as Array<{ id: string; employment_type: string | null; pay_rate_cents: number | null; department?: string | null }>).map(s => [s.id, s]))
   const raw = (sheetQ.data ?? []) as Array<SheetIn & { allowances: unknown }>
   const rows: SheetIn[] = raw.map(({ allowances, ...s }) => ({ ...s, finish_entered_later: finishedLater(allowances), from_phone: isFromPhone(allowances), extra: [...clockIssues(allowances, tz), ...ruleLines(allowances), ...(questionWords(allowances) ? [{ kind: 'query' as const, text: questionWords(allowances)! }] : [])] }))
   const published = team.shifts.filter(s => s.published)
@@ -50,7 +51,19 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
     const wall = localWallClock(s.clock_in, tz), who = s.staff_member_id ? staff.get(s.staff_member_id) : undefined
     return checkSheet(s, shiftForClockIn(published, s.staff_member_id, wall), team.publishedWeeks.has(mondayOf(wall.slice(0, 10))), who?.employment_type ?? null, pay, now, who?.pay_rate_cents ?? null, s.staff_member_id ? persons[s.staff_member_id] ?? null : null, seen.get(s))
   })), buddySignals(punches)).map(k => (history.get(k.id)?.length ? { ...k, history: history.get(k.id) } : k))
-  return { sheets, roster_published: team.publishedWeeks.has(mondayOf(from)), team, pay }
+    // TEAM-7 — the area the person works in (staff_members.department), for the exceptions table. null = not recorded.
+    .map(k => ({ ...k, area: (k.staff_member_id ? staff.get(k.staff_member_id)?.department : null) ?? null }))
+  // TEAM-7 — rostered and never clocked in: a published shift in these dates that has finished, that no timesheet of that
+  // person belongs to (the same matching as "late": nearest start within 6 hours), on a day they were not on approved leave.
+  const taken = new Set<unknown>()
+  for (const s of rows) { const plan = shiftForClockIn(published, s.staff_member_id, localWallClock(s.clock_in, tz)); if (plan) taken.add(plan) }
+  const nowWall = localWallClock(now, tz)
+  const missed = published.filter(s => !taken.has(s) && s.staff_member_id && s.start_time.slice(0, 10) >= from && s.start_time.slice(0, 10) <= to && s.end_time.slice(0, 16) < nowWall && (!opts.staffId || s.staff_member_id === opts.staffId))
+  const onLeave = missed.length ? (await loadAbsences(businessId, from, to)).leave.filter(l => l.status === 'approved' && !l.part) : []
+  const absent: Absent[] = missed
+    .filter(s => !onLeave.some(l => l.staff_id === s.staff_member_id && l.start_date <= s.start_time.slice(0, 10) && l.end_date >= s.start_time.slice(0, 10)))
+    .map(s => ({ staff_member_id: s.staff_member_id, name: s.staff_name, area: staff.get(s.staff_member_id)?.department ?? null, date: s.start_time.slice(0, 10), planned: `${s.start_time.slice(11, 16)}–${s.end_time.slice(11, 16)}`, shift_id: s.id }))
+  return { sheets, roster_published: team.publishedWeeks.has(mondayOf(from)), team, pay, absent }
 }
 
 /** Who changed a timesheet after the clock, and what, in words. Written by the edit route and the auto-approve job into pos_timesheets.allowances. */
@@ -58,13 +71,20 @@ export function historyLines(allowances: unknown, tz: string): string[] {
   const t = (iso: unknown) => (typeof iso === 'string' && iso ? localWallClock(iso, tz).slice(11, 16) : 'none')
   const day = (iso: unknown) => (typeof iso === 'string' ? localWallClock(iso, tz).slice(0, 10).split('-').reverse().join('/') : '')
   return entriesOf(allowances).flatMap(raw => {
-    const e = raw as { type?: string; at?: string; by_name?: string; was?: Record<string, unknown>; now?: Record<string, unknown>; tolerance_min?: number }
+    const e = raw as { type?: string; at?: string; by_name?: string; was?: Record<string, unknown>; now?: Record<string, unknown>; tolerance_min?: number; why?: string }
     if (e.type === 'auto_approved') return [`Approved by your rule on ${day(e.at)}: inside ${e.tolerance_min} minutes of the roster.`]
+    if (e.type === 'added') return [`${e.by_name ?? 'The owner'} added this by hand on ${day(e.at)}.${typeof e.why === 'string' && e.why.trim() ? ` Why: ${e.why.trim()}` : ''}`]
     if (e.type !== 'edit') return []
     const parts: string[] = []
-    if (e.was?.clock_in !== e.now?.clock_in) parts.push(`start ${t(e.was?.clock_in)} to ${t(e.now?.clock_in)}`)
-    if (e.was?.clock_out !== e.now?.clock_out) parts.push(`finish ${t(e.was?.clock_out)} to ${t(e.now?.clock_out)}`)
+    // TEAM-7 — the same instant can be written two ways ("…Z" and "…+00:00"); only a time that reads differently is a change.
+    // And a time that still reads as the same minute (a clock's 14:15:27 saved again as 14:15) is not one either.
+    const minute = (v: unknown) => (typeof v === 'string' && v ? localWallClock(v, tz).slice(0, 16) : v ?? null)
+    const moved = (a: unknown, b: unknown) => minute(a) !== minute(b)
+    if (moved(e.was?.clock_in, e.now?.clock_in)) parts.push(`start ${t(e.was?.clock_in)} to ${t(e.now?.clock_in)}`)
+    if (moved(e.was?.clock_out, e.now?.clock_out)) parts.push(`finish ${t(e.was?.clock_out)} to ${t(e.now?.clock_out)}`)
     if (e.was?.break_minutes !== e.now?.break_minutes) parts.push(`break ${Number(e.was?.break_minutes) || 0} to ${Number(e.now?.break_minutes) || 0} min`)
-    return parts.length ? [`${e.by_name ?? 'The owner'} changed ${parts.join(', ')} on ${day(e.at)}.`] : []
+    // TEAM-7 — the reason typed with the change is kept beside it (older changes have none).
+    const why = typeof e.why === 'string' && e.why.trim() ? ` Why: ${e.why.trim()}` : ''
+    return parts.length ? [`${e.by_name ?? 'The owner'} changed ${parts.join(', ')} on ${day(e.at)}.${why}`] : []
   })
 }

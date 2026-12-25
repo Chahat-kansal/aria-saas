@@ -8,6 +8,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
+import { beforeRemoving } from '@/lib/staff/timesheet-remove'
+import { lockedWhy, venueDayOf } from '@/lib/staff/payroll-periods'
+import { writeEdits } from '@/lib/staff/timesheet-edits'
 import { addDaysYmd } from '@/lib/date-au'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { loadCheckedDays } from '@/lib/staff/timesheet-check-load'
@@ -22,6 +25,8 @@ const TimesheetCreateBody = z.object({
   break_minutes: zNumeric.nullish(),
   break_type: z.string().nullish(),
   notes: z.string().nullish(),
+  /** TEAM-7 — why the entry was added by hand. Kept in the timesheet's history. */
+  reason: z.string().nullish(),
 }).passthrough()
 
 async function _GET(req: Request) {
@@ -62,6 +67,9 @@ async function _POST(req: Request) {
   if (Number.isNaN(clockIn.getTime()) || (clockOut && Number.isNaN(clockOut.getTime()))) return NextResponse.json({ error: 'Those times could not be read. Check the date and the clock in and out times.' }, { status: 400 })
   if (clockOut && clockOut <= clockIn) return NextResponse.json({ error: 'Clock out has to be after clock in.' }, { status: 400 })
 
+  // TEAM-7 job 9 — hours cannot be slipped into a closed pay period.
+  { const why = await lockedWhy(bid, null, [await venueDayOf(bid, clockIn.toISOString())]); if (why) return NextResponse.json({ error: why, code: 'locked' }, { status: 409 }) }
+
   let staffName = 'Manual entry'
   let payRateCents = 0
 
@@ -92,6 +100,7 @@ async function _POST(req: Request) {
   const totalPayCents = Math.round(hours * payRateCents)
   const overtimePay = Math.round(overtimeHours * payRateCents * 1.5)
 
+  const at = new Date().toISOString()
   const { data, error } = await supabaseAdmin.from('pos_timesheets').insert({
     business_id: bid,
     staff_member_id: body.staff_member_id ?? null,
@@ -106,11 +115,15 @@ async function _POST(req: Request) {
     is_overtime: overtimeHours > 0,
     overtime_cents: overtimePay,
     notes: (body as any).notes ?? null,
+    // TEAM-7 — an entry typed in by hand says so in its own history, with the reason given.
+    ...(String(body.reason ?? '').trim() ? { allowances: [{ type: 'added', at, by: g.user.id, why: String(body.reason).trim().slice(0, 300) }] } : {}),
     status: body.clock_out ? 'pending' : 'active',
     updated_at: new Date().toISOString(),
   }).select('*').single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Job 8 — an entry typed in by hand is a change too: who added it, when and why.
+  await writeEdits(bid, { sheetId: String((data as { id: string }).id), staffId: body.staff_member_id ?? null, by: g.user.id, byName: 'The owner', at, reason: body.reason, changes: [{ field: 'added', old: null, new: `${clockIn.toISOString()} to ${clockOut?.toISOString() ?? 'no finish'}` }] })
   return NextResponse.json({ timesheet: data }, { status: 201 })
 }
 
@@ -118,9 +131,11 @@ async function _DELETE(req: Request) {
   // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
   const g = await ownerRoute()
   if ('denied' in g) return g.denied
-  const { bid } = g
+  const { bid, user } = g
   const id = new URL(req.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+  const refused = await beforeRemoving(bid, id, user.id)
+  if (refused) return refused
   // LIVE-REPAIR-4 A2 — scope the delete to the caller's business (supabaseAdmin bypasses RLS).
   const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
     .delete().eq('id', id).eq('business_id', bid).select('id')
