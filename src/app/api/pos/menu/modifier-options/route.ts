@@ -1,3 +1,4 @@
+import { bothOptionPrices } from '@/lib/pos/option-price'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
       business_id: bid,
       group_id,
       name: name.trim(),
-      price_adjustment: price_adjustment ?? 0,
+      ...bothOptionPrices({ price_adjustment: price_adjustment ?? 0 }),
       allow_quantity: allow_quantity ?? false,
       max_quantity: max_quantity ?? 1,
       is_default: is_default ?? false,

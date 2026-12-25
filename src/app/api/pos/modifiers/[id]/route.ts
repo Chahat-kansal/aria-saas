@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { bothOptionPrices } from '@/lib/pos/option-price'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -36,6 +37,7 @@ async function _PATCH(req: Request, { params }: Params) {
   const allowed = ['name', 'price_adjustment', 'price_per_size', 'is_default', 'allow_quantity', 'max_quantity', 'is_active', 'display_order', 'inventory_link']
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   for (const k of allowed) if (k in body) updates[k] = body[k]
+  Object.assign(updates, bothOptionPrices(updates))
 
   const { data, error } = await supabase.from('pos_modifiers').update(updates).eq('id', id).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

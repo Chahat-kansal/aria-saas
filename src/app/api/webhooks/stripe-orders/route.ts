@@ -12,6 +12,7 @@ import {
   linkCardToIdentity, resolveIdentityByCardFingerprint,
   sendCardLinkedNotice, logCardLinkEvent,
 } from '@/lib/loyalty/card-link'
+import { GIFT_KIND, issueGift } from '@/lib/cx/gifts'
 import { promoteOnlineSaleToCompleted } from '@/lib/pos/promote-online-sale'
 
 // ORD-PAYMENT webhook — on payment_intent.succeeded:
@@ -57,6 +58,11 @@ export async function POST(req: Request) {
 
   const pi = event.data.object as Stripe.PaymentIntent
   const meta = (pi.metadata ?? {}) as Record<string, string>
+  // CX-APP-2 — a gift card bought in the customer app. The buyer's page makes it too; one payment is one card.
+  if (meta.kind === GIFT_KIND) {
+    const made = await issueGift(pi)
+    return made.ok || !made.retry ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'gift card not saved' }, { status: 500 })
+  }
   if (meta.kind !== 'online_order') return NextResponse.json({ ok: true })
 
   const orderId = meta.order_id

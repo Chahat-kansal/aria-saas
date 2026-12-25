@@ -73,6 +73,7 @@ export const PRODUCT_MAP: ProductEntry[] = [
   { feature: 'Inventory', route: '/dashboard/inventory', aliases: ['stock', 'products overview', 'inventory overview'], blurb: 'Inventory overview — levels, value, reorder alerts' },
   { feature: 'Cash Up', route: '/dashboard/cash-up', aliases: ['cash reconciliation', 'daily cash'], blurb: 'End-of-day cash reconciliation and close-out' },
   { feature: 'Reviews', route: '/dashboard/reviews', aliases: ['google reviews', 'customer reviews', 'reputation'], blurb: 'View and respond to Google reviews with AI-drafted replies' },
+  { feature: 'Customer app', route: '/dashboard/customer-app', aliases: ['ordering app', 'app home screen', 'seasonal home', 'scratch card', 'visit card', 'gift cards online', 'run out of an ingredient'], blurb: 'The app customers order in: seasonal home slides, what has run out today, ingredient notes, the visit card and online gift cards' },
   { feature: 'Customers (Dashboard)', route: '/dashboard/customers', aliases: ['customer list', 'crm', 'customer database'], blurb: 'Full customer profiles, spending history, loyalty, winback' },
   { feature: 'Marketing', route: '/dashboard/marketing', aliases: ['marketing hub', 'campaigns', 'email marketing'], blurb: 'Marketing campaigns, email, SMS, social scheduling' },
   { feature: 'Promotions (Dashboard)', route: '/dashboard/promotions', aliases: ['promotion management', 'discount campaigns'], blurb: 'Manage and analyse business-wide promotions' },

@@ -1,5 +1,6 @@
 'use client'
 import Mark from '@/components/pos/shop/Mark'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { StickyNote } from 'lucide-react'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useShopView } from '@/components/pos/shop/use-shop-view'
@@ -116,6 +117,27 @@ function BuildSummary({ item }: { item: OrderItem }) {
 
 // ── Order card ────────────────────────────────────────────────────────────────
 
+/** CX-APP-2 — one link for the shop's own driver. The customer then sees them on the map; nothing is saved. */
+function RiderLink({ orderId }: { orderId: string }) {
+  const [said, setSaid] = useState('')
+  async function make() {
+    setSaid('One moment…')
+    const d = await saveFetch('/api/rider-link', { method: 'POST', alone: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId }) }).then(r => r.json()).catch(() => null) as { path?: string } | null
+    if (!d?.path) { setSaid(''); return }
+    const url = window.location.origin + d.path
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Delivery', url }); setSaid('Sent') }
+      else { await navigator.clipboard.writeText(url); setSaid('Copied. Send it to your driver.') }
+    } catch (e) { setSaid((e as Error).name === 'AbortError' ? '' : url) }
+  }
+  return (
+    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <button onClick={() => void make()} style={{ minHeight: 40, padding: '0 14px', borderRadius: 9, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Share a link with your driver</button>
+      {said && <span role="status" style={{ fontSize: 12, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>{said}</span>}
+    </div>
+  )
+}
+
 function OrderCard({ order, onAdvance }: { order: OnlineOrder; onAdvance: (id: string, status: string) => Promise<void> }) {
   const [busy, setBusy] = useState('')
   const sm = STATUS_META[order.status] ?? STATUS_META.pending
@@ -177,6 +199,7 @@ function OrderCard({ order, onAdvance }: { order: OnlineOrder; onAdvance: (id: s
       {order.fulfillment_type === 'delivery' && (
         <div style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 600 }}>
           {'Deliver to: ' + (order.delivery_address || 'no address given, call the customer')}{Number(order.delivery_fee) > 0 ? ' · A$' + Number(order.delivery_fee).toFixed(2) + ' delivery fee' : ''}
+          {!['completed', 'cancelled', 'rejected'].includes(order.status) && <RiderLink orderId={order.id} />}
         </div>
       )}
 

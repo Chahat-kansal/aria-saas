@@ -1,10 +1,12 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import { CxTabBar } from '../CxTabBar'
 import { useVenue } from '@/components/public/venue'
 import { ItemLetter } from '@/components/public/ItemPicture'
 
+const Basket = dynamic(() => import('@lucasmarkes/hairline/react').then(m => m.Basket), { ssr: false })
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
@@ -138,7 +140,8 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
       <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, maxWidth: '28rem', margin: '0 auto' }}>
         <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
         <div style={{ paddingTop: 80, paddingLeft: 24, paddingRight: 24, textAlign: 'center' }}>
-          <div style={{ fontSize: 52, marginBottom: 16 }}>🛒</div>
+          {/* A line figure that tilts when touched (Hairline); drawn after the page, so it never slows it. */}
+          <div aria-hidden style={{ width: 210, margin: '0 auto 12px' }}><Basket theme="light" intensity={0.7} /></div>
           <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 36, color: INK, margin: '0 0 10px', fontWeight: 400 }}>
             Your cart
           </h1>
@@ -152,7 +155,6 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
               background: ACCENT, color: ACCENT_TEXT,
               borderRadius: 14, padding: '14px 28px',
               fontFamily: FB, fontSize: 15, fontWeight: 700, textDecoration: 'none',
-              boxShadow: '0 0 24px rgba(217,245,78,0.4)',
             }}
           >
             {words.browse}

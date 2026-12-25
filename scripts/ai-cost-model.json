@@ -482,6 +482,17 @@
       "usdPerBusinessPerDayHigh": 0.36,
       "basis": "Haiku pass: ~20k input over the tool loop + ~1,200 output at $1/$5 per M ≈ $0.026. Sonnet pass, needed about 1 in 4 times: ≈ $0.078, so ~$0.045 a job. Mid 0.3 jobs/business/day, high 8 (two goal batches). Built-in job skills are code ($0); documents and sales views were already priced on their own makers.",
       "rateCaveat": "Haiku 4.5 $1/$5 and Sonnet 4.6 $3/$15 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "cx_app_season",
+      "label": "CX-APP-2 — Aria drafts the customer app's seasonal home (only when the owner presses the button)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0005,
+      "usdPerBusinessPerDayHigh": 0.02,
+      "basis": "~3,600 input (up to 120 menu lines) + ~320 output on the cheap 'haiku' tier, priced at the Haiku 4.5 fallback $1/$5 per M = $0.0052 a press. Mid = about 3 presses a month; high = 4 presses in a day.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [

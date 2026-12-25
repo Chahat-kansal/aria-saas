@@ -7,7 +7,7 @@ const ORIGINAL_EXCLUDED = ['/pos', '/', '/login', '/signup', '/staff/login', '/s
 
 /** First path segments that are customer-, staff- or public-facing (never the owner's workspace). */
 const PUBLIC_SEGMENTS = new Set([
-  'inventory', 'kiosk', 'kiosk-tablet', 'pickup-display', 'display', 'book', 'menu', 'store', 'track',
+  'inventory', 'kiosk', 'kiosk-tablet', 'pickup-display', 'display', 'book', 'menu', 'store', 'track', 'deliver',
   'receipt', 'invoice', 'quote', 'share', 'shared', 'loyalty', 'in-store', 'staff-portal', 'about',
   'pricing', 'security', 'contact', 'privacy', 'terms', 'vs', 'docs', 'demo', 'download', 'install-chat',
   'community', 'staff', // EXTERNAL-1: the owner's button sat on the customer community and the staff portal
@@ -17,7 +17,7 @@ const PUBLIC_SEGMENTS = new Set([
 /** Every top-level route folder in src/app that is NOT the [slug] customer page. */
 const APP_SEGMENTS = new Set([
   'about', 'admin', 'api', 'auth', 'billing', 'book', 'bottletest', 'businesses', 'community', 'contact',
-  'dashboard', 'data-deletion', 'demo', 'dev', 'display', 'docs', 'download', 'forgot-password', 'goodbye',
+  'dashboard', 'data-deletion', 'deliver', 'demo', 'dev', 'display', 'docs', 'download', 'forgot-password', 'goodbye',
   'in-store', 'inngest', 'install-chat', 'inventory', 'invoice', 'kiosk', 'kiosk-tablet', 'login', 'loyalty',
   'menu', 'monitoring', 'offline', 'onboarding', 'owner', 'pickup-display', 'pos', 'pricing', 'print',
   'privacy', 'profile', 'quote', 'receipt', 'security', 'share', 'shared', 'signup', 'staff', 'staff-portal',

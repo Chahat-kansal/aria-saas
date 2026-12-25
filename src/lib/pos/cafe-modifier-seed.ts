@@ -3,6 +3,7 @@
  * Data only. Inserted via seedCafeModifierLibrary(business_id).
  * Covers Square + Toast + Starbucks customisation coverage.
  */
+import { bothOptionPrices } from '@/lib/pos/option-price'
 
 interface SeedModifier {
   name: string
@@ -386,7 +387,7 @@ export async function seedCafeModifierLibrary(
 
     if (mods.length > 0) {
       const modRows = mods.map(m => ({
-        ...m,
+        ...m, ...bothOptionPrices({ price_adjustment: m.price_adjustment }),
         group_id: group.id,
         business_id: businessId,
         is_active: true,

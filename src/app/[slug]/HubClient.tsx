@@ -1,6 +1,11 @@
 'use client'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
+import { SeasonHero, type SeasonSlide } from '@/components/cx/SeasonHero'
+import { VisitCard } from '@/components/cx/VisitCard'
+import type { CardView } from '@/lib/cx/visit-card-store'
+import { BadgeCheck, CalendarDays, ChevronRight, Gift, Globe, MessageCircle, MessageSquareHeart, Star, type LucideIcon } from 'lucide-react'
+import '@/components/cx/cx.css'
 import { CxTabBar } from './CxTabBar'
 import { useVenue } from '@/components/public/venue'
 import { ItemLetter } from '@/components/public/ItemPicture'
@@ -33,6 +38,8 @@ export interface HubBusiness {
   rewardThreshold: number | null
   heroImageUrl: string | null
   latestPost: { title: string; excerpt: string; imageUrl: string | null } | null
+  season?: { name: string; slides: SeasonSlide[] } | null
+  gifts?: boolean
 }
 
 interface UsualProduct {
@@ -59,6 +66,7 @@ export interface CxCustomer {
   recent_txns: unknown[]
   preload_txns: unknown[]
   usual_product: UsualProduct | null
+  card?: CardView | null
 }
 
 type Phase = 'guest' | 'ready'
@@ -96,7 +104,7 @@ async function track(businessId: string, target: string) {
 
 function IconPerson({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" style={{ display: 'block' }}>
+    <svg aria-hidden width={size} height={size} viewBox="0 0 16 16" fill="currentColor" style={{ display: 'block' }}>
       <circle cx="8" cy="5" r="3"/>
       <path d="M2 14c0-3.314 2.686-5 6-5s6 1.686 6 5" opacity="0.7"/>
     </svg>
@@ -144,7 +152,7 @@ function UsualStrip({ usual, slug }: { usual: UsualProduct; slug: string }) {
             boxShadow: '0 0 18px 4px rgba(217,245,78,0.5), inset 0 1px 0 rgba(255,255,255,0.35)',
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" style={{ display: 'block', flexShrink: 0 }}>
+          <svg aria-hidden width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" style={{ display: 'block', flexShrink: 0 }}>
             <path d="M4 8a7 7 0 1 1-1 4"/>
             <path d="M3 3v5h5"/>
           </svg>
@@ -171,7 +179,7 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
           Today&apos;s picks
         </h2>
         <a href={'/menu/' + slug} style={{ fontFamily: FB, fontSize: 14, fontWeight: 600, color: '#4b5563', textDecoration: 'none', padding: '12px 0 12px 12px', margin: '-12px 0' }}>
-          See all →
+          See all
         </a>
       </div>
       <div
@@ -181,7 +189,8 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
         {products.map(p => (
           <a
             key={p.id}
-            href={'/menu/' + slug}
+            className="cx-focus"
+            href={'/' + slug + '/item/' + p.id}
             style={{ flexShrink: 0, width: 160, borderRadius: 16, background: '#fff', overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', textDecoration: 'none', color: INK, display: 'block', opacity: isSoldOut(p) ? 0.55 : 1 }}
           >
             <div style={{
@@ -231,8 +240,8 @@ function WhatsNewCard({ post, slug }: { post: HubBusiness['latestPost']; slug: s
               {post.excerpt}
             </p>
           )}
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '5px 12px', fontFamily: FB, fontSize: 11, fontWeight: 700, boxShadow: '0 0 12px rgba(217,245,78,0.4)' }}>
-            View →
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: ACCENT, color: ACCENT_TEXT, borderRadius: 100, padding: '5px 12px', fontFamily: FB, fontSize: 11, fontWeight: 700}}>
+            View
           </span>
         </div>
       </a>
@@ -245,18 +254,20 @@ function WhatsNewCard({ post, slug }: { post: HubBusiness['latestPost']; slug: s
 function HubLinks({ biz, onTrack }: { biz: HubBusiness; onTrack: (t: string) => void }) {
   const { words } = useVenue()
   const has = (f: string) => biz.features.includes(f)
-  type HubCard = { target: string; title: string; sub: string; href: string; external?: boolean; emoji: string }
+  type HubCard = { target: string; title: string; sub: string; href: string; external?: boolean; Icon: LucideIcon }
   const cards: HubCard[] = []
   if (has('loyalty'))
-    cards.push({ target: 'loyalty', title: 'Loyalty rewards', sub: 'Earn points every visit', href: '/loyalty/' + biz.id, emoji: '⭐' })
+    cards.push({ target: 'loyalty', title: 'Loyalty rewards', sub: 'Earn points every visit', href: '/loyalty/' + biz.id, Icon: Star })
+  if (biz.gifts)
+    cards.push({ target: 'gift', title: 'Send a gift card', sub: 'Pay here, then share it from your phone', href: '/' + biz.slug + '/gift', Icon: Gift })
   if (has('booking') && biz.bookingSlug)
-    cards.push({ target: 'booking', title: 'Book with us', sub: words.bookHint, href: '/book/' + biz.bookingSlug, emoji: '📅' })
+    cards.push({ target: 'booking', title: 'Book with us', sub: words.bookHint, href: '/book/' + biz.bookingSlug, Icon: CalendarDays })
   if (has('community'))
-    cards.push({ target: 'community', title: 'Follow on Aria', sub: 'Latest posts & offers', href: '/community/' + biz.slug, emoji: '💬' })
+    cards.push({ target: 'community', title: 'Follow on Aria', sub: 'Latest posts & offers', href: '/community/' + biz.slug, Icon: MessageCircle })
   if (has('review') && biz.reviewUrl)
-    cards.push({ target: 'review', title: 'Leave a review', sub: 'Tell others about your visit', href: biz.reviewUrl, external: true, emoji: '⭐' })
+    cards.push({ target: 'review', title: 'Leave a review', sub: 'Tell others about your visit', href: biz.reviewUrl, external: true, Icon: MessageSquareHeart })
   if (has('website') && biz.website)
-    cards.push({ target: 'website', title: 'Visit our website', sub: (biz.website as string).replace(/^https?:\/\/(www\.)?/, ''), href: biz.website, external: true, emoji: '🌐' })
+    cards.push({ target: 'website', title: 'Visit our website', sub: (biz.website as string).replace(/^https?:\/\/(www\.)?/, ''), href: biz.website, external: true, Icon: Globe })
   if (!cards.length) return null
   return (
     <div style={{ marginBottom: 22 }}>
@@ -267,18 +278,19 @@ function HubLinks({ biz, onTrack }: { biz: HubBusiness; onTrack: (t: string) => 
         {cards.map(c => (
           <a
             key={c.target}
+            className="cx-focus"
             href={c.href}
             target={c.external ? '_blank' : undefined}
             rel={c.external ? 'noopener noreferrer' : undefined}
-            onClick={() => onTrack(c.target)}
+            onClick={() => { if (c.target !== 'gift') onTrack(c.target) }}
             style={{ display: 'flex', alignItems: 'center', gap: 14, background: '#fff', borderRadius: 18, padding: '14px 16px', textDecoration: 'none', color: INK, boxShadow: '0 2px 10px rgba(0,0,0,0.06)' }}
           >
-            <span style={{ fontSize: 22, flexShrink: 0, lineHeight: 1 }}>{c.emoji}</span>
+            <c.Icon size={18} strokeWidth={1.5} aria-hidden style={{ flexShrink: 0 }} />
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: 'block', fontFamily: FB, fontSize: 15, fontWeight: 600 }}>{c.title}</span>
               <span style={{ display: 'block', fontFamily: FB, fontSize: 13, color: INK_MUTED, marginTop: 1 }}>{c.sub}</span>
             </span>
-            <span style={{ width: 32, height: 32, borderRadius: 10, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 700, flexShrink: 0, color: ACCENT_TEXT }}>→</span>
+            <ChevronRight size={18} strokeWidth={1.5} aria-hidden style={{ flexShrink: 0, color: INK_MUTED }} />
           </a>
         ))}
       </div>
@@ -309,30 +321,10 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
     ? ('url(' + b.heroImageUrl + ') center / cover no-repeat, ' + warmGrad)
     : warmGrad
 
-  return (
-    <div style={{ width: '100%', maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK }}>
-      <style>{`
-        body { background: #f3efe4 }
-        @keyframes cx-spin { to { transform: rotate(360deg) } }
-        .cx-hscroll::-webkit-scrollbar { display: none }
-        *, *::before, *::after { box-sizing: border-box }
-        .-webkit-line-clamp { -webkit-line-clamp: 2; -webkit-box-orient: vertical; display: -webkit-box; overflow: hidden }
-      `}</style>
-
-      {/* ── HERO ── 45vh responsive, square bottom, sheet overlaps from below ─── */}
-      <div style={{ position: 'relative', height: '45vh', maxHeight: 420, minHeight: 340, zIndex: 1 }}>
-
-        {/* bg + gradient — full bleed, no radius */}
-        <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: heroBg }}>
-          <div style={{
-            position: 'absolute', inset: 0, pointerEvents: 'none',
-            background: 'linear-gradient(to bottom, rgba(0,0,0,0.42) 0%, transparent 38%, transparent 48%, rgba(0,0,0,0.72) 100%)',
-          }} />
-        </div>
-
-        {/* ── Header row ── overlaid on hero ────────────────────────── */}
+  // Drawn over whichever hero is showing.
+  const header = (
         <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0,
+          position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3,
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '52px 18px 0',
         }}>
@@ -341,16 +333,16 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
             <div style={{
               width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
               background: b.logoUrl ? ('url(' + b.logoUrl + ') center/cover') : 'rgba(255,255,255,0.2)',
-              boxShadow: '0 0 14px rgba(217,245,78,0.4), 0 2px 10px rgba(0,0,0,0.3)',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.3)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontFamily: FB, fontSize: 16, fontWeight: 800, color: '#fff',
             }}>
               {!b.logoUrl && b.name[0]}
             </div>
-            <span style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: '#fff', fontWeight: 600, letterSpacing: '-0.01em', textShadow: '0 1px 8px rgba(0,0,0,0.4)' }}>
+            <span style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: '#fff', fontWeight: 600, letterSpacing: '-0.01em', textShadow: '0 1px 8px rgba(0,0,0,0.4)', whiteSpace: 'nowrap' }}>
               {b.name}
               {b.verified && (
-                <span style={{ fontSize: 12, marginLeft: 5, opacity: 0.85 }}>✔</span>
+                <BadgeCheck size={16} strokeWidth={1.5} aria-label="Verified" style={{ marginLeft: 5, verticalAlign: '-2px' }} />
               )}
             </span>
           </div>
@@ -358,6 +350,7 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
           {/* Right: account avatar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
             <a
+              className="cx-focus"
               href={'/' + b.slug + '/account'}
               aria-label="Your account"
               style={{
@@ -374,6 +367,31 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
             </a>
           </div>
         </div>
+  )
+
+  return (
+    <div style={{ width: '100%', maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK }}>
+      <style>{`
+        body { background: #f3efe4 }
+        @keyframes cx-spin { to { transform: rotate(360deg) } }
+        .cx-hscroll::-webkit-scrollbar { display: none }
+        *, *::before, *::after { box-sizing: border-box }
+        .-webkit-line-clamp { -webkit-line-clamp: 2; -webkit-box-orient: vertical; display: -webkit-box; overflow: hidden }
+      `}</style>
+
+      {b.season ? <SeasonHero slug={b.slug} season={b.season.name} slides={b.season.slides} greeting={greeting + (greeting && firstName ? ', ' + firstName : '')}>{header}</SeasonHero> : (
+      /* ── HERO ── 45vh responsive, square bottom, sheet overlaps from below ─── */
+      <div style={{ position: 'relative', height: '45vh', maxHeight: 420, minHeight: 340, zIndex: 1 }}>
+
+        {/* bg + gradient — full bleed, no radius */}
+        <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: heroBg }}>
+          <div style={{
+            position: 'absolute', inset: 0, pointerEvents: 'none',
+            background: 'linear-gradient(to bottom, rgba(0,0,0,0.42) 0%, transparent 38%, transparent 48%, rgba(0,0,0,0.72) 100%)',
+          }} />
+        </div>
+
+        {header}
 
         {/* ── Greeting — lower third of hero ─────────────────────── */}
         {greeting && (
@@ -391,6 +409,7 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
         )}
 
       </div>
+      )}
 
       {/* ── Content sheet — rounds up over square hero bottom, pill straddles its curved top ── */}
       <div style={{ borderRadius: '24px 24px 0 0', background: BG, marginTop: -24, position: 'relative', zIndex: 2, paddingBottom: 100 }}>
@@ -441,6 +460,8 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
         {phase === 'ready' && cx?.usual_product && (
           <UsualStrip usual={cx.usual_product} slug={b.slug} />
         )}
+
+        {cx?.card && <div style={{ padding: '0 14px', marginBottom: 22 }}><VisitCard slug={b.slug} initial={cx.card} shop={b.name} /></div>}
 
         {/* Products */}
         <div style={{ marginTop: phase === 'ready' && cx?.usual_product ? 0 : 8 }}>

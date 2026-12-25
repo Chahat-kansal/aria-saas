@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { outToday } from '@/lib/cx/app-settings'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
@@ -48,7 +49,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
   }
   // EXTERNAL-1 — the kiosk asks for size, milk and extras from `modifier_groups`, which this route never sent,
   // so every item went into the cart with no choices. Additive: each product carries its groups.
-  const groupsByProduct = await loadModifierGroups(sb, (productsRes.data ?? []).map(p => p.id as string))
+  const groupsByProduct = await loadModifierGroups(sb, (productsRes.data ?? []).map(p => p.id as string), await outToday(business_id))
   for (const p of (productsRes.data ?? []) as Array<{ id: string; modifier_groups?: MenuModifierGroup[] }>) p.modifier_groups = groupsByProduct.get(p.id) ?? []
 
   return NextResponse.json({

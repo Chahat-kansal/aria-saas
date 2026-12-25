@@ -1,4 +1,6 @@
 'use client'
+import { VisitCard } from '@/components/cx/VisitCard'
+import type { CardView } from '@/lib/cx/visit-card-store'
 import { CxTabBar } from '../CxTabBar'
 
 const BG = '#f3efe4'
@@ -213,7 +215,7 @@ function ChallengeCard({ ch }: { ch: Challenge }) {
   )
 }
 
-export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tier: rawTierProp, challenges, programEnabled = true }: {
+export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tier: rawTierProp, challenges, programEnabled = true, card = null }: {
   slug: string
   bizName: string
   logoUrl: string | null
@@ -224,6 +226,7 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
   customerId: string | null
   challenges: Challenge[]
   programEnabled?: boolean
+  card?: CardView | null
 }) {
   const rawTier = rawTierProp ?? 'Member'
 
@@ -360,6 +363,8 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
             </span>
           </div>
         </div>
+
+        {card && <div style={{ margin: '24px 12px 0' }}><VisitCard slug={slug} initial={card} shop={bizName} /></div>}
 
         {/* ══ 2. REWARD CARDS ══════════════════════════════════════════════ */}
         <div style={{ marginTop: 20, padding: '0 12px', display: 'flex', flexDirection: 'column', gap: 14 }}>

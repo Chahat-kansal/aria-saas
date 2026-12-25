@@ -1,3 +1,5 @@
+import { outToday } from '@/lib/cx/app-settings'
+import { optionCents } from '@/lib/pos/option-price'
 import { allRows } from '@/lib/pos/read-all'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import type { Metadata } from 'next'
@@ -125,7 +127,7 @@ export default async function MenuPage({ params }: Props) {
   type ModifierGroup  = { id: string; name: string; isRequired: boolean; minSelections: number; maxSelections: number; allowQuantity: boolean; selectionType: string; archetypeSlot: string | null; options: ModifierOption[] }
   type RawPmg = { product_id: string; display_order: number | null; override_required: boolean | null; override_min: number | null; override_max: number | null; group_id: string }
   type RawGrp = { id: string; name: string; min_selections: number | null; max_selections: number | null; is_required: boolean | null; display_order: number | null; archetype_slot: string | null; allow_quantity: boolean | null; selection_type: string | null }
-  type RawMod = { id: string; name: string; price_cents: number | null; display_order: number | null; group_id: string; is_default: boolean | null; allow_quantity: boolean | null; max_quantity: number | null }
+  type RawMod = { id: string; name: string; price_cents: number | null; price_adjustment: number | string | null; display_order: number | null; group_id: string; is_default: boolean | null; allow_quantity: boolean | null; max_quantity: number | null }
   const productModifiers: Record<string, ModifierGroup[]> = {}
 
   if (orderingEnabled) {
@@ -138,17 +140,19 @@ export default async function MenuPage({ params }: Props) {
       const pmgRows = (pmgData ?? []) as RawPmg[]
       if (pmgRows.length > 0) {
         const groupIds = [...new Set(pmgRows.map(r => r.group_id))]
+        const out = await outToday(bid, biz.timezone as string | null | undefined)
         const [grpRes, modRes] = await Promise.all([
           supabaseAdmin.from('pos_modifier_groups').select('id, name, min_selections, max_selections, is_required, display_order, archetype_slot, allow_quantity, selection_type').in('id', groupIds),
-          supabaseAdmin.from('pos_modifiers').select('id, name, price_cents, display_order, group_id, is_default, allow_quantity, max_quantity').in('group_id', groupIds).eq('is_active', true).order('display_order', { ascending: true, nullsFirst: false }),
+          supabaseAdmin.from('pos_modifiers').select('id, name, price_cents, price_adjustment, display_order, group_id, is_default, allow_quantity, max_quantity').in('group_id', groupIds).eq('is_active', true).order('display_order', { ascending: true, nullsFirst: false }),
         ])
         const grpMap: Record<string, RawGrp> = {}
         ;(grpRes.data ?? []).forEach(g => { grpMap[(g as RawGrp).id] = g as RawGrp })
         const modsByGrp: Record<string, ModifierOption[]> = {}
         ;(modRes.data ?? []).forEach(m => {
           const rm = m as RawMod
+          if (out.has(rm.id)) return // run out today
           if (!modsByGrp[rm.group_id]) modsByGrp[rm.group_id] = []
-          modsByGrp[rm.group_id].push({ id: rm.id, name: rm.name, priceCents: rm.price_cents ?? 0, isDefault: rm.is_default ?? false, allowQuantity: rm.allow_quantity ?? false, maxQuantity: rm.max_quantity ?? 1, displayOrder: rm.display_order ?? null })
+          modsByGrp[rm.group_id].push({ id: rm.id, name: rm.name, priceCents: optionCents(rm), isDefault: rm.is_default ?? false, allowQuantity: rm.allow_quantity ?? false, maxQuantity: rm.max_quantity ?? 1, displayOrder: rm.display_order ?? null })
         })
         const byProd: Record<string, RawPmg[]> = {}
         pmgRows.forEach(r => { if (!byProd[r.product_id]) byProd[r.product_id] = []; byProd[r.product_id].push(r) })

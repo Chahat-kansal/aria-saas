@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { RewardsClient, type RewardRule } from './RewardsClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { loadCard, type CardView } from '@/lib/cx/visit-card-store'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 
 type RawRule = {
@@ -77,6 +78,7 @@ export default async function RewardsPage({ params }: { params: { slug: string }
   let tier: string | null = null
   let customerId: string | null = null
   let challenges: Challenge[] = []
+  let card: CardView | null = null
 
   if (session) {
     const { data: customer } = await supabaseAdmin
@@ -90,6 +92,7 @@ export default async function RewardsPage({ params }: { params: { slug: string }
       pts = Number((customer as { points_balance?: number | null }).points_balance) || 0
       tier = (customer as { loyalty_tier?: string | null }).loyalty_tier ?? null
       customerId = (customer as { id: string }).id
+      card = await loadCard(bid, customerId)
       const { data: chs } = await supabaseAdmin
         .from('loyalty_challenges')
         .select('id, title, description, target_count, progress, reward_points, status, expires_at')
@@ -114,6 +117,7 @@ export default async function RewardsPage({ params }: { params: { slug: string }
       customerId={customerId}
       challenges={challenges}
       programEnabled={programEnabled}
+      card={card}
     />
   )
 }

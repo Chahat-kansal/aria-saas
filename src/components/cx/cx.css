@@ -1,0 +1,6 @@
+/* CX-APP-2 — the states every button and link in the customer app shares. Focus is instant, a press gives a little. */
+.cx-focus:focus-visible, .cx-f:focus-visible { outline: 3px solid var(--cx-ring, #0a0a0a); outline-offset: 2px; }
+.cx-focus:active:not(:disabled), .cx-f:active:not(:disabled) { transform: scale(0.98); }
+.cx-focus, .cx-f { transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms; }
+.cx-focus:disabled, .cx-f:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .cx-focus, .cx-f { transition: none; } .cx-focus:active, .cx-f:active { transform: none; } }

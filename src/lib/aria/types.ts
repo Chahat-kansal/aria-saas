@@ -18,6 +18,7 @@ export type AgentKey =
   | 'ask_aria_verifier' | 'action_planner' | 'aria_intent_classifier'
   | 'heal'
   | 'counterfactual'
+  | 'cx_app_season' // CX-APP-2 — the owner asks for a draft of the seasonal home screen
   // M13 phase 5 — the nightly agent council's chair call, migrated onto the gateway. Added rather
   // than reusing 'generic': the whole point of the ledger row is being able to say later which
   // thing spent the money. `aria_ai_calls.agent_key` has no CHECK constraint (verified — the M12

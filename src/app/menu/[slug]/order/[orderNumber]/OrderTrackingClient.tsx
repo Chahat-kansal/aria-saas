@@ -2,6 +2,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { ShopWords } from '@/lib/public/shop-words'
+import { drinkLook } from '@/lib/cx/drink-look'
+import { foodPicture } from '@/lib/cx/food-picture'
+import { LiveCup } from '@/components/cx/LiveCup'
+import { LiveFood } from '@/components/cx/LiveFood'
+import { RiderMap } from '@/components/cx/RiderMap'
 import { ItemLetter } from '@/components/public/ItemPicture'
 
 // ── Pipel design tokens ───────────────────────────────────────────────────────
@@ -100,6 +105,10 @@ interface Props {
   receiptUrl: string | null
   words: ShopWords
   deliveryFee?: number
+  /** The first item's own photo and description, for the picture at the top. */
+  firstItem?: { image_url: string | null; description: string | null } | null
+  /** Set only for a delivery: where the driver's position is sent. */
+  riderChannel?: string | null
 }
 
 // ── Food emoji helper ─────────────────────────────────────────────────────────
@@ -124,7 +133,7 @@ function itemEmoji(name?: string): string | null {
 export default function OrderTrackingClient({
   orderId, initialStatus, orderNumber, customerName, total,
   estimatedReadyAt: initialEta, items, fulfillmentType, notes, businessName, slug, initialPickedUpAt,
-  initialPaymentStatus, readyMinutes, points: loyaltyPoints, createdAt, timeZone, receiptUrl, words, deliveryFee = 0,
+  initialPaymentStatus, readyMinutes, points: loyaltyPoints, createdAt, timeZone, receiptUrl, words, deliveryFee = 0, firstItem = null, riderChannel = null,
 }: Props) {
   const delivery = fulfillmentType === 'delivery'
   const STEPS = steps(words.making, delivery)
@@ -249,6 +258,10 @@ export default function OrderTrackingClient({
 
   const castItems = items as TrackItem[]
   const firstItemName = castItems[0]?.product_name ?? ''
+  // The order draws itself: a drink pours in as it is made, food shows what was chosen, anything else its photo.
+  const mods = (castItems[0]?.modifiers ?? []).map((m, i) => ({ id: String(i), name: m.name }))
+  const look = words.food ? drinkLook(firstItemName, mods.map(m => m.name), mods.some(m => /^large$/i.test(m.name)) ? 1 : mods.some(m => /^small$/i.test(m.name)) ? 0 : 0.6) : null
+  const food = words.food && !look ? foodPicture({ name: firstItemName, description: firstItem?.description }, [], mods, mods) : null
   const heroEmoji = words.food ? itemEmoji(firstItemName) : null
 
   // Read after the page has opened, so the server and the phone never disagree while it loads.
@@ -294,6 +307,8 @@ export default function OrderTrackingClient({
           0%,100% { box-shadow: 0 0 0 0 rgba(217,245,78,0.7); }
           50%      { box-shadow: 0 0 0 10px rgba(217,245,78,0); }
         }
+        @keyframes ot-in { from { opacity: 0; transform: translateY(18px) scale(0.94) } } .ot-in { animation: ot-in 520ms cubic-bezier(0.22,1,0.36,1) }
+        @media (prefers-reduced-motion: reduce) { .ot-in, .pipel-pulse { animation: none !important } }
         .pipel-pulse { animation: pipel-pulse 1.6s ease-in-out infinite; }
       `}</style>
 
@@ -346,11 +361,17 @@ export default function OrderTrackingClient({
       {/* Floating product hero */}
       {!cancelled && (
         <div style={{ textAlign: 'center', padding: '24px 20px 8px' }}>
-          <div style={{ fontSize: 88, lineHeight: 1, filter: 'drop-shadow(0 12px 24px rgba(0,0,0,0.12))' }}>
+          {look ? <div className="ot-in"><LiveCup look={look} name={firstItemName} fill={[0.12, 0.12, 0.55, 1, 1, 1][currentStep] ?? 1} height={210} light={false} /></div>
+          : food ? <div className="ot-in" style={{ display: 'flex', justifyContent: 'center' }}><LiveFood picture={food} name={firstItemName} width={300} height={230} /></div>
+          // eslint-disable-next-line @next/next/no-img-element
+          : firstItem?.image_url ? <img className="ot-in" src={firstItem.image_url} alt={firstItemName} style={{ width: 200, height: 200, objectFit: 'contain', filter: 'drop-shadow(0 12px 20px rgba(0,0,0,0.16))' }} />
+          : <div style={{ fontSize: 88, lineHeight: 1, filter: 'drop-shadow(0 12px 24px rgba(0,0,0,0.12))' }}>
             {heroEmoji ?? <span style={{ display: 'block', width: 104, height: 104, margin: '0 auto', borderRadius: 28, overflow: 'hidden' }}><ItemLetter name={firstItemName || businessName} size={60} /></span>}
-          </div>
+          </div>}
         </div>
       )}
+
+      {riderChannel && !cancelled && status !== 'completed' && <RiderMap channel={riderChannel} />}
 
       {/* Vertical timeline */}
       {!cancelled && (
