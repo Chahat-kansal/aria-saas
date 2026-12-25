@@ -121,6 +121,12 @@
    "fault": "pos_users filter CHECK role=admin",
    "since": "2026-12-24",
    "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
+  },
+  {
+   "file": "src/lib/staff/cover-rules.ts",
+   "fault": "pos_staffing_rules insert area_id",
+   "since": "2026-12-26",
+   "why": "Never sent until the column exists: saveCover refuses an area rule unless a read that names area_id has just worked. The column is ddl-pack/27_area_needs.sql."
   }
  ]
 }

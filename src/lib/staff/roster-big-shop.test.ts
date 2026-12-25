@@ -70,10 +70,11 @@ it('someone their availability will not let near their hours is named, with why'
 }, 60_000)
 it('the page’s own alerts are the server’s, word for word, on a real week with a short night and a shift on leave', async () => {
   const { BIZ, W, d, shop } = await built('2027-02-10T01:00:00Z'), site = d.outlet_id!, away = shop.tables.staff_leave.find((l: J) => l.status === 'approved' && l.start_date <= add(W, 6) && l.end_date >= W)
-  const a = d.shifts.find(s => s.end_time.slice(11) >= '20:00' && s.start_time.slice(0, 10) < add(W, 6))!, day = add(a.start_time.slice(0, 10), 1), odd = (o: J) => ({ ...a, ...o }) as typeof a
+  // Off at 10 on Sunday night, in the week before this one, and on at 6 on Monday. Somebody else has the short night inside the week.
+  const late = shop.tables.pos_rosters.at(-1).shifts.find((s: J) => s.start_time.startsWith(add(W, -1)) && s.end_time.slice(11) === '22:00:00')
+  const a = d.shifts.find(s => s.staff_member_id !== late.staff_member_id && s.end_time.slice(11) >= '20:00' && s.start_time.slice(0, 10) < add(W, 6))!, day = add(a.start_time.slice(0, 10), 1), odd = (o: J) => ({ ...a, ...o }) as typeof a
   const shifts = [...d.shifts.filter(s => !(s.staff_member_id === a.staff_member_id && s.start_time.startsWith(day))), odd({ id: 'short-night', start_time: day + 'T06:00:00', end_time: day + 'T12:00:00' }), odd({ id: 'on-leave', staff_member_id: away.staff_id, start_time: W + 'T09:00:00', end_time: W + 'T11:00:00', break_minutes: 0 })]
-  // Off at 10 on Sunday night, in the week before this one, and on at 6 on Monday.
-  const late = shop.tables.pos_rosters.at(-1).shifts.find((s: J) => s.start_time.startsWith(add(W, -1)) && s.end_time.slice(11) === '22:00:00'); shifts.splice(0, shifts.length, ...shifts.filter(s => !(s.staff_member_id === late.staff_member_id && s.start_time.startsWith(W))), odd({ id: 'sunday-night', staff_member_id: late.staff_member_id, start_time: W + 'T06:00:00', end_time: W + 'T12:00:00' }))
+  shifts.splice(0, shifts.length, ...shifts.filter(s => !(s.staff_member_id === late.staff_member_id && s.start_time.startsWith(W))), odd({ id: 'sunday-night', staff_member_id: late.staff_member_id, start_time: W + 'T06:00:00', end_time: W + 'T12:00:00' }))
   const line = await loadDayLine(BIZ, W, site, { owner: true, pay: true }), server = (await checkWeek(BIZ, W, shifts, site)).breaches.filter(b => QUICK.includes(b.kind)), key = (l: typeof server) => l.map(b => [b.shift_id, b.kind, b.level, b.text].join('|')).sort()
   const quick = quickBreaches(shifts, line); expect(key(quick)).toEqual(key(server))
   expect(quick.some(b => b.shift_id === 'short-night' && b.kind === 'rest')).toBe(true); expect(quick.some(b => b.shift_id === 'sunday-night' && b.kind === 'rest')).toBe(true); expect(quick.some(b => b.shift_id === 'on-leave' && b.kind === 'on_leave')).toBe(true)
