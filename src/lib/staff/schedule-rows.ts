@@ -12,8 +12,8 @@ export type Col = 'hours' | 'agreed' | 'diff' | 'job' | 'area' | 'type' | 'shift
 export const COLS: Record<Col, { label: string; wide: number; help: string; say?: string; slim: number; short?: string }> = {
   hours: { label: 'Hours', wide: 62, help: 'Hours rostered this week', slim: 40 }, agreed: { label: 'Agreed or wanted', wide: 104, help: 'Agreed hours a week, or the hours they want', slim: 46, short: 'Agreed' },
   // TEAM-7 — rostered against agreed, as a figure of its own: a manager of 35 reads this column first.
-  diff: { label: 'Diff', wide: 62, help: 'Rostered hours against agreed hours: + is over, - is under', say: 'difference', slim: 38 }, job: { label: 'Job', wide: 112, help: 'Their job', slim: 92 },
-  area: { label: 'Area', wide: 100, help: 'Areas they are on this week', slim: 76 }, type: { label: 'Type', wide: 88, help: 'Full-time, part-time or casual', slim: 70 }, shifts: { label: 'Shifts', wide: 60, help: 'How many shifts this week', slim: 42 }, cost: { label: 'Wages', wide: 88, help: 'Wages this week at award rates', slim: 58 }, phone: { label: 'Phone', wide: 122, help: 'Phone number, seen by the owner only', slim: 104 },
+  diff: { label: 'Diff', wide: 62, help: 'Rostered hours against agreed hours: + is over, - is under', say: 'difference', slim: 44 }, job: { label: 'Job', wide: 112, help: 'Their job', slim: 92 },
+  area: { label: 'Area', wide: 100, help: 'Areas they are on this week', slim: 70 }, type: { label: 'Type', wide: 88, help: 'Full-time, part-time or casual', slim: 70 }, shifts: { label: 'Shifts', wide: 60, help: 'How many shifts this week', slim: 42 }, cost: { label: 'Wages', wide: 88, help: 'Wages this week at award rates', slim: 58 }, phone: { label: 'Phone', wide: 122, help: 'Phone number, seen by the owner only', slim: 104 },
 }
 export type SortBy = 'start' | 'name' | 'under' | Col
 export interface View { group: 'none' | 'job' | 'area'; sort: SortBy; down: boolean; cols: Col[]; /** Wide hours in the week view, scrolled sideways. */ close: boolean }
