@@ -10,7 +10,7 @@ import { at, dayName, dayShort, freeCheck, minuteOf, timesOf } from '@/lib/staff
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import { fitFor } from '@/lib/staff/fit-words'
 import type { ShiftEntry } from '@/lib/staff/roster'
-import { cellState, chipTimes, chipWords, daysBetween, GRID, holidayOf, initials, RULE_WORD, wordWidth, type CellState } from '@/lib/staff/schedule-grid'
+import { intoSight, cellState, chipTimes, chipWords, daysBetween, GRID, holidayOf, initials, RULE_WORD, wordWidth, type CellState } from '@/lib/staff/schedule-grid'
 import { hatchOf, LOOKS, stripeOf, type Colours, type Look } from '@/lib/staff/schedule-look'
 import { COLS, inArea, type Col, type Row, type SortBy, type View } from '@/lib/staff/schedule-rows'
 import { heldFast } from '@/lib/staff/shift-edits'
@@ -120,7 +120,16 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
   const used = useRef(false), swallow = () => { if (used.current) { used.current = false; return true } return false }, canCover = !!onCover
   const act = useMemo<Acts>(() => ({ tap: id => { if (!swallow()) now.current.onShift(id) }, cover: canCover ? id => now.current.onCover?.(id) : null, empty: (a, b, c, d) => { if (!swallow()) now.current.onEmpty(a, b, c, d) }, person: id => { if (!swallow()) now.current.onPerson(id) }, tick: id => now.current.onTick(id), peek: (id, p) => now.current.onPeek(id, p) }), [canCover])
   // The shift on the panel, or the person asked for, is brought into sight, once.
-  useEffect(() => { if (!editing || !box.current) return; const el = box.current.querySelector<HTMLElement>(`[data-shift="${CSS.escape(editing)}"]`), c = box.current.getBoundingClientRect(); if (!el) return; const b = el.getBoundingClientRect(); if (b.left < c.left + left + 6 || b.right > c.right - 6) box.current.scrollBy({ left: b.left - c.left - left - 20 }); if (b.top < c.top + GRID.head + 4 || b.bottom > c.bottom - 4) box.current.scrollBy({ top: b.top - c.top - c.height / 2 }) }, [editing, left])
+  // Asked after the box has its full height, and never further than to just under the day row: it used to slide the shift beneath the headings.
+  useEffect(() => {
+    if (!editing) return
+    const f = requestAnimationFrame(() => {
+      const c = box.current, el = c?.querySelector<HTMLElement>(`[data-shift="${CSS.escape(editing)}"]`); if (!c || !el) return
+      const o = c.getBoundingClientRect(), b = el.getBoundingClientRect(), to = intoSight({ top: b.top - o.top, bottom: b.bottom - o.top, left: b.left - o.left, right: b.right - o.left }, { w: o.width, h: o.height, head: GRID.head, side: left })
+      if (to.x || to.y) c.scrollBy({ left: to.x, top: to.y })
+    })
+    return () => cancelAnimationFrame(f)
+  }, [editing, left])
   useEffect(() => { if (focus) box.current?.querySelector(`[data-person="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'center' }) }, [focus])
 
   // ── In the hand ── Plain DOM, not React: a drag over 35 rows must not draw 35 rows.
