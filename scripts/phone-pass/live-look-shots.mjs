@@ -24,6 +24,13 @@ for (const size of Object.keys(SIZES)) {
     await open(`dashboard-${name}`, '/dashboard'); await open(`ask-aria-${name}`, '/dashboard/ask-aria')
   }
   await p.evaluate(() => localStorage.setItem('aria_look', 'now'))
+  if (size === 'laptop') { await p.evaluate(() => localStorage.setItem('aria.roster.look', JSON.stringify({ look: 'dark', roomy: false }))); await open('roster-dark', `/dashboard/staff/roster?week=${W}`, ['Al Reyes'], 6000); await p.evaluate(() => localStorage.removeItem('aria.roster.look')) }
+  else {
+    // Press and hold on a shift, 0.7 seconds, six times from a fresh open: the menu has to come, not the shift.
+    let right = 0; const how = []
+    for (const wait of [0, 0, 500, 1500, 4000, 4000]) { await w.go('/dashboard/staff/roster'); const c = p.locator(sel('shift-chip')).first(); await c.waitFor(); await p.waitForTimeout(wait); const b = await c.boundingBox(), d = await w.c.newCDPSession(p); await d.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await p.waitForTimeout(700); await d.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(1200); const menu = await p.locator(sel('roster-menu')).count(), panel = await p.locator(sel('shift-panel-done')).count(); if (menu && !panel) right++; how.push(`${wait} ms: ${menu ? 'menu' : panel ? 'the shift' : 'nothing'}`) }
+    notes.push(`${right === 6 ? 'ok ' : 'BAD'} press and hold on a shift: menu ${right} of 6 (${how.join('; ')})`); console.log(notes.at(-1))
+  }
   await open('till', '/pos/terminal', [], 6000); await open('staff-phone', '/staff/portal', ['Tamsin']); await open('staff-phone-shifts', '/staff/portal/schedule', ['shift'])
   // A built week, two weeks ahead (no public holiday in it), through the app's own button; on a phone the week is built on the laptop and then looked at.
   try {

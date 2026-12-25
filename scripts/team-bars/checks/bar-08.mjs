@@ -36,7 +36,7 @@ export default async function (t) {
   // The shift that became open stays on her row as a struck mark reading "Absent". It is not a shift she has, so it is not counted as one, but it must say so.
   const still = await p.locator(sel('shift-chip', { 'staff-id': zara.id })).evaluateAll(c => c.filter(x => !/absent/i.test(x.innerText + ' ' + (x.getAttribute('aria-label') ?? '') + ' ' + [...x.querySelectorAll('[aria-label]')].map(y => y.getAttribute('aria-label')).join(' '))).length)
   t.shown('the leave shows on Zara\'s row on both days, in words, and her shifts are gone from it', (await bars(zara, wed)) === 1 && (await bars(zara, thu)) === 1 && /leave/i.test(zRow) && still === 0, `Wed ${await bars(zara, wed)}, Thu ${await bars(zara, thu)} leave bars; ${still} working shifts on her row`, '1 and 1, 0 shifts')
-  const openChips = await p.locator(sel('roster-open-row')).first().locator(sel('shift-chip', { 'staff-id': 'open' })).evaluateAll(c => c.map(x => x.getAttribute('data-day')))
+  const openChips = await p.locator(sel('roster-open-row')).first().locator(`${sel('shift-chip', { 'staff-id': 'open' })}, ${sel('roster-open-more')}`).evaluateAll(c => c.map(x => x.getAttribute('data-day')))
   t.shown('the two open shifts are in the open row on those days', openChips.includes(wed) && openChips.includes(thu), `open row has chips on ${openChips.join(', ') || 'no day'}`, `${wed} and ${thu}`)
   const rBar = (await p.locator(sel('roster-leave-bar', { 'staff-id': ravi.id, day: fri })).first().innerText().catch(() => '')).replace(/\s+/g, ' ')
   t.shown('Ravi\'s part-day leave shows its hours on his row', /9/.test(rBar) && /12/.test(rBar), rBar ? `reads "${rBar.slice(0, 50)}"` : 'no leave bar on Friday', '9 to 12 in words')

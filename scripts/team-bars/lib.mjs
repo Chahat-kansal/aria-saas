@@ -51,6 +51,9 @@ export const rowsInSight = (p, old = false) => p.evaluate(([rowSel, boxSel, idAt
   return { total: rows.length, in_sight: seen.length, ids: seen.map(r => r.getAttribute(idAttr)), row_height: rows[0] ? Math.round(rows[0].getBoundingClientRect().height) : null, box_top: Math.round(top), box_bottom: Math.round(bottom) }
 }, old ? ['[data-person]', '[data-line-box]', 'data-person'] : ['[data-testid="roster-person-row"]', '[data-testid="roster-grid"]', 'data-staff-id'])
 
+/** Shifts drawn on the grid: the ones to be seen, plus the open shifts a day keeps behind its "+N" button. */
+export const drawnShifts = async p => (await p.locator(sel('shift-chip')).count()) + (await p.locator(sel('roster-open-more')).evaluateAll(b => b.reduce((n, x) => n + Number(x.getAttribute('data-count')), 0)))
+
 export const ms = n => (n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`)
 
 // ── for checks written before the thing is built (names from CONTRACT.md) ──
