@@ -3,6 +3,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useRead } from '@/lib/query/use-read'
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { WhosIn } from '@/components/staff/WhosIn'
 import { NeedsYou } from '@/components/staff/NeedsYou'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
@@ -156,16 +157,20 @@ export default function StaffPage() {
     if (to) router.replace('/dashboard/staff' + to)
   }, [router])
   return (
-    <div className="m-pad" style={{ padding: 24, maxWidth: 1000, color: '#e8ede7' }}>
-      <AriaSays businessId={business?.id ?? null} page="staff" />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
+    <div className="m-pad" style={{ padding: 24, maxWidth: 1400, color: '#e8ede7' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Today</h1>
         <Link href="/dashboard/staff/new" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 10, background: '#2D5240', color: '#fff', fontSize: 14.5, fontWeight: 600, textDecoration: 'none' }}>Add staff</Link>
       </div>
+      {/* TEAM-7 — who is in comes first: it is what this page is opened for in the middle of a shift. */}
+      {bid && <WhosIn venue={business?.name ?? ''} />}
+      <div style={{ maxWidth: 1000 }}>
+      <AriaSays businessId={business?.id ?? null} page="staff" />
       {bid && <NeedsYou venue={business?.name ?? ''} />}
       {bid && <RosteredToday />}
       {bid && <LiveWidget bid={bid} />}
       {bid && <ClockWidget bid={bid} />}
+      </div>
     </div>
   )
 }

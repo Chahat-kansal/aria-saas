@@ -77,9 +77,9 @@ export function SwapPane({ s, data, shifts, onSwap, onBack }: { s: ShiftEntry; d
 const WHYS: Array<{ t: string; leave: string }> = [{ t: 'Sick', leave: 'sick' }, { t: 'Looking after family', leave: 'personal' }, { t: 'Did not come in', leave: 'unpaid' }, { t: 'Something else', leave: 'other' }]
 export const openWords = (made: number | undefined) => (made === undefined || made === 0 ? '' : made < 0 ? ' The open shift could not be made. Add it with “+ Open shift”.' : made === 1 ? ' An open shift is up for the gap.' : ` ${made} open shifts are up for the gaps.`)
 /** Whole shift: the shift stays, marked absent. Part of it: it is cut back to the hours worked, and the rest is recorded as time off. */
-export function AbsentPane({ s, p, owner, tools, onBack, onDone }: { s: ShiftEntry; p: LinePerson | undefined; owner: boolean; tools: RosterTools; onBack: () => void; onDone: () => void }) {
+export function AbsentPane({ s, p, owner, tools, onBack, onDone, onOpen }: { s: Pick<ShiftEntry, 'id' | 'staff_member_id' | 'staff_name' | 'start_time' | 'end_time'>; p: Pick<LinePerson, 'first'> | undefined; owner: boolean; tools: RosterTools; onBack: () => void; onDone: () => void; /** TEAM-7 — go straight on to filling the gap: the open shift is made unless it is switched off, and handed over. */ onOpen?: (openId: string) => void }) {
   const day = s.start_time.slice(0, 10), over = s.end_time.slice(0, 10) !== day, first = p?.first ?? s.staff_name
-  const [why, setWhy] = useState(0), [words, setWords] = useState(''), [part, setPart] = useState(false), [from, setFrom] = useState(s.start_time.slice(11, 16)), [to, setTo] = useState(over ? '23:59' : s.end_time.slice(11, 16)), [record, setRecord] = useState(false), [open, setOpen] = useState(false), [busy, setBusy] = useState(false)
+  const [why, setWhy] = useState(0), [words, setWords] = useState(''), [part, setPart] = useState(false), [from, setFrom] = useState(s.start_time.slice(11, 16)), [to, setTo] = useState(over ? '23:59' : s.end_time.slice(11, 16)), [record, setRecord] = useState(false), [open, setOpen] = useState(!!onOpen && owner), [busy, setBusy] = useState(false)
   const reason = why === 3 && words.trim() ? words.trim() : WHYS[why].t, leave = part || record
   const go = async () => {
     setBusy(true)
@@ -88,7 +88,9 @@ export function AbsentPane({ s, p, owner, tools, onBack, onDone }: { s: ShiftEnt
       : await send('/api/staff/roster/shift', 'POST', { action: 'absent', week_start: day, shift_id: s.id, staff_id: s.staff_member_id, reason, ...(open ? { open } : {}) })
     setBusy(false)
     if (!r) return
-    tools.reload((part ? `${first}’s shift is cut back to the hours they work.` : `${first} is marked absent.`) + (leave ? r.days === null ? ' The time off is recorded, but how much of a day it was is not known: set their usual day on their record.' : ' The time off is recorded.' : '') + openWords(r.open as number | undefined)); onDone()
+    tools.reload((part ? `${first}’s shift is cut back to the hours they work.` : `${first} is marked absent.`) + (leave ? r.days === null ? ' The time off is recorded, but how much of a day it was is not known: set their usual day on their record.' : ' The time off is recorded.' : '') + openWords(r.open as number | undefined))
+    const made = (r.open_ids as string[] | undefined)?.[0]
+    if (onOpen && made) onOpen(made); else onDone()
   }
   return <>
     <fieldset style={{ border: 'none', padding: 0, margin: '10px 0 0' }}><legend style={{ ...lab, margin: 0 }}>Why</legend><div style={{ ...row, marginTop: 6 }}>{WHYS.map((w, i) => <button key={w.t} type="button" aria-pressed={why === i} style={btn(why === i)} onClick={() => setWhy(i)}>{w.t}</button>)}</div></fieldset>
