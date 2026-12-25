@@ -50,4 +50,5 @@ The browser check for days side by side also failed with the table fix taken out
 - `RosterByArea.tsx` is no longer used. Left in place.
 
 ## Gates
-Full gate still to run on this commit. Done so far: 1,802 related tests, eslint and the canon rail.
+Run on `d1ebc7f5`: tsc 0 errors, build exit 0, eslint 0 errors, canon rail clean. Full vitest: 7,898 passed, 2 failed.
+Both failures were `public/widget/chat/booking.test.ts`, which books for 25 Dec 2026 at 10 am, a time that passed today. Not from this work. The next commit books 14 days ahead; that file passes on its own (2 of 2). Full tsc, vitest and build were not run again after it, because the live push needed the machine.
