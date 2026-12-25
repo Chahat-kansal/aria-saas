@@ -6,9 +6,9 @@ import { COLS, type Col, type Row } from '@/lib/staff/schedule-rows'
 
 export const bare: CSSProperties = { background: 'none', border: 'none', padding: 0, margin: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', minHeight: 0, minWidth: 0 }
 export const hide: CSSProperties = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }
-/** The app's own colour names, set to the look, for the views that draw with them. A sheet or panel over the page keeps the app's dark theme (DARK). */
+/** The app's own colour names, set to the look, for the views that draw with them. A sheet or panel over the page is dark until the Team section's own look (TeamLook) is round it; then it takes that. */
 export function skin(look: Look): CSSProperties { const c = LOOKS[look]; return { '--bg-surface': c.paper, '--bg-elevated': c.up, '--text-primary': c.text, '--text-secondary': c.muted, '--divider': c.line, '--sk-ok': c.accent, '--sk-warn': c.warnInk, '--sk-over': c.over, '--sk-hatch': hatchOf(c), color: c.text } as CSSProperties }
-export const DARK = '[data-skin] :is(.team-sheet,[data-shift-panel]){--bg-surface:#13201a;--bg-elevated:#1b2a23;--text-primary:#E8EDE7;--text-secondary:#A8B5A8;--divider:rgba(232,237,231,.14)}'
+export const DARK = '[data-skin]:not([data-team-look] *) :is(.team-sheet,[data-shift-panel]){--bg-surface:#13201a;--bg-elevated:#1b2a23;--text-primary:#E8EDE7;--text-secondary:#A8B5A8;--divider:rgba(232,237,231,.14)}'
 
 /** One column of one person: short on screen, whole for a screen reader. Not known is a dash, never a nought. */
 export function ColCell({ x, c, k, size = 12 }: { x: Row; c: Col; k: Colours; size?: number }) {

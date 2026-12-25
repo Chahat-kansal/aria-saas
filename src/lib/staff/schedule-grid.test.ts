@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { cellState, chipTimes, chipWords, daysBetween, GRID, usualArea, holidayOf, initials, rowsThatFit, statusOf, stripCounts, weekWords, wordWidth } from './schedule-grid'
 import { contrast, LOOKS, PAIRS, readLook, stripeOf } from './schedule-look'
-import { inOneArea, moved, stamped } from './schedule-moves'
+import { carryOver, inOneArea, moved, stamped } from './schedule-moves'
 import { diffOf, diffWords, scheduleRows, VIEW, EVERYONE, COLS } from './schedule-rows'
 import type { LinePerson } from './dayline-load'
 
@@ -45,7 +45,8 @@ describe('what a day is before a shift is on it', () => {
     expect(cellState('b', '2026-12-22', away, cant).leave).toEqual({ word: 'Asked for leave', asked: true, part: false })
     expect(cellState('c', '2026-12-22', away, cant).leave).toEqual({ word: 'Leave 9a-1p', asked: false, part: true })
     expect(cellState('d', '2026-12-22', away, cant)).toEqual({ leave: null, cant: { word: 'Can’t work', whole: true } })
-    expect(cellState('e', '2026-12-22', away, cant).cant).toEqual({ word: 'Not 3p-12a', whole: false })
+    expect(cellState('e', '2026-12-22', away, cant).cant).toEqual({ word: 'Until 3p', whole: false })
+    const some = (from: string | null, until: string | null) => cellState('z', '2026-12-22', [], [{ staff_member_id: 'z', day_of_week: 2, unavailable_from: from, unavailable_until: until } as never]).cant?.word; expect(some('00:00', '15:30')).toBe('From 3:30p'); expect(some('09:00', '12:00')).toBe('Not 9a-12p'); expect(some('15:00', '23:59')).toBe('Until 3p')
     expect(cellState('a', '2026-12-24', away, cant)).toEqual({ leave: null, cant: null })
     expect(cellState('d', '2026-12-22', [{ ...away[0], staff_id: 'd' }], cant)).toMatchObject({ leave: { word: 'Leave' }, cant: { whole: true } })
   })
@@ -143,7 +144,7 @@ describe('the week grid, drawn with 35 people', () => {
     const html = await draw('src/components/staff/WeekGrid.tsx', props())
     expect(html).toContain('data-leave="approved"'); expect(html).toContain('>Leave<'); expect(html).toContain('data-availability="cannot"'); expect(html).toContain('>Can’t work<'); expect(html).toContain('data-availability="can"')
     expect(html).toContain('Christmas Day, today'); expect(html).toContain('data-holiday="Christmas Day"'); expect(html).toContain('data-locked="true"'); expect(html).toContain('data-alerts="1"'); expect(html).toMatch(/data-testid="shift-alert" data-shift-id="s3-1" data-rule="rest"[^>]*>Less than 10 hours off\.</); expect(html).toContain('>Open<'); expect(html).toContain('2 asked')
-    expect(html).toContain('>7 am to 4 pm<'); expect(html, 'a lock is a word too').toContain(' Locked<')
+    expect(html, 'at this width every chip says its times the short way, so they line up').toContain('>7-4<'); expect(html).not.toContain('>7 am to 4 pm<'); expect(html, 'a lock is a word too').toContain(' Locked<')
     expect(html, 'each shift offers who can come').toMatch(/data-testid="shift-cover-button"/); expect(html.match(/data-testid="roster-select" data-staff-id="p\d+" aria-pressed="true"/g)).toHaveLength(2); expect(html).toContain('Usual shift, 7 am to 4 pm')
   })
   it('roomy rows are 44px, the owner’s choice', async () => { expect((await draw('src/components/staff/WeekGrid.tsx', props({ roomy: true }))).match(/class="wg-row" style="display:flex;height:44px/g)).toHaveLength(35) })
@@ -188,4 +189,16 @@ describe('the right-click menus have every item, and the alerts are the check pu
     expect(src('src/app/api/staff/roster/check/route.ts')).toContain('checkWeek('); expect(src('src/lib/staff/roster-publish.ts')).toContain('checkWeek(')
   })
   it('the check runs well inside a second of the edit', () => { expect(Number(/\}, (\d+)\)   \/\/ TEAM-7/.exec(rule)?.[1])).toBeLessThanOrEqual(150) })
+})
+
+describe('a week edited while its save was on the way', () => {
+  const s = (id: string, start: string, staff = 'a') => ({ id, staff_member_id: staff, start_time: start }) as unknown as ShiftEntry
+  const a = s('1', 'T06'), b = s('2', 'T07'), c = s('3', 'T08')
+  it('keeps the shift moved since, takes the rest as saved, and does not bring back one taken off since', () => {
+    const moved2 = s('2', 'T07', 'z'), fresh = s('9', 'T10'), saved = [s('1', 'T06'), s('2', 'T07'), s('3', 'T08'), s('8', 'T11')]
+    const out = carryOver([a, b, c], [a, moved2, fresh], saved)
+    expect(out.map(x => x.id)).toEqual(['1', '2', '9', '8'])   // 3 was taken off since; 8 was added by someone else
+    expect(out[0]).toBe(saved[0]); expect(out[1]).toBe(moved2)
+  })
+  it('drops an untouched shift that the save says has gone', () => { expect(carryOver([a, b], [a, b, c], [a]).map(x => x.id)).toEqual(['1', '3']) })
 })

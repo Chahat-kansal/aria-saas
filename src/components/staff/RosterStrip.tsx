@@ -31,10 +31,10 @@ export default function RosterStrip({ look, inline, counts, only, onOnly, onOpen
 .rs-b{height:24px;min-height:0!important;min-width:0!important;padding:0 8px;border-radius:6px;border:1px solid transparent;background:none;color:${k.text};font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 .rs-b:hover:not(:disabled){border-color:${k.muted}}.rs-b:disabled{cursor:default;color:${k.muted}}.rs-b[aria-pressed=true]{background:#2D5240;color:#fff!important}.rs-b:focus-visible{outline:2px solid ${k.accent};outline-offset:1px}
 .rs-sep{width:1px;height:16px;background:${k.line};margin:0 4px}
-.rs-d{position:relative;z-index:20;flex-shrink:0;display:flex;flex-direction:column;background:#13131a;color:#e5e7eb;border-top:2px solid ${k.accent};box-shadow:0 -10px 30px rgba(0,0,0,.35)}
-.rs-dh{display:flex;align-items:center;gap:4px;padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0}
-.rs-dh button{height:30px;min-height:0!important;min-width:0!important;padding:0 10px;border-radius:7px;border:1px solid transparent;background:none;color:#e5e7eb;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-.rs-dh button[aria-pressed=true]{background:rgba(127,184,151,.2);border-color:rgba(127,184,151,.5)}
+.rs-d{position:relative;z-index:20;flex-shrink:0;display:flex;flex-direction:column;background:var(--team-card,#131A16);color:var(--text-primary,#E8EDE7);border-top:2px solid ${k.accent}}
+.rs-dh{display:flex;align-items:center;gap:4px;padding:4px 8px;border-bottom:1px solid var(--divider,rgba(255,255,255,.08));flex-shrink:0}
+.rs-dh button{height:30px;min-height:0!important;min-width:0!important;padding:0 10px;border-radius:7px;border:1px solid transparent;background:none;color:var(--text-primary,#E8EDE7);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.rs-dh button[aria-pressed=true]{background:var(--team-accent,#2D5240);color:var(--team-on-accent,#fff)}
 @media print{.rs,.rs-d{display:none}}`
   return <>
     <style>{css}</style>
