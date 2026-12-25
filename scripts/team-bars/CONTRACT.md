@@ -160,7 +160,7 @@ Paths
 - A job change (bar 9): menu `edit`, then `shift-add-part` `break`, `shift-add-part` `job-change`, pick another job in the last `shift-part-job`, `shift-panel-done`. The stored shift then has `parts` (work, break, work) and a different `cost_cents`.
 - A pattern (bar 10): person menu `repeating`, `pattern-weeks`, `pattern-from-week`, `pattern-save`, `pattern-fill`. It is kept where it is today (`staff_members.custom_fields.pattern`) and fills draft weeks.
 - Build the week (bar 11): `roster-auto-build` (and `roster-auto-confirm`), then one `roster-undo` takes all of it back.
-- Publish (bar 15): `roster-status-button` in state `publish` (and `publish-confirm`). Each stored shift then has `status` `published` and `told` = its start and end. A published shift changed and published again keeps `moved_from` with the old times.
+- Publish (bar 15): `roster-status-button` in state `publish` (and `publish-confirm`). The stored week is then `published` and each stored shift has `told` = its start and end. (Corrected 26 Dec: this also asked for `status` on each shift, which the app has never written.) A published shift changed and published again keeps `moved_from` with the old times.
 - Staff phone (bars 16, 17, 28): no new names; the checks read the words on `/staff/portal` and `/staff/portal/schedule`.
 - Pay (bars 28, 29): the app's own routes: `POST /api/staff/payroll`, `POST /api/staff/payroll/approve`, `GET /api/staff/payroll/<id>/payslips`, `GET /api/staff/payroll/<id>/files?kind=stp`, `GET /api/staff/payroll/aba?run_id=`.
 - Sales plan (bar 1): a typed forecast is stored in `sales_plans`. Reports (bar 30): each `report-open` must start a download within 3 seconds.
