@@ -62,12 +62,13 @@ export async function getMessagesForBusiness(
 
 export async function getActiveAnnouncements(businessId: string): Promise<unknown[]> {
   const supabase = createServerSupabaseClient()
-  const { data } = await supabase.from('staff_announcements')
+  const { data, error } = await supabase.from('staff_announcements')
     .select('id, title, body, priority, expires_at, created_at')
     .eq('business_id', businessId)
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     .order('created_at', { ascending: false })
     .limit(20)
+  if (error) throw new Error('staff_announcements read failed: ' + error.message)
   return data ?? []
 }
 

@@ -1,6 +1,7 @@
 'use client'
 /** TEAM-1 — the staff app's few shared pieces, on the portal's existing palette. Buttons are 48px: this is used one-handed, mid-shift. */
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { timedFetch } from '@/lib/staff/timed-fetch'
 
 export const T = {
   bg: '#f4f7f5', card: '#ffffff', ink: '#1d2a24', muted: '#5d6e66', line: '#e6ece8', sage: '#7FB897', deep: '#2D5240', tint: '#eef6f1', amber: '#8f5a10', amberTint: '#fbf3e6', red: '#b3302f', redTint: '#fdeeee',
@@ -20,11 +21,11 @@ export const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-AU', 
 export const money = (cents: number) => '$' + (cents / 100).toFixed(2)
 export const hoursWords = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` }
 
-/** One call, one sentence back when it fails. Never throws. */
+/** One call, one sentence back when it fails. Never throws, and always answers (timed-fetch.ts), so a button comes back when the signal goes. */
 export async function send(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown): Promise<{ ok: boolean; error: string; data: Record<string, unknown> }> {
   try {
     const form = body instanceof FormData
-    const r = await fetch(url, { method, ...(body === undefined ? {} : form ? { body: body as FormData } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
+    const r = await timedFetch(url, { method, ...(body === undefined ? {} : form ? { body: body as FormData } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
     const d = await r.json().catch(() => ({})) as Record<string, unknown>
     if (r.ok) return { ok: true, error: '', data: d }
     if (r.status === 401) return { ok: false, error: 'You have been signed out. Sign in and try again.', data: d }

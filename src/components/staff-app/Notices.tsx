@@ -6,6 +6,8 @@
  * Phone notifications are offered only when the venue can send them; when it cannot, nothing here mentions them. The
  * person chooses when their phone may buzz. Urgent ones, which only the owner can mark, always come through.
  */
+import { readOr } from '@/lib/staff/timed-fetch'
+import { LoadFailed } from './LoadFailed'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Btn, Card, Note, send, T, Title } from './ui'
@@ -25,16 +27,17 @@ function keyBytes(base64: string): Uint8Array {
 
 export function Notices() {
   const router = useRouter()
-  const [d, setD] = useState<Data | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<string | null>(null), [all, setAll] = useState(false)
+  const [d, setD] = useState<Data | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<string | null>(null), [all, setAll] = useState(false), [missed, setMissed] = useState(false)
   const load = useCallback(async () => {
-    try { const r = await fetch(URL); if (r.ok) setD(await r.json() as Data) } catch { /* the inbox below still shows */ }
+    const j = await readOr<Data>(URL)
+    setMissed(!j); if (j) setD(j)
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     // Which of the venue's known devices is this phone.
     navigator.serviceWorker?.getRegistration('/staff/').then(reg => reg?.pushManager?.getSubscription()).then(s => setHere(s?.endpoint ?? null)).catch(() => undefined)
   }, [d?.push.key])
-  if (!d) return null
+  if (!d) return missed ? <div style={{ marginBottom: 18 }}><LoadFailed what="your notices" again={load} /></div> : null
 
   const open = async (n: NoticeView) => {
     if (!n.read) { setD({ ...d, notices: d.notices.map(x => (x.id === n.id ? { ...x, read: true } : x)), unread: Math.max(0, d.unread - 1) }); void send(URL, 'PATCH', { ids: [n.id] }) }
