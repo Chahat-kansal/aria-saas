@@ -85,7 +85,7 @@ export default function NextNav(p: NextNavProps) {
           <button type="button" className="nx-ico" title="Sign out" aria-label="Sign out" disabled={p.signingOut} onClick={p.onSignOut}><LogOut {...ic} /></button>
         </div>
         <div className="nx-me">
-          <button type="button" className="nx-back" onClick={() => setLook('now')} title="Back to the current look"><RotateCcw size={15} strokeWidth={1.6} aria-hidden="true" />{!small && 'Current look'}</button>
+          <button type="button" className="nx-back" onClick={() => setLook('now')} title="Back to the Simple look"><RotateCcw size={15} strokeWidth={1.6} aria-hidden="true" />{!small && 'Simple look'}</button>
           {!p.onNavigate && <button type="button" className="nx-ico" onClick={() => p.setCollapsed(!p.collapsed)} title={small ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'} aria-label={small ? 'Expand sidebar' : 'Collapse sidebar'}>{small ? <PanelLeftOpen {...ic} /> : <PanelLeftClose {...ic} />}</button>}
         </div>
       </div>

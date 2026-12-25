@@ -42,7 +42,7 @@ matcher line and the drift test.
 
 ## New look for the owner app (24 Dec 2026)
 
-Off by default, one switch per device: `/dashboard?look=next` turns it on, "Current look" at the foot of the menu (or `?look=now`) turns it off. No page was rewritten and nothing was removed.
+Off by default, one switch per device: `/dashboard?look=next` turns it on, "Simple look" at the foot of the menu (or `?look=now`) turns it off. No page was rewritten and nothing was removed.
 
 - **What changes:** the menu (eight areas plus "Everything", which also lists pages today's menu never shows), the top bar, five phone tabs, a sales chart on top of the retail Home, and colours.
 - **How:** `src/lib/ui/look.ts` (switch), `src/lib/ui/look-paint.ts` (recolours what pages type inline, undone when off), `src/styles/look-next.css`, and `look-next.generated.css` (written by `npx tsx scripts/ui/build-look.ts`; a test fails when it is stale).

@@ -29,7 +29,7 @@ const check = (what, ok, saw = '') => { if (!ok) bad++; console.log(`${ok ? '✓
   const box = await p.locator('.nx-chart svg').boundingBox(); await p.mouse.move(box.x + 80, box.y + 60); const a = await p.locator('.nx-tip').innerText(); await p.mouse.move(box.x + box.width - 40, box.y + 60); check('pointing at a day tells its figures', a !== (await p.locator('.nx-tip').innerText()))
   await p.keyboard.press('Escape'); await p.locator('main').click({ position: { x: 5, y: 5 } }); await p.keyboard.press('['); await p.waitForTimeout(300); check('[ folds the menu', (await p.locator(R + '[data-small]').count()) === 1); await p.keyboard.press('['); await p.waitForTimeout(200)
   await p.goto(BASE + '/pos'); await p.waitForTimeout(2500); check('the till side of the app is untouched', (await look()) === 'now', await look())
-  await go('/dashboard'); await p.locator(R + ' .nx-back').click(); await p.waitForTimeout(800); check('"Current look" goes back, leaving nothing behind', (await look()) === 'now' && (await p.locator('.nx-rail,[data-nx]').count()) === 0, await p.locator('[data-nx]').count())
+  await go('/dashboard'); await p.locator(R + ' .nx-back').click(); await p.waitForTimeout(800); check('"Simple look" goes back, leaving nothing behind', (await look()) === 'now' && (await p.locator('.nx-rail,[data-nx]').count()) === 0, await p.locator('[data-nx]').count())
   check('the phone menu button stays off a computer', !(await p.locator('.nx-menu').isVisible()))
   check('no errors on the way', errs.length === 0, errs); await b.close()
 }

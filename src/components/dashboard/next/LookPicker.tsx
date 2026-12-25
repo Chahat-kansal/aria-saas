@@ -3,8 +3,8 @@
 import { setLook, useLook, type Look } from '@/lib/ui/look'
 
 const LOOKS: { id: Look; name: string; about: string }[] = [
-  { id: 'now', name: 'Current look', about: 'The dashboard as it has always looked.' },
-  { id: 'next', name: 'New look', about: 'A menu in eight areas, your sales on top of Home, and tabs along the bottom on a phone.' },
+  { id: 'now', name: 'Simple', about: 'Every page in one long menu, always open.' },
+  { id: 'next', name: 'Focus', about: 'The same pages tucked into eight groups that open when you need them, with your sales on top of Home.' },
 ]
 const line = (x: number, y: number, w: number, fill: string, h = 3) => <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} rx="1" fill={fill} />
 const Drawing = ({ id }: { id: Look }) => (
@@ -20,7 +20,7 @@ export default function LookPicker() {
   return (
     <section aria-labelledby="look-title" style={{ marginBottom: 28 }}>
       <h2 id="look-title" style={{ fontSize: 15, fontWeight: 700, margin: '0 0 4px' }}>Dashboard look</h2>
-      <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>How the dashboard looks on this device. Every page and button stays, and you can switch at any time.</p>
+      <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>How the dashboard looks on this device. Both have every page and every button. Switch at any time.</p>
       <div role="group" aria-label="Dashboard look" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, maxWidth: 480 }}>
         {LOOKS.map(l => (
           <button key={l.id} type="button" aria-pressed={look === l.id} onClick={() => setLook(l.id)}
