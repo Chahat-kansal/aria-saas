@@ -247,13 +247,19 @@ export function employmentColumns(employmentType: string | null | undefined): { 
   return { cols: ['ft_pt', 'casual'], known: false }
 }
 
+/** One formatter a zone. Making one is the slow part, and this was making one for every sale, clock-in and shift it read. */
+const CLOCKS = new Map<string, Intl.DateTimeFormat>()
+const clockFor = (timeZone: string) => {
+  let f = CLOCKS.get(timeZone)
+  if (!f) CLOCKS.set(timeZone, f = new Intl.DateTimeFormat('en-CA', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))
+  return f
+}
+
 /** Local wall-clock 'YYYY-MM-DDTHH:MM' of an instant in a zone, or of a naive local string as-is. */
 export function localWallClock(iso: string, timezone?: string | null): string {
   const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(iso)
   if (!hasZone || !timezone) return iso.slice(0, 16)
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-  }).formatToParts(new Date(iso)).map(p => [p.type, p.value]))
+  const parts = Object.fromEntries(clockFor(timezone).formatToParts(new Date(iso)).map(p => [p.type, p.value]))
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}`
 }
 

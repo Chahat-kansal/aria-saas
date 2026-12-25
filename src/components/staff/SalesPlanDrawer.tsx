@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRead } from '@/lib/query/use-read'
 import type { PricedDay } from '@/lib/staff/roster-price'
-import { dollars, liveDay, type PlanDay, type SalesPlan } from '@/lib/staff/sales-plan'
+import { dollars, liveDay, perHourWords, type PlanDay, type SalesPlan } from '@/lib/staff/sales-plan'
 import { weekDatesFrom } from '@/lib/staff/schedule-week'
 
 const muted = 'var(--text-secondary, #A8B5A8)', amber = 'var(--team-warn, #F2C078)'
@@ -40,6 +40,7 @@ export default function SalesPlanDrawer({ week, site, shifts, priced }: { week: 
                 <td style={{ ...td, color: over ? amber : undefined }} data-testid="plan-cost-rostered" data-value={cost === null ? 'unknown' : (cost / 100).toFixed(2)}>{cost === null ? (priced ? 'unknown' : 'being worked out') : dollars(cost / 100)}{over && ' over'}</td></>}
             </tr>
           })}</tbody></table></div>
+        {plan?.per_hour && <p style={{ margin: '8px 0 0', color: muted }}>{perHourWords(plan.per_hour, plan.target_pct)}</p>}
         {plan?.money && <TargetNote plan={plan} />}
       </>
     </section>

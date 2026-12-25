@@ -13,7 +13,8 @@ import { loadTeamDays, shiftForClockIn } from './rostered'
 import { clockSites, loadSitePeople, loadSites, siteFor } from './sites'
 import { mondayOf, venueDayWindow, venueToday } from './schedule-week'
 import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
-import { loadCheckedDays } from './timesheet-check-load'
+import { allRows } from '@/lib/pos/read-all'
+import { historyLines, loadCheckedDays } from './timesheet-check-load'
 import type { Checked } from './timesheet-check'
 import type { RosteredShift } from './rostered'
 import { ymdDiffDays } from '@/lib/date-au'
@@ -182,6 +183,13 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
     return { period, notes, rows: await planned(bid, def.dataset as Parameters<typeof planned>[1], from, to, tz, team, notes) }
   }
 
+  // The timecard's own history lines, straight off the timesheets: working out everyone's pay for four weeks to list the changes took most of this report's time.
+  if (def.dataset === 'edits') {
+    const w = venueDayWindow(from, to, tz), { data, error } = await allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,staff_name,clock_in,allowances').eq('business_id', bid).gte('clock_in', w.from).lte('clock_in', w.to).order('clock_in').order('id'))
+    if (error) throw new Error('pos_timesheets read failed: ' + error.message)
+    return { period, notes: ['Dates are the day that was worked. Each line says when it was changed.'], rows: ((data ?? []) as Array<{ staff_member_id: string | null; staff_name: string | null; clock_in: string; allowances: unknown }>).flatMap(s => { const date = localWallClock(s.clock_in, tz).slice(0, 10); return historyLines(s.allowances, tz).map(words => ({ date, weekday: weekday(date), ...about(by.get(s.staff_member_id ?? ''), s.staff_name), words, count: 1 })) }) }
+  }
+
   if (def.dataset === 'people') {
     const files = (await loadPeople(bid)).people, months = (a: string, b: string) => +(ymdDiffDays(a, b) / 30.4375).toFixed(1)
     const gone = team.filter(p => p.status === 'terminated' && !p.end_date), noStart = team.filter(p => working(p) && !p.start_date)
@@ -207,8 +215,6 @@ export async function loadReport(bid: string, def: ReportDef, now = new Date()):
 
   const { sheets, shifts } = await days(bid, from, to, now), done = sheets.filter(s => s.hours !== null), running = sheets.length - done.length
   const noRate = done.filter(s => s.pay_cents === null).length
-  // The words are the timecard's own history lines, so the report and the timecard cannot tell two stories.
-  if (def.dataset === 'edits') return { period, notes: ['Dates are the day that was worked. Each line says when it was changed.'], rows: sheets.flatMap(s => (s.history ?? []).map(words => ({ date: s.date, weekday: weekday(s.date), ...about(by.get(s.staff_member_id ?? ''), s.name), words, count: 1 }))) }
   if (running) notes.push(`${running} ${running === 1 ? 'timesheet has' : 'timesheets have'} no finish time, so the hours and wages are not counted.`)
   if (noRate && def.dataset !== 'attendance') notes.push(`${noRate} ${noRate === 1 ? 'shift has' : 'shifts have'} no pay rate on file. Those wages are not on record, not zero.`)
 

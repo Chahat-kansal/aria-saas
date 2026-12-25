@@ -15,6 +15,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readWeek } from '@/lib/staff/roster-store'
 import { withoutMoney, type SalesPlan } from '@/lib/staff/sales-plan'
 import { loadSalesPlan, saveTyped } from '@/lib/staff/sales-plan-load'
+import { saveSalesPerHour } from '@/lib/staff/sales-plan-store'
 import { mondayOf } from '@/lib/staff/schedule-week'
 import { checkSite } from '@/lib/staff/sites'
 import { deny, logTeamUse, may, teamGate } from '@/lib/staff/team-actor'
@@ -33,7 +34,7 @@ async function _GET(req: Request) {
   const bid = g.actor.businessId, site = await checkSite(bid, qp.params.get('outlet_id'))
   if (site === undefined) return deny(NOT_YOURS, 404)
   const p = await loadSalesPlan(bid, mondayOf(day), site), money = may(g.actor, 'see_pay_rates')
-  const out: SalesPlan = { ...p, days: money ? p.days : p.days.map(withoutMoney), avg_hour_cents: money ? p.avg_hour_cents : null, money, may_change: money, owner: g.actor.kind === 'owner' }
+  const out: SalesPlan = { ...p, days: money ? p.days : p.days.map(withoutMoney), avg_hour_cents: money ? p.avg_hour_cents : null, per_hour: money ? p.per_hour : null, money, may_change: money, owner: g.actor.kind === 'owner' }
   return NextResponse.json(out)
 }
 
@@ -56,5 +57,16 @@ async function _POST(req: Request) {
   if (failed.length === b.days.length) return deny('The plan could not be saved. Please try again.', 500)
   return NextResponse.json({ ok: true, ...(failed.length ? { not_saved: failed.map(d => d.split('-').reverse().join('/')) } : {}) })
 }
+/** The owner's own "sales per hour of work". Owner only: the auto-built week and the labour agent go by it too. */
+async function _PUT(req: Request) {
+  const g = await teamGate(null)
+  if ('denied' in g) return g.denied
+  const parsed = await validateBody(req, z.object({ sales_per_hour: z.number().finite().min(1).max(10_000).nullable() }))
+  if ('error' in parsed) return parsed.error
+  const n = parsed.data.sales_per_hour, err = await saveSalesPerHour(g.actor.businessId, n === null ? null : Math.round(n * 100) / 100)
+  if (err) { console.error('[sales-plan] sales per hour not saved:', err); return deny('That could not be saved. Please try again.', 500) }
+  return NextResponse.json({ ok: true })
+}
 export const GET = withErrorCapture('staff/sales-plan', _GET)
 export const POST = withErrorCapture('staff/sales-plan', _POST)
+export const PUT = withErrorCapture('staff/sales-plan', _PUT)

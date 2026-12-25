@@ -11,6 +11,7 @@ import { venueToday, weekDatesFrom } from './schedule-week'
 import { MIN_SAMPLES, weekdayOf, type SalesPattern } from './scheduler'
 import { peopleNeeded, RosterDraftError, salesPattern } from './scheduler-load'
 import { loadSites } from './sites'
+import { amount, planRows } from './sales-plan-store'
 import { loadTeamRules } from './team-rules'
 
 /** The usual takings for a date, from the pattern the auto-built week already uses. null under MIN_SAMPLES trading days. */
@@ -20,25 +21,16 @@ export function tillForecast(p: SalesPattern, date: string): number | null {
   return +Object.values(p.byDowHour[dow] ?? {}).reduce((a, b) => a + b, 0).toFixed(2)
 }
 
-interface PlanRow { id: string; outlet_id: string | null; plan_date: string; forecast_amount: number | string | null; override_amount: number | string | null }
-const amount = (v: number | string | null | undefined) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))
-
-async function planRows(bid: string, from: string, to: string, outletId: string | null): Promise<PlanRow[]> {
-  const q = supabaseAdmin.from('sales_plans').select('id,outlet_id,plan_date,forecast_amount,override_amount').eq('business_id', bid).gte('plan_date', from).lte('plan_date', to)
-  const { data, error } = await (outletId ? q.eq('outlet_id', outletId) : q.is('outlet_id', null))
-  if (error) throw new Error('sales_plans read failed: ' + error.message)
-  return (data ?? []) as PlanRow[]
-}
 /** The week's wages by day at award rates, from the function that prices a roster when it is saved (the same engine and rates as the cost card). null = someone that day has no pay rate on file. */
 async function wagesByDay(bid: string, shifts: ShiftEntry[]): Promise<Map<string, number | null>> {
   const out = new Map<string, number | null>()
-  for (const s of await hydrateShiftCosts(shifts.filter(x => !x.absent), bid, supabaseAdmin)) {
+  for (const s of await hydrateShiftCosts(shifts.filter(x => !x.absent), bid, supabaseAdmin, true)) {
     const d = s.start_time.slice(0, 10), was = out.get(d)
     out.set(d, was === null || !(s.cost_cents > 0) ? null : (was ?? 0) + s.cost_cents)
   }
   return out
 }
-interface TillWeek { sold: Map<string, number>; till: (date: string) => number | null }
+interface TillWeek { /** Every sale read, so the scheduler is not sent to read them again. */ sales: Array<{ created_at: string; total_amount: number | string | null }>; sold: Map<string, number>; till: (date: string) => number | null }
 /** What the till has for a week: takings by day, and the usual takings the forecast is made of. */
 async function tillWeek(bid: string, week: string, today: string, tz: string, state: Awaited<ReturnType<typeof loadAwardContext>>['state'], site: string | null): Promise<TillWeek> {
   const past = historyFor(week, today), end = addDaysYmd(week, 6), sold = new Map<string, number>(), ago = addDaysYmd(week, -364)
@@ -49,7 +41,7 @@ async function tillWeek(bid: string, week: string, today: string, tz: string, st
   const history: typeof near = []
   for (const s of [...near, ...far]) { const d = localWallClock(s.created_at, tz).slice(0, 10); sold.set(d, (sold.get(d) ?? 0) + Math.round((Number(s.total_amount) || 0) * 100)); if (d >= past.from && d <= past.to) history.push(s) }
   const pattern = salesPattern(history, tz, d => isAuPublicHoliday(d, state) === true)
-  return { sold, till: d => tillForecast(pattern, d) }
+  return { sales: near, sold, till: d => tillForecast(pattern, d) }
 }
 
 export async function loadSalesPlan(bid: string, week: string, site: string | null, now = new Date()): Promise<Omit<SalesPlan, 'money' | 'may_change' | 'owner'>> {
@@ -62,9 +54,9 @@ export async function loadSalesPlan(bid: string, week: string, site: string | nu
   const outlet = roster.outletId, several = sites.length > 1, byDay = summariseRoster(roster.shifts, { timezone: tz }).by_day
   const [rows, till, priced] = await Promise.all([planRows(bid, dates[0], dates[6], outlet), tillWeek(bid, week, today, tz, ctx.state, several ? outlet : null), wagesByDay(bid, roster.shifts)])
   const row = new Map(rows.map(r => [r.plan_date.slice(0, 10), r])), typed = new Map(rows.flatMap(r => { const a = amount(r.override_amount); return a === null ? [] : [[r.plan_date.slice(0, 10), a] as const] }))
-  // The scheduler works out the people. It is told what the manager typed, and that a public holiday with people rostered is a day the shop opens.
+  // The scheduler works out the people (it reads what the manager typed itself). It is told that a public holiday with people rostered is a day the shop opens.
   const open = dates.filter(d => isAuPublicHoliday(d, ctx.state) === true && (byDay[d]?.shift_count ?? 0) > 0)
-  const need = await peopleNeeded(bid, week, { outletId: outlet, now, openHolidays: open, forecast: [...typed].map(([date, predicted_revenue]) => ({ date, predicted_revenue })) }).catch(e => { if (e instanceof RosterDraftError) return null; throw e })
+  const need = dates[6] < today ? null : await peopleNeeded(bid, week, { outletId: outlet, now, openHolidays: open, sales: till.sales }).catch(e => { if (e instanceof RosterDraftError) return null; throw e })
   const rates = ((staffQ.data ?? []) as Array<{ pay_rate_cents: number | null }>).map(s => Number(s.pay_rate_cents) || 0).filter(r => r > 0), avg = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null
   const holidays = new Map(auPublicHolidaysFor(ctx.state).map(h => [h.date, h.name])), dol = (d: string) => { const c = till.sold.get(d); return c ? c / 100 : null }
   const days: PlanDay[] = dates.map(date => {
@@ -79,7 +71,7 @@ export async function loadSalesPlan(bid: string, week: string, site: string | nu
       hours_rostered: +(byDay[date]?.hours ?? 0).toFixed(2), cost_cents: byDay[date]?.shift_count ? priced.get(date) ?? null : 0, target_cents: target.cents, target_from: target.from,
     }
   })
-  return { week, outlet_id: outlet, sites: several ? sites.map(s => ({ id: s.id, name: s.name })) : [], days, target_pct: rules.labour_target_pct, avg_hour_cents: avg }
+  return { week, outlet_id: outlet, sites: several ? sites.map(s => ({ id: s.id, name: s.name })) : [], days, target_pct: rules.labour_target_pct, avg_hour_cents: avg, per_hour: need?.per_hour ?? null }
 }
 
 export interface TypedDay { date: string; /** Dollars; null takes the typed figure away. */ amount: number | null }
