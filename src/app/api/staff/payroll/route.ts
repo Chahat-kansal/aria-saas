@@ -36,8 +36,9 @@ async function _GET(_req: Request) {
   if (error) return NextResponse.json({ error: `Your pay runs could not be read: ${error.message}` }, { status: 500 })
 
   // A manager the owner has let run pay sees the pay lines, not where each person banks: only the owner makes the bank file.
-  const runs = (data ?? []).map(r => (actor.kind === 'manager' && Array.isArray(r.line_items)
-    ? { ...r, line_items: (r.line_items as Array<Record<string, unknown>>).map(l => ({ ...l, bank_bsb: null, bank_account: null, bank_account_name: null })) }
+  // The split by type, with its sentences, is most of the size of a run and this list does not draw it: the run's own page reads it.
+  const runs = (data ?? []).map(r => (Array.isArray(r.line_items)
+    ? { ...r, line_items: (r.line_items as Array<Record<string, unknown>>).map(({ pay_lines: _split, ...l }) => (actor.kind === 'manager' ? { ...l, bank_bsb: null, bank_account: null, bank_account_name: null } : l)) }
     : r))
   return NextResponse.json({ runs })
 }

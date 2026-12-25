@@ -15,7 +15,9 @@ export interface FilePerson { staff_member_id: string; employment_type: string |
 export interface FileRun { id: string; period_start: string; period_end: string; paid_on: string | null }
 const d = (c: number | undefined | null) => ((Number(c) || 0) / 100).toFixed(2)
 const csv = (rows: Array<Array<string | number | null>>) => rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
-const wagesOf = (l: PayrollLineItem) => l.wages_cents ?? l.gross_pay_cents - (l.allowances_cents || 0) - (l.leave_pay_cents || 0)
+// Corrections to earlier weeks are wages paid late, so they are in the wages figure and the columns still add up to the gross.
+const fixesOf = (l: PayrollLineItem) => (l.correction_items ?? []).reduce((s, c) => s + c.cents, 0)
+const wagesOf = (l: PayrollLineItem) => l.wages_cents != null ? l.wages_cents + fixesOf(l) : l.gross_pay_cents - (l.allowances_cents || 0) - (l.leave_pay_cents || 0)
 
 /** STP Phase 2 DATA for one pay event: every amount split out and named. Not a lodgement, and not the ATO's message format. */
 export function stpData(run: FileRun, lines: PayrollLineItem[], employer: { name: string | null; abn: string | null }, people: Record<string, FilePerson>) {

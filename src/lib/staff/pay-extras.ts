@@ -15,14 +15,15 @@ import type { PayrollLineItem } from './payroll'
 
 export interface LeaveToPay { leave_type: string; days: number; hours: number | null; rate_cents: number | null; why_not: string | null; /** TEAM-7 — which staff_leave row and which days of it this pays, kept on the pay line so no later run pays them again. */ leave_id?: string; dates?: string[] }
 export interface EarlyOwed { id: string; cents: number; paid_on: string }
-export interface PersonExtras { items: PayItem[]; leave: LeaveToPay[]; early: EarlyOwed[]; notes?: string[] }
+export interface PersonExtras { items: PayItem[]; leave: LeaveToPay[]; early: EarlyOwed[]; notes?: string[]; /** TEAM-7 job 9 — corrections to closed weeks. Only ones that add pay: the loader leaves out the rest with a note. */ corrections?: Array<{ id: string; label: string; cents: number }> }
 
 export const PAID_LEAVE = new Set(['annual', 'sick', 'personal', 'compassionate'])
 const money = (c: number) => '$' + (c / 100).toFixed(2)
 const kindWords: Record<string, string> = { annual: 'Annual leave', sick: 'Sick and carer’s leave', personal: 'Sick and carer’s leave', compassionate: 'Compassionate leave' }
 
 export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollLineItem {
-  if (!x.items.length && !x.leave.length && !x.early.length && !(x.notes ?? []).length) return line
+  const fixes = (x.corrections ?? []).filter(c => c.cents >= 0), fixCents = fixes.reduce((s, c) => s + c.cents, 0)
+  if (!x.items.length && !x.leave.length && !x.early.length && !(x.notes ?? []).length && !fixes.length) return line
   const notes = [...(x.notes ?? [])], wages = line.wages_cents ?? line.gross_pay_cents
   const allowance_items = x.items.filter(i => i.kind === 'allowance').map(i => ({ label: i.label, cents: i.per === 'hour' ? Math.round(i.cents * line.hours_worked) : i.cents, super: i.super !== false, id: i.id, per: i.per })).filter(a => a.cents > 0)
   const leave_items: NonNullable<PayrollLineItem['leave_items']> = []
@@ -32,8 +33,8 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
     leave_items.push({ leave_type: l.leave_type, hours: +l.hours.toFixed(2), cents: Math.round(l.hours * l.rate_cents), ...(l.leave_id ? { leave_id: l.leave_id, dates: l.dates ?? [] } : {}) })
   }
   const allow = allowance_items.reduce((s, a) => s + a.cents, 0), leavePay = leave_items.reduce((s, a) => s + a.cents, 0)
-  const gross = wages + allow + leavePay
-  const superBase = wages + leavePay + allowance_items.filter(a => a.super).reduce((s, a) => s + a.cents, 0)
+  const gross = wages + allow + leavePay + fixCents
+  const superBase = wages + leavePay + fixCents + allowance_items.filter(a => a.super).reduce((s, a) => s + a.cents, 0)
   const tax = withholdingCents(gross, line.pay_frequency, line.tax_free_threshold)
   let net = Math.max(0, gross - tax)
   const deduction_items: NonNullable<PayrollLineItem['deduction_items']> = []
@@ -57,6 +58,7 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
     ytd_gross_cents: line.ytd_gross_cents + (gross - line.gross_pay_cents),
     ...(allowance_items.length ? { allowance_items } : {}), ...(leave_items.length ? { leave_items, leave_pay_cents: leavePay } : {}),
     ...(deduction_items.length ? { deduction_items, deductions_cents: deductions } : {}), ...(early_pay.length ? { early_pay, early_pay_cents: early } : {}),
+    ...(fixes.length ? { correction_items: fixes.map(c => ({ id: c.id, label: c.label, cents: c.cents })) } : {}),
     ...(notes.length ? { pay_notes: notes } : {}),
   }
 }

@@ -7,7 +7,7 @@ import type { Checked } from '@/lib/staff/timesheet-check'
 import { AskAboutHours } from '@/components/staff-app/HoursQuestions'
 import { amountWords, dayWords, exceptionRows, matchesName, sortRows, type Absent, type Flag, type SortKey } from '@/lib/staff/timesheet-exceptions'
 
-interface Review { week_start: string; roster_published: boolean; sheets: Checked[]; /** TEAM-7 — rostered, finished, never clocked in. */ absent?: Absent[]; clean: string[]; look: string[]; running: number; ahead?: Array<{ staff_member_id: string; text: string }>; rules?: { auto_approve: boolean; tolerance_min: number; can_change: boolean } }
+interface Review { week_start: string; roster_published: boolean; sheets: Checked[]; /** TEAM-7 — rostered, finished, never clocked in. */ absent?: Absent[]; /** Job 9 — the pay period this week is in. */ period?: { from: string; to: string; state: 'open' | 'closed'; closed_at: string | null; can_close: boolean }; clean: string[]; look: string[]; running: number; ahead?: Array<{ staff_member_id: string; text: string }>; rules?: { auto_approve: boolean; tolerance_min: number; can_change: boolean } }
 const C = { card: 'var(--bg-surface, #16211b)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', deep: '#2D5240', amber: '#F2C078', green: '#9AD0B2' }
 const btn = (main: boolean): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)' })
 const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -30,7 +30,7 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
   // TEAM-7 (bar 21) — one row per person, each with every flag of the week in words with its amount (timesheet-exceptions.ts).
   const people = exceptionRows(look, d.absent ?? []), shown = sortRows(people.filter(r => matchesName(r.name, q)), sort.key, sort.dir)
   const flagCount = people.reduce((n, r) => n + r.flags.length + r.notes.length, 0)
-  const card = (staffId: string) => `/dashboard/staff/timesheets?week=${weekStart}&person=${staffId}`
+  const card = (staffId: string) => `/dashboard/staff/timecard?staff=${staffId}&week=${weekStart}`
   const flagLine = (f: Flag, key: string) => (
     <span key={key} data-testid="exception-flag" data-kind={f.kind} data-date={f.date} {...(f.minutes != null ? { 'data-minutes': f.minutes } : {})} {...(f.over_minutes != null ? { 'data-over-minutes': f.over_minutes } : {})} style={{ color: C.amber }}>
       {/* The short name and the amount first, so the narrow table column says what it is; then the check's own sentence. */}
@@ -51,6 +51,7 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
       <div className="ex-top">
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{people.length ? `${people.length} ${people.length === 1 ? 'person' : 'people'}, ${flagCount} ${flagCount === 1 ? 'thing' : 'things'} to look at` : d.clean.length ? 'No problems this week' : 'All approved'}{d.running ? <span style={{ color: C.muted, fontWeight: 400, fontSize: 14 }}>, {d.running} still working</span> : null}</h2>
         {people.length > 1 && <input data-testid="exceptions-search" type="search" aria-label="Search by name" value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name" className="ex-search" style={field} />}
+        {d.period && <PeriodClose p={d.period} week={weekStart} onDone={words => { setSaid(words); void load(); onChanged() }} />}
         {said && <span role="status" style={{ fontSize: 14, color: C.green }}>{said}</span>}
       </div>
       {!d.roster_published && <p style={{ margin: '4px 0 0', fontSize: 13.5, color: C.muted, lineHeight: 1.45 }}>No roster was published for this week, so Aria can&apos;t say who was late.</p>}
@@ -108,6 +109,27 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
 
 const SHORT: Record<Flag['kind'], string> = { 'missed-clock-out': 'No clock-out', 'late-in': 'Late', 'early-out': 'Left early', 'long-break': 'Long break', 'extra-time': 'Extra time', 'never-clocked-in': 'Never clocked in', 'no-roster': 'Not rostered', 'short-break': 'Short break', 'missed-break': 'No break', overlap: 'Overlap', 'no-rate': 'No pay rate' }
 
+/** TEAM-7 job 9 — close and lock the pay period, in two clicks. The server refuses while anything in it is not approved, and says what. */
+function PeriodClose({ p, week, onDone }: { p: NonNullable<Review['period']>; week: string; onDone: (words: string) => void }) {
+  const [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [no, setNo] = useState('')
+  const closed = p.state === 'closed', dates = `${dayWords(p.from)} to ${dayWords(p.to)}`
+  if (!closed && !p.can_close) return null
+  const close = async () => {
+    setBusy(true); setNo('')
+    const r = await saveFetch('/api/staff/timesheets/period', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: week }) })
+    const j = await r.clone().json().catch(() => null) as { error?: string } | null
+    setBusy(false)
+    if (r.ok) { setAsk(false); onDone('Pay period closed and locked.') } else setNo(j?.error ?? `Not closed (${r.status}).`)
+  }
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto', fontSize: 14 }}>
+      {ask && !closed && <span style={{ color: C.muted, lineHeight: 1.4 }}>{no ? <span role="alert" style={{ color: C.amber }}>{no}</span> : `Close ${dates}? Nobody can change these hours afterwards. It cannot be opened again; a fix is a correction in the next pay.`}</span>}
+      {ask && !closed && <button type="button" data-testid="period-close-confirm" disabled={busy} style={{ ...btn(true), minHeight: 36 }} onClick={() => void close()}>{busy ? 'Closing…' : 'Yes, close and lock'}</button>}
+      <button type="button" data-testid="period-close" data-from={p.from} data-to={p.to} data-state={p.state} disabled={closed} style={{ ...btn(false), minHeight: 36, opacity: closed ? .85 : 1, cursor: closed ? 'default' : 'pointer' }} onClick={() => { setAsk(!ask); setNo('') }}>{closed ? `Pay period closed and locked (${dates})` : ask ? 'Not now' : 'Close pay period'}</button>
+    </span>
+  )
+}
+
 const EX_CSS = `
 .ex-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .ex-search{max-width:260px;min-height:32px!important;font-size:14px!important;padding:2px 10px!important}
@@ -152,7 +174,7 @@ function Fix({ s, busy, missed, onSave, onCancel }: { s: Checked; busy: boolean;
       {missed && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: C.muted, lineHeight: 1.45 }}>{s.planned ? `The finish offered is the rostered one (${s.planned.slice(-5)}). Change it if they left at another time.` : 'There was no rostered shift, so there is no finish to offer. Type the time they left.'}</p>}
       <label style={{ display: 'block', fontSize: 13.5, color: C.muted, marginTop: 8 }}>Why (kept with the change)<input data-testid="exception-fix-reason" value={why} onChange={e => setWhy(e.target.value)} placeholder="For example: forgot to clock out" style={field} /></label>
       {/* A finish at or before the start is after midnight. No zone is sent: the server reads it as the venue's time. */}
-      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button type="button" data-testid="exception-fix-save" disabled={!from || !to || !why.trim() || busy} style={btn(true)} onClick={() => onSave({ clock_in: `${s.date}T${from}:00`, clock_out: `${to <= from ? next : s.date}T${to}:00`, ...(brk ? { break_minutes: Number(brk) } : {}), reason: why.trim() })}>{busy ? 'Saving…' : 'Save times'}</button><button type="button" style={btn(false)} onClick={onCancel}>Cancel</button></div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button type="button" data-testid="exception-fix-confirm" disabled={!from || !to || !why.trim() || busy} style={btn(true)} onClick={() => onSave({ clock_in: `${s.date}T${from}:00`, clock_out: `${to <= from ? next : s.date}T${to}:00`, ...(brk ? { break_minutes: Number(brk) } : {}), reason: why.trim() })}>{busy ? 'Saving…' : 'Save times'}</button><button type="button" style={btn(false)} onClick={onCancel}>Cancel</button></div>
       {!why.trim() && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: C.muted }}>Say why, so the change can be explained later.</p>}
     </div>
   )
