@@ -1,5 +1,7 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { LoadFailed } from '@/components/staff-app/LoadFailed'
+import { readOr } from '@/lib/staff/timed-fetch'
 import { addDaysYmd } from '@/lib/date-au'
 import { venueHm, venueYmd } from '@/lib/ui/venue-time'
 import { ConfirmWeek } from '@/components/staff-app/ConfirmWeek'
@@ -82,19 +84,20 @@ export default function StaffTimesheetsPage() {
   const [questions, setQuestions] = useState<HoursQuestion[]>([])
   const [again, setAgain] = useState(0)
 
-  // ── Data fetch — PRESERVED EXACTLY ───────────────────────────────────────
-  useEffect(() => {
-    fetch('/api/staff/portal/timesheets?weeks=4')
-      .then(r => r.json())
-      .then((j: { timesheets?: Timesheet[]; totalHours?: number; timezone?: string; questions?: HoursQuestion[] }) => {
-        setQuestions(j.questions ?? [])
-        setTimesheets(j.timesheets ?? [])
-        setTz(j.timezone ?? null)
-        setTotalHours(Number(j.totalHours) || 0)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
-  }, [again])
+  // TEAM-8 — a failed read used to say "0.0h total" and "No timesheet entries yet".
+  const [loadFailed, setLoadFailed] = useState(false)
+  const load = useCallback(async () => {
+    const j = await readOr<{ timesheets?: Timesheet[]; totalHours?: number; timezone?: string; questions?: HoursQuestion[] }>('/api/staff/portal/timesheets?weeks=4')
+    setLoadFailed(!j?.timesheets)
+    if (j?.timesheets) {
+      setQuestions(j.questions ?? [])
+      setTimesheets(j.timesheets)
+      setTz(j.timezone ?? null)
+      setTotalHours(Number(j.totalHours) || 0)
+    }
+    setLoading(false)
+  }, [])
+  useEffect(() => { void load() }, [again, load])
 
   // ── Loading skeleton ──────────────────────────────────────────────────────
   if (loading) return (
@@ -110,6 +113,8 @@ export default function StaffTimesheetsPage() {
       </div>
     </div>
   )
+
+  if (loadFailed) return <LoadFailed title="My Hours" what="your hours" again={load} />
 
   // Group by ISO week, most recent first
   const weekKeys = Array.from(new Set(timesheets.map(t => weekMonday(t.clock_in, tz)))).sort().reverse()

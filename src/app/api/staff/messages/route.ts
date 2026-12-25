@@ -4,10 +4,8 @@ export const dynamic = 'force-dynamic'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sendStaffMessage, getMessagesForBusiness } from '@/lib/staff/messages'
-import { getBid } from '@/lib/auth/get-bid'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { z } from 'zod'
@@ -26,16 +24,12 @@ const StaffMessageBody = z.object({
 }).passthrough()
 
 async function _GET(_req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ messages: [] })
-  const messages = await getMessagesForBusiness(bid)
-  // How many a message to everyone reaches, for the owner's composer. Numbers only.
+  // TEAM-8 — this route checks for itself. It used to leave it to the database rules, and answered any login of the business. It is the owner's
+  // mail, and there is no permission an owner can give for it, so it is the owner's alone.
   const own = await ownerRoute()
-  if ('denied' in own) return NextResponse.json({ messages })
-  const t = await team(bid, user.id)
+  if ('denied' in own) return own.denied
+  // How many a message to everyone reaches, for the owner's composer. Numbers only.
+  const [messages, t] = await Promise.all([getMessagesForBusiness(own.bid), team(own.bid, own.user.id)])
   return NextResponse.json({ messages, reach: { people: t.length, with_mobile: t.filter(p => p.mobile).length } })
 }
 

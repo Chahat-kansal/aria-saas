@@ -6,8 +6,11 @@
  * Phone notifications are offered only when the venue can send them; when it cannot, nothing here mentions them. The
  * person chooses when their phone may buzz. Urgent ones, which only the owner can mark, always come through.
  */
+import { readOr } from '@/lib/staff/timed-fetch'
+import { LoadFailed } from './LoadFailed'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { newsOf } from '@/lib/staff/notices'
 import { askNew } from './new-count'
 import { Btn, Card, Note, send, T, Title } from './ui'
 
@@ -26,16 +29,17 @@ function keyBytes(base64: string): Uint8Array {
 
 export function Notices() {
   const router = useRouter()
-  const [d, setD] = useState<Data | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<string | null>(null), [all, setAll] = useState(false)
+  const [d, setD] = useState<Data | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<string | null>(null), [all, setAll] = useState(false), [missed, setMissed] = useState(false)
   const load = useCallback(async () => {
-    try { const r = await fetch(URL); if (r.ok) { setD(await r.json() as Data); void askNew() } } catch { /* the inbox below still shows */ }
+    const j = await readOr<Data>(URL)
+    setMissed(!j); if (j) { setD(j); void askNew() }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     // Which of the venue's known devices is this phone.
     navigator.serviceWorker?.getRegistration('/staff/').then(reg => reg?.pushManager?.getSubscription()).then(s => setHere(s?.endpoint ?? null)).catch(() => undefined)
   }, [d?.push.key])
-  if (!d) return null
+  if (!d) return missed ? <div style={{ marginBottom: 18 }}><LoadFailed what="your notices" again={load} /></div> : null
 
   const open = async (n: NoticeView) => {
     if (!n.read) { setD({ ...d, notices: d.notices.map(x => (x.id === n.id ? { ...x, read: true } : x)), unread: Math.max(0, d.unread - 1) }); void send(URL, 'PATCH', { ids: [n.id] }).then(askNew) }
@@ -67,7 +71,7 @@ export function Notices() {
           <Title right={d.unread > 0 ? <button type="button" onClick={() => void readAll()} disabled={busy === 'all'} style={{ minHeight: 44, padding: '0 6px', background: 'none', border: 'none', color: T.deep, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>Mark all read</button> : undefined}>Notices{d.unread > 0 ? ` (${d.unread} new)` : ''}</Title>
           <Card style={{ padding: '2px 0' }}>
             {list.map((n, i) => (
-              <button type="button" key={n.id} onClick={() => void open(n)} style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderTop: i ? '1px solid ' + T.line : 'none', padding: '13px 16px', minHeight: 56, fontFamily: 'inherit', cursor: 'pointer' }}>
+              <button type="button" key={n.id} data-testid="notice" data-kind={newsOf(n.kind, n.body)} data-id={n.id} onClick={() => void open(n)} style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderTop: i ? '1px solid ' + T.line : 'none', padding: '13px 16px', minHeight: 56, fontFamily: 'inherit', cursor: 'pointer' }}>
                 <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
                   <span style={{ fontSize: 14.5, fontWeight: n.read ? 500 : 700, color: n.urgent ? T.red : T.ink }}>{!n.read && <span aria-label="New" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: T.sage, marginRight: 7 }} />}{n.urgent ? 'Urgent: ' : ''}{n.title}</span>
                   <span style={{ fontSize: 13, color: T.muted, flexShrink: 0 }}>{ago(n.at)}</span>

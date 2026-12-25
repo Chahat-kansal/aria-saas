@@ -31,6 +31,8 @@ async function _GET(_req: Request) {
     loadLeaveBalances(identity.business_id, identity.staff_member_id),
   ])
 
+  // TEAM-8 — an unread list is an error, never an empty one.
+  if (leaveQ.error) return NextResponse.json({ error: leaveQ.error.message }, { status: 500 })
   return NextResponse.json({ leave: (leaveQ.data ?? []).map(leaveToShown), balances })
 }
 

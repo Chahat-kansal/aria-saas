@@ -28,7 +28,7 @@ const paid = (a: string, b: string, brk = 0) => Math.max(0, (Date.parse(b.slice(
 
 /** For shifts in one week. The whole week is read, whatever day it is, because hours are counted Monday to Sunday. */
 export async function loadSwapFit(businessId: string, week: string): Promise<SwapFit> {
-  const monday = mondayOf(week)
+  const monday = mondayOf(week.slice(0, 10))   // a day or a shift's start time
   const [pic, docs, ctx, settings, standing, staffQ] = await Promise.all([
     loadPicture(businessId, monday, addDaysYmd(monday, 6)), loadStaffDocs(businessId), loadAwardContext(businessId), readTeamSettings(businessId), loadStandings(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name'),

@@ -17,6 +17,7 @@ import Link from 'next/link'
 import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { timesOf } from '@/lib/staff/dayline'
 import { hatchOf, LOOKS } from '@/lib/staff/schedule-look'
+import { timedFetch } from '@/lib/staff/timed-fetch'
 
 const B = LOOKS.board
 export const T = {
@@ -42,11 +43,11 @@ export const hoursWords = (h: number) => { const m = Math.round(h * 60); return 
 
 /** Nobody stands holding a phone for longer than this. */
 const WAIT = 12_000
-/** One call, one sentence back when it fails. Never throws, and never leaves a button waiting. */
-export async function send(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown, /** Longer only for a photo, or where Aria writes the answer. */ waitMs = body instanceof FormData ? 60_000 : WAIT): Promise<{ ok: boolean; error: string; data: Record<string, unknown> }> {
+/** One call, one sentence back when it fails. Never throws, and always answers (timed-fetch.ts), so a button comes back when the signal goes. */
+export async function send(url: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown, /** Only to wait longer or shorter than timed-fetch.ts does by itself. */ waitMs?: number): Promise<{ ok: boolean; error: string; data: Record<string, unknown> }> {
   try {
     const form = body instanceof FormData
-    const r = await fetch(url, { method, signal: AbortSignal.timeout(waitMs), ...(body === undefined ? {} : form ? { body: body as FormData } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
+    const r = await timedFetch(url, { method, ...(body === undefined ? {} : form ? { body: body as FormData } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }, waitMs)
     const d = await r.json().catch(() => ({})) as Record<string, unknown>
     if (r.ok) return { ok: true, error: '', data: d }
     if (r.status === 401) return { ok: false, error: 'You have been signed out. Sign in and try again.', data: d }
@@ -64,7 +65,7 @@ export function useLoad<D>(url: string | null): { state: 'loading' | 'ok' | 'fai
     if (!url) return
     const mine = ++turn.current; setX(v => (v.data ? v : { ...v, state: 'loading' }))
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(WAIT) })
+      const r = await timedFetch(url, {}, WAIT)
       if (r.status === 401 || r.status === 403) { if (mine === turn.current) setX({ state: 'denied', data: null, stale: false }); return }
       if (!r.ok) throw new Error()
       const data = await r.json() as D; if (mine === turn.current) setX({ state: 'ok', data, stale: false })
@@ -103,17 +104,18 @@ export function ShiftBar({ start, end, area, stripe, off, children }: { /** The 
 
 export type DayKind = 'work' | 'leave' | 'cant' | 'off'
 /** `word` is the word under the date ("Work", "Leave", "Can't", "Off", or a start time). It is always shown: the shape is never the only sign. */
-export interface StripDay { date: string; kind: DayKind; word: string; /** The whole story for a screen reader: "Tuesday 6 January, 9 am to 5 pm". */ say?: string }
+export interface StripDay { date: string; kind: DayKind; word: string; /** A second line under the word: when work finishes. */ sub?: string; /** Not settled: leave still waiting for a yes, or a roster not out yet. An outline of its own, and its word. */ open?: 'asked' | 'not_out'; /** Belongs to the month before or after. */ dim?: boolean; /** The whole story for a screen reader: "Tuesday 6 January, 9 am to 5 pm". */ say?: string }
 const SHAPE: Record<DayKind, CSSProperties> = {
   work: { background: T.shift, color: '#fff', border: '1.5px solid ' + T.shift }, leave: { background: T.leave, color: T.leaveInk, border: '1.5px solid ' + T.leave, borderRadius: 16 },
   cant: { background: T.hatch, color: T.ink, border: '1.5px solid ' + B.offA }, off: { background: 'transparent', color: T.muted, border: '1.5px dashed ' + T.rim },
 }
+const OPEN: Record<NonNullable<StripDay['open']>, CSSProperties> = { asked: { background: 'transparent', color: T.leaveInk, border: '2px dotted ' + T.leaveInk, borderRadius: 16 }, not_out: { background: 'transparent', color: T.muted, border: 'none' } }
 /** Seven across on a phone; fewer to a line when the text is set bigger, so a word is never cut. */
 export function DayStrip({ days, today, picked, onPick, label = 'Days' }: { days: StripDay[]; today?: string; picked?: string | null; onPick?: (date: string) => void; label?: string }) {
   return <div role="group" aria-label={label} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(2.75rem, 1fr))', gap: 4 }}>
-    {days.map(d => { const words = <><span style={{ display: 'block', fontSize: fs(14), color: T.muted }}>{dayWords(d.date, { weekday: 'short' }).slice(0, 3)}</span><span style={{ display: 'block', fontSize: fs(15), fontWeight: d.date === today ? 800 : 500, color: T.ink, textDecoration: d.date === today ? 'underline' : undefined, textUnderlineOffset: 3 }}>{Number(d.date.slice(8, 10))}</span><span data-kind={d.kind} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 30, marginTop: 3, borderRadius: 6, fontSize: fs(14), fontWeight: 600, lineHeight: 1.1, ...SHAPE[d.kind] }}>{d.word}</span></>
+    {days.map(d => { const words = <><span style={{ display: 'block', fontSize: fs(14), color: T.muted }}>{dayWords(d.date, { weekday: 'short' }).slice(0, 3)}</span><span style={{ display: 'block', fontSize: fs(15), fontWeight: d.date === today ? 800 : 500, color: d.dim ? T.muted : T.ink, textDecoration: d.date === today ? 'underline' : undefined, textUnderlineOffset: 3 }}>{Number(d.date.slice(8, 10))}</span><span data-kind={d.kind} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 38, marginTop: 3, borderRadius: 6, fontSize: fs(14), fontWeight: 600, lineHeight: 1.15, letterSpacing: -.2, fontVariantNumeric: 'tabular-nums', ...SHAPE[d.kind], ...(d.open ? OPEN[d.open] : {}) }}><span>{d.word}</span>{d.sub && <span>{d.sub}</span>}</span></>
       const look: CSSProperties = { minWidth: 0, minHeight: 44, padding: '4px 0', border: 'none', borderRadius: 10, background: picked === d.date ? T.up : 'none', boxShadow: picked === d.date ? 'inset 0 0 0 2px ' + T.ink : undefined, textAlign: 'center', fontFamily: 'inherit' }, say = d.say ?? `${dayWords(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${d.word}`
-      return onPick ? <button key={d.date} type="button" data-date={d.date} aria-label={say} aria-pressed={picked === d.date} aria-current={d.date === today ? 'date' : undefined} onClick={() => onPick(d.date)} style={{ ...look, cursor: 'pointer' }}>{words}</button> : <div key={d.date} data-date={d.date} role="img" aria-label={say} style={look}>{words}</div> })}
+      return onPick ? <button key={d.date} type="button" data-testid="day-cell" data-day={d.date} data-kind={d.kind} data-open={d.open} data-date={d.date} aria-label={say} aria-pressed={picked === d.date} aria-current={d.date === today ? 'date' : undefined} onClick={() => onPick(d.date)} style={{ ...look, cursor: 'pointer' }}>{words}</button> : <div key={d.date} data-date={d.date} role="img" aria-label={say} style={look}>{words}</div> })}
   </div>
 }
 type Kind = 'main' | 'soft' | 'plain' | 'warn'
@@ -131,11 +133,11 @@ export function LinkBtn({ kind = 'main', href, children, style }: { kind?: Kind;
 }
 export function Note({ tone = 'bad', children }: { tone?: 'bad' | 'good' | 'warn'; children: ReactNode }) {
   const c = tone === 'bad' ? [T.redTint, T.red] : tone === 'warn' ? [T.amberTint, T.amber] : [T.tint, T.deep]
-  return <p role={tone === 'bad' ? 'alert' : 'status'} style={{ margin: '10px 0 0', background: c[0], color: c[1], borderRadius: 10, padding: '10px 13px', fontSize: fs(14.5), lineHeight: 1.45 }}>{children}</p>
+  return <p role={tone === 'bad' ? 'alert' : 'status'} data-testid={tone === 'bad' ? 'save-failed' : undefined} style={{ margin: '10px 0 0', background: c[0], color: c[1], borderRadius: 10, padding: '10px 13px', fontSize: fs(14.5), lineHeight: 1.45 }}>{children}</p>
 }
 /** A read that failed. `what` finishes "could not be loaded": "Your shifts". */
 export function Failed({ what, onTry, children }: { what: string; onTry: () => void; children?: ReactNode }) {
-  return <Card><div data-load-failed role="alert"><p style={{ margin: 0, fontSize: fs(16), fontWeight: 600, color: T.ink }}>{what} could not be loaded.</p><p style={{ margin: '4px 0 12px', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 }}>{children ?? 'Check your signal. Nothing has been lost.'}</p></div><Btn style={{ width: '100%' }} onClick={onTry}>Try again</Btn></Card>
+  return <Card><div data-load-failed data-testid="load-failed" role="alert"><p style={{ margin: 0, fontSize: fs(16), fontWeight: 600, color: T.ink }}>{what} could not be loaded.</p><p style={{ margin: '4px 0 12px', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 }}>{children ?? 'Check your signal. Nothing has been lost.'}</p><Btn data-testid="try-again" style={{ width: '100%' }} onClick={onTry}>Try again</Btn></div></Card>
 }
 /** Read, and there really is nothing. */
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
@@ -175,5 +177,5 @@ export function Group({ text, children }: { text: string; children: ReactNode })
 }
 
 export function PageTop({ title, sub, right }: { title: string; sub?: ReactNode; right?: ReactNode }) {
-  return <header style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}><div style={{ flex: '1 1 12rem', minWidth: 0 }}><h1 style={{ fontFamily: T.display, fontSize: fs(24), fontWeight: 700, color: T.ink, margin: 0, lineHeight: 1.2 }}>{title}</h1>{sub && <p style={{ fontSize: fs(14.5), color: T.muted, margin: '4px 0 0', lineHeight: 1.45 }}>{sub}</p>}</div>{right}</header>
+  return <header style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}><div style={{ flex: '1 1 12rem', minWidth: 0 }}><h1 data-testid="page-title" style={{ fontFamily: T.display, fontSize: fs(24), fontWeight: 700, color: T.ink, margin: 0, lineHeight: 1.2 }}>{title}</h1>{sub && <p style={{ fontSize: fs(14.5), color: T.muted, margin: '4px 0 0', lineHeight: 1.45 }}>{sub}</p>}</div>{right}</header>
 }

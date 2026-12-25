@@ -16,13 +16,13 @@ import { mondayOf, venueToday } from './schedule-week'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { stageOf } from './shift-requests'
 import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
-import { LONGEST_SHIFT_HOURS } from './time-clock'
+import { entriesOf, LONGEST_SHIFT_HOURS } from './time-clock'
 import { loadStandings, onCall, whyNotQualified } from './open-rules-store'
 import { REMOVED } from './messages'
 import { readTeamSettings } from './team-settings'
 import { questionsOn } from './timesheet-query'
 import { localWallClock } from './award-pay'
-import { buzzText, heldWords, kindOf, LINK, NOTICE_THREAD, NOTICE_THREADS, OWNER_THREAD, ownerDrafts, staffDrafts, TITLE, whenToBuzz, whenToBuzzOwner, type Buzz, type Draft, type Facts, type NoticeKind, type QuietMode } from './notices'
+import { buzzText, heldWords, kindOf, LINK, NOTICE_THREAD, NOTICE_THREADS, OWNER_THREAD, ownerDrafts, staffDrafts, TITLE, whenToBuzz, whenToBuzzOwner, type Buzz, type Draft, type Facts, type HoursOf, type NoticeKind, type QuietMode } from './notices'
 import { todosFor } from './handbook'
 import { loadHandbook } from './handbook-store'
 import { pushToOwner, pushToStaff } from './staff-push'
@@ -78,6 +78,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
       .map(m => ({ ...m, members: m.thread_id ? settings.groups.find(g => g.id === m.thread_id)?.members : undefined })),
     owner_member: team.find(p => p.user_id && p.user_id === (bizQ.data as { user_id?: string } | null)?.user_id && !p.login)?.id ?? null,
     queries: sheets.flatMap(s => (s.staff_member_id ? questionsOn(s.allowances).map(q => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, at: q.at, text: q.text, day: localWallClock(s.clock_in, pic.timezone), answered: !!q.answer, answer: q.answer })) : [])),
+    edits: sheets.flatMap(s => (s.staff_member_id ? editsOn(s.allowances, pic.timezone).map(e => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, day: localWallClock(s.clock_in, pic.timezone), ...e })) : [])),
     bank: staff.flatMap(p => { const b = (p.custom_fields as { bank_change?: { status?: string; asked_at?: string } } | null)?.bank_change; return b?.status === 'waiting' && b.asked_at ? [{ staff_id: p.id, asked_at: b.asked_at }] : [] }),
     money: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as { super_change?: { status?: string; asked_at?: string }; tax_form?: { declared_at?: string; applied_at?: string | null } }; return [...(c.super_change?.status === 'waiting' && c.super_change.asked_at ? [{ staff_id: p.id, what: 'super' as const, asked_at: c.super_change.asked_at }] : []), ...(c.tax_form?.declared_at && !c.tax_form.applied_at ? [{ staff_id: p.id, what: 'tax' as const, asked_at: c.tax_form.declared_at }] : [])] }),
     decided: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as Record<string, { status?: string; asked_at?: string; decided_at?: string } | undefined>; return (['bank', 'super'] as const).flatMap(what => { const r = c[what + '_change']; return r?.asked_at && r.decided_at && (r.status === 'confirmed' || r.status === 'refused') && now.getTime() - Date.parse(r.decided_at) < 7 * DAY ? [{ staff_id: p.id, what, asked_at: r.asked_at, status: r.status }] : [] }) }),
@@ -85,6 +86,13 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     people: team.map(p => ({ id: p.id, first: p.first, last: p.last })), team,
     on_now: new Set(sheets.filter(s => !s.clock_out && s.staff_member_id && now.getTime() - Date.parse(s.clock_in) < LONGEST_SHIFT_HOURS * 3600_000).map(s => s.staff_member_id!)),
   }
+}
+
+/** The changes a manager made, as kept on the timesheet itself. Seconds are not news. */
+export function editsOn(allowances: unknown, tz: string): Array<{ at: string; was: HoursOf; now: HoursOf; why: string | null }> {
+  type Side = { clock_in?: string | null; clock_out?: string | null; break_minutes?: number }
+  const side = (x: Side | undefined): HoursOf => ({ in: x?.clock_in ? localWallClock(x.clock_in, tz).slice(11, 16) : null, out: x?.clock_out ? localWallClock(x.clock_out, tz).slice(11, 16) : null, break_minutes: Number(x?.break_minutes) || 0 })
+  return (entriesOf(allowances) as Array<{ type?: string; at?: string; was?: Side; now?: Side; why?: string }>).filter(e => e.type === 'edit' && e.at).map(e => ({ at: e.at!, was: side(e.was), now: side(e.now), why: e.why?.trim() || null }))
 }
 
 async function readRows(businessId: string, now: Date, days = 60): Promise<Row[]> {

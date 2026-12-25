@@ -10,6 +10,7 @@ import { lockedWhy, venueDayOf } from '@/lib/staff/payroll-periods'
 import { writeEdits } from '@/lib/staff/timesheet-edits'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
+import { syncNotices } from '@/lib/staff/notices-store'
 import { beforeRemoving } from '@/lib/staff/timesheet-remove'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
@@ -99,6 +100,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   // Job 8 — the same change as rows in timesheet_edits. The entry above went in with the change itself, so if these rows cannot be
   // written the change still has its record; that is logged, and said in the answer.
   const missed = edited ? await writeEdits(bid, { sheetId: params.id, staffId: (existing.staff_member_id as string | null) ?? null, by: user.id, byName: actor.kind === 'manager' ? actor.name : 'The owner', at, reason: body.reason, changes: (['clock_in', 'clock_out', 'break_minutes'] as const).filter(k => was[k] !== now[k]).map(k => ({ field: k, old: was[k], new: now[k] })) }) : null
+  // TEAM-8 — the person is told what changed, old and new. The change stands even when that cannot be written now: the next look for notices makes it.
+  if (edited) { try { await syncNotices(bid) } catch (e) { console.error('[staff/timesheets] notice sync failed:', e instanceof Error ? e.message : String(e)) } }
   return NextResponse.json({ timesheet: data, ...(missed ? { history_warning: 'The change is saved and is on the timesheet’s own history, but not in the change table.' } : {}) })
 }
 

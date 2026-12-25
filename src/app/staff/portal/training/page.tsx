@@ -1,4 +1,5 @@
 'use client'
+import { timedFetch } from '@/lib/staff/timed-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 
@@ -31,7 +32,7 @@ const STATUS_RANK: Record<string, number> = { overdue: 0, assigned: 1, in_progre
 const isOverdue = (e: Enrolment) => e.status !== 'complete' && e.due_at != null && new Date(e.due_at).getTime() < Date.now()
 
 async function api<T = unknown>(url: string, opts?: { method?: string; body?: unknown }): Promise<T> {
-  const r = await fetch(url, { method: opts?.method ?? 'GET', headers: opts?.body ? { 'Content-Type': 'application/json' } : undefined, body: opts?.body ? JSON.stringify(opts.body) : undefined })
+  const r = await timedFetch(url, { method: opts?.method ?? 'GET', headers: opts?.body ? { 'Content-Type': 'application/json' } : undefined, body: opts?.body ? JSON.stringify(opts.body) : undefined })
   const d = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error((d as { error?: string }).error ?? 'Request failed')
   return d as T

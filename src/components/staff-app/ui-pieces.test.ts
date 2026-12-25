@@ -8,6 +8,7 @@ import path from 'node:path'
 import { build } from 'esbuild'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { contrast } from '@/lib/staff/schedule-look'
+import { NO_ANSWER } from '@/lib/staff/timed-fetch'
 
 type Ui = typeof import('./ui')
 let ui: Ui, html: (name: keyof Ui, props?: Record<string, unknown>, ...kids: unknown[]) => string
@@ -44,7 +45,12 @@ describe('the shared pieces of the staff app', () => {
   })
   it('a failed read says so and offers another go; it never looks like nothing', () => { const h = html('Failed', { what: 'Your shifts', onTry: nothing }); expect(words(h)).toContain('Your shifts could not be loaded.'); expect(h).toMatch(/<button[^>]*>Try again<\/button>/); expect(h).toContain('role="alert"') })
   it('a save with no answer gives up inside 12 seconds and says so', async () => {
-    let limit = 0; vi.stubGlobal('AbortSignal', { timeout: (ms: number) => { limit = ms; return 'signal' } }); vi.stubGlobal('fetch', async (_: string, o: { signal?: string }) => { expect(o.signal).toBe('signal'); throw new Error('aborted') })
-    expect(await ui.send('/x', 'POST', {})).toMatchObject({ ok: false, error: 'No connection. Check your signal and try again.' }); expect(limit).toBe(12_000)
+    // Changed when the two lanes met: send now waits through timed-fetch.ts, whose sentence also says the save may have arrived.
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', (_u: string, o: RequestInit) => new Promise((_r, no) => o.signal!.addEventListener('abort', () => no(new Error('aborted')))))
+      let r: { ok: boolean; error: string } | null = null; void ui.send('/api/staff/portal/x', 'POST', {}).then(x => { r = x })
+      await vi.advanceTimersByTimeAsync(11_900); expect(r).toBeNull(); await vi.advanceTimersByTimeAsync(200); expect(r).toMatchObject({ ok: false, error: NO_ANSWER })
+    } finally { vi.useRealTimers() }
   })
 })

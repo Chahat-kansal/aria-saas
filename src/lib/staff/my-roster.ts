@@ -13,7 +13,7 @@ import { loadPicture, loadRequests } from './shift-requests-store'
 import { readTeamSettings } from './team-settings'
 
 export const WEEKS_BACK = 4, WEEKS_AHEAD = 4
-export interface MyRoster { today: string; monday: string; weeks: MyWeek[]; shifts: OwnShift[]; with: Record<string, string[]>; asks: MyAsk[] }
+export interface MyRoster { /** When this was read: said on the page when a kept copy is shown. */ now: string; timezone: string; today: string; monday: string; weeks: MyWeek[]; shifts: OwnShift[]; with: Record<string, string[]>; asks: MyAsk[] }
 
 /** First names of whoever is on at the same time and place. */
 export function matesOf(s: Pick<OwnShift, 'shift_id' | 'start_time' | 'end_time'>, all: RosteredShift[], me: string, first: (id: string) => string | undefined): string[] {
@@ -33,7 +33,7 @@ export async function loadMyRoster(id: PortalIdentity, now = new Date()): Promis
   const shifts = ownShifts(pic.days, me, settings.job_lists, sites).filter(s => s.start_time.slice(0, 10) >= from && s.start_time.slice(0, 10) <= to)
   const live = requests.filter(r => r.requester_id === me && stageOf(r) !== 'done' && shiftInstant(r.detail.shift.start, tz).getTime() > now.getTime())
   return {
-    today: pic.today, monday, shifts, weeks: myWeeks({ from, weeks, me, shifts, leave: pic.leave, unavailable: pic.unavailable, out: pic.days.publishedWeeks }),
+    now: now.toISOString(), timezone: tz, today: pic.today, monday, shifts, weeks: myWeeks({ from, weeks, me, shifts, leave: pic.leave, unavailable: pic.unavailable, out: pic.days.publishedWeeks }),
     with: Object.fromEntries(shifts.map(s => [s.shift_id, matesOf(s, pic.days.shifts, me, x => firsts.get(x))])), asks: myAsks(live, me, name, () => false),
   }
 }

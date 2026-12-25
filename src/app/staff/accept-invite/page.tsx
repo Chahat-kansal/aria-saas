@@ -72,9 +72,14 @@ export default function AcceptInvitePage() {
         }
       }
 
-      const res = await fetch('/api/staff/portal/accept-invite', { method: 'POST' })
-      const json: { ok?: boolean; was_already_enabled?: boolean; warning?: string } =
-        res.ok || res.status === 404 ? await res.json().catch(() => ({})) : {}
+      // TEAM-8 — a refusal or a failure is said. It used to go on to "Create your password" whatever the answer was.
+      const res = await fetch('/api/staff/portal/accept-invite', { method: 'POST' }).catch(() => null)
+      const json = (res ? await res.json().catch(() => ({})) : {}) as { was_already_enabled?: boolean; error?: string }
+      if (!res?.ok) {
+        setStatus('error')
+        setMessage(!res ? 'No connection. Check your signal and open the link again.' : json.error ?? 'Your account could not be set up just now. Please open the link again.')
+        return
+      }
 
       if (json.was_already_enabled) {
         setStatus('success')

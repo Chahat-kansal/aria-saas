@@ -111,7 +111,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const early = coming && coming.start_time.slice(0, 10) < addDaysYmd(monday, 7) ? null : await loadTeamDays(bid, addDaysYmd(monday, coming ? 0 : -56), today, tz)
   const past = (early?.shifts ?? []).filter(s => s.published && s.staff_member_id === me && !s.absent && !future(s.end_time)), worked = past.some(s => s.start_time.slice(0, 10) >= monday)
   const out = (w: string) => wide.days.publishedWeeks.has(w) || !!early?.publishedWeeks.has(w)
-  const next = { ...nextUp({ today, monday, next: coming, running: !!coming && !future(coming.start_time), worked, next_out: out(addDaysYmd(monday, 7)), this_out: out(monday), ever: past.length > 0 || checked.sheets.length > 0 }), shift_id: coming?.shift_id ?? null }
+  const next = { ...nextUp({ today, monday, next: coming, running: !!coming && !future(coming.start_time), worked, next_out: out(addDaysYmd(monday, 7)), this_out: out(monday), lately: past.some(s => s.start_time.slice(0, 10) >= addDaysYmd(monday, -28)), ever: past.length > 0 || checked.sheets.length > 0 }), shift_id: coming?.shift_id ?? null }
   // A failed count is no count, not an error on the whole home page.
   const fresh = await countNew(bid, me, inbox).catch(e => { console.error('[portal-home] new notices not counted:', (e as Error).message); return { messages: inbox.filter(m => !m.read_at).length, notices: 0, total: 0 } })
   const openBreak = sheet ? breaksOf(sheet.allowances).find(b => !b.end) : undefined

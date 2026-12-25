@@ -5,6 +5,7 @@
  * is told, at the moment they save, which of their published shifts it lands on and what to do about each.
  * Pure and client-safe.
  */
+import { clock } from './dayline'
 import { clashesWithAvailability, type AvailabilityRow } from './roster-shape'
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d/
@@ -35,28 +36,46 @@ export function checkRecurring(raw: Array<Record<string, unknown>>): { ok: true;
   return { ok: true, rows }
 }
 
-/** A "can't work" exactly as it is stored: "All day", "From 17:00", "Until 12:00", "09:00 to 12:00". An entry with a start and no finish used to read "All day". */
+/** A "can't work" exactly as it is stored: "All day", "From 5 pm", "Until noon", "9 am to 12:30 pm". An entry with a start and no finish used to read "All day". */
 export function cantWords(r: Pick<AvailabilityRow, 'unavailable_from' | 'unavailable_until'>): string {
   const from = r.unavailable_from && !r.unavailable_from.startsWith('00:00') ? r.unavailable_from.slice(0, 5) : null, until = r.unavailable_until && !/^(23:59|24:00)/.test(r.unavailable_until) ? r.unavailable_until.slice(0, 5) : null
-  return from && until ? `${from} to ${until}` : from ? `From ${from}` : until ? `Until ${until}` : 'All day'
+  const say = (hm: string) => clock(Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5)))
+  return from && until ? `${say(from)} to ${say(until)}` : from ? `From ${say(from)}` : until ? `Until ${say(until)}` : 'All day'
 }
 
-type WeekRow = Pick<AvailabilityRow, 'day_of_week' | 'unavailable_from' | 'unavailable_until'>
-/** One day of a usual week in words. null = they can work it. */
-export const usualWords = (rows: WeekRow[], dow: number): string | null => { const r = rows.find(x => Number(x.day_of_week) === dow); return r ? cantWords(r) : null }
+type DayRow = Pick<AvailabilityRow, 'day_of_week' | 'unavailable_from' | 'unavailable_until'>
+/** One day of a usual week in words, every stretch of it. null = they can work it. */
+export const usualWords = (rows: DayRow[], dow: number): string | null => {
+  const l = rows.filter(x => Number(x.day_of_week) === dow).sort((a, b) => (a.unavailable_from ?? '').localeCompare(b.unavailable_from ?? '')).map(cantWords)
+  return !l.length ? null : l.includes('All day') ? 'All day' : l.map((w, i) => (i ? w.replace(/^[FU]/, c => c.toLowerCase()) : w)).join(' and ')
+}
 /** Do two usual weeks say the same? A day stored as 00:00 to 23:59 and one stored with no times are both all day. */
-export const sameWeek = (a: WeekRow[], b: WeekRow[]): boolean => a.length === b.length && [0, 1, 2, 3, 4, 5, 6].every(d => usualWords(a, d) === usualWords(b, d))
-export interface UsualDay { dow: number; /** null = can work. */ words: string | null; status: 'waiting' | 'approved' | 'declined' | null; /** What stands until the manager answers, or what was turned down. */ note: string | null }
+export const sameWeek = (a: DayRow[], b: DayRow[]): boolean => a.length === b.length && [0, 1, 2, 3, 4, 5, 6].every(d => usualWords(a, d) === usualWords(b, d))
+export interface UsualDay { dow: number; /** free = can work, cant = no part of it, part = only some of it. */ state: 'free' | 'cant' | 'part'; /** null = can work. */ words: string | null; status: 'waiting' | 'approved' | 'declined' | null; /** What stands until the manager answers, or what was turned down. */ note: string | null }
 /** The usual week, Monday first like the roster, each day with where it stands. `asks` false = nothing needs a yes, so there is no status to show. */
-export function usualWeek(i: { standing: WeekRow[]; asked: WeekRow[] | null; declined: WeekRow[]; asks: boolean }): UsualDay[] {
+export function usualWeek(i: { standing: DayRow[]; asked: DayRow[] | null; declined: DayRow[]; asks: boolean }): UsualDay[] {
   const say = (w: string | null) => (w === null ? 'you can work' : w === 'All day' ? 'can’t work all day' : `can’t work ${w.replace(/^[FU]/, c => c.toLowerCase())}`)
-  return [1, 2, 3, 4, 5, 6, 0].map((dow): UsualDay => {
+  return [1, 2, 3, 4, 5, 6, 0].map((dow): Omit<UsualDay, 'state'> => {
     const now = usualWords(i.standing, dow), want = i.asked ? usualWords(i.asked, dow) : now, no = usualWords(i.declined, dow)
     if (!i.asks) return { dow, words: want, status: null, note: null }
     if (want !== now) return { dow, words: want, status: 'waiting', note: `Until your manager says yes: ${say(now)}.` }
     if (!i.asked && i.declined.length && no !== now) return { dow, words: now, status: 'declined', note: `You asked: ${say(no)}. Your manager said no.` }
     return { dow, words: now, status: now === null ? null : 'approved', note: null }
-  })
+  }).map(u => ({ ...u, state: u.words === null ? 'free' as const : u.words === 'All day' ? 'cant' as const : 'part' as const }))
+}
+
+interface WeekRow { id: string; day_of_week: number | null; unavailable_from?: string | null; unavailable_until?: string | null; reason?: string | null }
+export const REOPEN = 'Your saved days could not be checked against this screen, so nothing was changed. Close the app, open it again and try once more.'
+export const MOVED = 'Your saved days have changed since you opened this. Nothing was saved. Look at the latest and try again.'
+/**
+ * TEAM-8 — may this save replace the stored week? A page whose read failed shows every day as free, and saving it wiped the week. So a save says
+ * which stored rows it was showing (`seen`), and nothing it did not show is ever removed. A phone still running the old app says nothing: it may
+ * add days, and it is told to reopen for anything that would drop or change one.
+ */
+export function mayReplaceWeek(stored: WeekRow[], next: Array<Omit<WeekRow, 'id'>>, seen: string[] | null): { ok: true } | { ok: false; error: string } {
+  if (seen) return stored.every(r => seen.includes(r.id)) ? { ok: true } : { ok: false, error: MOVED }
+  const at = (t: string | null | undefined, whole: string) => (t ? t.slice(0, 5) : whole), same = (a: Omit<WeekRow, 'id'>, b: Omit<WeekRow, 'id'>) => a.day_of_week === b.day_of_week && at(a.unavailable_from, '00:00') === at(b.unavailable_from, '00:00') && at(a.unavailable_until, '23:59') === at(b.unavailable_until, '23:59') && (a.reason ?? '').trim() === (b.reason ?? '').trim()
+  return stored.every(r => next.some(n => same(r, n))) ? { ok: true } : { ok: false, error: REOPEN }
 }
 
 const day = (naive: string) => new Date(naive.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })

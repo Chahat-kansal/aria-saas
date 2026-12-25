@@ -52,7 +52,7 @@ function BottomNav() {
           <Link key={href} href={href} aria-current={active ? 'page' : undefined} style={{ flex: 1, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textDecoration: 'none', fontSize: 12, fontWeight: active ? 700 : 500, color: active ? DEEP : '#5d6e66' }}>
             <span style={{ position: 'relative', display: 'inline-flex' }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[icon]}</svg>
-              {icon === 'inbox' && fresh > 0 && <span aria-label={`${fresh} new`} style={{ position: 'absolute', top: -3, right: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: '#b3302f', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
+              {icon === 'inbox' && fresh > 0 && <span data-testid="unread-count" data-count={fresh} aria-label={`${fresh} new`} style={{ position: 'absolute', top: -3, right: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: '#b3302f', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
             </span>
             {label}
           </Link>
