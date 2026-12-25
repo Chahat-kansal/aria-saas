@@ -36,7 +36,7 @@ export async function sendHome(businessId: string, ask: { staff_id: string; shif
     if (!s || s.staff_member_id !== who.id || s.absent) return { error: 'that shift has changed' }
     if (ms(wall) >= ms(s.end_time)) return shifts      // it was over anyway
     was = s
-    const next = endedAt(s, wall, now.toISOString(), by.name), priced = next.absent ? next : await reprice(businessId, next)
+    const next = endedAt(s, wall, now.toISOString(), by.name), priced = next.absent ? next : await reprice(businessId, next, shifts)
     return shifts.map(x => (x === s ? priced : x))
   }, totalsFor(pic.timezone), by)
   if (!r.ok) { out.missed.push(`The roster still shows the whole shift: ${r.error}`); return { ok: true, ...out } }
