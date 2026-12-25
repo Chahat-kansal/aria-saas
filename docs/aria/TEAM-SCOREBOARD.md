@@ -2,45 +2,45 @@
 
 Written by `node scripts/team-bars/run.mjs --md docs/aria/TEAM-SCOREBOARD.md` from a real run. Do not edit by hand: run it again.
 
-- Run on 2026-12-26 (venue day), code at commit `f978e8cb`, against the 35-person pretend shop (`SHOP=big`, week of 2026-12-21). No real database was touched.
+- Run on 2026-12-26 (venue day), code at commit `28d26ef2`, against the 35-person pretend shop (`SHOP=big`, week of 2026-12-21). No real database was touched.
 - The app ran on the development server, which is slower than the built app. Every time below is from that server, unless the line names another build or branch in brackets.
 - GREEN needs every pass condition of the bar proved at every size it is judged at, from stored data and from the screen after a reload, and the check must go red when one thing is deliberately broken. NOT WRITTEN counts as red.
 - "Goes red when broken" is yes only when the whole check, as it is now, ran to its end at every size and turned red on its deliberate break. A check that stops at a missing name is "not yet", whatever an earlier version of it proved.
 
-**21 green, 9 red, 0 not written, of 30.**
+**27 green, 3 red, 0 not written, of 30.**
 
 | Bar | Result | Goes red when broken | Measured | What it is |
 |---|---|---|---|---|
-| 1 | GREEN | yes | laptop (t7-join 79294042, production build): forecast with no typing on 7 of 7 days; overwrite stored: yes; last week's actual right on 7 of 7 days | Sales forecast per day appears with no typing, from the till |
-| 2 | RED | yes | laptop (t7-join 79294042, production build): needed known 7 of 7, wage target known 7 of 7, rostered right 7 of 7; live on the roster: yes, 653 ms | Each day shows hours needed and a wage target, with rostered hours and cost against them, live |
-| 3 | RED | yes | laptop (t7-join 79294042, production build): 20 of 35 people in sight without scrolling (needs 20); week opened in 3.69 s, middle of five (needs under 2 s); row shows name, area, rostered hours, agreed hours, difference; name column fixed, day row fixed; sorts by 5 of 5 | At 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference |
-| 4 | GREEN | yes | laptop (t7-join 79294042, production build): 4 conditions tried: views, presets, custom dates, area filter, columns kept after a reload, five sort headings | Day, week, 4 weeks and custom dates, with presets (today, this week, next week, last week) |
-| 5 | GREEN | yes | laptop (t7-join 79294042, production build): can't work painted on 62 of 62 person-days, approved leave on 6 of 6, before any shift | Availability and approved leave are painted on every row before the first shift is added |
-| 6 | GREEN | yes | laptop (t7-join 79294042, production build): added in 1.6 s (needs under 3 s); moved in one drag: yes; 4 of 4 copies in 3 actions (needs 3 or fewer). phone (t7-join 79294042, production build): added in 2.0 s (needs under 3 s) | Add a shift in one drag in under 3 seconds |
-| 7 | GREEN | yes | laptop (t7-join 79294042, production build): 24 of 24 menu items reachable in 2 clicks | Every right-click item from your videos (empty time, a shift, a person) is reachable in at most 2 clicks |
-| 8 | GREEN | yes | laptop (t7-join 79294042, production build): leave rows stored: Zara 1, Ravi 1; open shifts made: 2 of 2; on the timecard: yes; in pay: 11 h, $319.00 | From the roster, give someone leave on a day (whole day or hours, repeat for N days) |
-| 9 | GREEN | yes | laptop (t7-join 79294042, production build): parts stored: work, break, work, work; cost 26100 to 24469 cents | A shift can hold work, a break and a change of job, and the job change changes the cost |
-| 10 | GREEN | yes | laptop (t7-join 79294042, production build): weeks ahead filled: 3, 3, 3 (needs 3, 3, 3); after a one-off change and a refill: 2, 3, 3 (needs 2, 3, 3) | A 1 to 4 week repeating pattern per person fills future weeks |
-| 11 | RED | yes | laptop (t7-join 79294042, production build): 178 shifts built in 10.3 s; rules broken 1; outside 2 h of agreed 14; on leave 0; hours short 4 | One button builds the week: no rule broken, everyone within 2 hours of agreed hours, nobody on leave rostered, every needed hour covered or shown as an open shift |
-| 12 | RED | yes | laptop (t7-join 79294042, production build): rest alert in 1.8 s, leave alert in 785 ms (each needs 1 s or less) | Breaking a rule shows a named alert on that shift within a second, in words |
-| 13 | RED | yes | laptop (t7-join 79294042, production build): open row right; rostered per hour by area right for 35 of 35; people needed by area known for 0 of 35 (the bar needs all); whole shop: rostered right 7 of 7 hours, needed right 7 of 7; live while editing: yes, 1.1 s | Open shifts sit in a top row |
-| 14 | GREEN | yes | laptop (t7-join 79294042, production build): one entry reached 5 of 5 people in stored data and 5 of 5 on screen | One entry for many people at once (a public holiday, a meeting) |
-| 15 | GREEN | yes | laptop (t7-join 79294042, production build): published 3 shifts; warning: yes (7 days); person told the new time: yes | Publishing tells each person their shifts |
-| 16 | GREEN | yes | laptop (t7-join 79294042, production build): 5 of 5 coming shifts in words; next week says 38 hours, this week 38 hours (each is 38). phone (t7-join 79294042, production build): 5 of 5 coming shifts in words; next week says 38 hours, this week 38 hours (each is 38) | Staff see their shifts and hours on their phone, in words |
-| 17 | GREEN | yes | laptop (t7-join 79294042, production build): clocked in 02:16, break 62 s, out 02:19: stored in 02:16, out 02:19, break 1 min, 0.04 h. phone (t7-join 79294042, production build): clocked in 02:36, break 62 s, out 02:39: stored in 02:36, out 02:39, break 1 min, 0.04 h | Clock in and out with breaks |
-| 18 | GREEN | yes | laptop (t7-join 79294042, production build): 14 people offered, 0 who cannot come; phone right 14, hours right 14, agreed right 14 of 14. phone (t7-join 79294042, production build): 14 people offered, 0 who cannot come; phone right 14, hours right 14, agreed right 14 of 14 | Find cover: from a shift, one click opens who can come, with phone number, hours against agreed hours, whether it causes overtime, and cost |
-| 19 | RED | yes | laptop (t7-join 79294042, production build): inbox held 4 of 4 stored requests; one tap approved: yes; balance and others off shown: yes. phone (t7-join 79294042, production build): inbox held 4 of 4 stored requests; one tap approved: yes; balance and others off shown: yes | One requests inbox: leave, availability, swaps, open shifts, each with the balance and who else is off |
-| 20 | GREEN | yes | laptop (t7-join 79294042, production build): 35 rows, 35 in sight; late minutes right: yes; updated by itself: in 27 s. phone (t7-join 79294042, production build): 35 rows, 7 in sight; late minutes right: yes; updated by itself: in 27 s | Who is in now: all 35 on one screen, minutes late shown, updating by itself |
-| 21 | GREEN | yes | laptop (t7-join 79294042, production build): 12 of 12 seeded problems shown; missed clock-out fixed in 2 clicks: yes; one row per person with amounts: 8 of 8. phone (t7-join 79294042, production build): 12 of 12 seeded problems shown; missed clock-out fixed in 2 clicks: yes; one row per person with amounts: 8 of 8 | Exceptions: one row per person with plain-word flags and amounts, including people rostered who never clocked in |
-| 22 | GREEN | yes | laptop (t7-join 79294042, production build): 5 of 5 days right; fits one screen: yes; pay types add to 37.64 of 37.63 h; balance 13.99 against 13.99; edit kept: yes | The timecard: one person's week on one screen |
-| 23 | RED | not yet | laptop (t7-join 79294042, production build): 3 clicks (needs 3); kept: timecard, roster, timecard; next and previous: yes | Exception to timecard to roster and back in 3 clicks, person and week kept, with next and previous person |
-| 24 | RED | yes | laptop (t7-join 79294042, production build): right pay type on 5 of 5 days; lines add up on 5 of 5; 8 of 8 lines complete; public holiday line: yes; overtime line: yes; weekly overtime: 7.71 of 7.71 h; Fair Work comparison: not possible yet | Any day's hours are split into ordinary, evening, Saturday, Sunday, public holiday and overtime, each with rate and reason, and match Fair Work's own pay calculator |
-| 25 | GREEN | yes | laptop (t7-join 79294042, production build): confirmed 5 of 5, approved 5 of 5, period closed; change to a closed record answered 409 | Staff confirm, the manager approves, the period is closed and locked |
-| 26 | GREEN | yes | laptop (t7-join 79294042, production build): no-reason refused: yes; old finish kept: yes; correction shown: yes; in the next pay: yes | A correction after closing keeps the old value, needs a reason, and appears in the next pay |
-| 27 | GREEN | yes | laptop (t7-join 79294042, production build): 0 timesheets paid twice; 1625.95 of 1625.95 approved hours in pay lines; second run answered 422 | Hours can only be paid once |
-| 28 | GREEN | yes | laptop (t7-join 79294042, production build): balance 14.5 then 12.5 after 2 days of leave (needs 12.50), then 12.68 after 37.81 approved hours against 20 agreed (needs +0.18); pay slip 12.68 against phone 12.68 | Leave balances build up and come down, and the balance staff see equals the pay slip |
-| 29 | RED | yes | laptop (t7-join 79294042, production build): 35 pay lines for 35 people; 35 complete pay slips; bank file refused (409); tax office file made | A full pay run: pay slips with every line the law lists, bank file, and the tax office file ready |
-| 30 | GREEN | yes | laptop (t7-join 79294042, production build): 8 of 8 reports give a real file, 8 of 8 inside 3 s (slowest 2.9 s); team sheet: 1 page, 35 of 35 names | Eight reports open in under 3 seconds as PDF or Excel: weekly roster, daily team sheet on one A4 page at 35 people, agreed against rostered hours, rule breaches, short shifts, leave calendar, unapproved hours, timecard edit history |
+| 1 | GREEN | yes | laptop (t7-final dcf69919, production build): forecast with no typing on 7 of 7 days; overwrite stored: yes; last week's actual right on 7 of 7 days | Sales forecast per day appears with no typing, from the till |
+| 2 | GREEN | yes | laptop (t7-final 3d5ab317, production build): needed known 7 of 7, wage target known 7 of 7, rostered right 7 of 7; live on the roster: yes, 1.6 s | Each day shows hours needed and a wage target, with rostered hours and cost against them, live |
+| 3 | RED | yes | laptop (t7-final 3d5ab317, production build): 20 of 35 people in sight without scrolling (needs 20); week opened in 2.09 s, middle of five (needs under 2 s); row shows name, area, rostered hours, agreed hours, difference; name column fixed, day row fixed; sorts by 5 of 5 | At 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference |
+| 4 | GREEN | yes | laptop (t7-final dcf69919, production build): 4 conditions tried: views, presets, custom dates, area filter, columns kept after a reload, five sort headings | Day, week, 4 weeks and custom dates, with presets (today, this week, next week, last week) |
+| 5 | GREEN | yes | laptop (t7-final dcf69919, production build): can't work painted on 62 of 62 person-days, approved leave on 6 of 6, before any shift | Availability and approved leave are painted on every row before the first shift is added |
+| 6 | GREEN | yes | laptop (t7-final dcf69919, production build): added in 577 ms (needs under 3 s); moved in one drag: yes; 4 of 4 copies in 3 actions (needs 3 or fewer). phone (t7-final 3d5ab317, production build): added in 968 ms (needs under 3 s) | Add a shift in one drag in under 3 seconds |
+| 7 | GREEN | yes | laptop (t7-final dcf69919, production build): 24 of 24 menu items reachable in 2 clicks | Every right-click item from your videos (empty time, a shift, a person) is reachable in at most 2 clicks |
+| 8 | GREEN | yes | laptop (t7-final dcf69919, production build): leave rows stored: Zara 1, Ravi 1; open shifts made: 2 of 2; on the timecard: yes; in pay: 11 h, $319.00 | From the roster, give someone leave on a day (whole day or hours, repeat for N days) |
+| 9 | GREEN | yes | laptop (t7-final dcf69919, production build): parts stored: work, break, work, work; cost 26100 to 24469 cents | A shift can hold work, a break and a change of job, and the job change changes the cost |
+| 10 | GREEN | yes | laptop (t7-final dcf69919, production build): weeks ahead filled: 3, 3, 3 (needs 3, 3, 3); after a one-off change and a refill: 2, 3, 3 (needs 2, 3, 3) | A 1 to 4 week repeating pattern per person fills future weeks |
+| 11 | GREEN | yes | laptop (t7-final 3d5ab317, production build): 152 shifts built in 10.1 s; rules broken 0; outside 2 h of agreed 0; on leave 0; hours short 0 | One button builds the week: no rule broken, everyone within 2 hours of agreed hours, nobody on leave rostered, every needed hour covered or shown as an open shift |
+| 12 | GREEN | yes | laptop (t7-final 3d5ab317, production build): rest alert in 332 ms, leave alert in 371 ms (each needs 1 s or less) | Breaking a rule shows a named alert on that shift within a second, in words |
+| 13 | GREEN | yes | laptop (t7-final 3d5ab317, production build): open row right; rostered per hour by area right for 35 of 35; people needed by area known for 35 of 35 (the bar needs all); whole shop: rostered right 7 of 7 hours, needed right 7 of 7; live while editing: yes, 1.4 s | Open shifts sit in a top row |
+| 14 | GREEN | yes | laptop (t7-final dcf69919, production build): one entry reached 5 of 5 people in stored data and 5 of 5 on screen | One entry for many people at once (a public holiday, a meeting) |
+| 15 | GREEN | yes | laptop (t7-final 3d5ab317, production build): published 3 shifts; warning: yes (7 days); person told the new time: yes | Publishing tells each person their shifts |
+| 16 | GREEN | yes | laptop (t7-final dcf69919, production build): 5 of 5 coming shifts in words; next week says 38 hours, this week 38 hours (each is 38). phone (t7-final dcf69919, production build): 5 of 5 coming shifts in words; next week says 38 hours, this week 38 hours (each is 38) | Staff see their shifts and hours on their phone, in words |
+| 17 | GREEN | yes | laptop (t7-final dcf69919, production build): clocked in 04:44, break 62 s, out 04:47: stored in 04:44, out 04:47, break 1 min, 0.04 h. phone (t7-final dcf69919, production build): clocked in 05:01, break 62 s, out 05:05: stored in 05:01, out 05:05, break 1 min, 0.04 h | Clock in and out with breaks |
+| 18 | GREEN | yes | laptop (t7-final dcf69919, production build): 14 people offered, 0 who cannot come; phone right 14, hours right 14, agreed right 14 of 14. phone (t7-final 3d5ab317, production build): 14 people offered, 0 who cannot come; phone right 14, hours right 14, agreed right 14 of 14 | Find cover: from a shift, one click opens who can come, with phone number, hours against agreed hours, whether it causes overtime, and cost |
+| 19 | RED | yes | laptop (t7-final dcf69919, production build): inbox held 4 of 4 stored requests; availability: cannot be asked as production is today; one tap approved: yes; balance and others off shown: yes. phone (t7-final dcf69919, production build): inbox held 4 of 4 stored requests; availability: cannot be asked as production is today; one tap approved: yes; balance and others off shown: yes | One requests inbox: leave, availability, swaps, open shifts, each with the balance and who else is off |
+| 20 | GREEN | yes | laptop (t7-final dcf69919, production build): 35 rows, 35 in sight; late minutes right: yes; updated by itself: in 28 s. phone (t7-final dcf69919, production build): 35 rows, 7 in sight; late minutes right: yes; updated by itself: in 28 s | Who is in now: all 35 on one screen, minutes late shown, updating by itself |
+| 21 | GREEN | yes | laptop (t7-final dcf69919, production build): 12 of 12 seeded problems shown; missed clock-out fixed in 2 clicks: yes; one row per person with amounts: 8 of 8. phone (t7-final dcf69919, production build): 12 of 12 seeded problems shown; missed clock-out fixed in 2 clicks: yes; one row per person with amounts: 8 of 8 | Exceptions: one row per person with plain-word flags and amounts, including people rostered who never clocked in |
+| 22 | GREEN | yes | laptop (t7-final dcf69919, production build): 5 of 5 days right; fits one screen: yes; pay types add to 37.64 of 37.63 h; balance 13.99 against 13.99; edit kept: yes | The timecard: one person's week on one screen |
+| 23 | GREEN | yes | laptop (t7-final 3d5ab317, production build): 3 clicks (needs 3); kept: timecard, roster, timecard; next and previous: yes | Exception to timecard to roster and back in 3 clicks, person and week kept, with next and previous person |
+| 24 | RED | yes | laptop (t7-final dcf69919, production build): right pay type on 5 of 5 days; lines add up on 5 of 5; 8 of 8 lines complete; public holiday line: yes; overtime line: yes; weekly overtime: 7.71 of 7.71 h; Fair Work comparison: not possible yet | Any day's hours are split into ordinary, evening, Saturday, Sunday, public holiday and overtime, each with rate and reason, and match Fair Work's own pay calculator |
+| 25 | GREEN | yes | laptop (t7-final dcf69919, production build): confirmed 5 of 5, approved 5 of 5, period closed; change to a closed record answered 409 | Staff confirm, the manager approves, the period is closed and locked |
+| 26 | GREEN | yes | laptop (t7-final dcf69919, production build): no-reason refused: yes; old finish kept: yes; correction shown: yes; in the next pay: yes | A correction after closing keeps the old value, needs a reason, and appears in the next pay |
+| 27 | GREEN | yes | laptop (t7-final dcf69919, production build): 0 timesheets paid twice; 1625.95 of 1625.95 approved hours in pay lines; second run answered 422 | Hours can only be paid once |
+| 28 | GREEN | yes | laptop (t7-final dcf69919, production build): balance 14.5 then 12.5 after 2 days of leave (needs 12.50), then 12.68 after 37.81 approved hours against 20 agreed (needs +0.18); pay slip 12.68 against phone 12.68 | Leave balances build up and come down, and the balance staff see equals the pay slip |
+| 29 | GREEN | yes | laptop (t7-final dcf69919, production build): 35 pay lines for 35 people; 35 complete pay slips; bank file 35 payments; tax office file made | A full pay run: pay slips with every line the law lists, bank file, and the tax office file ready |
+| 30 | GREEN | yes | laptop (t7-final dcf69919, production build): 8 of 8 reports give a real file, 8 of 8 inside 3 s (slowest 569 ms); team sheet: 1 page, 35 of 35 names | Eight reports open in under 3 seconds as PDF or Excel: weekly roster, daily team sheet on one A4 page at 35 people, agreed against rostered hours, rule breaches, short shifts, leave calendar, unapproved hours, timecard edit history |
 
 ## What is behind each written check
 
@@ -51,30 +51,31 @@ Sales forecast per day appears with no typing, from the till. Any day can be ove
 **laptop (1366x768): GREEN.** forecast with no typing on 7 of 7 days; overwrite stored: yes; last week's actual right on 7 of 7 days
 
 - ok, stored data: 8 weeks of till sales are stored, and no forecast has been typed: 8257 sales, 0 typed forecasts
-- ok, stored data: the typed forecast for Wednesday is stored: {"id":"afb97b9f-0000-4000-8000-000000000017","business_id":"11111111-1111-4111-8111-111111111111","outlet_id":"33333333-
+- ok, stored data: the typed forecast for Wednesday is stored: {"id":"afb97b9f-0000-4000-8000-000000000011","business_id":"11111111-1111-4111-8111-111111111111","outlet_id":"33333333-
 - ok, on screen after a reload: next week shows a forecast for each of the 7 days with nothing typed, near what the till took on that weekday: 7 of 7 days within 35% of the four-week average (Monday 16923.99, average 15996)
 - ok, on screen after a reload: after a reload Wednesday shows the typed figure and says it was typed; the other days are still from the till: Wednesday 12345 (typed)
 - ok, on screen after a reload: last week shows what was really sold each day, to the dollar, beside a forecast: actual right on 7 of 7 days; forecast shown on 7 of 7
 - must go red: went red as it must (the typed forecast is deleted from stored data after it was saved): 2 things turned red
 
-### Bar 2: RED
+### Bar 2: GREEN
 
 Each day shows hours needed and a wage target, with rostered hours and cost against them, live.
 
-**laptop (1366x768): RED.** needed known 7 of 7, wage target known 7 of 7, rostered right 7 of 7; live on the roster: yes, 653 ms
+**laptop (1366x768): GREEN.** needed known 7 of 7, wage target known 7 of 7, rostered right 7 of 7; live on the roster: yes, 1.6 s
 
 - ok, stored data: this week's rostered hours are stored for each day: 87.4, 97.1, 127.3, 150.3, 123.7, 111.8, 94.3
 - ok, on screen after a reload: each of the 7 days shows hours needed and a wage target, as numbers: needed known on 7 of 7, wage target known on 7 of 7
 - ok, on screen after a reload: each day shows the rostered hours that are stored, and a known cost: rostered hours right on 7 of 7 days; cost known on 7 of 7
+- ok, on screen after a reload: the roster drawer shows the same wage target for the day as the plan page: drawer 4873.47, plan 4873.47
 - ok, on screen after a reload: the roster drawer shows the same rostered hours for the day as the plan page: drawer 111.8, plan 111.8
-- RED, on screen after a reload: adding a 4-hour shift moves the day's rostered hours up by 4 and its cost up, with no save or reload: 111.8 to 115.8 hours in 653 ms; cost 6922.99 to 6922.99 (needs +4 hours, cost up)
+- ok, on screen after a reload: adding a 4-hour shift moves the day's rostered hours up by 4 and its cost up, with no save or reload: 111.8 to 115.8 hours in 1.6 s; cost 6922.97 to 7202.97 in 1.6 s
 - must go red: went red as it must (40 stored shifts of this week are taken away after the expected hours were read): 1 thing turned red
 
 ### Bar 3: RED
 
 At 1366x768 at least 20 people show without scrolling, each with name, area, rostered and agreed hours and the difference. Name column and day row stay fixed. Sort by any column in one click. A week opens in under 2 seconds.
 
-**laptop (1366x768): RED.** 20 of 35 people in sight without scrolling (needs 20); week opened in 3.69 s, middle of five (needs under 2 s); row shows name, area, rostered hours, agreed hours, difference; name column fixed, day row fixed; sorts by 5 of 5
+**laptop (1366x768): RED.** 20 of 35 people in sight without scrolling (needs 20); week opened in 2.09 s, middle of five (needs under 2 s); row shows name, area, rostered hours, agreed hours, difference; name column fixed, day row fixed; sorts by 5 of 5
 
 - ok, stored data: 35 people and the week of about 150 shifts are stored: 35 people, 146 shifts
 - ok, on screen after a reload: all 35 stored people have a row on the roster: 35 rows
@@ -87,7 +88,7 @@ At 1366x768 at least 20 people show without scrolling, each with name, area, ros
 - ok, on screen after a reload: one click on a heading sorts by it, for name, area, rostered hours, agreed hours and difference: all five
 - ok, on screen after a reload: the name column stays fixed when the week is scrolled sideways: fixed over a 337px scroll (in a 1000px wide window)
 - ok, on screen after a reload: the day row stays fixed when the people are scrolled down: fixed over a 382px scroll
-- RED, on screen after a reload: the week opens in under 2 seconds: 3.7 s, the middle of five opens (8.19, 3.77, 3.69, 2.77, 3.42 s) (needs under 2 s)
+- RED, on screen after a reload: the week opens in under 2 seconds: 2.1 s, the middle of five opens (2.82, 2.26, 1.98, 1.78, 2.09 s) (needs under 2 s)
 - note: Cut short with dots on screen: 0 names, 24 areas. The full words are in the row but a person cannot read the end of them.
 - note: The time is from asking for the page to the first person row and the first shift being drawn.
 - must go red: went red as it must (10 of the 35 people are dropped from what the screen is sent): 3 things turned red
@@ -131,23 +132,23 @@ Availability and approved leave are painted on every row before the first shift 
 
 Add a shift in one drag in under 3 seconds. Move it in one drag. Copy it to 4 other days in 3 actions.
 
-**laptop (1366x768): GREEN.** added in 1.6 s (needs under 3 s); moved in one drag: yes; 4 of 4 copies in 3 actions (needs 3 or fewer)
+**laptop (1366x768): GREEN.** added in 577 ms (needs under 3 s); moved in one drag: yes; 4 of 4 copies in 3 actions (needs 3 or fewer)
 
 - ok, stored data: next week is empty before anything is added: 0 shifts
 - ok, stored data: one drag adds a shift, and it is stored for that person and day with the times on the chip: 1 on screen, 1 stored (10:30 to 14:15)
-- ok, stored data: the shift was there in under 3 seconds: 1.6 s
+- ok, stored data: the shift was there in under 3 seconds: 577 ms
 - ok, stored data: one drag moves it to another person and day, same times, and that is what is stored: stored for Al Reyes on 2026-12-30 at 10:30
 - ok, stored data: copied to 4 other days in 3 actions, and all 4 copies are stored with the same times: 4 of 4 copies stored, 5 shifts for Al in all, 3 actions
 - ok, stored data: what was added is still stored at the end: 5 shifts stored
 - ok, on screen after a reload: after a reload the shifts are on the right person's row, with the time in words: 5 on Al's row, the first reads "10:30-2:15 ! Checkouts & Service Desk Al"
 - must go red: went red as it must (every shift stored for the week is taken away after it was saved): 2 things turned red
 
-**phone (384x832): GREEN.** added in 2.0 s (needs under 3 s)
+**phone (384x832): GREEN.** added in 968 ms (needs under 3 s)
 
 - ok, stored data: next week is empty before anything is added: 0 shifts
 - ok, stored data: after "+" a usual shift is offered, so the second tap adds it: offered
 - ok, stored data: the shift is added, and it is stored for that person and day: 1 on screen, 1 stored (07:00 to 11:00)
-- ok, stored data: the shift was there in under 3 seconds: 2.0 s
+- ok, stored data: the shift was there in under 3 seconds: 968 ms
 - ok, stored data: what was added is still stored at the end: 1 shifts stored
 - ok, on screen after a reload: after a reload the shifts are on the right person's row, with the time in words: 1 on Zara's row, the first reads "7 to 11 am"
 - must go red: went red as it must (every shift stored for the week is taken away after it was saved): 2 things turned red
@@ -211,51 +212,52 @@ A 1 to 4 week repeating pattern per person fills future weeks. A one-off change 
 - ok, on screen after a reload: four weeks out, after a reload, her three pattern shifts are on her row: 2027-01-18 07:00, 2027-01-20 07:00, 2027-01-22 07:00
 - must go red: went red as it must (Ines's stored shifts in the last filled week are taken away): 2 things turned red
 
-### Bar 11: RED
+### Bar 11: GREEN
 
 One button builds the week: no rule broken, everyone within 2 hours of agreed hours, nobody on leave rostered, every needed hour covered or shown as an open shift. Locked shifts untouched. One undo.
 
-**laptop (1366x768): RED.** 178 shifts built in 10.3 s; rules broken 1; outside 2 h of agreed 14; on leave 0; hours short 4
+**laptop (1366x768): GREEN.** 152 shifts built in 10.1 s; rules broken 0; outside 2 h of agreed 0; on leave 0; hours short 0
 
 - ok, stored data: before: one locked shift and nothing else in the week; approved leave is stored for it: 1 shift, 2 leave rows
-- ok, stored data: one press built a week: 178 shifts stored, 0 open shifts, in 10.3 s
-- RED, stored data: the roster check finds no rule broken in it: 1 broken: Al Reyes’s First aid certificate ran out on Thu 26 Nov. They are on 6 shifts after that. (needs 0)
-- RED, stored data: everyone with agreed hours (and no leave that week) is within 2 hours of them: 14 of 22 are not: Zara 25.5 of 22, Dimitra 34 of 27.5, Ravi 28 of 22 (needs all of them)
+- ok, stored data: one press built a week: 152 shifts stored, 66 open shifts, in 10.1 s
+- ok, stored data: the roster check finds no rule broken in it: 0 broken
 - ok, stored data: nobody is rostered on a day of approved leave: 0 shifts on leave days
 - ok, stored data: the locked shift is untouched: same person, day, times, break, area and job, still locked: untouched
-- ok, on screen after a reload: after a reload the built week is on the screen: 178 shifts drawn
-- RED, on screen after a reload: every needed hour is covered or has an open shift: 126 hours with a known need, 4 short (first: 2027-01-05 11:00 needs 10, has 9) (needs needs known for the week, 0 short)
-- ok, stored data: one undo took the whole build back, leaving only the locked shift: 1 shifts on screen after one undo (178 were drawn)
-- must go red: went red as it must (a shift on a day of approved leave is added to the stored week after it was built): 1 thing turned red
+- ok, on screen after a reload: after a reload the built week is on the screen: 218 shifts drawn
+- ok, on screen after a reload: anyone whose certificate has run out is left off, and named on the screen with that reason: Al: 0 h, named, with the reason
+- ok, stored data: everyone with agreed hours (no leave that week, not named as left off for a certificate) is within 2 hours of them: all 21
+- ok, on screen after a reload: every needed hour is covered or has an open shift: 133 hours with a known need, 0 short
+- ok, stored data: one undo took the whole build back, leaving only the locked shift: 1 shifts on screen after one undo (218 were drawn)
+- must go red: went red as it must (a shift on a day of approved leave is added to the stored week after it was built): 2 things turned red
 
-### Bar 12: RED
+### Bar 12: GREEN
 
 Breaking a rule shows a named alert on that shift within a second, in words.
 
-**laptop (1366x768): RED.** rest alert in 1.8 s, leave alert in 785 ms (each needs 1 s or less)
+**laptop (1366x768): GREEN.** rest alert in 332 ms, leave alert in 371 ms (each needs 1 s or less)
 
 - ok, stored data: set up: Al finishes at 10 pm on Monday, and Nadia has approved leave on Tuesday: 1 shift, 1 leave row
 - ok, stored data: both shifts are stored in the draft week: 3 shifts stored
 - ok, stored data: the roster check itself names a rest break on Al's shift and leave on Nadia's: rest: yes; on leave: yes
-- RED, stored data: the rest alert was on Al's shift within 1 second: 1.8 s (needs within 1 s)
-- ok, stored data: the leave alert was on Nadia's shift within 1 second: 785 ms
+- ok, stored data: the rest alert was on Al's shift within 1 second: 332 ms
+- ok, stored data: the leave alert was on Nadia's shift within 1 second: 371 ms
 - ok, on screen after a reload: after a reload Al's shift still carries the alert, in the roster check's own words: Al Reyes finishes at 10 pm on Mon 28 Dec and starts at 6 am on Tue 29 Dec: 8 hours off. Th
 - ok, on screen after a reload: after a reload Nadia's shift still carries the alert, in the roster check's own words: Nadia Rahimi is on approved leave on Tue 29 Dec and is rostered.
-- must go red: went red as it must (Al's Monday late shift is taken out of the stored week, so nothing is broken by a 6 am start): 2 things turned red
+- must go red: went red as it must (Al's Monday late shift is taken out of the stored week, so nothing is broken by a 6 am start): 3 things turned red
 
-### Bar 13: RED
+### Bar 13: GREEN
 
 Open shifts sit in a top row. People needed against rostered shows per hour, by area, while editing.
 
-**laptop (1366x768): RED.** open row right; rostered per hour by area right for 35 of 35; people needed by area known for 0 of 35 (the bar needs all); whole shop: rostered right 7 of 7 hours, needed right 7 of 7; live while editing: yes, 1.1 s
+**laptop (1366x768): GREEN.** open row right; rostered per hour by area right for 35 of 35; people needed by area known for 35 of 35 (the bar needs all); whole shop: rostered right 7 of 7 hours, needed right 7 of 7; live while editing: yes, 1.4 s
 
 - ok, stored data: this week has 3 open shifts stored: 3
 - ok, on screen after a reload: the open row is above every person row and holds the 3 stored open shifts: above the people, 3 open chips
 - ok, on screen after a reload: whole shop: people rostered per hour on Wednesday match the stored week: 7 of 7 hours
 - ok, on screen after a reload: whole shop: people needed per hour on Wednesday is the number the app works out from sales: 7 of 7 hours
 - ok, on screen after a reload: people rostered per hour, by area, match the stored week: 35 of 35 area-hours
-- RED, on screen after a reload: people needed is a number for each area and hour: 0 of 35 have a number. The app knows people needed only for the whole shop per hour, not per area, so this part of the bar is not met (needs 35 of 35)
-- ok, on screen after a reload: while editing, the hour a new shift covers goes up by one in its area without saving: 2 to 3 in 1.1 s
+- ok, on screen after a reload: people needed is known for each area and hour, and is the number stored for that area: 35 of 35 right
+- ok, on screen after a reload: while editing, the hour a new shift covers goes up by one in its area without saving: 2 to 3 in 1.4 s
 - ok, on screen after a reload: while editing, the whole shop figure for that hour goes up by one too: 8 to 9
 - must go red: went red as it must (the 3 stored open shifts are marked filled after they were counted): 1 thing turned red
 
@@ -311,30 +313,30 @@ Staff see their shifts and hours on their phone, in words.
 
 Clock in and out with breaks. The real time is kept to the minute.
 
-**laptop (1366x768): GREEN.** clocked in 02:16, break 62 s, out 02:19: stored in 02:16, out 02:19, break 1 min, 0.04 h
+**laptop (1366x768): GREEN.** clocked in 04:44, break 62 s, out 04:47: stored in 04:44, out 04:47, break 1 min, 0.04 h
 
 - ok, stored data: nobody is on the clock for this person at the start: 0 open
 - ok, stored data: one new clock record was stored: 1 new
-- ok, stored data: the stored clock-in is the real minute of the tap: stored 02:16:13, tapped 02:16:13
-- ok, stored data: the stored clock-out is the real minute of the tap: stored 02:19, tapped 02:19
-- ok, stored data: one break is stored, with its real start and end: started 02:17, ended 02:18
+- ok, stored data: the stored clock-in is the real minute of the tap: stored 04:44:38, tapped 04:44:38
+- ok, stored data: the stored clock-out is the real minute of the tap: stored 04:47, tapped 04:47
+- ok, stored data: one break is stored, with its real start and end: started 04:45, ended 04:46
 - ok, stored data: the stored break minutes are the real minutes it took: 1 min stored, the break really took 62 s
 - ok, stored data: the stored hours are the minutes worked, not a rounded figure: 0.04 h stored, 0.04 h by the stored times
-- ok, on screen after a reload: the person sees the shift with its real start and finish minutes: times on their "Every shift" page: 02:16 to 02:19; 07:56 to 16:07; 07:59 to 16:00; 07:56 to 16:05; 07:56 to 16:01; 07:58 to 16:09
-- ok, on screen after a reload: the manager sees the same real minutes on the timesheets page: Tamsin Okafor-Lindqvist: 02:16 and 02:19
+- ok, on screen after a reload: the person sees the shift with its real start and finish minutes: times on their "Every shift" page: 04:44 to 04:47; 07:56 to 16:07; 07:59 to 16:00; 07:56 to 16:05; 07:56 to 16:01; 07:58 to 16:09
+- ok, on screen after a reload: the manager sees the same real minutes on the timesheets page: Tamsin Okafor-Lindqvist: 04:44 and 04:47
 - must go red: went red as it must (the stored clock-in is rounded back to the quarter hour): 4 things turned red
 
-**phone (384x832): GREEN.** clocked in 02:36, break 62 s, out 02:39: stored in 02:36, out 02:39, break 1 min, 0.04 h
+**phone (384x832): GREEN.** clocked in 05:01, break 62 s, out 05:05: stored in 05:01, out 05:05, break 1 min, 0.04 h
 
 - ok, stored data: nobody is on the clock for this person at the start: 0 open
 - ok, stored data: one new clock record was stored: 1 new
-- ok, stored data: the stored clock-in is the real minute of the tap: stored 02:36:47, tapped 02:36:47
-- ok, stored data: the stored clock-out is the real minute of the tap: stored 02:39, tapped 02:39
-- ok, stored data: one break is stored, with its real start and end: started 02:37, ended 02:38
+- ok, stored data: the stored clock-in is the real minute of the tap: stored 05:01:57, tapped 05:01:57
+- ok, stored data: the stored clock-out is the real minute of the tap: stored 05:05, tapped 05:05
+- ok, stored data: one break is stored, with its real start and end: started 05:03, ended 05:04
 - ok, stored data: the stored break minutes are the real minutes it took: 1 min stored, the break really took 62 s
 - ok, stored data: the stored hours are the minutes worked, not a rounded figure: 0.04 h stored, 0.04 h by the stored times
-- ok, on screen after a reload: the person sees the shift with its real start and finish minutes: times on their "Every shift" page: 02:36 to 02:39; 07:56 to 16:07; 07:59 to 16:00; 07:56 to 16:05; 07:56 to 16:01; 07:58 to 16:09
-- ok, on screen after a reload: the manager sees the same real minutes on the timesheets page: Tamsin Okafor-Lindqvist: 02:36 and 02:39
+- ok, on screen after a reload: the person sees the shift with its real start and finish minutes: times on their "Every shift" page: 05:01 to 05:05; 07:56 to 16:07; 07:59 to 16:00; 07:56 to 16:05; 07:56 to 16:01; 07:58 to 16:09
+- ok, on screen after a reload: the manager sees the same real minutes on the timesheets page: Tamsin Okafor-Lindqvist: 05:01 and 05:05
 - must go red: went red as it must (the stored clock-in is rounded back to the quarter hour): 4 things turned red
 
 ### Bar 18: GREEN
@@ -364,52 +366,52 @@ Find cover: from a shift, one click opens who can come, with phone number, hours
 
 One requests inbox: leave, availability, swaps, open shifts, each with the balance and who else is off. One tap to answer.
 
-**laptop (1366x768): RED.** inbox held 4 of 4 stored requests; one tap approved: yes; balance and others off shown: yes
+**laptop (1366x768): RED.** inbox held 4 of 4 stored requests; availability: cannot be asked as production is today; one tap approved: yes; balance and others off shown: yes
 
 - ok, stored data: waiting in stored data: 2 leave requests, 1 request for an open shift, 1 swap: 2 leave, 2 shift requests
 - ok, stored data: one tap approved the leave request in stored data: status: approved
 - ok, on screen after a reload: after a reload the answered request is gone and the other three are there, one inbox for all kinds: leave 1, open shift 1, swap 1, availability 0
 - ok, on screen after a reload: the leave request shows the person's balance and how many others are off on those days: balance 0, others off 0 (stored: 0)
 - ok, on screen after a reload: the count on the button was the number waiting: 4
-- RED, no check yet: availability requests in the same inbox (nothing stores an availability request today, so there is nothing to show or judge)
+- RED, stored data: an availability request waits in the same inbox and is answered with one tap: as production is today a "can't work" saves straight away and nothing can wait: 26_availability_requests.sql is not applied (needs a request that waits)
 - must go red: went red as it must (the stored leave request is put back to waiting after it was answered): 2 things turned red
 
-**phone (384x832): RED.** inbox held 4 of 4 stored requests; one tap approved: yes; balance and others off shown: yes
+**phone (384x832): RED.** inbox held 4 of 4 stored requests; availability: cannot be asked as production is today; one tap approved: yes; balance and others off shown: yes
 
 - ok, stored data: waiting in stored data: 2 leave requests, 1 request for an open shift, 1 swap: 2 leave, 2 shift requests
 - ok, stored data: one tap approved the leave request in stored data: status: approved
 - ok, on screen after a reload: after a reload the answered request is gone and the other three are there, one inbox for all kinds: leave 1, open shift 1, swap 1, availability 0
 - ok, on screen after a reload: the leave request shows the person's balance and how many others are off on those days: balance 0, others off 0 (stored: 0)
 - ok, on screen after a reload: the count on the button was the number waiting: 4
-- RED, no check yet: availability requests in the same inbox (nothing stores an availability request today, so there is nothing to show or judge)
+- RED, stored data: an availability request waits in the same inbox and is answered with one tap: as production is today a "can't work" saves straight away and nothing can wait: 26_availability_requests.sql is not applied (needs a request that waits)
 - must go red: went red as it must (the stored leave request is put back to waiting after it was answered): 2 things turned red
 
 ### Bar 20: GREEN
 
 Who is in now: all 35 on one screen, minutes late shown, updating by itself.
 
-**laptop (1366x768): GREEN.** 35 rows, 35 in sight; late minutes right: yes; updated by itself: in 27 s
+**laptop (1366x768): GREEN.** 35 rows, 35 in sight; late minutes right: yes; updated by itself: in 28 s
 
 - ok, stored data: 4 people are rostered right now; one is clocked in on time and one 12 minutes late: 2 on the clock
 - ok, on screen after a reload: all 35 people have a row: 35 rows
 - ok, on screen after a reload: all 35 are in sight at once, with no scrolling: 35 of 35 in sight
 - ok, on screen after a reload: the person who clocked in on time is in, with no minutes late: in
 - ok, on screen after a reload: the person who clocked in 12 minutes late shows 12 minutes, in words: late, 12 minutes
-- ok, on screen after a reload: a person rostered and not in shows how many minutes late they are so far: not-in, 64 minutes (really 64)
+- ok, on screen after a reload: a person rostered and not in shows how many minutes late they are so far: not-in, 62 minutes (really 63)
 - ok, stored data: three people are on the clock in stored data at the end: 3
-- ok, on screen after a reload: a clock-in made elsewhere shows up by itself within 90 seconds, with no reload: after 27 s
+- ok, on screen after a reload: a clock-in made elsewhere shows up by itself within 90 seconds, with no reload: after 28 s
 - must go red: went red as it must (the late person's stored clock record is deleted): 1 thing turned red
 
-**phone (384x832): GREEN.** 35 rows, 7 in sight; late minutes right: yes; updated by itself: in 27 s
+**phone (384x832): GREEN.** 35 rows, 7 in sight; late minutes right: yes; updated by itself: in 28 s
 
 - ok, stored data: 4 people are rostered right now; one is clocked in on time and one 12 minutes late: 2 on the clock
 - ok, on screen after a reload: all 35 people have a row: 35 rows
 - ok, on screen after a reload: all 35 are in one list on the phone (the page may scroll, nothing is on a second page): 7 of 35 in sight
 - ok, on screen after a reload: the person who clocked in on time is in, with no minutes late: in
 - ok, on screen after a reload: the person who clocked in 12 minutes late shows 12 minutes, in words: late, 12 minutes
-- ok, on screen after a reload: a person rostered and not in shows how many minutes late they are so far: not-in, 60 minutes (really 60)
+- ok, on screen after a reload: a person rostered and not in shows how many minutes late they are so far: not-in, 64 minutes (really 65)
 - ok, stored data: three people are on the clock in stored data at the end: 3
-- ok, on screen after a reload: a clock-in made elsewhere shows up by itself within 90 seconds, with no reload: after 27 s
+- ok, on screen after a reload: a clock-in made elsewhere shows up by itself within 90 seconds, with no reload: after 28 s
 - must go red: went red as it must (the late person's stored clock record is deleted): 1 thing turned red
 
 ### Bar 21: GREEN
@@ -482,18 +484,18 @@ The timecard: one person's week on one screen. Rostered, in, out, break, daily t
 - note: Printed, it comes to 1 page.
 - must go red: went red as it must (the stored start is put back to what it was after the change was saved): 3 things turned red
 
-### Bar 23: RED
+### Bar 23: GREEN
 
 Exception to timecard to roster and back in 3 clicks, person and week kept, with next and previous person. Roster and timecard can be open side by side on a laptop.
 
-**laptop (1366x768): RED.** 3 clicks (needs 3); kept: timecard, roster, timecard; next and previous: yes
+**laptop (1366x768): GREEN.** 3 clicks (needs 3); kept: timecard, roster, timecard; next and previous: yes
 
 - ok, stored data: the person has a stored late start in last week: Mei Tanaka, 2026-12-15, in at 06:18
 - ok, on screen after a reload: exception to timecard to roster and back took 3 clicks, and person and week were kept at each step: 3 clicks: timecard, roster, timecard
 - ok, on screen after a reload: after a reload it is still that person and week, showing the stored late start: same person and week, in shown as 06:18
 - ok, on screen after a reload: next goes to another person in the same week, and previous comes back: next: Nadia (2026-12-14); previous: Mei Tanaka
 - ok, on screen after a reload: roster and timecard are open side by side, each at least 500px wide, on the same person and week: roster 606px, timecard 519px, side by side
-- must go red: CHECK BROKEN: it did not go red when broken (the stored late start is put right before the screen opens, so the person has nothing flagged)
+- must go red: went red as it must (the stored late start is put right before the screen opens, so the person has nothing flagged): 1 thing turned red
 
 ### Bar 24: RED
 
@@ -574,17 +576,17 @@ Leave balances build up and come down, and the balance staff see equals the pay 
 - ok, on screen after a reload: the annual leave balance on the pay slip is the figure on the person's phone: pay slip 12.68, phone 12.68
 - must go red: went red as it must (the stored leave is deleted again, so the balance cannot have come down): 1 thing turned red
 
-### Bar 29: RED
+### Bar 29: GREEN
 
 A full pay run: pay slips with every line the law lists, bank file, and the tax office file ready. Sending it to the tax office and paying super need an outside provider's account, which you connect.
 
-**laptop (1366x768): RED.** 35 pay lines for 35 people; 35 complete pay slips; bank file refused (409); tax office file made
+**laptop (1366x768): GREEN.** 35 pay lines for 35 people; 35 complete pay slips; bank file 35 payments; tax office file made
 
 - ok, stored data: 35 people have approved hours in the two weeks, and made-up bank and super details are stored: 35 people
 - ok, stored data: one approved pay run with a pay line for every person who worked: run 201, approve 200, 35 pay lines for 35 people
 - ok, stored data: a pay slip for every person, each with every line the law lists and nothing marked missing: 35 of 35 complete
 - ok, stored data: each pay slip names the super fund and the super paid, and its gross is the stored pay line: super on 35 of 35; gross matches on 35 of 35
-- RED, stored data: the bank file is a bank file: 120-character records, one payment per person, and a total equal to the net pay: answered 409: Can't create the bank file: your business's own bank account (BSB and account number) isn't recorded (needs 35 payments, 4479354 cents)
+- ok, stored data: the bank file is a bank file: 120-character records, one payment per person, and a total equal to the net pay: 37 records, 35 payments, total 4479354 cents (net pay 4479354)
 - ok, stored data: the tax office file is ready: it holds every paid person and the run's gross pay: 35 of 35 people in it; gross 56884.54 found
 - ok, on screen after a reload: the pay run page lists every paid person and the gross pay: 35 of 35 people on the page; gross $56,884.54 shown
 - must go red: went red as it must (the stored pay lines of 5 people are deleted after the run was approved): 4 things turned red
@@ -593,12 +595,12 @@ A full pay run: pay slips with every line the law lists, bank file, and the tax 
 
 Eight reports open in under 3 seconds as PDF or Excel: weekly roster, daily team sheet on one A4 page at 35 people, agreed against rostered hours, rule breaches, short shifts, leave calendar, unapproved hours, timecard edit history.
 
-**laptop (1366x768): GREEN.** 8 of 8 reports give a real file, 8 of 8 inside 3 s (slowest 2.9 s); team sheet: 1 page, 35 of 35 names
+**laptop (1366x768): GREEN.** 8 of 8 reports give a real file, 8 of 8 inside 3 s (slowest 569 ms); team sheet: 1 page, 35 of 35 names
 
 - ok, stored data: 35 people are stored for the reports to cover: 35
 - ok, on screen after a reload: all eight reports are listed: 8 of 8
 - ok, on screen after a reload: each of the eight gives a real PDF or Excel file: 8 of 8
-- ok, on screen after a reload: each file arrives in under 3 seconds: 8 of 8 in time; the slowest took 2.9 s
+- ok, on screen after a reload: each file arrives in under 3 seconds: 8 of 8 in time; the slowest took 569 ms
 - ok, on screen after a reload: the daily team sheet is one A4 page: 1 page, 595 x 842 points
 - ok, on screen after a reload: and it names all 35 people: 35 of 35 names found in it
 - must go red: went red as it must (every report request is cut off before it reaches the server): 1 thing turned red
