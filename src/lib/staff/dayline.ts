@@ -46,13 +46,15 @@ export interface HourNeed { hour: number; people: number; role: string | null }
 export interface DayNeed { date: string; /** null = not known (no opening hours saved, or a week Aria could not work out). */ hours: HourNeed[] | null; closed: string | null; why: string | null; /** TEAM-7 — what each area needs, for areas with rules of their own. An area that is not here has said nothing. */ areas?: Array<{ area_id: string; hour: number; people: number }> }
 export interface HourCell { hour: number; on: number; need: number | null; short: number }
 /** Fewest people on at any quarter of the hour: someone who leaves at half past does not cover the hour. A break does not count as leaving, as in the cover rules. */
-export function onIn(date: string, hour: number, shifts: LineShift[]): number {
-  const t0 = ms(date + 'T00:00') + hour * 3600_000
-  return Math.min(...[0, 1, 2, 3].map(q => new Set(shifts.filter(s => !s.absent && ms(s.start_time) <= t0 + q * 900_000 && ms(s.end_time) > t0 + q * 900_000).map(s => s.staff_member_id)).size))
-}
+export function onIn(date: string, hour: number, shifts: LineShift[]): number { return onAt(ms(date + 'T00:00') + hour * 3600_000, spansOf(shifts)) }
+interface Span { id: string; a: number; z: number }
+/** Each time is read once, not once for every quarter of every hour: a week of 150 shifts read them two hundred thousand times to draw one strip. */
+const spansOf = (shifts: LineShift[]): Span[] => shifts.filter(s => !s.absent).map(s => ({ id: s.staff_member_id, a: ms(s.start_time), z: ms(s.end_time) }))
+const onAt = (t0: number, spans: Span[]): number => { let least = Infinity; for (let t = t0; t < t0 + 3600_000; t += 900_000) { const on = new Set<string>(); for (const s of spans) if (s.a <= t && s.z > t) on.add(s.id); least = Math.min(least, on.size) } return least }
 export function hourCells(date: string, from: number, to: number, shifts: LineShift[], need: DayNeed | undefined): HourCell[] {
+  const day = ms(date + 'T00:00'), spans = spansOf(shifts).filter(s => s.a < day + to * 3600_000 && s.z > day + from * 3600_000)
   return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i).map(hour => {
-    const on = onIn(date, hour, shifts), n = need?.hours ? need.hours.find(h => h.hour === hour)?.people ?? 0 : null
+    const on = onAt(day + hour * 3600_000, spans), n = need?.hours ? need.hours.find(h => h.hour === hour)?.people ?? 0 : null
     return { hour, on, need: n, short: n === null ? 0 : Math.max(0, n - on) }
   })
 }

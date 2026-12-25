@@ -56,7 +56,7 @@ export const clockWord = (hm: string) => { const h = Number(hm.slice(0, 2)), m =
 
 /** What is wrong with the planned times. A shift with a break and no time is not wrong: the time is simply not planned. */
 export function breakProblems(shifts: BreakShift[], rules: HourRule[], maxHours: number | null, name: (id: string) => string): Array<{ shift_id: string; staff_member_id: string; date: string; text: string }> {
-  const out: Array<{ shift_id: string; staff_member_id: string; date: string; text: string }> = [], windows = new Map(shifts.map(s => [s.id, breakWindow(s)]))
+  const out: Array<{ shift_id: string; staff_member_id: string; date: string; text: string }> = [], windows = new Map(shifts.map(s => [s.id, breakWindow(s)])), spans = shifts.map(s => ({ id: s.id, a: ms(s.start_time), z: ms(s.end_time) }))
   for (const s of shifts) {
     if (!isBreakTime(s.break_at) || !(Number(s.break_minutes) > 0)) continue
     const add = (text: string) => out.push({ shift_id: s.id, staff_member_id: s.staff_member_id, date: s.start_time.slice(0, 10), text }), w = windows.get(s.id), who = name(s.staff_member_id), when = `${clockWord(s.break_at)} on ${dayWord(s.start_time)}`
@@ -64,7 +64,7 @@ export function breakProblems(shifts: BreakShift[], rules: HourRule[], maxHours:
     if (maxHours && w.from > ms(s.start_time) + maxHours * 3600_000) add(`${who}’s break at ${when} comes more than ${maxHours} hours after they start. A meal break is due before then.`)
     let gap: { left: number; need: number } | null = null
     for (let t = w.from; t < w.to; t += 5 * MIN) {
-      const on = shifts.filter(x => atWork(x, t)), left = on.filter(x => { const b = windows.get(x.id); return !b || !(b.from <= t && b.to > t) }).length, d = new Date(t)
+      const on = spans.filter(x => x.a <= t && x.z > t), left = on.filter(x => { const b = windows.get(x.id); return !b || !(b.from <= t && b.to > t) }).length, d = new Date(t)
       const asked = Math.max(0, ...rules.filter(r => r.day_of_week === d.getUTCDay() && r.hour_of_day === d.getUTCHours()).map(r => Number(r.min_staff) || 0)), need = asked || (on.length > 1 ? 1 : 0)
       // Already short with everyone on the floor is said by the cover check. This is only what the break itself takes away.
       if (left < need && on.length >= need && (!gap || left < gap.left)) gap = { left, need }

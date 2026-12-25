@@ -5,7 +5,7 @@
  * moved by dragging them, copied with Ctrl or Alt held, and placed from the usual shifts on the right. While something is in the hand every row
  * says whether that person can take it, and nothing is drawn again: only the moving chip and the words change. It reports; the schedule decides.
  */
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouse, type PointerEvent as RPointer, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouse, type PointerEvent as RPointer, type ReactNode } from 'react'
 import { at, dayName, dayShort, freeCheck, minuteOf, timesOf } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import { fitFor } from '@/lib/staff/fit-words'
@@ -99,15 +99,19 @@ const PersonRow = memo(function PersonRow({ x, k, said, days, cols, left, h, day
 /** How long a finger rests on a shift before it can be dragged; let go without moving, that is press and hold. */
 const LIFT_MS = 320
 type InHand = { k: 'shift'; s: ShiftEntry; el: HTMLElement } | { k: 'usual'; u: Usual; el: HTMLElement }
-export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts, breaches, editing, roomy, look, areas, foot, usual, brush, picked, focus, onTick, onTickAll, onShift, onCover, onEmpty, onPerson, onPeek, onDay, onOpen, onOpenDay, onAddOpen, onMove, onPlace, onBrush, onUsual, onMenu }: {
+export default function WeekGrid({ data, days: days0, rows, view, cols: cols0, onSort, shifts, breaches, editing, roomy, look, areas, foot, usual, brush, picked, focus, onTick, onTickAll, onShift, onCover, onEmpty, onPerson, onPeek, onDay, onOpen, onOpenDay, onAddOpen, onMove, onPlace, onBrush, onUsual, onMenu }: {
   data: DayLineData; days: string[]; rows: Row[]; view: View; /** The columns this person may see, in order. */ cols: Col[]; onSort: (k: SortBy) => void; shifts: ShiftEntry[]; breaches: RuleBreach[]; /** The shift on the panel. */ editing: string | null
   roomy: boolean; look: Look; areas: Array<{ id: string; name: string }>; /** Said under the last row, inside the scrolling box. */ foot?: ReactNode; /** null = no tray: the panel stands there. */ usual: Usual[] | null; /** Copies or a usual shift, waiting to be put down. */ brush: Brush | null; picked: ReadonlySet<string>; /** A row to bring into sight and ring. */ focus: string | null
   onTick: (id: string) => void; onTickAll: () => void; onShift: (id: string) => void; onCover: ((id: string) => void) | null; onEmpty: (staffId: string, day: string, at: Spot2, area: string | null) => void; onPerson: (id: string) => void; onPeek: (id: string | null, at?: Spot2) => void; onDay: (day: string) => void; onOpen: (id: string) => void; /** All of a day's open shifts, as a list. */ onOpenDay: (day: string) => void; /** null = this person may not add an open shift. */ onAddOpen: (() => void) | null
   /** Dropped on another cell. `area` is the band it landed in, when grouped by area. */ onMove: (shiftId: string, staffId: string, day: string, copy: boolean, area: string | null) => void; onPlace: (u: Usual, staffId: string, day: string, area: string | null) => void; /** What is in the hand, put on these days of one row. */ onBrush: (staffId: string, days: string[], area: string | null) => void; /** Pick a usual shift up, or put it back. */ onUsual: (u: Usual | null) => void; onMenu: (m: MenuFor, at: Spot2) => void
 }) {
-  const k = LOOKS[look], h = roomy ? GRID.roomy : GRID.compact, left = leftWidth(cols), box = useRef<HTMLDivElement>(null), ghost = useRef<HTMLDivElement>(null), [room, setRoom] = useState(1050), [shut, setShut] = useState<ReadonlySet<string>>(new Set())
-  useEffect(() => { const el = box.current; if (!el) return; const f = () => setRoom(el.clientWidth); f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [])
-  const dayW = Math.max(GRID.day, (room - left) / days.length), hatch = hatchOf(k)
+  // The same days and the same columns, however often the lists are made again: a new list drew all 35 rows again, five times as a week opened.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- what is in the list, not the list
+  const days = useMemo(() => days0, [days0.join()]), cols = useMemo(() => cols0, [cols0.join()])
+  const k = LOOKS[look], h = roomy ? GRID.roomy : GRID.compact, left = leftWidth(cols), box = useRef<HTMLDivElement>(null), ghost = useRef<HTMLDivElement>(null), [room, setRoom] = useState<number | null>(typeof window === 'undefined' ? 1050 : null), [shut, setShut] = useState<ReadonlySet<string>>(new Set())
+  // The room is measured before the rows are drawn, so they are drawn once, at their own width.
+  useLayoutEffect(() => { const el = box.current; if (!el) return; const f = () => setRoom(el.clientWidth); f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [])
+  const dayW = Math.max(GRID.day, ((room ?? 0) - left) / days.length), hatch = hatchOf(k)
   // Each person's own list keeps its identity while nothing on it changed, so their row is left alone.
   const kept = useRef(new Map<string, ShiftEntry[]>()), keptBad = useRef(new Map<string, RuleBreach[]>())
   const mine = useMemo(() => { const m = new Map<string, ShiftEntry[]>(); for (const s of shifts) { const was = m.get(s.staff_member_id); if (was) was.push(s); else m.set(s.staff_member_id, [s]) } for (const [id, v] of m) { v.sort((a, b) => a.start_time.localeCompare(b.start_time)); const was = kept.current.get(id); if (was && was.length === v.length && was.every((s, i) => s === v[i])) m.set(id, was) } kept.current = m; return m }, [shifts])
@@ -230,13 +234,13 @@ export default function WeekGrid({ data, days, rows, view, cols, onSort, shifts,
               {!list.length && onAddOpen && <button type="button" data-testid="roster-add" className="wg-add m-tap-ok" aria-label={`Add an open shift, ${dayShort(d)}`} onClick={onAddOpen} style={{ ...bare, flex: 1, height: '100%', display: 'flex', alignItems: 'center', padding: '0 4px', color: k.open }}><span aria-hidden className="wg-plus" style={{ marginLeft: 'auto', fontSize: 15, fontWeight: 700, lineHeight: 1 }}>+</span></button>}
             </div> })}
         </div>
-        {rows.map(x => { if (x.heading) band = x.heading; const b = band, closed = !!b && shut.has(b)
+        {(room === null ? [] : rows).map(x => { if (x.heading) band = x.heading; const b = band, closed = !!b && shut.has(b)
           return <div key={x.key}>
             {x.heading && <button type="button" className="m-tap-ok" aria-expanded={!closed} onClick={() => setShut(v => { const n = new Set(v); if (n.has(b!)) n.delete(b!); else n.add(b!); return n })} style={{ ...bare, display: 'block', width: '100%', background: k.up, borderBottom: '1px solid ' + k.line, height: 22 }}><b style={{ position: 'sticky', left: 0, padding: '0 8px', fontSize: 12 }}><span aria-hidden style={{ display: 'inline-block', width: 12 }}>{closed ? '▸' : '▾'}</span>{x.heading} <span style={{ fontWeight: 500, color: k.muted }}>{size.get(x.heading)}</span></b></button>}
             {!closed && <PersonRow x={x} k={k} said={said.has(x.p.id)} days={days} cols={cols} left={left} h={h} dayW={dayW} mine={mine.get(x.p.id) ?? EMPTY} near={near.get(x.p.id) ?? ''} states={states.get(x.p.id)!} bad={bad.get(x.p.id) ?? NONE} areaIds={areaIds} editing={editing && mine.get(x.p.id)?.some(s => s.id === editing) ? editing : null} ticked={picked.has(x.p.id)} focus={focus === x.p.id} today={data.today} hatch={hatch} act={act} />}
           </div> })}
-        {!rows.length && <p style={{ position: 'sticky', left: 0, width: room - 24, fontSize: 14, padding: '10px 12px', margin: 0 }}>{data.people.length ? 'Nobody fits what you picked. Clear the search or the filter in the tool row.' : <>Nobody is on your team yet. <a href="/dashboard/staff" style={{ color: 'inherit' }}>Add your staff first.</a></>}</p>}
-        {foot && <div style={{ position: 'sticky', left: 0, width: Math.max(200, room - 24), padding: '6px 12px', fontSize: 13 }}>{foot}</div>}
+        {!rows.length && <p style={{ position: 'sticky', left: 0, width: (room ?? 0) - 24, fontSize: 14, padding: '10px 12px', margin: 0 }}>{data.people.length ? 'Nobody fits what you picked. Clear the search or the filter in the tool row.' : <>Nobody is on your team yet. <a href="/dashboard/staff" style={{ color: 'inherit' }}>Add your staff first.</a></>}</p>}
+        {foot && <div style={{ position: 'sticky', left: 0, width: Math.max(200, (room ?? 0) - 24), padding: '6px 12px', fontSize: 13 }}>{foot}</div>}
       </div>
     </div>
     {/* The usual shifts, to drag onto a day or pick up. They stand in the strip kept clear for the app's two round buttons. */}

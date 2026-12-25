@@ -154,3 +154,9 @@ Gates: tsc 0. Whole suite 8,990 of 8,993; the three red are in the pay and day l
 ## Round 6 (26 December): two from the phone pictures
 - **Words on a day bar.** The whole text is measured in the font on screen. It sits on the bar if it fits, else beside it, else the rule word is left off, else the times are shortened.
 - **"38 people".** The count was of rows. By area, somebody who works in two areas has two rows. Each person is now counted once, on the phone and the laptop, from one function. Open shifts were never in it.
+
+## Round 7 (26 December): last list before it goes live
+- **False "changed with no notice".** The check compared the times a person was told, stored with seconds, with a shift cut to minutes. There is now one rule (`toldKey`, `wasTold` in roster-check.ts), to the minute, for the check, for who still has to hear, and for what publishing stores. Weeks already stored with seconds read right.
+- **Many open shifts.** The open row stays one line. A day shows the times that can be read, those somebody has asked for first, and "+N" for the rest. "+N" opens the day's list. On four weeks and the phone's week: two, then "+N", which opens the day.
+- **Press and hold.** The menu is drawn under the finger that is still down. The click at the end of that press landed on the menu's own items, and Edit opened the shift. The end of a press that opened a menu is now dropped until the next press, wherever it lands. The phone's own long press, coming just after ours, no longer shuts the menu. Found by reading and shown in jsdom, not on a phone.
+- **First draw.** Counted on the real page in jsdom with the 35-person shop: rows drawn 175 times as a week opened, now 47 (35, then the ones with a problem). Hours short were counted by reading every shift time again for each quarter hour, and are now read once. The drawer's cards are drawn after the week, and the draft panel's chart script is fetched 1.5 s later. No browser time measured.

@@ -177,7 +177,7 @@ export default function RosterPage() {
     })
   }
 
-  const weekDays = weekDatesFrom(weekStart)
+  const weekDays = useMemo(() => weekDatesFrom(weekStart), [weekStart])
   /** Another week. Changes that are not saved would be lost, so it asks; false = the owner stayed. */
   const openWeek = (m: string): boolean => { if (dirty.current && !confirm('This week has changes you have not saved. Leave them?')) return false; setWeekStart(m); return true }
 
@@ -542,7 +542,8 @@ export default function RosterPage() {
     more: moreItems,
   }
   const drawn = !loadFailed && !lineFailed && !loading && !!line && line.week === weekStart
-  useEffect(() => { if (drawn) { void draftPanel().catch(() => undefined); void timecard().catch(() => undefined) } }, [drawn])
+  // Not in the same breath as the first draw: reading that script held the week back from the screen.
+  useEffect(() => { if (!drawn) return; const t = setTimeout(() => { void draftPanel().catch(() => undefined); void timecard().catch(() => undefined) }, 1500); return () => clearTimeout(t) }, [drawn])
   // TEAM-7 — the week's forecast and wage target are the sales plan's, worked out once, by the same code. Read after the roster is up, so opening it
   // costs nothing, and again only when the week, the site or the owner's target changes.
   const [plan, setPlan] = useState<SalesPlan | null>(null), seesPay = line?.pay === true

@@ -5,6 +5,7 @@
  * row of links, the week toolbar and the schedule's own row of buttons. Everything those held is here or one press away in a menu.
  * On a phone it is two lines, the second one the days, every button is finger-sized, and the rest is behind the dots.
  */
+import { dayName } from '@/lib/staff/dayline'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { rangeWords, statusOf, GRID } from '@/lib/staff/schedule-grid'
 import { LOOKS, type Look } from '@/lib/staff/schedule-look'
@@ -90,7 +91,7 @@ export default function RosterBar({ base: p, view: v }: { base: BarBase; /** Mis
     <button type="button" className="rb-b rb-i m-tap-ok" aria-label="Save and publish choices" title="Save and publish choices" aria-haspopup="menu" aria-expanded={menu?.k === 'status'} disabled={!p.known} onClick={open('status')}><Icon d={I.down} /></button></>
   const site = p.sites.length > 1 && <select aria-label="Site" className={phone ? 'm-tap-ok' : 'rb-b m-tap-ok'} value={p.site ?? ''} onChange={e => p.onSite(e.target.value)} style={phone ? { ...boxed, height: 44 } : { maxWidth: 110 }}>{p.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
   const more = <button type="button" className="rb-b rb-i m-tap-ok" aria-label="More for this week" title="More" aria-haspopup="menu" aria-expanded={menu?.k === 'more'} onClick={open('more')}><Icon d={I.more} fat /></button>
-  const day3 = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' })
+  const day3 = (d: string) => dayName(d).slice(0, 3)
   return <header className={phone ? 'rb rb-phone' : 'rb'} data-roster-bar data-testid="roster-tool-row">
     <style>{css}</style>
     {phone ? <>
