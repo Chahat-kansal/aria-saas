@@ -37,6 +37,14 @@ describe('dayAvailability', () => {
   })
   it('a day closed in trading hours takes no bookings', async () => expect(await day('2026-12-24')).toMatchObject({ open: false, times: [] }))
   it('a day with no trading-hours row still follows the booking hours', async () => expect((await day('2026-12-25')).open).toBe(true))
+  it('offers nothing outside opening hours, on a step from when the shop opens', async () => {
+    db.booking_availability = [{ day_of_week: 5, start_time: '07:00:00', end_time: '20:00:00', buffer_minutes: 0, is_available: true }]
+    const span = async (open_time: string | null, close_time: string | null) => { db.business_hours = [{ day_of_week: 5, is_closed: false, open_time, close_time }]; const t = (await day('2026-12-25')).times; return [t[0].time, t[t.length - 1].time] }
+    expect(await span('09:00:00', '17:00:00')).toEqual(['09:00', '16:00'])
+    expect(await span('06:00:00', '22:00:00')).toEqual(['07:00', '19:00']) // shorter booking hours still count
+    expect(await span('17:00:00', '01:00:00')).toEqual(['17:00', '19:00']) // closes after midnight
+    expect(await span(null, null)).toEqual(['07:00', '19:00'])
+  })
   it('a taken time is not free, but does not block its own move', async () => {
     db.bookings = [{ id: 'k', booking_time: '14:00:00', duration_minutes: 60, table_id: null, status: 'confirmed' }]
     const at2 = async (o = {}) => (await day('2026-12-23', o)).times.find(t => t.time === '14:00')?.available

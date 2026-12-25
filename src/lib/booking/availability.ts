@@ -78,7 +78,7 @@ export async function dayAvailability(o: {
     supabaseAdmin.from('pos_tables')
       .select('id,name,display_name,seats,shape,pos_x,pos_y,width,height,rotation,seating_area,is_guest_selectable,element_type')
       .eq('business_id', businessId).is('archived_at', null),
-    supabaseAdmin.from('business_hours').select('is_closed').eq('business_id', businessId).eq('day_of_week', dow).maybeSingle(),
+    supabaseAdmin.from('business_hours').select('is_closed, open_time, close_time').eq('business_id', businessId).eq('day_of_week', dow).maybeSingle(),
   ])
   // A failed read of the existing bookings would show every time as free. Say so instead.
   const err = availRes.error ?? existRes.error ?? bizRes.error ?? tablesRes.error ?? svcRes.error ?? hoursRes.error
@@ -111,7 +111,13 @@ export async function dayAvailability(o: {
   const open = !!avail?.is_available && !(hoursRes.data as { is_closed?: boolean | null } | null)?.is_closed && date >= today
   const times: { time: string; available: boolean }[] = []
   if (open) {
-    const start = toMin(avail!.start_time as string) ?? 540, end = toMin(avail!.end_time as string) ?? 1020
+    let start = toMin(avail!.start_time as string) ?? 540, end = toMin(avail!.end_time as string) ?? 1020
+    // The booking hours are their own setting, and they offered 7:00 am at a shop that opens at 9:00. Opening hours win when they are set.
+    const hours = hoursRes.data as { open_time?: string | null; close_time?: string | null } | null
+    const opens = toMin(hours?.open_time ?? null), closes = toMin(hours?.close_time ?? null)
+    if (opens !== null && opens > start) start = opens
+    // A place that closes after midnight has a closing time smaller than its opening one: the booking hours decide its end.
+    if (closes !== null && closes > (opens ?? 0) && closes < end) end = closes
     for (let t = start; t + duration <= end; t += 30) {
       if (date === today && t <= now) continue
       times.push({ time: toHHMM(t), available: free(t) })

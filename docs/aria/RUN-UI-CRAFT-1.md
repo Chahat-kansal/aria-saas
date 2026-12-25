@@ -97,4 +97,6 @@ Picture 4 (customer pages) and the external apps in picture 5 are NOT to be rede
 - Order page: "Ready in any moment", and "~15 min" for ever on an old order.
 - Four dashboard pages fell over on a value they did not know.
 
-Not changed, for the founder: Sip's booking hours (from 7:00) start before its opening hours (9:00), they are two separate settings; "Open Drawer" on /pos/close and "Settings" on a connected integration have no handler; a merge keeps the higher points and spend, it does not add them.
+Not changed, for the founder: "Open Drawer" on /pos/close and "Settings" on a connected integration have no handler; a merge keeps the higher points and spend, it does not add them.
+
+Later on 26 Dec: booking times now stay inside opening hours when those are set (founder: "after 9"). Shorter booking hours still count; a place that closes after midnight keeps its booking end time.
