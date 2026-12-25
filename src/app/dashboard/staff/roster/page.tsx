@@ -25,6 +25,7 @@ import ShiftPanel from '@/components/staff/ShiftPanel'
 import { mealMinutesNeeded } from '@/lib/staff/award-rules'
 import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
+import SalesPlanDrawer from '@/components/staff/SalesPlanDrawer'
 import RosterPriceCard from '@/components/staff/RosterPriceCard'
 import RosterRuleCheck, { type RuleBreach } from '@/components/staff/RosterRuleCheck'
 
@@ -478,6 +479,7 @@ export default function RosterPage() {
       </> : <p style={{ fontSize: 14.5, color: 'var(--text-secondary, #A8B5A8)' }}>No shifts on this week yet, so there is nothing to check.</p>}
     </> },
     { id: 'money', label: 'Hours and wages', body: <>
+      {!loading && !loadFailed && <SalesPlanDrawer week={weekStart} site={site} shifts={shifts} priced={shifts.length ? pricedDays : null} />}
       {!loading && !loadFailed && <WageSummary summary={summary} weekDays={weekDays} days={shifts.length ? pricedDays : null} />}
       {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
       {shifts.length > 0 && <div className="py-3"><RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} /></div>}

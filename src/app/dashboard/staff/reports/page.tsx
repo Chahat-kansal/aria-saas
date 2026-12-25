@@ -1,16 +1,17 @@
 'use client'
 import { useOnDataChanged, useReader } from '@/lib/query/use-read'
-/** TEAM-3 — staff reports: seven ready ones, a builder for anything else, saved, downloaded, or emailed to yourself. */
+/** TEAM-3 — staff reports: the ready ones, a builder for anything else, saved, downloaded, or emailed to yourself. TEAM-7 — the eight for every week come first, each a PDF or an Excel file in one click; an open one also prints. */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { formatAuDate } from '@/lib/date-au'
 import { cellWords, type Dataset, type Filter, type Op, type PeriodKind, type ReportDef, type Result, type SavedReport } from '@/lib/staff/report-builder'
 import { btn, C, card, field, lab, para, row, send } from '@/components/staff/hr-ui'
+import { saveFetch } from '@/lib/api/save-fetch'
 
 interface Schedule { id: string; report_id: string; frequency: string; day: number }
-interface Data { datasets: Dataset[]; periods: Record<PeriodKind, string>; ops: Record<Op, string>; ready: SavedReport[]; saved: SavedReport[]; schedules: Schedule[]; email: string | null }
+interface Data { datasets: Dataset[]; periods: Record<PeriodKind, string>; ops: Record<Op, string>; ready: SavedReport[]; every_week?: string[]; saved: SavedReport[]; schedules: Schedule[]; email: string | null }
 interface Out { result: Result; notes: string[]; period: { from: string; to: string } | null }
-const API = '/api/staff/reports/builder', DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], SHOWN = 200
+const API = '/api/staff/reports/builder', NEAR: PeriodKind[] = ['today', 'tomorrow', 'full_week', 'next_week', 'last_week', 'custom'], KINDS = [['pdf', 'PDF'], ['xlsx', 'Excel'], ['csv', 'CSV']] as const, DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], SHOWN = 200
 
 export default function StaffReportsPage() {
   const [d, setD] = useState<Data | null | 'failed'>(null), [cur, setCur] = useState<SavedReport | null>(null), [edit, setEdit] = useState(false), [out, setOut] = useState<Out | null>(null), [busy, setBusy] = useState(false), [mail, setMail] = useState(false)
@@ -20,15 +21,18 @@ export default function StaffReportsPage() {
   useEffect(() => { void load() }, [load])
   const run = async (def: ReportDef) => { setBusy(true); setOut(null); const r = await send(API, 'POST', { action: 'run', def }); setBusy(false); if (r) setOut(r as unknown as Out) }
   const open = (r: SavedReport, building = false) => { setCur(r); setEdit(building); setMail(false); setOut(null); window.scrollTo(0, 0); if (!building) void run(r.def) }
-  const file = async () => {
-    if (!cur) return
-    setBusy(true); const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'file', def: cur.def, name: cur.name }) }).catch(() => null); setBusy(false)
-    if (!r?.ok) return
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = cur.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  const file = async (r: SavedReport, format: 'pdf' | 'xlsx' | 'csv') => {
+    setBusy(true); const x = await saveFetch(API, { alone: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'file', def: r.def, name: r.name, format }) }); setBusy(false)
+    if (!x.ok) return
+    const el = document.createElement('a'); el.href = URL.createObjectURL(await x.blob()); el.download = `${r.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${format}`; el.click(); setTimeout(() => URL.revokeObjectURL(el.href), 5000)
   }
   const ready = d && d !== 'failed' ? d : null, isReady = !!ready?.ready.some(r => r.id === cur?.id), sched = ready?.schedules.find(s => s.report_id === cur?.id)
   const save = async (r: SavedReport) => { setBusy(true); const x = await send(API, 'POST', { action: 'save', ...(ready?.saved.some(s => s.id === r.id) ? { id: r.id } : {}), name: r.name, def: r.def }); setBusy(false); if (x) { await load(); open({ ...r, id: String(x.id) }) } }
-  const item = (r: SavedReport) => <button key={r.id} type="button" onClick={() => open(r)} style={{ ...card, width: '100%', minHeight: 52, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 8, padding: '8px 14px', color: C.text, fontFamily: 'inherit', fontSize: 15, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}><span>{r.name}{ready?.schedules.some(s => s.report_id === r.id) ? <span style={{ display: 'block', fontSize: 14, fontWeight: 400, color: C.muted }}>Emailed to you {ready.schedules.find(s => s.report_id === r.id)!.frequency}</span> : null}</span><span aria-hidden style={{ color: C.muted }}>›</span></button>
+  const item = (r: SavedReport) => { const mailed = ready?.schedules.find(x => x.report_id === r.id), when = ready?.datasets.find(x => x.id === r.def.dataset)?.dated ? ready.periods[r.def.period.kind] : 'As it stands today'
+    return <div key={r.id} data-testid="report-row" data-report={r.id} style={{ ...card, minHeight: 52, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8, padding: '6px 8px 6px 14px' }}>
+      <button type="button" onClick={() => open(r)} style={{ flex: '1 1 140px', minHeight: 44, border: 'none', background: 'none', padding: 0, color: C.text, fontFamily: 'inherit', fontSize: 15, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}>{r.name}<span style={{ display: 'block', fontSize: 14, fontWeight: 400, color: C.muted }}>{when}{mailed ? `, emailed to you ${mailed.frequency}` : ''}</span></button>
+      {KINDS.slice(0, 2).map(([k, w]) => <button key={k} type="button" data-testid="report-open" data-format={k} disabled={busy} aria-label={`${r.name} as ${w}`} style={btn()} onClick={() => void file(r, k)}>{w}</button>)}
+    </div> }
   return (
     <div style={{ padding: '20px 16px', maxWidth: 980, color: C.text, fontFamily: 'Inter, sans-serif' }}>
       <Link href="/dashboard/staff" style={{ color: C.muted, fontSize: 14, display: 'inline-block', padding: '10px 0' }}>← Staff</Link>
@@ -37,26 +41,29 @@ export default function StaffReportsPage() {
       {!d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
       {ready && !cur && <>
         <p style={para}>Every figure is read from your records when you open it. What is not on record says so.</p>
-        {ready.ready.map(item)}
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '14px 0 8px' }}>Every week</h2>{ready.ready.filter(r => ready.every_week?.includes(r.id)).map(item)}
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '18px 0 8px' }}>More</h2>{ready.ready.filter(r => !ready.every_week?.includes(r.id)).map(item)}
         {ready.saved.length > 0 && <><h2 style={{ fontSize: 16, fontWeight: 700, margin: '18px 0 8px' }}>Yours</h2>{ready.saved.map(item)}</>}
         <button type="button" style={{ ...btn(true), marginTop: 8 }} onClick={() => open({ id: '', name: '', def: { dataset: 'shifts', fields: ['date', 'person', 'hours', 'wages'], filters: [], group_by: null, sort: null, period: { kind: 'last_week' } } }, true)}>Build a report</button>
       </>}
       {ready && cur && <>
-        <div style={row}><button type="button" style={btn()} onClick={() => { setCur(null); setOut(null) }}>All reports</button>{!edit && <><button type="button" style={btn()} onClick={() => { setEdit(true); if (isReady) setCur({ ...cur, id: '', name: cur.name + ', mine' }) }}>Change it</button><button type="button" disabled={busy || !out?.result.rows.length} style={btn()} onClick={() => void file()}>Download</button>{cur.id && <button type="button" aria-expanded={mail} style={btn(mail)} onClick={() => setMail(!mail)}>{sched ? 'Emailed ' + sched.frequency : 'Email it to me'}</button>}</>}</div>
-        {!edit && <label style={{ ...lab, maxWidth: 260, display: ready.datasets.find(x => x.id === cur.def.dataset)?.dated ? 'block' : 'none' }}>Dates<select value={cur.def.period.kind} disabled={busy} onChange={e => { const def = { ...cur.def, period: { ...cur.def.period, kind: e.target.value as PeriodKind } }; setCur({ ...cur, def }); void run(def) }} style={field}>{Object.entries(ready.periods).filter(([k]) => k !== 'custom' || cur.def.period.kind === 'custom').map(([k, w]) => <option key={k} value={k}>{w}</option>)}</select></label>}
+        <div style={row}><button type="button" style={btn()} onClick={() => { setCur(null); setOut(null) }}>All reports</button>{!edit && <><button type="button" style={btn()} onClick={() => { setEdit(true); if (isReady) setCur({ ...cur, id: '', name: cur.name + ', mine' }) }}>Change it</button>{KINDS.map(([k, w]) => <button key={k} type="button" disabled={busy || !out} style={btn()} onClick={() => void file(cur, k)}>{w}</button>)}<button type="button" disabled={busy || !out} style={btn()} onClick={() => window.print()}>Print</button>{cur.id && <button type="button" aria-expanded={mail} style={btn(mail)} onClick={() => setMail(!mail)}>{sched ? 'Emailed ' + sched.frequency : 'Email it to me'}</button>}</>}</div>
+        {!edit && <label style={{ ...lab, maxWidth: 260, display: ready.datasets.find(x => x.id === cur.def.dataset)?.dated ? 'block' : 'none' }}>Dates<select value={cur.def.period.kind} disabled={busy} onChange={e => { const def = { ...cur.def, period: { ...cur.def.period, kind: e.target.value as PeriodKind } }; setCur({ ...cur, def }); void run(def) }} style={field}>{Object.entries(ready.periods).filter(([k]) => (k !== 'custom' || cur.def.period.kind === 'custom') && (cur.def.dataset !== 'day' || NEAR.includes(k as PeriodKind))).map(([k, w]) => <option key={k} value={k}>{w}</option>)}</select></label>}
         {mail && cur.id && <Mail covers={ready.datasets.find(x => x.id === cur.def.dataset)?.dated ? ready.periods[[...ready.ready, ...ready.saved].find(r => r.id === cur.id)?.def.period.kind ?? 'last_week'] : null} email={ready.email} s={sched} busy={busy} set={async (frequency, day) => { setBusy(true); const ok = await send(API, 'POST', { action: 'schedule', id: cur.id, frequency, day }); setBusy(false); if (ok) { await load(); setMail(false) } }} />}
         {edit && <Builder key={cur.id} d={ready} r={cur} busy={busy} preview={def => void run(def)} save={r => void save(r)} drop={cur.id ? async () => { setBusy(true); const ok = await send(API, 'POST', { action: 'drop', id: cur.id }); setBusy(false); if (ok) { await load(); setCur(null) } } : null} />}
         {busy && !out && <div aria-busy="true" aria-label="Working it out" style={{ height: 160, borderRadius: 12, background: C.card, marginTop: 14 }} />}
-        {out && <Table o={out} />}
+        {out && <Table o={out} name={cur.name} />}
       </>}
     </div>
   )
 }
 
-function Table({ o }: { o: Out }) {
+/** Paper: only the report, black on white, the table running on to as many pages as it needs. */
+const PRINT = `@media print{@page{size:A4 landscape;margin:10mm}body *{visibility:hidden!important}.sr,.sr *{visibility:visible!important;color:#000!important;background:#fff!important;border-color:#bbb!important}.sr{position:absolute;left:0;top:0;width:100%;margin:0!important}.sr div{overflow:visible!important;border:none!important}.sr td,.sr th{font-size:10px!important;padding:3px 5px!important}.sr p{font-size:10.5px!important}.sr h2{display:block!important}.sr tr{break-inside:avoid}}`
+function Table({ o, name }: { o: Out; name: string }) {
   const { columns: cols, rows, totals, count } = o.result, num = (i: number) => !['text', 'date'].includes(cols[i].type)
   const th: React.CSSProperties = { padding: '8px 10px', fontSize: 14, color: C.muted, fontWeight: 600, whiteSpace: 'nowrap', borderBottom: '1px solid rgba(127,127,127,.35)' }, td: React.CSSProperties = { padding: '9px 10px', fontSize: 14.5, borderBottom: '1px solid ' + C.line, verticalAlign: 'top' }
-  return <section aria-label="Report" style={{ marginTop: 14 }}>
+  return <section aria-label="Report" className="sr" style={{ marginTop: 14 }}><style>{PRINT}</style><h2 style={{ display: 'none', fontSize: 16, margin: 0 }}>{name}</h2>
     <p style={para}>{o.period ? `${formatAuDate(o.period.from)} to ${formatAuDate(o.period.to)}. ` : 'As it stands today. '}{count} {count === 1 ? 'record' : 'records'}.</p>
     {rows.length ? <div tabIndex={0} role="region" aria-label="Report table, scrolls sideways" style={{ overflowX: 'auto', background: C.card, border: '1px solid ' + C.line, borderRadius: 14 }}><table style={{ borderCollapse: 'collapse', width: '100%' }}><thead><tr>{cols.map((c, i) => <th key={c.id} style={{ ...th, textAlign: num(i) ? 'right' : 'left' }}>{c.label}</th>)}</tr></thead>
       <tbody>{rows.slice(0, SHOWN).map((r, k) => <tr key={k}>{r.map((c, i) => <td key={i} style={{ ...td, textAlign: num(i) ? 'right' : 'left', color: c.v === null ? C.muted : C.text, minWidth: cols[i].id === 'look' ? 220 : undefined, fontVariantNumeric: 'tabular-nums' }}>{cellWords(c, cols[i])}</td>)}</tr>)}</tbody>
