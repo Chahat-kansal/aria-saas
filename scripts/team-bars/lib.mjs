@@ -32,17 +32,20 @@ export async function browser(BASE, FAKE, size, session) {
   return { b, c, p, go: path => p.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 240000 }), close: () => b.close().catch(() => {}) }
 }
 
-/** People rows on the roster that are wholly in sight: inside the window, inside the scrolling box, and not under anything pinned over it. */
-export const rowsInSight = p => p.evaluate(() => {
-  const rows = [...document.querySelectorAll('[data-person]')], box = document.querySelector('[data-line-box]')?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, left: 0 }
+/**
+ * People rows on the roster that are wholly in sight: inside the window, inside the scrolling grid, and not under anything pinned over it.
+ * Found by the contract names; `old` = the markers of the schedule before the new grid (big-shop-shots.mjs only).
+ */
+export const rowsInSight = (p, old = false) => p.evaluate(([rowSel, boxSel, idAttr]) => {
+  const rows = [...document.querySelectorAll(rowSel)], box = document.querySelector(boxSel)?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, left: 0 }
   const top = Math.max(0, box.top), bottom = Math.min(innerHeight, box.bottom)
   const seen = rows.filter(r => {
     const q = r.getBoundingClientRect(); if (q.height < 4 || q.top < top - .5 || q.bottom > bottom + .5) return false
     const x = Math.max(q.left, box.left) + 24, hit = y => { const e = document.elementFromPoint(x, y); return !!e && r.contains(e) }
     return hit(q.top + 3) && hit(q.bottom - 3)
   })
-  return { total: rows.length, in_sight: seen.length, ids: seen.map(r => r.getAttribute('data-person')), row_height: rows[0] ? Math.round(rows[0].getBoundingClientRect().height) : null, box_top: Math.round(top), box_bottom: Math.round(bottom) }
-})
+  return { total: rows.length, in_sight: seen.length, ids: seen.map(r => r.getAttribute(idAttr)), row_height: rows[0] ? Math.round(rows[0].getBoundingClientRect().height) : null, box_top: Math.round(top), box_bottom: Math.round(bottom) }
+}, old ? ['[data-person]', '[data-line-box]', 'data-person'] : ['[data-testid="roster-person-row"]', '[data-testid="roster-grid"]', 'data-staff-id'])
 
 export const ms = n => (n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`)
 
