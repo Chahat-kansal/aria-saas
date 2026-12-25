@@ -460,7 +460,7 @@ export default function RosterPage() {
     { label: 'Dark roster', hint: 'The roster in the app’s dark colours', on: look === 'dark', run: () => looks(look === 'dark' ? 'board' : 'dark', roomy) },
   ]
   const barBase: BarBase = {
-    look, weekStart, thisWeek: getMondayOfWeek(new Date(), venueTz), onWeek: openWeek, sites, site, onSite: id => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(id) },
+    look: wide ? look : 'dark' /* a phone still has the dark day list under it; its own look is step 7 */, weekStart, thisWeek: getMondayOfWeek(new Date(), venueTz), onWeek: openWeek, sites, site, onSite: id => { if (isDirty && !confirm('This week has changes you have not saved. Leave them?')) return; setSite(id) },
     known: !loading && !loadFailed, status: { dirty: isDirty, published: seen.published, waiting: seen.waiting, saved: seen.saved, count: shifts.length, saving: isSaving, publishing: isPublishing }, onSave: () => void handleSave(), onPublish: () => void handlePublish(),
     drafting: isGenerating, draftOpen: drafting, onDraft: () => setDrafting(v => !v),
     copy: { onLastWeek: () => void handleCopyLastWeek(), templates: templates.map(t => ({ id: t.id, name: t.name, count: (t.shifts ?? []).length })), onLoad: id => { const t = templates.find(x => x.id === id); if (t) loadTemplate(t) }, onDelete: id => { const t = templates.find(x => x.id === id); if (t) void deleteTemplate(t) }, name: templateName, setName: setTemplateName, onSaveAs: () => void saveTemplate(), canSave: !!templateName.trim() && shifts.length > 0 },
