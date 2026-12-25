@@ -51,4 +51,4 @@ The browser check for days side by side also failed with the table fix taken out
 
 ## Gates
 Run on `d1ebc7f5`: tsc 0 errors, build exit 0, eslint 0 errors, canon rail clean. Full vitest: 7,898 passed, 2 failed.
-Both failures were `public/widget/chat/booking.test.ts`, which books for 25 Dec 2026 at 10 am, a time that passed today. Not from this work. The next commit books 14 days ahead; that file passes on its own (2 of 2). Full tsc, vitest and build were not run again after it, because the live push needed the machine.
+Both failures were `public/widget/chat/booking.test.ts`, which books for 25 Dec 2026 at 10 am, a time that passed today. Not from this work; ship-4 had already fixed it (`9205b571`), merged in afterwards, and that file passes. Full tsc, vitest and build were not run again after that merge (tests only), because the live push needed the machine.
