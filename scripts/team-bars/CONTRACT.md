@@ -9,7 +9,7 @@ Rules for every name
 - A count or amount in an attribute is the plain number (`data-count="3"`, `data-minutes="35"`, cents as an integer). Not known = the attribute is `unknown`, never `0`.
 - Buttons are real `<button>`s (or links) at least 44px on a phone. On/off state is `aria-pressed`. A menu that needs a second step (a submenu, a sheet) counts as the second click.
 - The checks also read the words. An attribute never replaces words on the screen.
-- Pages: roster `/dashboard/staff/roster?week=<Monday>`; exceptions `/dashboard/staff/timesheets?week=<Monday>`; one person's timecard `/dashboard/staff/timesheets?week=<Monday>&person=<staff id>`; pay `/dashboard/staff/payroll`; staff phone `/staff/portal`.
+- Pages: roster `/dashboard/staff/roster?week=<Monday>`; exceptions `/dashboard/staff/timesheets?week=<Monday>`; one person's timecard `/dashboard/staff/timecard?staff=<staff id>&week=<Monday>` (changed 25 Dec to the address the pay builder is building); pay `/dashboard/staff/payroll`; staff phone `/staff/portal`.
 
 ## Roster (lane A, bars 3 to 14)
 
@@ -72,22 +72,25 @@ Rules for every name
 | `exception-open-timecard` | from the row to that person's timecard | |
 | `timecard` | one person's week on one screen | `data-staff-id`, `data-from`, `data-to`; `data-locked="true"` once the period is closed; `data-confirmed="true"` once the person confirmed |
 | `timecard-day` | each of the 7 days | `data-day` |
-| `timecard-rostered`, `timecard-in`, `timecard-out`, `timecard-break`, `timecard-total` | inside a day | `data-value` (`HH:MM`, or minutes for break, or hours for total) |
-| `pay-line` | each line of hours by pay type, in a day and in the week's totals | `data-type` = `ordinary` `evening` `saturday` `sunday` `public-holiday` `overtime` `leave`; `data-day` (left off in the week totals); `data-hours`, `data-rate-cents`, `data-cents`; the reason in words inside it |
-| `timecard-balance` | each leave balance | `data-leave-type`, `data-hours` |
+| `timecard-rostered`, `timecard-in`, `timecard-out`, `timecard-break`, `timecard-total` | inside a day; a day with two shifts repeats in, out and break in order | `data-value`: rostered `HH:MM-HH:MM`; in and out `HH:MM` (left empty when there is none); break in minutes; total in hours to 2 places |
+| `pay-line` | each line of hours by pay type, in a day and in the week's totals | `data-type` = the pay engine's own type (`ordinary` `evening` `early_morning` `saturday` `sunday` `public_holiday` `overtime` `minimum_shift` `missed_meal`) or `leave` (changed 25 Dec from hyphens to the engine's names); `data-day` (left off in the week totals); `data-hours`, `data-rate-cents`, `data-cents` (a number, or `unknown`); the reason in words inside it |
+| `timecard-balance` | each leave balance | `data-leave-type` (staff_leave.leave_type), `data-days` (the same figure the person sees in the staff app) |
+| `timecard-week-total` | the week's paid hours | `data-hours` |
 | `timecard-edit` (opens it), `timecard-edit-in`, `timecard-edit-out` (`<input type="time">`), `timecard-edit-break` (minutes), `timecard-edit-reason`, `timecard-edit-save` | changing a day | `timecard-edit` carries `data-day` |
 | `timecard-history-row` | each change kept | words say who, what from and to, and why |
 | `timecard-print` | print | |
 | `timecard-prev`, `timecard-next` | previous and next person, same week | |
 | `timecard-to-roster` | to the roster, same person and week; the roster then marks that row `data-focus="true"` | |
 | `roster-to-timecard` | on the focused person row or their menu: back to the same timecard | |
-| `split-view` | roster and timecard side by side on a laptop (holds one `roster-grid` and one `timecard`) | |
-| `timecard-confirm` | staff phone: "these hours are right" | |
-| `timecard-approve` | manager approves that person's week | `data-state` = `waiting` `approved` |
-| `period-close` | closes and locks the pay period | `data-from`, `data-to`, `data-state` = `open` `closed` |
+| `split-open` | on the timecard: opens the roster beside it | |
+| `split-view` | roster and timecard side by side on a laptop (holds one `roster-grid` and one `timecard`, each at least 500px wide at 1366) | |
+| `timecard-confirm` | staff phone, on `/staff/portal/timesheets`: "these hours are right" for a week | `data-week` (Monday), `data-state` = `waiting` `confirmed` |
+| `timecard-approve` | on the timecard: the manager approves that person's week | `data-state` = `waiting` `approved` |
+| `period-close` | on the exceptions page for a week: closes and locks the pay period that week is in | `data-from`, `data-to`, `data-state` = `open` `closed` |
 | `period-close-confirm` | the second click that does it | |
 | `timecard-refused` | the words shown when a closed timecard refuses a change | |
-| `timecard-correct` (opens it), `correction-reason`, `correction-save` | a correction after closing | |
+| `timecard-correct` (opens it, carries `data-day`), `correction-in`, `correction-out` (`<input type="time">`), `correction-reason`, `correction-save` | a correction after closing | |
+| `correction-refused` | the words when a correction is saved with no reason | |
 | `correction-row` | each correction kept | `data-day`, `data-old`, `data-new`; words give the reason and which pay it goes into |
 | `pay-run-row` | each person in a pay run | `data-staff-id`, `data-hours`, `data-cents` |
 | `pay-run-left-out` | the words saying hours were left out because another run already has them | `data-count` |
@@ -104,6 +107,13 @@ Rules for every name
 - Menus (bar 7): right-click a `shift-chip`, an empty `roster-cell`, or a `roster-person-name`. Every item listed above must be in sight in the menu that opens (right-click + the item = 2 clicks).
 - Leave from the grid (bar 8): right-click the chip, `leave`, fill `roster-leave-form`, `roster-leave-save`.
 - Many at once (bar 14): tick `roster-select` on several rows, `roster-many-action` `entry`, fill `roster-many-form`, `roster-many-save` once. Each person then has that entry as a shift of their own on that day (its words say what it is, for example "Meeting").
+
+## Timecard and pay paths (bars 22 to 26)
+- Change a day (bar 22): `timecard-edit` for that day, fill `timecard-edit-in`, `timecard-edit-reason`, `timecard-edit-save`. The old time, the new time, who and the reason are then in a `timecard-history-row`.
+- Three clicks (bar 23): `exception-open-timecard` on the person's `exceptions-row`; `timecard-to-roster`; `roster-to-timecard`. Person and week must survive each, and a reload.
+- Close a week (bars 25, 26): the person presses `timecard-confirm` on their phone; the manager presses `timecard-approve` on the timecard; then `period-close` and `period-close-confirm` on the exceptions page. After that the timecard has `data-locked="true"`, `timecard-edit-save` shows `timecard-refused`, and the app's own route `PATCH /api/staff/timesheets/<id>` answers 4xx and changes nothing.
+- Stored marks the checks look for: after confirming, the person's timesheets of that week carry a confirmed mark (a column whose name contains `confirm`, or an entry `{ "type": "confirmed" }` in `allowances`). A correction's reason is stored word for word somewhere on the timesheet or in a corrections table the pretend database knows.
+- Next pay (bar 26): `POST /api/staff/payroll` for the week after the closed one makes a run whose line for that person names the correction.
 
 ## What the checks read from the pretend database
 Shifts: `pos_rosters.shifts` (assigned) and `staff_shifts` with `status = 'open'` (open). Leave: one `staff_leave` row per leave. Clock: `pos_timesheets`. Pay runs: `payroll_runs` and `payroll_line_items`. If a builder stores any of these somewhere else, say so before building: the check is changed first, in the open.

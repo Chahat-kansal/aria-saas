@@ -40,7 +40,7 @@ export default async function (t) {
   t.shown('Ravi\'s part-day leave shows its hours on his row', /9/.test(rBar) && /12/.test(rBar), rBar ? `reads "${rBar.slice(0, 50)}"` : 'no leave bar on Friday', '9 to 12 in words')
 
   // ── then the timecard ──
-  await w.go(`/dashboard/staff/timesheets?week=${W}&person=${zara.id}`)
+  await w.go(`/dashboard/staff/timecard?staff=${zara.id}&week=${W}`)
   const card = (await must(p, 'timecard', { 'staff-id': zara.id }, 30000)).first(), day = (await must(card, 'timecard-day', { day: wed })).first()
   const line = day.locator(sel('pay-line', { type: 'leave' })), hours = await line.first().getAttribute('data-hours').catch(() => null)
   t.shown('the leave shows on Zara\'s timecard for Wednesday, as leave hours', (await line.count()) >= 1 && Number(hours) > 0, (await line.count()) ? `${hours} leave hours` : 'no leave line on that day', 'a leave line with hours')
