@@ -1,4 +1,9 @@
 'use client';
+import Mark from '@/components/pos/shop/Mark'
+import { Mail, Plus } from 'lucide-react'
+import { useShopView } from '@/components/pos/shop/use-shop-view';
+import ViewButton from '@/components/pos/shop/ViewButton';
+import DeliveryBay from '@/components/pos/shop/DeliveryBay';
 import { usePageRecord } from '@/lib/ui/page-record'
 import { useState, useEffect } from 'react';
 
@@ -16,6 +21,7 @@ interface Product { id: string; name: string; sku: string | null; stock_quantity
 const EMPTY = { name: '', contact_name: '', email: '', phone: '', address: '', website: '', notes: '' };
 
 export default function SuppliersPage() {
+  const [bay, setView, shop] = useShopView('suppliers');
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -97,6 +103,21 @@ export default function SuppliersPage() {
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
   });
 
+  const rowActions = (s: (typeof suppliers)[number]) => (
+    <>
+                  {s.email && (
+                    <button onClick={() => openPO(s)}
+                      style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(127,184,151,0.15)', color: '#7FB897', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600 }}>
+                      <Mark e="📧 " as={Mail} />Send PO
+                    </button>
+                  )}
+                  <button onClick={() => openEdit(s)}
+                    style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    Edit
+                  </button>
+    </>
+  );
+
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif", padding: '20px 24px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
@@ -106,14 +127,16 @@ export default function SuppliersPage() {
         </div>
         <button onClick={openAdd}
           style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-          + Add Supplier
+          <Mark e="+ " as={Plus} />Add Supplier
         </button>
       </div>
 
       <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search suppliers…"
         style={{ ...iStyle, maxWidth: 280, marginBottom: 14 }} />
 
-      <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
+      {shop && <div style={{ marginBottom: 12 }}><ViewButton on={bay} name="Delivery view" set={setView} /></div>}
+      {bay && <DeliveryBay suppliers={filtered} loading={loading} empty={!suppliers.length ? 'No suppliers yet.' : 'No results.'} actions={rowActions} />}
+      <div hidden={bay} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#FAFAFA', borderBottom: `1px solid ${C.border}` }}>
@@ -135,16 +158,7 @@ export default function SuppliersPage() {
                 <td style={{ padding: '10px 14px', fontSize: 12, color: C.muted }}>{s.phone || '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: C.muted }}>{s.product_count ?? '—'}</td>
                 <td style={{ padding: '10px 14px', textAlign: 'right', display: 'flex', gap: 8 }}>
-                  {s.email && (
-                    <button onClick={() => openPO(s)}
-                      style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(127,184,151,0.15)', color: '#7FB897', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600 }}>
-                      📧 Send PO
-                    </button>
-                  )}
-                  <button onClick={() => openEdit(s)}
-                    style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, cursor: 'pointer', fontFamily: 'inherit' }}>
-                    Edit
-                  </button>
+                  {rowActions(s)}
                 </td>
               </tr>
             ))}
@@ -206,7 +220,7 @@ export default function SuppliersPage() {
                   </button>
                   <button onClick={sendPO} disabled={poSending || poProducts.length === 0}
                     style={{ padding: '8px 22px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: poSending ? 0.6 : 1 }}>
-                    {poSending ? 'Sending…' : '📧 Send PO Email'}
+                    {poSending ? 'Sending…' : <><Mark e="📧 " as={Mail} />Send PO Email</>}
                   </button>
                 </div>
               </>

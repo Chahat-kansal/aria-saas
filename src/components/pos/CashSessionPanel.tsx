@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import DrawerDetective from '@/components/pos/DrawerDetective'
+import CashDrawer from '@/components/pos/shop/CashDrawer'
 import { computeExpectedCashCents, computeVarianceCents, classifyVariance } from '@/lib/pos/cash-session-engine'
 
 interface CashSession {
@@ -155,6 +156,7 @@ export default function CashSessionPanel({ registerId, outletId, onSessionClosed
               </div>
             ))}
           </div>
+          <CashDrawer expected={expectedCents / 100} onCount={setActualCash} />
           <button onClick={() => setCloseOpen(true)} className="w-full py-2 rounded-xl text-sm font-semibold" style={{ background: 'rgba(255,107,107,0.12)', color: '#FF6B6B', border: '1px solid rgba(255,107,107,0.2)' }}>
             Close till
           </button>

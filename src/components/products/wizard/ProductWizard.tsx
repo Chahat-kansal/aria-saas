@@ -1,6 +1,7 @@
 'use client'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import ShelfTicket from '@/components/pos/shop/ShelfTicket'
 import IndustryProductForm from '@/components/products/industry/IndustryProductForm'
 import type { ProductDraft } from '@/components/products/industry/CommonFields'
 
@@ -310,6 +311,8 @@ export default function ProductWizard({ step, id, businessId, draft, suppliers, 
         <h1 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Add Product</h1>
         {id && <span style={{ fontSize: 11, color: C.dim, marginLeft: 4 }}>Draft · {id.slice(0, 8)}</span>}
       </div>
+
+      <ShelfTicket name={name} price={price} category={categories.find(c => c.id === categoryId)?.name} image={typeof ipDraft.image_url === 'string' ? ipDraft.image_url : draft.image_url} allergens={(ipDraft as { allergens?: string[] }).allergens} />
 
       {/* Stepper */}
       <div style={{ padding: '20px 28px 0', display: 'flex', gap: 4, alignItems: 'center' }}>

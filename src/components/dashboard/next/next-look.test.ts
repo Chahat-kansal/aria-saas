@@ -42,7 +42,7 @@ describe('the switch', () => {
 describe('the painter', () => {
   const to = (c: string, k: 'text' | 'bg' | 'line') => recolour(parseColour(c)!, k)
   it('keeps meaning: red stays a warning, green a mark, and a brand its own colour', () => {
-    expect([to('#ef4444', 'text'), to('#f59e0b', 'text'), to('#1D9E75', 'text'), to('#13131a', 'bg'), to('#1D9E75', 'bg'), to('#fff', 'bg')]).toEqual(['var(--nx-bad)', 'var(--nx-warn)', 'var(--nx-lime)', 'var(--nx-card)', 'ACCENT', 'WHITE'])
+    expect([to('#ef4444', 'text'), to('#f59e0b', 'text'), to('#1D9E75', 'text'), to('#13131a', 'bg'), to('#1D9E75', 'bg'), to('#fff', 'bg')]).toEqual(['var(--nx-bad)', 'var(--nx-warn)', 'var(--nx-lit)', 'var(--nx-card)', 'ACCENT', 'WHITE'])
     expect(to('#1877f2', 'bg')).toBeNull(); expect(to('#fef3c7', 'bg')).toBe('rgb(240 163 94/.12)'); expect(to('rgba(0,0,0,0)', 'bg')).toBeNull()
   })
   it('leaves alone what the owner coloured: a price ticket prints in its own colours', () => {

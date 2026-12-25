@@ -1,5 +1,9 @@
 'use client'
+import Mark from '@/components/pos/shop/Mark'
+import { StickyNote } from 'lucide-react'
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { useShopView } from '@/components/pos/shop/use-shop-view'
+import OrderBags from '@/components/pos/shop/OrderBags'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -160,7 +164,7 @@ function OrderCard({ order, onAdvance }: { order: OnlineOrder; onAdvance: (id: s
               )}
               {item.note && (
                 <div style={{ marginTop: 4, display: 'flex', alignItems: 'flex-start', gap: 4 }}>
-                  <span style={{ fontSize: 11 }}>📝</span>
+                  <span style={{ fontSize: 11 }}><Mark e="📝" as={StickyNote} /></span>
                   <span style={{ fontSize: 12, color: '#fbbf24', fontWeight: 700, fontStyle: 'italic', lineHeight: 1.4 }}>{item.note}</span>
                 </div>
               )}
@@ -215,6 +219,7 @@ const ACTIVE_STATUSES = ['pending', 'accepted', 'confirmed', 'preparing', 'ready
 const TABS = ['active', 'completed', 'all'] as const
 
 export default function OnlineOrdersPage() {
+  const [bags] = useShopView('orders')
   const [orders, setOrders] = useState<OnlineOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<typeof TABS[number]>('active')
@@ -311,13 +316,15 @@ export default function OnlineOrdersPage() {
         ))}
       </div>
 
+      {bags && filtered.length > 0 && <OrderBags orders={filtered.map(o => ({ id: o.id, name: o.customer_name, status: o.status, label: (STATUS_META[o.status] ?? STATUS_META.pending).label }))} />}
+
       {/* Content */}
       <div style={{ padding: '20px 24px', maxWidth: 760, margin: '0 auto' }}>
         {loading ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)' }}>Loading orders…</div>
         ) : filtered.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)' }}>
-            <div style={{ fontSize: 40, marginBottom: 14 }}>🍽️</div>
+            <div style={{ fontSize: 40, marginBottom: 14 }}><Mark e="🍽️" figure="Basket" /></div>
             <p style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 6px' }}>
               {activeTab === 'active' ? 'No active orders right now' : 'No orders found'}
             </p>
@@ -326,7 +333,7 @@ export default function OnlineOrdersPage() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {filtered.map(o => (
-              <OrderCard key={o.id} order={o} onAdvance={handleAdvance} />
+              <div key={o.id} id={'order-' + o.id} tabIndex={-1} className="sp-order"><OrderCard order={o} onAdvance={handleAdvance} /></div>
             ))}
           </div>
         )}

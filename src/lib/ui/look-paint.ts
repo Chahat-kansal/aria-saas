@@ -6,6 +6,7 @@ export type RGBA = [number, number, number, number]
 type Kind = 'text' | 'bg' | 'line'
 
 export function parseColour(s: string): RGBA | null {
+  if (s === 'white') return [255, 255, 255, 1]; if (s === 'black') return [0, 0, 0, 1]
   let m = s.match(/^#([0-9a-f]{3,8})$/i)
   if (m) { let h = m[1]; if (h.length < 6) h = [...h].map(c => c + c).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), h.length === 8 ? +(parseInt(h.slice(6), 16) / 255).toFixed(3) : 1] }
   m = s.match(/^rgba?\(([\d., ]+)\)$/i); if (!m) return null
@@ -18,7 +19,7 @@ const n3 = (v: number) => String(+v.toFixed(3))
 
 export type Fill = 'ACCENT' | 'WARN' | 'BAD' | 'COOL' | 'WHITE' | 'PAPER'
 export const FILLS: Record<Fill, [bg: string, ink: string]> = {
-  ACCENT: ['var(--nx-lime)', 'var(--nx-lime-ink)'], WARN: ['var(--nx-warn)', 'var(--nx-lime-ink)'], BAD: ['var(--nx-stop)', 'var(--nx-ink)'], COOL: ['var(--nx-raise)', 'var(--nx-ink)'], WHITE: ['var(--nx-card)', 'var(--nx-ink)'], PAPER: ['var(--nx-ground)', 'var(--nx-ink)'],
+  ACCENT: ['var(--nx-lime)', 'var(--nx-lime-ink)'], WARN: ['var(--nx-warn-fill)', 'var(--nx-lime-ink)'], BAD: ['var(--nx-stop)', 'var(--nx-on-stop)'], COOL: ['var(--nx-raise)', 'var(--nx-ink)'], WHITE: ['var(--nx-card)', 'var(--nx-ink)'], PAPER: ['var(--nx-ground)', 'var(--nx-ink)'],
 }
 export const isFill = (v: string | null): v is Fill => !!v && v in FILLS
 
@@ -29,15 +30,15 @@ export function recolour(c: RGBA, kind: Kind): string | null {
   const of = (red: string | null, amber: string, green: string, cool: string) => ({ red, amber, green, cool, grey: null })[name]
   if (kind === 'text') {
     if (l < 22 && (s < 45 || l < 9)) return 'var(--nx-ink)' // dark ink was for a pale page, which is dark now; a bright fill's own ink wins over this
-    if (l < 45 && !grey && s > 35) return of('var(--nx-bad)', 'var(--nx-warn)', 'var(--nx-lime)', 'var(--nx-cool)')
+    if (l < 45 && !grey && s > 35) return of('var(--nx-bad)', 'var(--nx-warn)', 'var(--nx-lit)', 'var(--nx-cool)')
     if (grey) { const v = (l / 100) * a; return v >= 0.76 ? 'var(--nx-ink)' : v >= 0.56 ? 'var(--nx-soft)' : 'var(--nx-mute)' }
     if (s < 22) return l > 80 ? 'var(--nx-ink)' : l > 60 ? 'var(--nx-soft)' : 'var(--nx-mute)'
-    return of('var(--nx-bad)', 'var(--nx-warn)', h > 135 && h < 150 && s > 55 ? 'var(--nx-good)' : 'var(--nx-lime)', 'var(--nx-cool)')
+    return of('var(--nx-bad)', 'var(--nx-warn)', h > 135 && h < 150 && s > 55 ? 'var(--nx-good)' : 'var(--nx-lit)', 'var(--nx-cool)')
   }
   if (kind === 'line') { if (grey || l < 24) return 'var(--nx-line)'; const k = n3(Math.min(0.55, a)); return of(`rgb(255 133 115/${k})`, `rgb(240 163 94/${k})`, 'var(--nx-line)', 'var(--nx-line)') }
   if (a < 0.5) { // a tint
-    if (grey) return l > 60 ? `rgb(241 244 239/${n3(a)})` : null; if (l < 24) return null
-    const k = n3(a * 0.75); return of(`rgb(255 133 115/${k})`, `rgb(240 163 94/${k})`, `rgb(241 244 239/${n3(0.03 + a * 0.3)})`, 'rgb(241 244 239/.07)')
+    if (grey) return l > 60 ? `rgb(var(--nx-rgb)/${n3(a)})` : null; if (l < 24) return null
+    const k = n3(a * 0.75); return of(`rgb(255 133 115/${k})`, `rgb(240 163 94/${k})`, `rgb(var(--nx-rgb)/${n3(0.03 + a * 0.3)})`, 'rgb(var(--nx-rgb)/.07)')
   }
   if (l < 7.6) return 'var(--nx-ground)'; if (l < 13.5) return 'var(--nx-card)'; if (l < 24 && (s < 60 || name === 'cool')) return 'var(--nx-raise)'
   if (grey) return l > 98.5 ? 'WHITE' : l > 94 ? 'PAPER' : l > 85 ? 'var(--nx-raise)' : l > 40 ? 'var(--nx-bar)' : 'var(--nx-raise)'
@@ -64,8 +65,9 @@ export function paint(el: Painted) {
   if (el.__nx) wash(el)
   el.__nx = key
   const mark: string[] = [], set = (m: string, v: string) => { mark.push(m); st.setProperty('--n' + m, v) }
-  const text = look(st.color, 'text'); if (text) set('c', text)
-  const bg = look(st.backgroundColor, 'bg'), press = el.matches(PRESS)
+  const text = LIME.test(st.color) ? 'var(--nx-lit)' : look(st.color, 'text'); if (text) set('c', text)
+  const press = el.matches(PRESS), main = press && document.documentElement.dataset.shop === 'on' && st.backgroundColor === 'rgb(0, 106, 255)' // behind the till the main button is blue; in the shop it is lime
+  const bg = main ? 'ACCENT' : look(st.backgroundColor, 'bg')
   if (named && press && !isSwitch(el)) { set('g', 'var(--nx-on)'); set('i', 'var(--nx-on-ink)') } else if (named) set('i', 'var(--nx-lime-ink)')
   if (isFill(bg)) {
     if (bg === 'WHITE' || bg === 'PAPER') { // the knob of a switch and the white behind a QR code stay white

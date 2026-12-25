@@ -8,7 +8,7 @@ import { FILLS, isFill, parseColour, recolour } from '../../src/lib/ui/look-pain
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const OUT = join(ROOT, 'src/styles/look-next.generated.css')
-const SKIP = /components\/(pos|terminal|landing|marketing|cx|community|visa|venue|inventory-app|public)\/|\.test\.|\/next\//
+const SKIP = /components\/(terminal|landing|marketing|cx|community|visa|venue|inventory-app|public)\/|\.test\.|\/next\//
 
 /** Every dashboard page, then every import, followed to the end. */
 function source() {
@@ -16,7 +16,7 @@ function source() {
   const find = (p: string) => ['', '.tsx', '.ts', '/index.tsx', '/index.ts'].map(e => p + e).find(isFile)
   const reach = (f?: string) => { if (!f || files.has(f) || !/\.tsx?$/.test(f) || SKIP.test(f)) return; files.add(f); for (const m of readFileSync(f, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"]([@.][^'"]+)['"]/g)) reach(find(m[1].startsWith('@/') ? join(ROOT, 'src', m[1].slice(2)) : join(dirname(f), m[1]))) }
   const go = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) go(p); else reach(p) } }
-  go(join(ROOT, 'src/app/dashboard')); return [...files].map(f => readFileSync(f, 'utf8')).join('\n')
+  go(join(ROOT, 'src/app/dashboard')); go(join(ROOT, 'src/app/pos')); return [...files].map(f => readFileSync(f, 'utf8')).join('\n')
 }
 const esc = (c: string) => c.replace(/[^\w-]/g, m => '\\' + m), PRESS = ':is(button,a,[role=button],label,summary):not([role=switch],:has(> :is(span,div,i):empty:only-child))'
 

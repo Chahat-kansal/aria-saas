@@ -1,4 +1,5 @@
 'use client'
+import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect, useCallback, type Dispatch, type SetStateAction } from 'react'
 import { useProductIndustry } from '@/lib/industry/use-industry'
 import { INDUSTRY_LABELS } from '@/lib/industry/registry'
@@ -61,7 +62,7 @@ export default function IndustryProductForm({ form, setForm }: Props) {
           disabled={aiBusy}
           className="text-xs px-3 py-1.5 rounded-lg border border-[rgba(127,184,151,.4)] text-[#2D5240] hover:bg-[rgba(127,184,151,.1)] disabled:opacity-50"
         >
-          {aiBusy ? 'Asking Aria…' : '✨ AI suggest fields'}
+          {aiBusy ? 'Asking Aria…' : <><Mark e="✨ " />AI suggest fields</>}
         </button>
       </div>
       <CommonFields form={form} setForm={setForm} categories={categories} />

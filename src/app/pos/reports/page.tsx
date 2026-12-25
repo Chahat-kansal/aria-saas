@@ -2,6 +2,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
+import { useShopView } from '@/components/pos/shop/use-shop-view';
+import ViewButton from '@/components/pos/shop/ViewButton';
+import Ledger from '@/components/pos/shop/Ledger';
+import { useBusiness } from '@/components/providers/BusinessProvider';
 
 const CARDS = [
   { label: 'Sales', desc: 'Revenue, transactions, top products', href: '/pos/reports/sales', icon: '📈' },
@@ -27,6 +31,7 @@ function timeAgo(isoStr: string): string {
 }
 
 export default function ReportsIndexPage() {
+  const [paper, setView, shop] = useShopView('reports'), business = useBusiness();
   const [briefing, setBriefing] = useState<string[] | null>(null);
   const [briefingLoading, setBriefingLoading] = useState(true);
   const [briefingError, setBriefingError] = useState(false);
@@ -54,11 +59,14 @@ export default function ReportsIndexPage() {
 
   useEffect(() => { loadBriefing(); }, []);
 
+  if (paper) return <div style={{ minHeight: '100%', padding: 16 }}><Ledger shop={String(business?.name ?? '')} cards={CARDS} bullets={briefing} loading={briefingLoading} error={briefingError} updated={generatedAt ? timeAgo(generatedAt) : null} onRetry={loadBriefing} /><p style={{ textAlign: 'center' }}><ViewButton on={paper} name="Newspaper view" set={setView} /></p></div>;
+
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: 26, fontWeight: 700, margin: 0 }}>Reports</h1>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>Everything Aria sees in your business.</p>
+        {shop && <ViewButton on={paper} name="Newspaper view" set={setView} />}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14, marginBottom: 32 }}>

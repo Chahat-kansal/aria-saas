@@ -1,6 +1,10 @@
 'use client';
+import Mark from '@/components/pos/shop/Mark'
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useState, useEffect, useCallback } from 'react';
+import { useShopView } from '@/components/pos/shop/use-shop-view';
+import ViewButton from '@/components/pos/shop/ViewButton';
+import Posters from '@/components/pos/shop/Posters';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
 const iStyle: React.CSSProperties = { background: 'var(--bg-base)', border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 12px', fontSize: 13, color: C.text, outline: 'none', width: '100%', fontFamily: 'inherit' };
@@ -48,6 +52,7 @@ function discountSummary(p: Promo): string {
 }
 
 export default function PromotionsPage() {
+  const [posters, setView, shop] = useShopView('promotions');
   const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -194,7 +199,7 @@ export default function PromotionsPage() {
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
             <button onClick={getAiSuggestion} disabled={aiLoading}
               style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid rgba(139,92,246,0.4)', background: 'rgba(139,92,246,0.08)', color: C.violet, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: aiLoading ? 0.6 : 1 }}>
-              {aiLoading ? 'Aria thinking…' : '✨ AI Suggest'}
+              {aiLoading ? 'Aria thinking…' : <><Mark e="✨ " />AI Suggest</>}
             </button>
             <button onClick={openAdd}
               style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -225,7 +230,7 @@ export default function PromotionsPage() {
             <div style={{ background: 'rgba(139,92,246,0.07)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 12, padding: '16px 20px', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <p style={{ fontSize: 11, fontWeight: 700, color: C.violet, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 6px' }}>✨ Aria Suggestion</p>
+                  <p style={{ fontSize: 11, fontWeight: 700, color: C.violet, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 6px' }}><Mark e="✨ " />Aria Suggestion</p>
                   <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: '0 0 4px' }}>{String(s!.title)}</p>
                   <p style={{ fontSize: 12, color: C.muted, margin: '0 0 10px' }}>{String(s!.description ?? payload.rationale ?? '')}</p>
                   <p style={{ fontSize: 11, color: C.dim, margin: 0 }}>
@@ -250,7 +255,10 @@ export default function PromotionsPage() {
         })()}
 
         {/* Table */}
-        <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
+        {shop && <div style={{ marginBottom: 12 }}><ViewButton on={posters} name="Poster view" set={setView} /></div>}
+        {posters && !loading && <Posters onAdd={openAdd} onToggle={(id, on) => void toggle(id, on)} onEdit={id => { const p = promos.find(x => x.id === id); if (p) openEdit(p); }} onRemove={id => void del(id)}
+          posters={promos.map(p => ({ id: p.id, name: p.name, type: TYPE_LABELS[p.promotion_type] ?? p.promotion_type, offer: discountSummary(p), uses: `${p.current_uses ?? 0}${p.max_total_uses ? ` of ${p.max_total_uses}` : ''} used`, starts: p.starts_at ? new Date(p.starts_at).toLocaleDateString('en-AU') : null, ends: p.ends_at ? new Date(p.ends_at).toLocaleDateString('en-AU') : null, active: p.active }))} />}
+        <div hidden={posters && !loading} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#FAFAFA', borderBottom: `1px solid ${C.border}` }}>

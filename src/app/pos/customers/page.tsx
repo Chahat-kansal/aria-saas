@@ -1,6 +1,11 @@
 'use client'
+import Mark from '@/components/pos/shop/Mark'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { useShopView } from '@/components/pos/shop/use-shop-view'
+import ViewButton from '@/components/pos/shop/ViewButton'
+import CardBox from '@/components/pos/shop/CardBox'
 
 interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spend?: number | null; visit_count?: number | null; last_visit?: string | null; group_name?: string | null; created_at: string; }
 interface Group { id: string; name: string; }
@@ -20,6 +25,7 @@ function Sparkline({ values }: { values: number[] }) {
 }
 
 export default function CustomersPage() {
+  const [box, setView, shop] = useShopView('customers')
   const router = useRouter()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [groups, setGroups] = useState<Group[]>([])
@@ -69,6 +75,14 @@ export default function CustomersPage() {
   const inS: React.CSSProperties = { width: '100%', padding: '10px 14px', fontSize: 14, background: 'var(--bg-input)', color: 'var(--text-primary)', border: 'none', borderRadius: 4, outline: 'none', boxSizing: 'border-box', boxShadow: 'var(--shadow-sm)', fontFamily: 'inherit' }
   const lblS: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 5, display: 'block' }
 
+  const rowActions = (c: Customer) => (
+    <>
+                    <button type="button" onClick={() => router.push(`/pos/customers/${c.id}`)} style={{ background: 'none', border: 0, padding: 0, fontFamily: 'inherit', color: '#2196f3', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}><Mark e="👁 " as={Eye} />View</button>
+                    <button type="button" onClick={() => router.push(`/pos/customers/${c.id}?edit=1`)} style={{ background: 'none', border: 0, padding: 0, fontFamily: 'inherit', color: '#4caf50', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}><Mark e="✏️ " as={Pencil} />Edit</button>
+                    <button type="button" onClick={async () => { if (!confirm('Delete this customer?')) return; const r = await fetch(`/api/pos/customers/${c.id}`, { method: 'DELETE' }).catch(() => null); if (!r?.ok) alert(`${c.name} was not deleted. Please try again.`); load() }} style={{ background: 'none', border: 0, padding: 0, fontFamily: 'inherit', color: '#f44336', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}><Mark e="🗑 " as={Trash2} />Delete</button>
+    </>
+  )
+
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',system-ui,sans-serif", padding: '20px 24px' }}>
 
@@ -79,7 +93,7 @@ export default function CustomersPage() {
           {/* Add Customer — stays branded cyan */}
           <button onClick={() => router.push('/pos/customers/new')}
             style={{ padding: '8px 18px', borderRadius: 6, border: 'none', background: '#006AFF', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
-            👤 Add Customer
+            <Mark e="👤 " as={Plus} />Add Customer
           </button>
           {['↑ Export', '↓ Import', '⊗ Merge'].map(label => (
             <button key={label} style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--shadow-sm)' }}>
@@ -114,8 +128,10 @@ export default function CustomersPage() {
         </div>
       </div>
 
+      {shop && <div style={{ marginBottom: 12 }}><ViewButton on={box} name="Card view" set={setView} /></div>}
+      {box && <CardBox people={filtered} loading={loading} onAdd={() => router.push('/pos/customers/new')} chart={c => <Sparkline values={performances[c.id] || []} />} actions={rowActions} />}
       {/* Table */}
-      <div style={{ background: 'var(--bg-surface)', borderRadius: 6, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
+      <div hidden={box} style={{ background: 'var(--bg-surface)', borderRadius: 6, overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
@@ -156,9 +172,7 @@ export default function CustomersPage() {
                 </td>
                 <td style={cell}>
                   <div style={{ display: 'flex', gap: 14 }}>
-                    <span onClick={() => router.push(`/pos/customers/${c.id}`)} style={{ color: '#2196f3', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>👁 View</span>
-                    <span onClick={() => router.push(`/pos/customers/${c.id}?edit=1`)} style={{ color: '#4caf50', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>✏️ Edit</span>
-                    <span onClick={async () => { if (!confirm('Delete this customer?')) return; const r = await fetch(`/api/pos/customers/${c.id}`, { method: 'DELETE' }).catch(() => null); if (!r?.ok) alert(`${c.name} was not deleted. Please try again.`); load() }} style={{ color: '#f44336', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>🗑 Delete</span>
+                    {rowActions(c)}
                   </div>
                 </td>
               </tr>

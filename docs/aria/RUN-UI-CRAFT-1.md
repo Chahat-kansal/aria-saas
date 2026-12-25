@@ -70,3 +70,17 @@ Before, a bill had one table; the rest of a big party looked free. Now every tab
 Checks: 8 new tests in `open-bills.test.ts`; `scripts/phone-pass/tables-flow.mjs` presses the real buttons. All against a pretend store.
 
 Simple and Focus compared on all 165 owner pages, desktop and phone: nothing missing. The differences are chart and roster axis marks, which follow the width of the column. Fixed on the way: roster shifts could not be read in Focus.
+
+## The shop: every POS page behind the till (26 Dec 2026)
+
+Approved from pictures 1 to 3. A device that picked a till design gets the shop look on all POS pages; "Current till" keeps every page as it was. `ShopLook.tsx` turns on `html[data-shop]` and the painter from the Focus dashboard (`look-paint.ts`), so page code is not rewritten for colour; `shop-pos.css` holds dark and light. The old light sheet stands down with `:not([data-shop])`.
+
+Drawn pages: products on shelves, the shelf ticket in the product form, the count on a clipboard, order bags, the cash drawer, the sales receipt, the reports newspaper, promotion posters, the customer card box, the delivery van, kitchen dockets on a rail, brass switches. Each drawn list has a "List view" button and remembers it. The shelf, card, poster, receipt and van use the page's own buttons and handlers.
+
+New, not only looks: tapping notes and coins in the drawer adds them up and fills in "Actual cash in till". It saves nothing by itself. The van shows a delivery only when a purchase order has a date.
+
+Known, from before and not changed: Export, Import and Merge on the customers page do nothing, and its Price List filter is empty. `/pos/sales-history` goes to `/pos/history`.
+
+Check: `scripts/ui/shop-parity.mjs` opens every POS page in both looks. All on a pretend store.
+
+Tools on these pages: Hallmark's checker and Unslop's list of signs were run after the pages were drawn. Emoji icons became line icons (`Mark.tsx`, shop look only), the palette became tokens, spacing went onto a 4 px grid, presses are felt, and empty pages carry a Hairline figure. 21st was not used: no key is set. Hallmark still counts 84 colour literals, mostly note, coin and drawing colours and the light values.

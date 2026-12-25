@@ -3,6 +3,8 @@ import DesignPicker from '@/components/pos/till-next/DesignPicker';
 import SettingsWait from '@/components/pos/SettingsWait';
 import { savePosSettings } from '@/lib/pos/settings-form';
 import { useState, useEffect } from 'react';
+import SwitchPlate from '@/components/pos/shop/SwitchPlate';
+import { useTillChoice } from '@/lib/pos/till-design';
 import Link from 'next/link';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444' };
@@ -41,6 +43,7 @@ const DEFAULT: Settings = {
 };
 
 export default function SettingsPage() {
+  const shop = !!useTillChoice();
   const [form, setForm]     = useState<Settings>(DEFAULT);
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
@@ -148,7 +151,10 @@ export default function SettingsPage() {
                 </select>
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {shop && <SwitchPlate name={String(form.business_name || 'Your shop')} switches={([
+              ['tax_inclusive', 'Tax-inclusive pricing (GST included in displayed prices)', 'Prices with GST'], ['cash_rounding', 'Cash rounding — round to nearest 5 cents', 'Round cash to 5c'], ['low_stock_notify', 'Notify when stock is low', 'Low stock alerts'], ['loyalty_enabled', 'Enable loyalty points program', 'Loyalty points'],
+            ] as const).map(([key, label, short]) => ({ key, label, short, on: !!form[key], set: (on: boolean) => setForm(f => ({ ...f, [key]: on })) }))} />}
+            <div hidden={shop} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {([
                 ['tax_inclusive',    'Tax-inclusive pricing (GST included in displayed prices)'],
                 ['cash_rounding',    'Cash rounding — round to nearest 5 cents'],

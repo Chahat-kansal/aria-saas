@@ -1,4 +1,6 @@
 'use client'
+import Mark from '@/components/pos/shop/Mark'
+import { StickyNote } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { KdsTicket } from '@/lib/pos/kds-types'
 
@@ -41,7 +43,7 @@ export default function TicketCard({ ticket, show_modifiers, show_allergens, onB
   }
 
   return (
-    <div className={`bg-[var(--bg-elevated,#1A2620)] border-2 ${borderColor} rounded-lg p-3 flex flex-col gap-2`}>
+    <div data-docket={urgency} className={`bg-[var(--bg-elevated,#1A2620)] border-2 ${borderColor} rounded-lg p-3 flex flex-col gap-2`}>
       <div className="flex justify-between items-baseline">
         <div className="flex items-center gap-2">
           {ticket.expedited && (
@@ -91,7 +93,7 @@ export default function TicketCard({ ticket, show_modifiers, show_allergens, onB
 
       {ticket.notes && (
         <div style={{ fontSize: 13, fontStyle: 'italic', fontWeight: 600, color: '#fbbf24', display: 'flex', alignItems: 'flex-start', gap: 4 }}>
-          <span>📝</span><span style={{ whiteSpace: 'pre-line' }}>{ticket.notes}</span>
+          <span><Mark e="📝" as={StickyNote} /></span><span style={{ whiteSpace: 'pre-line' }}>{ticket.notes}</span>
         </div>
       )}
 

@@ -2,6 +2,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import SalesHistoryFilters, { type SalesFilters } from '@/components/pos/SalesHistoryFilters'
 import SaleDetailDrawer from '@/components/pos/SaleDetailDrawer'
+import { useShopView } from '@/components/pos/shop/use-shop-view'
+import ViewButton from '@/components/pos/shop/ViewButton'
+import SalesRoll from '@/components/pos/shop/SalesRoll'
 
 interface Sale {
   id: string
@@ -39,6 +42,7 @@ function downloadCSV(sales: Sale[]) {
 }
 
 export default function SalesHistoryPage() {
+  const [roll, setView, shop] = useShopView('sales')
   const [filters, setFilters] = useState<SalesFilters>({
     starts_at: todayStart.toISOString(),
     ends_at: todayEnd.toISOString(),
@@ -79,6 +83,7 @@ export default function SalesHistoryPage() {
           <h1 className="text-xl font-semibold">Sales History</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{total} records · click any row to view details</p>
         </div>
+        {shop && <ViewButton on={roll} name="Receipt view" set={setView} />}
         <button onClick={() => downloadCSV(sales)} className="px-3 py-1.5 rounded-xl text-xs font-medium" style={{ border: '1px solid rgba(127,184,151,0.2)', color: '#006AFF' }}>
           Export CSV
         </button>
@@ -88,7 +93,8 @@ export default function SalesHistoryPage() {
         <SalesHistoryFilters filters={filters} setFilters={setFilters} onApply={applyFilters} />
       </div>
 
-      <div className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
+      {roll && !loading && sales.length > 0 && <SalesRoll sales={sales} title={new Date(sales[0].created_at).toDateString() === new Date(sales[sales.length - 1].created_at).toDateString() ? new Date(sales[0].created_at).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sales'} note={`${total} record${total === 1 ? '' : 's'}`} onOpen={setSelectedId} />}
+      <div hidden={roll && !loading && sales.length > 0} className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
         {loading ? (
           <div className="p-10 text-center text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Loading…</div>
         ) : sales.length === 0 ? (

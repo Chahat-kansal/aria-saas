@@ -18,7 +18,7 @@ export default function ShopRegister(p: ShopRegisterProps) {
   const [mode] = useMode(), food = /caf|coffee|rest|baker|food|bar|pub|kitchen|pizz/i.test(String(useBusiness()?.industry ?? ''))
   const sales = p.open ? `${p.sales} transaction${p.sales === 1 ? '' : 's'}` : ''
   return (
-    <div className="shopf" data-open={p.open || undefined}>
+    <div className="shopf" data-own data-open={p.open || undefined}>
       <ShopScene name={p.businessName} open={p.open} day={mode === 'light'} food={food} since={p.open ? doorTime(p.since) : null} revenue={p.open ? money(p.revenue) : ''} sales={sales} low={p.open ? p.low : 0} />
       <div className="shopf-in">
         {!p.open ? (

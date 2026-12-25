@@ -1,5 +1,9 @@
 'use client';
+import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect, useCallback } from 'react';
+import { useShopView } from '@/components/pos/shop/use-shop-view';
+import ViewButton from '@/components/pos/shop/ViewButton';
+import SalesRoll from '@/components/pos/shop/SalesRoll';
 import Receipt from '@/components/pos/Receipt';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import ReturnModal from '@/components/pos/ReturnModal';
@@ -34,6 +38,7 @@ function relTime(iso: string) {
 }
 
 export default function HistoryPage() {
+  const [roll, setView, shop] = useShopView('sales');
   const [sales, setSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Sale | null>(null);
@@ -205,6 +210,7 @@ export default function HistoryPage() {
               <h1 style={{ fontSize: 18, fontWeight: 700, color: C.text, marginBottom: 2 }}>Sale History</h1>
               <p style={{ fontSize: 12, color: C.muted }}>{filtered.length} sales · A${totalRev.toFixed(2)}</p>
             </div>
+            {shop && <ViewButton on={roll} name="Receipt view" set={setView} />}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input type="date" value={from} onChange={e => setFrom(e.target.value)} style={{ background: C.card, border: `1px solid ${C.border}`, color: C.text, borderRadius: 8, padding: '6px 10px', fontSize: 12, outline: 'none', fontFamily: 'inherit' }} />
@@ -225,9 +231,12 @@ export default function HistoryPage() {
             </div>
           ) : !filtered.length ? (
             <div style={{ textAlign: 'center', padding: '64px 24px', color: C.dim }}>
-              <div style={{ fontSize: 32, marginBottom: 12 }}>🧾</div>
+              <div style={{ fontSize: 32, marginBottom: 12 }}><Mark e="🧾" figure="Drawer" /></div>
               <p style={{ fontSize: 14 }}>No sales found for this period</p>
             </div>
+          ) : roll ? (
+            <div style={{ padding: '20px 8px 0' }}><SalesRoll title={from === to ? new Date(from + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sales'} note={`${filtered.length} sale${filtered.length === 1 ? '' : 's'}, A$${totalRev.toFixed(2)}`} at={selected?.id} onOpen={id => { const s = filtered.find(x => x.id === id); if (s) loadDetail(s); }}
+              sales={filtered.map(s => ({ ...s, sale_number: s.sale_number ?? s.id.slice(-8).toUpperCase(), payment_method: s.payment_method ?? null, status: s.status ?? 'completed', customer_name: (s.pos_customers as { name?: string } | null)?.name ?? null }))} /></div>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead style={{ position: 'sticky', top: 0 }}>
