@@ -54,3 +54,11 @@ export function payLineWords(l: Pick<RunPayLine, 'hours' | 'rate_cents' | 'type'
   if (l.type === 'timesheet_higher' || !(l.hours > 0)) return ''
   return `${+l.hours.toFixed(2)} h at $${(l.rate_cents / 100).toFixed(2)}`
 }
+
+export interface LeaveLine { type: 'leave'; label: string; hours: number; rate_cents: number; cents: number; reason: string }
+const LEAVE_LABEL: Record<string, string> = { annual: 'Annual leave', sick: 'Sick and carer\u2019s leave', personal: 'Sick and carer\u2019s leave', compassionate: 'Compassionate leave' }
+/** Bar 8 — the paid leave on a pay line as its own type of pay. Read from the run's `leave_items`, the one record of it, so it is never paid from here. */
+export const leaveLines = (items: Array<{ leave_type: string; hours: number; cents: number; dates?: string[] }> | null | undefined): LeaveLine[] => (items ?? []).filter(l => l.cents > 0).map(l => {
+  const d = [...(l.dates ?? [])].sort(), au = (x: string) => `${Number(x.slice(8, 10))}/${Number(x.slice(5, 7))}`, label = LEAVE_LABEL[l.leave_type] ?? `${l.leave_type.replace(/_/g, ' ')} leave`
+  return { type: 'leave', label, hours: l.hours, rate_cents: l.hours > 0 ? Math.round(l.cents / l.hours) : 0, cents: l.cents, reason: `${label}${d.length ? ` for ${au(d[0])}${d.length > 1 ? ` to ${au(d[d.length - 1])}` : ''}` : ''}, paid at the base rate. It is not in the hours worked.` }
+})

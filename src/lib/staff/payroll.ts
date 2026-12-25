@@ -4,7 +4,7 @@ import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
 import { localWallClock, priceShiftPay, type PayFlag, type PayLine } from './award-pay'
-import { mergePayLines, type RunPayLine } from './payroll-lines'
+import { leaveLines, mergePayLines, type RunPayLine } from './payroll-lines'
 import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { mondayOf, venueDayWindow } from './schedule-week'
@@ -409,8 +409,8 @@ export async function savePayrollRunChecked(
       super_cents: l.super_cents,
       net_estimate_cents: l.net_pay_cents,
       timesheet_ids: l.timesheet_ids,
-      // Job 8 — the split by type, and any correction, on the stored line itself: together they are the pay before leave and allowances.
-      pay_lines: [...(l.pay_lines ?? []), ...(l.correction_items ?? []).map(c => ({ type: 'correction', label: 'Correction', hours: null, rate_cents: null, cents: c.cents, reason: c.label, correction_id: c.id }))],
+      // Job 8 — the split by type, and any correction, on the stored line itself: with paid leave they are the pay before allowances.
+      pay_lines: [...(l.pay_lines ?? []), ...leaveLines(l.leave_items), ...(l.correction_items ?? []).map(c => ({ type: 'correction', label: 'Correction', hours: null, rate_cents: null, cents: c.cents, reason: c.label, correction_id: c.id }))],
   })))
   if (linesErr) {
     console.error('[payroll] staff lines were not saved:', linesErr.message)
