@@ -7,19 +7,14 @@ import { runRead } from '@/lib/query/client'
  * except the hours an owner says someone wants.
  */
 import { useEffect, useState } from 'react'
-import { clock, dayName, dayShort, fixesFor, landing, move, paidHours, retime, timesOf, weekHours, type Fix, type Move, type Stretch } from '@/lib/staff/dayline'
+import { dayName, dayShort, fixesFor, paidHours, retime, timesOf, type Fix, type Stretch } from '@/lib/staff/dayline'
 import type { DayLineData, LineCandidate, LinePerson } from '@/lib/staff/dayline-load'
 import { hoursAgainst, isUnder, wantsWords } from '@/lib/staff/hours-wanted'
 import type { ShiftEntry } from '@/lib/staff/roster'
-import { whyOf } from '@/lib/staff/auto-roster'
 import { btn, field, lab, para, row, send } from './hr-ui'
-import { giveTo, heldFast } from '@/lib/staff/shift-edits'
-import { partTimes } from '@/lib/staff/shift-parts'
-import { untouched } from '@/lib/staff/roster-pattern'
-import { CoverSheet, OwnerSheet } from './NeedsYou'
-import { AbsentPane, CommentPane, CopyPane, PartsPane, SwapPane, type RosterTools } from './ShiftTools'
+import { OwnerSheet } from './NeedsYou'
 import type { RuleBreach } from './RosterRuleCheck'
-import { costWords, L, usd } from './dayline-bits'
+import { L, usd } from './dayline-bits'
 
 const URL = '/api/staff/roster/dayline', small: React.CSSProperties = { display: 'block', fontSize: 14, color: L.muted, lineHeight: 1.45 }
 const cap = (t: string | null) => (t ? t[0].toUpperCase() + t.slice(1) : '')
@@ -28,13 +23,13 @@ export const priceOf = (was: ShiftEntry, now: ShiftEntry) => post<{ was: number 
 
 type Who = { start: string; end: string; break_minutes: number; lengthened: boolean; people: LineCandidate[] }
 /** Everyone, free first, with what they cost and where it puts their week. */
-function People({ q, pay, verb, not, onPick }: { q: { date: string; from: number; to: number; role: string | null; outlet_id: string | null; shifts: unknown[]; exact: boolean }; pay: boolean; verb: string; not?: string; onPick: (p: LineCandidate, w: Who) => void }) {
+export function People({ q, pay, verb, not, find, onPick }: { /** Only names with this in them. */ find?: string; q: { date: string; from: number; to: number; role: string | null; outlet_id: string | null; shifts: unknown[]; exact: boolean }; pay: boolean; verb: string; not?: string; onPick: (p: LineCandidate, w: Who) => void }) {
   const [w, setW] = useState<Who | null | 'failed'>(null), key = JSON.stringify([q.date, q.from, q.to, q.role])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- asked again when the time changes, not on every redraw of the roster
   useEffect(() => { let on = true; setW(null); void post<Who>({ action: 'who', ...q }).then(r => { if (on) setW(r ?? 'failed') }); return () => { on = false } }, [key])
   if (w === null) return <p style={para} role="status">Checking who is free…</p>
   if (w === 'failed') return <p style={para} role="alert">Who is free could not be checked. Close this and try again.</p>
-  const all = w.people.filter(p => p.id !== not), free = all.filter(p => !p.busy), busy = all.filter(p => p.busy), long = paidHours({ start_time: w.start, end_time: w.end, break_minutes: w.break_minutes })
+  const all = w.people.filter(p => p.id !== not && (!find?.trim() || p.name.toLowerCase().includes(find.trim().toLowerCase()))), free = all.filter(p => !p.busy), busy = all.filter(p => p.busy), long = paidHours({ start_time: w.start, end_time: w.end, break_minutes: w.break_minutes })
   return <>
     {w.lengthened && <p style={para}>The shortest shift your award pays for is longer than that, so this is {timesOf({ start_time: w.start, end_time: w.end })}.</p>}
     <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{free.map(p => {
@@ -57,72 +52,6 @@ export function ShortSheet({ date, s, role, data, shifts, site, onClose, onAdd }
   </OwnerSheet>
 }
 
-const STEPS: Array<[Move, string]> = [['earlier', '15 min earlier'], ['later', '15 min later'], ['shorter', '15 min shorter'], ['longer', '15 min longer'], ['day_before', 'Day before'], ['day_after', 'Day after']]
-type Pane = 'main' | 'give' | 'parts' | 'copy' | 'swap' | 'absent' | 'comment'
-const PANES: Record<Exclude<Pane, 'main' | 'give'>, string> = { parts: 'Parts of the shift', copy: 'Copy or repeat', swap: 'Swap', absent: 'Mark absent', comment: 'Comment' }
-/** One shift and everything that can be done to it. Every view of the schedule opens this one, so a locked shift is locked in all of them. */
-export function ShiftSheet({ shift, data, shifts, breaches, week, site, start, areas, tools, onClose, onChange, onMore }: { shift: ShiftEntry; data: DayLineData; shifts: ShiftEntry[]; breaches: RuleBreach[]; week: string[]; site: string | null; start?: 'give'; areas: Array<{ id: string; name: string }>; tools: RosterTools; onClose: () => void; /** The week with this in it. Closes the sheet. */ onChange: (next: ShiftEntry[], said: string) => void; onMore: () => void }) {
-  const fast = heldFast(shift), [s, setS] = useState(shift), [pane, setPane] = useState<Pane>(start === 'give' && !fast ? 'give' : 'main'), [busy, setBusy] = useState(false), [cover, setCover] = useState(false), [cost, setCost] = useState<{ was: number | null; now: number | null } | null>(null)
-  const changed = s.start_time !== shift.start_time || s.end_time !== shift.end_time || s.break_minutes !== shift.break_minutes || s.staff_member_id !== shift.staff_member_id, key = JSON.stringify([s.start_time, s.end_time, s.break_minutes, s.staff_member_id])
-  const who = data.people.find(p => p.id === s.staff_member_id), first = who?.first ?? s.staff_name, day = s.start_time.slice(0, 10), over = day < data.today
-  useEffect(() => {
-    if (!data.pay) return
-    let on = true; const t = setTimeout(() => void priceOf(shift, s).then(r => { if (on && r) setCost(r) }), 350)
-    return () => { on = false; clearTimeout(t) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- priced when the times or the person change
-  }, [key])
-  const problems = who && !shift.absent ? landing(s, shifts, data.check, who) : [], mine = changed ? [] : breaches.filter(b => b.shift_id === s.id)
-  const apply = (f: Fix) => (f.to === 'give' ? setPane('give') : setS(f.to === 'break' ? { ...s, break_minutes: f.minutes, hours: paidHours({ ...s, break_minutes: f.minutes }) } : retime(s, f.start, f.end)))
-  const put = (x: ShiftEntry, said: string) => onChange(shifts.map(o => (o.id === x.id ? x : o)), said + ' Not saved yet.')
-  /** A new person or a new day costs something else; one with no rate on file stays unknown. */
-  const price = async (xs: ShiftEntry[]) => (data.pay ? Promise.all(xs.map(async x => ({ ...x, cost_cents: (await priceOf(x, x))?.now ?? 0 }))) : xs)
-  const saved = async (go: () => Promise<string | null>) => { setBusy(true); if (tools.dirty && !(await tools.save())) { setBusy(false); return } const said = await go(); setBusy(false); if (said) { tools.reload(said); onClose() } }
-  if (pane === 'give') return <OwnerSheet title={`Give ${first}'s shift to`} onClose={onClose}>
-    <p style={para}>{dayShort(day)}, {timesOf(s)}.</p>
-    <People q={{ date: day, from: minutes(s.start_time), to: minutes(s.start_time) + (Date.parse(s.end_time + 'Z') - Date.parse(s.start_time + 'Z')) / 60_000, role: s.role, outlet_id: site, shifts: shifts.filter(x => x.id !== s.id), exact: true }} pay={data.pay} verb="Give" not={shift.staff_member_id}
-      onPick={p => put({ ...giveTo(s, { id: p.id, name: p.name, color: data.people.find(x => x.id === p.id)?.color }), cost_cents: p.cost_cents ?? 0 }, 'Changed on your draft.')} />
-    <button type="button" style={{ ...btn(), width: '100%' }} onClick={() => setPane('main')}>Back</button>
-  </OwnerSheet>
-  if (pane !== 'main') return <OwnerSheet title={`${PANES[pane]}: ${first}, ${dayShort(day)}`} onClose={onClose}>
-    {pane === 'parts' && <PartsPane s={shift} areas={areas} onBack={() => setPane('main')} onKeep={x => void price([x]).then(([y]) => put({ ...y, confirmed_by_staff: false }, 'The parts are on your draft.'))} />}
-    {pane === 'copy' && <CopyPane s={shift} data={data} shifts={shifts} week={week} site={site} tools={tools} onBack={() => setPane('main')} onDone={onClose} onDraft={xs => void price(xs).then(ys => onChange([...shifts, ...ys], `${ys.length} ${ys.length === 1 ? 'copy is' : 'copies are'} on your draft. Not saved yet.`))} />}
-    {pane === 'swap' && <SwapPane s={shift} data={data} shifts={shifts} onBack={() => setPane('main')} onSwap={(next, ids) => void price(next.filter(x => ids.includes(x.id))).then(ys => onChange(next.map(x => ys.find(y => y.id === x.id) ?? x), 'Swapped on your draft. Not saved yet.'))} />}
-    {pane === 'absent' && <AbsentPane s={shift} p={who} owner={data.owner} tools={tools} onBack={() => setPane('main')} onDone={onClose} />}
-    {pane === 'comment' && <CommentPane s={shift} onBack={() => setPane('main')} onKeep={notes => put({ ...shift, notes }, notes ? 'The comment is on your draft.' : 'The comment is off your draft.')} />}
-  </OwnerSheet>
-  const parts = shift.parts?.length ? partTimes(shift) : [], tool = (t: string, f: () => void, off = false) => <button type="button" disabled={off || busy} style={{ ...btn(), minHeight: 48, opacity: off || busy ? .45 : 1 }} onClick={f}>{t}</button>
-  return <OwnerSheet title={`${first}, ${dayShort(day)}`} onClose={onClose}>
-    {whyOf(s) && <p data-why style={{ ...para, marginTop: 6 }}><b style={{ color: L.text }}>Why Aria put it here:</b> {whyOf(s)}</p>}
-    <p style={{ fontSize: 20, fontWeight: 700, margin: '6px 0 2px' }} aria-live="polite">{timesOf(s)}</p>
-    <p style={{ ...para, marginTop: 0 }}>{[`${paidHours(s)} paid hours`, s.break_minutes ? `${s.break_minutes} minute break${s.break_at ? '' : ', no time set'}` : 'no break', s.area_name || s.role, cost && data.pay ? (changed ? costWords(cost.was, cost.now) : cost.now === null ? 'cost unknown, no pay rate on file' : `costs ${usd(cost.now)}`) : ''].filter(Boolean).map(cap).join('. ')}.
-      {who && !shift.absent && <> The week: {hoursAgainst(+(weekHours(who.id, day, [...shifts.filter(x => x.id !== s.id && !x.absent), ...data.check.near]) + paidHours(s)).toFixed(1), who.wants)}.</>}</p>
-    {parts.length > 0 && !changed && <p style={para}>{parts.map(p => `${cap(clock(p.from))} to ${clock(p.to)}, ${p.kind === 'break' ? 'break' : p.area_name ?? 'work'}`).join('. ')}.</p>}
-    {shift.notes && <p style={{ ...para, color: L.text }}><b>Comment:</b> {shift.notes}</p>}
-    {untouched(shift, shift.staff_member_id) && <p style={para}>From {first}’s repeating weeks. Change it here and the pattern leaves it alone.</p>}
-    {shift.absent && <><p style={{ ...para, color: L.text, paddingLeft: 10, borderLeft: '3px solid ' + L.amber }}>Marked absent by {shift.absent.by}: {shift.absent.reason}. Nobody is on this shift now.</p>
-      {shift.absent.leave_id && <p style={para}>Their time off stays on the Leave page if you undo this.</p>}
-      <div style={row}>{data.owner && <button type="button" disabled={busy} style={{ ...btn(true), flex: 1, minHeight: 48 }} onClick={() => setCover(true)}>Find cover</button>}<button type="button" disabled={busy} style={{ ...btn(), flex: 1, minHeight: 48 }} onClick={() => void saved(async () => ((await send('/api/staff/roster/shift', 'POST', { action: 'back', week_start: day, shift_id: shift.id, staff_id: shift.staff_member_id })) ? `${first} is back on this shift. If you made an open shift for it, take that down.` : null))}>{tools.dirty ? 'Save and undo absent' : 'Undo absent'}</button></div></>}
-    {shift.locked && <><p style={{ ...para, color: L.text }}>Locked. It cannot be moved, given away, swapped by staff or drafted over.</p><button type="button" style={{ ...btn(true), width: '100%', minHeight: 48 }} onClick={() => put({ ...shift, locked: false }, 'Unlocked on your draft.')}>Unlock it</button></>}
-    {!fast && <>
-      {problems.map(t => <p key={t} style={{ ...para, color: L.text, paddingLeft: 10, borderLeft: '3px solid ' + L.amber }}>{t}</p>)}
-      {mine.filter(b => !(problems.length && ['on_leave', 'two_places'].includes(b.kind))).map(b => <div key={b.kind + b.text}><p style={{ ...para, color: L.text, paddingLeft: 10, borderLeft: '3px solid ' + L.amber }}>{b.text}</p>
-        <div style={row}>{fixesFor(b.kind, s, shifts, data.check, data.check.near).map(f => <button key={f.label} type="button" style={btn()} onClick={() => apply(f)}>{f.label}</button>)}</div></div>)}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>{STEPS.map(([how, label]) => { const next = move(s, how), off = !week.includes(next.start_time.slice(0, 10)) || (next.start_time === s.start_time && next.end_time === s.end_time); return <button key={how} type="button" disabled={off} style={{ ...btn(), minHeight: 48, opacity: off ? .45 : 1 }} onClick={() => setS(next)}>{label}</button> })}</div>
-      {changed ? <div style={row}><button type="button" style={{ ...btn(true), flex: 1, minHeight: 48 }} onClick={() => put({ ...s, cost_cents: cost?.now ?? shift.cost_cents, confirmed_by_staff: false }, 'Changed on your draft.')}>{problems.length ? 'Keep it anyway' : 'Keep it'}</button><button type="button" style={{ ...btn(), minHeight: 48 }} onClick={() => setS(shift)}>Put it back</button></div>
-        : <><h3 style={{ fontSize: 15.5, margin: '16px 0 6px' }}>This shift</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            {tool('Give it to someone', () => setPane('give'))}{tool('Swap', () => setPane('swap'), over)}
-            {tool('Copy or repeat', () => setPane('copy'))}{tool('Parts and break', () => setPane('parts'))}
-            {tool(shift.notes ? 'Change the comment' : 'Add a comment', () => setPane('comment'))}{tool('Lock it', () => put({ ...shift, locked: true }, 'Locked on your draft.'))}
-            {tool('Mark absent', () => setPane('absent'))}{data.owner && tool(busy ? 'Moving…' : 'Move to open shifts', () => { if (confirm(`Take ${first} off and offer this shift to everyone who is free?${tools.dirty ? ' Your changes are saved first.' : ''}`)) void saved(async () => ((await send('/api/staff/cover', 'POST', { shift_id: shift.id, action: 'open' })) ? 'It is an open shift now. Staff who are free can ask for it.' : null)) }, over)}
-            {tool('Edit everything', onMore)}{tool('Take it off', () => onChange(shifts.filter(x => x.id !== shift.id), 'Taken off your draft. Not saved yet.'))}
-          </div></>}
-    </>}
-    {!shift.absent && <p style={para}>Changes stay on your draft until you save and publish.</p>}
-    {cover && <CoverSheet id={shift.id} venue="" onClose={() => setCover(false)} onChanged={async () => { tools.reload('Covered.'); onClose() }} />}
-  </OwnerSheet>
-}
-const minutes = (t: string) => Number(t.slice(11, 13)) * 60 + Number(t.slice(14, 16))
 
 export function PersonSheet({ p, hours, count, data, shifts, breaches, onClose, onShift, onAdd, onFix, onWants, onOff, onPattern }: { p: LinePerson; /** Put time off on. */ onOff: (() => void) | null; /** Their repeating weeks. */ onPattern: (() => void) | null; hours: number; count: number; data: DayLineData; shifts: ShiftEntry[]; breaches: RuleBreach[]; onClose: () => void; onShift: (s: ShiftEntry, give?: boolean) => void; onAdd: () => void; onFix: (s: ShiftEntry, said: string) => void; onWants: () => void }) {
   const read = useReader()

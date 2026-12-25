@@ -1,24 +1,26 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useOnDataChanged, useReader } from '@/lib/query/use-read'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import type { PricedDay } from '@/lib/staff/roster-price'
 import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
+import { shiftWeek, venueMonday, venueToday, weekDatesFrom } from '@/lib/staff/schedule-week'
 import { clashesWithAvailability, finishDay, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
 import RosterTyped from '@/components/staff/RosterTyped'
 import WeekOutlook from '@/components/staff/WeekOutlook'
 import Schedule from '@/components/staff/Schedule'
 import { HistorySheet } from '@/components/staff/RosterSheets'
-import { awayWord, paidHours } from '@/lib/staff/dayline'
+import { awayWord } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import AriaBuilt from '@/components/staff/AriaBuilt'
 import RosterDraftPanel, { type DraftExtras } from '@/components/staff/RosterDraftPanel'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
-import ShiftModal from '@/components/staff/ShiftModal'
+import ShiftPanel from '@/components/staff/ShiftPanel'
+import { mealMinutesNeeded } from '@/lib/staff/award-rules'
+import { newLine, toShift, usualBreak, usualLength, usualShifts } from '@/lib/staff/shift-line'
 import WageSummary from '@/components/staff/WageSummary'
 import RosterPriceCard from '@/components/staff/RosterPriceCard'
 import RosterRuleCheck, { type RuleBreach } from '@/components/staff/RosterRuleCheck'
@@ -50,7 +52,7 @@ export default function RosterPage() {
   const [sites, setSites] = useState<Array<{ id: string; name: string }>>([])
   const [linked, setLinked] = useState(false)
   useEffect(() => { const q = new URLSearchParams(window.location.search), w = q.get('week'); if (q.get('site')) setSite(q.get('site')); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(venueMonday('UTC', new Date(w + 'T12:00:00Z'))); setLinked(true) }, [])
-  const [shifts, setShifts] = useState<ShiftEntry[]>([])
+  const [shifts, setShifts] = useState<ShiftEntry[]>([]), shiftsNow = useRef(shifts); shiftsNow.current = shifts
   const [summary, setSummary] = useState<RosterSummary>(EMPTY_SUMMARY)
   const [staff, setStaff] = useState<StaffMember[]>([])
   const [areas, setAreas] = useState<AreaOption[]>([])
@@ -63,7 +65,6 @@ export default function RosterPage() {
   const [isGenerating, setIsGenerating] = useState(false)
   const [drafting, setDrafting] = useState(false), [extras, setExtras] = useState<DraftExtras | null>(null)
   const [aiReasoning, setAiReasoning] = useState<string | null>(null)
-  const [modal, setModal] = useState<{ day: string; shift?: Partial<ShiftEntry> } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [availability, setAvailability] = useState<Array<AvailabilityRow & { staff_name: string | null }>>([])
   const [leave, setLeave] = useState<LeaveRecord[]>([])
@@ -79,6 +80,24 @@ export default function RosterPage() {
   // here when the owner comes back. Edits not yet saved are never read over (`dirty`, looked at when the answer lands).
   const read = useReader()
   const dirty = useRef(false); dirty.current = isDirty
+  // TEAM-6 — every edit is a step that can be taken back, until the week is read again. `savedAs` is the week as last saved: undone back to it, there is nothing to save.
+  const [steps, setSteps] = useState<{ back: ShiftEntry[][]; on: ShiftEntry[][] }>({ back: [], on: [] }), savedAs = useRef<ShiftEntry[] | null>(null), forget = () => setSteps({ back: [], on: [] })
+  const edit = useCallback((next: ShiftEntry[]) => { setSteps(v => ({ back: [...v.back, shiftsNow.current].slice(-60), on: [] })); shiftsNow.current = next; setShifts(next); setIsDirty(true) }, [])
+  const patchShift = useCallback((id: string, patch: Partial<ShiftEntry>) => { const next = shiftsNow.current.map(x => (x.id === id ? { ...x, ...patch } : x)); if (savedAs.current === shiftsNow.current) savedAs.current = next; shiftsNow.current = next; setShifts(next) }, [])
+  const jump = useCallback((from: 'back' | 'on') => {
+    const to = steps[from][steps[from].length - 1]; if (!to) return
+    const here = shiftsNow.current, other = from === 'back' ? 'on' : 'back'
+    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [other]: [...steps[other], here] } as typeof steps); shiftsNow.current = to; setShifts(to); setIsDirty(to !== savedAs.current)
+  }, [steps])
+  const undo = steps.back.length ? () => jump('back') : null, redo = steps.on.length ? () => jump('on') : null
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null, typing = !!t?.closest('textarea, [contenteditable=true], input:not([type=time]):not([type=checkbox]):not([type=date])'), key = e.key.toLowerCase()
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || typing) return
+      if (key === 'z' && !e.shiftKey && steps.back.length) { e.preventDefault(); jump('back') } else if (((key === 'z' && e.shiftKey) || key === 'y') && steps.on.length) { e.preventDefault(); jump('on') }
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [steps, jump])
   const loadLine = useCallback(async () => {
     try { setLine(await read<DayLineData>(`/api/staff/roster/dayline?week_start=${weekStart}${site ? `&outlet_id=${site}` : ''}`, { what: 'the day line', quiet: true })); setLineFailed(false) } catch { setLineFailed(true) }
   }, [weekStart, site, read])
@@ -140,7 +159,7 @@ export default function RosterPage() {
       // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
       setLoadNote(rosterRead ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
       const next = usableShifts(rosterData.shifts, venueTz).shifts
-      setShifts(prev => (again && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))   // the same week is not priced and checked again
+      { const same = again && JSON.stringify(shiftsNow.current) === JSON.stringify(next); if (!same) { setShifts(next); forget() } savedAs.current = same ? shiftsNow.current : next }   // the same week is not priced and checked again
       setSeen({ published: rosterData.published === true, waiting: !!rosterData.waiting, saved: !!rosterData.roster })
       setLoadFailed(!rosterRead)
       setSummary(rosterData.summary ?? EMPTY_SUMMARY)
@@ -199,8 +218,6 @@ export default function RosterPage() {
     })
   }, [shifts, isDirty])
 
-  const handleCellClick = (staffId: string, day: string) => setModal({ day, shift: { staff_member_id: staffId } as Partial<ShiftEntry> as ShiftEntry })
-  const handleShiftEdit = (shift: ShiftEntry) => setModal({ day: shift.start_time.slice(0, 10), shift: shift as Partial<ShiftEntry> })
 
   const detectConflicts = useCallback((shiftList: ShiftEntry[]) => {
     const issues: string[] = []
@@ -229,23 +246,22 @@ export default function RosterPage() {
     setConflicts([...new Set(issues)])
   }, [availability, leave, isOwner])
 
-  const handleShiftSave = (newShift: Omit<ShiftEntry, 'cost_cents' | 'hours'>) => {
-    setShifts(prev => {
-      // The form does not show the lock or the parts: the lock stays, and so do the parts while the times, break and area are as they were.
-      const was = prev.find(s => s.id === newShift.id), sameCut = !!was && (['start_time', 'end_time', 'break_minutes', 'break_at', 'area_id'] as const).every(k => (was[k] ?? null) === (newShift[k] ?? null))
-      const withDefaults: ShiftEntry = { ...newShift, hours: paidHours(newShift), cost_cents: 0, ...(was?.locked ? { locked: true } : {}), ...(was?.parts && sameCut ? { parts: was.parts } : {}), ...(was?.pattern ? { pattern: was.pattern } : {}) }
-      const existing = prev.findIndex(s => s.id === newShift.id)
-      const updated = existing >= 0 ? prev.map((s, i) => i === existing ? withDefaults : s) : [...prev, withDefaults]
-      detectConflicts(updated)
-      return updated
-    })
-    setIsDirty(true)
-    setModal(null)
+  // The plain grid (only when the schedule could not be read): a tap adds the shop's usual length from 9, and opens it.
+  const [plainId, setPlainId] = useState<string | null>(null), plainShift = shifts.find(x => x.id === plainId) ?? null, usualFrom = useMemo(() => templates.flatMap(t => usableShifts(t.shifts, venueTz).shifts), [templates, venueTz])
+  const addPlain = (staffId: string, day: string) => {
+    const m = staff.find(x => x.id === staffId); if (!m) return
+    const long = usualLength([...shifts, ...usualFrom]) ?? 360, x = toShift(newLine(day, 540, 540 + long, usualBreak(long, shifts, h => mealMinutesNeeded([], h))), { id: crypto.randomUUID(), staff_member_id: m.id, staff_name: `${m.first_name} ${m.last_name}`.trim(), staff_color: m.color, outlet_id: site, area_id: null, area_name: null, role: m.position || null, start_time: `${day}T09:00:00`, end_time: `${day}T10:00:00`, break_minutes: 0, hours: 0, cost_cents: 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' })
+    edit([...shifts, x]); setPlainId(x.id)
+  }
+  const plainData: DayLineData = {
+    week: weekStart, today: venueToday(venueTz), timezone: venueTz ?? '', owner: isOwner, pay: false, open: [], needs: [],
+    people: staff.map(m => ({ id: m.id, name: `${m.first_name} ${m.last_name}`.trim(), first: m.first_name, job: m.position || 'No job set', color: m.color, agreed: null, type: m.employment_type || null, wants: null, they_said: null, elsewhere_hours: 0 })),
+    away: leave.map(l => ({ staff_id: l.staff_member_id, from: l.start_date, to: l.end_date, word: awayWord(l.leave_type, isOwner), asked: false })),
+    check: { near: [], unavailable: availability, leave: leave.map(l => ({ staff_id: l.staff_member_id, start_date: l.start_date, end_date: l.end_date, status: 'approved' })), rest_hours: null, max_week_hours: null, shortest_hours: null },
   }
 
   const handleShiftDelete = (id: string) => {
-    setShifts(prev => prev.filter(s => s.id !== id))
-    setIsDirty(true)
+    edit(shifts.filter(s => s.id !== id))
   }
 
   /** False = it did not save, and the reason is on screen. */
@@ -261,7 +277,7 @@ export default function RosterPage() {
       })
       const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean; error?: string }
       if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return false }
-      if (data.shifts) { setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
+      if (data.shifts) { savedAs.current = data.shifts; setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
       recordPriceEdit('save', shifts)
       setIsDirty(false)
       setSeen(v => ({ ...v, saved: true, waiting: data.waiting === true }))
@@ -306,7 +322,7 @@ export default function RosterPage() {
       const targetDate = weekDays[idx] ?? weekDays[0]
       return { ...s, locked: false, absent: null, pattern: null, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${finishDay(targetDate, s.start_time.slice(11, 16), s.end_time.slice(11, 16))}T${s.end_time.slice(11, 16)}:00` }
     })
-    setShifts(mapped); setIsDirty(true); detectConflicts(mapped)
+    edit(mapped); detectConflicts(mapped)
     setShowTemplates(false); showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
   }
 
@@ -353,7 +369,7 @@ export default function RosterPage() {
       if (res.ok) setExtras({ holidays: data.holidays ?? [], forecast: data.forecast ?? [] })
       if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
-        setShifts(data.shifts)
+        forget(); setShifts(data.shifts)
         priceBaseline.current = null // a fresh AI draft is not an owner edit of the priced one
         setAiReasoning(data.reasoning ?? null)
         setConflicts(data.conflicts ?? [])
@@ -368,7 +384,7 @@ export default function RosterPage() {
             body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft', outlet_id: site }),
           })
           const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; waiting?: boolean }
-          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
+          if (saveRes.ok && saved.shifts) { setSeen(v => ({ ...v, saved: true, waiting: saved.waiting === true })); savedAs.current = saved.shifts; setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
           else { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
         } catch { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
       } else {
@@ -384,13 +400,13 @@ export default function RosterPage() {
     if (!res.ok) return
     const next = usableShifts((await res.json() as { shifts?: unknown }).shifts, venueTz).shifts, planned = next.filter(s => s.break_at && !shifts.find(x => x.id === s.id)?.break_at).length
     if (!planned) { showToast(shifts.some(s => s.break_minutes > 0) ? 'Every break already has a time.' : 'No shift this week has a break on it.'); return }
-    setShifts(next); setIsDirty(true); showToast(`${planned} ${planned === 1 ? 'break has' : 'breaks have'} a time now. Save the draft to keep ${planned === 1 ? 'it' : 'them'}.`)
+    edit(next); showToast(`${planned} ${planned === 1 ? 'break has' : 'breaks have'} a time now. Save the draft to keep ${planned === 1 ? 'it' : 'them'}.`)
   }
 
   // Was "Discard" on the Staff page. Nothing changes for staff until the week is saved.
   const handleClear = () => {
     if (!confirm(`Take all ${shifts.length} shifts off this week? Nothing changes for your team until you save.`)) return
-    setShifts([]); setConflicts([]); setIsDirty(true); showToast('The week is empty now. Save the draft to keep it that way.')
+    edit([]); setConflicts([]); showToast('The week is empty now. Undo brings it back. Save the draft to keep it that way.')
   }
 
   const handleCopyLastWeek = async () => {
@@ -410,8 +426,7 @@ export default function RosterPage() {
         status: 'scheduled' as const,
         locked: false, absent: null, pattern: null, declined_at: null, decline_reason: null,
       }))
-      setShifts(copied)
-      setIsDirty(true)
+      edit(copied)
       showToast(`Copied ${copied.length} shifts from last week`)
     } catch (e) { showToast((e as Error).message || 'Copy failed') }
   }
@@ -455,14 +470,14 @@ export default function RosterPage() {
       </div>
 
       {drafting && <div className="px-3 md:px-6 py-3 flex-shrink-0"><RosterDraftPanel weekStart={weekStart} hasShifts={shifts.length > 0} busy={isGenerating} extras={extras} onDraft={o => void handleAIDraft(o)}
-        onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; setShifts(next); setIsDirty(true); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div>}
+        onUseOlder={old => { const next = usableShifts(old, venueTz).shifts; edit(next); detectConflicts(next); showToast('The older draft is on the roster, unsaved.') }} /></div>}
 
       {!loading && !loadFailed && shifts.length > 0 && <div className="px-3 md:px-6 pt-3 flex-shrink-0"><AriaBuilt week={weekStart} site={site} published={seen.published} /></div>}
 
       {/* TEAM-5 — the one schedule. If what it needs cannot be read, the plain grid still shows the week and can change it. */}
       {!loadFailed && !lineFailed && <div className="px-3 md:px-6 py-3 flex-shrink-0">
         {loading || !line || line.week !== weekStart ? <div aria-busy="true" aria-label="Loading the schedule" style={{ height: 260, borderRadius: 14, background: 'var(--bg-surface)' }} /> : <Schedule data={line} week={weekStart} days={weekDays} site={site} venue={(business as unknown as { name?: string } | null)?.name ?? ''} shifts={shifts} breaches={breaches} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} areas={areas} published={seen.published}
-          onChange={(next, said) => { setShifts(next); setIsDirty(true); detectConflicts(next); if (said) showToast(said) }} onEdit={handleShiftEdit} onAdd={handleCellClick} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />}
+          onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onPatch={patchShift} templates={usualFrom} past={{ undo, redo }} onReload={what => { void loadLine(); if (what === 'roster') void loadWeek() }} onSaid={showToast} onWeek={openWeek} />}
       </div>}
 
       {/* AI Reasoning banner */}
@@ -487,7 +502,7 @@ export default function RosterPage() {
         </div>
       )}
 
-      {!loading && !loadNote && <div className="px-6 py-3 flex-shrink-0"><RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { setShifts(next); setIsDirty(true); detectConflicts(next); showToast('On the roster now, unsaved.') }} /></div>}
+      {!loading && !loadNote && <div className="px-6 py-3 flex-shrink-0"><RosterTyped weekStart={weekStart} outletId={site} shifts={shifts} onUse={next => { edit(next); detectConflicts(next); showToast('On the roster now, unsaved.') }} /></div>}
       <div className="px-6 flex-shrink-0"><WeekOutlook weekStart={weekStart} /></div>
 
       {/* TEAM-3 — award and fatigue breaches in sentences, and the wage target, before Publish. Advisory: it never blocks. */}
@@ -589,8 +604,8 @@ export default function RosterPage() {
             leave={leave}
             owner={isOwner}
             availability={availability}
-            onCellClick={handleCellClick}
-            onShiftEdit={handleShiftEdit}
+            onCellClick={addPlain}
+            onShiftEdit={x => setPlainId(x.id)}
             onShiftDelete={handleShiftDelete}
             timezone={venueTz}
           />
@@ -598,17 +613,8 @@ export default function RosterPage() {
 
       {history && <HistorySheet week={weekStart} site={site} onClose={() => setHistory(false)} />}
 
-      {/* Shift modal */}
-      {modal && (
-        <ShiftModal
-          initialShift={modal.shift}
-          day={modal.day}
-          staff={staff.map(m => ({ id: m.id, first_name: m.first_name, last_name: m.last_name, color: m.color, position: m.position }))}
-          areas={areas}
-          onSave={handleShiftSave}
-          onClose={() => setModal(null)}
-        />
-      )}
+      {/* When the schedule's own read failed, the plain grid opens the same shift line, with only what this page knows. */}
+      {lineFailed && plainShift && <ShiftPanel key={plainShift.id} shift={plainShift} wide={false} data={plainData} shifts={shifts} breaches={breaches} week={weekDays} site={site} areas={areas} usual={usualShifts([...shifts, ...usualFrom], 5)} tools={{ dirty: isDirty, published: seen.published, save: handleSave, reload: said => { void loadLine(); void loadWeek(); showToast(said) } }} undo={undo} onLive={() => undefined} onChange={(next, said) => { edit(next); detectConflicts(next); if (said) showToast(said) }} onSettle={() => undefined} onEveryWeek={null} onClose={() => setPlainId(null)} />}
 
       {/* Toast */}
       {toast && (

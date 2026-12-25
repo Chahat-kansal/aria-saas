@@ -5,7 +5,7 @@
  * change goes back to it as an edit to the draft, saved and published with its own buttons.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointer, type ReactNode } from 'react'
-import { at, cantWork, clock, dayName, dayShort, hourCells, hoursShown, landing, minuteOf, paidHours, retime, shortStretches, snap, timesOf, weekHours, type Stretch } from '@/lib/staff/dayline'
+import { at, between, cantWork, clock, dayName, dayShort, hourCells, hoursShown, landing, minuteOf, paidHours, retime, shortStretches, snap, STEP, timesOf, type Stretch } from '@/lib/staff/dayline'
 import type { DayLineData } from '@/lib/staff/dayline-load'
 import { COLS, inArea, type Col, type Row, type SortBy, type View } from '@/lib/staff/schedule-rows'
 import { heldFast } from '@/lib/staff/shift-edits'
@@ -26,10 +26,10 @@ type Sheet = { k: 'short'; date: string; s: Stretch } | { k: 'open'; id: string 
 interface Held { id: string; grip: boolean; next: ShiftEntry; x: number; moved: boolean }
 
 
-export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, view, onSort, site, venue, shifts, breaches, dirty, onChange, onEdit, onAdd, onReload, onSheet }: {
+export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, view, onSort, site, venue, shifts, breaches, dirty, still, editing, onChange, onPlace, onDraw, onReload, onSheet }: {
   data: DayLineData; zoom: 'day' | 'week'; days: string[]; day: string; onDay: (d: string) => void; rows: Row[]; nobody: string[]; view: View; onSort: (k: SortBy) => void
-  site: string | null; venue: string; shifts: ShiftEntry[]; breaches: RuleBreach[]; dirty: boolean
-  onChange: (next: ShiftEntry[], said?: string) => void; onEdit: (s: ShiftEntry) => void; onAdd: (staffId: string, day: string) => void; onSheet: (s: OpenSheet) => void; /** 'wants' reads this view again; 'roster' reads the whole week. */ onReload: (what: 'wants' | 'roster') => void
+  site: string | null; venue: string; shifts: ShiftEntry[]; breaches: RuleBreach[]; dirty: boolean; /** The panel is beside it: keep the scale, so nothing moves under the pointer. */ still: boolean; /** The shift on the panel. */ editing: string | null
+  onChange: (next: ShiftEntry[], said?: string) => void; /** A click on an empty stretch, at that minute. */ onPlace: (staffId: string, day: string, minute: number, area: string | null) => void; /** Drawn from one minute to another. */ onDraw: (staffId: string, day: string, from: number, to: number, area: string | null) => void; onSheet: (s: OpenSheet) => void; /** 'wants' reads this view again; 'roster' reads the whole week. */ onReload: (what: 'wants' | 'roster') => void
 }) {
   const [wide, setWide] = useState(false), [sheet, setSheet] = useState<Sheet>(null), [held, setHeld] = useState<Held | null>(null), [ask, setAsk] = useState<{ was: ShiftEntry; now: ShiftEntry; why: string[] } | null>(null), [cost, setCost] = useState(''), [now, setNow] = useState(() => new Date()), [room, setRoom] = useState(1000)
   useEffect(() => { const m = window.matchMedia(`(min-width:${WIDE}px)`), f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
@@ -40,7 +40,6 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
   const near = data.check.near
   const r = useMemo(() => hoursShown(drawn, shifts, data.needs), [drawn, shifts, data])
   const wall = naiveWall(now.toISOString(), data.timezone)
-  const people = rows.map(x => x.p)
   const cells = useMemo(() => new Map(days.map(d => { const n = data.needs.find(x => x.date === d), c = hourCells(d, r.from, r.to, shifts, n); return [d, { n, c, short: shortStretches(c) }] as const })), [days, data, shifts, r])
 
   // ── Changing a shift ──
@@ -49,12 +48,13 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
   const drop = async (was: ShiftEntry, s: ShiftEntry) => {
     const p = data.people.find(x => x.id === s.staff_member_id), why = p ? landing(s, shifts, data.check, p) : []
     if (why.length) { setAsk({ was, now: s, why }); return }
-    change(await priced(was, s), `${p?.first ?? 'That shift'}: ${dayShort(s.start_time.slice(0, 10))}, ${timesOf(s)}. Not saved yet.`)
+    change(await priced(was, s), `${p?.first ?? 'That shift'}: ${dayShort(s.start_time.slice(0, 10))}, ${timesOf(s)}.`)
   }
 
   // ── Dragging (820px and wider): a mouse or pen picks a bar up at once; a finger holds for a moment, so scrolling still works. ──
-  const swipeRef = useRef({ x: 0, y: 0 }), swipe = swipeRef.current, box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), hold = useRef<Held | null>(null), used = useRef(false), left = NAME + view.cols.reduce((t, c) => t + COLS[c].wide, 0), px = zoom === 'week' && view.close ? 40 : Math.max(zoom === 'day' ? 26 : 8, (room - left - 4) / drawn.length / (r.to - r.from)), dayW = (r.to - r.from) * px
-  useEffect(() => { const el = box.current; if (!el) return; const f = () => setRoom(el.clientWidth); f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [wide])
+  const stillRef = useRef(still); stillRef.current = still
+  const swipeRef = useRef({ x: 0, y: 0 }), swipe = swipeRef.current, box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), hold = useRef<Held | null>(null), used = useRef(false), shownCols = still ? [] : view.cols, left = NAME + shownCols.reduce((t, c) => t + COLS[c].wide, 0), full = NAME + view.cols.reduce((t, c) => t + COLS[c].wide, 0), px = zoom === 'week' && view.close ? 40 : Math.max(zoom === 'day' ? 26 : 8, (room - full - 4) / drawn.length / (r.to - r.from)), dayW = (r.to - r.from) * px
+  useEffect(() => { const el = box.current; if (!el) return; const f = () => { if (!stillRef.current) setRoom(el.clientWidth) }; f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect() }, [wide, still])
   const grab = (s: ShiftEntry, grip: boolean) => (e: RPointer<HTMLElement>) => {
     if (e.button !== 0 || heldFast(s)) return
     e.stopPropagation()
@@ -85,6 +85,26 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
     const no = () => end(), esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') end() }
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', no); window.addEventListener('touchmove', stop, { passive: false }); window.addEventListener('keydown', esc); raf = requestAnimationFrame(edge)
   }
+  // ── Drawing a new one: press an empty stretch of someone's row and drag. A mouse draws at once; a finger holds for a moment first, so the page still scrolls. ──
+  const ink = useRef<HTMLDivElement>(null), stepMin = px < 20 && wide ? 30 : STEP, stopDraw = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopDraw.current?.(), [])
+  const minuteAt = (el: HTMLElement, x: number) => { const b = el.getBoundingClientRect(); return r.from * 60 + ((x - b.left) / b.width) * (r.to - r.from) * 60 }
+  const pen = (p: Row['p'], d: string, area: string | null) => (e: RPointer<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('[data-shift]')) return
+    const el = e.currentTarget, id = e.pointerId, x0 = e.clientX, y0 = e.clientY, touch = e.pointerType === 'touch', m0 = minuteAt(el, x0); let live = !touch, moved = false, x = x0, raf = 0, hour = -1, span = { a: 0, b: 0 }
+    used.current = false
+    const paint = () => { raf = 0; const i = ink.current; if (!i) return
+      const m = Math.max(0, Math.min(1440, minuteAt(el, x))), a = Math.floor(Math.min(m0, m) / stepMin) * stepMin, b = Math.max(a + stepMin, Math.ceil(Math.max(m0, m) / stepMin) * stepMin); span = { a, b }
+      const box_ = el.getBoundingClientRect(), k = box_.width / ((r.to - r.from) * 60), left_ = box_.left + (a - r.from * 60) * k; i.style.display = 'flex'; i.style.transform = `translate(${left_}px, ${box_.top + 4}px)`; i.style.width = `${(b - a) * k}px`; i.style.height = `${box_.height - 8}px`; (i.firstChild as HTMLElement).textContent = between(a, b)
+      const h = Math.floor((m > m0 ? b : a) / 60); if (touch && h !== hour) { if (hour >= 0) try { navigator.vibrate?.(8) } catch { /* no buzz */ } hour = h } }
+    const timer = touch ? setTimeout(() => { live = true; used.current = true; try { navigator.vibrate?.(12) } catch { /* no buzz */ } paint() }, 300) : undefined
+    const mv = (ev: PointerEvent) => { if (ev.pointerId !== id) return; x = ev.clientX; if (!live) { if (Math.hypot(x - x0, ev.clientY - y0) > 9) end(); return } if (!moved && Math.abs(x - x0) < 5) return; moved = true; used.current = true; if (!raf) raf = requestAnimationFrame(paint) }
+    const hold_ = (ev: TouchEvent) => { if (live) ev.preventDefault() }
+    const end = () => { clearTimeout(timer); cancelAnimationFrame(raf); if (ink.current) ink.current.style.display = 'none'; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', no); window.removeEventListener('touchmove', hold_); window.removeEventListener('keydown', esc); stopDraw.current = null }
+    const up = (ev: PointerEvent) => { if (ev.pointerId !== id) return; if (live && moved) { cancelAnimationFrame(raf); paint(); const s = span; end(); onDraw(p.id, d, s.a, s.b, area) } else if (live && touch) { end(); onPlace(p.id, d, m0, area) } else end() }
+    const no = (ev: PointerEvent) => { if (ev.pointerId === id) end() }, esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { used.current = true; end() } }
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', no); window.addEventListener('touchmove', hold_, { passive: false }); window.addEventListener('keydown', esc); stopDraw.current = end
+  }
   const heldWas = held ? shifts.find(s => s.id === held.id) : undefined, heldKey = held?.moved ? JSON.stringify([held.next.start_time, held.next.end_time, held.next.staff_member_id]) : ''
   useEffect(() => {
     if (!heldKey || !data.pay || !heldWas || !held) return
@@ -105,12 +125,12 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
     const away = data.away.filter(a => a.staff_id === p.id && d >= a.from && d <= a.to && !a.part).sort((a, b) => Number(a.asked) - Number(b.asked))[0], cant = cantWork(data.check.unavailable, p.id, d), bits = data.away.filter(a => a.staff_id === p.id && d === a.from && a.part)
     const mine = shifts.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) === d && (row.area === null || inArea(s, row.area))), other = near.filter(s => s.staff_member_id === p.id && s.start_time.slice(0, 10) === d), ghost = held?.moved && held.next.staff_member_id === p.id && held.next.start_time.slice(0, 10) === d ? held.next : null
     const inPx = (m: number) => (m / 60) * (wide ? px : 330 / (r.to - r.from))
-    return <div key={'day' + d} data-day={d} onClick={() => { if (!used.current) onAdd(p.id, d); used.current = false }} title={wide ? `Add a shift for ${p.first} on ${dayName(d)}` : undefined} style={{ position: 'relative', height: rowH, width: wide ? dayW : '100%', flexShrink: 0, cursor: 'pointer', borderLeft: wide ? '2px solid ' + L.line : undefined, boxSizing: 'border-box', ...lines(r) }}>
+    return <div key={'day' + d} data-day={d} onPointerDown={p.gone ? undefined : pen(p, d, row.area)} onClick={e => { if (!used.current && !p.gone && !(e.target as HTMLElement).closest('[data-shift]')) onPlace(p.id, d, minuteAt(e.currentTarget, e.clientX), row.area); used.current = false }} title={wide && !p.gone ? `Drag to draw a shift for ${p.first}, or click for the usual length` : undefined} style={{ WebkitTouchCallout: 'none', userSelect: 'none', WebkitUserSelect: 'none', position: 'relative', height: rowH, width: wide ? dayW : '100%', flexShrink: 0, cursor: p.gone ? 'default' : wide ? 'crosshair' : 'pointer', borderLeft: wide ? '2px solid ' + L.line : undefined, boxSizing: 'border-box', ...lines(r) }}>
       {cant.map((c, i) => <span key={i} role="img" aria-label={`Can't work ${c.from === 0 && c.to === 1440 ? 'this day' : `${clock(c.from)} to ${clock(c.to)}`}`} style={{ position: 'absolute', top: 0, bottom: 0, ...place(c.from, c.to, r), background: hatch, pointerEvents: 'none' }}>{!mine.length && !away && inPx(Math.min(c.to, r.to * 60) - Math.max(c.from, r.from * 60)) > 84 && <span style={{ position: 'absolute', left: 6, bottom: 4, fontSize: 14, color: L.text, background: L.bg, borderRadius: 6, padding: '0 6px' }}>Can&apos;t work</span>}</span>)}
       {away && <span style={{ position: 'absolute', inset: '4px 0', borderRadius: 9, background: away.asked ? 'transparent' : 'rgba(217,130,43,.20)', border: `1.5px ${away.asked ? 'dashed' : 'solid'} ${L.amber}`, color: L.text, fontSize: 14, fontWeight: 600, display: 'flex', alignItems: mine.length ? 'flex-end' : 'center', paddingLeft: 8, pointerEvents: 'none' }}>{away.asked ? 'Asked for leave' : away.word}</span>}
       {bits.map((a, i) => <span key={'b' + i} style={{ position: 'absolute', top: 4, bottom: 4, ...place(minuteOf(d, `${d}T${a.part!.from}`), minuteOf(d, `${d}T${a.part!.to}`), r), borderRadius: 8, background: 'rgba(217,130,43,.20)', border: `1.5px ${a.asked ? 'dashed' : 'solid'} ${L.amber}`, color: L.text, fontSize: 14, display: 'flex', alignItems: 'center', paddingLeft: 6, overflow: 'hidden', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{a.asked ? 'Asked for leave' : a.word}</span>)}
       {other.map(s => <span key={s.id} title={`Already on elsewhere, ${timesOf(s)}`} style={{ position: 'absolute', top: 8, bottom: 8, ...place(minuteOf(d, s.start_time), minuteOf(d, s.end_time), r), borderRadius: 8, border: '1.5px dashed ' + L.muted, color: L.text, background: L.up, fontSize: 14, display: 'flex', alignItems: 'center', paddingLeft: 6, overflow: 'hidden', whiteSpace: 'nowrap', pointerEvents: 'none' }}>Elsewhere</span>)}
-      {mine.map(s => <Bar key={s.id} s={s} day={d} r={r} bad={badIds.has(s.id)} words={wordsFor(inPx(minuteOf(d, s.end_time) - minuteOf(d, s.start_time)), s)} ghost={!!held?.moved && held.id === s.id} onTap={() => tapShift(s)} {...(wide && !heldFast(s) ? { onDown: grab(s, false), ...(px >= 10 ? { onGrip: grab(s, true) } : {}) } : {})} />)}
+      {mine.map(s => <Bar key={s.id} s={s} day={d} r={r} bad={badIds.has(s.id)} words={wordsFor(inPx(minuteOf(d, s.end_time) - minuteOf(d, s.start_time)), s)} ghost={!!held?.moved && held.id === s.id} lit={editing === s.id} onTap={() => tapShift(s)} {...(wide && !heldFast(s) ? { onDown: grab(s, false), ...(px >= 10 ? { onGrip: grab(s, true) } : {}) } : {})} />)}
       {ghost && <Bar s={ghost} day={d} r={r} bad={false} words="tight" held />}
       {d === wall.slice(0, 10) && minuteOf(d, wall) > r.from * 60 && minuteOf(d, wall) < r.to * 60 && <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: place(minuteOf(d, wall), minuteOf(d, wall), r).left, borderLeft: '2px solid #E5533D', zIndex: 3, pointerEvents: 'none' }} />}
     </div>
@@ -131,21 +151,30 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700 }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.p.name}</span>{x.bad > 0 && <span style={{ background: L.amber, color: '#1b1207', borderRadius: 99, padding: '0 7px', fontSize: 14, flexShrink: 0 }}>{wide ? x.bad : `${x.bad} to fix`}</span>}</span>
     {!wide && <span style={{ color: L.muted, display: 'block' }}>{sub(x)}{x.hours > 38 ? ' (over 38)' : ''}</span>}
   </button>
-  const cols = (x: Row) => view.cols.map(c => <span key={c} title={COLS[c].help} style={{ width: COLS[c].wide, flexShrink: 0, boxSizing: 'border-box', padding: '0 6px', fontSize: 14, lineHeight: 1.3, color: c === 'hours' && x.hours > 38 ? L.amber : c === 'hours' ? L.text : L.muted, fontWeight: c === 'hours' ? 700 : 400, alignSelf: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{c === 'phone' && /\d/.test(x.cells.phone) ? <a href={`tel:${x.cells.phone}`} style={{ color: L.text, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{x.cells.phone}</a> : x.cells[c]}</span>)
+  const cols = (x: Row) => shownCols.map(c => <span key={c} title={COLS[c].help} style={{ width: COLS[c].wide, flexShrink: 0, boxSizing: 'border-box', padding: '0 6px', fontSize: 14, lineHeight: 1.3, color: c === 'hours' && x.hours > 38 ? L.amber : c === 'hours' ? L.text : L.muted, fontWeight: c === 'hours' ? 700 : 400, alignSelf: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{c === 'phone' && /\d/.test(x.cells.phone) ? <a href={`tel:${x.cells.phone}`} style={{ color: L.text, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{x.cells.phone}</a> : x.cells[c]}</span>)
   const why = [...new Set(data.needs.map(n => n.why).filter(Boolean))], shortDays = days.filter(d => cells.get(d)!.short.length)
   const turn = (n: number) => { const i = days.indexOf(day) + n; if (days[i]) onDay(days[i]) }
   const stick = { position: 'sticky', left: 0, zIndex: 8, width: left, flexShrink: 0, background: L.bg, padding: '4px 4px 4px 0', display: 'flex', boxSizing: 'border-box', borderRight: '1px solid ' + L.line } as const
 
   const nobodyHere = <p style={{ fontSize: 15, padding: '8px 0' }}>{data.people.length ? 'Nobody fits what you picked above.' : <>Nobody is on your team yet. <a href="/dashboard/staff" style={{ color: 'inherit' }}>Add your staff first.</a></>}</p>
+  // The shift on the panel is brought into view, once, without moving anything else.
+  useEffect(() => {
+    if (!editing) return
+    const el = document.querySelector<HTMLElement>(`[data-line] [data-shift="${CSS.escape(editing)}"]`); if (!el) return
+    const b = el.getBoundingClientRect(), bx = box.current
+    if (bx) { const c = bx.getBoundingClientRect(), lo = c.left + left + 12; if (b.left < lo || b.right > c.right - 12) bx.scrollBy({ left: b.left - lo - Math.max(0, (c.right - lo - b.width) / 2) }); if (b.top < c.top + 60 || b.bottom > c.bottom - 60) bx.scrollBy({ top: b.top - c.top - c.height / 2 }) }
+    if (!wide) { const free = window.innerHeight * .38, pageBox = el.closest<HTMLElement>('main') ?? document.scrollingElement; if (b.bottom > free - 8 || b.top < 70) { let s: HTMLElement | null = el.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; (s ?? pageBox ?? document.documentElement).scrollBy({ top: b.bottom - free + 24 }) } }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when another shift opens, not each time this one moves
+  }, [editing, wide, still])
   return (
-    <section aria-label="Roster by person" style={{ background: L.bg, color: L.text, borderRadius: 14, border: '1px solid ' + L.line, padding: wide ? 14 : 12, fontSize: 14 }}>
+    <section data-line aria-label="Roster by person" style={{ background: L.bg, color: L.text, borderRadius: 14, border: '1px solid ' + L.line, padding: wide ? 14 : 12, fontSize: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>{shortDays.length ? <><b>Short on {shortDays.map(d => dayName(d)).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</b> Tap a short stretch to see who is free.</> : data.needs.some(n => n.hours) ? <b>Every open hour has enough people.</b> : 'What each hour needs is not known for this week.'}</p>
       </div>
 
       {!wide ? <>
         <div role="tablist" aria-label="Day" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 10 }}>{days.map(d => { const sh = cells.get(d)!.short.length > 0; return <button key={d} type="button" role="tab" aria-selected={d === day} aria-label={`${dayShort(d)}${sh ? ', short of people' : ''}`} onClick={() => onDay(d)} style={{ ...plain, textAlign: 'center', minHeight: 52, borderRadius: 10, fontSize: 14, lineHeight: 1.3, background: d === day ? '#2D5240' : L.up, color: d === day ? '#fff' : L.text, fontWeight: d === day ? 700 : 500, border: `2px solid ${sh ? L.amber : 'transparent'}` }}>{dayName(d).slice(0, 3)}<br />{Number(d.slice(8, 10))}</button> })}</div>
-        <div onTouchStart={e => { swipe.x = e.touches[0].clientX; swipe.y = e.touches[0].clientY }} onTouchEnd={e => { const dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1) }} style={{ touchAction: 'pan-y' }}>
+        <div onTouchStart={e => { swipe.x = e.touches[0].clientX; swipe.y = e.touches[0].clientY }} onTouchEnd={e => { const dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y; if (!used.current && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1) }} style={{ touchAction: 'pan-y' }}>
           <h2 style={{ fontSize: 17, margin: '0 0 4px' }}>{dayName(day)}{day === today ? ', today' : ''}</h2>
           <HourMarks r={r} every={Math.max(2, Math.ceil((r.to - r.from) / 5))} />
           {open.length > 0 && <div style={{ background: 'rgba(217,130,43,.14)', borderRadius: 10, padding: '6px 0 2px', marginBottom: 8 }}><b style={{ fontSize: 15, padding: '0 8px' }}>{open.length} open {open.length === 1 ? 'shift' : 'shifts'}: {open.map(o => timesOf({ start_time: o.start, end_time: o.end }) + (o.asked ? ` (${o.asked} asked)` : '')).join(', ')}</b>{openLane(day)}</div>}
@@ -160,7 +189,7 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
       </> : <div ref={box} data-line-box tabIndex={0} aria-label={zoom === 'day' ? 'The day, hour by hour.' : 'The week, hour by hour.'} style={{ overflow: 'auto', maxHeight: '78vh', position: 'relative', overscrollBehaviorX: 'contain' }}>
         <div style={{ width: left + dayW * drawn.length }}>
           <div style={{ display: 'flex', position: 'sticky', top: 0, zIndex: 10, background: L.bg, borderBottom: '1px solid ' + L.line }}>
-            <div style={{ ...stick, zIndex: 11, alignItems: 'flex-end' }}>{(['name', ...view.cols] as SortBy[]).map(c => { const on = view.sort === c, label = c === 'name' ? 'Name' : COLS[c as Col].label; return <button key={c} type="button" onClick={() => onSort(c)} aria-label={`Sort by ${label.toLowerCase()}`} aria-pressed={on} style={{ ...plain, width: c === 'name' ? NAME - 8 : COLS[c as Col].wide, flexShrink: 0, minHeight: 44, padding: c === 'name' ? 0 : '0 6px', fontSize: 14, lineHeight: 1.2, fontWeight: on ? 700 : 500, color: on ? L.text : L.muted, display: 'flex', alignItems: 'center', gap: 4 }}>{label}{on ? (view.down ? ' ↓' : ' ↑') : ''}</button> })}</div>
+            <div style={{ ...stick, zIndex: 11, alignItems: 'flex-end' }}>{(['name', ...shownCols] as SortBy[]).map(c => { const on = view.sort === c, label = c === 'name' ? 'Name' : COLS[c as Col].label; return <button key={c} type="button" onClick={() => onSort(c)} aria-label={`Sort by ${label.toLowerCase()}`} aria-pressed={on} style={{ ...plain, width: c === 'name' ? NAME - 8 : COLS[c as Col].wide, flexShrink: 0, minHeight: 44, padding: c === 'name' ? 0 : '0 6px', fontSize: 14, lineHeight: 1.2, fontWeight: on ? 700 : 500, color: on ? L.text : L.muted, display: 'flex', alignItems: 'center', gap: 4 }}>{label}{on ? (view.down ? ' ↓' : ' ↑') : ''}</button> })}</div>
             <div ref={track} style={{ display: 'flex' }}>{drawn.map(d => <div key={d} style={{ width: dayW, flexShrink: 0, borderLeft: '2px solid ' + L.line, boxSizing: 'border-box' }}><b style={{ position: 'sticky', left: left + 8, display: 'inline-block', padding: '4px 8px 0', fontSize: 15 }}>{px * (r.to - r.from) < 118 ? `${dayName(d).slice(0, 3)} ${Number(d.slice(8, 10))}` : dayShort(d)}{d === today && dayW > 150 ? ', today' : ''}</b><HourMarks r={r} every={Math.max(2, Math.ceil(52 / px))} /></div>)}</div>
           </div>
           {data.open.length > 0 && <div style={{ display: 'flex', position: 'sticky', top: 52, zIndex: 9, background: L.bg }}><div style={{ ...stick, zIndex: 10, fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', boxShadow: 'inset 4px 0 0 ' + L.amber, paddingLeft: 12 }}>{data.open.length} open {data.open.length === 1 ? 'shift' : 'shifts'}</div><div style={{ display: 'flex', background: 'rgba(217,130,43,.14)' }}>{drawn.map(openLane)}</div></div>}
@@ -178,10 +207,11 @@ export default function DayLine({ data, zoom, days, day, onDay, rows, nobody, vi
       {nobody.length > 0 && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '10px 0 0' }}>Nobody rostered in {nobody.join(', ')}.</p>}
       {why.length > 0 && <p style={{ fontSize: 14, color: L.muted, lineHeight: 1.5, margin: '10px 0 0' }}>How many are needed comes from {why.join('; ')}. <a href="/dashboard/staff/rules" style={{ color: L.text, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Change your cover rules</a></p>}
 
+      <div ref={ink} data-ink aria-hidden style={{ display: 'none', position: 'fixed', left: 0, top: 0, zIndex: 1100, pointerEvents: 'none', borderRadius: 9, background: '#3B6B54', border: '1.5px solid #9AD0B2', boxShadow: '0 8px 22px rgba(0,0,0,.45)', boxSizing: 'border-box', alignItems: 'center', justifyContent: 'center', willChange: 'transform' }}><b style={{ background: '#E8EDE7', color: '#16211b', borderRadius: 8, padding: '3px 9px', fontSize: 14, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }} /></div>
       {held?.moved && heldWas && (() => { const p = data.people.find(x => x.id === held.next.staff_member_id), w = p ? landing(held.next, shifts, data.check, p) : []; return <div role="status" style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', zIndex: 1100, background: '#16211b', color: '#E8EDE7', border: `2px solid ${w.length ? L.amber : '#7FB897'}`, borderRadius: 14, padding: '10px 16px', fontSize: 15, lineHeight: 1.45, maxWidth: 'min(560px, 92vw)', pointerEvents: 'none' }}><b>{p?.first}, {dayShort(held.next.start_time.slice(0, 10))}, {timesOf(held.next)}</b>{cost ? `. ${cost[0].toUpperCase()}${cost.slice(1)}` : ''}<br />{w.length ? w.join(' ') : `${paidHours(held.next)} hours. Nothing in the way.`}</div> })()}
       {ask && <OwnerSheet title="Put it there?" onClose={() => setAsk(null)}>
         <p style={{ fontSize: 15.5 }}>{ask.now.staff_name}, {dayShort(ask.now.start_time.slice(0, 10))}, {timesOf(ask.now)}.</p>{ask.why.map(w => <p key={w} style={{ fontSize: 15, borderLeft: '3px solid ' + L.amber, paddingLeft: 10 }}>{w}</p>)}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}><button type="button" style={{ ...btn(true), flex: 1, minHeight: 48 }} onClick={() => setAsk(null)}>Put it back</button><button type="button" style={{ ...btn(), flex: 1, minHeight: 48 }} onClick={() => { const a = ask; setAsk(null); void priced(a.was, a.now).then(s => change(s, 'Moved. Not saved yet.')) }}>Put it there anyway</button></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}><button type="button" style={{ ...btn(true), flex: 1, minHeight: 48 }} onClick={() => setAsk(null)}>Put it back</button><button type="button" style={{ ...btn(), flex: 1, minHeight: 48 }} onClick={() => { const a = ask; setAsk(null); void priced(a.was, a.now).then(s => change(s, 'Moved.')) }}>Put it there anyway</button></div>
       </OwnerSheet>}
       {sheet?.k === 'short' && <ShortSheet date={sheet.date} s={sheet.s} role={data.needs.find(n => n.date === sheet.date)?.hours?.find(h => h.hour * 60 === sheet.s.from)?.role ?? null} data={data} shifts={shifts} site={site} onClose={() => setSheet(null)} onAdd={(id, start, end, brk, role, cents) => {
         const p = data.people.find(x => x.id === id)!, s: ShiftEntry = { id: crypto.randomUUID(), staff_member_id: id, staff_name: p.name, staff_color: p.color || '#7FB897', outlet_id: site, area_id: null, area_name: null, role: role ?? (p.job === 'No job set' ? null : p.job), start_time: start, end_time: end, break_minutes: brk, hours: 0, cost_cents: cents ?? 0, notes: null, ai_generated: false, confirmed_by_staff: false, status: 'scheduled' }

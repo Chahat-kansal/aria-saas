@@ -1,14 +1,13 @@
 'use client'
 /**
- * TEAM-5 — what can be done to one shift, a pane each: its parts, copies, a swap, absent, a comment. Parts, copies this week, swaps and comments
+ * TEAM-5 — what can be done to one shift, a pane each: copies, a swap, absent. Its times, parts and comment are on the panel itself (ShiftPanel). Copies this week and swaps
  * are edits to the draft on screen. Absent, and copies onto later weeks, land on the saved roster, so each says so before the tap.
  */
 import { useState } from 'react'
-import { addDays, clock, dayName, dayShort, freeCheck, timesOf } from '@/lib/staff/dayline'
+import { addDays, dayName, dayShort, freeCheck, timesOf } from '@/lib/staff/dayline'
 import type { DayLineData, LinePerson } from '@/lib/staff/dayline-load'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { copyShift, exchange, exchangeProblems, repeatPlan } from '@/lib/staff/shift-edits'
-import { addBreak, dropPart, moveLine, partsOf, partTimes, slideBreak, splitWork, withParts, type ShiftPart } from '@/lib/staff/shift-parts'
 import { whyNotFree } from '@/lib/staff/who-is-free'
 import { btn, field, lab, para, row, send, Switch } from './hr-ui'
 import { L } from './dayline-bits'
@@ -20,33 +19,6 @@ export const alert14 = { ...para, color: L.text, paddingLeft: 10, borderLeft: '3
 const Back = ({ go }: { go: () => void }) => <button type="button" style={{ ...btn(), width: '100%', marginTop: 8 }} onClick={go}>Back</button>
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
-
-export function PartsPane({ s, areas, onKeep, onBack }: { s: ShiftEntry; areas: Array<{ id: string; name: string }>; onKeep: (s: ShiftEntry) => void; onBack: () => void }) {
-  const first = partsOf(s), [parts, setParts] = useState<ShiftPart[]>(first.parts), [untimed, setUntimed] = useState(first.untimed), now = withParts({ ...s, parts: null }, parts, untimed)
-  const times = partTimes({ ...now, parts, break_minutes: parts.filter(p => p.kind === 'break').reduce((t, p) => t + p.min, 0) }), known = [...areas, ...parts.filter(p => p.area_id && !areas.some(a => a.id === p.area_id)).map(p => ({ id: p.area_id!, name: p.area_name ?? 'Another area' }))]
-  const with_ = addBreak(parts, untimed || 30), step = (t: string, off: boolean, f: () => void, label: string) => <button type="button" disabled={off} aria-label={label} style={{ ...btn(), opacity: off ? .45 : 1 }} onClick={f}>{t}</button>
-  const same = (a: ShiftPart[], b: ShiftPart[]) => JSON.stringify(a) === JSON.stringify(b)
-  return <>
-    <p style={para}>The shift stays {timesOf(s)}. Give each stretch its own area, and each break its own time.</p>
-    <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>{parts.map((p, i) => {
-      const t = times[i], isBreak = p.kind === 'break', what = isBreak ? 'break' : 'work', where = `${what}, ${clock(t?.from ?? 0)} to ${clock(t?.to ?? 0)}`, early = isBreak ? slideBreak(parts, i, -15) : moveLine(parts, i, -15), late = isBreak ? slideBreak(parts, i, 15) : moveLine(parts, i, 15), cut = splitWork(parts, i)
-      return <li key={i} style={{ padding: '10px 0', borderTop: '1px solid ' + L.line }}>
-        <b style={{ fontSize: 15.5 }}>{isBreak ? 'Break' : 'Work'}, {t && <>{clock(t.from)} to {clock(t.to)}</>}</b> <span style={{ fontSize: 14, color: L.muted }}>{p.min} min</span>
-        {!isBreak && known.length > 0 && <label style={lab}>Area<select aria-label={`Area for ${where}`} value={p.area_id ?? ''} onChange={e => setParts(v => v.map((x, j) => (j === i ? { ...x, area_id: e.target.value || null, area_name: known.find(a => a.id === e.target.value)?.name ?? null } : x)))} style={field}><option value="">Any area</option>{known.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
-        <div style={row}>
-          {(isBreak || i < parts.length - 1) && <>{step(isBreak ? '15 min earlier' : 'End 15 min earlier', same(early, parts), () => setParts(early), `Earlier: ${where}`)}{step(isBreak ? '15 min later' : 'End 15 min later', same(late, parts), () => setParts(late), `Later: ${where}`)}</>}
-          {isBreak && step('Longer', same(moveLine(parts, i, 15), parts), () => setParts(moveLine(parts, i, 15)), `Longer: ${where}`)}
-          {isBreak && step('Shorter', p.min <= 15, () => setParts(moveLine(parts, i, -15)), `Shorter: ${where}`)}
-          {!isBreak && cut && step('Split', false, () => setParts(cut), `Split: ${where}`)}
-          {parts.length > 1 && !same(dropPart(parts, i), parts) && step('Remove', false, () => setParts(dropPart(parts, i)), `Remove: ${where}`)}
-        </div>
-      </li>
-    })}</ol>
-    {untimed > 0 && <p style={alert14}>{untimed} minutes of break has no time yet.</p>}
-    <div style={row}>{with_ && <button type="button" style={btn()} onClick={() => { setParts(with_); setUntimed(0) }}>{untimed ? 'Give the break a time' : 'Add a 30 minute break'}</button>}</div>
-    <button type="button" style={full} onClick={() => onKeep(now)}>Keep these parts</button><Back go={onBack} />
-  </>
-}
 
 /** Copies: any day of the next four weeks, for the same person or someone else. */
 export function CopyPane({ s, data, shifts, week, site, tools, onDraft, onBack, onDone }: { s: ShiftEntry; data: DayLineData; shifts: ShiftEntry[]; week: string[]; site: string | null; tools: RosterTools; onDraft: (added: ShiftEntry[]) => void; onBack: () => void; onDone: () => void }) {
@@ -129,14 +101,5 @@ export function AbsentPane({ s, p, owner, tools, onBack, onDone }: { s: ShiftEnt
     <p style={para}>{tools.published ? 'This goes straight onto the week your staff can see. Nobody is texted or emailed.' : 'This goes straight onto the saved draft.'}</p>
     <button type="button" disabled={busy || (part && !(from < to))} style={{ ...full, opacity: busy || (part && !(from < to)) ? .5 : 1 }} onClick={() => void go()}>{busy ? 'Saving…' : `${tools.dirty ? 'Save my changes and ' : ''}${part ? 'cut the shift back' : 'mark absent'}`.replace(/^./, c => cap(c))}</button>
     <Back go={onBack} />
-  </>
-}
-
-export function CommentPane({ s, onKeep, onBack }: { s: ShiftEntry; onKeep: (notes: string | null) => void; onBack: () => void }) {
-  const [t, setT] = useState(s.notes ?? '')
-  return <>
-    <label style={lab}>Comment<textarea value={t} onChange={e => setT(e.target.value)} rows={3} maxLength={300} style={{ ...field, resize: 'vertical' }} /></label>
-    <p style={para}>They read it on the shift in their app once you publish.</p>
-    <button type="button" style={full} onClick={() => onKeep(t.trim() || null)}>{t.trim() ? 'Keep the comment' : 'Take the comment off'}</button><Back go={onBack} />
   </>
 }
