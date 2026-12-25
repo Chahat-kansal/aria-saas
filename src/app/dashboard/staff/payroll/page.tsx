@@ -8,7 +8,7 @@ import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
 
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa' }
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: 'var(--team-ok, #7FB897)', darkGreen: 'var(--team-accent, #2D5240)', border: 'var(--divider,rgba(232,237,231,0.08))', red: 'var(--team-bad, #ef4444)', amber: 'var(--team-warn, #f59e0b)', blue: 'var(--team-accent, #60a5fa)' }
 const INP = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
 const $ = (c: number) => `$${(c / 100).toFixed(2)}`
 
@@ -192,7 +192,7 @@ export default function PayrollPage() {
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 20 }}>
         {(['runs', 'settings'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
+          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? 'var(--team-on-accent, #9AD0B2)' : C.muted }}>
             {t === 'runs' ? 'Payroll runs' : 'Staff bank details'}
           </button>
         ))}
@@ -202,7 +202,7 @@ export default function PayrollPage() {
       {tab === 'runs' && (
         <>
           {/* New run form */}
-          <div style={{ background: 'rgba(45,82,64,0.08)', border: `1px solid ${C.green}33`, borderRadius: 12, padding: 16, marginBottom: 20 }}>
+          <div style={{ background: 'color-mix(in srgb, var(--team-accent, #2D5240) 8%, transparent)', border: `1px solid color-mix(in srgb, ${C.green} 20%, transparent)`, borderRadius: 12, padding: 16, marginBottom: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 600, color: C.green, marginBottom: 12 }}>New payroll run</p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div>
@@ -213,13 +213,13 @@ export default function PayrollPage() {
                 <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Period end</label>
                 <input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} style={INP} />
               </div>
-              <button onClick={create} disabled={creating} style={{ padding: '8px 20px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+              <button onClick={create} disabled={creating} style={{ padding: '8px 20px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
                 {creating ? 'Generating…' : '✦ Generate payroll run'}
               </button>
             </div>
             <p style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Pulls all approved timesheets in this period. Tax uses the ATO formula for payments from 1 July 2026.</p>
             <p style={{ fontSize: 14, color: C.muted, marginTop: 4 }}>Hours are only paid once: a timesheet already in another pay run is left out of a new one.</p>
-            {notice && <p role="status" style={{ fontSize: 14, color: C.text, marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', lineHeight: 1.5 }}>{notice}</p>}
+            {notice && <p role="status" style={{ fontSize: 14, color: C.text, marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)', lineHeight: 1.5 }}>{notice}</p>}
           </div>
 
           {loading ? <p style={{ color: C.muted }}>Loading…</p> : runs.length === 0 ? (
@@ -255,7 +255,7 @@ export default function PayrollPage() {
                         <p style={{ fontSize: 13, color: C.blue }}>{$(run.total_super_cents)}</p>
                         <p style={{ fontSize: 11, color: C.muted }}>super</p>
                       </div>
-                      <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 10, background: `${statusColor}20`, color: statusColor, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 10, background: `color-mix(in srgb, ${statusColor} 13%, transparent)`, color: statusColor, fontWeight: 600, whiteSpace: 'nowrap' }}>
                         {run.status}
                       </span>
                     </div>
@@ -267,37 +267,37 @@ export default function PayrollPage() {
                         <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                           {run.status === 'draft' && (
                             <button onClick={() => approve(run.id)} disabled={approving === run.id}
-                              style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 12 }}>
+                              style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 12 }}>
                               {approving === run.id ? 'Approving…' : '✓ Approve payroll run'}
                             </button>
                           )}
                           {/* TEAM-7 — only a run that is not approved can be cancelled; the server refuses anything else, and anyone but the owner. */}
                           {run.status === 'draft' && (
                             <button onClick={() => void cancel(run)} disabled={!linesReady || cancelling === run.id || approving === run.id}
-                              style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, background: 'transparent', color: '#FCA5A5', border: '1px solid rgba(248,113,113,0.5)', cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
+                              style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, background: 'transparent', color: 'var(--team-bad, #FCA5A5)', border: '1px solid color-mix(in srgb, var(--team-bad, #ef4444) 50%, transparent)', cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
                               {cancelling === run.id ? 'Cancelling…' : 'Cancel this pay run'}
                             </button>
                           )}
                           <button onClick={() => downloadABA(run.id)} disabled={!hasBanking}
                             title={!hasBanking ? 'Add staff bank details in the Settings tab first' : 'Download ABA file for internet banking'}
-                            style={{ padding: '7px 16px', borderRadius: 8, background: hasBanking ? 'rgba(96,165,250,0.1)' : 'transparent', color: hasBanking ? C.blue : C.muted, border: `1px solid ${hasBanking ? C.blue + '44' : C.border}`, cursor: hasBanking ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+                            style={{ padding: '7px 16px', borderRadius: 8, background: hasBanking ? 'color-mix(in srgb, var(--team-accent, #60a5fa) 10%, transparent)' : 'transparent', color: hasBanking ? C.blue : C.muted, border: `1px solid ${hasBanking ? `color-mix(in srgb, ${C.blue} 27%, transparent)` : C.border}`, cursor: hasBanking ? 'pointer' : 'not-allowed', fontSize: 12 }}>
                             ↓ Download ABA file {run.aba_generated_at ? '(generated)' : ''}
                           </button>
                           {!linesReady && <p style={{ fontSize: 13, color: C.muted, alignSelf: 'center' }}>Loading the pay lines…</p>}
                           {linesReady && !hasBanking && <p style={{ fontSize: 11, color: C.muted, alignSelf: 'center' }}>Add bank details in &quot;Staff bank details&quot; tab to enable ABA</p>}
                           {/* TEAM-5 — the only page with the pay slip check and the accountant files had no link to it. */}
                           <a href={`/dashboard/staff/payroll/${run.id}`}
-                            style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 16px', borderRadius: 8, background: 'transparent', color: C.text, border: `1px solid ${C.green}66`, fontSize: 14, textDecoration: 'none', fontWeight: 600 }}>
+                            style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 16px', borderRadius: 8, background: 'transparent', color: C.text, border: `1px solid color-mix(in srgb, ${C.green} 40%, transparent)`, fontSize: 14, textDecoration: 'none', fontWeight: 600 }}>
                             Pay slip check, super, STP and accountant files
                           </a>
                           <a href={`/print/payslip/${run.id}`} target="_blank"
-                            style={{ padding: '7px 16px', borderRadius: 8, background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.green}44`, fontSize: 12, textDecoration: 'none', fontWeight: 600 }}>
+                            style={{ padding: '7px 16px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-accent, #7FB897) 10%, transparent)', color: C.green, border: `1px solid color-mix(in srgb, ${C.green} 27%, transparent)`, fontSize: 12, textDecoration: 'none', fontWeight: 600 }}>
                             🖨 View &amp; print payslips
                           </a>
                         </div>
 
                         {run.status === 'cancelled' && <p style={{ fontSize: 14, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.</p>}
-                        {run.notes && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', lineHeight: 1.5 }}>{run.notes}</p>}
+                        {run.notes && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)', lineHeight: 1.5 }}>{run.notes}</p>}
                         {/* Line items table */}
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                           <thead>
@@ -337,7 +337,7 @@ export default function PayrollPage() {
 
                         {/* Fair Work penalty summary */}
                         {(run.line_items ?? []).some(l => (l as any).penalty_extra_cents > 0) && (
-                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 6%, transparent)', borderRadius: 8, border: `1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 20%, transparent)` }}>
                             <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>⚡ Fair Work penalty rates applied</p>
                             {(run.line_items ?? []).filter(l => (l as any).penalty_extra_cents > 0).map((l, i) => (
                               <p key={i} style={{ fontSize: 11, color: C.muted }}>
@@ -349,7 +349,7 @@ export default function PayrollPage() {
 
                         {/* FIX-MONEY-1 P2 — dates the public-holiday table cannot answer (past its coverage) */}
                         {(run.line_items ?? []).some(l => ((l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []).length > 0) && (
-                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 6%, transparent)', borderRadius: 8, border: `1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 20%, transparent)` }}>
                             <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>Public-holiday status unknown — check before approving</p>
                             <p style={{ fontSize: 11, color: C.muted }}>
                               Aria&apos;s holiday list does not cover {[...new Set((run.line_items ?? []).flatMap(l => (l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []))].sort().join(', ')}. Shifts on those dates were paid at their weekday/Saturday/Sunday rate; if any was a public holiday, the public-holiday penalty is missing.
@@ -359,7 +359,7 @@ export default function PayrollPage() {
 
                         {/* FIX-MONEY-1 P8 — what the award engine could not confirm (each priced at the higher rate) */}
                         {(run.line_items ?? []).some(l => ((l as { pay_flags?: string[] }).pay_flags ?? []).length > 0) && (
-                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 6%, transparent)', borderRadius: 8, border: `1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 20%, transparent)` }}>
                             <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>Check before approving</p>
                             {(run.line_items ?? []).filter(l => ((l as { pay_flags?: string[] }).pay_flags ?? []).length > 0).map((l, i) => (
                               <p key={i} style={{ fontSize: 11, color: C.muted }}>
@@ -371,7 +371,7 @@ export default function PayrollPage() {
 
                         {/* STP & compliance checklist — shown after approval */}
                         {run.status === 'approved' && (
-                          <div style={{ marginTop: 16, padding: '14px 16px', background: 'rgba(45,82,64,0.06)', borderRadius: 10, border: `1px solid rgba(127,184,151,0.2)` }}>
+                          <div style={{ marginTop: 16, padding: '14px 16px', background: 'color-mix(in srgb, var(--team-accent, #2D5240) 6%, transparent)', borderRadius: 10, border: `1px solid color-mix(in srgb, var(--team-accent, #7FB897) 20%, transparent)` }}>
                             <p style={{ fontSize: 13, fontWeight: 700, color: C.green, marginBottom: 10 }}>✅ Payroll approved — your next steps</p>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                               {[
@@ -434,7 +434,7 @@ export default function PayrollPage() {
                         <input value={e.account_name} onChange={ev => setBankEdits(p => ({ ...p, [m.id]: { ...e, account_name: ev.target.value } }))} style={{ ...INP, width: '100%' }} />
                       </div>
                       <button onClick={() => saveStaffBanking(m.id)} disabled={savingStaff === m.id}
-                        style={{ padding: '8px 14px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
+                        style={{ padding: '8px 14px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
                         {savingStaff === m.id ? 'Saving…' : 'Save'}
                       </button>
                     </div>

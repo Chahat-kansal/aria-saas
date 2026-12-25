@@ -14,6 +14,6 @@ export default function TimecardPage() {
     setAt({ staff: q.get('staff') || q.get('person'), week: w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : venueMonday(tz, new Date()) })
   }, [tz])
   if (!at) return null
-  if (!at.staff) return <div className="m-pad" style={{ padding: 24, color: 'var(--text-primary,#E8EDE7)', fontSize: 15 }}>No person was named. <a href={`/dashboard/staff/timesheets?week=${at.week}`} style={{ color: '#7FB897' }}>Open the week&apos;s timesheets</a> and choose someone.</div>
+  if (!at.staff) return <div className="m-pad" style={{ padding: 24, color: 'var(--text-primary,#E8EDE7)', fontSize: 15 }}>No person was named. <a href={`/dashboard/staff/timesheets?week=${at.week}`} style={{ color: 'var(--team-accent, #7FB897)' }}>Open the week&apos;s timesheets</a> and choose someone.</div>
   return <div className="m-pad" style={{ padding: '12px 20px', color: 'var(--text-primary,#E8EDE7)', fontFamily: 'Inter, sans-serif' }}><Timecard staffId={at.staff} week={at.week} /></div>
 }

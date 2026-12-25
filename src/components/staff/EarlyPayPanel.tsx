@@ -11,9 +11,9 @@ import { saveFetch } from '@/lib/api/save-fetch'
 interface Req { id: string; name: string; amount_cents: number; asked_at: string; status: string; earned_cents: number; signed_by: string; signed_at: string; authorisation_text: string; paid_at: string | null; taken_off_pay_cents: number; owing_cents: number; flags: string[]; can_settle: boolean; settled: { note: string } | null; cash: string | null; bank: { bsb: string | null; account: string | null } | null }
 interface Settings { on: boolean; share_pct: number; max_request_cents: number | null; max_period_cents: number | null; blackout_days: number; auto_approve: boolean; pay_day_anchor: string | null; pay_every_days: number | null; tips_split: string | null }
 interface Data { settings: Settings; requests: Req[]; out_cents: number; payout_connected: boolean }
-const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: '#D9822B' }
-const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(127,127,127,.35)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', marginTop: 5 }
-const btn = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: main ? 'none' : '1px solid rgba(127,127,127,.35)', background: main ? '#2D5240' : 'transparent', color: main ? '#fff' : C.text, fontSize: 14.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' })
+const C = { card: 'var(--bg-surface)', up: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: 'var(--team-warn, #D9822B)' }
+const field: React.CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid var(--divider, rgba(127,127,127,.35))', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', marginTop: 5 }
+const btn = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: main ? 'none' : '1px solid var(--divider, rgba(127,127,127,.35))', background: main ? 'var(--team-accent, #2D5240)' : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : C.text, fontSize: 14.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' })
 const money = (c: number) => '$' + ((Number(c) || 0) / 100).toFixed(2)
 const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 const WORDS: Record<string, string> = { waiting: 'waiting for you', approved: 'approved, not paid yet', declined: 'declined', paid: 'paid', cancelled: 'cancelled' }
@@ -35,7 +35,7 @@ export function EarlyPayPanel() {
       <b style={{ fontSize: 16 }}>Early pay</b>
       <p style={{ fontSize: 14.5, color: C.muted, lineHeight: 1.5, margin: '4px 0 8px' }}>Lets staff ask for part of the wages they have already earned, before pay day. You pay it from your own bank and it comes off their next pay, with their written agreement. No fees, no interest, and Aria never holds the money.</p>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15, cursor: 'pointer' }}>
-        <input type="checkbox" role="switch" checked={s.on} disabled={busy === 'set'} onChange={e => void put({ on: e.target.checked })} style={{ width: 24, height: 24, accentColor: '#2D5240', flexShrink: 0 }} />
+        <input type="checkbox" role="switch" checked={s.on} disabled={busy === 'set'} onChange={e => void put({ on: e.target.checked })} style={{ width: 24, height: 24, accentColor: 'var(--team-accent, #2D5240)', flexShrink: 0 }} />
         <span>Offer early pay at this venue</span>
       </label>
       {s.on && <>
@@ -49,7 +49,7 @@ export function EarlyPayPanel() {
           <label style={{ fontSize: 14, color: C.muted }}>Closed this many days before pay day<input inputMode="numeric" defaultValue={s.blackout_days} onBlur={e => { const n = Number(e.target.value); if (n >= 0 && n <= 14 && n !== s.blackout_days) void put({ blackout_days: n }) }} style={field} /></label>
           <label style={{ fontSize: 14, color: C.muted }}>Tips are shared<select value={s.tips_split ?? ''} onChange={e => void put({ tips_split: (e.target.value || null) as 'by_hours' | null })} style={field}><option value="">not set (staff see “unknown”)</option><option value="by_hours">by hours worked</option></select></label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14.5, cursor: 'pointer', gridColumn: '1 / -1' }}>
-            <input type="checkbox" role="switch" checked={s.auto_approve} disabled={busy === 'set'} onChange={e => void put({ auto_approve: e.target.checked })} style={{ width: 22, height: 22, accentColor: '#2D5240', flexShrink: 0 }} /><span>Approve requests inside these limits without asking me</span>
+            <input type="checkbox" role="switch" checked={s.auto_approve} disabled={busy === 'set'} onChange={e => void put({ auto_approve: e.target.checked })} style={{ width: 22, height: 22, accentColor: 'var(--team-accent, #2D5240)', flexShrink: 0 }} /><span>Approve requests inside these limits without asking me</span>
           </label>
         </div>}
         <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, margin: '10px 0 0' }}>Nobody under 18 gets early pay unless you have recorded a parent’s or guardian’s written agreement on their profile, and nobody whose date of birth is not on file. {d.out_cents > 0 ? `${money(d.out_cents)} is out now and comes off the next pays.` : ''}</p>

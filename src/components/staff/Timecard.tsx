@@ -12,9 +12,9 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { addDaysYmd } from '@/lib/date-au'
 import { hoursWords, LEAVE_WORDS, LINE_WORDS, money, type CardDay, type CardLine, type CardSheet, type Timecard as Card } from '@/lib/staff/timesheet-card'
 
-const C = { card: 'var(--bg-surface, #16211b)', raised: 'var(--bg-elevated, #1A2620)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.12))', deep: '#2D5240', amber: '#F2C078', green: '#9AD0B2' }
-const btn = (main = false): CSSProperties => ({ minHeight: 36, padding: '0 12px', borderRadius: 8, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', whiteSpace: 'nowrap' })
-const field: CSSProperties = { minHeight: 40, borderRadius: 8, border: '1px solid rgba(232,237,231,.24)', background: 'transparent', color: C.text, padding: '4px 8px', fontSize: 16, fontFamily: 'inherit', minWidth: 0, width: '100%', boxSizing: 'border-box' }
+const C = { card: 'var(--bg-surface, #16211b)', raised: 'var(--bg-elevated, #1A2620)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.12))', deep: 'var(--team-accent, #2D5240)', amber: 'var(--team-warn, #F2C078)', green: 'var(--team-ok, #9AD0B2)' }
+const btn = (main = false): CSSProperties => ({ minHeight: 36, padding: '0 12px', borderRadius: 8, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', background: main ? C.deep : 'transparent', color: main ? 'var(--team-on-accent, #fff)' : C.text, border: main ? '1px solid ' + C.deep : '1px solid var(--divider, rgba(232,237,231,.24))', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', whiteSpace: 'nowrap' })
+const field: CSSProperties = { minHeight: 40, borderRadius: 8, border: '1px solid var(--divider, rgba(232,237,231,.24))', background: 'var(--team-field, transparent)', color: C.text, padding: '4px 8px', fontSize: 16, fontFamily: 'inherit', minWidth: 0, width: '100%', boxSizing: 'border-box' }
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const longDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const hrs = (h: number | null) => (h == null ? 'unknown' : `${+h.toFixed(2)} h`)
@@ -208,7 +208,7 @@ function CorrectForm({ day, busy, refusedWords, onCancel, onSave }: { day: CardD
     <div className="tc-form">
       <b style={{ fontSize: 14 }}>{s ? `Correct the ${s.in} to ${s.out} entry on ${dayName(day.day)}` : `Add missed hours for ${dayName(day.day)}`}</b>
       <div className="tc-form-fields">
-        {day.sheets.length > 1 && <label>Which entry<select value={sheet} onChange={e => pick(e.target.value)} style={field}>{day.sheets.map(x => <option key={x.id} value={x.id} style={{ color: '#111' }}>{x.in} to {x.out}</option>)}</select></label>}
+        {day.sheets.length > 1 && <label>Which entry<select value={sheet} onChange={e => pick(e.target.value)} style={field}>{day.sheets.map(x => <option key={x.id} value={x.id} style={{ color: 'var(--text-primary, #E8EDE7)', background: 'var(--team-field, #1A2620)' }}>{x.in} to {x.out}</option>)}</select></label>}
         <label>Start<input data-testid="correction-in" type="time" value={from} onChange={e => setFrom(e.target.value)} style={field} /></label>
         <label>Finish<input data-testid="correction-out" type="time" value={to} onChange={e => setTo(e.target.value)} style={field} /></label>
         <label>Break, minutes<input data-testid="correction-break" inputMode="numeric" value={brk} onChange={e => setBrk(e.target.value.replace(/\D/g, ''))} style={field} /></label>
@@ -231,7 +231,7 @@ function LeaveForm({ day, busy, onCancel, onSave }: { day: string; busy: boolean
     <div className="tc-form">
       <b style={{ fontSize: 14 }}>Add a day of leave on {dayName(day)}</b>
       <div className="tc-form-fields">
-        <label>Kind of leave<select data-testid="timecard-leave-type" value={type} onChange={e => setType(e.target.value)} style={field}>{['annual', 'sick', 'compassionate', 'unpaid', 'other'].map(t => <option key={t} value={t} style={{ color: '#111' }}>{LEAVE_WORDS[t]}</option>)}</select></label>
+        <label>Kind of leave<select data-testid="timecard-leave-type" value={type} onChange={e => setType(e.target.value)} style={field}>{['annual', 'sick', 'compassionate', 'unpaid', 'other'].map(t => <option key={t} value={t} style={{ color: 'var(--text-primary, #E8EDE7)', background: 'var(--team-field, #1A2620)' }}>{LEAVE_WORDS[t]}</option>)}</select></label>
         <label className="tc-form-why">Why (kept with the leave)<input data-testid="timecard-leave-reason" value={why} onChange={e => setWhy(e.target.value)} placeholder="For example: called in sick at 7 am" style={field} /></label>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
