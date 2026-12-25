@@ -1,7 +1,7 @@
 // Bar 7 — every right-click item (empty time, a shift, a person) is reachable in at most 2 clicks.
 // The right-click is click one; every item on the list must be in sight in the menu that opens, so that choosing it is click two.
 // One item is then really used (Lock) and followed into the stored week and back onto the screen.
-import { must, sel, openRoster, saveDraft, seedDraft, weekShifts, addDays, person } from '../lib.mjs'
+import { must, openMenu, sel, openRoster, saveDraft, seedDraft, weekShifts, addDays, person } from '../lib.mjs'
 
 const ITEMS = {
   shift: ['edit', 'copy', 'cut', 'paste', 'give', 'find-cover', 'break', 'leave', 'unassign', 'lock', 'comment', 'take-off'],
@@ -24,7 +24,7 @@ export default async function (t) {
   }
   const miss = { shift: await menu(chip(), 'shift'), empty: await menu((await must(p, 'roster-cell', { 'staff-id': zara.id, day: thu })).first(), 'empty'), person: await menu((await must(p.locator(sel('roster-person-row', { 'staff-id': zara.id })), 'roster-person-name')).first(), 'person') }
   // ── use one: Lock, right-click then the item ──
-  await p.keyboard.press('Escape'); await chip().click({ button: 'right' }); await (await must(p, 'roster-menu-item', { action: 'lock' })).first().click(); await p.waitForTimeout(500)
+  await p.keyboard.press('Escape'); await chip().click({ button: 'right' }); await openMenu(p); await (await must(p, 'roster-menu-item', { action: 'lock' })).first().click(); await p.waitForTimeout(500)
   await saveDraft(p)
   await t.sabotage('the stored shift is unlocked again after it was saved', async () => { const r = (await db.rows('pos_rosters', `&week_start=eq.${W}`))[0]; await db.patch('pos_rosters', `id=eq.${r.id}`, { shifts: r.shifts.map(s => ({ ...s, locked: false })) }) })
   const s = (await weekShifts(db, W)).find(x => x.id === made[0].id)

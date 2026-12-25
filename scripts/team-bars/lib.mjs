@@ -133,7 +133,9 @@ export const appFetch = (p, method, url, body) => p.evaluate(async ([m, u, b]) =
 
 // ── third batch ──
 /** Right-click a thing, then the named item of the menu that opens: the two clicks of bar 7. */
-export async function menuPick(p, target, action) { await target.click({ button: 'right' }); await (await must(p, 'roster-menu-item', { action })).first().click(); await p.waitForTimeout(400) }
+export async function menuPick(p, target, action) { await target.click({ button: 'right' }); await openMenu(p); await (await must(p, 'roster-menu-item', { action })).first().click(); await p.waitForTimeout(400) }
+/** The menu ignores a press in its first sixth of a second, so a finger still down cannot choose by accident. A hand is slower than that; so is this. */
+export const openMenu = async p => { await must(p, 'roster-menu'); await p.waitForTimeout(300) }
 export const bodyText = async p => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ')
 /** "8 am", "8:06 am", "4:06 pm" and the 24-hour form, as a pattern: the ways a time may be written in words. */
 export const timeWords = hm => { const h = +hm.slice(0, 2), m = hm.slice(3), h12 = h % 12 || 12, ap = h < 12 ? 'am' : 'pm'; return new RegExp(`(\\b${h12}${m === '00' ? `(:00)?` : `[:.]${m}`}\\s?${ap}\\b|\\b0?${h}[:.]${m}\\b)`, 'i') }

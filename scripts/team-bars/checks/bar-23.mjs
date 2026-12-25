@@ -1,7 +1,7 @@
 // Bar 23 — exception to timecard to roster and back in 3 clicks, person and week kept, with next and previous person.
 // Roster and timecard can be open side by side on a laptop.
 // The person is one of last week's seeded problems (started 18 minutes late). Every click the check makes is counted.
-import { must, sel, sheetsOf, venueHm, venueYmd, addDays } from '../lib.mjs'
+import { must, openMenu, sel, sheetsOf, venueHm, venueYmd, addDays } from '../lib.mjs'
 
 export default async function (t) {
   const { db, key } = t, W = key.last_week_start, late = key.problems.find(x => x.kind === 'late_in'), id = late.staff_member_id
@@ -25,7 +25,7 @@ export default async function (t) {
   // click 3: back to the timecard
   // The contract lets the way back be on the row or in the person's menu. Opening a menu is a click too, and is counted: the bar is 3 in all.
   const way = p.locator(sel('roster-to-timecard')).first(), onRow = await way.waitFor({ timeout: 3000 }).then(() => true, () => false)
-  if (!onRow) { await (await must(focus, 'roster-person-name')).first().click({ button: 'right' }); clicks++; await must(p, 'roster-to-timecard') }
+  if (!onRow) { await (await must(focus, 'roster-person-name')).first().click({ button: 'right' }); clicks++; await openMenu(p); await must(p, 'roster-to-timecard') }
   await way.click(); clicks++
   kept.push((await card().waitFor({ timeout: 30000 }).then(() => true, () => false)) ? 'timecard' : 'timecard LOST')
   // A reload must land on the same person and week: the address has to hold both.

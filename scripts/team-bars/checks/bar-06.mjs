@@ -1,7 +1,7 @@
 // Bar 6 — add a shift in one drag in under 3 seconds. Move it in one drag. Copy it to 4 other days in 3 actions.
 // On a phone the plan asks for one shift added (or moved): tap "+", tap a usual shift.
 // Next week is empty in the seed, so everything on it afterwards was put there by this check. The paths are in CONTRACT.md.
-import { must, sel, openRoster, setView, saveDraft, weekShifts, addDays, person, ms } from '../lib.mjs'
+import { must, openMenu, sel, openRoster, setView, saveDraft, weekShifts, addDays, person, ms } from '../lib.mjs'
 
 const ADD_MS = 3000
 export default async function (t) {
@@ -50,7 +50,7 @@ export default async function (t) {
     moved = after.length === 1 && after[0].staff_member_id === other.id && after[0].start_time.slice(0, 10) === wed && after[0].start_time.slice(11, 16) === first[0]?.start_time.slice(11, 16)
     t.stored('one drag moves it to another person and day, same times, and that is what is stored', moved, after.length === 1 ? `stored for ${after[0].staff_name} on ${after[0].start_time.slice(0, 10)} at ${after[0].start_time.slice(11, 16)}` : `${after.length} shifts stored`, `${other.first_name} on ${wed}, same times`)
     // ── copy to 4 other days: right-click, Copy, one drag across four cells of the row ──
-    await chipsOf(other, wed).first().click({ button: 'right' }); actions++
+    await chipsOf(other, wed).first().click({ button: 'right' }); actions++; await openMenu(p);
     await (await must(p, 'roster-menu-item', { action: 'copy' })).first().click(); actions++
     const a = await mid(await cell(other, addDays(W, 3))), z = await mid(await cell(other, addDays(W, 6)))
     await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await p.mouse.down(); for (let i = 1; i <= 16; i++) await p.mouse.move(a.x + a.width / 2 + (z.x + z.width / 2 - a.x - a.width / 2) * i / 16, a.y + a.height / 2); await p.mouse.up(); actions++
