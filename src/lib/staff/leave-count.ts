@@ -39,7 +39,7 @@ export interface LeaveFacts {
   /** true, false, or null when the table does not reach that date. */
   holiday: (day: string) => boolean | null
 }
-export interface LeaveDay { day: string; hours: number; basis: LeaveBasis }
+export interface LeaveDay { day: string; hours: number; basis: LeaveBasis; /** When in the day the work would have been, break taken out where its time is known. Missing = no times to go on. */ work?: Array<[from: number, to: number]> }
 export interface LeaveCount {
   /** Hours the leave uses; null = Aria has nothing to go on. */
   hours: number | null
@@ -64,6 +64,11 @@ export function hoursIn(s: WorkSpan, w?: { from: number; to: number }): number {
 }
 /** A shift that does not say when its break is (a repeating pattern never does) takes it from the same shift on recent rosters. */
 const withBreak = (s: WorkSpan, u: { from: string; to: string; break_minutes?: number; break_at?: string | null } | null | undefined): WorkSpan => (!s.break_at && u?.break_at && u.from === s.start_time.slice(11, 16) && u.to === s.end_time.slice(11, 16) && u.break_minutes === (Number(s.break_minutes) || 0) ? { ...s, break_at: u.break_at } : s)
+/** The stretches of a shift (or of the part inside a window) somebody would have been working. */
+function workIn(s: WorkSpan, w?: { from: number; to: number }): Array<[number, number]> {
+  const a = Math.max(ms(s.start_time), w?.from ?? -Infinity), z = Math.min(ms(s.end_time), w?.to ?? Infinity), rest = s.break_at ? breakWindow({ start_time: s.start_time, end_time: s.end_time, break_minutes: Number(s.break_minutes) || 0, break_at: s.break_at }) : null
+  return (rest ? [[a, Math.min(z, rest.from)], [Math.max(a, rest.to), z]] as Array<[number, number]> : [[a, z]] as Array<[number, number]>).filter(([x, y]) => y > x)
+}
 const weekday = (day: string) => (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7
 
 /** What somebody usually works, from published weeks they were on: a weekday counts when they worked it in at least half of them. Two weeks or nothing. */
@@ -103,15 +108,15 @@ export function countLeave(f: LeaveFacts, from: string, to: string, part: Window
       const spans: WorkSpan[] = basis === 'roster' || basis === 'pattern' ? (rostered.length ? rostered : planned).filter(s => s.start_time.slice(0, 10) === d).map(s => withBreak(s, f.usual?.[weekday(d)])) : []
       const wd = weekday(d), u = basis === 'usual' ? f.usual![wd] : null, flat = basis === 'agreed' && wd < 5 ? agreed! / 5 : basis === 'unknown' && wd < 5 ? 1 : 0
       const w = part ? { from: ms(`${d}T${part.from}`), to: ms(`${d}T${part.to}`) } : undefined, asked = w ? (w.to - w.from) / 3600_000 : Infinity
-      let hours = spans.reduce((t, s) => t + hoursIn(s, w), 0)
-      if (u) { const end = u.to <= u.from ? addDaysYmd(d, 1) : d, s = { start_time: `${d}T${u.from}`, end_time: `${end}T${u.to}`, break_minutes: u.break_minutes, break_at: u.break_at }, all = hoursIn(s); hours = w && all > 0 ? u.hours * hoursIn(s, w) / all : u.hours }
+      let hours = spans.reduce((t, s) => t + hoursIn(s, w), 0), work = spans.flatMap(s => workIn(s, w))
+      if (u) { const end = u.to <= u.from ? addDaysYmd(d, 1) : d, s = { start_time: `${d}T${u.from}`, end_time: `${end}T${u.to}`, break_minutes: u.break_minutes, break_at: u.break_at }, all = hoursIn(s); work = workIn(s, w); hours = w && all > 0 ? u.hours * hoursIn(s, w) / all : u.hours }
       // With no times to hold it against, part of a day is the hours asked for, never more than the day.
       if (flat) hours = basis === 'unknown' ? (w ? asked : flat) : Math.min(flat, asked)
       if (!(hours > 0)) continue
       const h = f.holiday(d)
       if (h) { holidays.push(d); continue }
       if (h === null) unknown.push(d)
-      week.push({ day: d, hours, basis })
+      week.push({ day: d, hours, basis, ...(work.length ? { work } : {}) })
     }
     const sum = week.reduce((t, x) => t + x.hours, 0)
     if (basis !== 'unknown' && sum > week38 + 1e-9) { capped = true; for (const x of week) x.hours *= week38 / sum }

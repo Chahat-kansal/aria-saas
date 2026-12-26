@@ -4,7 +4,8 @@ import { minimumLeft, visits } from './engagements'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
 import { localWallClock, priceShiftPay, type PayFlag, type PayLine } from './award-pay'
-import { leaveLines, mergePayLines, type RunPayLine } from './payroll-lines'
+import type { LoadingItem } from './leave-loading'
+import { leaveLines, loadingLines, mergePayLines, type RunPayLine } from './payroll-lines'
 import { payExtras, type PayPerson } from './award-rules'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { mondayOf, venueDayWindow } from './schedule-week'
@@ -48,7 +49,10 @@ export interface PayrollLineItem {
   /** TEAM-7 — `id`/`per`, `leave_id`/`dates` and the deduction's `id` say exactly what was paid, so it is paid once (payroll-once.ts). A run saved before has none. */
   allowance_items?: Array<{ label: string; cents: number; super: boolean; id?: string; per?: 'pay' | 'hour' }>
   leave_items?: Array<{ leave_type: string; hours: number; cents: number; leave_id?: string; dates?: string[] }>
+  /** Paid leave and any loading on it. */
   leave_pay_cents?: number
+  /** TEAM-8 — the award's extra payment on annual leave, its own item (leave-loading.ts). In gross, tax, super and leave_pay_cents. A run made before this has none. */
+  leave_loading_items?: LoadingItem[]
   deduction_items?: Array<{ label: string; cents: number; paid_to: string | null; id?: string }>
   deductions_cents?: number
   /** TEAM-7 job 9 — corrections to closed weeks paid on this run (payroll-corrections.ts). In gross, tax and super; not in wages_cents or hours_worked. */
@@ -410,7 +414,7 @@ export async function savePayrollRunChecked(
       net_estimate_cents: l.net_pay_cents,
       timesheet_ids: l.timesheet_ids,
       // Job 8 — the split by type, and any correction, on the stored line itself: with paid leave they are the pay before allowances.
-      pay_lines: [...(l.pay_lines ?? []), ...leaveLines(l.leave_items), ...(l.correction_items ?? []).map(c => ({ type: 'correction', label: 'Correction', hours: null, rate_cents: null, cents: c.cents, reason: c.label, correction_id: c.id }))],
+      pay_lines: [...(l.pay_lines ?? []), ...leaveLines(l.leave_items), ...loadingLines(l.leave_loading_items), ...(l.correction_items ?? []).map(c => ({ type: 'correction', label: 'Correction', hours: null, rate_cents: null, cents: c.cents, reason: c.label, correction_id: c.id }))],
   })))
   if (linesErr) {
     console.error('[payroll] staff lines were not saved:', linesErr.message)

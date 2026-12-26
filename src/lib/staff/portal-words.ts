@@ -936,6 +936,7 @@ const SLIPS = block({
   'These lines add up to the pay for the hours above. They are not extra pay.': ['这些项目合计等于上面工时的工资，不是额外工资。', 'ये पंक्तियाँ मिलाकर ऊपर के घंटों का वेतन बनती हैं। यह अलग से वेतन नहीं है।', 'Các dòng này cộng lại bằng tiền lương cho số giờ ở trên. Đây không phải lương thêm.', 'مجموع هذه البنود هو أجر الساعات أعلاه. وليست أجرًا إضافيًا.', 'यी पङ्क्तिहरूको जोड माथिको घण्टाको तलब हो। यो थप तलब होइन।'],
   'The reason under each line is in English: it is the wording the pay was worked out from.': ['每一项下面的说明是英文：那是计算工资所依据的原文。', 'हर पंक्ति के नीचे का कारण अंग्रेज़ी में है: वेतन का हिसाब उन्हीं शब्दों से हुआ है।', 'Lý do dưới mỗi dòng bằng tiếng Anh: đó là nguyên văn dùng để tính lương.', 'السبب أسفل كل بند بالإنجليزية: وهو النص الذي حُسب الأجر بموجبه.', 'हरेक पङ्क्तिमुनिको कारण अङ्ग्रेजीमा छ: तलबको हिसाब त्यही शब्दबाट गरिएको हो।'],
   '{kind}, {n} hours': ['{kind}，{n} 小时', '{kind}, {n} घंटे', '{kind}, {n} giờ', '{kind}، {n} ساعات', '{kind}, {n} घण्टा'],
+  'Annual leave loading': ['年假附加津贴（leave loading）', 'वार्षिक छुट्टी की लोडिंग', 'Phụ trội phép năm (leave loading)', 'علاوة الإجازة السنوية (leave loading)', 'वार्षिक बिदाको लोडिङ'],
   'Gross pay': ['税前工资总额', 'कुल वेतन (टैक्स से पहले)', 'Tổng lương trước thuế', 'إجمالي الأجر قبل الضريبة', 'कुल तलब (करअघि)'],
   'Tax withheld': ['代扣税款', 'काटा गया टैक्स', 'Thuế đã khấu trừ', 'الضريبة المقتطعة', 'काटिएको कर'],
   'paid to {who}': ['付给 {who}', '{who} को दिया गया', 'trả cho {who}', 'دُفع إلى {who}', '{who} लाई तिरिएको'],

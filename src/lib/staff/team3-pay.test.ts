@@ -379,7 +379,8 @@ describe('the whole path, against the fake database', () => {
     // TEAM-7 (25 Dec 2026) — the stored leave now also says which leave row and which days it paid, so they are paid once. Hours and dollars are unchanged.
     expect(kit.leave_items).toEqual([{ leave_type: 'annual', hours: 15.2, cents: 45600, leave_id: 'lv', dates: ['2026-12-17', '2026-12-18'] }])   // 2 days × 7.6 h × $30
     expect(kit.deduction_items).toEqual([{ label: 'Staff meals', cents: 1500, paid_to: 'Sip Cafe', id: kit.deduction_items![0].id }])
-    expect(kit.gross_pay_cents).toBe(kit.wages_cents! + 45600)
+    // TEAM-8 — the retail award's loading on annual leave (cl. 28.3): 15.2 h x $30 x 17.5% = $79.80.
+    expect(kit.leave_loading_items).toMatchObject([{ cents: 7980, hours: 15.2, award: 'retail' }]); expect(kit.gross_pay_cents).toBe(kit.wages_cents! + 45600 + 7980)
     expect(kit.net_pay_cents).toBe(kit.gross_pay_cents - kit.tax_withheld_cents - 1500)
   })
   it('the owner’s run view checks the pay slips, gives the super date and files, and lodging is inert', async () => {

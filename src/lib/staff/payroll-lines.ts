@@ -10,6 +10,7 @@
  * pay slip must show what the run actually paid. A run made before this has no split, and the screen says so.
  */
 import { PAY_LINE_LABEL, type PayLine, type PayLineType } from './award-pay'
+import { LOADING_LABEL, type LoadingItem } from './leave-loading'
 
 /** `timesheet_higher`: the timesheets had already recorded more than the engine works out; the higher figure is paid and this line is the difference. */
 export type RunPayLineType = PayLineType | 'timesheet_higher'
@@ -62,3 +63,7 @@ export const leaveLines = (items: Array<{ leave_type: string; hours: number; cen
   const d = [...(l.dates ?? [])].sort(), au = (x: string) => `${Number(x.slice(8, 10))}/${Number(x.slice(5, 7))}`, label = LEAVE_LABEL[l.leave_type] ?? `${l.leave_type.replace(/_/g, ' ')} leave`
   return { type: 'leave', label, hours: l.hours, rate_cents: l.hours > 0 ? Math.round(l.cents / l.hours) : 0, cents: l.cents, reason: `${label}${d.length ? ` for ${au(d[0])}${d.length > 1 ? ` to ${au(d[d.length - 1])}` : ''}` : ''}, paid at the base rate. It is not in the hours worked.` }
 })
+
+export interface LoadingLine { type: 'leave_loading'; label: string; hours: number; rate_cents: number; cents: number; reason: string }
+/** TEAM-8 — the loading on annual leave as its own type of pay, read from the run's own `leave_loading_items`. `rate_cents` is what it adds to each hour of leave. */
+export const loadingLines = (items: LoadingItem[] | null | undefined): LoadingLine[] => (items ?? []).filter(l => l.cents > 0).map(l => ({ type: 'leave_loading', label: LOADING_LABEL, hours: l.hours, rate_cents: l.hours > 0 ? Math.round(l.cents / l.hours) : 0, cents: l.cents, reason: l.reason }))

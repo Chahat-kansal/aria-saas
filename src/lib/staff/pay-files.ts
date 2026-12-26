@@ -37,6 +37,7 @@ export function stpData(run: FileRun, lines: PayrollLineItem[], employer: { name
         tfn_on_file: p ? p.tfn_on_file : null, tax_free_threshold_claimed: l.tax_free_threshold,
         gross: d(l.gross_pay_cents), wages_including_penalties_and_loadings: d(wagesOf(l)),
         paid_leave: (l.leave_items ?? []).map(x => ({ kind: x.leave_type, hours: x.hours, amount: d(x.cents) })),
+        annual_leave_loading: (l.leave_loading_items ?? []).map(x => ({ hours: x.hours, amount: d(x.cents) })),
         allowances: (l.allowance_items ?? []).map(x => ({ label: x.label, amount: d(x.cents) })),
         payg_withheld: d(l.tax_withheld_cents), super_guarantee: d(l.super_cents), super_rate_pct: l.superannuation_rate,
         after_tax_deductions: (l.deduction_items ?? []).map(x => ({ label: x.label, amount: d(x.cents), paid_to: x.paid_to })),
