@@ -46,9 +46,10 @@ describe('what a day is before a shift is on it', () => {
     expect(cellState('a', '2026-12-22', away, cant)).toEqual({ leave: { word: 'Leave', asked: false, part: false }, cant: null })
     expect(cellState('b', '2026-12-22', away, cant).leave).toEqual({ word: 'Asked for leave', asked: true, part: false })
     expect(cellState('c', '2026-12-22', away, cant).leave).toEqual({ word: 'Leave 9a-1p', asked: false, part: true })
-    expect(cellState('d', '2026-12-22', away, cant)).toEqual({ leave: null, cant: { word: 'Can’t work', whole: true } })
-    expect(cellState('e', '2026-12-22', away, cant).cant).toEqual({ word: 'Until 3p', whole: false })
-    const some = (from: string | null, until: string | null) => cellState('z', '2026-12-22', [], [{ staff_member_id: 'z', day_of_week: 2, unavailable_from: from, unavailable_until: until } as never]).cant?.word; expect(some('00:00', '15:30')).toBe('From 3:30p'); expect(some('09:00', '12:00')).toBe('Not 9a-12p'); expect(some('15:00', '23:59')).toBe('Until 3p')
+    expect(cellState('d', '2026-12-22', away, cant)).toEqual({ leave: null, cant: { word: 'Can’t work', full: 'Can’t work', whole: true } })
+    // TEAM-8 — "3p" was not clear enough, and "Until" alone did not say which side of it they can work: the hover, the phone and a screen reader get the whole sentence.
+    expect(cellState('e', '2026-12-22', away, cant).cant).toEqual({ word: 'Until 3 pm', full: 'Can’t work from 3 pm', whole: false })
+    const some = (from: string | null, until: string | null) => cellState('z', '2026-12-22', [], [{ staff_member_id: 'z', day_of_week: 2, unavailable_from: from, unavailable_until: until } as never]).cant; expect(some('00:00', '15:30')).toMatchObject({ word: 'From 3:30 pm', full: 'Can’t work until 3:30 pm' }); expect(some('09:00', '12:00')).toMatchObject({ word: 'Not 9 am-12 pm', full: 'Can’t work 9 am to 12 pm' }); expect(some('17:00', null)).toMatchObject({ word: 'Until 5 pm', full: 'Can’t work from 5 pm' })
     expect(cellState('a', '2026-12-24', away, cant)).toEqual({ leave: null, cant: null })
     expect(cellState('d', '2026-12-22', [{ ...away[0], staff_id: 'd' }], cant)).toMatchObject({ leave: { word: 'Leave' }, cant: { whole: true } })
   })

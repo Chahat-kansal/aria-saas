@@ -15,10 +15,10 @@ import { readTeamSettings } from './team-settings'
 export const WEEKS_BACK = 4, WEEKS_AHEAD = 4
 export interface MyRoster { /** When this was read: said on the page when a kept copy is shown. */ now: string; timezone: string; today: string; monday: string; weeks: MyWeek[]; shifts: OwnShift[]; with: Record<string, string[]>; asks: MyAsk[] }
 
-/** First names of whoever is on at the same time and place. */
+/** First names of whoever is on at the same time and place, those in the same area first: they are who this person will stand beside. */
 export function matesOf(s: Pick<OwnShift, 'shift_id' | 'start_time' | 'end_time'>, all: RosteredShift[], me: string, first: (id: string) => string | undefined): string[] {
-  const site = all.find(o => o.id === s.shift_id)?.outlet_id
-  return [...new Set(all.filter(o => o.published && o.staff_member_id !== me && !o.declined_at && !o.absent && (!site || !o.outlet_id || o.outlet_id === site) && o.start_time < s.end_time && o.end_time > s.start_time).map(o => first(o.staff_member_id) ?? o.staff_name.split(' ')[0]))]
+  const own = all.find(o => o.id === s.shift_id), site = own?.outlet_id, near = (o: RosteredShift) => Number(!(own?.area_name && o.area_name === own.area_name))
+  return [...new Set(all.filter(o => o.published && o.staff_member_id !== me && !o.declined_at && !o.absent && (!site || !o.outlet_id || o.outlet_id === site) && o.start_time < s.end_time && o.end_time > s.start_time).sort((a, b) => near(a) - near(b)).map(o => first(o.staff_member_id) ?? o.staff_name.split(' ')[0]))]
 }
 
 export async function loadMyRoster(id: PortalIdentity, now = new Date()): Promise<MyRoster> {

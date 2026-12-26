@@ -127,7 +127,7 @@ function Shell({ children }: { children: ReactNode }) {
   if (!isPublicPage && !isKiosk && checking) {
     return (
       <div className="min-h-screen flex items-center justify-center"
-        style={{ background: T.bg }}>
+        style={{ background: T.bg, color: T.ink }}>
         <div className="w-5 h-5 rounded-full border-2 animate-spin"
           style={{ borderColor: '#7FB897', borderTopColor: 'transparent' }} />
       </div>

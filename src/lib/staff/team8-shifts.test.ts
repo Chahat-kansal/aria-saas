@@ -150,6 +150,12 @@ describe('being told', () => {
     expect((await told()).sort()).toEqual(['Your manager agreed that you can’t work Tue 22 Dec 17:00–24:00.', 'Your manager agreed to the usual week you asked for. It counts from now.', 'Your manager did not agree that you can’t work Wed 23 Dec. You can still be rostered then.']); expect(await told(MIA)).toEqual([])
     for (const m of rowsOf('staff_messages').filter(r => String(r.subject).startsWith('days|'))) expect(m).toMatchObject({ held_reason: null, sent_at: NOW.toISOString() }); expect(pushed).toEqual([])
   })
+  it('unread: a chat message is counted once, as a chat; its copy for the phone buzz and anything read are not', async () => {
+    const msg = (n: number, x: J) => rowsOf('staff_messages').push({ id: uid(n), business_id: 'b1', sender_id: MIA, recipient_id: null, subject: 'Hi', body: 'x', is_broadcast: true, thread_id: null, created_at: NOW.toISOString(), read_at: null, held_reason: null, scheduled_for: null, sent_at: null, ...x })
+    msg(62, {}); msg(63, { is_broadcast: false, recipient_id: SAM, read_at: NOW.toISOString() }); roster(NEXT, [shift('s', SAM, '2026-12-22', '09:00', '17:00')]); await syncNotices('b1')
+    const stored = rowsOf('staff_messages').filter(m => m.recipient_id === SAM && !m.read_at); expect(stored.map(m => String(m.subject).split('|')[0]).sort()).toEqual(['message', 'message', 'roster'])   // three rows stored for this person…
+    expect((await call(INBOX, 'GET', undefined, '?count=1')).body).toEqual({ chat: 1, notices: 1 })   // …and two new things: the chat to everyone, and the roster
+  })
   it('one count: Home, the tab and the inbox say the same number', async () => {
     roster(NEXT, [shift('s', SAM, '2026-12-22', '09:00', '17:00')]); await syncNotices('b1'); rowsOf('staff_messages').push({ id: uid(60), business_id: 'b1', sender_id: MIA, recipient_id: SAM, subject: 'Hi', body: 'x', is_broadcast: false, thread_id: null, created_at: NOW.toISOString(), read_at: null, held_reason: null, scheduled_for: null, sent_at: null })
     const h = await loadHome(me(), NOW), tab = (await call(INBOX, 'GET', undefined, '?count=1')).body, page = (await call(INBOX)).body, all = (await call(NOTICES)).body.unread; expect(tab.chat + tab.notices).toBeGreaterThan(1); expect(h.unread + h.alerts_new).toBe(tab.chat + tab.notices); expect(page.new).toBe(tab.chat + tab.notices); expect(all).toBe(tab.notices)
@@ -182,6 +188,8 @@ describe('on the phone', () => {
     return { ...k, all, tap } }
   /** Our own words still in English: names, areas and typed words carry translate="no". */
   const english = (e: Element) => { const c = e.cloneNode(true) as HTMLElement; c.querySelectorAll('[translate="no"],option,style').forEach(o => o.remove()); return [...new Set([c.textContent ?? '', ...[...c.querySelectorAll('[aria-label],[placeholder]')].flatMap(x => [x.getAttribute('aria-label') ?? '', x.getAttribute('placeholder') ?? ''])].join(' ').match(/[A-Za-z]{3,}/g) ?? [])] }
+  /** Words with no colour set on them or anything round them: they take the dark dashboard's pale grey, unreadable on white (it happened on the pay slip). */
+  const noInk = (k: { dom: { window: { document: Document } } }) => { const out: string[] = [], walk = (n: Node, ink: boolean) => { if (n.nodeType === 3) { if (!ink && n.textContent!.trim()) out.push(n.textContent!.trim()); return } if (n.nodeType !== 1) return; const e = n as HTMLElement, on = ink || !!e.style?.color; if (!['STYLE', 'OPTION'].includes(e.tagName)) e.childNodes.forEach(c => walk(c, on)) }; walk(k.dom.window.document.body, false); return out }
   it.each(['zh', 'ne', 'ar'])('in %s: no English of ours on Home, the sheets, My roster or Availability', async lang => {
     vi.useRealTimers(); const day2 = own('b', '2026-12-19', { declined_at: 'x', decline_reason: "I'm sick", tasks: [{ id: 't', title: 'Clean fridge', done_at: null }], moved_from: { start: '2026-12-20T09:00:00', end: '2026-12-20T14:00:00', at: 'x' }, by_aria: 'auto', break_at: '11:00' }), o = { id: 'o', start: '2026-12-19T09:00:00', end: '2026-12-19T13:00:00', role: 'Bar', notes: 'Bring keys', asked: false, lacks: null, auto: true, adds_cents: null }
     const ask = { id: 'q', words: 'You are offering Sat 19 Dec 09:00–14:30', message: null, mine: true, stage: 'colleague', kind: 'offer', shift_id: 'b', waiting_for: 'someone who is free' }
@@ -192,10 +200,10 @@ describe('on the phone', () => {
       const k = await screens(`export { default as P } from '@/app/staff/portal/${file}page'; export { WordsProvider } from '@/components/staff-app/words'`, c => (c.url.endsWith('/portal/home') ? { body: h } : c.url.includes('view=roster') ? { body: { now: NOW.toISOString(), timezone: 'Australia/Melbourne', today: '2026-12-16', monday: W, weeks, shifts: [own('a', '2026-12-18'), day2], with: { a: ['Mia'] }, asks: [ask] } } : c.url.endsWith('/calendar') ? { body: { on: true } } : c.url.endsWith('/availability') ? { body: { availability: days3, standing: [], declined: [], asks: true, week: 'waiting', today: '2026-12-16', seen: ['m', 'm2'] } } : c.url.endsWith('/wants') ? { body: { person: null, owner: { min: 20, max: 30, shifts: null, at: 'x' } } } : c.url.endsWith('/papers') ? { body: { to_read: ['Till'], welcome: { words: 'Hi all', buddy: 'Ben', video: null, tasks: [{ id: 't', title: 'Get keys', done: false }] }, buddy_for: ['Al'], paperwork: { left: ['Tax form'], link: '/x' }, signed: [] } } : c.url.includes('requests?') ? { body: { people: [] } } : { status: 404 }))
       k.dom.window.localStorage.setItem('aria-staff-lang', lang); await k.open(k.React.createElement(k.X.WordsProvider, null, k.React.createElement(k.X.P))); const doc = k.dom.window.document, tap = async (id: string) => k.run(() => doc.querySelector(`[data-testid="${id}"]`)!.dispatchEvent(new k.dom.window.MouseEvent('click', { bubbles: true })))
       // Mia is a name inside a sentence the server wrote.
-      const mine = () => english(doc.body).filter(x => x !== 'Mia')
+      const mine = () => { expect(noInk(k), `no colour on ${file || 'home'}`).toEqual([]); return english(doc.body).filter(x => x !== 'Mia') }
       if (file === 'availability/') { expect(mine()).toEqual([]); for (const x of ['avail-day', 'avail-add-date']) { await tap(x); expect(mine()).toEqual([]); await k.run(() => doc.querySelector<HTMLElement>('.team-sheet button')!.dispatchEvent(new k.dom.window.MouseEvent('click', { bubbles: true }))) } }
       else if (file) { expect(mine()).toEqual([]); await k.run(() => doc.querySelector('[data-day="2026-12-19"]')!.dispatchEvent(new k.dom.window.MouseEvent('click', { bubbles: true }))); expect(mine()).toEqual([]) }
-      else { expect(mine()).toEqual([]); for (const s of ['shift-cant', 'shift-offer', 'shift-swap']) { await tap(s); expect(english(doc.querySelector('.team-sheet')!)).toEqual([]); await k.run(() => doc.querySelector<HTMLElement>('.team-sheet button')!.dispatchEvent(new k.dom.window.MouseEvent('click', { bubbles: true }))) } }
+      else { expect(mine()).toEqual([]); for (const s of ['shift-cant', 'shift-offer', 'shift-swap']) { await tap(s); expect(noInk(k), s).toEqual([]); expect(english(doc.querySelector('.team-sheet')!)).toEqual([]); await k.run(() => doc.querySelector<HTMLElement>('.team-sheet button')!.dispatchEvent(new k.dom.window.MouseEvent('click', { bubbles: true }))) } }
       await k.close()
     }
   })
@@ -203,7 +211,12 @@ describe('on the phone', () => {
   it('Home: the next shift with day, times, area, break and who is on; two taps tell the manager', async () => {
     const k = await page('', c => (c.url.endsWith('/portal/home') ? { body: home() } : c.method === 'POST' ? { body: { ok: true } } : { status: 404 })), n = k.all('next-shift')[0]
     expect(n.dataset).toMatchObject({ case: 'this-week', shiftId: 'a', day: '2026-12-18', start: '09:00', end: '14:30' }); for (const w of ['Friday', '9 am to 2:30 pm', 'Bar', '30 min break', 'Mia, Ben']) expect(n.textContent).toContain(w); expect(k.all('unread-count')[0].dataset.count).toBe('3')
+    expect((await import('./my-roster')).matesOf({ shift_id: 'a', start_time: 'T09', end_time: 'T17' }, [['a', 'Bar', SAM], ['b', 'Floor', BEN], ['c', 'Bar', MIA]].map(([id, area_name, who]) => ({ id, area_name, staff_member_id: who, staff_name: who, published: true, outlet_id: null, start_time: 'T09', end_time: 'T17' })) as never, SAM, first)).toEqual(['Mia', 'Ben'])
     await k.tap('shift-cant'); await k.tap('cant-reason'); expect(k.calls.find(c => c.method === 'POST')!.body).toMatchObject({ shift_id: 'a', answer: 'decline', reason: "I'm sick" }); await k.close()
+  })
+  it('Home: everybody on is named, however many, and both ends of an afternoon shift say pm', async () => {
+    const names = Array.from({ length: 19 }, (_, i) => `Name${i}`), k = await page('', c => (c.url.endsWith('/portal/home') ? { body: home({ shifts: [{ ...own('a', '2026-12-18'), start_time: '2026-12-18T14:30:00', end_time: '2026-12-18T20:30:00' }], with: { a: names } }) } : { status: 404 }))
+    const t = k.all('next-shift')[0].textContent!; expect(t).toContain('2:30 pm to 8:30 pm'); for (const n of names) expect(t).toContain(n); await k.close()
   })
   it('Home: open shifts with my pay, asked for in two taps, waiting with a way back, and the shift above keeps its words', async () => {
     let asked = false; const o = { id: 'o', start: '2026-12-19T09:00:00', end: '2026-12-19T13:00:00', role: 'Bar', notes: null, asked: false, lacks: null, auto: false, adds_cents: 12000 }
