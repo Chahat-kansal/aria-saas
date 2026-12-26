@@ -1,5 +1,5 @@
 // CANOPY-SHIFT-1 + CANOPY-OS-1 — a whole day on the desktop, in a real browser against the pretend database.
-//   DDL=drafts node scripts/phone-pass/fake-supabase.mjs 54399  ·  next start -p 3199  ·  node scripts/phone-pass/canopy-flow.mjs --all --width 1440
+//   node scripts/phone-pass/fake-supabase.mjs 54399  ·  next start -p 3199  ·  node scripts/phone-pass/canopy-flow.mjs --all --width 1440
 import { p, c, BASE, FAKE, shot, step, rows, is, finish } from './till-browser.mjs'
 const H = { apikey: 'stub', 'content-type': 'application/json' }, biz = '11111111-1111-4111-8111-111111111111'
 const del = (t, q = 'id=not.is.null') => fetch(`${FAKE}/rest/v1/${t}?${q}`, { method: 'DELETE', headers: H })
@@ -39,9 +39,18 @@ await step('another theme changes everything, and is remembered', async () => { 
 await step('locked: windows are covered, a wrong PIN stays out, a reload stays locked', async () => { await p.getByRole('button', { name: 'Lock', exact: true }).click(); await p.locator('.os-people').getByText('Maya').waitFor(); await wait(900); await shot('locked'); is('covered', await p.locator('.os-desk').isVisible(), false); await p.locator('.os-people').getByText('Maya').click(); for (const k of '1111') await p.keyboard.press(k); await see('That PIN isn’t right.'); await p.reload(); await wait(3000); is('still locked', await p.locator('.os-people').count(), 1) })
 await step('staff get their own small desktop', async () => { await p.locator('.os-people').getByText('Maya').click(); await wait(300); for (const k of '4321') await p.keyboard.press(k); await p.getByRole('button', { name: 'Not now' }).click(); await wait(3500); is('dock', await p.locator('.os-dock > button').evaluateAll(l => l.map(b => b.getAttribute('aria-label'))), ['Till', 'Orders', 'All apps']); is('no owner windows', await p.locator('.os-win').count(), 1); await shot('staff'); await p.getByRole('button', { name: 'Lock', exact: true }).click(); await wait(500); await p.evaluate(() => localStorage.setItem('canopy.locked', '0')); await p.reload(); await wait(4000) })
 await step('it will not close with the till open', async () => { is('refused', (await api('POST', '/api/canopy/shift', { op: 'close' })).s, 409) })
+await step('someone on the clock: their wages, and the meal break they are owed', async () => {
+  const ben = (await rows('staff_members')).find(x => x.first_name === 'Ben'), inn = new Date(Date.now() - 5.8 * 3600_000), part = async id => (await api('GET', '/api/canopy/shift')).j.parts.find(x => x.id === id)
+  await add('pos_timesheets', { business_id: biz, staff_member_id: ben.id, staff_name: 'Ben Lee', clock_in: inn.toISOString(), status: 'active', allowances: [] })
+  const people = await part('people'), wages = await part('wages'); console.log('    ', people.line, '|', wages.line)
+  is('break asked for', [people.state, /Ben .*meal break by/.test(people.line)], ['look', true]); is('wages counted', /^\$\d+\.\d\d so far, [\d.]+% of sales\.$/.test(wages.line), true)
+  const sheet = (await rows('pos_timesheets')).find(x => x.staff_member_id === ben.id && !x.clock_out)
+  await fetch(`${FAKE}/rest/v1/pos_timesheets?id=eq.${sheet.id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ clock_out: new Date().toISOString(), hours_worked: 5.8, status: 'pending' }) })
+  is('break no longer asked for', /meal break/.test((await part('people')).line), false)
+})
 await step('close: count the cash, read the record', async () => {
   await raise('Today'); await wait(500); await win('Today').getByRole('button', { name: /Close for the day/ }).click(); await wait(300); const k = win('Today').getByRole('checkbox'); if (await k.count()) await k.check(); await win('Today').getByLabel(/Cash in the drawer/).fill('235'); await win('Today').getByLabel(/tomorrow/).fill('Milk comes at 6'); await win('Today').getByRole('button', { name: 'Close the shop' }).click(); await see('How the day went'); await wait(1500); await shot('closed')
-  const s = (await rows('pos_cash_sessions'))[0], d = (await rows('canopy_shifts'))[0]; is('expected 237.50, counted 235', [s.expected_cash_cents, s.actual_cash_cents, s.variance_cents, s.status], [23750, 23500, -250, 'closed']); is('record', [d.status, d.record.sales.total, d.record.sales.count, d.record.tills[0].difference, d.record.note, d.record.unread], ['closed', 449.5, 2, -2.5, 'Milk comes at 6', []])
+  const s = (await rows('pos_cash_sessions'))[0], d = (await rows('canopy_shifts'))[0]; is('expected 237.50, counted 235', [s.expected_cash_cents, s.actual_cash_cents, s.variance_cents, s.status], [23750, 23500, -250, 'closed']); is('record', [d.status, d.record.sales.total, d.record.sales.count, d.record.tills[0].difference, d.record.note, d.record.unread, d.record.wages.cost > 0, d.record.people.names], ['closed', 449.5, 2, -2.5, 'Milk comes at 6', [], true, ['Ben Lee']])
 })
 await step('no other site can put Aria in a frame', async () => { for (const [site, want] of [['same-origin', 'SAMEORIGIN'], ['cross-site', 'DENY'], ['same-site', 'DENY']]) for (const u of ['/dashboard/staff', '/pos/orders', '/login']) is(u + ' ' + site, (await fetch(BASE + u, { redirect: 'manual', headers: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': site } })).headers.get('x-frame-options'), want) })
 await finish()

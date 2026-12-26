@@ -39,20 +39,21 @@ function Land({ v }: { v: ShiftView }) {
   </div>
 }
 
-function Record({ r }: { r: ClosingRecord }) {
+function Record({ r, onOpen }: { r: ClosingRecord; onOpen: (route: string, name: string) => void }) {
   const diff = r.sales.usual === null ? '' : Math.abs(r.sales.total - r.sales.usual) < 1 ? ' About the same as usual.' : ` ${money(Math.abs(r.sales.total - r.sales.usual))} ${r.sales.total > r.sales.usual ? 'more' : 'less'} than a usual day like this.`
   const cash = r.tills.map(t => t.difference === null ? 'Counted.' : Math.abs(t.difference) < 0.005 ? `${money(t.counted ?? 0)} counted, exactly right.` : `${money(t.counted ?? 0)} counted, ${money(Math.abs(t.difference))} ${t.difference < 0 ? 'short' : 'over'}.`).join(' ')
   const t = r.tomorrow, rows: Array<[string, string]> = [
     ['Sales', `${money(r.sales.total)} from ${r.sales.count} ${r.sales.count === 1 ? 'sale' : 'sales'}.${diff}`], ['Cash', cash || 'No till was used.'],
     ['Refunds and voids', r.refunds.count || r.voids ? `${r.refunds.count} refunded (${money(r.refunds.total)}), ${r.voids} voided.` : 'None.'],
     ['People', `${r.people.names.length ? `${list(r.people.names)} worked ${r.people.hours} hours.` : 'Nobody clocked in.'}${r.people.still_on.length ? ` ${list(r.people.still_on)} had not clocked out.` : ''}`],
+    ...(r.wages ? [['Wages', `${r.wages.cost ? `${money(r.wages.cost)}${r.wages.pct === null ? '' : `, ${r.wages.pct}% of sales`}.` : 'None recorded.'}${r.wages.missing_rates ? ` ${r.wages.missing_rates} ${r.wages.missing_rates === 1 ? 'shift has' : 'shifts have'} no pay rate on file and ${r.wages.missing_rates === 1 ? 'isn’t' : 'aren’t'} counted.` : ''}`] as [string, string]] : []),
     ['Waste', r.waste.count ? `${r.waste.count} logged, ${money(r.waste.cost)} at cost.` : 'None logged.'],
     ['Stock', [r.stock.low.length ? `Running low: ${list(r.stock.low.slice(0, 6))}${r.stock.low.length > 6 ? ` and ${r.stock.low.length - 6} more` : ''}.` : '', r.stock.differences ? `${r.stock.differences} count ${r.stock.differences === 1 ? 'difference waits' : 'differences wait'} for you.` : ''].filter(Boolean).join(' ') || 'Nothing to chase.'],
     ...(r.open_bills ? [['Left unpaid', `${r.open_bills} open ${r.open_bills === 1 ? 'table' : 'tables'}.`] as [string, string]] : []),
     ['Tomorrow', t.closed ? 'Closed, by your opening hours.' : `${t.people.length ? `${list(t.people)} rostered.` : 'Nobody is rostered yet.'} ${t.bookings ? `${t.bookings} ${t.bookings === 1 ? 'booking' : 'bookings'}${t.guests ? ` for ${t.guests}` : ''}.` : 'No bookings yet.'}`],
     ...(r.note ? [['Your note', r.note] as [string, string]] : []),
   ]
-  return <section className="cn-record" aria-label="The day’s record"><h2>How the day went</h2><dl>{rows.map(([k, x]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>{r.unread.length > 0 && <p className="cn-err">Couldn’t be read when you closed: {list(r.unread)}. Those figures are missing, not zero.</p>}</section>
+  return <section className="cn-record" aria-label="The day’s record"><h2>How the day went</h2>{!!r.unusual?.length && <div className="cn-odd"><Mark state="look" /><div><h3>Out of the ordinary</h3>{r.unusual.map(u => <p key={u}>{u}</p>)}</div></div>}<dl>{rows.map(([k, x]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>{(r.stock.low.length > 0 || (!t.closed && !t.people.length)) && <div className="cn-next"><h3>Get tomorrow ready</h3><div className="cn-row">{r.stock.low.length > 0 && <button className="os-btn" onClick={() => onOpen('/pos/agents/reorder', 'Orders to approve')}>Check what to order</button>}{!t.closed && !t.people.length && <button className="os-btn" onClick={() => onOpen('/dashboard/staff/roster', 'Roster')}>Roster tomorrow</button>}</div></div>}{r.unread.length > 0 && <p className="cn-err">Couldn’t be read when you closed: {list(r.unread)}. Those figures are missing, not zero.</p>}</section>
 }
 
 
@@ -78,7 +79,7 @@ export function Today({ d, onOpen }: { d: ShiftDesk; onOpen: (route: string, nam
       <label>Anything for tomorrow? (optional)<textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
       {err && <p className="cn-err" role="alert">{err}</p>}
       <div className="cn-row"><button className="os-btn os-hot" disabled={busy || (v.closing.bills > 0 && !leave)}>{busy ? 'Closing…' : 'Close the shop'}</button><button type="button" className="os-btn" disabled={busy} onClick={() => { setClosing(false); d.setErr('') }}>Keep it open</button></div>
-    </form> : v.phase === 'closed' && v.shift?.record ? <Record r={v.shift.record} /> :
+    </form> : v.phase === 'closed' && v.shift?.record ? <Record r={v.shift.record} onOpen={onOpen} /> :
       <ul className="cn-parts">{v.parts.map(p => <li key={p.id}><Mark state={p.state} /><div><h2>{p.title}</h2><p>{p.line}</p>{p.href && <button className="cn-go" onClick={() => onOpen(p.href!, p.title)}>{p.go}</button>}</div></li>)}</ul>}
   </div>
 }

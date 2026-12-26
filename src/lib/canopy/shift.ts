@@ -10,6 +10,7 @@ import { allRows } from '@/lib/pos/read-all'
 import { sumSales } from '@/lib/pos/revenue'
 import { listBills } from '@/lib/pos/open-bills'
 import { DAY_NAMES, normaliseTime } from '@/lib/trading-hours'
+import { unusual, wagesOn } from './shift-live'
 import { bookingsOn, peopleOnClock, readParts, rosteredOn, runningLow, type Part, type Phase } from './shift-parts'
 
 export interface ShiftRow { id: string; business_id: string; business_date: string; status: 'open' | 'closed'; opened_at: string; closed_at: string | null; record: ClosingRecord | null }
@@ -22,6 +23,9 @@ export interface ClosingRecord {
   stock: { low: string[]; differences: number }
   tomorrow: { date: string; people: string[]; bookings: number; guests: number; closed: boolean | null }
   open_bills: number; note: string
+  /** CANOPY-SHIFT-2 — not on days closed before 26 Dec 2026. */
+  wages?: { cost: number; pct: number | null; missing_rates: number } | null
+  unusual?: string[]
   /** What could not be read when the day was closed. Named, so a missing figure is never taken for a zero. */
   unread: string[]
 }
@@ -111,7 +115,7 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
   const now = new Date().toISOString(), midnight = toAESTStart(row.business_date, tz), from = row.opened_at < midnight ? row.opened_at : midnight, next = addDaysYmd(row.business_date, 1), unread: string[] = []
   const get = async <T>(what: string, f: () => Promise<T>, none: T): Promise<T> => { try { return await f() } catch (e) { console.error(`[canopy] closing record, ${what}:`, (e as Error).message); unread.push(what); return none } }
   const list = async <T>(q: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message); return (r.data ?? []) as T[] }
-  const [sales, days, tills, back, sheets, on, waste, low, differences, due, books, hours, bills] = await Promise.all([
+  const [sales, days, tills, back, sheets, on, waste, low, differences, due, books, hours, bills, wages, backBefore] = await Promise.all([
     get('sales', () => getRevenueForWindow(businessId, from, now), { revenue: 0, transaction_count: 0 }),
     get('usual sales', () => getRevenueByDay(businessId, addDaysYmd(row.business_date, -28), addDaysYmd(row.business_date, -1), tz), []),
     get('cash', () => list<{ expected_cash_cents: number | null; actual_cash_cents: number | null; variance_cents: number | null }>(db.from('pos_cash_sessions').select('expected_cash_cents, actual_cash_cents, variance_cents').eq('business_id', businessId).eq('status', 'closed').gte('closed_at', from).lte('closed_at', now).order('closed_at')), []),
@@ -125,6 +129,8 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
     get('tomorrow’s bookings', () => bookingsOn(businessId, next), []),
     get('tomorrow’s hours', () => list<{ is_closed: boolean | null }>(db.from('business_hours').select('is_closed').eq('business_id', businessId).eq('day_of_week', dayOfWeek(next)).limit(1)), []),
     get('open tables', async () => (await listBills(businessId)).length, 0),
+    get('wages', () => wagesOn(businessId, row.business_date, tz), null),
+    get('earlier refunds', async () => { const r = await supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).in('status', ['refunded', 'voided']).gte('created_at', toAESTStart(addDaysYmd(row.business_date, -28), tz)).lt('created_at', from); if (r.error) throw new Error(r.error.message); return r.count ?? 0 }, 0),
   ])
   const usual = usualHours(days, row.business_date), refunds = back.filter(b => b.status === 'refunded'), d = (n: number | null) => n === null ? null : n / 100
   let hoursWorked = 0, wasteCents = 0, guests = 0
@@ -139,7 +145,10 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
     waste: { count: waste.length, cost: wasteCents / 100 },
     stock: { low: low.low, differences },
     tomorrow: { date: next, people: [...new Set(due.map(x => x.name))], bookings: books.length, guests, closed: hours.length ? hours[0].is_closed === true : null },
-    open_bills: bills, note, unread,
+    open_bills: bills, note,
+    wages: wages && { cost: wages.wages_cents / 100, pct: wages.pct, missing_rates: wages.unknown_pay },
+    unusual: unusual({ back: back.length, back_before: backBefore, days_before: unread.includes('earlier refunds') ? 0 : days.filter(x => x.transaction_count > 0).length, cash: tills.map(t => d(t.variance_cents)), sales: sales.revenue, usual: usual.days >= 2 && !unread.includes('sales') ? usual.total : null }),
+    unread,
   }
 }
 

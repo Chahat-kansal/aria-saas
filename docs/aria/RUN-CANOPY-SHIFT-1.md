@@ -11,3 +11,7 @@
 **Desktop app:** opens `/canopy`; if it can't be reached, the desktop built into the app opens as before. Controls answer the top page at `/canopy` only.
 **Left as they are:** the setup tour and morning pop-up don't show inside windows. Team keeps its own light look. Layout, dock, theme and kept apps are remembered per computer.
 **The table:** `30_canopy_shifts.sql` applied to production on 26 Dec 2026 after the founder's yes (20261226081209). **Waiting for the founder:** trying it on a preview link before it goes live.
+
+# CANOPY-SHIFT-2 — 26 Dec 2026
+**Built** (`lib/canopy/shift-live.ts`, pure rules tested): People says who is late and who is owed a meal break (award limit, 30 minutes' warning); Wages so far and as a share of sales, naming shifts with no pay rate; the closing record gains wages, "Out of the ordinary" (against this shop's own last 28 days, quiet under 7 trading days) and buttons for tomorrow's order and roster. All read only: nothing is ordered, rostered or messaged.
+**Next for the shift:** the order and roster prepared by Aria at close, for one yes; staff access and stock counts at opening.

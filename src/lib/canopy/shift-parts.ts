@@ -10,6 +10,7 @@ import { allRows } from '@/lib/pos/read-all'
 import { listBills } from '@/lib/pos/open-bills'
 import { servesFood } from '@/lib/pos/kitchen-text'
 import { formatAuTime } from '@/lib/trading-hours'
+import { teamNow, wagesOn } from './shift-live'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 
 export type PartState = 'ok' | 'look' | 'todo' | 'unknown'
@@ -77,9 +78,22 @@ export const PARTS: PartDef[] = [
       const [on, due] = await Promise.all([peopleOnClock(c.businessId), rosteredOn(c, c.date)])
       const link = { href: '/dashboard/staff', go: 'See the roster' }
       if (c.phase === 'closed') return on.length ? { state: 'look', line: `${names(on.map(p => p.name))} still on the clock.`, ...link } : { state: 'ok', line: 'Everyone has clocked out.' }
+      if (c.phase === 'running') {
+        const t = await teamNow(c.businessId), at = (iso: string) => new Date(iso).toLocaleTimeString('en-AU', { timeZone: c.tz, hour: 'numeric', minute: '2-digit' })
+        const say = [...t.missing.slice(0, 3).map(x => x + '.'), ...(t.missing.length > 3 ? [`${t.missing.length - 3} more not in yet.`] : []), ...t.breaks.slice(0, 3).map(b => b.over ? `${b.name} should have had a meal break by ${at(b.by)}.` : `${b.name} needs a meal break by ${at(b.by)}.`)]
+        if (say.length) return { state: 'look', line: `${on.length ? `${names(on.map(p => p.name))} on the clock. ` : ''}${say.join(' ')}`, href: '/dashboard/staff', go: 'See who’s in' }
+      }
       if (!on.length && !due.length) return { state: 'look', line: 'Nobody is rostered today.', ...link }
       if (!on.length) return { state: c.phase === 'running' ? 'look' : 'ok', line: `${names(due.map(p => p.name))} rostered, first at ${new Date(due[0].start_time).toLocaleTimeString('en-AU', { timeZone: c.tz, hour: 'numeric', minute: '2-digit' })}.`, ...link }
       return { state: 'ok', line: `${names(on.map(p => p.name))} on the clock${due.length ? `, ${some(due.length, 'person', 'people')} rostered` : ''}.`, ...link }
+    },
+  },
+  {
+    id: 'wages', title: 'Wages', fits: c => c.phase === 'running', async read(c) {
+      const w = await wagesOn(c.businessId, c.date, c.tz), link = { href: '/dashboard/staff/timesheets', go: 'See timesheets' }
+      const gap = w.unknown_pay ? ` ${some(w.unknown_pay, 'shift has', 'shifts have')} no pay rate on file, so ${w.unknown_pay === 1 ? 'it isn’t' : 'they aren’t'} counted.` : ''
+      if (!w.wages_cents) return w.unknown_pay ? { state: 'look', line: gap.trim(), ...link } : { state: 'ok', line: 'None yet today.' }
+      return { state: w.unknown_pay ? 'look' : 'ok', line: `$${(w.wages_cents / 100).toFixed(2)} so far${w.pct === null ? '' : `, ${w.pct}% of sales`}.${gap}`, ...link }
     },
   },
   {
