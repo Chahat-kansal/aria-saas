@@ -11,7 +11,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { validateBody } from '@/lib/api/validate'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { mondayOf, venueDayWindow } from '@/lib/staff/schedule-week'
+import { mondayOf, venueDayWindow, venueToday } from '@/lib/staff/schedule-week'
 
 const Body = z.object({ week_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).passthrough()
 
@@ -20,7 +20,9 @@ async function _POST(req: Request) {
   if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const parsed = await validateBody(req, Body)
   if ('error' in parsed) return parsed.error
-  const from = mondayOf(parsed.data.week_start), w = venueDayWindow(from, addDaysYmd(from, 6), await resolveBusinessTimezone(me.business_id))
+  const from = mondayOf(parsed.data.week_start), tz = await resolveBusinessTimezone(me.business_id), w = venueDayWindow(from, addDaysYmd(from, 6), tz)
+  // TEAM-8 — hours still to come cannot be right yet.
+  if (addDaysYmd(from, 6) >= venueToday(tz)) return NextResponse.json({ error: 'This week has not finished yet. You can say it is right from Monday.' }, { status: 409 })
   const { data, error } = await allRows<{ id: string; clock_out: string | null; staff_confirmed_at: string | null }>(supabaseAdmin.from('pos_timesheets').select('id,clock_out,staff_confirmed_at').eq('business_id', me.business_id).eq('staff_member_id', me.staff_member_id).gte('clock_in', w.from).lte('clock_in', w.to).order('id'))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const rows = data ?? []

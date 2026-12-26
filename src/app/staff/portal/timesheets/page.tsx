@@ -1,316 +1,64 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
-import { LoadFailed } from '@/components/staff-app/LoadFailed'
-import { readOr } from '@/lib/staff/timed-fetch'
-import { addDaysYmd } from '@/lib/date-au'
-import { venueHm, venueYmd } from '@/lib/ui/venue-time'
-import { ConfirmWeek } from '@/components/staff-app/ConfirmWeek'
+/** TEAM-8 (bars 15 and 16) — a staff member's hours, week by week, from the same timecard their manager reads; and saying they are right, or that something is wrong. */
+import { useState } from 'react'
+import { ConfirmWeek, WrongHours } from '@/components/staff-app/ConfirmWeek'
 import { HoursQuestions, type HoursQuestion } from '@/components/staff-app/HoursQuestions'
+import { Btn, Card, dayWords, Empty, Failed, fs, money, Note, PageTop, Skeleton, T, Title, useLoad } from '@/components/staff-app/ui'
+import type { MyDay, MyWeek } from '@/lib/staff/my-hours'
+import { LINE_WORDS, type CardLine } from '@/lib/staff/timesheet-card'
 
-interface Timesheet {
-  id: string; clock_in: string; clock_out: string | null
-  hours_worked: number; pay_estimate: string | null
-  status: string; approved: boolean; notes: string | null
-  staff_confirmed_at?: string | null
-}
+interface Data { timezone: string | null; questions: HoursQuestion[]; weeks: MyWeek[]; today: string }
+const h2 = (h: number | null) => (h == null ? 'not known' : `${h.toFixed(2)} h`), row = { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: fs(15), color: T.ink, lineHeight: 1.5 } as const, quiet = { margin: '4px 0 0', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 } as const
+const Line = ({ a, b }: { a: string; b: string }) => <p style={{ ...row, margin: '2px 0 0' }}><span style={{ color: T.muted }}>{a}</span><span style={{ textAlign: 'end', fontVariantNumeric: 'tabular-nums' }}>{b}</span></p>
+const Pay = ({ l }: { l: CardLine }) => <div data-testid="hours-line" data-type={l.type} data-hours={l.hours ?? 'unknown'} data-cents={l.pay_cents ?? 'unknown'}><Line a={`${LINE_WORDS[l.type] ?? l.type}${l.hours != null ? `, ${h2(l.hours)}` : ''}${l.pay_rate_cents != null ? ` at ${money(l.pay_rate_cents)}` : ''}`} b={l.pay_cents == null ? (l.type === 'leave' ? 'see below' : 'pay not known') : money(l.pay_cents)} /></div>
 
-// ─── Design tokens — same palette as home / schedule / leave ────────────
-const CARD      = '#ffffff'
-const INK       = '#1d2a24'
-const MUTED     = '#6b7d74'
-const LINE      = '#e6ece8'
-const SAGE      = '#7FB897'
-const DEEP      = '#2D5240'
-const SAGE_TINT = '#eef6f1'
-const AMBER     = '#BA7517'
-const SHADOW    = '0 1px 2px rgba(45,82,64,.06), 0 8px 24px rgba(45,82,64,.06)'
-
-const DOW_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-
-// ─── Week helpers ─────────────────────────────────────────────────────────
-// PHONE-PASS — weeks, days and times are the venue's. Staff used to read their 9 am start as 22:00 the day before.
-function weekMonday(clockIn: string, tz: string | null): string {
-  const ymd = venueYmd(clockIn, tz)
-  const day = new Date(ymd + 'T12:00:00Z').getUTCDay() || 7   // Mon=1 … Sun=7
-  return addDaysYmd(ymd, 1 - day)
-}
-
-function weekLabel(monDate: string): string {
-  return 'Week of ' + new Date(monDate + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-}
-
-// ─── Status chip + left-border ────────────────────────────────────────────
-function entryStyle(t: Timesheet) {
-  if (t.approved)            return { label: 'Approved', chipBg: 'rgba(127,184,151,.18)', chipColor: DEEP,  left: SAGE  }
-  if (t.status === 'active') return { label: 'Active',   chipBg: 'rgba(186,117,23,.12)',  chipColor: AMBER, left: AMBER }
-  return                            { label: 'Pending',  chipBg: 'rgba(107,125,116,.12)', chipColor: MUTED, left: LINE  }
-}
-
-// ─── Skeleton ─────────────────────────────────────────────────────────────
-function Bone({ h = 16, r = 8, w = '100%' }: { h?: number; r?: number; w?: string | number }) {
-  return <div style={{ height: h, width: w, borderRadius: r, background: 'rgba(45,82,64,.08)' }} />
-}
-
-function SkeletonCard() {
+export default function StaffHoursPage() {
+  const { state, data: d, stale, reload } = useLoad<Data>('/api/staff/portal/timesheets?weeks=4&cards=1'), [open, setOpen] = useState<string | null>(null), [wrong, setWrong] = useState<MyWeek | null>(null), [said, setSaid] = useState('')
+  const full = (d?.weeks ?? []).filter(w => w.days.some(x => x.sheets.length || x.rostered.length || x.leave.length)), first = full[0]?.from
   return (
-    <div style={{
-      background: CARD, borderRadius: 16, boxShadow: SHADOW,
-      border: '1px solid ' + LINE, borderLeft: '3px solid rgba(127,184,151,.25)',
-      padding: '14px 16px',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Bone h={38} r={8} w={38} />
-          <Bone h={13} r={5} w={100} />
-        </div>
-        <Bone h={22} r={99} w={64} />
-      </div>
-      <Bone h={18} r={6} w="60%" />
-      <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-        <Bone h={22} r={99} w={60} />
-      </div>
+    <div>
+      <PageTop title="My hours" sub="Your last 4 weeks, the same as your manager sees them." />
+      {state === 'loading' && <Skeleton blocks={[120, 220]} />}
+      {state === 'denied' && <Empty title="You are signed out">Sign in again to see your hours.</Empty>}
+      {(state === 'failed' || stale) && <div style={{ marginBottom: 14 }}><Failed what="Your hours" onTry={() => void reload()}>{d ? 'What is below may be out of date. Check your signal.' : undefined}</Failed></div>}
+      {said && <Note tone="good">{said}</Note>}
+      {d && <>
+        <HoursQuestions questions={d.questions} tz={d.timezone} onAnswered={() => void reload()} />
+        {!full.length && <Empty title="No hours in the last 4 weeks">They show here once you have a shift or clock in.</Empty>}
+        {full.map(w => { const show = (open ?? first) === w.from; return (
+          <section key={w.from} data-testid="hours-week" data-week={w.from} data-hours={w.total_hours} data-cents={w.pay_cents ?? 'unknown'} data-confirmed={w.confirmed}>
+            <Title right={<span style={{ fontSize: fs(14.5), color: T.muted }}>{w.paid ? 'Paid' : w.state === 'approved' ? 'Approved' : w.finished ? (w.state === 'none' ? '' : 'Waiting for approval') : 'This week'}</span>}>{dayWords(w.from)} to {dayWords(w.to)}</Title>
+            <Card>
+              <div style={{ ...row, fontSize: fs(18), fontWeight: 700 }}><span>{h2(w.total_hours)}</span><span>{w.pay_cents == null ? (w.total_hours ? 'Pay not known' : '') : money(w.pay_cents)}</span></div>
+              <p style={quiet}>{w.pay_cents == null && w.total_hours ? 'There is no pay rate on file for you. Ask your manager.' : 'Hours worked, before tax.'}{w.finished ? '' : ' So far this week.'}</p>
+              {show && <>
+                {w.days.map(x => <Day key={x.day} d={x} today={d.today} />)}
+                <div style={{ borderTop: '1px solid ' + T.line, marginTop: 14, paddingTop: 12 }}><p style={{ margin: '0 0 4px', fontSize: fs(15), fontWeight: 700, color: T.ink }}>The week by pay type</p>{w.totals.length ? w.totals.map((l, i) => <Pay key={l.type + i} l={l} />) : <p style={quiet}>Nothing to pay yet.</p>}</div>
+                {w.history.length > 0 && <div data-testid="hours-changes" style={{ borderTop: '1px solid ' + T.line, marginTop: 14, paddingTop: 12 }}><p style={{ margin: '0 0 4px', fontSize: fs(15), fontWeight: 700, color: T.ink }}>What was changed</p>{w.history.map((x, i) => <p key={i} style={{ ...quiet, color: T.ink }}>{dayWords(x.day)}: {x.text}</p>)}</div>}
+                {w.corrections.map((c, i) => <Note key={i} tone="warn">{dayWords(c.day)}: {c.text}{c.pay_cents != null ? ` ${c.pay_cents < 0 ? 'Less' : 'More'} pay: ${money(Math.abs(c.pay_cents))}.` : ''}</Note>)}
+              </>}
+              {w.claims.map(c => <Note key={c.sheet_id + c.at} tone={c.state === 'waiting' ? 'warn' : 'good'}><span data-testid="hours-claim" data-state={c.state} data-day={c.day}>{dayWords(c.day)}: you said “{c.why}” {c.state === 'waiting' ? 'Your manager has not answered yet.' : c.state === 'kept' ? `${c.by_name ?? 'The owner'} kept the hours: “${c.answer}”` : c.state === 'approved' ? 'The hours were approved as they are.' : 'The hours have been changed since. Look above.'}</span></Note>)}
+              <Btn kind="soft" aria-expanded={show} style={{ width: '100%', marginTop: 14 }} onClick={() => setOpen(show ? 'none' : w.from)}>{show ? 'Hide the days' : 'Show each day'}</Btn>
+              {w.finished && <ConfirmWeek week={w.from} confirmed={w.confirmed} ready={w.can_confirm || w.confirmed} why={w.days.some(x => x.sheets.some(s => !s.out)) ? 'One shift has no finish time, so you cannot say the week is right yet. Tell your manager the time under “Something is wrong”.' : undefined} onDone={() => { setSaid('Thank you. Your manager can see you agreed.'); void reload() }} onWrong={() => { setSaid(''); setWrong(w) }} />}
+            </Card>
+          </section>
+        ) })}
+      </>}
+      {wrong && d && <WrongHours days={wrong.days.filter(x => x.day <= d.today)} onClose={() => setWrong(null)} onSent={() => { setWrong(null); setSaid('Sent to your manager. You will be told what they do.'); void reload() }} />}
     </div>
   )
 }
 
-// ─── Main page ─────────────────────────────────────────────────────────────
-export default function StaffTimesheetsPage() {
-  const [timesheets, setTimesheets] = useState<Timesheet[]>([])
-  const [totalHours, setTotalHours] = useState(0)
-  const [tz, setTz] = useState<string | null>(null)
-  const [loading,    setLoading]    = useState(true)
-
-  // TEAM-2 — questions the manager asked about a timesheet, answered here. `again` reloads after an answer is sent.
-  const [questions, setQuestions] = useState<HoursQuestion[]>([])
-  const [again, setAgain] = useState(0)
-
-  // TEAM-8 — a failed read used to say "0.0h total" and "No timesheet entries yet".
-  const [loadFailed, setLoadFailed] = useState(false)
-  const load = useCallback(async () => {
-    const j = await readOr<{ timesheets?: Timesheet[]; totalHours?: number; timezone?: string; questions?: HoursQuestion[] }>('/api/staff/portal/timesheets?weeks=4')
-    setLoadFailed(!j?.timesheets)
-    if (j?.timesheets) {
-      setQuestions(j.questions ?? [])
-      setTimesheets(j.timesheets)
-      setTz(j.timezone ?? null)
-      setTotalHours(Number(j.totalHours) || 0)
-    }
-    setLoading(false)
-  }, [])
-  useEffect(() => { void load() }, [again, load])
-
-  // ── Loading skeleton ──────────────────────────────────────────────────────
-  if (loading) return (
-    <div>
-      <div style={{ paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE }}>
-        <div className="animate-pulse"><Bone h={26} r={6} w="35%" /></div>
-      </div>
-      <div className="animate-pulse" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <SkeletonCard />
-        <SkeletonCard />
-        <SkeletonCard />
-        <SkeletonCard />
-      </div>
-    </div>
-  )
-
-  if (loadFailed) return <LoadFailed title="My Hours" what="your hours" again={load} />
-
-  // Group by ISO week, most recent first
-  const weekKeys = Array.from(new Set(timesheets.map(t => weekMonday(t.clock_in, tz)))).sort().reverse()
-
+function Day({ d, today }: { d: MyDay; today: string }) {
+  if (!d.sheets.length && !d.rostered.length && !d.leave.length) return null
   return (
-    <div>
-
-      {/* ── Page header ──────────────────────────────────────────────────── */}
-      <div style={{
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE,
-      }}>
-        <div>
-          <h1 style={{
-            fontFamily: 'var(--font-display, Cormorant), serif',
-            fontSize: 26, fontWeight: 600, color: INK,
-            margin: 0, lineHeight: 1.15,
-          }}>
-            My Hours
-          </h1>
-          <p style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>
-            Last 4 weeks of clock-in records
-          </p>
-        </div>
-
-        {/* Total hours badge */}
-        <div style={{
-          background: SAGE_TINT, borderRadius: 14,
-          padding: '8px 14px', textAlign: 'center', flexShrink: 0,
-        }}>
-          <div style={{
-            fontFamily: 'var(--font-display, Cormorant), serif',
-            fontSize: 22, fontWeight: 600, color: DEEP, lineHeight: 1,
-          }}>
-            {totalHours.toFixed(1)}<span style={{ fontSize: 13, color: MUTED }}>h</span>
-          </div>
-          <div style={{ fontSize: 10, color: MUTED, marginTop: 2, letterSpacing: '.04em' }}>
-            total
-          </div>
-        </div>
-      </div>
-
-      <HoursQuestions questions={questions} tz={tz} onAnswered={() => setAgain(n => n + 1)} />
-
-      {/* ── Empty state ──────────────────────────────────────────────────── */}
-      {timesheets.length === 0 && (
-        <div style={{
-          background: CARD, borderRadius: 20, boxShadow: SHADOW,
-          border: '1px solid ' + LINE, padding: '40px 24px', textAlign: 'center',
-        }}>
-          <div style={{
-            width: 52, height: 52, borderRadius: 15, background: SAGE_TINT,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 14px', fontSize: 22,
-          }}>
-            🕒
-          </div>
-          <div style={{
-            fontFamily: 'var(--font-display, Cormorant), serif',
-            fontSize: 18, fontWeight: 600, color: INK, marginBottom: 6,
-          }}>
-            No timesheet entries yet
-          </div>
-          <p style={{ fontSize: 13, color: MUTED, lineHeight: 1.55, maxWidth: 240, margin: '0 auto' }}>
-            Your clock-in history will appear here once shifts are tracked.
-          </p>
-        </div>
-      )}
-
-      {/* ── Grouped timesheet list ────────────────────────────────────────── */}
-      {timesheets.length > 0 && (
-        <div>
-          {weekKeys.map(week => {
-            const entries = timesheets.filter(t => weekMonday(t.clock_in, tz) === week)
-            return (
-              <div key={week} style={{ marginBottom: 28 }}>
-
-                {/* Week section label */}
-                <div style={{
-                  fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase',
-                  color: MUTED, margin: '0 4px 10px', fontWeight: 600,
-                }}>
-                  {weekLabel(week)}
-                </div>
-                {/* TEAM-7 — "these hours are right", once every shift of the week has a finish time. */}
-                {entries.every(t => t.clock_out) && <ConfirmWeek week={week} confirmed={entries.every(t => t.staff_confirmed_at)} onDone={() => setAgain(n => n + 1)} />}
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {entries.map(t => {
-                    const st      = entryStyle(t)
-                    const date    = new Date(venueYmd(t.clock_in, tz) + 'T12:00:00')
-                    const inTime  = venueHm(t.clock_in, tz)
-                    const outTime = t.clock_out ? venueHm(t.clock_out, tz) : null
-
-                    return (
-                      <div key={t.id} style={{
-                        background: CARD, borderRadius: 16,
-                        boxShadow: SHADOW,
-                        border: '1px solid ' + LINE,
-                        borderLeft: '3px solid ' + st.left,
-                        padding: '14px 16px',
-                      }}>
-
-                        {/* Header row */}
-                        <div style={{
-                          display: 'flex', justifyContent: 'space-between',
-                          alignItems: 'flex-start', marginBottom: 8, gap: 8,
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            {/* Mini day box */}
-                            <div style={{
-                              background: SAGE_TINT, borderRadius: 9,
-                              padding: '4px 8px', textAlign: 'center', flexShrink: 0,
-                            }}>
-                              <div style={{
-                                fontSize: 9, fontWeight: 700, color: DEEP,
-                                letterSpacing: '.06em', textTransform: 'uppercase',
-                              }}>
-                                {DOW_SHORT[date.getDay()]}
-                              </div>
-                              <div style={{
-                                fontFamily: 'var(--font-display, Cormorant), serif',
-                                fontSize: 18, fontWeight: 600, color: DEEP, lineHeight: 1,
-                              }}>
-                                {date.getDate()}
-                              </div>
-                            </div>
-                            <span style={{ fontSize: 12.5, color: MUTED }}>
-                              {date.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}
-                            </span>
-                          </div>
-
-                          {/* Status chip */}
-                          <span style={{
-                            fontSize: 11, fontWeight: 600,
-                            padding: '3px 10px', borderRadius: 999,
-                            background: st.chipBg, color: st.chipColor,
-                            flexShrink: 0,
-                          }}>
-                            {st.label}
-                          </span>
-                        </div>
-
-                        {/* Time — display font */}
-                        <div style={{
-                          fontFamily: 'var(--font-display, Cormorant), serif',
-                          fontSize: 17, fontWeight: 600, color: INK, marginBottom: 8,
-                        }}>
-                          {inTime}
-                          {outTime ? ' – ' + outTime : null}
-                          {!outTime && (
-                            <span style={{ color: AMBER }}> – Active</span>
-                          )}
-                        </div>
-
-                        {/* Chips: hours + pay estimate */}
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{
-                            fontSize: 11, background: SAGE_TINT, color: DEEP,
-                            padding: '3px 9px', borderRadius: 999,
-                            border: '1px solid ' + LINE,
-                          }}>
-                            {t.hours_worked.toFixed(1)} hrs
-                          </span>
-                          {t.pay_estimate && (
-                            <span style={{
-                              fontSize: 11, background: '#f6efe5', color: '#7a4f1a',
-                              padding: '3px 9px', borderRadius: 999,
-                              border: '1px solid ' + LINE,
-                            }}>
-                              {t.pay_estimate}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Notes */}
-                        {t.notes && (
-                          <div style={{ fontSize: 12, color: MUTED, marginTop: 6, fontStyle: 'italic' }}>
-                            {t.notes}
-                          </div>
-                        )}
-
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
-
-          <div style={{ textAlign: 'center', paddingTop: 4, fontSize: 12, color: MUTED }}>
-            Showing last 4 weeks of clock-in records
-          </div>
-        </div>
-      )}
-
+    <div data-testid="hours-day" data-day={d.day} data-hours={d.total_hours} style={{ borderTop: '1px solid ' + T.line, marginTop: 12, paddingTop: 12 }}>
+      <p style={{ ...row, margin: 0, fontWeight: 700 }}><span>{dayWords(d.day)}</span><span>{d.sheets.length ? h2(d.total_hours) : ''}</span></p>
+      <Line a="Rostered" b={d.rostered.length ? d.rostered.map(r => `${r.start} to ${r.end}${r.break_min ? `, ${r.break_min} min break` : ''}`).join('; ') : 'Not rostered'} />
+      {d.sheets.map(s => <div key={s.id} data-testid="hours-sheet" data-in={s.in} data-out={s.out ?? ''} data-break={s.break_min}><Line a="Clocked in" b={s.in} /><Line a="Clocked out" b={s.out ?? (s.running ? 'Still working' : 'No finish time')} /><Line a="Break" b={s.break_min ? `${s.break_min} min` : 'None'} /></div>)}
+      {!d.sheets.length && d.rostered.length > 0 && !d.leave.length && <Line a="Clocked in" b={d.day < today ? 'No record' : 'Not yet'} />}
+      {d.lines.map((l, i) => <Pay key={l.type + i} l={l} />)}
+      {d.lines.filter(l => l.type === 'leave').map((l, i) => <p key={i} style={quiet}>{l.reason}</p>)}
     </div>
   )
 }

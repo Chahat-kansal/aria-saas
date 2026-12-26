@@ -142,10 +142,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  // Auto-calculate days_taken if not provided
-  const days_taken = body.days_taken ?? Math.ceil(
-    (new Date(end_date).getTime() - new Date(start_date).getTime()) / 86400000
-  ) + 1;
+  // TEAM-8 — counted the one way (leave-count.ts) unless a number was given: only days they would have worked, never a public holiday.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start_date) || !/^\d{4}-\d{2}-\d{2}$/.test(end_date) || end_date < start_date) return NextResponse.json({ error: 'The last day has to be on or after the first day.' }, { status: 400 });
+  const days_taken = body.days_taken ?? (await (await import('@/lib/staff/leave-count-load')).loadLeaveCounter(String(ownership.business_id), [staff_id], start_date, end_date)).count(staff_id, start_date, end_date)?.days ?? null;
 
   const { data, error: e } = await supabase.from('staff_leave').insert({
     ...(body as { leave_type: string; start_date: string; end_date: string }),

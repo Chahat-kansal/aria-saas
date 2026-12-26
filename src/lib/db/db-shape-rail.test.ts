@@ -78,7 +78,7 @@ describe('database calls match the live schema', () => {
     const all = [...known.left, ...known.fine]
     expect(all.filter(k => !now.has(`${k.file} | ${k.fault}`))).toEqual([])
     expect(all.filter(k => !/^\d{4}-\d\d-\d\d$/.test(k.since) || k.why.length < 15)).toEqual([])
-    expect(known.left.length).toBeLessThanOrEqual(11)
+    expect(known.left.length).toBeLessThanOrEqual(6)
   })
 })
 

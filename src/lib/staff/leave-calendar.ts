@@ -40,7 +40,7 @@ export function leaveWarnings(req: CalLeave, c: LeaveCheck): string[] {
   }
   const on = c.shifts.filter(s => s.staff_member_id === req.staff_id && s.start_time.slice(0, 10) >= req.start_date && s.start_time.slice(0, 10) <= req.end_date)
   if (on.length) out.push(`Already on the published roster for ${on.length} ${on.length === 1 ? 'shift' : 'shifts'} in this time (${on.slice(0, 3).map(s => dm(s.start_time.slice(0, 10))).join(', ')}${on.length > 3 ? ', and more' : ''}). ${on.length === 1 ? 'It' : 'They'} will need cover.`)
-  const asked = Number(req.days_taken) || 0
+  const asked = +(Number(req.days_taken) || 0).toFixed(2)
   if (c.remaining_days != null && asked > 0 && asked > c.remaining_days + 1e-9) out.push(`Asks for ${asked} ${asked === 1 ? 'day' : 'days'}; ${Math.max(0, c.remaining_days)} ${c.remaining_days === 1 ? 'day is' : 'days are'} left.`)
   return out
 }

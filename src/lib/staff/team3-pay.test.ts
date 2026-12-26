@@ -299,7 +299,7 @@ describe('the whole path, against the fake database', () => {
     as('u-sam')
     const mine = (await call(myPayslips, 'GET')).json.payslips as Array<{ employee: string; early_pay: unknown[]; net_cents: number; paid_on: string }>
     expect(mine).toHaveLength(1)                                                                               // their own line only
-    expect(mine[0]).toMatchObject({ employee: 'Sam Ortiz', paid_on: '2026-12-21', net_cents: 35000 - TAX - 10000, early_pay: [{ label: 'Early pay you already received on 16/12/2026', cents: 10000 }] })
+    expect(mine[0]).toMatchObject({ employee: 'Sam Ortiz', /* TEAM-8: approving moves no money, so it is not "paid" until somebody marks it */ paid_on: null, approved_on: '2026-12-21', net_cents: 35000 - TAX - 10000, early_pay: [{ label: 'Early pay you already received on 16/12/2026', cents: 10000 }] })
     expect((await call(earlyMeGet, 'GET')).json).toMatchObject({ earned_cents: 0, already_taken_cents: 0 })     // those hours are paid now
   })
   it('a withdrawn authorisation means nothing more is taken, and the owner is told', async () => {
@@ -387,7 +387,8 @@ describe('the whole path, against the fake database', () => {
     rowsOf('payroll_runs').push({ id: RUN, business_id: 'b1', period_start: '2026-12-14', period_end: '2026-12-20', status: 'approved', approved_at: '2026-12-21T01:00:00Z', stp_lodged_at: null, line_items: lines })
     as('u-owner')
     const v = (await call(runPayslips, 'GET', undefined, { params: { id: RUN } })).json as { missing: string[]; super: { due: { due: string }; no_fund: string[] }; stp: { lodging_connected: boolean } }
-    expect(v.missing).toHaveLength(2)                                                                          // no super fund for either
+    expect(v.missing).toHaveLength(3); expect(v.missing.filter(m => m.includes('super fund'))).toHaveLength(2)   // no super fund for either; TEAM-8: and approved is not paid, so no payment date
+    expect(v.missing.filter(m => m.includes('not marked as paid yet'))).toHaveLength(1)
     expect(v.super).toMatchObject({ due: { due: '2026-12-30' }, no_fund: ['Sam Ortiz', 'Kit Lane'] })
     expect(v.stp.lodging_connected).toBe(false)
     const stp = await call(runFiles, 'GET', undefined, { params: { id: RUN } }, 'http://t/x?kind=stp')

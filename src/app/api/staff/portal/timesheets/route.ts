@@ -13,13 +13,14 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { z } from 'zod'
 import { validateBody, validateQuery, zId } from '@/lib/api/validate'
 import { answerQuestion, questionsOn } from '@/lib/staff/timesheet-query'
+import { loadMyWeeks } from '@/lib/staff/my-hours'
 import { noticeNow } from '@/lib/staff/notices-store'
 
 // TEAM-2 — the person's answer to a question their manager asked about one of their timesheets.
 const AnswerBody = z.object({ sheet_id: zId, answer: z.string().max(600) }).passthrough()
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
-const RouteQuery = z.object({ weeks: z.string().optional() }).passthrough()
+const RouteQuery = z.object({ weeks: z.string().optional(), /** TEAM-8 — '1' asks for the weeks as timecards. An installed phone does not ask, and gets what it always did. */ cards: z.string().optional() }).passthrough()
 
 async function _GET(req: Request) {
   const identity = await resolvePortalIdentity()
@@ -46,7 +47,8 @@ async function _GET(req: Request) {
     return { ...t, hours_worked: c?.hours ?? 0, pay_cents: c?.pay_cents ?? null, pay_estimate: c?.pay_cents != null ? `$${(c.pay_cents / 100).toFixed(2)}` : null }
   })
   const totalHours = timesheets.reduce((s: number, t) => s + t.hours_worked, 0)
-  return NextResponse.json({ timesheets, totalHours: +totalHours.toFixed(2), timezone, questions })
+  const cards = searchParams.get('cards') === '1' ? await loadMyWeeks(identity, venueMonday(timezone), weeks, today) : null
+  return NextResponse.json({ timesheets, totalHours: +totalHours.toFixed(2), timezone, questions, ...(cards ? { weeks: cards, today } : {}) })
 }
 
 async function _POST(req: Request) {
