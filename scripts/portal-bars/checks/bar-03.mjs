@@ -9,9 +9,9 @@ export default async function (t) {
   await go(w, PAGES.home); const before = await stamp()
   await t.sabotage('the "could not load" words are hidden on the Leave page', () => p.addInitScript(() => { if (location.pathname.endsWith('/leave')) new MutationObserver(() => document.querySelectorAll('[data-testid="load-failed"],[role="alert"]').forEach(e => e.remove())).observe(document, { childList: true, subtree: true }) }))
   // ── every read of every page, one at a time, answering a server fault ──
-  const bad = [], good = []; let reads = 0, reloaded = false
+  const LANE = { home: 'shifts', schedule: 'shifts', availability: 'shifts', leave: 'leave', hours: 'leave', payslips: 'leave' }, bad = [], good = []; let reads = 0, reloaded = false
   for (const [name, path] of Object.entries(PAGES)) {
-    const seen = new Set(), note = r => { const a = r.method() === 'GET' && api(r.url()); if (a) seen.add(a) }
+    const seen = new Set(), note = r => { const a = r.method() === 'GET' && api(r.url()); if (a && !a.endsWith('/portal/session')) seen.add(a) } // that one asks in the background whether this phone may stay signed in: it is not on the page
     p.on('request', note); await go(w, path, 500); p.off('request', note)
     const home = await p.evaluate(() => location.pathname); if (home !== path) { good.push(name); continue } // it only sends you to another page, which is judged there
     if (!reloaded) { await reload(t, w, 300); reloaded = true }
@@ -23,10 +23,11 @@ export default async function (t) {
       if (!n) wrong.push(`${short}: ${NOTHING.exec(await page(p))?.[0] ? `says "${NOTHING.exec(await page(p))[0].slice(0, 40)}"` : 'says nothing about it'}`)
       else if (!/could not/i.test(words) || !/load/i.test(words) || !(await seek(p, 'try-again').count())) wrong.push(`${short}: "${words.slice(0, 50)}" (needs "could not … load" and Try again)`)
       // A press on any Save that works while the page has not got its data.
-      for (const b of await p.getByRole('button', { name: /^save\b(?!d)/i }).all()) if (await b.isVisible() && await b.isEnabled()) { await b.click({ timeout: 2000 }).catch(() => {}); await p.waitForTimeout(1200) }
+      // Availability has two parts read apart; saving the part that did load is right, so Save is pressed there only when the days themselves failed.
+      if (name !== 'availability' || a.endsWith('/availability')) for (const b of await p.getByRole('button', { name: /^save\b(?!d)/i }).all()) if (await b.isVisible() && await b.isEnabled()) { await b.click({ timeout: 2000 }).catch(() => {}); await p.waitForTimeout(1200) }
       if (n && !wrong.length) { await p.unroute('**/api/staff/**', f); await seek(p, 'try-again').first().click({ timeout: 3000 }).catch(() => {}); await settle(p, 500); if (await seek(p, 'load-failed').count()) wrong.push(`${short}: Try again did not bring it back`) } else await p.unroute('**/api/staff/**', f)
     }
-    if (wrong.length) bad.push(`${name} (${wrong.join('; ')})`); else good.push(name)
+    if (wrong.length) bad.push(`${name}, ${LANE[name] ?? 'look'} lane (${wrong.join('; ')})`); else good.push(name)
   }
   const after = await stamp()
   t.shown('each page says when a read failed and offers Try again', good.length === 20, `${good.length} of 20 pages, ${reads} reads failed one at a time${bad.length ? `. Not: ${bad.join(', ')}` : ''}`, '20 of 20')

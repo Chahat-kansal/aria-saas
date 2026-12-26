@@ -63,9 +63,9 @@ export const money = c => '$' + (c / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d
 export const saysMoney = (words, c) => words.replace(/,/g, '').includes((c / 100).toFixed(2))
 export const near = (a, b, by = 0.011) => Math.abs(Number(a) - Number(b)) <= by
 
-/** Every staff-app route file and the methods in it, read from the code, so a new address cannot be missed. */
+/** Every staff-app route file and the methods in it, read from the code, so a new address cannot be missed. SRC_TREE = the tree that was built, when it is not this one. */
 export function portalRoutes() {
-  const root = fileURLToPath(new URL('../../src/app/api/staff/', import.meta.url)), out = []
+  const root = process.env.SRC_TREE ? process.env.SRC_TREE + '/src/app/api/staff/' : fileURLToPath(new URL('../../src/app/api/staff/', import.meta.url)), out = []
   const walk = d => { for (const f of readdirSync(d)) { const x = d + '/' + f; if (statSync(x).isDirectory()) walk(x); else if (f === 'route.ts') out.push({ path: '/api/staff/' + x.slice(root.length).replace(/^\/+/, '').replace(/\/route\.ts$/, ''), methods: [...readFileSync(x, 'utf8').matchAll(/export (?:const|async function) (GET|POST|PATCH|PUT|DELETE)\b/g)].map(m => m[1]) }) } }
   walk(root + 'portal')
   for (const f of ['payslips', 'early-pay/me', 'swap', 'documents/file', 'messages']) try { walk(root + f) } catch { /* not there */ }

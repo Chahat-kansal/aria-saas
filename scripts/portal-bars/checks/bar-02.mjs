@@ -5,10 +5,11 @@ export default async function (t) {
   const { db, me, call, asOwner, boss, secondSession } = t, on = async () => (await db.rows('staff_members', `&id=eq.${me.id}`))[0].portal_enabled
   const feed = (await call('POST', '/api/staff/portal/calendar')).body.path
   t.stored('before: the login works and the calendar address answers', (await call('GET', '/api/staff/portal/home')).status === 200 && (await call('GET', feed)).status === 200, 'both answer', 'both answer')
+  // The address the app asks "may I still be signed in?" answers with one word, and "off" is that word: it is a refusal.
   // ── nothing turns it back on (the data is switched off straight in the table, so this is judged whether or not the owner's button exists) ──
   await db.patch('staff_members', `id=eq.${me.id}`, { portal_enabled: false }); await db.patch('staff_invites', `staff_member_id=eq.${me.id}`, { status: 'accepted' }).catch(() => {})
   const routes = portalRoutes().filter(r => r.path.includes('/portal/') || /payslips|early-pay/.test(r.path)), back = [], open = []
-  for (const r of routes) for (const m of r.methods) { const a = await call(m, r.path, m === 'GET' ? undefined : {}); if (await on()) { back.push(`${m} ${r.path.replace('/api/staff/', '')}`); await db.patch('staff_members', `id=eq.${me.id}`, { portal_enabled: false }) } if (a.status < 400 && !/kiosk/.test(r.path)) open.push(`${m} ${r.path.replace('/api/staff/', '')} ${a.status}`) }
+  for (const r of routes) for (const m of r.methods) { const a = await call(m, r.path, m === 'GET' ? undefined : {}); if (await on()) { back.push(`${m} ${r.path.replace('/api/staff/', '')}`); await db.patch('staff_members', `id=eq.${me.id}`, { portal_enabled: false }) } if (a.status < 400 && !/kiosk/.test(r.path) && !(/session/.test(r.path) && a.body.state && a.body.state !== 'ok' && Object.keys(a.body).length === 1)) open.push(`${m} ${r.path.replace('/api/staff/', '')} ${a.status}`) }
   t.stored('no address turns a switched-off login back on', back.length === 0, back.length ? back.join(', ') : `${routes.length} addresses tried`, 'none')
   t.stored('every address refuses a switched-off login', open.length === 0, open.length ? open.slice(0, 6).join('; ') : `${routes.length} addresses, all refuse`, 'all refuse')
   t.stored('the calendar address stops', (await call('GET', feed)).status === 404, `answers ${(await call('GET', feed)).status}`, '404')
