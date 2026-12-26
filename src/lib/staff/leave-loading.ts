@@ -17,6 +17,7 @@
  * Super is paid on it: ato.gov.au "Super on annual leave loading" (read the same day) counts it unless there is written evidence that it is for
  * lost overtime, and none of these clauses says so. Tax: it is added to the leave pay before withholding (ato.gov.au, leave payments).
  */
+import { dollars } from './dollars'
 import { VERIFIED_AWARDS, type VerifiedAwardKind } from './award-pay'
 import type { LeaveDay } from './leave-count'
 
@@ -44,7 +45,7 @@ export interface LoadingInput {
 }
 export type Loading = { item: LoadingItem; notes: string[] } | { why_not: string }
 
-const HOUR = 3600_000, money = (c: number) => '$' + (c / 100).toFixed(2)
+const HOUR = 3600_000, money = dollars
 /** How far above the ordinary rate a stretch of work is on average: 0.25 = a quarter more. Penalty rates start and stop on the hour. */
 function uplift(k: VerifiedAwardKind, work: Array<[number, number]>, level: string | null): number {
   const c = VERIFIED_AWARDS[k].ft_pt, only = CLAUSE[k].compare; let all = 0, extra = 0

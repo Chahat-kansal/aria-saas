@@ -17,6 +17,7 @@
  */
 import Link from 'next/link'
 import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { dollars } from '@/lib/staff/dollars'
 import { hatchOf, LOOKS } from '@/lib/staff/schedule-look'
 import { timedFetch } from '@/lib/staff/timed-fetch'
 import { LoadError, loadJson } from '@/lib/ui/load-json'
@@ -41,7 +42,7 @@ export function whenWords(naive: string, today: string): string {
 }
 /** The day an instant fell on for the person looking. Cutting the date off a UTC time shows yesterday until mid-morning here. */
 export const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
-export const money = (cents: number) => '$' + (cents / 100).toFixed(2)
+export const money = dollars
 export const hoursWords = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` }
 
 /** Nobody stands holding a phone for longer than this. */

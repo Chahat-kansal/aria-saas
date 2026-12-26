@@ -4,6 +4,7 @@
  * if they withdrew it, when. A withdrawal belongs to the request it was made for. What has come off a pay is NOT stored here: it is read from approved pay runs, so the two can
  * never disagree. Server only. Every read checks its error (RULE 7).
  */
+import { dollars } from './dollars'
 import { allRows } from '@/lib/pos/read-all'
 import { createHash, randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -149,7 +150,7 @@ export async function askEarlyPay(businessId: string, staffId: string, body: { a
     // Checked again on the document as it is NOW: two taps, or a second phone, cannot take the same money twice.
     const a = availability(s.input(doc)); refused = null; made = null
     if (a.available_cents == null || a.why_not && !a.available_cents) { refused = a.why_not ?? 'Early pay is not available.'; return { doc } }
-    if (amount > a.available_cents) { refused = `The most you can take now is $${(a.available_cents / 100).toFixed(2)}.`; return { doc } }
+    if (amount > a.available_cents) { refused = `The most you can take now is ${dollars(a.available_cents)}.`; return { doc } }
     made = { id: randomUUID(), staff_member_id: staffId, name, amount_cents: amount, asked_at: at, status: doc.settings.auto_approve ? 'approved' : 'waiting', earned_cents: s.earned.earned_cents ?? 0, tax_estimate_cents: s.tax,
       authorisation: { text, typed_name: typed, at, hash: createHash('sha256').update(`${text}|${typed}|${at}`).digest('hex') }, decided_at: doc.settings.auto_approve ? at : null, decided_by: doc.settings.auto_approve ? 'rule' : null, note: null, paid_at: null, paid_how: null, payout_reference: null, withdrawn_on: null, settled: null }
     return { doc: { ...doc, requests: [...doc.requests, made] } }

@@ -1,10 +1,11 @@
 /** TEAM-8 (bar 17) — a pay slip as a PDF on A4, drawn by report-pdf.ts from the same Payslip the phone shows. Every line it has is drawn; nothing is added up here. Pure. */
 import { formatAuDate } from '@/lib/date-au'
+import { dollars } from './dollars'
 import type { Result } from './report-builder'
 import { reportPdf } from './report-pdf'
 import { slipState, type LeaveLeft, type Payslip } from './payslip'
 
-const money = (c: number) => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toFixed(2)
+const money = dollars
 export function payslipRows(p: Payslip): Array<[string, string]> {
   return [
     ...(p.ordinary.hours > 0 ? [[`${p.ordinary.hours} hours at ${money(p.ordinary.rate_cents)}`, money(p.ordinary.cents)] as [string, string]] : []),

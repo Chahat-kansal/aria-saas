@@ -2,6 +2,7 @@
  * TEAM-2 — the words and sums behind the staff app's Wallet. Pure: every dollar comes from TEAM-3's early-pay answer (award-priced hours
  * less the tax estimate). Aria holds no money, so nothing here is a balance: it is pay that is "earned, not yet paid".
  */
+import { dollars } from './dollars'
 import type { staffView } from './early-pay-store'
 
 type Answer = NonNullable<Awaited<ReturnType<typeof staffView>>>
@@ -38,7 +39,7 @@ export function walletSums(v: Pick<WalletView, 'earned_cents' | 'tax_estimate_ce
   }
 }
 
-const usd = (c: number) => '$' + (c / 100).toFixed(2)
+const usd = dollars
 /** Where one request is up to. `stopped`: the agreement was taken back, so the rest will not come off a pay. */
 export function pastWords(h: Pick<Past, 'status' | 'amount_cents' | 'taken_off_pay_cents'>, stopped: boolean): string {
   if (h.status === 'waiting') return 'Waiting for your manager'

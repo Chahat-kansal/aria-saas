@@ -1,11 +1,12 @@
 /** TEAM-5 — the one pay slip layout, on a staff phone and on paper. Every figure is the pay run's own (payslip.ts); nothing here adds up or guesses. */
 import type { ReactNode } from 'react'
 import { useWords } from '@/components/staff-app/words'
+import { dollars } from '@/lib/staff/dollars'
 import type { Payslip } from '@/lib/staff/payslip'
 
 /** It is always drawn on white, so it brings its own ink: inside the dashboard the words around it are pale. */
 const T = { ink: '#1F2A24', muted: '#55655C', line: '#DDE5DF' }
-export const money = (c: number) => '$' + ((Number(c) || 0) / 100).toFixed(2)
+export const money = dollars
 const Row = ({ a, b, bold }: { a: ReactNode; b: string; bold?: boolean }) => <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0', fontSize: 15, fontWeight: bold ? 700 : 400, borderTop: '1px solid ' + T.line }}><span>{a}</span><span style={{ whiteSpace: 'nowrap' }}>{b}</span></div>
 export default function PayslipBody({ p, fundNote }: { p: Payslip; /** What to say when the super fund is not on file; it differs for the person and their employer. */ fundNote: string }) {
   // TEAM-8 — in the staff app the app's own words follow the phone's language. The manager's page and the printed slip have none, so they stay English.

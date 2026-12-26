@@ -191,7 +191,7 @@ describe('early pay: the rules', () => {
     for (const must of ['Sam Ortiz', 'Sip Cafe', '$100.00', 'agree in writing', 'from my next pay', 'no fee and no interest', 'for my benefit', 'withdraw this agreement in writing at any time', '16/12/2026']) expect(t).toContain(must)
   })
   it('the owner sees the effect on the week’s cash, and unknown stays unknown', () => {
-    expect(cashEffect({ amount_cents: 10000, takings_7d_cents: 420000, bills_7d_cents: 150000, other_waiting_cents: 5000 })).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4200.00 in the last 7 days. Bills on record due in the next 7 days: $1500.00. Other early pay waiting or approved and not yet paid: $50.00. That leaves $2550.00 of the week’s takings.')
+    expect(cashEffect({ amount_cents: 10000, takings_7d_cents: 420000, bills_7d_cents: 150000, other_waiting_cents: 5000 })).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4,200.00 in the last 7 days. Bills on record due in the next 7 days: $1,500.00. Other early pay waiting or approved and not yet paid: $50.00. That leaves $2,550.00 of the week’s takings.')
     expect(cashEffect({ amount_cents: 10000, takings_7d_cents: null, bills_7d_cents: null, other_waiting_cents: 0 })).toMatch(/could not be read\. Aria has no unpaid bills on record/)
   })
   it('tips are a separate line, and unknown until the owner says how they are shared', () => {
@@ -267,7 +267,7 @@ describe('the whole path, against the fake database', () => {
     await turnOn(); await samAsks(10000); as('u-owner')
     const seen = (await call(earlyOwnerGet, 'GET')).json as { requests: Array<{ id: string; cash: string; signed_by: string }>; payout_connected: boolean }
     expect(seen.payout_connected).toBe(false)
-    expect(seen.requests[0].cash).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4200.00 in the last 7 days. Aria has no unpaid bills on record with a due date in the next 7 days, so it cannot say what else is due.')
+    expect(seen.requests[0].cash).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4,200.00 in the last 7 days. Aria has no unpaid bills on record with a due date in the next 7 days, so it cannot say what else is due.')
     const id = seen.requests[0].id
     expect((await call(earlyDecide, 'POST', { action: 'paid', how: 'own_bank' }, { params: { id } })).status).toBe(409)   // not approved yet
     expect((await call(earlyDecide, 'POST', { action: 'approve' }, { params: { id } })).json).toMatchObject({ status: 'approved' })
