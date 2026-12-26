@@ -59,6 +59,8 @@ async function _PATCH(req: Request) {
   const parsed = await validateBody(req, CancelBody)
   if ('error' in parsed) return parsed.error
   const r = await cancelLeave(me, String(parsed.data.id), parsed.data.why ?? null)
+  // TEAM-8 — the manager is told in their inbox, the way every other notice reaches them. No text, no email.
+  if (r.ok && !r.cancelled) await noticeNow(me.business_id)
   return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 

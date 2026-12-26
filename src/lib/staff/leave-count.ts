@@ -73,7 +73,7 @@ export function usualWeekHours(f: Pick<LeaveFacts, 'person' | 'usual'>): number 
   return agreed ?? (f.usual ? r(Math.min(NES_LEAVE.max_ordinary_week_hours, f.usual.reduce((t, u) => t + (u?.hours ?? 0), 0)), 2) : null)
 }
 
-const au = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const au = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
 const BASIS_WORDS: Record<LeaveBasis, string> = {
   roster: 'Worked out from the published roster.', pattern: 'The roster is not out yet, so this uses the repeating pattern.',
   usual: 'The roster is not out yet, so this uses the usual days and hours of the last few weeks.',
@@ -110,8 +110,8 @@ export function countLeave(f: LeaveFacts, from: string, to: string, part: Window
   for (const x of by_day) x.hours = r(x.hours)
   const bases = [...new Set(by_day.map(x => x.basis))], blind = bases.includes('unknown')
   const hours = blind ? null : r(by_day.reduce((t, x) => t + x.hours, 0), 2), words = bases.map(b => BASIS_WORDS[b])
-  if (holidays.length) words.push(`${holidays.map(au).join(' and ')} ${holidays.length === 1 ? 'is a public holiday, so it does' : 'are public holidays, so they do'} not use leave.`)
-  if (unknown.length) words.push(`Aria does not know the public holidays that far ahead, so none were taken out of ${unknown.map(au).slice(0, 3).join(', ')}${unknown.length > 3 ? ' and later' : ''}. Check before saying yes.`)
+  if (holidays.length) words.push(`${holidays.map(au).join(', ')} ${holidays.length === 1 ? 'is a public holiday, so it does' : 'are public holidays, so they do'} not use leave.`)
+  if (unknown.length) words.push(`Aria does not know the public holidays that far ahead, so none were taken out of ${unknown.map(au).slice(0, 3).join(', ')}${unknown.length > 3 ? '…' : ''}. Check before saying yes.`)
   if (capped) words.push('Hours past an ordinary week do not use leave.')
   if (!by_day.length) words.push(holidays.length ? 'Nothing else in that time is a working day.' : 'There is no work in that time to take leave from.')
   return { hours, days: hours != null && dayHours ? r(hours / dayHours) : new Set(by_day.map(x => x.day)).size, by_day, holidays, holiday_unknown: unknown, bases, capped, words }

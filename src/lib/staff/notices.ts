@@ -160,6 +160,8 @@ export interface Facts {
   /** Why this person can't ask for this open shift (skill, certificate). null = they can. */
   unfit?: (staffId: string, shift: { id: string; start_time: string }) => string | null
   leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string; /** Why it was declined. */ why?: string | null; /** The manager said no to cancelling it, on this date. */ kept?: string | null }>
+  /** TEAM-8 — approved leave a person has asked to cancel, not answered yet. `on` is the day they asked. */
+  cancels?: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; on: string; why: string | null }>
   /** Certificates that are close to their expiry date or past it (the newest of each kind only). */
   /** TEAM-3 — handbook pages to read and papers the owner asked for (handbook.ts), already worded. */
   todo?: Array<{ staff_id: string; key: string; body: string }>
@@ -257,6 +259,7 @@ export function ownerDrafts(f: Facts): Draft[] {
     out.push({ key: `o_cant|${s.id}|${s.declined_at}`, kind: 'o_cant', from: s.staff_member_id, about: s.start_time, body: `${s.staff_name} can't work ${shiftWords({ shift_id: s.id, week_start: '', start: s.start_time, end: s.end_time, role: null })}${s.decline_reason ? `: “${cut(s.decline_reason, 120)}”` : ''}. Find cover on the Staff page.` })
   }
   for (const l of f.leave) if (l.status === 'pending' && t - Date.parse(l.created_at) < 3 * DAY && l.end_date >= f.today) out.push({ key: `o_leave|${l.id}`, kind: 'o_leave', from: l.staff_id, body: `${full(l.staff_id)} asked for ${LEAVE_WORDS[l.leave_type] ?? 'leave'}, ${span(l.start_date, l.end_date)}.` })
+  for (const c of f.cancels ?? []) if (c.on >= addDaysYmd(f.today, -3)) out.push({ key: `o_leave|${c.id}|cancel|${c.on}`, kind: 'o_leave', from: c.staff_id, body: `${full(c.staff_id)} asked to cancel approved ${LEAVE_WORDS[c.leave_type] ?? 'leave'}, ${span(c.start_date, c.end_date)}${c.why ? `: “${cut(c.why, 160)}”` : ''}. It stands until you answer.` })
   for (const x of f.money ?? []) out.push({ key: `o_details|${x.staff_id}|${x.what}|${x.asked_at}`, kind: 'o_details', from: x.staff_id, body: x.what === 'super' ? `${full(x.staff_id)} asked to change their super fund. It does not change until you confirm it.` : `${full(x.staff_id)} filled in their tax form. Check it and apply it.` })
   for (const r of f.recipes ?? []) out.push({ key: `o_recipe|${r.staff_id}|${r.recipe_id}|${r.asked_at}`, kind: 'o_recipe', from: r.staff_id, body: `${full(r.staff_id)} says they can make ${cut(r.recipe, 60)}. Watch them make it, then sign it off.` })
   for (const m of f.messages) if (f.owner_member && m.sender_id !== f.owner_member && (m.recipient_id === f.owner_member || m.members?.includes(f.owner_member)) && t - Date.parse(m.created_at) < DAY) out.push({ key: `o_message|${m.id}`, kind: 'o_message', from: m.sender_id, body: `${full(m.sender_id)}: ${cut(m.body, 140)}` })
