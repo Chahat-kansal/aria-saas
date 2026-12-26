@@ -22,6 +22,7 @@ export function payslipPdf(p: Payslip, left: LeaveLeft | null): Buffer {
     title: 'Pay slip', upright: true, result, under: `${formatAuDate(p.period.from)} to ${formatAuDate(p.period.to)}`,
     notes: [
       ...(p.pay_lines.length ? ['How the hours were paid (part of the lines above, not extra pay):', ...p.pay_lines.map(l => `${l.label}${l.detail ? `: ${l.detail}` : ''}, ${money(l.cents)}. ${l.reason}`)] : []),
+      ...p.allowances.flatMap(a => (a.loading_hours != null && a.reason ? [`Annual leave loading: ${a.reason}`] : [])),
       ...(p.casual_note ? [p.casual_note] : []), ...(p.ytd_gross_cents != null ? [`Gross pay this financial year: ${money(p.ytd_gross_cents)}.`] : []),
       left ? (left.rows.length ? `Leave left on ${formatAuDate(left.as_at)}: ${left.rows.map(r => `${r.days} days of ${r.label.toLowerCase()}`).join(', ')}.` : 'No leave balance is on record.') : 'The leave balance could not be read when this file was made.',
     ],

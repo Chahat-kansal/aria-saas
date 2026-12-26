@@ -9,6 +9,7 @@
  * READ AGAIN 26 Dec 2026, same page: a pay slip must not mention paid family and domestic violence leave, taken or left. The amount goes in as
  * ordinary hours of work, unless the person asks for it to be called another kind of leave. Showing other leave balances is best practice.
  */
+import { LOADING_LABEL } from './leave-loading'
 import type { PayrollLineItem } from './payroll'
 import { payLineWords } from './payroll-lines'
 
@@ -32,7 +33,8 @@ export interface Payslip {
    * `penalties_cents`, shown another way, so it is never added to them. Empty for a run made before the split was kept.
    */
   pay_lines: Array<{ label: string; detail: string; cents: number; reason: string }>
-  allowances: Array<{ label: string; cents: number }>
+  /** Allowances, corrections, and the loading on annual leave (`loading_hours` is set on that one). Each is money on top of the lines before it. */
+  allowances: Array<{ label: string; cents: number; loading_hours?: number; reason?: string }>
   leave: Array<{ label: string; hours: number; cents: number }>
   deductions: Array<{ label: string; cents: number; paid_to: string | null }>
   early_pay: Array<{ label: string; cents: number }>
@@ -75,7 +77,7 @@ export function buildPayslip(run: { id: string; period_start: string; period_end
     casual_note: line.employment_type === 'casual' ? 'The hourly rate includes casual loading.' : null,
     pay_lines: (line.pay_lines ?? []).map(l => ({ label: l.label, detail: payLineWords(l), cents: l.cents, reason: l.reason })),
     // A correction to an earlier week is its own line, so the slip still adds up to the gross.
-    allowances: [...(line.allowance_items ?? []).map(a => ({ label: a.label, cents: a.cents })), ...(line.correction_items ?? []).map(c => ({ label: c.label, cents: c.cents }))],
+    allowances: [...(line.leave_loading_items ?? []).filter(l => l.cents > 0).map(l => ({ label: `${LOADING_LABEL}, ${l.hours} hours`, cents: l.cents, loading_hours: l.hours, reason: l.reason })), ...(line.allowance_items ?? []).map(a => ({ label: a.label, cents: a.cents })), ...(line.correction_items ?? []).map(c => ({ label: c.label, cents: c.cents }))],
     leave: leaveItems.map(l => ({ label: LEAVE[l.leave_type] ?? 'Other leave', hours: l.hours, cents: l.cents })),
     deductions: (line.deduction_items ?? []).map(d => ({ label: d.label, cents: d.cents, paid_to: d.paid_to })),
     early_pay: (line.early_pay ?? []).map(e => ({ label: `Early pay you already received on ${au(e.paid_on)}`, cents: e.cents })),

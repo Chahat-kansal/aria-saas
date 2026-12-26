@@ -98,8 +98,10 @@ describe('paid leave on the pay line (bar 8)', () => {
   it('is its own type with hours, rate and dollars, beside 0 hours worked, and the lines add up to the gross', async () => {
     const id = (await call(makeRun, 'POST', { period_start: '2026-12-14', period_end: '2026-12-20' })).json.run_id
     const line = rowsOf('payroll_line_items').find(l => l.payroll_run_id === id)!
-    expect(line).toMatchObject({ staff_member_id: KIT, hours_worked: 0, gross_pay_cents: 45600 })
-    expect(line.pay_lines).toEqual([{ type: 'leave', label: 'Annual leave', hours: 15.2, rate_cents: 3000, cents: 45600, reason: 'Annual leave for 17/12 to 18/12, paid at the base rate. It is not in the hours worked.' }])
+    // TEAM-8 — a bottle shop is under the retail award, whose cl. 28.3 adds a loading to annual leave: 15.2 h x $30 x 17.5% = $79.80, on its own line.
+    expect(line).toMatchObject({ staff_member_id: KIT, hours_worked: 0, gross_pay_cents: 45600 + 7980 })
+    expect((line.pay_lines as unknown[])[1]).toMatchObject({ type: 'leave_loading', label: 'Annual leave loading', hours: 15.2, cents: 7980 }); expect(line.pay_lines).toHaveLength(2)
+    expect((line.pay_lines as unknown[]).slice(0, 1)).toEqual([{ type: 'leave', label: 'Annual leave', hours: 15.2, rate_cents: 3000, cents: 45600, reason: 'Annual leave for 17/12 to 18/12, paid at the base rate. It is not in the hours worked.' }])
     // Paid once: a second run over the same days has none of it.
     expect((await call(makeRun, 'POST', { period_start: '2026-12-14', period_end: '2026-12-20' })).status).toBe(422)
   })

@@ -24,7 +24,9 @@ export default function PayslipBody({ p, fundNote }: { p: Payslip; /** What to s
       <p style={{ fontSize: 14, color: T.muted, margin: '6px 0 0' }}>{w('These lines add up to the pay for the hours above. They are not extra pay.')}{lang === 'en' ? '' : ' ' + w('The reason under each line is in English: it is the wording the pay was worked out from.')}</p>
     </div>}
     {p.leave.map((l, i) => <Row key={l.label + i} a={w('{kind}, {n} hours', { kind: known(l.label), n: l.hours })} b={money(l.cents)} />)}
-    {p.allowances.map((a, i) => <Row key={a.label + i} a={own(a.label)} b={money(a.cents)} />)}
+    {p.allowances.map((a, i) => a.loading_hours != null
+      ? <div key={a.label + i} data-testid="slip-leave-loading" data-cents={a.cents}><Row a={w('{kind}, {n} hours', { kind: w('Annual leave loading'), n: a.loading_hours })} b={money(a.cents)} />{a.reason && <p style={{ fontSize: 14, color: T.muted, margin: '0 0 6px', lineHeight: 1.4 }}>{a.reason}</p>}</div>
+      : <Row key={a.label + i} a={own(a.label)} b={money(a.cents)} />)}
     <Row a={w('Gross pay')} b={money(p.gross_cents)} bold />
     <Row a={w('Tax withheld')} b={'−' + money(p.tax_cents)} />
     {p.deductions.map((x, i) => <Row key={x.label + i} a={<>{own(x.label)}{x.paid_to ? <> ({w('paid to {who}', { who: x.paid_to })})</> : ''}</>} b={'−' + money(x.cents)} />)}

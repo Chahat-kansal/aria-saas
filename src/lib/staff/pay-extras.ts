@@ -7,13 +7,15 @@
  * agreement allows it); the authorisation "can be withdrawn by the employee in writing at any time"; under 18, a parent or
  * guardian has to agree in writing. So a deduction with no authorisation on record, or a withdrawn one, is NOT taken, and the
  * line says so. Nothing ever takes a pay below zero: what cannot be taken stays owing and is said.
- * Paid leave is paid at the base rate (fairwork.gov.au/leave/annual-leave/payment-for-annual-leave); leave loading is not added.
+ * Paid leave is paid at the base rate (fairwork.gov.au/leave/annual-leave/payment-for-annual-leave); the extra payment an award adds on
+ * annual leave (leave-loading.ts) is its own item beside it, never inside it.
  */
 import { withholdingCents } from './pay-tax'
+import type { LoadingItem } from './leave-loading'
 import type { PayItem } from './person-hr'
 import type { PayrollLineItem } from './payroll'
 
-export interface LeaveToPay { leave_type: string; days: number; hours: number | null; rate_cents: number | null; why_not: string | null; /** TEAM-7 — which staff_leave row and which days of it this pays, kept on the pay line so no later run pays them again. */ leave_id?: string; dates?: string[] }
+export interface LeaveToPay { leave_type: string; days: number; hours: number | null; rate_cents: number | null; why_not: string | null; /** TEAM-7 — which staff_leave row and which days of it this pays, kept on the pay line so no later run pays them again. */ leave_id?: string; dates?: string[]; /** TEAM-8 — annual leave only: the award's extra payment for these days. */ loading?: LoadingItem }
 export interface EarlyOwed { id: string; cents: number; paid_on: string }
 export interface PersonExtras { items: PayItem[]; leave: LeaveToPay[]; early: EarlyOwed[]; notes?: string[]; /** TEAM-7 job 9 — corrections to closed weeks. Only ones that add pay: the loader leaves out the rest with a note. */ corrections?: Array<{ id: string; label: string; cents: number }> }
 
@@ -32,7 +34,10 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
     if (l.why_not || l.hours == null || !l.rate_cents) { notes.push(`${name} (${+l.days.toFixed(2)} ${l.days === 1 ? 'day' : 'days'}) was not paid here: ${l.why_not ?? 'the amount could not be worked out'}.`); continue }
     leave_items.push({ leave_type: l.leave_type, hours: +l.hours.toFixed(2), cents: Math.round(l.hours * l.rate_cents), ...(l.leave_id ? { leave_id: l.leave_id, dates: l.dates ?? [] } : {}) })
   }
-  const allow = allowance_items.reduce((s, a) => s + a.cents, 0), leavePay = leave_items.reduce((s, a) => s + a.cents, 0)
+  // Only with leave that is paid on this line, and only annual leave, whatever was handed in.
+  const leave_loading_items = x.leave.flatMap(l => (l.loading && l.loading.cents > 0 && l.leave_type === 'annual' && !l.why_not && l.hours != null && l.rate_cents ? [l.loading] : []))
+  // What is paid for leave is the leave and its loading, so the columns of a file still add up to the gross.
+  const allow = allowance_items.reduce((s, a) => s + a.cents, 0), leavePay = leave_items.reduce((s, a) => s + a.cents, 0) + leave_loading_items.reduce((s, a) => s + a.cents, 0)
   const gross = wages + allow + leavePay + fixCents
   const superBase = wages + leavePay + fixCents + allowance_items.filter(a => a.super).reduce((s, a) => s + a.cents, 0)
   const tax = withholdingCents(gross, line.pay_frequency, line.tax_free_threshold)
@@ -56,7 +61,7 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
     ...line, wages_cents: wages, gross_pay_cents: gross, allowances_cents: allow, tax_withheld_cents: tax,
     super_cents: Math.round(superBase * line.superannuation_rate / 100), net_pay_cents: net,
     ytd_gross_cents: line.ytd_gross_cents + (gross - line.gross_pay_cents),
-    ...(allowance_items.length ? { allowance_items } : {}), ...(leave_items.length ? { leave_items, leave_pay_cents: leavePay } : {}),
+    ...(allowance_items.length ? { allowance_items } : {}), ...(leave_items.length ? { leave_items, leave_pay_cents: leavePay } : {}), ...(leave_loading_items.length ? { leave_loading_items } : {}),
     ...(deduction_items.length ? { deduction_items, deductions_cents: deductions } : {}), ...(early_pay.length ? { early_pay, early_pay_cents: early } : {}),
     ...(fixes.length ? { correction_items: fixes.map(c => ({ id: c.id, label: c.label, cents: c.cents })) } : {}),
     ...(notes.length ? { pay_notes: notes } : {}),
