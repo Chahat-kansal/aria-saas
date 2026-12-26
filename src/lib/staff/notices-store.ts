@@ -52,7 +52,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
   const pic = await loadPicture(businessId, monday, addDaysYmd(monday, WEEKS_AHEAD * 7 - 1), now)
   const since = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
   const handbook = await loadHandbook(businessId)
-  const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings, recipes, removed] = await Promise.all([
+  const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings, recipes, removed, awayQ] = await Promise.all([
     loadRequests(businessId, addDaysYmd(pic.today, -7)), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,user_id,portal_enabled,status,custom_fields').eq('business_id', businessId),
     supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,status,approved_at,created_at,notes').eq('business_id', businessId).or(`approved_at.gte.${since(3)},created_at.gte.${since(3)}`).limit(200),
@@ -61,8 +61,10 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances,approved,approved_at,staff_confirmed_at').eq('business_id', businessId).gte('clock_in', since(14)).order('id')),
     supabaseAdmin.from('businesses').select('user_id').eq('id', businessId).maybeSingle(), readTeamSettings(businessId), loadStandings(businessId), recipeFacts(businessId),
     supabaseAdmin.from('timesheet_edits').select('id,timesheet_id,staff_member_id,field,old_value,new_value,reason,edited_by_name,edited_at').eq('business_id', businessId).gte('edited_at', since(3)).limit(500),
+    // TEAM-8 — leave approved long ago can be asked to be cancelled today, and nothing but its notes says when.
+    allRows(supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,notes').eq('business_id', businessId).eq('status', 'approved').gte('end_date', pic.today).not('notes', 'is', null).order('id')),
   ]), days = await loadAnswered(businessId, since(7))
-  for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ], ['timesheet_edits', removed]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)
+  for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ], ['timesheet_edits', removed], ['staff_leave', awayQ]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)
   const staff = ((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; user_id: string | null; portal_enabled: boolean | null; status: string | null; custom_fields: unknown }>).filter(p => p.status !== 'terminated')
   const team: Person[] = staff.map(p => ({ id: p.id, first: p.preferred_name || p.first_name, last: p.last_name ?? '', user_id: p.user_id, login: !!p.user_id && p.portal_enabled === true && p.status === 'active', mode: quietModeOf(p.custom_fields), on_call: onCall(p.custom_fields) }))
   const sheets = (sheetQ.data ?? []) as Array<{ id: string; staff_member_id: string | null; clock_in: string; clock_out: string | null; allowances: unknown; approved: boolean | null; approved_at: string | null; staff_confirmed_at: string | null }>
@@ -76,6 +78,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     shifts: pic.days.shifts, open: pic.days.open.filter(o => !o.unseen), requests, free: pic, unfit: (id, s) => whyNotQualified(settings.open_rules, standings.get(id), s),
     leave: ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; approved_at: string | null; created_at: string; notes: string | null }>)
       .filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => ({ id: l.id, staff_id: l.staff_id, leave_type: l.leave_type, start_date: l.start_date, end_date: l.end_date, status: l.status, decided_at: l.approved_at, created_at: l.created_at, why: readLeaveNotes(l.notes).declined_because, kept: keptOn(l.notes) })),
+    cancels: ((awayQ.data ?? []) as Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; notes: string | null }>).flatMap(l => { const c = readLeaveNotes(l.notes).cancel_asked; return c ? [{ id: l.id, staff_id: l.staff_id, leave_type: l.leave_type, start_date: l.start_date, end_date: l.end_date, on: c.on, why: c.why }] : [] }),
     // The owner wrote the handbook, so their own staff record is not asked to read it.
     todo: [...active].flatMap(id => todosFor(handbook, id, docs, now.getTime()).filter(x => !x.key.startsWith('todo|page|') || staff.find(p => p.id === id)?.user_id !== (bizQ.data as { user_id?: string } | null)?.user_id)),
     papers: currentDocs(docs).filter(d => active.has(d.staff_id)).flatMap(d => { const e = expiryState(d.expiry, pic.today); return e.state === 'soon' || e.state === 'expired' ? [{ id: d.id, staff_id: d.staff_id, label: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, state: e.state, words: e.words }] : [] }),

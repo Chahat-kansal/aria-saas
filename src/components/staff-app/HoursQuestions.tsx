@@ -6,13 +6,14 @@
  * timesheet; the person is told in their app, never by text or email.
  */
 import { useState } from 'react'
-import { venueDay } from '@/lib/ui/venue-time'
-import { Btn, Card, Note, send, T } from './ui'
+import { venueYmd } from '@/lib/ui/venue-time'
+import { Btn, Card, Note, Own, send, T } from './ui'
+import { useWords } from './words'
 
 export interface HoursQuestion { sheet_id: string; clock_in: string; text: string; at: string }
 
 export function HoursQuestions({ questions, tz, onAnswered }: { questions: HoursQuestion[]; tz: string | null; onAnswered: () => void }) {
-  const [text, setText] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [err, setErr] = useState('')
+  const { w, day } = useWords(), [text, setText] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [err, setErr] = useState('')
   if (!questions.length) return null
   const answer = async (q: HoursQuestion) => {
     setBusy(q.sheet_id); setErr('')
@@ -24,13 +25,13 @@ export function HoursQuestions({ questions, tz, onAnswered }: { questions: Hours
     <div style={{ marginBottom: 22 }}>
       {questions.map(q => (
         <Card key={q.sheet_id + q.at} accent="#d79a3f" style={{ marginBottom: 10 }}>
-          <p style={{ margin: 0, fontSize: 14, color: T.muted }}>Your manager asked about {venueDay(q.clock_in, tz, { weekday: 'long', day: 'numeric', month: 'short' })}</p>
-          <p style={{ margin: '4px 0 10px', fontSize: 16, lineHeight: 1.45, color: T.ink }}>“{q.text}”</p>
+          <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{w('Your manager asked about {day}', { day: day(venueYmd(q.clock_in, tz), { weekday: 'long', day: 'numeric', month: 'short' }) })}</p>
+          <p style={{ margin: '4px 0 10px', fontSize: 16, lineHeight: 1.45, color: T.ink }}><Own>“{q.text}”</Own></p>
           <label style={{ display: 'block', fontSize: 14, fontWeight: 500, color: T.ink }}>
-            <span style={{ display: 'block', marginBottom: 6 }}>Your answer</span>
+            <span style={{ display: 'block', marginBottom: 6 }}>{w('Your answer')}</span>
             <textarea rows={2} value={text[q.sheet_id] ?? ''} onChange={e => setText({ ...text, [q.sheet_id]: e.target.value.slice(0, 500) })} style={{ width: '100%', minHeight: 64, borderRadius: 12, border: '1px solid #cfd9d3', padding: '10px 13px', fontSize: 16, color: T.ink, background: '#fff', fontFamily: 'inherit', boxSizing: 'border-box', resize: 'vertical' }} />
           </label>
-          <Btn style={{ width: '100%', marginTop: 10 }} disabled={!(text[q.sheet_id] ?? '').trim()} busy={busy === q.sheet_id} onClick={() => void answer(q)}>Send my answer</Btn>
+          <Btn style={{ width: '100%', marginTop: 10 }} disabled={!(text[q.sheet_id] ?? '').trim()} busy={busy === q.sheet_id} onClick={() => void answer(q)}>{w('Send my answer')}</Btn>
         </Card>
       ))}
       {err && <Note>{err}</Note>}

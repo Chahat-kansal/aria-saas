@@ -47,7 +47,7 @@ describe('what leave uses', () => {
   })
   it('a public holiday inside it uses none (s 89), and is named; one on a day off changes nothing', () => {
     const c = countLeave(facts({ roster: week5, holiday: d => d === day(3) }), day(1), day(7))
-    expect(c).toMatchObject({ hours: 30.4, days: 4, holidays: [day(3)] }); expect(c.words.join(' ')).toContain('Wed, 3 Feb is a public holiday, so it does not use leave.')
+    expect(c).toMatchObject({ hours: 30.4, days: 4, holidays: [day(3)] }); expect(c.words.join(' ')).toContain('Wed 3 Feb is a public holiday, so it does not use leave.')
     expect(countLeave(facts({ roster: week5, holiday: d => d === day(6) }), day(1), day(7))).toMatchObject({ days: 5, holidays: [] })
   })
   it('a date the holiday table does not reach is counted and said, never taken out quietly', () => {
@@ -133,7 +133,7 @@ describe('asking', () => {
     const r = await see({ type: 'annual', from: '2027-03-08', to: '2027-03-12' }); expect(r.j).toMatchObject({ days: 4, holidays: ['2027-03-08'], bases: ['agreed'] })
   })
   it('refuses an overlap in words, whole days or part, and a second tap leaves one request', async () => {
-    await call(ask, 'POST', week); const r = await call(ask, 'POST', { ...week, start_date: day(5), end_date: day(9) }); expect(r.status).toBe(409); expect(r.j.error).toBe('You have already asked for leave then: Mon, 1 Feb to Sun, 7 Feb. Cancel that one first, or pick other days.')
+    await call(ask, 'POST', week); const r = await call(ask, 'POST', { ...week, start_date: day(5), end_date: day(9) }); expect(r.status).toBe(409); expect(r.j.error).toBe('You have already asked for leave then: Mon 1 Feb to Sun 7 Feb. Cancel that one first, or pick other days.')
     expect((await see({ type: 'sick', from: day(3), to: day(3) })).status).toBe(409)
     as('u-mia'); expect((await call(ask, 'POST', week)).status).toBe(201)   // somebody else's leave is not hers
     reset({ ...state.t, staff_leave: [] }); as('u-kit'); const two = await Promise.all([call(ask, 'POST', week), call(ask, 'POST', week)]); expect(two.map(x => x.status).sort()).toEqual([201, 409]); expect(leaves().filter(l => l.status === 'pending')).toHaveLength(1)

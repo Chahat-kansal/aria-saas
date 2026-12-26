@@ -14,7 +14,7 @@ import { goodWindow, offDuring, partNote, partOf, type Window } from './time-off
 export const LEAVE_ASK_TYPES = ['annual', 'sick', 'personal', 'compassionate', 'unpaid', 'long_service', 'parental', 'other'] as const
 const KIND: Record<string, string> = { annual: 'annual leave', sick: 'sick and carer’s leave', personal: 'sick and carer’s leave', compassionate: 'compassionate leave', unpaid: 'unpaid leave', long_service: 'long service leave', parental: 'parental leave', other: 'leave' }
 const pool = (t: string) => (t === 'personal' ? 'sick' : t), YMD = /^\d{4}-\d{2}-\d{2}$/, real = (d: string) => YMD.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d
-const au = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const au = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
 export const spanOf = (l: { start_date: string; end_date: string; part?: Window | null }) => (l.start_date === l.end_date ? au(l.start_date) + (l.part ? `, ${l.part.from} to ${l.part.to}` : '') : `${au(l.start_date)} to ${au(l.end_date)}`)
 type No = { ok: false; error: string; status: number }
 const no = (error: string, status = 400): No => ({ ok: false, error, status })
