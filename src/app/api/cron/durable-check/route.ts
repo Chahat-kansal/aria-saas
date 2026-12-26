@@ -7,6 +7,8 @@ import { getRun } from 'workflow/api'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { startDurable } from '@/lib/durable/engine'
 import { durableCheckWorkflow } from '@/workflows/durable-check'
+// Not used here. The dispatchers start this one by its id, and the workflow compiler only compiles what some route imports (lib/cron/dispatch.ts).
+import '@/workflows/cron-dispatch'
 
 /**
  * M24 — "does the durable engine work here?", answered by using it. Not on any schedule: a person calls it after a deploy.
