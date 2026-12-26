@@ -22,6 +22,8 @@ import { POST as REPLY } from '@/app/api/staff/portal/messages/route'
 import { GET as MAIL } from '@/app/api/staff/messages/route'
 import { PATCH as OPENED } from '@/app/api/staff/messages/[id]/route'
 import { POST as SWITCH } from '@/app/api/staff/[id]/access/route'
+import { POST as LOGINS } from '@/app/api/staff/logins/route'
+import { GET as SHIFTS } from '@/app/api/staff/portal/schedule/route'
 import { DELETE as OUT_ALL, GET as STILL } from '@/app/api/staff/portal/session/route'
 import { PATCH as MEMBER } from '@/app/api/staff/members/[id]/route'
 import { feedFor, makeFeed } from './roster-feed'
@@ -98,7 +100,7 @@ describe('availability — a save never removes what it did not show', () => {
   const day = (id: number, dow: number, x: J = {}) => rowsOf('staff_availability').push({ id: uid(id), business_id: 'b1', staff_member_id: SAM, day_of_week: dow, specific_date: null, is_recurring: true, unavailable_from: null, unavailable_until: null, reason: null, ...x })
   const save = (days: J[], x: J = {}) => call(SAVE_DAYS, 'POST', { replace_recurring: true, recurring: days.map(d => ({ unavailable_from: '00:00', unavailable_until: '23:59', reason: '', ...d })), ...x })
   const kept = () => rowsOf('staff_availability').map(r => `${r.day_of_week} ${r.unavailable_from ? String(r.unavailable_from).slice(0, 5) : 'all'}`).sort()
-  // Where nothing has to be agreed (the table before ddl-pack/26), so what is stored is what was just saved. With it, availability-asks is in team8-shifts.test.ts.
+  // Where nothing has to be agreed (the table before ddl-pack/26), so what is stored is what was just saved. With it, see the last case here.
   const full = [...COLUMNS.staff_availability]
   afterEach(() => { COLUMNS.staff_availability = [...full]; forgetAvailability() })
   beforeEach(() => { COLUMNS.staff_availability = full.filter(c => !['status', 'decided_by', 'decided_at'].includes(c)); forgetAvailability(); as('u-sam'); state.may_delete = ['staff_availability']; day(70, 1); day(71, 2, { unavailable_from: '17:00:00', reason: 'Class' }) })
@@ -112,6 +114,11 @@ describe('availability — a save never removes what it did not show', () => {
     expect(kept()).toEqual(['1 all', '2 17:00'])
     expect((await save([{ day_of_week: 1 }, { day_of_week: 2, unavailable_from: '17:00', reason: 'Class' }, { day_of_week: 4 }])).status).toBe(200); expect(kept()).toEqual(['1 00:00', '2 17:00', '4 00:00'])
   })
+  it('where the owner has to agree (file 26, live): a row not seen still stops the save, and what was agreed stands until the yes', async () => {
+    COLUMNS.staff_availability = [...full]; forgetAvailability(); for (const r of rowsOf('staff_availability')) r.status = 'approved'
+    expect((await save([{ day_of_week: 3 }], { seen: [uid(70)] })).body.error).toBe(MOVED); expect((await save([{ day_of_week: 3 }])).body.error).toBe(REOPEN); expect(kept()).toEqual(['1 all', '2 17:00'])
+    const seen = (await call(DAYS, 'GET')).body.seen; expect((await save([{ day_of_week: 3 }], { seen })).body.waiting).toBe(true); expect(kept()).toEqual(['1 all', '2 17:00', '3 00:00'])
+  })
   it('a day with two stretches keeps both when it was left alone', async () => {
     day(72, 1, { unavailable_from: '18:00:00' }); Object.assign(rowsOf('staff_availability')[0], { unavailable_until: '09:00:00' })
     expect((await save([{ day_of_week: 1, unavailable_from: '18:00' }, { day_of_week: 5 }], { seen: [uid(70), uid(71), uid(72)], untouched: [1] })).status).toBe(200); expect(kept()).toEqual(['1 18:00', '1 all', '5 00:00'])
@@ -121,15 +128,23 @@ describe('availability — a save never removes what it did not show', () => {
 describe('no answer is never "you have nothing"', () => {
   it('a read the database refused is an error from the route', async () => { as('u-sam'); state.fail = (t, op) => (t === 'staff_leave' && op === 'select' ? 'connection lost' : null); expect((await call(LEAVE, 'GET')).status).toBe(500) })
   const page = async (file: string, answer: (c: Call) => Answer) => { const k = await screens(`export { default as P } from '@/app/staff/portal/${file}/page'`, answer); await k.open(k.React.createElement(k.X.P)); return k }
-  it.each([['leave', 'No leave requests yet', { leave: [], balances: [] }], ['timesheets', '0.0h', { timesheets: [], totalHours: 0 }], ['messages', 'Your manager', { messages: [], announcements: [] }]])('%s says it could not load, and Try again works', async (file, nothing, good) => {
+  it.each([['leave', 'No leave waiting', { leave: [], balances: [], today: '2026-12-26', casual: false }], ['timesheets', 'No hours in the last', { timezone: null, questions: [], weeks: [], today: '2026-12-26' }], ['messages', 'No messages yet', { must: [], items: [], new: 0, people: [], groups: [], polls: [], mood: { ask: false, weeks: [] } }]])('%s says it could not load, and Try again works', async (file, nothing, good) => {
     let up = false; const k = await page(file, c => (c.url.includes('/notices') ? { body: { notices: [], unread: 0, push: { key: null, devices: [] }, quiet: {} } } : up ? { body: good } : file === 'leave' ? 'dropped' : { status: 500, body: { error: 'x' } }))
-    expect(k.text()).toContain('Could not load'); expect(k.text()).not.toContain(nothing); expect(k.text()).not.toMatch(/yet/)
-    up = true; await k.press('Try again'); expect(k.text()).not.toContain('Could not load'); await k.close()
+    // The leave, look and safety lanes each word it: "could not load" or "could not be loaded".
+    const failed = /could not (be )?load/i; expect(k.text()).toMatch(failed); expect(k.text()).not.toContain(nothing); expect(k.text()).not.toMatch(/yet/)
+    up = true; await k.press('Try again'); expect(k.text()).not.toMatch(failed); await k.close()
+  })
+  it('training: both reads failed is one box, and one press brings both back', async () => {
+    let up = false; const cert = { id: 'c', cert_number: 'A-1', course_title: 'Till basics', staff_name: 'Sam', score: null, issued_at: '2026-12-01T00:00:00Z', expires_at: null }
+    const k = await page('training', c => (!up ? { status: 500, body: { error: 'x' } } : { body: c.url.includes('certificates') ? { certificates: [cert] } : { enrolments: [] } }))
+    const boxes = () => k.dom.window.document.querySelectorAll('[data-testid="load-failed"]').length; expect(boxes()).toBe(1); expect(k.text()).not.toContain('No training assigned')
+    up = true; await k.press('Try again'); expect(boxes()).toBe(0); expect(k.text()).toContain('No training assigned yet'); expect(k.text()).toContain('Till basics'); await k.close()
   })
   it('availability: nothing can be saved until the days have loaded, and the save names what was on screen', async () => {
     let up = false; const k = await page('availability', c => (c.url.includes('/wants') ? { body: {} } : !up ? { status: 500 } : c.method === 'POST' ? { body: { ok: true, lands_on: [] } } : { body: { seen: ['a', 'b'], availability: [{ id: 'a', day_of_week: 1, specific_date: null, unavailable_from: null, unavailable_until: null, reason: null, is_recurring: true }] } }))
-    expect(k.text()).toContain('Could not load your days'); expect(k.text()).not.toContain('Save recurring'); expect(k.text()).not.toContain('Available')
-    up = true; await k.press('Try again'); await k.press(/^Tuesday/); await k.press('Save recurring availability')
+    // The page was redrawn (shifts lane): the same promise, in its new words. A day is opened and saved by itself.
+    expect(k.text()).toContain('Your days could not be loaded'); expect(k.text()).not.toContain('Save'); expect(k.text()).not.toContain('Can work')
+    up = true; await k.press('Try again'); await k.press(/^Tuesday/); await k.press(/^Save: /)
     expect(k.calls.find(c => c.method === 'POST')!.body).toMatchObject({ seen: ['a', 'b'], untouched: [1], recurring: [{ day_of_week: 1 }, { day_of_week: 2 }] }); await k.close()
   })
 })
@@ -150,10 +165,11 @@ describe('a send button always comes back', () => {
     expect([w('/api/staff/portal/ask', '{}'), w('/api/staff/portal/chat', '{"do":"translate","id":"1"}'), w('/api/staff/portal/documents', new FormData())]).toEqual([35_000, 35_000, 60_000])
   })
   it('leave: the words typed are still there after the signal drops, and the button is ready', async () => {
-    const k = await screens(`export { default as P } from '@/app/staff/portal/leave/page'`, c => (c.method === 'POST' ? 'dropped' : { body: { leave: [], balances: [] } })); await k.open(k.React.createElement(k.X.P))
-    const at = (q: string, n = 0) => k.dom.window.document.querySelectorAll(q)[n] as HTMLInputElement
-    await k.press('+ Request leave'); await k.set(at('input[type=date]'), '2027-01-04'); await k.set(at('input[type=date]', 1), '2027-01-05'); await k.set(at('input[type=text]'), 'Wedding'); await k.press('Submit request')
-    expect(k.text()).toContain('No connection'); expect(at('input[type=text]').value).toBe('Wedding'); expect(k.text()).toContain('Submit request'); expect(k.text()).not.toContain('Submitting'); await k.close()
+    const preview = { hours: 15.2, days: 2, balance: null, words: [], shifts: [], enough: true, no_balance: null }
+    const k = await screens(`export { default as P } from '@/app/staff/portal/leave/page'`, c => (c.method === 'POST' ? 'dropped' : { body: c.url.includes('/preview') ? preview : { leave: [], balances: [], today: '2026-12-26', casual: false } })); await k.open(k.React.createElement(k.X.P))
+    const at = (q: string) => k.dom.window.document.querySelector(q) as HTMLInputElement, note = 'input[maxlength="300"]'
+    await k.press('Ask for leave'); await k.set(at('[data-testid=leave-from]'), '2027-01-04'); await k.set(at('[data-testid=leave-to]'), '2027-01-05'); await k.set(at(note), 'Wedding'); await k.settle(400); await k.press('Send request')
+    expect(k.asked('/portal/leave', 'POST')).toBe(1); expect(k.text()).toContain('No connection'); expect(at(note).value).toBe('Wedding'); expect((at('[data-testid=leave-send]') as unknown as HTMLButtonElement).disabled).toBe(false); await k.close()
   })
 })
 
@@ -207,8 +223,8 @@ describe('S3 — a lost phone', () => {
     const k = await shell('/staff/portal/more', () => ({ body: { state: 'signed_out' } })); expect(k.kit.out).toEqual([]); await k.close()
   })
   it('"Sign out of all my phones" takes two taps, and says so when it did not work', async () => {
-    let up = false; const k = await shell('/staff/portal/more', c => (c.method === 'DELETE' && !up ? { status: 500 } : { body: { state: 'ok', ok: true } }))
-    await k.press('Sign out of all my phones'); expect(k.asked('/portal/session', 'DELETE')).toBe(0); await k.press('Yes, sign out everywhere'); expect(k.text()).toContain('did not save'); expect(k.kit.out).toEqual([])
+    let up = false; const k = await shell('/staff/portal/more', c => (c.url.includes('sign-out-all') && !up ? { status: 500 } : { body: { state: 'ok', ok: true } }))
+    await k.press('Sign out of all my phones'); expect(k.asked('/portal/sign-out-all', 'POST')).toBe(0); await k.press('Yes, sign out everywhere'); expect(k.text()).toContain('did not save'); expect(k.kit.out).toEqual([])
     up = true; await k.press('Yes, sign out everywhere'); expect(k.kit.out).toEqual(['local']); await k.close()
   })
   it('the owner’s switch takes two taps to turn off, and a failure is said', async () => {
@@ -216,5 +232,15 @@ describe('S3 — a lost phone', () => {
     await k.open(k.React.createElement(k.X.AppAccess, { staffId: SAM, name: 'Sam', on: true, onChanged: () => { changed++ } }))
     await k.press('Switch off app access'); expect(k.asked('/access', 'POST')).toBe(0); await k.press('Yes, switch it off'); expect(k.text()).toContain('Press it again.'); expect(changed).toBe(0)
     up = true; await k.press('Yes, switch it off'); expect(k.text()).toContain('signed out on every phone'); expect(changed).toBe(1); expect(k.calls.at(-1)!.body).toEqual({ on: false }); await k.close()
+  })
+  it('signing out empties what this phone kept, before and after, so an answer on its way is not left behind', async () => {
+    let wiped = 0; const k = await shell('/staff/portal/more', () => ({ body: { state: 'ok' } })); vi.stubGlobal('caches', { keys: async () => ['staff-v1-data', 'other'], delete: async (n: string) => { expect(n).toBe('staff-v1-data'); wiped++; return true } })
+    await k.press('Sign out'); expect(wiped).toBe(2); expect(k.kit.out).toEqual(['this login']); await k.close()
+  })
+  it('the agreed addresses do the same, and Home and Shifts say whose answer they are', async () => {
+    as('u-owner'); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'off' })).body).toEqual({ ok: true, portal_enabled: false }); expect(of(SAM).portal_enabled).toBe(false); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'on' })).status).toBe(200); expect(of(SAM).portal_enabled).toBe(true)
+    phone(-1); const r = await (SHIFTS as unknown as (r: Request) => Promise<Response>)(new Request('http://t/x')); expect(r.headers.get('X-Aria-For')).toBe(SAM)
+    // The whole roster is the one the page asks for. Without its owner's name on it the worker drops it at the next open of Home (portal run 2).
+    const whole = await (SHIFTS as unknown as (r: Request) => Promise<Response>)(new Request('http://t/x?view=roster')); expect(whole.status).toBe(200); expect(whole.headers.get('X-Aria-For')).toBe(SAM)
   })
 })

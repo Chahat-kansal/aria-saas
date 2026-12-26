@@ -2,7 +2,7 @@
  * TEAM-7 — the week by person as a grid of cells: what a chip says in the room it has, what a cell is (free, can't work, leave), the counts on the
  * strip under it, and the short words of the tool row. Pure and client-safe: it draws nothing.
  */
-import { addDays, cantWork, minuteOf, timesOf, type DayNeed, type LineShift } from './dayline'
+import { addDays, cantWork, clock, minuteOf, timesOf, type DayNeed, type LineShift } from './dayline'
 import type { DayLineData } from './dayline-load'
 
 /** Heights and widths of the laptop week, in one place so the page, the grid and the test agree. */
@@ -53,17 +53,18 @@ export function barWords(i: { left: number; width: number; track: number; time: 
 }
 
 /** What one person's day is before any shift is on it. Leave and "can't work" are kept apart, because a day can be both. null = no such thing that day. */
-export interface CellState { leave: { word: string; asked: boolean; /** Only some hours. */ part: boolean } | null; cant: { word: string; whole: boolean } | null }
+export interface CellState { leave: { word: string; asked: boolean; /** Only some hours. */ part: boolean } | null; cant: { /** In the cell, short: what they can do. */ word: string; /** In full, as they said it: "Can’t work from 5 pm". Shown on hover, read out, and written on the phone. */ full: string; whole: boolean } | null }
 const hm = (m: number) => { const h = Math.floor(m / 60) % 24, r = m % 60; return `${h % 12 || 12}${r ? ':' + String(r).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}` }
-/** Part of a day someone can't work, said as what they can: "From 3:30p", "Until 3p"; a hole in the middle is "Not 9a-12p". */
-const partWord = (spans: Array<{ from: number; to: number }>) => { const [c] = spans; return spans.length === 1 && c.from <= 0 ? `From ${hm(c.to)}` : spans.length === 1 && c.to >= 1439 ? `Until ${hm(c.from)}` : `Not ${spans.map(x => `${hm(x.from)}-${hm(x.to)}`).join(', ')}` }
+/** Part of a day someone can't work, said as what they can: "From 3:30 pm", "Until 3 pm"; a hole in the middle is "Not 9 am-12 pm". */
+const partWord = (spans: Array<{ from: number; to: number }>) => { const [c] = spans; return spans.length === 1 && c.from <= 0 ? `From ${clock(c.to)}` : spans.length === 1 && c.to >= 1439 ? `Until ${clock(c.from)}` : `Not ${spans.map(x => `${clock(x.from)}-${clock(x.to)}`).join(', ')}` }
+const cantSay = (spans: Array<{ from: number; to: number }>) => `Can’t work ${spans.map(x => (x.from <= 0 ? `until ${clock(x.to)}` : x.to >= 1439 ? `from ${clock(x.from)}` : `${clock(x.from)} to ${clock(x.to)}`)).join(' or ')}`
 export function cellState(staffId: string, day: string, away: DayLineData['away'], unavailable: DayLineData['check']['unavailable']): CellState {
   const mine = away.filter(a => a.staff_id === staffId && day >= a.from && day <= a.to), off = mine.filter(a => !a.part).sort((a, b) => Number(a.asked) - Number(b.asked))[0], bit = mine.filter(a => a.part && day === a.from)[0]
   const spans = cantWork(unavailable, staffId, day), whole = spans.some(c => c.from <= 0 && c.to >= 1440)
   return {
     leave: off ? { word: off.asked ? 'Asked for leave' : off.word === 'Away sick' ? 'Sick leave' : 'Leave', asked: off.asked, part: false }
       : bit?.part ? { word: `${bit.asked ? 'Asked leave' : 'Leave'} ${hm(minuteOf(day, `${day}T${bit.part.from}`))}-${hm(minuteOf(day, `${day}T${bit.part.to}`))}`, asked: bit.asked, part: true } : null,
-    cant: whole ? { word: 'Can’t work', whole: true } : spans.length ? { word: partWord(spans), whole: false } : null,
+    cant: whole ? { word: 'Can’t work', full: 'Can’t work', whole: true } : spans.length ? { word: partWord(spans), full: cantSay(spans), whole: false } : null,
   }
 }
 export const FREE: CellState = { leave: null, cant: null }

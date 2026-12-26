@@ -6,6 +6,8 @@
  * this person's own roster, timesheets, pay slips and leave. Allergens, prices, stock, sales and other people are refused before any model
  * is asked. A question is not kept. Pure and client-safe.
  */
+import { sayTimes } from './clock-words'
+import { dollars } from './dollars'
 import type { HomeData } from './portal-home'
 import type { Payslip } from './payslip'
 import type { WalletView } from './wallet'
@@ -82,7 +84,7 @@ const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + 'T12:00:00
 const WORD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const dow = (ymd: string) => new Date(ymd + 'T12:00:00Z').getUTCDay()
 const say = (ymd: string, today: string) => (ymd === today ? 'today' : ymd === addDays(today, 1) ? 'tomorrow' : `${WORD[dow(ymd)]} ${Number(ymd.slice(8, 10))} ${MONTH[Number(ymd.slice(5, 7)) - 1]}`)
-const usd = (c: number) => '$' + (c / 100).toFixed(2)
+const usd = dollars
 const hm = (s: string) => s.slice(11, 16)
 const hours = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -103,7 +105,7 @@ const NOT_FINAL = 'That is before tax, at your rate with weekend, evening and ho
 export function answer(a: Asked, d: AskData): Answer {
   const { home } = d, today = home.today, s = span(a, today), [week, last] = home.weeks
   const mine = home.shifts.filter(x => !x.declined_at), inside = s ? mine.filter(x => x.start_time.slice(0, 10) >= s.from && x.start_time.slice(0, 10) <= s.to) : mine
-  const line = (x: (typeof mine)[number]) => `${say(x.start_time.slice(0, 10), today)} ${hm(x.start_time)} to ${hm(x.end_time)}`
+  const line = (x: (typeof mine)[number]) => `${say(x.start_time.slice(0, 10), today)} ${sayTimes('en', hm(x.start_time), hm(x.end_time))}`
   const none = s ? `You are not on the published roster ${s.words}.` : 'You have no published shifts ahead.'
   const past = !!s && s.to < today
   switch (a.topic) {

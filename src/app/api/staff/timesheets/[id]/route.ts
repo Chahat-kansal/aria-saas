@@ -11,6 +11,8 @@ import { writeEdits } from '@/lib/staff/timesheet-edits'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
 import { beforeRemoving } from '@/lib/staff/timesheet-remove'
+import { unconfirmWeek } from '@/lib/staff/hours-claims'
+import { noticeNow } from '@/lib/staff/notices-store'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
 
@@ -99,6 +101,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   // Job 8 — the same change as rows in timesheet_edits. The entry above went in with the change itself, so if these rows cannot be
   // written the change still has its record; that is logged, and said in the answer.
   const missed = edited ? await writeEdits(bid, { sheetId: params.id, staffId: (existing.staff_member_id as string | null) ?? null, by: user.id, byName: actor.kind === 'manager' ? actor.name : 'The owner', at, reason: body.reason, changes: (['clock_in', 'clock_out', 'break_minutes'] as const).filter(k => was[k] !== now[k]).map(k => ({ field: k, old: was[k], new: now[k] })) }) : null
+  if (edited) {
+    // TEAM-8 — the whole week was confirmed as it was, so the whole week is confirmed again; and the person is told what changed, by whom and why.
+    const staffId = existing.staff_member_id as string | null
+    if (staffId) for (const d of new Set([String(was.clock_in), String(now.clock_in)])) { const e = await unconfirmWeek(bid, staffId, await venueDayOf(bid, d), await resolveBusinessTimezone(bid)); if (e) console.error('[timesheets] the week kept its confirmation:', e) }
+    await noticeNow(bid)
+  }
   return NextResponse.json({ timesheet: data, ...(missed ? { history_warning: 'The change is saved and is on the timesheet’s own history, but not in the change table.' } : {}) })
 }
 
@@ -116,6 +124,7 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
     .delete().eq('id', params.id).eq('business_id', bid).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!deleted || deleted.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  await noticeNow(bid)
   return NextResponse.json({ ok: true })
 }
 

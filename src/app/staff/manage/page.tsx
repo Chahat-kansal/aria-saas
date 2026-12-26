@@ -9,13 +9,16 @@ import Link from 'next/link'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate, addDaysYmd } from '@/lib/date-au'
 import { finishDay } from '@/lib/staff/roster-shape'
+import { sayClock, timesIn } from '@/lib/staff/clock-words'
+import { dollars } from '@/lib/staff/dollars'
+import { dayWords, Failed, FIELD, fs, Note, PageTop, Skeleton, T as LOOK } from '@/components/staff-app/ui'
 
-const T = { ink: '#1F2A24', muted: '#55655C', card: '#FFFFFF', line: '#DDE5DF', green: '#2D5240', amber: '#8A5A00', red: '#A32A1F' }
+const T = { ink: LOOK.ink, muted: LOOK.muted, card: LOOK.card, line: LOOK.line, green: LOOK.deep, amber: LOOK.amber, red: LOOK.red }
 const card: React.CSSProperties = { background: T.card, border: '1px solid ' + T.line, borderRadius: 14, padding: 14, marginBottom: 12 }
-const btn = (primary = false): React.CSSProperties => ({ minHeight: 46, borderRadius: 10, border: primary ? 'none' : '1px solid #B9C7BE', background: primary ? T.green : '#fff', color: primary ? '#fff' : T.ink, fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', padding: '0 16px' })
-const field: React.CSSProperties = { width: '100%', minWidth: 0, minHeight: 46, borderRadius: 10, border: '1px solid #B9C7BE', background: '#fff', color: T.ink, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
-const money = (c: number | null | undefined) => (c == null ? null : '$' + (c / 100).toFixed(2))
-const hhmm = (iso: string) => iso.slice(11, 16)
+const btn = (primary = false): React.CSSProperties => ({ minHeight: 48, borderRadius: 10, border: primary ? 'none' : '1px solid ' + LOOK.rim, background: primary ? T.green : '#fff', color: primary ? '#fff' : T.ink, fontSize: fs(15), fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', padding: '0 16px' })
+const field: React.CSSProperties = { ...FIELD, minWidth: 0 }
+const money = (c: number | null | undefined) => (c == null ? null : dollars(c))
+const hhmm = (iso: string) => sayClock('en', iso.slice(11, 16))
 
 interface Me { kind: string; name: string; staff_member_id: string | null; permissions: Array<{ id: string; label: string }>; team: Array<{ id: string; name: string; position: string | null }>; this_week: string; today: string }
 interface Sheet { id: string; staff_member_id: string | null; name: string; date: string; from: string; to: string | null; hours: number | null; pay_cents: number | null; issues: Array<{ text: string }>; clean: boolean; approved: boolean; running: boolean }
@@ -25,15 +28,15 @@ interface Run { id: string; period_start: string; period_end: string; status: st
 
 export default function ManagePage() {
   const [me, setMe] = useState<Me | null | 'failed'>(null), [said, setSaid] = useState('')
-  useEffect(() => { fetch('/api/staff/manage').then(async r => setMe(r.ok ? await r.json() as Me : 'failed')).catch(() => setMe('failed')) }, [])
-  if (me === 'failed') return <Wrap><p>This page could not be loaded. Go back and try again.</p></Wrap>
-  if (!me) return <Wrap><div aria-busy="true" style={{ height: 120, borderRadius: 14, background: '#E9EFEB' }} /></Wrap>
+  const load = useCallback(() => { fetch('/api/staff/manage').then(async r => setMe(r.ok ? await r.json() as Me : 'failed')).catch(() => setMe('failed')) }, [])
+  useEffect(() => { load() }, [load])
+  if (me === 'failed') return <Wrap><PageTop title="Manage" /><Failed what="This page" onTry={() => { setMe(null); load() }} /></Wrap>
+  if (!me) return <Wrap><PageTop title="Manage" /><Skeleton /></Wrap>
   const can = (p: string) => me.permissions.some(x => x.id === p)
   return (
     <Wrap>
-      <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 4px' }}>Manage</h1>
-      <p style={{ fontSize: 14.5, color: T.muted, lineHeight: 1.5, margin: '0 0 14px' }}>{me.permissions.length ? 'What the owner has asked you to look after. Each thing you do here is recorded with your name and the time.' : 'The owner has not switched anything on for you here.'}</p>
-      {said && <p role="status" style={{ ...card, borderColor: T.green, fontSize: 14.5 }}>{said}</p>}
+      <PageTop title="Manage" sub={me.permissions.length ? 'What the owner has asked you to look after. Each thing you do here is recorded with your name and the time.' : 'The owner has not switched anything on for you here.'} />
+      {said && <div style={{ marginBottom: 12 }}><Note tone="good">{said}</Note></div>}
       {can('approve_timesheets') && <Timesheets me={me} say={setSaid} />}
       {can('approve_leave') && <LeaveList me={me} say={setSaid} />}
       {can('edit_roster') && <Roster me={me} say={setSaid} showCost={can('see_pay_rates')} />}
@@ -43,12 +46,12 @@ export default function ManagePage() {
 }
 
 function Wrap({ children }: { children: React.ReactNode }) {
-  return <div style={{ maxWidth: 560, margin: '0 auto', padding: '16px 14px 90px', color: T.ink, fontFamily: 'Inter, system-ui, sans-serif' }}><Link href="/staff/portal" style={{ color: T.muted, fontSize: 14.5, display: 'inline-block', padding: '10px 0' }}>← My shifts</Link>{children}</div>
+  return <div style={{ color: T.ink }}><Link href="/staff/portal/more" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: -10, color: T.green, fontSize: fs(15), fontWeight: 600, textDecoration: 'none' }}>‹ More</Link>{children}</div>
 }
 
 function Timesheets({ me, say }: { me: Me; say: (s: string) => void }) {
-  const [week, setWeek] = useState(me.this_week), [d, setD] = useState<{ sheets: Sheet[]; clean: string[] } | null>(null), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { const r = await fetch(`/api/staff/timesheets/review?week_start=${week}`); setD(r.ok ? await r.json() : { sheets: [], clean: [] }) }, [week])
+  const [week, setWeek] = useState(me.this_week), [d, setD] = useState<{ sheets: Sheet[]; clean: string[] } | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState(false)
+  const load = useCallback(async () => { setFailed(false); try { const r = await fetch(`/api/staff/timesheets/review?week_start=${week}`); if (!r.ok) throw new Error(); setD(await r.json()) } catch { setFailed(true) } }, [week])
   useEffect(() => { setD(null); void load() }, [load])
   const waiting = (d?.sheets ?? []).filter(s => !s.approved && !s.running)
   const mine = (s: Sheet) => !!me.staff_member_id && s.staff_member_id === me.staff_member_id
@@ -61,28 +64,28 @@ function Timesheets({ me, say }: { me: Me; say: (s: string) => void }) {
   }
   return (
     <section style={card} aria-label="Timesheets">
-      <b style={{ fontSize: 16 }}>Timesheets</b>
+      <h2 style={{ fontSize: fs(16), fontWeight: 700, margin: 0 }}>Timesheets</h2>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
         <button type="button" style={btn(week === me.this_week)} onClick={() => setWeek(me.this_week)}>This week</button>
         <button type="button" style={btn(week !== me.this_week)} onClick={() => setWeek(addDaysYmd(me.this_week, -7))}>Last week</button>
       </div>
-      {!d ? <p style={{ color: T.muted, fontSize: 14.5 }}>Loading…</p> : !waiting.length ? <p style={{ color: T.muted, fontSize: 14.5 }}>Nothing is waiting.</p> : <>
+      {failed ? <Failed what="The timesheets" onTry={() => void load()} /> : !d ? <p style={{ color: T.muted, fontSize: fs(14.5) }}>Loading…</p> : !waiting.length ? <p style={{ color: T.muted, fontSize: fs(14.5) }}>Nothing is waiting.</p> : <>
         {clean.length > 0 && <button type="button" disabled={busy} style={{ ...btn(true), width: '100%', marginBottom: 8 }} onClick={() => void approve()}>{busy ? 'Approving…' : `Approve ${clean.length} with nothing wrong`}</button>}
         {waiting.map(s => (
-          <div key={s.id} style={{ padding: '9px 0', borderTop: '1px solid ' + T.line, fontSize: 14.5, lineHeight: 1.45 }}>
-            <b>{s.name}</b> · {formatAuDate(s.date)} · {s.from}{s.to ? ` to ${s.to}` : ''}{s.hours != null ? ` · ${s.hours} h` : ''}{money(s.pay_cents) ? ` · ${money(s.pay_cents)}` : ''}
-            {mine(s) ? <div style={{ color: T.muted }}>This is yours. The owner approves it.</div> : s.issues.map(i => <div key={i.text} style={{ color: T.amber }}>• {i.text}</div>)}
+          <div key={s.id} style={{ padding: '9px 0', borderTop: '1px solid ' + T.line, fontSize: fs(14.5), lineHeight: 1.45 }}>
+            <b>{s.name}</b> · {formatAuDate(s.date)} · {sayClock('en', s.from)}{s.to ? ` to ${sayClock('en', s.to)}` : ''}{s.hours != null ? ` · ${s.hours} h` : ''}{money(s.pay_cents) ? ` · ${money(s.pay_cents)}` : ''}
+            {mine(s) ? <div style={{ color: T.muted }}>This is yours. The owner approves it.</div> : s.issues.map(i => <div key={i.text} style={{ color: T.amber }}>• {timesIn('en', i.text)}</div>)}
           </div>
         ))}
-        {waiting.some(s => !s.clean && !mine(s)) && <p style={{ color: T.muted, fontSize: 14, margin: '8px 0 0' }}>The ones with a note need the time fixed first. Ask the owner if you cannot tell what happened.</p>}
+        {waiting.some(s => !s.clean && !mine(s)) && <p style={{ color: T.muted, fontSize: fs(14), margin: '8px 0 0' }}>The ones with a note need the time fixed first. Ask the owner if you cannot tell what happened.</p>}
       </>}
     </section>
   )
 }
 
 function LeaveList({ me, say }: { me: Me; say: (s: string) => void }) {
-  const [rows, setRows] = useState<Leave[] | null>(null), [busy, setBusy] = useState('')
-  const load = useCallback(async () => { const r = await fetch('/api/staff/leave/calendar'); setRows(r.ok ? ((await r.json()) as { leave: Leave[] }).leave.filter(l => l.status === 'pending') : []) }, [])
+  const [rows, setRows] = useState<Leave[] | null>(null), [failed, setFailed] = useState(false), [busy, setBusy] = useState('')
+  const load = useCallback(async () => { setFailed(false); try { const r = await fetch('/api/staff/leave/calendar'); if (!r.ok) throw new Error(); setRows(((await r.json()) as { leave: Leave[] }).leave.filter(l => l.status === 'pending')) } catch { setFailed(true) } }, [])
   useEffect(() => { void load() }, [load])
   const decide = async (l: Leave, status: 'approved' | 'declined') => {
     setBusy(l.id)
@@ -92,9 +95,9 @@ function LeaveList({ me, say }: { me: Me; say: (s: string) => void }) {
   }
   return (
     <section style={card} aria-label="Leave requests">
-      <b style={{ fontSize: 16 }}>Leave requests</b>
-      {!rows ? <p style={{ color: T.muted, fontSize: 14.5 }}>Loading…</p> : !rows.length ? <p style={{ color: T.muted, fontSize: 14.5 }}>Nobody is waiting on an answer.</p> : rows.map(l => (
-        <div key={l.id} style={{ padding: '10px 0', borderTop: '1px solid ' + T.line, fontSize: 14.5, lineHeight: 1.45, marginTop: 8 }}>
+      <h2 style={{ fontSize: fs(16), fontWeight: 700, margin: 0 }}>Leave requests</h2>
+      {failed ? <Failed what="The leave requests" onTry={() => void load()} /> : !rows ? <p style={{ color: T.muted, fontSize: fs(14.5) }}>Loading…</p> : !rows.length ? <p style={{ color: T.muted, fontSize: fs(14.5) }}>Nobody is waiting on an answer.</p> : rows.map(l => (
+        <div key={l.id} style={{ padding: '10px 0', borderTop: '1px solid ' + T.line, fontSize: fs(14.5), lineHeight: 1.45, marginTop: 8 }}>
           <b>{l.name}</b> · {l.leave_type.replace(/_/g, ' ')} · {formatAuDate(l.start_date)} to {formatAuDate(l.end_date)}
           {l.warnings.map(w => <div key={w} style={{ color: T.amber }}>• {w}</div>)}
           {me.staff_member_id && l.staff_id === me.staff_member_id ? <div style={{ color: T.muted }}>This is yours. The owner decides it.</div> : (
@@ -110,13 +113,15 @@ function LeaveList({ me, say }: { me: Me; say: (s: string) => void }) {
 }
 
 function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showCost: boolean }) {
-  const [week, setWeek] = useState(me.this_week), [shifts, setShifts] = useState<Shift[] | null>(null), [published, setPublished] = useState(false), [waiting, setWaiting] = useState(false), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false)
+  const [week, setWeek] = useState(me.this_week), [shifts, setShifts] = useState<Shift[] | null>(null), [published, setPublished] = useState(false), [waiting, setWaiting] = useState(false), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
   const [f, setF] = useState({ who: '', day: '', from: '09:00', to: '15:00' })
   const loaded = useRef<Shift[] | null>(null)   // TEAM-7 — the week as it was read, sent with a save so nobody else's change is saved over
   const load = useCallback(async () => {
-    const r = await fetch(`/api/staff/roster?week_start=${week}`)
-    const j = r.ok ? await r.json() as { shifts: Shift[]; roster: { published?: boolean; status?: string } | null; waiting?: unknown } : { shifts: [], roster: null, waiting: null }
-    loaded.current = r.ok ? j.shifts ?? [] : null
+    // A week that could not be read is not an empty week: saving over it would take everyone off.
+    setFailed(false); const r = await fetch(`/api/staff/roster?week_start=${week}`).catch(() => null)
+    if (!r?.ok) { setFailed(true); return }
+    const j = await r.json() as { shifts: Shift[]; roster: { published?: boolean; status?: string } | null; waiting?: unknown }
+    loaded.current = j.shifts ?? []
     setShifts(j.shifts ?? []); setPublished(!!j.roster && (j.roster.published === true || j.roster.status === 'published')); setWaiting(!!j.waiting); setDirty(false)
   }, [week])
   useEffect(() => { setShifts(null); void load() }, [load])
@@ -134,18 +139,18 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
   }
   return (
     <section style={card} aria-label="Roster">
-      <b style={{ fontSize: 16 }}>Roster</b>
+      <h2 style={{ fontSize: fs(16), fontWeight: 700, margin: 0 }}>Roster</h2>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
         <button type="button" style={btn(week === me.this_week)} onClick={() => setWeek(me.this_week)}>This week</button>
         <button type="button" style={btn(week !== me.this_week)} onClick={() => setWeek(addDaysYmd(me.this_week, 7))}>Next week</button>
       </div>
-      {!shifts ? <p style={{ color: T.muted, fontSize: 14.5 }}>Loading…</p> : <>
-        <p style={{ fontSize: 14.5, color: T.muted, margin: '0 0 6px' }}>{published ? waiting ? 'Published. There are saved changes staff do not see yet: publish to show them.' : 'Published: staff can see this week.' : 'Draft: staff cannot see this week yet.'}{dirty ? ' You have changes that are not saved.' : ''}</p>
+      {failed ? <Failed what="The roster" onTry={() => void load()} /> : !shifts ? <p style={{ color: T.muted, fontSize: fs(14.5) }}>Loading…</p> : <>
+        <p style={{ fontSize: fs(14.5), color: T.muted, margin: '0 0 6px' }}>{published ? waiting ? 'Published. There are saved changes staff do not see yet: publish to show them.' : 'Published: staff can see this week.' : 'Draft: staff cannot see this week yet.'}{dirty ? ' You have changes that are not saved.' : ''}</p>
         {days.map(day => {
           const on = shifts.filter(s => s.start_time.slice(0, 10) === day).sort((a, b) => a.start_time.localeCompare(b.start_time))
           return (
-            <div key={day} style={{ padding: '8px 0', borderTop: '1px solid ' + T.line, fontSize: 14.5 }}>
-              <b>{new Date(day + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</b>
+            <div key={day} style={{ padding: '8px 0', borderTop: '1px solid ' + T.line, fontSize: fs(14.5) }}>
+              <b>{dayWords(day)}</b>
               {!on.length && <span style={{ color: T.muted }}> · nobody on</span>}
               {on.map(s => (
                 <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: 44 }}>
@@ -157,10 +162,10 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
           )
         })}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 8, marginTop: 10 }}>
-          <label style={{ minWidth: 0, fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Add a shift for<select value={f.who} onChange={e => setF(v => ({ ...v, who: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick someone</option>{me.team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-          <label style={{ minWidth: 0, fontSize: 14, color: T.muted, gridColumn: '1 / -1' }}>Day<select value={f.day} onChange={e => setF(v => ({ ...v, day: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick a day</option>{days.map(x => <option key={x} value={x}>{formatAuDate(x)}</option>)}</select></label>
-          <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>From<input type="time" value={f.from} onChange={e => setF(v => ({ ...v, from: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
-          <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>To<input type="time" value={f.to} onChange={e => setF(v => ({ ...v, to: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+          <label style={{ minWidth: 0, fontSize: fs(14), color: T.ink, gridColumn: '1 / -1' }}>Add a shift for<select value={f.who} onChange={e => setF(v => ({ ...v, who: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick someone</option>{me.team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          <label style={{ minWidth: 0, fontSize: fs(14), color: T.ink, gridColumn: '1 / -1' }}>Day<select value={f.day} onChange={e => setF(v => ({ ...v, day: e.target.value }))} style={{ ...field, marginTop: 4 }}><option value="">Pick a day</option>{days.map(x => <option key={x} value={x}>{formatAuDate(x)}</option>)}</select></label>
+          <label style={{ minWidth: 0, fontSize: fs(14), color: T.ink }}>From<input type="time" value={f.from} onChange={e => setF(v => ({ ...v, from: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+          <label style={{ minWidth: 0, fontSize: fs(14), color: T.ink }}>To<input type="time" value={f.to} onChange={e => setF(v => ({ ...v, to: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
           <button type="button" disabled={!f.who || !f.day || f.to === f.from} style={{ ...btn(), gridColumn: '1 / -1' }} onClick={add}>Add this shift</button>
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
@@ -173,26 +178,27 @@ function Roster({ me, say, showCost }: { me: Me; say: (s: string) => void; showC
 }
 
 function Pay({ say }: { say: (s: string) => void }) {
-  const [runs, setRuns] = useState<Run[] | null>(null), [f, setF] = useState({ period_start: '', period_end: '' }), [busy, setBusy] = useState(false)
-  const load = useCallback(async () => { const r = await fetch('/api/staff/payroll'); setRuns(r.ok ? ((await r.json()) as { runs: Run[] }).runs : []) }, [])
+  const [runs, setRuns] = useState<Run[] | null>(null), [failed, setFailed] = useState(false), [f, setF] = useState({ period_start: '', period_end: '' }), [busy, setBusy] = useState(false)
+  const load = useCallback(async () => { setFailed(false); try { const r = await fetch('/api/staff/payroll'); if (!r.ok) throw new Error(); setRuns(((await r.json()) as { runs: Run[] }).runs) } catch { setFailed(true) } }, [])
   useEffect(() => { void load() }, [load])
   const post = async (url: string, body: Record<string, unknown>, ok: string) => { setBusy(true); const r = await saveFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); setBusy(false); if (r.ok) { say(ok); void load() } }
   return (
     <section style={card} aria-label="Pay runs">
-      <b style={{ fontSize: 16 }}>Pay runs</b>
-      <p style={{ fontSize: 14.5, color: T.muted, lineHeight: 1.5, margin: '6px 0 10px' }}>A pay run adds up approved timesheets at the rates on file. You cannot change a rate here.</p>
+      <h2 style={{ fontSize: fs(16), fontWeight: 700, margin: 0 }}>Pay runs</h2>
+      <p style={{ fontSize: fs(14.5), color: T.muted, lineHeight: 1.5, margin: '6px 0 10px' }}>A pay run adds up approved timesheets at the rates on file. You cannot change a rate here.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 8 }}>
-        <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>First day<input type="date" value={f.period_start} onChange={e => setF(v => ({ ...v, period_start: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
-        <label style={{ minWidth: 0, fontSize: 14, color: T.muted }}>Last day<input type="date" value={f.period_end} min={f.period_start} onChange={e => setF(v => ({ ...v, period_end: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+        <label style={{ minWidth: 0, fontSize: fs(14), color: T.ink }}>First day<input type="date" value={f.period_start} onChange={e => setF(v => ({ ...v, period_start: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
+        <label style={{ minWidth: 0, fontSize: fs(14), color: T.ink }}>Last day<input type="date" value={f.period_end} min={f.period_start} onChange={e => setF(v => ({ ...v, period_end: e.target.value }))} style={{ ...field, marginTop: 4 }} /></label>
         <button type="button" disabled={busy || !f.period_start || !f.period_end} style={{ ...btn(true), gridColumn: '1 / -1' }} onClick={() => void post('/api/staff/payroll', f, 'Pay run started as a draft. Check it, then approve.')}>Start a pay run</button>
       </div>
+      {failed && <div style={{ marginTop: 10 }}><Failed what="The pay runs" onTry={() => void load()} /></div>}
       {(runs ?? []).slice(0, 6).map(r => (
-        <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '9px 0', borderTop: '1px solid ' + T.line, marginTop: 8, fontSize: 14.5 }}>
+        <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '9px 0', borderTop: '1px solid ' + T.line, marginTop: 8, fontSize: fs(14.5) }}>
           <span>{formatAuDate(r.period_start)} to {formatAuDate(r.period_end)} · {r.staff_count} {r.staff_count === 1 ? 'person' : 'people'}{money(r.total_gross_cents) ? ` · ${money(r.total_gross_cents)}` : ''} · <b style={{ color: r.status === 'approved' ? T.green : T.amber }}>{r.status}</b></span>
           {r.status === 'draft' && <button type="button" disabled={busy} style={btn()} onClick={() => void post('/api/staff/payroll/approve', { run_id: r.id }, 'Pay run approved.')}>Approve</button>}
         </div>
       ))}
-      {runs && !runs.length && <p style={{ color: T.muted, fontSize: 14.5, marginTop: 8 }}>No pay runs yet.</p>}
+      {runs && !runs.length && <p style={{ color: T.muted, fontSize: fs(14.5), marginTop: 8 }}>No pay runs yet.</p>}
     </section>
   )
 }

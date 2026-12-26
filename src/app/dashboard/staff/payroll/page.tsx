@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { EarlyPayPanel } from '@/components/staff/EarlyPayPanel'
 import { BusinessBank } from '@/components/staff/BusinessBank'
-import { leaveLines } from '@/lib/staff/payroll-lines'
+import { leaveLines, loadingLines } from '@/lib/staff/payroll-lines'
 import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
@@ -316,7 +316,7 @@ export default function PayrollPage() {
                                   <p style={{ fontWeight: 600, fontSize: 13 }}>{l.staff_name}</p>
                                   <p style={{ fontSize: 11, color: C.muted }}>{l.position} · {l.pay_frequency}</p>
                                 </td>
-                                <td style={{ padding: '8px 10px' }}>{l.hours_worked?.toFixed(1)}h{leaveLines((l as { leave_items?: Parameters<typeof leaveLines>[0] }).leave_items).map((x, n) => <span key={n} style={{ display: 'block', fontSize: 14, color: C.muted }}>{x.label}: {x.hours} h, {$(x.cents)}</span>)}</td>
+                                <td style={{ padding: '8px 10px' }}>{l.hours_worked?.toFixed(1)}h{leaveLines((l as { leave_items?: Parameters<typeof leaveLines>[0] }).leave_items).map((x, n) => <span key={n} style={{ display: 'block', fontSize: 14, color: C.muted }}>{x.label}: {x.hours} h, {$(x.cents)}</span>)}{loadingLines((l as { leave_loading_items?: Parameters<typeof loadingLines>[0] }).leave_loading_items).map((x, n) => <span key={'l' + n} title={x.reason} style={{ display: 'block', fontSize: 14, color: C.muted }}>{x.label}: {$(x.cents)}</span>)}</td>
                                 <td style={{ padding: '8px 10px', color: C.green, fontWeight: 600 }}>{$(l.gross_pay_cents)}</td>
                                 <td style={{ padding: '8px 10px', color: C.amber }}>{$(l.tax_withheld_cents)}</td>
                                 <td style={{ padding: '8px 10px', color: C.blue }}>{$(l.super_cents)}</td>

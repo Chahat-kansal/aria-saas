@@ -8,8 +8,8 @@ export default async function (t) {
   await t.sabotage('the stored mobile is put back', () => db.patch('staff_members', `id=eq.${me.id}`, { mobile: me.mobile }))
   t.stored('contact details save at once', String((await my()).mobile).replace(/\D/g, '').endsWith('400111222'), 'the new number ' + (String((await my()).mobile).includes('111') ? 'is stored' : 'is not stored'), 'stored')
   // Bank: made-up numbers that belong to nobody, through the page's own route, so what is judged is that it waits.
-  const was = JSON.stringify(await my()), bank = await call('POST', '/api/staff/portal/me', { do: 'bank', name: 'Test Person', bsb: '000-000', account: '000000000' }); await go(w, PAGES.details); await reload(t, w)
-  const same = JSON.stringify(await my()).includes('000000000') && !was.includes('000000000') ? 'changed at once' : 'not changed'; t.note(`the bank change answered ${bank.status}`)
+  const was = JSON.stringify(await my()), bank = await call('POST', '/api/staff/portal/me', { do: 'bank', name: 'Test Person', bsb: '012-345', account: '12345678' }); await go(w, PAGES.details); await reload(t, w)
+  const same = JSON.stringify(await my()).includes('12345678') && !was.includes('12345678') && JSON.stringify((await my()).bank_account ?? '').includes('12345678') ? 'changed at once' : 'not changed'; t.note(`the bank change answered ${bank.status}`)
   t.shown('a bank change waits for the owner, and says so', same === 'not changed' && (await has(p, 'money-waiting')) > 0, `${same}; ${(await has(p, 'money-waiting')) ? 'says it waits' : 'nothing on the page'}`, 'waits')
   // ── a certificate ──
   const tap = taps(), had = (await db.rows('staff_documents', `&staff_id=eq.${me.id}`)).length; await go(w, PAGES.certificates); await tap.press((await must(p, 'cert-add')).first()); await (await must(p, 'cert-type')).first().selectOption({ index: 1 }); await (await must(p, 'cert-expiry')).first().fill(addDays(key.today, 25))

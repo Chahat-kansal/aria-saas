@@ -191,7 +191,7 @@ describe('early pay: the rules', () => {
     for (const must of ['Sam Ortiz', 'Sip Cafe', '$100.00', 'agree in writing', 'from my next pay', 'no fee and no interest', 'for my benefit', 'withdraw this agreement in writing at any time', '16/12/2026']) expect(t).toContain(must)
   })
   it('the owner sees the effect on the week’s cash, and unknown stays unknown', () => {
-    expect(cashEffect({ amount_cents: 10000, takings_7d_cents: 420000, bills_7d_cents: 150000, other_waiting_cents: 5000 })).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4200.00 in the last 7 days. Bills on record due in the next 7 days: $1500.00. Other early pay waiting or approved and not yet paid: $50.00. That leaves $2550.00 of the week’s takings.')
+    expect(cashEffect({ amount_cents: 10000, takings_7d_cents: 420000, bills_7d_cents: 150000, other_waiting_cents: 5000 })).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4,200.00 in the last 7 days. Bills on record due in the next 7 days: $1,500.00. Other early pay waiting or approved and not yet paid: $50.00. That leaves $2,550.00 of the week’s takings.')
     expect(cashEffect({ amount_cents: 10000, takings_7d_cents: null, bills_7d_cents: null, other_waiting_cents: 0 })).toMatch(/could not be read\. Aria has no unpaid bills on record/)
   })
   it('tips are a separate line, and unknown until the owner says how they are shared', () => {
@@ -267,7 +267,7 @@ describe('the whole path, against the fake database', () => {
     await turnOn(); await samAsks(10000); as('u-owner')
     const seen = (await call(earlyOwnerGet, 'GET')).json as { requests: Array<{ id: string; cash: string; signed_by: string }>; payout_connected: boolean }
     expect(seen.payout_connected).toBe(false)
-    expect(seen.requests[0].cash).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4200.00 in the last 7 days. Aria has no unpaid bills on record with a due date in the next 7 days, so it cannot say what else is due.')
+    expect(seen.requests[0].cash).toBe('This pays $100.00 of the next pay run now. The pay run total does not change. The till took $4,200.00 in the last 7 days. Aria has no unpaid bills on record with a due date in the next 7 days, so it cannot say what else is due.')
     const id = seen.requests[0].id
     expect((await call(earlyDecide, 'POST', { action: 'paid', how: 'own_bank' }, { params: { id } })).status).toBe(409)   // not approved yet
     expect((await call(earlyDecide, 'POST', { action: 'approve' }, { params: { id } })).json).toMatchObject({ status: 'approved' })
@@ -299,7 +299,7 @@ describe('the whole path, against the fake database', () => {
     as('u-sam')
     const mine = (await call(myPayslips, 'GET')).json.payslips as Array<{ employee: string; early_pay: unknown[]; net_cents: number; paid_on: string }>
     expect(mine).toHaveLength(1)                                                                               // their own line only
-    expect(mine[0]).toMatchObject({ employee: 'Sam Ortiz', paid_on: '2026-12-21', net_cents: 35000 - TAX - 10000, early_pay: [{ label: 'Early pay you already received on 16/12/2026', cents: 10000 }] })
+    expect(mine[0]).toMatchObject({ employee: 'Sam Ortiz', /* TEAM-8: approving moves no money, so it is not "paid" until somebody marks it */ paid_on: null, approved_on: '2026-12-21', net_cents: 35000 - TAX - 10000, early_pay: [{ label: 'Early pay you already received on 16/12/2026', cents: 10000 }] })
     expect((await call(earlyMeGet, 'GET')).json).toMatchObject({ earned_cents: 0, already_taken_cents: 0 })     // those hours are paid now
   })
   it('a withdrawn authorisation means nothing more is taken, and the owner is told', async () => {
@@ -379,7 +379,8 @@ describe('the whole path, against the fake database', () => {
     // TEAM-7 (25 Dec 2026) — the stored leave now also says which leave row and which days it paid, so they are paid once. Hours and dollars are unchanged.
     expect(kit.leave_items).toEqual([{ leave_type: 'annual', hours: 15.2, cents: 45600, leave_id: 'lv', dates: ['2026-12-17', '2026-12-18'] }])   // 2 days × 7.6 h × $30
     expect(kit.deduction_items).toEqual([{ label: 'Staff meals', cents: 1500, paid_to: 'Sip Cafe', id: kit.deduction_items![0].id }])
-    expect(kit.gross_pay_cents).toBe(kit.wages_cents! + 45600)
+    // TEAM-8 — the retail award's loading on annual leave (cl. 28.3): 15.2 h x $30 x 17.5% = $79.80.
+    expect(kit.leave_loading_items).toMatchObject([{ cents: 7980, hours: 15.2, award: 'retail' }]); expect(kit.gross_pay_cents).toBe(kit.wages_cents! + 45600 + 7980)
     expect(kit.net_pay_cents).toBe(kit.gross_pay_cents - kit.tax_withheld_cents - 1500)
   })
   it('the owner’s run view checks the pay slips, gives the super date and files, and lodging is inert', async () => {
@@ -387,7 +388,8 @@ describe('the whole path, against the fake database', () => {
     rowsOf('payroll_runs').push({ id: RUN, business_id: 'b1', period_start: '2026-12-14', period_end: '2026-12-20', status: 'approved', approved_at: '2026-12-21T01:00:00Z', stp_lodged_at: null, line_items: lines })
     as('u-owner')
     const v = (await call(runPayslips, 'GET', undefined, { params: { id: RUN } })).json as { missing: string[]; super: { due: { due: string }; no_fund: string[] }; stp: { lodging_connected: boolean } }
-    expect(v.missing).toHaveLength(2)                                                                          // no super fund for either
+    expect(v.missing).toHaveLength(3); expect(v.missing.filter(m => m.includes('super fund'))).toHaveLength(2)   // no super fund for either; TEAM-8: and approved is not paid, so no payment date
+    expect(v.missing.filter(m => m.includes('not marked as paid yet'))).toHaveLength(1)
     expect(v.super).toMatchObject({ due: { due: '2026-12-30' }, no_fund: ['Sam Ortiz', 'Kit Lane'] })
     expect(v.stp.lodging_connected).toBe(false)
     const stp = await call(runFiles, 'GET', undefined, { params: { id: RUN } }, 'http://t/x?kind=stp')

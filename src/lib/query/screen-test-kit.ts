@@ -15,6 +15,14 @@ export const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222
 export interface Call { method: string; url: string; body: unknown }
 export type Answer = { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }> | 'dropped'
 
+/** Dates as Chrome writes them: it carries no Nepali and falls back to English without a word. Node does carry it, so without this a test cannot see it. Put back by the returned function. */
+export function chromeDates(): () => void {
+  const p = Date.prototype, was = { d: p.toLocaleDateString, t: p.toLocaleTimeString }, l = (x: unknown) => (String(x).startsWith('ne') ? 'en-US' : x) as string
+  p.toLocaleDateString = function (this: Date, x?: unknown, o?: unknown) { return was.d.call(this, l(x ?? 'en-AU'), o as Intl.DateTimeFormatOptions) } as typeof p.toLocaleDateString
+  p.toLocaleTimeString = function (this: Date, x?: unknown, o?: unknown) { return was.t.call(this, l(x ?? 'en-AU'), o as Intl.DateTimeFormatOptions) } as typeof p.toLocaleTimeString
+  return () => { p.toLocaleDateString = was.d; p.toLocaleTimeString = was.t }
+}
+
 /** The signed-in person and their businesses, in place of the Supabase browser client. */
 const SUPABASE = `
 const t = globalThis.__kit

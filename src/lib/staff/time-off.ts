@@ -8,7 +8,7 @@ import type { ShiftEntry } from './roster'
 import { lengthOf, partsOf, SMALLEST, withParts, type ShiftPart } from './shift-parts'
 
 export interface Window { from: string; to: string }
-const HM = /^([01]\d|2[0-3]):[0-5]\d$/, WORDS = /^Part day (([01]\d|2[0-3]):[0-5]\d) to (([01]\d|2[0-3]):[0-5]\d)(?:\. |$)/
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/, WORDS = /^Part day (([01]\d|2[0-3]):[0-5]\d) to (([01]\d|2[0-3]):[0-5]\d)(?:\. |\n|$)/
 export const goodWindow = (w: Partial<Window> | null | undefined): w is Window => !!w && HM.test(w.from ?? '') && HM.test(w.to ?? '') && w.from! < w.to!
 export const partNote = (w: Window | null, note: string | null): string | null => [w ? `Part day ${w.from} to ${w.to}` : '', (note ?? '').trim()].filter(Boolean).join('. ').slice(0, 500) || null
 /** The hours of a part day, or null for whole days. Only a one-day row can be part of a day. */
@@ -62,16 +62,4 @@ export function gapsOf(shifts: ShiftEntry[], off: Pick<TimeOff, 'staff_id' | 'fr
       const a = Math.max(ms(s.start_time), ms(`${off.from}T${off.part!.from}`)), b = Math.min(ms(s.end_time), ms(`${off.from}T${off.part!.to}`)), cutUp = b - a >= SMALLEST * 60_000
       return cutUp && (a > ms(s.start_time) || b < ms(s.end_time)) && !applyTimeOff([s], { ...off, leave_id: '', at: '', by: '' }, false, () => 'x').empty.length ? [{ s, a, b }] : []
     })).map(({ s, a, b }) => { const whole = a === ms(s.start_time) && b === ms(s.end_time), from = naive(a), to = naive(b); return { date: from.slice(0, 10), start: from.slice(11, 16), end: to.slice(11, 16), break_minutes: whole ? Number(s.break_minutes) || 0 : 0, role: s.role ?? null, outlet_id: s.outlet_id ?? null } })
-}
-
-/** Days off the balance: the days they were rostered in that time, or every day of it when nothing is rostered. Part of a day needs their usual day. */
-export function daysOff(shifts: Array<Pick<ShiftEntry, 'staff_member_id' | 'start_time' | 'end_time' | 'absent'>>, staffId: string, from: string, to: string, part: Window | null, dayHours: number | null): number | null {
-  if (part) {
-    if (!dayHours) return null
-    const a = ms(`${from}T${part.from}`), b = ms(`${from}T${part.to}`), mine = shifts.filter(s => s.staff_member_id === staffId && ms(s.start_time) < b && ms(s.end_time) > a)
-    const hours = mine.length ? mine.reduce((t, s) => t + (Math.min(b, ms(s.end_time)) - Math.max(a, ms(s.start_time))) / 3600_000, 0) : (b - a) / 3600_000
-    return +Math.min(1, hours / dayHours).toFixed(2)
-  }
-  const on = new Set(shifts.filter(s => s.staff_member_id === staffId && s.start_time.slice(0, 10) >= from && s.start_time.slice(0, 10) <= to).map(s => s.start_time.slice(0, 10)))
-  return on.size || Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86_400_000) + 1
 }

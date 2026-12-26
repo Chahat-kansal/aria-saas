@@ -5,6 +5,12 @@ import type { PayrollLineItem } from './payroll'
 import { staffAccountNumber } from './payroll'
 import { readHr } from './person-hr'
 import { accrualPerson, baseRateCents, dayHoursOf, type PersonRow } from './leave-accrual-load'
+import { COUNTED_FROM, daysOn } from './leave-count'
+import { loadLeaveCounter } from './leave-count-load'
+import { partOf } from './time-off'
+import { AWARD_RULES, classificationOf, personFloor } from './award-rules'
+import { leaveLoading } from './leave-loading'
+import { loadAwardContext, loadPayPersons } from './roster'
 import { applyPayExtras, PAID_LEAVE, type LeaveToPay, type PersonExtras } from './pay-extras'
 import { owedByStaff } from './early-pay-store'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -12,7 +18,6 @@ import { correctionsToPay } from './payroll-corrections'
 import { datesBetween, heldBy, itemKey, leaveKey, runsAround, type RunHold } from './payroll-once'
 
 type Member = PersonRow & { pay_frequency: string | null; superannuation_rate: number | null; tax_free_threshold: boolean | null; ytd_gross_cents: number | null; bank_bsb: string | null; bank_account: string | null; bank_account_number: string | null; bank_account_name: string | null; end_date: string | null }
-const days = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000) + 1
 
 /**
  * TEAM-7 job 3 — `once.held` is what other live pay runs already hold (payroll-once.ts heldBy); when the caller has not read
@@ -24,12 +29,20 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
   const au = (ymd: string) => `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}`
   const runOf = (h: RunHold) => `the pay run for ${au(h.period_start)} to ${au(h.period_end)} (${h.status === 'approved' ? 'approved' : 'not approved yet'})`
   const [leaveQ, owed, fixes] = await Promise.all([
-    supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,days_taken').eq('business_id', businessId).eq('status', 'approved').lte('start_date', periodEnd).gte('end_date', periodStart),
+    supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,days_taken,notes,created_at').eq('business_id', businessId).eq('status', 'approved').lte('start_date', periodEnd).gte('end_date', periodStart),
     owedByStaff(businessId),
     resolveBusinessTimezone(businessId).then(tz => correctionsToPay(businessId, periodEnd, tz)),
   ])
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
-  const leave = ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string | null; leave_type: string; start_date: string; end_date: string; days_taken: number | string | null }>).filter(l => l.staff_id && Number(l.days_taken) > 0)
+  const leave = ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string | null; leave_type: string; start_date: string; end_date: string; days_taken: number | string | null; notes?: string | null; created_at?: string | null }>).filter(l => l.staff_id && Number(l.days_taken) > 0)
+  // TEAM-8 — leave counted by the working days it covers is paid on those days, so a leave over two pays is split where the work was. Older leave keeps its even spread.
+  const counted = leave.filter(l => String(l.created_at ?? '').slice(0, 10) >= COUNTED_FROM && l.start_date !== l.end_date)
+  // The loading on annual leave needs the shifts the whole leave covers, whenever it was asked for.
+  const annual = leave.filter(l => l.leave_type === 'annual'), look = leave.filter(l => counted.includes(l) || annual.includes(l))
+  const [counter, award, minimums] = await Promise.all([
+    look.length ? loadLeaveCounter(businessId, look.map(l => l.staff_id!), look.reduce((m, l) => (l.start_date < m ? l.start_date : m), look[0].start_date), look.reduce((m, l) => (l.end_date > m ? l.end_date : m), look[0].end_date)) : null,
+    annual.length ? loadAwardContext(businessId) : null, loadPayPersons(businessId, annual.map(l => l.staff_id!)),
+  ])
   const ids = [...new Set([...lines.map(l => l.staff_member_id), ...leave.map(l => l.staff_id), ...owed.keys(), ...fixes.keys()].filter((x): x is string => !!x))]
   if (!ids.length) return lines
   const { data, error } = await supabaseAdmin.from('staff_members')
@@ -57,15 +70,25 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
         x.notes!.push(`${paidKeys.length} day${paidKeys.length === 1 ? '' : 's'} of ${l.leave_type.replace(/_/g, ' ')} leave ${paidKeys.length === 1 ? 'was' : 'were'} left out: ${paidKeys.length === 1 ? 'it is' : 'they are'} already in ${runOf(held.get(paidKeys[0])!)}. Leave is paid once.`)
         if (!dates.length) continue
       }
-      const part = Number(l.days_taken) * (paidKeys.length ? dates.length : days(from, to)) / days(l.start_date, l.end_date)
+      const part = daysOn({ ...l, days_taken: Number(l.days_taken) }, dates, counted.includes(l) ? counter!.count(id, l.start_date, l.end_date, partOf(l)) : null)
+      if (!(part > 1e-9)) continue   // none of their working days fall in this pay
       if (!PAID_LEAVE.has(l.leave_type)) {
         if (l.leave_type === 'long_service' || l.leave_type === 'other') x.leave.push({ leave_type: l.leave_type, days: part, hours: null, rate_cents: null, leave_id: String(l.id), dates, why_not: l.leave_type === 'long_service' ? 'long service leave is paid under state law, so check the amount with your accountant' : 'Aria does not know whether this leave is paid' })
         continue
       }
       const dh = m ? dayHoursOf(accrualPerson(m)) : null, rate = m ? baseRateCents(m) : null
       const why = !m ? 'the staff record was not found' : m.employment_type === 'casual' ? 'casual staff do not get paid leave' : m.employment_type !== 'full_time' && m.employment_type !== 'part_time' ? 'their employment type is not recorded' : dh == null ? 'their usual day length is not set (Leave → Balances)' : !rate ? 'no pay rate is on file' : null
-      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : part * dh, rate_cents: rate, why_not: why, leave_id: String(l.id), dates }
+      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : +(part * dh).toFixed(2) /* what every screen says */, rate_cents: rate, why_not: why, leave_id: String(l.id), dates }
       x.leave.push(item)
+      // TEAM-8 — annual leave only. Nothing is added for leave that is not paid here, and what could not be worked out is said on the run.
+      if (l.leave_type !== 'annual' || why || !(item.hours! > 0)) continue
+      const n = +(item.hours!).toFixed(2), forDays = `Leave loading on ${n} ${n === 1 ? 'hour' : 'hours'} of annual leave`
+      if (m!.pay_type === 'salary') { x.notes!.push(`${forDays} was not worked out: they are on a salary, and a salary can already include it. Check their agreement, and add it if it does not.`); continue }
+      const c = counter!.count(id, l.start_date, l.end_date, partOf(l)), whole = dates[0] === l.start_date && dates[dates.length - 1] === l.end_date && dates.length === datesBetween(l.start_date, l.end_date).length
+      const matches = !!c && c.hours != null && Math.abs(c.days - Number(l.days_taken)) <= 0.011 && (whole || counted.includes(l))
+      const p = minimums[id], got = leaveLoading({ awards: award!.awards, base_cents: rate!, minimum: p ? Object.fromEntries(award!.awards.flatMap(k => { const f = personFloor(p, [k], l.start_date).floor[k]; return f != null ? [[k, f]] : [] })) : {}, fast_food_level: classificationOf(AWARD_RULES.fast_food, p?.award_classification)?.id ?? null, days: matches ? c!.by_day : null, dates, hours: item.hours!, leave_id: String(l.id) })
+      if ('why_not' in got) x.notes!.push(`${forDays} was not worked out: ${got.why_not}`)
+      else { item.loading = got.item; x.notes!.push(...got.notes.map(t => `${forDays}: ${t}`)) }
     }
     // Job 9 — a correction that adds pay goes on this run; one that makes a day worth less is said, not taken.
     for (const c of fixes.get(id) ?? []) {

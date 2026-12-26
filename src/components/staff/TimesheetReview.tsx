@@ -23,6 +23,9 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
   }, [weekStart, read])
   useEffect(() => { setD(null) }, [weekStart])
   useEffect(() => { void load() }, [load, stamp])
+  // TEAM-8 — what a person sends from their phone is here within a minute, without a reload. Not while a time is being typed.
+  const still = useRef(false); still.current = !fix && !busy
+  useEffect(() => { const t = setInterval(() => { if (still.current && document.visibilityState === 'visible') void load() }, 45_000); return () => clearInterval(t) }, [load])
   if (failed) return <section style={{ background: C.card, border: '1px solid ' + C.line, borderRadius: 14, padding: 16, marginBottom: 16, color: C.text, fontSize: 14.5 }}>The timesheet check could not run. <button type="button" style={btn(false)} onClick={() => void load()}>Try again</button></section>
   if (!d || (!d.sheets.length && !(d.absent ?? []).length)) return null
   const look = d.look.map(id => d.sheets.find(s => s.id === id)!).filter(Boolean), clean = d.clean.map(id => d.sheets.find(s => s.id === id)!)
@@ -65,7 +68,7 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {shown.map(({ row: r, lines }) => (
           <li key={r.key} data-testid="exceptions-row" data-staff-id={r.staff_member_id ?? 'unknown'} className="ex-person">
-            {lines.map((l, i) => { const s = l.sheet, a = l.absent, missed = l.flags.find(f => f.kind === 'missed-clock-out'); return (
+            {lines.map((l, i) => { const s = l.sheet, a = l.absent, missed = l.flags.find(f => f.kind === 'missed-clock-out'), claim = l.notes.some(n => n.kind === 'wrong'); return (
               <div key={l.key}>
                 <div className="ex-line" role="row">
                   <span className={i ? 'ex-name ex-again' : 'ex-name'} title={r.name}><b>{r.name}</b></span>
@@ -79,14 +82,16 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
                   </span>
                   <span className="ex-pay"><i className="ex-lab">Pay </i>{l.pay_cents != null ? `$${(l.pay_cents / 100).toFixed(2)}` : <span style={{ color: C.muted }}>{s && !s.to ? 'not finished' : s ? 'unknown' : 'none'}</span>}</span>
                   <span className="ex-acts">
-                    {s?.to && <button type="button" disabled={!!busy} style={btn(false)} onClick={() => void approve(s.id, `/api/staff/timesheets/${s.id}`, 'PATCH', { approved: true }, () => `${s.name} approved.`)}>{busy === s.id ? 'Saving…' : 'Approve'}</button>}
-                    {s && <button type="button" data-testid="exception-fix" data-kind={missed ? 'missed-clock-out' : l.flags[0]?.kind ?? 'other'} style={btn(!s.to)} aria-expanded={fix === l.key} onClick={() => setFix(fix === l.key ? null : l.key)}>{s.to ? 'Fix' : 'Add finish'}</button>}
+                    {s?.to && !s.approved && <button type="button" disabled={!!busy} style={btn(false)} onClick={() => void approve(s.id, `/api/staff/timesheets/${s.id}`, 'PATCH', { approved: true }, () => `${s.name} approved.`)}>{busy === s.id ? 'Saving…' : 'Approve'}</button>}
+                    {s && claim && <KeepHours id={s.id} first={r.name.split(' ')[0]} onDone={() => { setSaid(`${r.name.split(' ')[0]} has been told.`); void load(); onChanged() }} />}
+                    {s && !s.approved && <button type="button" data-testid="exception-fix" data-kind={missed ? 'missed-clock-out' : l.flags[0]?.kind ?? 'other'} style={btn(!s.to)} aria-expanded={fix === l.key} onClick={() => setFix(fix === l.key ? null : l.key)}>{s.to ? 'Fix' : 'Add finish'}</button>}
                     {a && <button type="button" data-testid="exception-fix" data-kind="never-clocked-in" style={btn(false)} aria-expanded={fix === l.key} onClick={() => setFix(fix === l.key ? null : l.key)}>Add hours</button>}
                     {/* TEAM-2 — ask the person; they answer in their app. Not offered again while a question is open. */}
                     {s && s.staff_member_id && !s.issues.some(x => x.kind === 'query' && x.text.endsWith('No answer yet.')) && <AskAboutHours sheetId={s.id} first={s.name.split(' ')[0]} onAsked={() => { setSaid(`Asked ${s.name.split(' ')[0]}. Their answer will show here.`); void load() }} />}
                     {r.staff_member_id && <a data-testid="exception-open-timecard" href={card(r.staff_member_id)} style={{ ...btn(false), display: 'inline-flex', alignItems: 'center', textDecoration: 'none', color: C.green }}>Timecard</a>}
                   </span>
                 </div>
+                {s?.approved && claim && <p className="ex-more" style={{ color: C.muted }}>These hours are approved, so they are not changed here. To fix them, open the timecard: once the week is closed, a correction goes into the next pay.</p>}
                 {(s?.history ?? []).map(h => <p key={h} className="ex-more" style={{ color: C.muted }}>{h}</p>)}
                 {fix === l.key && s && <div className="ex-more"><Fix s={s} busy={busy === s.id} missed={!!missed} onCancel={() => setFix(null)} onSave={(body) => void approve(s.id, `/api/staff/timesheets/${s.id}`, 'PATCH', body, () => 'Times saved.')} /></div>}
                 {fix === l.key && a && <div className="ex-more"><AddWorked a={a} busy={busy === l.key} onCancel={() => setFix(null)} onSave={body => void approve(l.key, '/api/staff/timesheets', 'POST', body, () => `Hours added for ${r.name}.`)} /></div>}
@@ -108,6 +113,24 @@ export function TimesheetReview({ weekStart, stamp, onChanged }: { weekStart: st
 }
 
 const SHORT: Record<Flag['kind'], string> = { 'missed-clock-out': 'No clock-out', 'late-in': 'Late', 'early-out': 'Left early', 'long-break': 'Long break', 'extra-time': 'Extra time', 'never-clocked-in': 'Never clocked in', 'no-roster': 'Not rostered', 'short-break': 'Short break', 'missed-break': 'No break', overlap: 'Overlap', 'no-rate': 'No pay rate' }
+
+/** TEAM-8 — the person says the hours are wrong and the manager does not agree: they stay, with a reason the person reads. */
+function KeepHours({ id, first, onDone }: { id: string; first: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false), [why, setWhy] = useState(''), [busy, setBusy] = useState(false), [no, setNo] = useState('')
+  const go = async () => {
+    setBusy(true); setNo('')
+    const r = await saveFetch(`/api/staff/timesheets/${id}/keep`, { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: why }) })
+    const j = await r.clone().json().catch(() => null) as { error?: string } | null
+    setBusy(false)
+    if (r.ok) { setOpen(false); onDone() } else setNo(j?.error ?? 'That did not go through. Please try again.')
+  }
+  if (!open) return <button type="button" data-testid="exception-keep" style={btn(false)} onClick={() => setOpen(true)}>Keep as is</button>
+  return <div style={{ flex: '1 1 100%', marginTop: 8, whiteSpace: 'normal' }}>
+    <label style={{ display: 'block', fontSize: 14, color: C.text }}>Why the hours stay. {first} reads this.<input value={why} maxLength={300} onChange={e => setWhy(e.target.value)} style={field} /></label>
+    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><button type="button" data-testid="exception-keep-send" disabled={busy || why.trim().length < 3} style={btn(true)} onClick={() => void go()}>{busy ? 'Saving…' : 'Keep them'}</button><button type="button" style={btn(false)} onClick={() => { setOpen(false); setNo('') }}>Cancel</button></div>
+    {no && <p role="alert" style={{ margin: '6px 0 0', fontSize: 14, color: C.amber }}>{no}</p>}
+  </div>
+}
 
 /** TEAM-7 job 9 — close and lock the pay period, in two clicks. The server refuses while anything in it is not approved, and says what. */
 function PeriodClose({ p, week, onDone }: { p: NonNullable<Review['period']>; week: string; onDone: (words: string) => void }) {

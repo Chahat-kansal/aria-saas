@@ -7,6 +7,9 @@ import { LeaveBalances } from '@/components/staff/LeaveBalances'
 import { LeaveCalendar } from '@/components/staff/LeaveCalendar'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { leaveCounts, leaveShown } from '@/lib/staff/leave-counts'
+import { daysWords } from '@/lib/staff/leave-count'
+import { readLeaveNotes } from '@/lib/staff/leave-notes'
+import { partOf } from '@/lib/staff/time-off'
 import { venueToday } from '@/lib/staff/schedule-week'
 import { tint } from '@/lib/staff/schedule-look'
 
@@ -27,11 +30,6 @@ function statusColor(s: string) {
   if (s === 'approved') return { bg: 'var(--team-accent-soft, rgba(34,197,94,0.15))', color: 'var(--team-ok, #22c55e)' }
   if (s === 'declined') return { bg: 'var(--team-bad-soft, rgba(239,68,68,0.15))', color: 'var(--team-bad, #F87171)' }
   return { bg: 'var(--team-warn-soft, rgba(245,158,11,0.15))', color: 'var(--team-warn, #f59e0b)' }
-}
-
-function daysBetween(start: string, end: string) {
-  const d1 = new Date(start), d2 = new Date(end)
-  return Math.max(1, Math.ceil((d2.getTime() - d1.getTime()) / 86400000) + 1)
 }
 
 export default function LeavePage() {
@@ -71,16 +69,25 @@ export default function LeavePage() {
   useOnDataChanged(() => void load())
 
   const action = async (id: string, status: 'approved' | 'declined') => {
+    const reason = status === 'declined' ? prompt('Why? They will see this. You can leave it empty.', '') : null
+    if (status === 'declined' && reason === null) return
     setActioning(id)
-    await saveFetch(`/api/staff/leave/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    await saveFetch(`/api/staff/leave/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(reason?.trim() ? { reason: reason.trim() } : {}) }) })
+    setActioning(null)
+    load()
+  }
+  /** They asked to cancel leave already approved. */
+  const answerCancel = async (id: string, yes: boolean) => {
+    setActioning(id)
+    await saveFetch(`/api/staff/leave/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(yes ? { status: 'cancelled' } : { keep: true }) })
     setActioning(null)
     load()
   }
 
   const submit = async () => {
     if (!form.staff_id || !form.start_date || !form.end_date) return
-    const days = daysBetween(form.start_date, form.end_date)
-    if (!(await saveFetch('/api/staff/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, days_taken: days }) })).ok) return
+    // TEAM-8 — the server counts the days they would have worked. This page used to send every calendar day.
+    if (!(await saveFetch('/api/staff/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid }) })).ok) return
     setForm({ staff_id: '', leave_type: 'annual', start_date: '', end_date: '', notes: '' })
     setShowForm(false)
     load()
@@ -113,7 +120,7 @@ export default function LeavePage() {
         {[
           { label: 'Pending', value: counts.pending, color: C.amber },
           { label: 'Approved this month', value: counts.approvedThisMonth, color: C.green },
-          { label: 'Total days taken (year)', value: counts.daysThisYear, color: C.text },
+          { label: 'Total days taken (year)', value: +counts.daysThisYear.toFixed(2), color: C.text },
           { label: 'Staff on leave today', value: counts.awayToday, color: 'var(--team-accent, #60a5fa)' },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '14px 16px' }}>
@@ -156,7 +163,7 @@ export default function LeavePage() {
             </div>
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>
-                End date {form.start_date && form.end_date && <span style={{color:C.green}}>({daysBetween(form.start_date,form.end_date)} days)</span>}
+                End date
               </label>
               <input type="date" value={form.end_date} onChange={e => setForm(p=>({...p,end_date:e.target.value}))} style={INP} />
             </div>
@@ -164,6 +171,7 @@ export default function LeavePage() {
           <div style={{ marginTop: 10 }}>
             <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Notes (optional)</label>
             <input value={form.notes} onChange={e => setForm(p=>({...p,notes:e.target.value}))} placeholder="Reason for leave…" style={INP} />
+            <p style={{ fontSize: 14, color: C.muted, margin: '6px 0 0', lineHeight: 1.45 }}>Only the days they would have worked come off their balance. Public holidays do not.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={submit} disabled={!form.staff_id||!form.start_date||!form.end_date} style={{ background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', borderRadius: 8, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontSize: 13, opacity: !form.staff_id ? 0.5 : 1 }}>Submit</button>
@@ -187,6 +195,7 @@ export default function LeavePage() {
               {shown.map(req => {
                 const sc = statusColor(req.status)
                 const sm = req.staff_members
+                const said = readLeaveNotes(req.notes), part = partOf(req)
                 const name = req.staff_name ?? (sm ? `${sm.first_name} ${sm.last_name}` : 'Staff member')
                 return (
                   <div key={req.id} style={{ background: C.card, borderRadius: 12, padding: '14px 18px', border: `1px solid ${C.border}`, borderLeft: `4px solid ${req.status==='approved'?C.green:req.status==='declined'?C.red:C.amber}` }}>
@@ -196,11 +205,20 @@ export default function LeavePage() {
                           <span style={{ fontWeight: 700, fontSize: 15 }}>{name}</span>
                           <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: sc.bg, color: sc.color, fontWeight: 600 }}>{req.status}</span>
                         </div>
-                        <p style={{ fontSize: 13, color: C.muted }}>{LEAVE_TYPES[req.leave_type] ?? req.leave_type} · {formatAuDate(req.start_date) || req.start_date} → {formatAuDate(req.end_date) || req.end_date} · <strong style={{ color: C.text }}>{req.days_taken} day{req.days_taken!==1?'s':''}</strong></p>
-                        {req.notes && <p style={{ fontSize: 12, color: C.muted, marginTop: 4, fontStyle: 'italic' }}>"{req.notes}"</p>}
+                        <p style={{ fontSize: 13, color: C.muted }}>{LEAVE_TYPES[req.leave_type] ?? req.leave_type} · {formatAuDate(req.start_date) || req.start_date} → {formatAuDate(req.end_date) || req.end_date} · <strong style={{ color: C.text }}>{daysWords(Number(req.days_taken) || 0)}</strong></p>
+                        {said.note && <p style={{ fontSize: 14, color: C.muted, marginTop: 4, fontStyle: 'italic' }}>&ldquo;{said.note}&rdquo;</p>}
+                        {part && <p style={{ fontSize: 14, color: C.muted, marginTop: 4 }}>Part of the day, {part.from} to {part.to}</p>}
+                        {req.status === 'declined' && said.declined_because && <p style={{ fontSize: 14, color: C.muted, marginTop: 4 }}>You said: {said.declined_because}</p>}
+                        {req.status === 'approved' && said.cancel_asked && <p style={{ fontSize: 14, color: C.amber, marginTop: 4 }}>They have asked to cancel this{said.cancel_asked.why ? `: “${said.cancel_asked.why}”` : ''}.</p>}
                         {req.status === 'pending' && (warn[req.id] ?? []).map(w => <p key={w} style={{ fontSize: 13.5, color: C.amber, marginTop: 4, lineHeight: 1.45 }}>• {w}</p>)}
-                        {req.approved_at && <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Approved {new Date(req.approved_at).toLocaleDateString('en-AU')}</p>}
+                        {req.status === 'approved' && req.approved_at && <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Approved {new Date(req.approved_at).toLocaleDateString('en-AU')}</p>}
                       </div>
+                      {req.status === 'approved' && said.cancel_asked && (
+                        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                          <button onClick={() => void answerCancel(req.id, true)} disabled={actioning===req.id} style={{ minHeight: 44, fontSize: 14, padding: '0 14px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Cancel the leave</button>
+                          <button onClick={() => void answerCancel(req.id, false)} disabled={actioning===req.id} style={{ minHeight: 44, fontSize: 14, padding: '0 14px', borderRadius: 8, background: 'transparent', color: C.text, border: `1px solid ${C.border}`, cursor: 'pointer' }}>Keep the leave</button>
+                        </div>
+                      )}
                       {req.status === 'pending' && (
                         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                           <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: 'var(--team-on-accent, #9AD0B2)', border: 'none', cursor: 'pointer', fontWeight: 600 }}>{req.texts ? 'Approve and text them' : 'Approve'}</button>

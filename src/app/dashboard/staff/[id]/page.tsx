@@ -525,7 +525,7 @@ export default function StaffProfilePage() {
                       <td className="px-3 py-2 capitalize">{l.leave_type}</td>
                       <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{formatAuDate(l.start_date) || l.start_date}</td>
                       <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{formatAuDate(l.end_date) || l.end_date}</td>
-                      <td className="px-3 py-2">{l.days_taken ?? '—'}</td>
+                      <td className="px-3 py-2">{l.days_taken == null ? '—' : +Number(l.days_taken).toFixed(2)}</td>
                       <td className="px-3 py-2 capitalize" style={{ color: l.status === 'approved' ? 'var(--team-accent, #7FB897)' : 'var(--text-secondary, #A8B5A8)' }}>{l.status}</td>
                     </tr>
                   ))}

@@ -22,6 +22,7 @@ const ALL = ['approve_timesheets', 'approve_leave', 'edit_roster', 'see_pay_rate
 type Mod = Record<string, (r: Request, c?: unknown) => Promise<Response>>
 const load: Record<string, () => Promise<Mod>> = {
   'staff/members': () => import('@/app/api/staff/members/route') as unknown as Promise<Mod>,
+  'staff/logins': () => import('@/app/api/staff/logins/route') as unknown as Promise<Mod>,
   'staff/[id]/access': () => import('@/app/api/staff/[id]/access/route') as unknown as Promise<Mod>,
   'staff/members/[id]': () => import('@/app/api/staff/members/[id]/route') as unknown as Promise<Mod>,
   'staff/members/[id]/pay-rates': () => import('@/app/api/staff/members/[id]/pay-rates/route') as unknown as Promise<Mod>,
@@ -104,7 +105,7 @@ const call = async (route: string, method: string) => {
 /** [route, method, the permission that lets a manager in; null = the owner only] */
 const ROUTES: Array<[string, string, string | null]> = [
   ['staff/rules', 'GET', null], ['staff/rules', 'POST', null], ['staff/skills', 'POST', null], ['training/draft-from-notes', 'POST', null], ['staff/import', 'POST', null], ['staff/people/record', 'GET', null], ['staff/handbook', 'GET', null], ['staff/handbook', 'POST', null], ['staff/cover/plan', 'GET', null], ['staff/roster/outlook', 'GET', 'edit_roster'], ['staff/roster/breaks', 'POST', 'edit_roster'], ['staff/roster/typed', 'POST', 'edit_roster'],
-  ['staff', 'GET', null], ['staff', 'POST', null], ['staff/[id]', 'GET', null], ['staff/[id]', 'PATCH', null], ['staff/[id]/access', 'POST', null],
+  ['staff', 'GET', null], ['staff', 'POST', null], ['staff/[id]', 'GET', null], ['staff/[id]', 'PATCH', null], ['staff/[id]/access', 'POST', null], ['staff/logins', 'POST', null],
   ['staff/members', 'GET', null], ['staff/members', 'POST', null], ['staff/members/[id]', 'GET', null], ['staff/members/[id]', 'PATCH', null],
   ['staff/members/[id]/pay-rates', 'GET', 'see_pay_rates'], ['staff/members/[id]/pay-rates', 'POST', null],
   ['staff/hr', 'GET', null], ['staff/hr', 'PUT', null], ['staff/pay-items', 'GET', null], ['staff/pay-items', 'PUT', null], ['staff/permissions', 'GET', null], ['staff/permissions', 'PUT', null], ['staff/invite', 'POST', null],

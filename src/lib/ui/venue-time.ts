@@ -17,6 +17,12 @@ export function venueYmd(iso: string | null | undefined, tz: Tz): string {
   return iso ? wall(iso, tz).slice(0, 10) : ''
 }
 /** 'Wed, 23 Dec' (or your own parts) */
+/** "9:41 am", as a person says it. */
+export function venueTime(iso: string | null | undefined, tz: Tz): string {
+  const [h, m] = venueHm(iso, tz).split(':').map(Number)
+  return Number.isFinite(h) && Number.isFinite(m) ? `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}` : ''
+}
+
 export function venueDay(iso: string | null | undefined, tz: Tz, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }): string {
   return iso ? new Date(venueYmd(iso, tz) + 'T12:00:00Z').toLocaleDateString('en-AU', { ...opts, timeZone: 'UTC' }) : '—'
 }

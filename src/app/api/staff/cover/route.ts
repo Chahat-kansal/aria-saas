@@ -10,6 +10,7 @@ import { whoCanCover, findGap } from '@/lib/staff/cover'
 import { loadPending, savePending } from '@/lib/staff/roster-pending'
 import { editWeek } from '@/lib/staff/roster-store'
 import { summariseRoster } from '@/lib/staff/roster'
+import { syncNotices } from '@/lib/staff/notices-store'
 import { fillOpenShift, loadPicture, openShiftRows, reassignShift } from '@/lib/staff/shift-requests-store'
 import { z } from 'zod'
 import { validateBody, validateQuery, zId } from '@/lib/api/validate'
@@ -28,7 +29,9 @@ async function _GET(req: Request) {
   return r ? NextResponse.json(r) : NextResponse.json({ error: 'That shift is no longer there.' }, { status: 404 })
 }
 
-/** The owner's own tap. assign = put this person on. open = take it off the roster and offer it to everyone who is free. No message is sent. */
+/** TEAM-8 — the person who lost or gained the shift sees it in their inbox now, not at the next sweep. */
+const tell = async (bid: string) => { try { await syncNotices(bid) } catch (e) { console.error('[staff/cover] notice sync failed:', e instanceof Error ? e.message : String(e)) } }
+/** The owner's own tap. assign = put this person on. open = take it off the roster and offer it to everyone who is free. No text or email is sent. */
 async function _POST(req: Request) {
   // Founder, 23 Dec 2026: the business owner only. A till or staff login of the business is refused.
   const own = await ownerRoute()
@@ -42,6 +45,7 @@ async function _POST(req: Request) {
     if (!parsed.data.staff_id) return NextResponse.json({ error: 'Pick who is taking it.' }, { status: 400 })
     const to = String(parsed.data.staff_id)
     const r = g.kind === 'open' ? await fillOpenShift(bid, id, to, false) : await reassignShift(bid, g.week_start, id, to, { from: g.from!.id, agreed: false })
+    if (r.ok) await tell(bid)
     return r.ok ? NextResponse.json({ ok: true, name: r.name, published: r.published }) : NextResponse.json({ error: r.error }, { status: r.status })
   }
   if (g.kind === 'open') return NextResponse.json({ ok: true })
@@ -56,6 +60,7 @@ async function _POST(req: Request) {
   }
   // The owner may have changes waiting on this week with their own copy of the shift: it goes from there too, or publishing would bring it back.
   try { const p = await loadPending(bid, off.outlet_id, g.week_start); if (p?.shifts.some(s => s.id === id)) await savePending(bid, off.outlet_id, g.week_start, { ...p, shifts: p.shifts.filter(s => s.id !== id) }) } catch (e) { console.error('[staff/cover] the waiting copy still has the shift:', e instanceof Error ? e.message : String(e)) }
+  await tell(bid)
   return NextResponse.json({ ok: true, open_id: made.ids[0] })
 }
 

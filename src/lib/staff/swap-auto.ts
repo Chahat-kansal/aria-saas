@@ -9,6 +9,7 @@ import { logAuditEvent } from '@/lib/audit'
 import { addDaysYmd } from '@/lib/date-au'
 import { costChange } from './attention'
 import { decideRequest, loadPicture, loadRequests } from './shift-requests-store'
+import { hasJob } from './has-job'
 import { mondayOf } from './schedule-week'
 import { requestWords, stageOf, type ShiftRef } from './shift-requests'
 import { loadTeamRules } from './team-rules'
@@ -29,7 +30,7 @@ export async function settleSwap(businessId: string, id: string): Promise<boolea
   const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,position,staff_member_skills(staff_skills(name))').eq('business_id', businessId).in('id', [a, b])
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const team = new Map(((data ?? []) as unknown as Array<{ id: string; first_name: string; last_name: string | null; preferred_name: string | null; position: string | null; staff_member_skills: Array<{ staff_skills: { name: string } | null }> | null }>).map(p => [p.id, p]))
-  const can = (who: string, job: string | null) => { const want = (job ?? '').trim().toLowerCase(), p = team.get(who); return !want || [p?.position, ...(p?.staff_member_skills ?? []).map(k => k.staff_skills?.name)].some(x => (x ?? '').trim().toLowerCase() === want) }
+  const can = (who: string, job: string | null) => { const p = team.get(who); return hasJob(job, { position: p?.position ?? null, skills: (p?.staff_member_skills ?? []).flatMap(k => (k.staff_skills?.name ? [k.staff_skills.name] : [])) }) }
   if (takes.some(([who, s]) => !can(who, s.role))) return false
   const name = (x: string | null) => { const p = x ? team.get(x) : undefined; return p ? `${p.preferred_name || p.first_name} ${p.last_name ?? ''}`.trim() : 'Someone' }
   const logged = await logAuditEvent(supabaseAdmin, { businessId, userId: null, action: 'team.swap_by_rule', resourceType: 'shift_swaps', resourceId: id, metadata: { what: requestWords(r, name), cost_change_cents: cost.change, limit_cents: rules.swap_auto_max_cents } })

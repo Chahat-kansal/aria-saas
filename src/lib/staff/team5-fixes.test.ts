@@ -142,7 +142,7 @@ describe('5. the downloads', () => {
 })
 
 it('6. the pages that said the wrong thing open the right one', () => {
-  for (const [f, to] of [['src/app/pos/timesheets/roster/page.tsx', "redirect('/dashboard/staff/roster')"], ['src/app/staff-portal/page.tsx', "redirect('/staff/portal')"], ['src/app/staff/portal/loyalty/page.tsx', "redirect('/staff/portal')"], ['src/app/staff/payslip/[run_id]/page.tsx', '/print/payslip/']]) expect(readFileSync(f, 'utf8'), f).toContain(to)
+  for (const [f, to] of [['src/app/pos/timesheets/roster/page.tsx', "redirect('/dashboard/staff/roster')"], ['src/app/staff-portal/page.tsx', "redirect('/staff/portal')"], ['src/app/staff/portal/loyalty/page.tsx', "redirect('/staff/portal')"], /* TEAM-8: this older address is a staff member's; it sent them to the owner's print page, which refuses them. It opens their own slips. */ ['src/app/staff/payslip/[run_id]/page.tsx', '/staff/payslips?run=']]) expect(readFileSync(f, 'utf8'), f).toContain(to)
 })
 
 describe('8. sales an hour', () => {

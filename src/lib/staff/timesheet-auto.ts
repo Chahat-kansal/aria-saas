@@ -17,6 +17,7 @@ import { autoApprovable, type Checked } from './timesheet-check'
 import { entriesOf } from './time-clock'
 import { loadTeamRules } from './team-rules'
 import { questionWords } from './timesheet-query'
+import { claimsOn } from './hours-claims'
 
 export const SETTLE_MIN = 60
 export interface AutoRun { on: boolean; approved: number; left: number; ids: string[] }
@@ -40,7 +41,7 @@ export async function runAutoApprove(businessId: string, now = new Date()): Prom
   const { sheets } = await loadCheckedDays(businessId, from, today, { now })
   const waiting = sheets.filter(s => !s.approved && !s.running)
   if (!waiting.length) return { on: true, approved: 0, left: 0, ids: [] }
-  const { data, error } = await allRowsFor(waiting.map(s => s.id), some => supabaseAdmin.from('pos_timesheets').select('id,clock_out,allowances,updated_at').eq('business_id', businessId).in('id', some).order('id'))
+  const { data, error } = await allRowsFor(waiting.map(s => s.id), some => supabaseAdmin.from('pos_timesheets').select('id,clock_out,allowances,updated_at,approved_at,staff_confirmed_at').eq('business_id', businessId).in('id', some).order('id'))
   if (error) throw new Error('pos_timesheets read failed: ' + error.message)
   const rows = new Map(((data ?? []) as Array<{ id: string; clock_out: string | null; allowances: unknown; updated_at: string }>).map(r => [r.id, r]))
   const ids = pickAuto(sheets, Object.fromEntries([...rows].map(([id, r]) => [id, r.clock_out])), rules.timesheet_tolerance_min, now.toISOString())
@@ -49,7 +50,7 @@ export async function runAutoApprove(businessId: string, now = new Date()): Prom
     const row = rows.get(id)
     // TEAM-2's hold: a question about the hours, open or answered, waits for the owner. Checked on this later read as well, and the
     // write below only lands if the row has not changed since, so a question asked in between is neither skipped nor wiped.
-    if (!row || questionWords(row.allowances)) continue
+    if (!row || questionWords(row.allowances) || claimsOn(row).some(c => c.state === 'waiting')) continue
     // One at a time, each guarded on still being unapproved: a person who got there first wins.
     const w = await supabaseAdmin.from('pos_timesheets')
       .update({ approved: true, approved_at: at, status: 'approved', updated_at: at, allowances: [...entriesOf(row.allowances), { type: 'auto_approved', at, tolerance_min: rules.timesheet_tolerance_min }] })

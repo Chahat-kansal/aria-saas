@@ -23,6 +23,8 @@ const h = vi.hoisted(() => {
           if (table === 'businesses') return { id: 'b1' }
           if (table === 'staff_members') return staffInBiz[String(filters.id)] === filters.business_id ? { id: filters.id } : null
           if (op === 'update') return { id: 'L1', leave_type: 'annual', start_date: 'a', end_date: 'b', ...payload, staff_members: { first_name: 'Sam', mobile: '0400' } }
+          // TEAM-8 — an answer is checked against the request as it is now.
+          if (table === 'staff_leave') return { status: 'pending', notes: null, staff_id: 's2', start_date: '2026-12-28', end_date: '2026-12-28' }
           return null
         }
         q.single = async () => ({ data: result(), error: null })
@@ -36,6 +38,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => h.fakeDb() }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: h.fakeDb() }))
+vi.mock('@/lib/staff/notices-store', () => ({ noticeNow: async () => undefined }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: async (to: string) => { h.sms.push(to); return null } }))
 
 async function call(body: unknown): Promise<Response> {
@@ -55,11 +58,12 @@ beforeEach(() => {
 
 describe('B2 — body cannot write protected columns', () => {
   // staff_leave has no updated_at column (live schema, 18 Dec 2026) — writing one made every
-  // Approve/Reject fail. The update must be exactly the allowed fields, nothing server-added.
+  // Approve/Reject fail. The update must be exactly the allowed fields, nothing server-added
+  // but when and by whom it was answered (TEAM-8), which is what tells the person.
   it('business_id / id / created_at / updated_at never reach the update', async () => {
     const res = await call({ status: 'rejected', business_id: 'b9', id: 'x', created_at: '2000-01-01', updated_at: '2000-01-01' })
     expect(res.status).toBe(200)
-    expect(h.writes[0].payload).toEqual({ status: 'rejected' })
+    expect(h.writes[0].payload).toEqual({ status: 'rejected', approved_at: expect.any(String), approved_by: 'u1' })
   })
 
   it('the real caller ({ status: approved }) still approves and texts the staff member', async () => {

@@ -19,7 +19,8 @@ export default async function (t) {
   const KINDS = ['roster', 'shift_moved', 'shift_removed', 'hours_changed', 'leave', 'open'], w = await phone(t), p = w.p
   // Within a minute: the inbox is opened again and again until all six are there or the minute is up.
   let list = []; for (;;) { await go(w, PAGES.inbox, 1200); await must(p, 'notice'); list = await attrs(p, 'notice'); if (KINDS.every(k => list.some(n => n.kind === k)) || Date.now() - at > 60000) break; await p.waitForTimeout(3000) }
-  await t.sabotage('the notices about my hours are taken out of the stored messages', async () => { for (const m of await db.rows('staff_messages', `&recipient_id=eq.${me.id}`)) if (/hours|clock|finish/i.test(m.subject + m.body)) await db.del('staff_messages', `id=eq.${m.id}`) })
+  // (Taking a notice out was tried first: the app simply writes it again, so nothing turned red.)
+  await t.sabotage('the stored notice about my hours loses its times', async () => { for (const m of await db.rows('staff_messages', `&recipient_id=eq.${me.id}`)) if (/seen on the door/.test(m.body)) await db.patch('staff_messages', `id=eq.${m.id}`, { body: 'Your hours were changed.' }) })
   await reload(t, w, 1200); list = await attrs(p, 'notice')
   const hm = iso => venueHm(iso, key.timezone), OK = { roster: n => /roster/i.test(n), shift_moved: n => timeWords(mv.start_time.slice(11, 16)).test(n) && timeWords('09:45').test(n), shift_removed: n => timeWords(rm.start_time.slice(11, 16)).test(n) && /no longer|removed|taken off/i.test(n), hours_changed: n => timeWords(hm(sheet.clock_out)).test(n) && timeWords(hm(out)).test(n) && /seen on the door/.test(n), leave: n => /approved/i.test(n), open: n => timeWords('10:00').test(n) }
   const good = KINDS.filter(k => list.some(n => n.kind === k && OK[k](n.words))), bad = KINDS.filter(k => !good.includes(k))

@@ -134,7 +134,7 @@ describe('ask about me: the answers', () => {
   const home = { me: { employment_type: 'casual' }, today: TODAY, shifts: [shift('a', '2026-12-24T09:00:00', '2026-12-24T15:00:00'), shift('b', '2026-12-27T08:00:00', '2026-12-27T14:00:00')], with: { a: ['Alex'], b: [] }, weeks: [{ from: '2026-12-21', to: '2026-12-27', hours: 6, pay_cents: 21000, shifts: 1, waiting: 0 }, { from: '2026-12-14', to: '2026-12-20', hours: 12, pay_cents: null, shifts: 2, waiting: 1 }], balances: [], leave_waiting: 0, papers: [] } as unknown as HomeData
   const data = (o: Partial<AskData> = {}): AskData => ({ home, pay: new Map([['a', 17600], ['b', 24640]]), wallet: null, slip: null, policies: null, ...o }), say = (q: string, o?: Partial<AskData>) => answer(understand(q, TODAY)!, data(o)).text
   it('pay for a day is that shift’s own figure, said as before tax', () => {
-    expect(say('What am I paid on Sunday?')).toBe('Sunday 27 December 08:00 to 14:00: about $246.40. That is before tax, at your rate with weekend, evening and holiday rates. Your pay slip is the final figure.')
+    expect(say('What am I paid on Sunday?')).toBe('Sunday 27 December 8 am to 2 pm: about $246.40. That is before tax, at your rate with weekend, evening and holiday rates. Your pay slip is the final figure.')
     expect(say('What am I paid on Friday?')).toBe('You are not on the published roster Friday 25 December. So there is no pay to work out.')
     expect(say('what have I earned this week')).toContain('you have earned about $210.00 for 6h. The 2 shifts still to come this week would add about $422.40.')
   })
@@ -143,8 +143,8 @@ describe('ask about me: the answers', () => {
     expect(say('what did I earn last week')).toContain('unknown'); expect(say('when is pay day')).toMatch(/has not put its pay day/); expect(say('how much leave do I have')).toMatch(/no paid leave balance/)
   })
   it('shifts, company, hours and calling in', () => {
-    expect(say('When do I work next?')).toBe('Your next shift is tomorrow 09:00 to 15:00, Barista. After that: Sunday 27 December 08:00 to 14:00.')
-    expect(say('who am I on with tomorrow')).toBe('Tomorrow 09:00 to 15:00 you are on with Alex.'); expect(say('who is on with me Sunday')).toContain('nobody else is rostered')
+    expect(say('When do I work next?')).toBe('Your next shift is tomorrow 9 am to 3 pm, Barista. After that: Sunday 27 December 8 am to 2 pm.')
+    expect(say('who am I on with tomorrow')).toBe('Tomorrow 9 am to 3 pm you are on with Alex.'); expect(say('who is on with me Sunday')).toContain('nobody else is rostered')
     expect(say('how many hours this week')).toBe('You have worked 6h so far this week, and 11h more is rostered.'); expect(say("I'm sick")).toContain('tap “I can’t”')
   })
 })
@@ -160,7 +160,7 @@ describe('ask about me: who gets asked', () => {
   })
   it('an odd question is sorted by the model and still answered from the record; a made-up topic is not', async () => {
     pub(); h.raw = '{"topic":"shifts","day":"sun","answer":"You are off"}'
-    expect((await askMe(me('s1'), 'Gotta drag myself in this weekend, sunday I mean?', NOW)).text).toBe('You are on Sunday 27 December 08:00 to 14:00.')
+    expect((await askMe(me('s1'), 'Gotta drag myself in this weekend, sunday I mean?', NOW)).text).toBe('You are on Sunday 27 December 8 am to 2 pm.')
     expect(h.calls[0]).toMatchObject({ businessId: B, model: 'haiku', requestSummary: 'staff_ask_me' })
     h.raw = '{"topic":"horoscope","day":null}'; expect((await askMe(me('s1'), 'tell me my horoscope', NOW)).text).toMatch(/^I can help with/)
     h.limited = true; h.calls = []; expect((await askMe(me('s1'), 'tell me my horoscope', NOW)).text).toMatch(/^I can help with/); expect(h.calls).toEqual([])

@@ -70,20 +70,30 @@ function Harness({ decls, probe, onClick }: { decls: Decl[]; probe: Probe; onCli
 }
 
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
-const net = async () => { await Promise.resolve(); await tick(0); }; // stands in for an awaited fetch
+/**
+ * React has drawn everything it was asked to. React runs its work on setImmediate here, and immediates run in the order they were asked for, so a few
+ * turns of the loop are enough however slow the machine is. This was a wait in milliseconds: on a busy machine a timer could fire before React's own
+ * turn, or the second click land inside the first one's sequence, and then OLD and NEW were given different sequences and "differed" (26 Dec 2026).
+ */
+const drawn = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
+const net = async () => { await Promise.resolve(); await tick(0); await drawn(); }; // stands in for an awaited fetch
+/** The page's own setTimeout: still a real timer callback, run after the sequence that set it has finished, at the same place every time. */
+let timers: Array<() => void> = [];
+const later = (fn: () => void) => { timers.push(fn); };
 
 async function run(decls: Decl[], onClick: (s: Setters) => void | Promise<void>, clicks = 1) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const probe: Probe = { renders: 0, commits: 0, snapshots: [], setters: [], latest: {} };
+  let sequence: Promise<void> = Promise.resolve(); timers = [];
   const root: Root = createRoot(host);
-  flushSync(() => root.render(React.createElement(Harness, { decls, probe, onClick: (s) => { void onClick(s); } })));
+  flushSync(() => root.render(React.createElement(Harness, { decls, probe, onClick: (s) => { sequence = Promise.resolve(onClick(s)); } })));
   const mount = { renders: probe.renders, commits: probe.commits };
   for (let i = 0; i < clicks; i++) {
     host.querySelector('#go')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await tick(30);
+    await sequence; await drawn();
+    for (const fn of timers.splice(0)) { await new Promise<void>(done => setTimeout(() => { fn(); done(); }, 0)); await drawn(); }
   }
-  await tick(30);
   root.unmount(); host.remove();
   return { ...probe, mount };
 }
@@ -130,7 +140,7 @@ describe('M22 mechanism — store setter == useState setter', () => {
       s.processing(true);
       s.cart([]);
       await Promise.resolve();
-      await tick(0);
+      await net();
       s.processing(false);
       s.search('after');
       s.selectedItem('z');
@@ -140,7 +150,7 @@ describe('M22 mechanism — store setter == useState setter', () => {
 
   it('sets inside a timer → same render count', async () => {
     const r = await compare(KEYS3, s => {
-      setTimeout(() => { s.search('t'); s.processing(true); }, 0);
+      later(() => { s.search('t'); s.processing(true); });
     });
     expectIdentical(r);
   });
@@ -212,7 +222,7 @@ describe('M22 mechanism — store setter == useState setter', () => {
         host.querySelector('#go')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         queueMicrotask(() => { afterTap = probe.snapshots.at(-1)!.processing; done(); });
       }, 5));
-      await tick(30);
+      await drawn();
       const last = probe.snapshots.at(-1);
       root.unmount(); host.remove();
       return { afterTap, last };
@@ -317,7 +327,7 @@ const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<v
     set('setClockLoading')(true); set('setClockResult')(null);
     await net();
     set('setClockResult')('Clocked out'); set('setClockPin')('');
-    setTimeout(() => { set('setShowClockModal')(false); set('setClockResult')(null); }, 5);
+    later(() => { set('setShowClockModal')(false); set('setClockResult')(null); });
     set('setClockLoading')(false);
     // switchCashier
     set('setCashierName')('Sam'); set('setSwitchingCashier')(true);

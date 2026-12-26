@@ -9,10 +9,11 @@ import { editWeek } from '@/lib/staff/roster-store'
 import { applyAnswer, type Answer } from '@/lib/staff/shift-answers'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity, getOwnShifts } from '@/lib/staff/portal'
+import { loadMyRoster } from '@/lib/staff/my-roster'
 import { readTeamSettings } from '@/lib/staff/team-settings'
 import { noticeNow } from '@/lib/staff/notices-store'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery, zId } from '@/lib/api/validate'
 
 // M21 — the shift a staff member is confirming. The handler keeps its own 'week_start and shift_id required'.
 const ConfirmShiftBody = z.object({
@@ -25,12 +26,18 @@ const ConfirmShiftBody = z.object({
   done: z.boolean().nullish(),
 }).passthrough()
 
-async function _GET(_req: Request) {
+// TEAM-8 — ?view=roster is the whole of it: four weeks back and ahead, day by day. Without it the answer is what it always was.
+const RouteQuery = z.object({ view: z.string().max(20).optional() }).passthrough()
+async function _GET(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const mine = { headers: { 'X-Aria-For': identity.staff_member_id } }   // TEAM-8 — whose answer this is: the worker keeps no copy that does not say (public/staff-sw.js)
+  if (qp.params.get('view') === 'roster') return NextResponse.json(await loadMyRoster(identity), mine)
   const shifts = await getOwnShifts(identity.staff_member_id, identity.business_id, 4)
-  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) })
+  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) }, mine)
 }
 
 async function _POST(req: Request) {

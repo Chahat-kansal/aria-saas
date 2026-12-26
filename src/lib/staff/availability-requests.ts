@@ -6,7 +6,8 @@
  * A repeating week is one request, however many days it has. Server only; the caller has checked who is asking.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { unavailableWindow, type AvailabilityRow } from './roster-shape'
+import { cantWords } from './availability-rules'
+import type { AvailabilityRow } from './roster-shape'
 
 export interface StoredAvailability extends AvailabilityRow { id: string; is_recurring: boolean | null; reason: string | null; created_at?: string | null; status?: string | null }
 let has: boolean | null = null, asked = 0
@@ -22,8 +23,7 @@ export async function availabilityIsAsked(now = Date.now()): Promise<boolean> {
 export const forgetAvailability = () => { has = null; asked = 0 }
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const whole = (r: AvailabilityRow) => (!r.unavailable_from || r.unavailable_from.startsWith('00:00')) && (!r.unavailable_until || r.unavailable_until.startsWith('23:59'))
-const hours = (r: AvailabilityRow) => (whole(r) ? '' : ` ${unavailableWindow(r)!.replace('–', ' to ')}`)
+const hours = (r: AvailabilityRow) => { const w = cantWords(r); return w === 'All day' ? '' : ' ' + w.replace(/^[FU]/, c => c.toLowerCase()) }
 export function availabilityWords(rows: StoredAvailability[]): string {
   if (rows[0].specific_date) return `can’t work ${new Date(rows[0].specific_date + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}${hours(rows[0])}`
   return 'can’t work every week on ' + [...rows].sort((a, b) => ((Number(a.day_of_week) + 6) % 7) - ((Number(b.day_of_week) + 6) % 7)).map(r => DAY[Number(r.day_of_week)] + hours(r)).join(', ')
@@ -40,6 +40,22 @@ export async function loadAvailabilityAsks(businessId: string, today: string): P
   const { data, error } = await supabaseAdmin.from('staff_availability').select('*').eq('business_id', businessId).eq('status', 'pending').order('created_at').limit(500)
   if (error) throw new Error('staff_availability read failed: ' + error.message)
   return groupAsks((data ?? []) as StoredAvailability[], today)
+}
+
+/** The requests answered since then, for the person's own inbox. What the owner enters themselves has no `decided_at`, so it is never news. */
+export async function loadAnswered(businessId: string, since: string): Promise<Array<{ id: string; staff_id: string; at: string; yes: boolean; when: string | null; date: string | null }>> {
+  if (!(await availabilityIsAsked())) return []
+  const { data, error } = await supabaseAdmin.from('staff_availability').select('*').eq('business_id', businessId).in('status', ['approved', 'declined']).gte('decided_at', since).order('id').limit(500)
+  if (error) throw new Error('staff_availability read failed: ' + error.message)
+  const by = new Map<string, Array<StoredAvailability & { decided_at: string }>>()
+  for (const r of (data ?? []) as Array<StoredAvailability & { decided_at: string }>) { const k = r.specific_date ? r.id : `week ${r.staff_member_id} ${r.decided_at}`; by.set(k, [...(by.get(k) ?? []), r]) }
+  const WD = DAY.map(d => d.slice(0, 3)), MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  return [...by.values()].map(([r]) => {
+    const d = r.specific_date ? new Date(r.specific_date.slice(0, 10) + 'T12:00:00Z') : null, all = cantWords(r) === 'All day'
+    // Written like every other notice: "Tue 29 Dec 17:00–24:00".
+    const when = d ? `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}${all ? '' : ` ${(r.unavailable_from ?? '00:00').slice(0, 5)}–${/^23:59/.test(r.unavailable_until ?? '23:59') ? '24:00' : r.unavailable_until!.slice(0, 5)}`}` : null
+    return { id: r.id, staff_id: r.staff_member_id, at: r.decided_at, yes: r.status === 'approved', when, date: r.specific_date ?? null }
+  })
 }
 
 /** The owner's yes or no. Yes to a repeating week replaces the approved one; until every new day is in, the old week still stands. */

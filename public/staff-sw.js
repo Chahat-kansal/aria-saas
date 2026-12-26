@@ -16,7 +16,100 @@ const VERSION = 'staff-v1';
 const PAGES = VERSION + '-pages';
 const CODE = VERSION + '-code';
 const DATA = VERSION + '-data';
-const KEEP_DATA = ['/api/staff/portal/home', '/api/staff/portal/kiosk'];
+const KEEP_DATA = ['/api/staff/portal/home', '/api/staff/portal/schedule', '/api/staff/portal/kiosk'];
+// The signed-in person's own answers. The server says whose each one is (X-Aria-For). They go when it says this login may not have them any more,
+// and when somebody else signs in on this phone. The app also empties everything on signing out (clearKept in StillIn.tsx).
+const OWN_DATA = ['/api/staff/portal/home', '/api/staff/portal/schedule'];
+async function dropOwn(cache, unlessFor) {
+  for (const req of await cache.keys()) {
+    if (!OWN_DATA.includes(new URL(req.url).pathname)) continue;
+    const kept = await cache.match(req);
+    if (unlessFor && kept && kept.headers.get('X-Aria-For') === unlessFor) continue;
+    await cache.delete(req);
+  }
+}
+// The time is written on the copy as it is kept, so the page can say "Saved at".
+async function keep(cache, key, res) {
+  const headers = new Headers(res.headers);
+  headers.set('X-Aria-Saved-At', new Date().toISOString());
+  await cache.put(key, new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers }));
+}
+
+// What a fresh answer does to the kept copies. The answer itself is not used up: it still goes to the page.
+async function settle(cacheName, cache, key, path, res) {
+  if (cacheName === DATA && OWN_DATA.includes(path)) {
+    if (res.status === 401) return dropOwn(cache);
+    if (!res.ok) return undefined;
+    const copy = res.clone();
+    await dropOwn(cache, res.headers.get('X-Aria-For'));
+    return keep(cache, key, copy);
+  }
+  return res && res.ok ? keep(cache, key, res.clone()) : undefined;
+}
+
+// ── MADE READY ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// One ordinary open of any staff page is enough for Home and Shifts to open later with no signal. The app asks for this when it opens
+// (StaffShell.tsx): on a first visit the pages were loaded before this worker was in charge, and somebody who only opens Home never loads Shifts.
+const READY_DATA = ['/api/staff/portal/home', '/api/staff/portal/schedule?view=roster'];
+const READY_PAGES = ['/staff/portal', '/staff/portal/schedule'];
+const FRESH_MS = 10 * 60 * 1000;
+const isFresh = (r) => !!r && Date.now() - Date.parse(r.headers.get('X-Aria-Saved-At') || '') < FRESH_MS;
+async function makeReady() {
+  const data = await caches.open(DATA);
+  for (const p of READY_DATA) {
+    if (isFresh(await data.match(p))) continue;
+    const res = await fetch(new Request(new URL(p, self.location.origin), { credentials: 'include' }));
+    await settle(DATA, data, p, new URL(p, self.location.origin).pathname, res);
+    if (res.status === 401) return; // nobody is signed in: nothing more to get ready
+  }
+  const pages = await caches.open(PAGES), code = await caches.open(CODE);
+  for (const p of READY_PAGES) {
+    if (isFresh(await pages.match(p))) continue;
+    const res = await fetch(new Request(new URL(p, self.location.origin), { credentials: 'include', headers: { Accept: 'text/html' } }));
+    if (!res.ok || res.redirected) continue;
+    const html = await res.clone().text();
+    // The page's own code and looks first, so a kept page never opens without them.
+    const parts = new Set([...html.matchAll(/static\/(?:chunks|css)\/[^"'\\\s)?<>]+\.(?:js|css)/g)].map((m) => '/_next/' + m[0]));
+    await Promise.all([...parts].map(async (u) => {
+      if (await code.match(u)) return;
+      const c = await fetch(u);
+      if (!c.ok) throw new Error('not kept: ' + u);
+      await code.put(u, c);
+    }));
+    await keep(pages, p, res);
+  }
+}
+// The words of the language this phone is set to. Kept under their own address, which changes when the words do; the page that was just kept says which one it needs.
+const WORDS = '/staff-words/';
+async function keepWords(lang) {
+  if (!/^[a-z]{2}$/.test(lang || '') || lang === 'en') return;
+  const page = await (await caches.open(PAGES)).match(READY_PAGES[0]);
+  const at = page && ((await page.text()).match(new RegExp(WORDS + lang + '\\.json\\?v=[0-9a-f]+')) || [])[0];
+  if (!at) return;
+  const code = await caches.open(CODE);
+  if (!(await code.match(at))) { const res = await fetch(at); if (!res.ok) return; await code.put(at, res); }
+  // One language, once: older words and other languages make way only when these are here.
+  for (const req of await code.keys()) { const u = new URL(req.url); if (u.pathname.startsWith(WORDS) && u.pathname + u.search !== at) await code.delete(req); }
+}
+// With no signal, the same language from before an update is better than none: a sentence it lacks is in English.
+async function words(req) {
+  const code = await caches.open(CODE), kept = await code.match(req);
+  if (kept) return kept;
+  let res;
+  try { res = await fetch(req); } catch (err) {
+    const path = new URL(req.url).pathname;
+    for (const k of await code.keys()) if (new URL(k.url).pathname === path) return code.match(k);
+    throw err;
+  }
+  if (res.ok) code.put(req, res.clone()).catch(() => undefined);
+  return res;
+}
+let gettingReady = null;
+self.addEventListener('message', (event) => {
+  if (!event.data || event.data.type !== 'staff-ready') return;
+  gettingReady = gettingReady || makeReady().catch(() => undefined).finally(() => { gettingReady = null; });
+  event.waitUntil(gettingReady.then(() => keepWords(event.data.lang)).catch(() => undefined));
+});
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
@@ -50,7 +143,7 @@ async function freshFirst(request, cacheName, key) {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(request);
-    if (res && res.ok) cache.put(key || request, res.clone());
+    settle(cacheName, cache, key || request, new URL(request.url).pathname, res).catch(() => undefined);
     return res;
   } catch (err) {
     const kept = await cache.match(key || request);
@@ -77,6 +170,7 @@ self.addEventListener('fetch', (event) => {
     }));
     return;
   }
+  if (url.pathname.startsWith(WORDS)) { event.respondWith(words(req)); return; }
   if (KEEP_DATA.some((p) => url.pathname === p)) { event.respondWith(freshFirst(req, DATA, url.pathname + url.search)); return; }
   if (!url.pathname.startsWith('/staff/')) return;
   if (req.mode === 'navigate') { event.respondWith(freshFirst(req, PAGES, url.pathname)); return; }

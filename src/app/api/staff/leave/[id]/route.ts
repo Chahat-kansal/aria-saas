@@ -6,7 +6,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
 import { deny, isOwn, logTeamUse, managerFor, may, OWN_RECORD, ownerActor } from '@/lib/staff/team-actor'
-import { putLeaveOnRoster } from '@/lib/staff/shift-actions'
+import { putLeaveOnRoster, takeLeaveOffRoster } from '@/lib/staff/shift-actions'
+import { readLeaveNotes, withCancelRefused, withReason } from '@/lib/staff/leave-notes'
+import { datesBetween, heldBy, leaveKey, runsAround } from '@/lib/staff/payroll-once'
+import { noticeNow } from '@/lib/staff/notices-store'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
@@ -37,6 +40,9 @@ const LeavePatchBody = z.object({
   swap_shift_date: z.string().nullish(),
   swap_type: z.string().nullish(),
   swap_with_staff_id: z.string().nullish(),
+  // TEAM-8 — why it was declined, said to the person; and "no" to a request to cancel approved leave.
+  reason: z.string().max(400).nullish(),
+  keep: z.boolean().optional(),
 }).passthrough()
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
@@ -65,16 +71,16 @@ async function _PATCH(req: Request, { params }: Params) {
   if (actor.kind === 'manager') {
     // A manager decides a request and nothing else, and never their own. The use is recorded before it is done.
     const extra = Object.keys(body).filter(k => k !== 'status')
-    if (extra.length || !['approved', 'rejected'].includes(String(body.status))) return deny('You can approve or decline a request. Ask the owner to change anything else.')
-    const { data: mine, error: mineErr } = await supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date').eq('id', id).eq('business_id', biz.id).limit(1).maybeSingle()
+    if (extra.length || !(raw.keep === true || ['approved', 'rejected', 'cancelled'].includes(String(body.status)))) return deny('You can approve or decline a request. Ask the owner to change anything else.')
+    const { data: mine, error: mineErr } = await supabaseAdmin.from('staff_leave').select('staff_id,start_date,end_date,status,notes').eq('id', id).eq('business_id', biz.id).limit(1).maybeSingle()
     if (mineErr) return NextResponse.json({ error: mineErr.message }, { status: 500 })
     if (!mine) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    const row = mine as { staff_id: string | null; start_date: string; end_date: string }
+    const row = mine as { staff_id: string | null; start_date: string; end_date: string; status: string; notes: string | null }
     if (isOwn(actor, row.staff_id)) return deny(OWN_RECORD)
-    const refused = await logTeamUse(actor, 'approve_leave', `${body.status === 'approved' ? 'Approved' : 'Declined'} leave ${row.start_date} to ${row.end_date}`, { type: 'staff_leave', id })
+    // TEAM-8 — leave already approved is undone by a manager only when the person asked for it.
+    if ((raw.keep === true || body.status === 'cancelled' || (row.status === 'approved' && body.status === 'rejected')) && !(row.status === 'approved' && readLeaveNotes(row.notes).cancel_asked)) return deny('They have not asked to cancel this leave. Ask the owner to change it.')
+    const refused = await logTeamUse(actor, 'approve_leave', `${raw.keep === true ? 'Did not cancel' : body.status === 'approved' ? 'Approved' : body.status === 'cancelled' ? 'Cancelled' : 'Declined'} leave ${row.start_date} to ${row.end_date}`, { type: 'staff_leave', id })
     if (refused) return refused
-    // Who said yes and when is part of the record.
-    if (body.status === 'approved') { body.approved_at = new Date().toISOString(); body.approved_by = actor.userId }
   }
 
   // Re-pointing the leave (staff_id) or the swap partner (swap_with_staff_id) at another staff
@@ -86,6 +92,25 @@ async function _PATCH(req: Request, { params }: Params) {
       .eq('id', v).eq('business_id', biz.id).maybeSingle()
     if (smErr) return NextResponse.json({ error: smErr.message }, { status: 500 })
     if (!sm) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  // TEAM-8 — an answer (yes, no, cancelled, or "no" to cancelling) carries when and by whom, so the person is told; and it is checked against the row as it is now.
+  type Before = { status: string; notes: string | null; staff_id: string | null; start_date: string; end_date: string }
+  let before = null as Before | null
+  if (raw.keep === true || body.status != null) {
+    const { data: now, error: nowErr } = await supabaseAdmin.from('staff_leave').select('status,notes,staff_id,start_date,end_date').eq('id', id).eq('business_id', biz.id).limit(1).maybeSingle()
+    if (nowErr) return NextResponse.json({ error: nowErr.message }, { status: 500 })
+    if (!now) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    before = now as unknown as Before
+    const ended = before.status === 'approved' && (body.status === 'cancelled' || body.status === 'rejected')
+    if (before.status === 'cancelled' && body.status === 'approved') return NextResponse.json({ error: 'They have taken this request back, so there is nothing to approve.' }, { status: 409 })
+    if (ended) {
+      const held = heldBy(await runsAround(biz.id, before.start_date, before.end_date))
+      if (datesBetween(before.start_date, before.end_date).some(d => held.has(leaveKey(id, d)))) return NextResponse.json({ error: 'This leave is already on a pay run, so it cannot be cancelled here. Cancel that pay run first if it is not approved yet.' }, { status: 409 })
+    }
+    if (raw.keep === true) { delete body.status; body.notes = withCancelRefused(before.notes, new Date().toISOString().slice(0, 10)) }
+    else if (body.status === 'rejected' && typeof raw.reason === 'string') body.notes = withReason(body.notes as string | null ?? before.notes, raw.reason)
+    if (raw.keep === true || ['approved', 'rejected', 'cancelled'].includes(String(body.status))) { body.approved_at ??= new Date().toISOString(); body.approved_by ??= actor.userId }
   }
 
   const { data, error: e } = await supabaseAdmin.from('staff_leave')
@@ -115,7 +140,15 @@ async function _PATCH(req: Request, { params }: Params) {
     catch (err) { console.error('[staff/leave] the roster was not changed:', err instanceof Error ? err.message : String(err)); roster = { empty: 0, changed: 0, missed: ['The roster could not be changed. Take them off their shifts there.'] } }
   }
 
-  return NextResponse.json({ leave: leaveToShown(data as Record<string, unknown>), roster })
+  // TEAM-8 — approved leave that has been cancelled gives them their shifts back.
+  let back: { back: number; missed: string[] } | null = null
+  if (before?.status === 'approved' && (body.status === 'cancelled' || body.status === 'rejected') && l.staff_id && may(actor, 'edit_roster')) {
+    try { back = await takeLeaveOffRoster(biz.id, { ...l, staff_id: l.staff_id }, { user_id: actor.userId, name: actor.name }) }
+    catch (err) { console.error('[staff/leave] the shifts were not given back:', err instanceof Error ? err.message : String(err)); back = { back: 0, missed: ['The roster could not be changed. Put them back on their shifts there.'] } }
+  }
+  if (before) await noticeNow(biz.id)
+
+  return NextResponse.json({ leave: leaveToShown(data as Record<string, unknown>), roster, ...(back ? { back } : {}) })
 }
 
 export const PATCH = withErrorCapture('staff/leave/[id]', _PATCH)

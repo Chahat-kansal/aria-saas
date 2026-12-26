@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { hidePay, may, routeGate, ownerRoute } from '@/lib/staff/team-actor'
+import { noticeNow } from '@/lib/staff/notices-store'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
@@ -124,6 +125,7 @@ async function _POST(req: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // Job 8 — an entry typed in by hand is a change too: who added it, when and why.
   await writeEdits(bid, { sheetId: String((data as { id: string }).id), staffId: body.staff_member_id ?? null, by: g.user.id, byName: 'The owner', at, reason: body.reason, changes: [{ field: 'added', old: null, new: `${clockIn.toISOString()} to ${clockOut?.toISOString() ?? 'no finish'}` }] })
+  await noticeNow(bid)   // TEAM-8 — the person is told
   return NextResponse.json({ timesheet: data }, { status: 201 })
 }
 
@@ -141,6 +143,7 @@ async function _DELETE(req: Request) {
     .delete().eq('id', id).eq('business_id', bid).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!deleted || deleted.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  await noticeNow(bid)
   return NextResponse.json({ ok: true })
 }
 

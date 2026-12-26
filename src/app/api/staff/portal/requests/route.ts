@@ -5,10 +5,10 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { noticeNow } from '@/lib/staff/notices-store'
-import { answerRequest, createRequest, loadPicture } from '@/lib/staff/shift-requests-store'
-import { whyNotFree } from '@/lib/staff/who-is-free'
+import { answerRequest, createRequest, loadPicture, refOf } from '@/lib/staff/shift-requests-store'
+import { shiftInstant } from '@/lib/staff/roster-shape'
+import { loadSwapFit } from '@/lib/staff/swap-fit'
 import { mondayOf } from '@/lib/staff/schedule-week'
-import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
 import { validateBody, validateQuery, zId } from '@/lib/api/validate'
 
@@ -23,16 +23,16 @@ async function _GET(req: Request) {
   if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error
-  const pic = await loadPicture(me.business_id)
+  const pic = await loadPicture(me.business_id), now = new Date().toISOString()
   const mine = pic.days.shifts.find(s => s.id === qp.params.get('shift_id') && s.staff_member_id === me.staff_member_id && s.published)
   if (!mine) return NextResponse.json({ error: 'That shift is not on your roster any more.' }, { status: 404 })
-  const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name').eq('business_id', me.business_id).eq('status', 'active').neq('id', me.staff_member_id).order('first_name')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  const now = pic.today, week = mondayOf(mine.start_time.slice(0, 10))
-  const people = ((data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null }>).map(p => {
-    const swaps = pic.days.shifts.filter(s => s.staff_member_id === p.id && s.published && s.source === 'roster' && s.start_time !== mine.start_time && s.start_time.slice(0, 10) > now && mondayOf(s.start_time.slice(0, 10)) === week
-      && !whyNotFree(me.staff_member_id, s.start_time, s.end_time, pic, [mine.id]) && !whyNotFree(p.id, mine.start_time, mine.end_time, pic, [s.id]))
-    return { id: p.id, name: (p.preferred_name || p.first_name) + ' ' + p.last_name.slice(0, 1), busy: whyNotFree(p.id, mine.start_time, mine.end_time, pic), swaps: swaps.map(s => ({ id: s.id, start: s.start_time, end: s.end_time, role: s.role })) }
+  // TEAM-8 — only people who could really take it: free, down for that job, and inside the rules. Nobody is told why somebody else is not here.
+  const fit = await loadSwapFit(me.business_id, mine.start_time), give = refOf(mine), ahead = (s: { start_time: string }) => shiftInstant(s.start_time, pic.timezone).toISOString() > now
+  const people = fit.people.filter(p => p.id !== me.staff_member_id).flatMap(p => {
+    const swaps = fit.pic.days.shifts.filter(s => s.staff_member_id === p.id && s.published && s.source === 'roster' && !s.absent && !s.locked && s.start_time !== mine.start_time && ahead(s) && mondayOf(s.start_time.slice(0, 10)) === give.week_start
+      && !fit.why(me.staff_member_id, refOf(s), [mine.id]) && !fit.why(p.id, give, [s.id])).slice(0, 3).map(s => ({ id: s.id, start: s.start_time, end: s.end_time, role: s.role }))
+    const free = !fit.why(p.id, give)
+    return free || swaps.length ? [{ id: p.id, name: p.first + ' ' + p.last.slice(0, 1), busy: free ? null : 'not free then', swaps }] : []
   })
   return NextResponse.json({ people })
 }

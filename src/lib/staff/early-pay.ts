@@ -10,6 +10,7 @@
  * any time". Under 18: a parent or guardian has to agree in writing, so no early pay for a minor without that on record, and
  * none for anyone whose date of birth is unknown. A pay never goes below zero. Someone who leaves is flagged, not chased.
  */
+import { dollars } from './dollars'
 export interface EarlyPaySettings {
   on: boolean
   /** Share of earned pay (after estimated tax) a person may take early, 1 to 100. */
@@ -44,7 +45,7 @@ export interface EarlyPayDoc { settings: EarlyPaySettings; requests: EarlyPayReq
 export const DEFAULT_SETTINGS: EarlyPaySettings = { on: false, share_pct: 50, max_request_cents: null, max_period_cents: null, blackout_days: 0, auto_approve: false, pay_day_anchor: null, pay_every_days: null, tips_split: null }
 const YMD = /^\d{4}-\d{2}-\d{2}$/
 const cents = (v: unknown) => { const n = Math.round(Number(v)); return v != null && v !== '' && Number.isFinite(n) && n > 0 ? n : null }
-export const money = (c: number) => '$' + (c / 100).toFixed(2)
+export const money = dollars
 
 /** Documents written before 24 Dec 2026 kept one withdrawal per person; it belongs to every request they had signed by then. */
 export function normaliseEarlyPay(raw: unknown): EarlyPayDoc {

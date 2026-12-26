@@ -13,7 +13,7 @@ import PayslipBody from './PayslipBody'
 
 interface Data {
   payslips: Payslip[]; leave_balances: Array<{ staff_member_id: string; leave_type: string; days: number }> | null
-  run: { id: string; status: string; paid_on: string | null }; missing: string[]; pay_notes: string[]; payslip_rule: string
+  run: { id: string; status: string; paid_on: string | null; marked_paid_on?: string | null }; missing: string[]; pay_notes: string[]; payslip_rule: string
   super: { total_cents: number; due: { due: string | null; note?: string } | null; source: string; read_on: string; no_fund: string[] }
   stp: { lodging_connected: boolean; lodged_on: string | null }
 }
@@ -35,6 +35,7 @@ export function PayRunExtras({ runId }: { runId: string }) {
       <b style={{ fontSize: 15.5 }}>{d.missing.length ? `${d.missing.length} ${d.missing.length === 1 ? 'thing is' : 'things are'} missing from these pay slips` : 'Pay slips have everything Fair Work asks for'}</b>
       {d.missing.map(m => <p key={m} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '6px 0 0', paddingLeft: 10, borderLeft: '3px solid ' + C.amber }}>{m}</p>)}
       <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.5, margin: '8px 0 0' }}>{d.payslip_rule}</p>
+      {d.run.status === 'approved' && <MarkPaid key={d.run.marked_paid_on ?? 'none'} runId={runId} on={d.run.marked_paid_on ?? null} onDone={() => void load()} />}
       {/* TEAM-7 (bar 28) — each person's slip, with the leave they have left today: the same figure as on their phone. */}
       {d.payslips.length > 0 && <div style={{ marginTop: 12 }}>
         <b style={{ fontSize: 15 }}>Pay slips</b>
@@ -72,4 +73,17 @@ export function PayRunExtras({ runId }: { runId: string }) {
       </div>
     </section>
   )
+}
+
+/** TEAM-8 — approving a run moves no money. Staff see "Paid" on their slips once somebody says here that it has gone, and when. */
+function MarkPaid({ runId, on, onDone }: { runId: string; on: string | null; onDone: () => void }) {
+  const [open, setOpen] = useState(false), [day, setDay] = useState(on ?? new Date().toLocaleDateString('en-CA')), [busy, setBusy] = useState(false)
+  const go = async () => { setBusy(true); const r = await saveFetch(`/api/staff/payroll/${runId}/paid`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: day }) }); setBusy(false); if (r.ok) { setOpen(false); onDone() } }
+  const b: React.CSSProperties = { ...file, background: 'transparent', fontFamily: 'inherit', cursor: 'pointer' }
+  return <div data-testid="run-paid" data-paid-on={on ?? ''} style={{ marginTop: 12, fontSize: 14.5, lineHeight: 1.5 }}>
+    <b style={{ fontSize: 15 }}>{on ? `Paid on ${formatAuDate(on)}` : 'Not marked as paid yet'}</b>
+    {!on && <p style={{ margin: '4px 0 6px', color: C.muted }}>When the money has left your bank, say so here. Until then each pay slip says it is not marked as paid, and a pay slip has to show the payment date.</p>}
+    {open ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', marginTop: 6 }}><label>Day it was paid<input type="date" value={day} onChange={e => setDay(e.target.value)} style={{ ...file, display: 'block', fontSize: 16, background: 'var(--team-field, transparent)' }} /></label><button type="button" data-testid="run-paid-save" disabled={busy || !day} style={b} onClick={() => void go()}>{busy ? 'Saving…' : 'Save'}</button><button type="button" style={b} onClick={() => setOpen(false)}>Cancel</button></div>
+      : <button type="button" data-testid="run-paid-open" style={{ ...b, marginTop: on ? 6 : 0 }} onClick={() => setOpen(true)}>{on ? 'Change the day' : 'Mark as paid'}</button>}
+  </div>
 }

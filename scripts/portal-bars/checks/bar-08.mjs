@@ -1,5 +1,5 @@
 // Bar 8 — clock in, break, back, out in 1 tap each, stored to the minute. Location: the reason is shown, and the phone is asked only at the tap.
-import { go, must, PAGES, phone, reload, sel, text } from '../lib.mjs'
+import { found, go, must, PAGES, phone, reload, sel, text } from '../lib.mjs'
 
 export default async function (t) {
   const { db, me, boss } = t, had = new Set((await db.rows('pos_timesheets', `&staff_member_id=eq.${me.id}`)).map(s => s.id)), w = await phone(t), p = w.p, times = {}, mine = async () => (await db.rows('pos_timesheets', `&staff_member_id=eq.${me.id}`)).filter(s => !had.has(s.id))
@@ -17,7 +17,7 @@ export default async function (t) {
   await boss('PATCH', '/api/staff/app-settings', { location: true, lat: -37.8136, lng: 144.9631, radius_m: 200 })
   const x = await phone(t), q = x.p; await q.addInitScript(() => { window.__asked = 0; const g = navigator.geolocation, real = g.getCurrentPosition.bind(g), seen = g.watchPosition.bind(g); g.getCurrentPosition = (...a) => { window.__asked++; real(...a) }; g.watchPosition = (...a) => { window.__asked++; return seen(...a) } })
   await go(x, PAGES.home, 3000); const before = await q.evaluate(() => window.__asked), early = await q.locator(sel('location-why')).count()
-  await (await must(q, 'clock-button', { action: 'in' })).first().click(); const why = (await must(q, 'location-why')).first(), words = await text(why)
+  await (await must(q, 'clock-button', { action: 'in' })).first().click(); const why = await found(q, 'location-why'), words = await text(why)
   t.shown('the reason for asking is shown at the tap, and not before', early === 0 && /location|where/i.test(words) && words.length > 40, words.slice(0, 140), 'why, at the tap')
   await q.getByRole('button', { name: /agree/i }).first().click(); await q.waitForTimeout(3500); const after = await q.evaluate(() => window.__asked)
   t.stored('the phone is asked where it is only at the tap', before === 0 && after === 1, `${before} times on opening, ${after} at the tap`, '0, then 1')
