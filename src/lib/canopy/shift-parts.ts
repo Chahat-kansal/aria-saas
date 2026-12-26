@@ -10,6 +10,7 @@ import { allRows } from '@/lib/pos/read-all'
 import { listBills } from '@/lib/pos/open-bills'
 import { servesFood } from '@/lib/pos/kitchen-text'
 import { formatAuTime } from '@/lib/trading-hours'
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 
 export type PartState = 'ok' | 'look' | 'todo' | 'unknown'
 export type Phase = 'before' | 'running' | 'closed'
@@ -54,9 +55,9 @@ export async function bookingsOn(businessId: string, date: string): Promise<Arra
 
 /** Products at or under the level the owner set. `watched` = how many have a level at all: with none, silence is not "all fine". */
 export async function runningLow(businessId: string): Promise<{ low: string[]; watched: number }> {
-  const inv = await rows<{ items_on_hand: number | null; items_reorder_level: number | null; pos_products: { name: string; is_active: boolean | null } | null }>(allRows(supabaseAdmin.from('pos_outlet_inventory')
-    .select('id, items_on_hand, items_reorder_level, pos_products!inner(name, is_active)').eq('business_id', businessId).gt('items_reorder_level', 0).order('id')))
-  const live = inv.filter(r => r.pos_products?.is_active !== false)
+  const inv = await rows<{ items_on_hand: number | null; items_reorder_level: number | null; pos_products: (StockFlags & { name: string; is_active: boolean | null }) | null }>(allRows(supabaseAdmin.from('pos_outlet_inventory')
+    .select('id, items_on_hand, items_reorder_level, pos_products!inner(name, is_active, track_stock, track_inventory)').eq('business_id', businessId).gt('items_reorder_level', 0).order('id')))
+  const live = inv.filter(r => r.pos_products?.is_active !== false && isStockTracked(r.pos_products ?? {})) // a flat white is made, not counted
   return { watched: live.length, low: [...new Set(live.filter(r => Number(r.items_on_hand ?? 0) <= Number(r.items_reorder_level)).map(r => r.pos_products?.name ?? 'Item'))] }
 }
 

@@ -5,6 +5,8 @@ import type { ClosingRecord, ShiftView } from '@/lib/canopy/shift'
 import type { Part } from '@/lib/canopy/shift-parts'
 import { curve, daySpan, lightOf, ridge, xOf } from '@/lib/canopy/hills'
 import { formatAuTime } from '@/lib/trading-hours'
+import { useReader } from '@/lib/query/use-read'
+import { saveFetch } from '@/lib/api/save-fetch'
 
 /** CANOPY-SHIFT-1 — Today. Open the business, run it, close it, on one screen. Links open their own window, so the day stays put. */
 const money = (n: number) => '$' + n.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -12,7 +14,7 @@ const list = (l: string[]) => l.length < 3 ? l.join(' and ') : l.slice(0, -1).jo
 const clock = (h: number) => formatAuTime(`${String(Math.floor(h % 24)).padStart(2, '0')}:${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`)
 const longDate = (ymd: string) => new Date(ymd + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })
 async function send(method: string, url: string, body: unknown): Promise<{ ok: boolean; d: Record<string, unknown> | null }> {
-  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+  const r = await saveFetch(url, { inline: true, method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
   return { ok: !!r?.ok, d: r ? await r.json().catch(() => null) : null }
 }
 
@@ -63,14 +65,15 @@ function Record({ r }: { r: ClosingRecord }) {
 export default function CanopyToday() {
   const [v, setV] = useState<ShiftView | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [closing, setClosing] = useState(false)
   const [float, setFloat] = useState(''), [cash, setCash] = useState(''), [note, setNote] = useState(''), [leave, setLeave] = useState(false)
-  const quiet = useRef(false), sheet = useRef<HTMLFormElement>(null)
+  const read = useReader(), quiet = useRef(false), sheet = useRef<HTMLFormElement>(null)
   useEffect(() => { if (closing) sheet.current?.scrollIntoView({ block: 'end' }) }, [closing])
   const load = useCallback(async () => {
-    const r = await fetch('/api/canopy/shift', { cache: 'no-store' }).catch(() => null)
-    if (r?.status === 401) { window.location.href = '/login?redirectTo=%2Fcanopy'; return }
-    if (!r?.ok) { setErr(r ? 'Today couldn’t be read. It will try again in a moment.' : 'No connection. This is the last I saw.'); return }
-    if (!quiet.current) { setV(await r.json()); setErr('') }
-  }, [])
+    try { const d = await read<ShiftView>('/api/canopy/shift', { fresh: true }); if (!quiet.current) { setV(d); setErr('') } } catch (e) {
+      const status = (e as { status?: number }).status
+      if (status === 401) { window.location.href = '/login?redirectTo=%2Fcanopy'; return }
+      setErr(status && status !== 503 ? 'Today couldn’t be read. It will try again in a moment.' : 'No connection. This is the last I saw.')
+    }
+  }, [read])
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 30_000), f = () => void load(); window.addEventListener('focus', f); return () => { clearInterval(t); window.removeEventListener('focus', f) } }, [load])
 
   async function run(f: () => Promise<string | null>) {
