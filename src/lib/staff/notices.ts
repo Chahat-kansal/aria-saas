@@ -42,6 +42,8 @@ export const LINK: Record<NoticeKind, string> = {
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
 
+/** What a roster notice tells: the week is out, a shift moved, or one was taken away. Read from its own words, so notices stored before this say it too. */
+export const newsOf = (kind: string, body: string): string => (kind === 'hours' ? 'hours_changed' : kind !== 'roster' ? kind : /\bmoved\b/.test(body) ? 'shift_moved' : /no longer on/.test(body) ? 'shift_removed' : 'roster')
 export interface Draft {
   key: string; kind: NoticeKind; body: string
   /** The shift this is about (venue wall clock), so a late notice can be let through. */

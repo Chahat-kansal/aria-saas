@@ -2,13 +2,14 @@
 import type { ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { listenForInstall, OfflineStrip } from '@/components/staff-app/Install'
-
-const DEEP  = '#2D5240'
-const LINE  = '#e6ece8'
+import { askNew, onNew } from '@/components/staff-app/new-count'
+import { Failed, fs, T } from '@/components/staff-app/ui'
+import { useWords, WordsProvider } from '@/components/staff-app/words'
+import type { Phrase } from '@/lib/staff/portal-words'
 
 const ICON: Record<string, ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10v10h13V10" /></>,
@@ -21,7 +22,8 @@ const ICON: Record<string, ReactNode> = {
 // TEAM-1 — tabs a thumb can hit (TEAM-2: six with Wallet, still over 50px wide on the smallest phone). Leave, availability, training and certificates are one tap away under More.
 function BottomNav() {
   const pathname = usePathname() ?? ''
-  const tabs = [
+  const { w } = useWords()
+  const tabs: Array<{ href: string; label: Phrase; icon: string }> = [
     { href: '/staff/portal', label: 'Home', icon: 'home' },
     { href: '/staff/portal/schedule', label: 'Shifts', icon: 'shifts' },
     { href: '/staff/portal/timesheets', label: 'Hours', icon: 'hours' },
@@ -30,25 +32,23 @@ function BottomNav() {
     { href: '/staff/portal/more', label: 'More', icon: 'more' },
   ]
   const here = pathname === '/staff/portal/chat' ? '/staff/portal/messages' : pathname.startsWith('/staff/payslip') ? '/staff/portal/wallet' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
-  // TEAM-2 — a dot on Inbox when there is something unopened. Read from the home answer already kept on this phone: no extra request.
+  // TEAM-8 — the number the Inbox and Home give. Whoever reads it says it (new-count.ts).
   const [fresh, setFresh] = useState(0)
-  useEffect(() => {
-    try { const j = JSON.parse(sessionStorage.getItem('aria-staff-home') ?? '{}') as { unread?: number; alerts_new?: number }; setFresh(pathname === '/staff/portal/messages' ? 0 : (j.unread ?? 0) + (j.alerts_new ?? 0)) } catch { setFresh(0) }
-  }, [pathname])
+  useEffect(() => onNew(setFresh), [])
   return (
-    <nav className="staff-tabs" aria-label="Staff app" style={{
+    <nav className="staff-tabs" aria-label={w('Staff app')} style={{
       position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50, display: 'flex', background: 'rgba(255,255,255,.96)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
-      borderTop: '1px solid ' + LINE, padding: '4px 6px calc(6px + env(safe-area-inset-bottom))',
+      borderTop: '1px solid ' + T.line, padding: '4px 6px calc(6px + env(safe-area-inset-bottom))',
     }}>
       {tabs.map(({ href, label, icon }) => {
         const active = here === href
         return (
-          <Link key={href} href={href} aria-current={active ? 'page' : undefined} style={{ flex: 1, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textDecoration: 'none', fontSize: 12, fontWeight: active ? 700 : 500, color: active ? DEEP : '#5d6e66' }}>
+          <Link key={href} href={href} aria-current={active ? 'page' : undefined} style={{ flex: 1, minWidth: 0, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textDecoration: 'none', fontSize: fs(13), fontWeight: active ? 700 : 500, color: active ? T.deep : T.muted }}>
             <span style={{ position: 'relative', display: 'inline-flex' }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[icon]}</svg>
-              {icon === 'inbox' && fresh > 0 && <span aria-label={`${fresh} new`} style={{ position: 'absolute', top: -3, right: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: '#b3302f', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
+              {icon === 'inbox' && fresh > 0 && <span data-testid="unread-count" data-count={fresh} aria-label={w('{n} new', { n: fresh })} style={{ position: 'absolute', top: -3, insetInlineEnd: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: T.red, color: '#fff', fontSize: 12, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
             </span>
-            {label}
+            {w(label)}
           </Link>
         )
       })}
@@ -56,7 +56,29 @@ function BottomNav() {
   )
 }
 
+/** Home and the Inbox read the number themselves. Everywhere else it is asked for on opening a page and on coming back to the app; if that fails, it says so rather than showing none. */
+function NewCount() {
+  const pathname = usePathname() ?? '', { w } = useWords(), [missed, setMissed] = useState(false)
+  const own = ['/staff/portal', '/staff/portal/messages', '/staff/portal/chat'].includes(pathname)
+  const ask = useCallback(async () => setMissed(!(await askNew()) && navigator.onLine !== false), [])
+  useEffect(() => {
+    if (own) { setMissed(false); return }
+    void ask()
+    const back = () => { if (document.visibilityState === 'visible') void ask() }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [own, pathname, ask])
+  return missed ? <div style={{ marginTop: 18 }}><Failed what={w('How many new messages you have')} onTry={() => void ask()} /></div> : null
+}
+
 export default function StaffShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
+  // The owner's own pages under /staff and the wall tablet stay in English: they are not a staff member's phone.
+  return ['/staff/setup', '/staff/papers', '/staff/team', '/staff/kiosk'].includes(pathname ?? '') ? <Shell>{children}</Shell> : <WordsProvider><Shell>{children}</Shell></WordsProvider>
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  const { w } = useWords()
   const router = useRouter()
   const pathname = usePathname()
   const [checking, setChecking] = useState(true)
@@ -96,7 +118,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   if (!isPublicPage && !isKiosk && checking) {
     return (
       <div className="min-h-screen flex items-center justify-center"
-        style={{ background: '#f4f7f5' }}>
+        style={{ background: T.bg }}>
         <div className="w-5 h-5 rounded-full border-2 animate-spin"
           style={{ borderColor: '#7FB897', borderTopColor: 'transparent' }} />
       </div>
@@ -104,16 +126,17 @@ export default function StaffShell({ children }: { children: ReactNode }) {
   }
 
   if (isPublicPage) return <>{children}</>
-  if (isBare) return <div className="min-h-screen" style={{ background: '#f4f7f5' }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
+  if (isBare) return <div className="min-h-screen" style={{ background: T.bg }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
 
   return (
-    <div className="min-h-screen" style={{ background: '#f4f7f5' }}>
+    <div className="min-h-screen" style={{ background: T.bg }}>
       <main className="max-w-2xl mx-auto" style={{ paddingLeft: 16, paddingRight: 16, paddingTop: 'calc(20px + env(safe-area-inset-top))', paddingBottom: 110 }}>
         {pathname !== '/staff/portal' && <OfflineStrip />}
         {children}
+        <NewCount />
         {pathname === '/staff/portal/more' && (
-          <button onClick={handleSignOut} style={{ width: '100%', minHeight: 48, marginTop: 18, fontSize: 15, fontWeight: 600, color: '#5d6e66', background: 'none', border: '1px solid #cfd9d3', borderRadius: 13, cursor: 'pointer', fontFamily: 'inherit' }}>
-            Sign out
+          <button onClick={handleSignOut} style={{ width: '100%', minHeight: 48, marginTop: 18, fontSize: fs(15), fontWeight: 600, color: T.ink, background: 'none', border: '1px solid ' + T.rim, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit' }}>
+            {w('Sign out')}
           </button>
         )}
       </main>

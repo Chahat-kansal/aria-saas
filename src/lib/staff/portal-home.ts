@@ -15,7 +15,7 @@ import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs
 import { breaksOf, clockState, openSheet } from './time-clock'
 import { loadCheckedDays } from './timesheet-check-load'
 import { whyNotFree } from './who-is-free'
-import { NOTICE_THREAD } from './notices'
+import { inboxNew } from './inbox'
 import { payFor } from './cover'
 import { loadStandings, whyNotQualified } from './open-rules-store'
 import { readTeamSettings } from './team-settings'
@@ -68,12 +68,13 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const bid = id.business_id, me = id.staff_member_id, at = now.toISOString()
   // From last Monday, so this week's earlier shifts and a missed clock-out are in view.
   const wide = await loadPicture(bid, undefined, undefined, now), { timezone: tz, today } = wide, monday = venueMonday(tz, now), last = addDaysYmd(monday, -7)
-  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, alertQ, settings, standings] = await Promise.all([
+  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, fresh, settings, standings] = await Promise.all([
     openSheet({ business_id: bid, staff_member_id: me }), loadCheckedDays(bid, last, today, { staffId: me, now }), loadRequests(bid, addDaysYmd(today, -7)), getInbox(bid, me, 40), getActiveAnnouncements(bid),
     loadLeaveBalances(bid, me), loadStaffDocs(bid, me),
     supabaseAdmin.from('staff_members').select('id,first_name,preferred_name').eq('business_id', bid),
     supabaseAdmin.from('staff_leave').select('id').eq('business_id', bid).eq('staff_id', me).eq('status', 'pending'),
-    supabaseAdmin.from('staff_messages').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('thread_id', NOTICE_THREAD).eq('recipient_id', me).is('read_at', null).not('subject', 'like', 'message|%'),
+    // TEAM-8 — the inbox's own sum, so Home, the badge and the inbox never disagree. A failed count is no count, not an error on the whole home page.
+    inboxNew({ business_id: bid, me, owner: false }, now).catch((e: unknown) => { console.error('[portal-home] new messages not counted:', (e as Error).message); return { chat: 0, notices: 0 } }),
     readTeamSettings(bid), loadStandings(bid),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
@@ -107,9 +108,8 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     papers: currentDocs(docs).map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon').map(({ d, e }) => ({ what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, words: e.words, expired: e.state === 'expired' })),
     handover: inbox.filter(m => m.is_broadcast && m.subject === HANDOVER && Date.parse(m.created_at) > now.getTime() - 36 * 3600_000).slice(0, 3).map(m => ({ id: m.id, from: m.sender?.first_name ?? 'The team', body: m.body, at: m.created_at })),
     notices: (notices as Array<{ id: string; title: string; body: string }>).slice(0, 3).map(n => ({ id: n.id, title: n.title, body: n.body })),
-    unread: inbox.filter(m => !m.read_at).length,
+    unread: fresh.chat,
     on_call: standings.get(me)?.on_call ?? false,
-    // A failed count is no count, not an error on the whole home page.
-    alerts_new: alertQ.error ? 0 : alertQ.count ?? 0,
+    alerts_new: fresh.notices,
   }
 }
