@@ -127,7 +127,8 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
     get('open tables', async () => (await listBills(businessId)).length, 0),
   ])
   const usual = usualHours(days, row.business_date), refunds = back.filter(b => b.status === 'refunded'), d = (n: number | null) => n === null ? null : n / 100
-  let hoursWorked = 0, wasteCents = 0
+  let hoursWorked = 0, wasteCents = 0, guests = 0
+  for (const b of books) guests += Number(b.party_size) || 0
   for (const w of waste) wasteCents += Number(w.cost_cents) || 0
   for (const t of sheets) hoursWorked += Number(t.hours_worked) || 0
   return {
@@ -137,7 +138,7 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
     people: { hours: Math.round(hoursWorked * 10) / 10, names: [...new Set(sheets.map(s => s.staff_name).filter((n): n is string => !!n))], still_on: on.map(p => p.name) },
     waste: { count: waste.length, cost: wasteCents / 100 },
     stock: { low: low.low, differences },
-    tomorrow: { date: next, people: [...new Set(due.map(x => x.name))], bookings: books.length, guests: books.reduce((s, b) => s + (Number(b.party_size) || 0), 0), closed: hours.length ? hours[0].is_closed === true : null },
+    tomorrow: { date: next, people: [...new Set(due.map(x => x.name))], bookings: books.length, guests, closed: hours.length ? hours[0].is_closed === true : null },
     open_bills: bills, note, unread,
   }
 }
