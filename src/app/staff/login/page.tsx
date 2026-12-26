@@ -2,30 +2,9 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { Btn, Card, FIELD, fs, Label, Note, PageTop, T } from '@/components/staff-app/ui'
 
 type Mode = 'login' | 'forgot' | 'forgot-sent'
-
-// ─── Design tokens — same palette as the rest of the portal ─────────────
-const CARD   = '#ffffff'
-const INK    = '#1d2a24'
-const MUTED  = '#6b7d74'
-const LINE   = '#e6ece8'
-const DEEP   = '#2D5240'
-const RED    = '#E24B4A'
-const SHADOW = '0 1px 2px rgba(45,82,64,.06), 0 8px 24px rgba(45,82,64,.06)'
-
-// Light-mode input style (matches leave / availability pages)
-const INP: React.CSSProperties = {
-  background: CARD,
-  border: '1px solid ' + LINE,
-  borderRadius: 10,
-  padding: '10px 14px',
-  color: INK,
-  fontSize: 14,
-  width: '100%',
-  outline: 'none',
-  fontFamily: 'inherit',
-}
 
 export default function StaffLoginPage() {
   const [mode,     setMode]     = useState<Mode>('login')
@@ -42,7 +21,7 @@ export default function StaffLoginPage() {
     const { error: err } = await supabase.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
-    })
+    }).catch(() => ({ error: { message: 'No connection. Check your signal and try again.' } }))
     setLoading(false)
     if (err) {
       const msg = err.message.toLowerCase()
@@ -63,188 +42,55 @@ export default function StaffLoginPage() {
     if (!email.trim() || !supabase) return
     setLoading(true); setError('')
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.ariaos.site'
-    await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    // An address that is not registered is not said; a phone with no signal is.
+    const sent = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${origin}/staff/reset-password`,
-    })
+    }).then(() => true, () => false)
     setLoading(false)
+    if (!sent) { setError('No connection. Check your signal and try again.'); return }
     setMode('forgot-sent')
   }
 
   // ── goLogin — PRESERVED EXACTLY ──────────────────────────────────────────
   const goLogin = () => { setMode('login'); setError('') }
 
-  const btnBase: React.CSSProperties = {
-    width: '100%', padding: '11px', borderRadius: 12,
-    fontSize: 14, fontWeight: 600,
-    background: DEEP, color: '#ffffff',
-    border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-  }
-
+  // TEAM-8 — in the staff app's own pieces: every box has its label, everything to press is 48px, and a <form> so the phone's own Go key and password manager work.
+  const quiet: React.CSSProperties = { width: '100%', minHeight: 48, background: 'none', border: 'none', color: T.deep, fontSize: fs(15), fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }
   return (
-    <div className="min-h-screen flex items-center justify-center p-4"
-      style={{ background: '#f4f7f5' }}>
-      <div className="w-full max-w-sm" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
-        {/* Branding */}
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            fontFamily: 'var(--font-display, Cormorant), serif',
-            fontSize: 34, fontWeight: 500, fontStyle: 'italic',
-            color: DEEP, marginBottom: 4,
-          }}>
-            Aria
-          </div>
-          <div style={{ fontSize: 13, color: MUTED }}>Staff Portal</div>
-        </div>
-
-        {/* ── Sign in ──────────────────────────────────────────────────── */}
-        {mode === 'login' && (
-          <div className="rounded-2xl p-6"
-            style={{ background: CARD, border: '1px solid ' + LINE, boxShadow: SHADOW }}>
-            <div style={{ marginBottom: 20 }}>
-              <h1 style={{
-                fontFamily: 'var(--font-display, Cormorant), serif',
-                fontSize: 22, fontWeight: 600, color: INK, margin: 0,
-              }}>
-                Sign in
-              </h1>
-              <p style={{ fontSize: 13, color: MUTED, marginTop: 5 }}>
-                Enter your work email and password.
-              </p>
+    <main style={{ minHeight: '100vh', background: T.bg, color: T.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))' }}>
+      <div style={{ width: '100%', maxWidth: 400 }}>
+        <p style={{ margin: '0 4px 14px', fontSize: fs(15), color: T.muted }}><b style={{ color: T.deep, fontSize: fs(18) }}>Aria</b> staff app</p>
+        <Card style={{ padding: 20 }}>
+          {mode === 'login' && (
+            <form onSubmit={e => { e.preventDefault(); void handleLogin() }}>
+              <PageTop title="Sign in" sub="Use the email and password from your invite." />
+              <Label text="Email"><input type="email" name="email" autoComplete="username" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} style={FIELD} /></Label>
+              <Label text="Password"><input type="password" name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} style={FIELD} /></Label>
+              {error && <Note>{error}</Note>}
+              <Btn type="submit" disabled={loading || !email.trim() || !password} style={{ width: '100%', marginTop: 18 }}>{loading ? 'Signing in…' : 'Sign in'}</Btn>
+              <button type="button" onClick={() => { setMode('forgot'); setError('') }} style={{ ...quiet, marginTop: 4 }}>Forgot your password?</button>
+              <p style={{ margin: '8px 0 0', fontSize: fs(14), color: T.muted, lineHeight: 1.45, textAlign: 'center' }}>First time? You need an invite from your employer first.</p>
+            </form>
+          )}
+          {mode === 'forgot' && (
+            <form onSubmit={e => { e.preventDefault(); void handleForgot() }}>
+              <PageTop title="Reset your password" sub="We send a link to your email." />
+              <Label text="Work or personal email"><input type="email" name="email" autoComplete="username" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} style={FIELD} /></Label>
+              {error && <Note>{error}</Note>}
+              <Btn type="submit" disabled={loading || !email.trim()} style={{ width: '100%', marginTop: 18 }}>{loading ? 'Sending…' : 'Send the link'}</Btn>
+              <button type="button" onClick={goLogin} style={{ ...quiet, marginTop: 4 }}>Back to sign in</button>
+            </form>
+          )}
+          {mode === 'forgot-sent' && (
+            <div role="status">
+              <PageTop title="Check your email" />
+              <p style={{ margin: 0, fontSize: fs(15), lineHeight: 1.5 }}>If <b style={{ overflowWrap: 'anywhere' }}>{email}</b> is registered, a reset link is on its way. Tap it to choose a new password.</p>
+              <p style={{ margin: '10px 0 0', fontSize: fs(14), color: T.muted, lineHeight: 1.45 }}>The link lasts 1 hour. If you do not see it, look in your spam folder.</p>
+              <button type="button" onClick={goLogin} style={{ ...quiet, marginTop: 10 }}>Back to sign in</button>
             </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ fontSize: 12, color: MUTED, display: 'block', marginBottom: 5 }}>
-                  Email
-                </label>
-                {/* onChange PRESERVED EXACTLY */}
-                <input type="email" value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="you@email.com" autoFocus style={INP} />
-              </div>
-              <div>
-                <label style={{ fontSize: 12, color: MUTED, display: 'block', marginBottom: 5 }}>
-                  Password
-                </label>
-                {/* onChange + onKeyDown PRESERVED EXACTLY */}
-                <input type="password" value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleLogin()}
-                  placeholder="Your password" style={INP} />
-              </div>
-
-              {error && <p style={{ fontSize: 12, color: RED, margin: 0 }}>{error}</p>}
-
-              {/* onClick + disabled PRESERVED EXACTLY */}
-              <button onClick={handleLogin}
-                disabled={loading || !email.trim() || !password}
-                className="disabled:opacity-40"
-                style={btnBase}>
-                {loading ? 'Signing in…' : 'Sign in →'}
-              </button>
-
-              {/* onClick PRESERVED EXACTLY */}
-              <button onClick={() => { setMode('forgot'); setError('') }}
-                style={{
-                  width: '100%', fontSize: 12, textAlign: 'center',
-                  color: MUTED, background: 'none', border: 'none',
-                  cursor: 'pointer', fontFamily: 'inherit', paddingTop: 2,
-                }}>
-                Forgot password?
-              </button>
-            </div>
-
-            <p style={{ fontSize: 11, color: MUTED, textAlign: 'center', marginTop: 18, opacity: 0.75 }}>
-              First time? You need an invite from your employer first.
-            </p>
-          </div>
-        )}
-
-        {/* ── Forgot password ───────────────────────────────────────────── */}
-        {mode === 'forgot' && (
-          <div className="rounded-2xl p-6"
-            style={{ background: CARD, border: '1px solid ' + LINE, boxShadow: SHADOW }}>
-            <div style={{ marginBottom: 20 }}>
-              <h1 style={{
-                fontFamily: 'var(--font-display, Cormorant), serif',
-                fontSize: 22, fontWeight: 600, color: INK, margin: 0,
-              }}>
-                Reset your password
-              </h1>
-              <p style={{ fontSize: 13, color: MUTED, marginTop: 5 }}>
-                Enter your work email and we'll send you a reset link.
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ fontSize: 12, color: MUTED, display: 'block', marginBottom: 5 }}>
-                  Work or personal email
-                </label>
-                {/* onChange + onKeyDown PRESERVED EXACTLY */}
-                <input type="email" value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleForgot()}
-                  placeholder="you@email.com" autoFocus style={INP} />
-              </div>
-
-              {error && <p style={{ fontSize: 12, color: RED, margin: 0 }}>{error}</p>}
-
-              {/* onClick + disabled PRESERVED EXACTLY */}
-              <button onClick={handleForgot}
-                disabled={loading || !email.trim()}
-                className="disabled:opacity-40"
-                style={btnBase}>
-                {loading ? 'Sending…' : 'Send reset link →'}
-              </button>
-
-              {/* onClick PRESERVED EXACTLY */}
-              <button onClick={goLogin}
-                style={{
-                  width: '100%', fontSize: 12, textAlign: 'center',
-                  color: MUTED, background: 'none', border: 'none',
-                  cursor: 'pointer', fontFamily: 'inherit', paddingTop: 2,
-                }}>
-                ← Back to sign in
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ── Reset link sent ───────────────────────────────────────────── */}
-        {mode === 'forgot-sent' && (
-          <div className="rounded-2xl p-6"
-            style={{
-              background: CARD, border: '1px solid ' + LINE,
-              boxShadow: SHADOW, textAlign: 'center',
-            }}>
-            <div style={{ fontSize: 36, marginBottom: 12 }}>📧</div>
-            <div style={{
-              fontFamily: 'var(--font-display, Cormorant), serif',
-              fontSize: 20, fontWeight: 600, color: INK, marginBottom: 10,
-            }}>
-              Check your email
-            </div>
-            <p style={{ fontSize: 13, color: MUTED, lineHeight: 1.55, marginBottom: 10 }}>
-              If <strong style={{ color: INK }}>{email}</strong> is registered, a reset link is on its way.
-              Click it to choose a new password.
-            </p>
-            <p style={{ fontSize: 11, color: MUTED, marginBottom: 16, opacity: 0.8 }}>
-              The link expires in 1 hour. Check your spam folder if you don't see it.
-            </p>
-            {/* onClick PRESERVED EXACTLY */}
-            <button onClick={goLogin}
-              style={{
-                fontSize: 12, color: DEEP, background: 'none',
-                border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-              ← Back to sign in
-            </button>
-          </div>
-        )}
-
+          )}
+        </Card>
       </div>
-    </div>
+    </main>
   )
 }

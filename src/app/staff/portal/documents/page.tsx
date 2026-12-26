@@ -1,10 +1,12 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import CatchInput from '@/components/catch/CatchInput'
-import { Btn, Card, dayWords, FIELD, Label, Note, PageTop, send, Sheet, T } from '@/components/staff-app/ui'
+import { Btn, Card, dayWords, Empty, Failed, FIELD, fs, Label, Note, PageTop, send, Sheet, Skeleton, T } from '@/components/staff-app/ui'
 
 interface Doc { id: string; name: string; type_label: string; expiry: string | null; state: 'expired' | 'soon' | 'ok' | 'none'; words: string; has_file: boolean; checked: boolean; source: 'brought' | 'aria' }
 
+/** The days in "Expires in 25 days", as the server worded it. Past its date is below nothing. */
+const daysLeft = (words: string) => { const n = Number(/(\d+) days/.exec(words)?.[1] ?? 1); return /^Expired/.test(words) ? -n : /today/i.test(words) ? 0 : n }
 // TEAM-1 — a person's own certificates. Expiry shows here, on their home page, and to the owner.
 export default function StaffDocumentsPage() {
   const [docs, setDocs] = useState<Doc[]>([]), [types, setTypes] = useState<Record<string, string>>({}), [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading'), [open, setOpen] = useState(false)
@@ -21,19 +23,19 @@ export default function StaffDocumentsPage() {
   return (
     <div>
       <PageTop title="Certificates" sub="You and your manager see these, and both get a reminder here before one runs out." />
-      {state === 'failed' && <Note>These could not be loaded. Check your signal and open the page again.</Note>}
-      {state === 'loading' && <div aria-busy="true" className="animate-pulse" style={{ height: 120, borderRadius: 18, background: 'rgba(45,82,64,.08)' }} />}
-      {state === 'ok' && !docs.length && <Card><p style={{ margin: 0, fontSize: 15.5, color: T.ink }}>None added yet.</p><p style={{ margin: '4px 0 0', fontSize: 14.5, color: T.muted }}>Start with the ones you need for your job, like RSA or food safety.</p></Card>}
+      {state === 'failed' && <Failed what="Your certificates" onTry={() => { setState('loading'); void load() }} />}
+      {state === 'loading' && <Skeleton blocks={[110, 110]} />}
+      {state === 'ok' && !docs.length && <Empty title="None added yet.">Start with the ones you need for your job, like RSA or food safety.</Empty>}
       <div style={{ display: 'grid', gap: 12 }}>
-        {docs.map(d => (
-          <Card key={d.id} accent={d.state === 'expired' ? T.red : d.state === 'soon' ? '#d79a3f' : T.sage}>
-            <b style={{ fontSize: 16, color: T.ink }}>{d.name}</b>
-            <p style={{ margin: '3px 0 0', fontSize: 14.5, color: d.state === 'expired' ? T.red : d.state === 'soon' ? T.amber : T.muted }}>{d.words}{d.expiry ? `, ${dayWords(d.expiry, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>
-            <p style={{ margin: '3px 0 0', fontSize: 14, color: T.muted }}>{d.source === 'aria' ? 'Earned in Aria training' : d.checked ? 'Checked by your manager' : 'Not checked by your manager yet'}{d.has_file && <>. <a href={`/api/staff/documents/file?id=${d.id}`} target="_blank" rel="noreferrer" style={{ color: T.deep, padding: '12px 4px' }}>Open</a></>}</p>
+        {state === 'ok' && docs.map(d => (
+          <Card key={d.id} accent={d.state === 'expired' ? T.red : d.state === 'soon' ? T.amber : T.sage}>
+            <b style={{ fontSize: fs(16), color: T.ink }}>{d.name}</b>
+            <p {...(d.state === 'expired' || d.state === 'soon' ? { 'data-testid': 'cert-warning', 'data-days': daysLeft(d.words) } : {})} style={{ margin: '3px 0 0', fontSize: fs(14.5), color: d.state === 'expired' ? T.red : d.state === 'soon' ? T.amber : T.muted }}>{d.words}{d.expiry ? `, ${dayWords(d.expiry, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>
+            <p style={{ margin: '3px 0 0', fontSize: fs(14), color: T.muted }}>{d.source === 'aria' ? 'Earned in Aria training' : d.checked ? 'Checked by your manager' : 'Not checked by your manager yet'}{d.has_file && <>. <a href={`/api/staff/documents/file?id=${d.id}`} target="_blank" rel="noreferrer" aria-label={`Open ${d.name}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 8px', color: T.deep, fontWeight: 600 }}>Open</a></>}</p>
           </Card>
         ))}
       </div>
-      {state === 'ok' && <Btn style={{ width: '100%', marginTop: 16 }} onClick={() => setOpen(true)}>Add a certificate</Btn>}
+      {state === 'ok' && <Btn style={{ width: '100%', marginTop: 16 }} data-testid="cert-add" onClick={() => setOpen(true)}>Add a certificate</Btn>}
       {open && <AddSheet types={types} onClose={close} onDone={() => { setOpen(false); void load() }} />}
     </div>
   )
@@ -51,12 +53,12 @@ function AddSheet({ types, onClose, onDone }: { types: Record<string, string>; o
   }
   return (
     <Sheet title="Add a certificate" onClose={onClose}>
-      <Label text="What is it?"><select value={type} onChange={e => setType(e.target.value)} style={FIELD}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Label>
+      <Label text="What is it?"><select data-testid="cert-type" value={type} onChange={e => setType(e.target.value)} style={FIELD}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Label>
       {type === 'other' && <Label text="Name"><input value={name} onChange={e => setName(e.target.value)} maxLength={120} style={FIELD} /></Label>}
-      <Label text="Expiry date (leave empty if it has none)"><input type="date" value={expiry} onChange={e => setExpiry(e.target.value)} style={FIELD} /></Label>
-      <Label text="Photo or PDF (optional, up to 4 MB)"><CatchInput label="Certificate" padText="Add a photo or PDF" accept="image/jpeg,image/png,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></Label>
-      <p style={{ fontSize: 13.5, color: T.muted, lineHeight: 1.45 }}>Only you and your manager can open the file.</p>
-      <Btn style={{ width: '100%', marginTop: 6 }} disabled={type === 'other' && !name.trim()} busy={busy} onClick={() => void save()}>Save</Btn>
+      <Label text="Expiry date (leave empty if it has none)"><input data-testid="cert-expiry" type="date" value={expiry} onChange={e => setExpiry(e.target.value)} style={FIELD} /></Label>
+      <Label text="Photo or PDF (optional, up to 4 MB)"><CatchInput data-testid="cert-photo" label="Certificate" padText="Add a photo or PDF" accept="image/jpeg,image/png,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></Label>
+      <p style={{ fontSize: fs(14), color: T.muted, lineHeight: 1.45 }}>Only you and your manager can open the file.</p>
+      <Btn style={{ width: '100%', marginTop: 6 }} data-testid="cert-save" disabled={type === 'other' && !name.trim()} busy={busy} onClick={() => void save()}>Save</Btn>
       {err && <Note>{err}</Note>}
     </Sheet>
   )
