@@ -2,31 +2,9 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { Btn, Card, FIELD, fs, Label, LinkBtn, Note, PageTop, Skeleton, T } from '@/components/staff-app/ui'
 
 type Status = 'loading' | 'form' | 'success' | 'error'
-
-// ─── Design tokens — same palette as the rest of the portal ─────────────
-const CARD   = '#ffffff'
-const INK    = '#1d2a24'
-const MUTED  = '#6b7d74'
-const LINE   = '#e6ece8'
-const SAGE   = '#7FB897'
-const DEEP   = '#2D5240'
-const RED    = '#E24B4A'
-const SHADOW = '0 1px 2px rgba(45,82,64,.06), 0 8px 24px rgba(45,82,64,.06)'
-
-// Light-mode input style (matches leave / availability pages)
-const INP: React.CSSProperties = {
-  background: CARD,
-  border: '1px solid ' + LINE,
-  borderRadius: 10,
-  padding: '10px 14px',
-  color: INK,
-  fontSize: 14,
-  width: '100%',
-  outline: 'none',
-  fontFamily: 'inherit',
-}
 
 export default function StaffResetPasswordPage() {
   const [status,          setStatus]          = useState<Status>('loading')
@@ -107,112 +85,29 @@ export default function StaffResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4"
-      style={{ background: '#f4f7f5' }}>
-      <div className="w-full max-w-sm" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
-        {/* Branding */}
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            fontFamily: 'var(--font-display, Cormorant), serif',
-            fontSize: 34, fontWeight: 500, fontStyle: 'italic',
-            color: DEEP, marginBottom: 4,
-          }}>
-            Aria
-          </div>
-          <div style={{ fontSize: 13, color: MUTED }}>Staff Portal</div>
-        </div>
-
-        {/* ── Loading ───────────────────────────────────────────────────── */}
-        {status === 'loading' && (
-          <div style={{ textAlign: 'center', padding: '32px 0' }}>
-            <div className="w-5 h-5 rounded-full border-2 animate-spin mx-auto"
-              style={{ borderColor: SAGE, borderTopColor: 'transparent' }} />
-            <p style={{ fontSize: 13, color: MUTED, marginTop: 12 }}>Verifying reset link…</p>
-          </div>
-        )}
-
-        {/* ── Success / Error ───────────────────────────────────────────── */}
+    <main style={{ minHeight: '100vh', background: T.bg, color: T.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))' }}>
+      <div style={{ width: '100%', maxWidth: 400 }}>
+        <p style={{ margin: '0 4px 14px', fontSize: fs(15), color: T.muted }}><b style={{ color: T.deep, fontSize: fs(18) }}>Aria</b> staff app</p>
+        {status === 'loading' && <><p role="status" style={{ margin: '0 4px 12px', fontSize: fs(15) }}>Checking your link…</p><Skeleton blocks={[220]} /></>}
         {(status === 'success' || status === 'error') && (
-          <div className="rounded-2xl p-6"
-            style={{
-              background: CARD, border: '1px solid ' + LINE,
-              boxShadow: SHADOW, textAlign: 'center',
-            }}>
-            <div style={{
-              fontSize: 40, marginBottom: 12,
-              color: status === 'success' ? SAGE : RED,
-            }}>
-              {status === 'success' ? '✓' : '✕'}
-            </div>
-            <p style={{ fontSize: 13, color: MUTED }}>{message}</p>
-            {status === 'error' && (
-              <a href="/staff/login"
-                style={{ fontSize: 13, color: DEEP, display: 'block', marginTop: 14 }}>
-                Back to login →
-              </a>
-            )}
-          </div>
+          <Card style={{ padding: 20 }}>
+            <PageTop title={status === 'success' ? 'Password changed' : 'That link did not work'} />
+            <Note tone={status === 'success' ? 'good' : 'bad'}>{message}</Note>
+            {status === 'error' && <LinkBtn href="/staff/login" style={{ width: '100%', marginTop: 16 }}>Back to sign in</LinkBtn>}
+          </Card>
         )}
-
-        {/* ── New password form ─────────────────────────────────────────── */}
         {status === 'form' && (
-          <div className="rounded-2xl p-6"
-            style={{ background: CARD, border: '1px solid ' + LINE, boxShadow: SHADOW }}>
-            <div style={{ marginBottom: 20 }}>
-              <h1 style={{
-                fontFamily: 'var(--font-display, Cormorant), serif',
-                fontSize: 22, fontWeight: 600, color: INK, margin: 0,
-              }}>
-                Set a new password
-              </h1>
-              <p style={{ fontSize: 13, color: MUTED, marginTop: 5 }}>
-                Choose a password you'll use to log in to the staff portal.
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ fontSize: 12, color: MUTED, display: 'block', marginBottom: 5 }}>
-                  New password
-                </label>
-                {/* onChange PRESERVED EXACTLY */}
-                <input type="password" value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="At least 8 characters" autoFocus style={INP} />
-              </div>
-              <div>
-                <label style={{ fontSize: 12, color: MUTED, display: 'block', marginBottom: 5 }}>
-                  Confirm password
-                </label>
-                {/* onChange + onKeyDown PRESERVED EXACTLY */}
-                <input type="password" value={confirm}
-                  onChange={e => setConfirm(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && submit()}
-                  placeholder="Repeat your password" style={INP} />
-              </div>
-
-              {validationError && (
-                <p style={{ fontSize: 12, color: RED, margin: 0 }}>{validationError}</p>
-              )}
-
-              {/* onClick + disabled PRESERVED EXACTLY */}
-              <button onClick={submit}
-                disabled={submitting || !password || !confirm}
-                className="disabled:opacity-40"
-                style={{
-                  width: '100%', padding: '11px', borderRadius: 12,
-                  fontSize: 14, fontWeight: 600,
-                  background: DEEP, color: '#ffffff',
-                  border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                }}>
-                {submitting ? 'Updating…' : 'Set password →'}
-              </button>
-            </div>
-          </div>
+          <Card style={{ padding: 20 }}>
+            <form onSubmit={e => { e.preventDefault(); void submit() }}>
+              <PageTop title="Set a new password" sub="You will use it to sign in to the staff app." />
+              <Label text="New password, 8 characters or more"><input type="password" name="new-password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} style={FIELD} /></Label>
+              <Label text="The same password again"><input type="password" name="confirm-password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} style={FIELD} /></Label>
+              {validationError && <Note>{validationError}</Note>}
+              <Btn type="submit" disabled={submitting || !password || !confirm} style={{ width: '100%', marginTop: 18 }}>{submitting ? 'Saving…' : 'Set password'}</Btn>
+            </form>
+          </Card>
         )}
-
       </div>
-    </div>
+    </main>
   )
 }

@@ -88,10 +88,16 @@ const preview = (r: Row) => (r.held_reason === REMOVED ? 'Message removed' : r.b
 
 export interface ThreadRow { key: string; name: string; last: string | null; last_from: string | null; at: string | null; unread: number; must: number }
 export interface PollView { id: string; title: string; decision: boolean; options: Array<{ key: string; label: string; votes: number | null }>; closes_at: string | null; mine: string | null; voted: number; can_close: boolean }
-export interface ChatHome { me: string; owner: boolean; threads: ThreadRow[]; people: Person[]; polls: PollView[]; language: string | null; mood: { ask: boolean; weeks: Array<{ week_start: string; avg_score: number; responses: number }> } }
+export interface ChatHome { me: string; owner: boolean; threads: ThreadRow[]; /** Only when asked for apart. */ musts?: MustRead[]; people: Person[]; polls: PollView[]; language: string | null; mood: { ask: boolean; weeks: Array<{ week_start: string; avg_score: number; responses: number }> } }
 
-export async function chatHome(a: Actor, now = new Date()): Promise<ChatHome> {
-  const [settings, team, langQ, own, tz] = await Promise.all([readTeamSettings(a.business_id), people(a.business_id), supabaseAdmin.from('staff_members').select('preferred_language').eq('id', a.me).eq('business_id', a.business_id).maybeSingle(), readOwnFields(a.business_id, a.me), resolveBusinessTimezone(a.business_id)])
+/** TEAM-8 — a must-read this person has not confirmed yet. */
+export interface MustRead { id: string; title: string | null; body: string; from: string; at: string }
+/**
+ * The conversations this person is in, with what is new in each. `apart` takes the must-reads still to confirm out of Everyone and lists them on their own
+ * (the staff inbox shows them first, with their button), so each is seen, and counted, once.
+ */
+async function loadThreads(a: Actor, now: Date, apart: boolean): Promise<{ threads: ThreadRow[]; musts: MustRead[]; team: Person[] }> {
+  const [settings, team] = await Promise.all([readTeamSettings(a.business_id), people(a.business_id)])
   const groups = settings.groups.filter(g => g.members.includes(a.me)), since = new Date(now.getTime() - 60 * 86_400_000).toISOString()
   const mine = ['is_broadcast.eq.true', `sender_id.eq.${a.me}`, `recipient_id.eq.${a.me}`, ...groups.map(g => `thread_id.eq.${g.id}`)].join(',')
   const { data, error } = await supabaseAdmin.from('staff_messages').select(COLS).eq('business_id', a.business_id).gte('created_at', since).or(mine).order('created_at', { ascending: false }).limit(600)
@@ -99,17 +105,29 @@ export async function chatHome(a: Actor, now = new Date()): Promise<ChatHome> {
   const rows = ((data ?? []) as Row[]).map(r => ({ r, key: keyOf(r, a.me, groups) })).filter((x): x is { r: Row; key: string } => x.key !== null)
   const read = await readsOf(a.me, rows.filter(x => !x.key.startsWith('dm:') && x.r.sender_id !== a.me).map(x => x.r.id))
   const name = (id: string) => team.find(p => p.id === id)?.name ?? 'Someone'
+  const waiting = apart ? rows.filter(x => x.key === 'team' && isMust(x.r) && x.r.sender_id !== a.me && x.r.held_reason !== REMOVED && !read.has(x.r.id)).map(x => x.r) : [], set = new Set(waiting.map(r => r.id))
   const make = (key: string, title: string): ThreadRow => {
-    const all = rows.filter(x => x.key === key).map(x => x.r), last = all[0]
+    const all = rows.filter(x => x.key === key && !set.has(x.r.id)).map(x => x.r), last = all[0]
     const fresh = all.filter(r => r.sender_id !== a.me && r.held_reason !== REMOVED && (key.startsWith('dm:') ? !r.read_at : !read.has(r.id)))
     return { key, name: title, last: last ? preview(last) : null, last_from: last ? (last.sender_id === a.me ? 'You' : name(last.sender_id)) : null, at: last?.created_at ?? null, unread: fresh.length, must: fresh.filter(isMust).length }
   }
   const threads = [...groups.map(g => make('group:' + g.id, g.name)), ...[...new Set(rows.map(x => x.key).filter(k => k.startsWith('dm:')))].map(k => make(k, name(k.slice(3))))]
     .sort((x, y) => String(y.at ?? '').localeCompare(String(x.at ?? '')))
+  return { threads: [make('team', 'Everyone'), ...threads], team, musts: waiting.map(r => ({ id: r.id, title: mustTitle(r.subject), body: r.body, from: name(r.sender_id), at: r.created_at })) }
+}
+const mustTitle = (subject: string | null) => String(subject ?? '').slice(MUST_READ.length).replace(/^:\s*/, '') || null
+
+/** How many things in the conversations are new to this person, must-reads still to confirm among them. The same sum the inbox shows. */
+export async function chatNew(a: Actor, now = new Date()): Promise<number> {
+  const t = await loadThreads(a, now, true); return t.threads.reduce((n, x) => n + x.unread, 0) + t.musts.length
+}
+
+export async function chatHome(a: Actor, now = new Date(), apart = false): Promise<ChatHome> {
+  const [{ threads, team, musts }, langQ, own, tz] = await Promise.all([loadThreads(a, now, apart), supabaseAdmin.from('staff_members').select('preferred_language').eq('id', a.me).eq('business_id', a.business_id).maybeSingle(), readOwnFields(a.business_id, a.me), resolveBusinessTimezone(a.business_id)])
   const week = mondayOf(venueToday(tz, now)), { data: moods, error: moodErr } = await supabaseAdmin.from('team_mood_weekly').select('week_start,avg_score,responses').eq('business_id', a.business_id).lt('week_start', week).order('week_start', { ascending: false }).limit(6)
   if (moodErr) console.error('[chat] mood view read failed:', moodErr.message)
   return {
-    me: a.me, owner: a.owner, threads: [make('team', 'Everyone'), ...threads], people: team.filter(p => p.active && p.id !== a.me), polls: await loadPolls(a, now),
+    me: a.me, owner: a.owner, threads, ...(apart ? { musts } : {}), people: team.filter(p => p.active && p.id !== a.me), polls: await loadPolls(a, now),
     language: (langQ.data as { preferred_language?: string | null } | null)?.preferred_language ?? null,
     // Only weeks that have finished, and only with four or more answers (the database view enforces that): a figure that moves as each answer arrives would give the last one away.
     mood: { ask: !a.owner && own.mood_week !== week, weeks: ((moods ?? []) as Array<{ week_start: string; avg_score: number | string; responses: number }>).map(m => ({ week_start: m.week_start, avg_score: Number(m.avg_score), responses: m.responses })) },
@@ -161,7 +179,7 @@ export async function openThread(a: Actor, key: string, before: string | null = 
     const ticked = done.get(r.id) ?? []
     return {
       id: r.id, from: r.sender_id, from_name: name(r.sender_id), color: team.find(p => p.id === r.sender_id)?.color ?? '#2D5240', mine: r.sender_id === a.me, at: r.created_at, kind, removed: gone, photo,
-      body: gone ? '' : r.body, title: gone ? null : kind === 'must' ? s.slice(MUST_READ.length).replace(/^:\s*/, '') || null : kind === 'text' && s && !/^re:/i.test(s) ? s : null,
+      body: gone ? '' : r.body, title: gone ? null : kind === 'must' ? mustTitle(s) : kind === 'text' && s && !/^re:/i.test(s) ? s : null,
       can_remove: !gone && (a.owner || r.sender_id === a.me), confirmed: r.sender_id === a.me || read.has(r.id),
       seen: a.owner && kind === 'must' && !gone ? { done: ticked.map(name), waiting: team.filter(p => p.active && p.id !== r.sender_id && !ticked.includes(p.id)).map(p => p.name) } : null,
     }
