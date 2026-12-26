@@ -69,12 +69,17 @@ export function createCanopyWindow(): BrowserWindow {
   })
 
   let swapped = false
+  // CANOPY-OS-1 — the desktop is Aria's own /canopy page, so it is always up to date. If it can't be reached, the desktop
+  // built into this app opens instead, exactly as before.
+  win.webContents.on('did-fail-load', (_e, code, _d, url, isMainFrame) => {
+    if (isMainFrame && code !== -3 && url.startsWith(`${PRODUCTION_URL}/`)) loadCanopyRenderer(win)
+  })
   const maybeSwap = (): void => {
     if (swapped) return
     const url = win.webContents.getURL()
     if (url && !url.includes('/login')) {
       swapped = true
-      loadCanopyRenderer(win)
+      void win.loadURL(`${PRODUCTION_URL}/canopy`).catch(() => { /* did-fail-load above has it */ })
     }
   }
   // Catch both a server-side redirect away from /login (middleware.ts's existing guard) and a
@@ -93,12 +98,19 @@ export function createCanopyWindow(): BrowserWindow {
 /** CANOPY-SHIFT-1: Canopy's own screen is the only page that may use Canopy's controls. The same window shows the web login
  * first, with the same preload, so each call is checked by where it came from. */
 export function isCanopyScreen(url: string | undefined): boolean {
-  return !!url && (isDev ? url.startsWith(process.env['ELECTRON_RENDERER_URL']!) : url.startsWith('file://') && url.includes('/renderer/index.html'))
+  if (!url) return false
+  try { const u = new URL(url); if (u.origin === new URL(PRODUCTION_URL).origin && u.pathname === '/canopy') return true } catch { return false }
+  return (isDev ? url.startsWith(process.env['ELECTRON_RENDERER_URL']!) : url.startsWith('file://') && url.includes('/renderer/index.html'))
 }
 
 /** Locking has to cover what is open: a pane sits above Canopy's own screen, so it would stay in view over the lock. */
 export function showPanes(visible: boolean): void {
   for (const view of Object.values(appPanes)) view?.setVisible(visible)
+}
+
+/** The desktop built into the app, for anyone who prefers it. Starting Canopy again brings the new one back. */
+export function openEarlierDesktop(): void {
+  if (canopyWindow && !canopyWindow.isDestroyed()) loadCanopyRenderer(canopyWindow)
 }
 
 export function getCanopyWindow(): BrowserWindow | null {

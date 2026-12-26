@@ -2,19 +2,24 @@
 import { memo, useEffect, useRef, useState } from 'react'
 
 /** CANOPY-OS-1 — one of Aria's pages inside a window. Its own menus are folded away (the window's menu button brings them back), because the dock and search do that job here. */
-const FOLD = `html[data-canopy="1"] :is(.pos-sidebar-wrapper, .pos-mobile-topbar, .aria-skip, .aria-shell > .flex-shrink-0:first-of-type, .aria-shell > div:has(> aside), .aria-shell > div:has(> nav), .aria-shell header.md\\:hidden, .aria-shell > .flex-1 > .md\\:hidden, [data-canopy-hide]) { display:none !important; }
-html[data-canopy] { scrollbar-width:thin; scrollbar-color:rgba(140,150,190,.5) transparent; }`
+const FOLD = `html[data-canopy="1"] :is(.pos-sidebar-wrapper, .pos-mobile-topbar, .aria-skip, .aria-shell > .flex-shrink-0:first-of-type, .aria-shell > div:has(> aside), .aria-shell > div:has(> nav), .aria-shell header.md\\:hidden, .aria-shell > .flex-1 > .md\\:hidden, [data-canopy-hide], .aria-fab-talk, .aria-fab-brain) { display:none !important; }
+html[data-canopy] { scrollbar-width:thin; scrollbar-color:rgba(140,150,190,.5) transparent; }
+html[data-canopy-tone="dark"], html[data-canopy-tone="dark"] :is(body, .pos-shell, [data-pos-theme], .aria-shell) { --bg-base:#121930 !important; --bg-canvas:#121930 !important; --bg-surface:#1a2240 !important; --bg-card:#1a2240 !important; --bg-elevated:#222b4c !important; --bg-overlay:#222b4c !important; --bg-input:#0f1529 !important; --bg-hover:#27315a !important; --bg-active:#2f3a68 !important; --border-subtle:#263055 !important; --border-default:#33406e !important; --border-strong:#4a5990 !important; --divider:#263055 !important; }
+html[data-canopy-tone="dark"] :is(body, .pos-shell, .aria-shell, [class*="bg-[#0f0f13]"], [class*="bg-[#0a0a0a]"]) { background:#121930 !important; } html[data-canopy-tone="dark"] [class*="bg-[#13131a]"] { background:#1a2240 !important; }`
 
-export default memo(function Frame({ route, title, menu, held, onFocus, onFind, onOpen }: { route: string; title: string; menu: boolean; held: boolean; onFocus: () => void; onFind: () => void; onOpen: (route: string, name: string) => void }) {
+export default memo(function Frame({ route, title, tone, menu, held, onFocus, onFind, onOpen }: { route: string; title: string; tone: 'dark' | 'light'; menu: boolean; held: boolean; onFocus: () => void; onFind: () => void; onOpen: (route: string, name: string) => void }) {
   const ref = useRef<HTMLIFrameElement>(null), [ready, setReady] = useState(false), on = useRef({ onFocus, onFind, onOpen }); on.current = { onFocus, onFind, onOpen }
   const showMenu = useRef(menu); showMenu.current = menu
-  useEffect(() => { const h = ref.current?.contentDocument?.documentElement; if (h) h.dataset.canopy = menu ? '0' : '1' }, [menu])
+  const toneNow = useRef(tone); toneNow.current = tone
+  /** The page wears the desktop's own light or dark while it is in a window. Its saved setting is left alone. */
+  const dress = (h: HTMLElement) => { h.dataset.canopy = showMenu.current ? '0' : '1'; h.dataset.canopyTone = toneNow.current; h.dataset.theme = toneNow.current }
+  useEffect(() => { const h = ref.current?.contentDocument?.documentElement; if (h) dress(h) }, [menu, tone])
   function loaded() {
     const doc = ref.current?.contentDocument, win = ref.current?.contentWindow
     if (!doc || !win) { setReady(true); return }
     if (win.location.pathname.startsWith('/canopy')) { win.location.replace(route); return } // never the desktop inside itself
     const s = doc.createElement('style'); s.textContent = FOLD; doc.head.append(s)
-    doc.documentElement.dataset.canopy = showMenu.current ? '0' : '1'
+    dress(doc.documentElement)
     doc.addEventListener('pointerdown', () => on.current.onFocus(), true)
     doc.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopPropagation(); on.current.onFind() } }, true)
     // A link that asks for a new tab gets a window of its own. Links to other sites still go to the browser.

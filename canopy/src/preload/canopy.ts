@@ -19,6 +19,7 @@ const api = {
   isAppOpen: (kind: string) => ipcRenderer.invoke('canopy:is-app-open', kind),
   setLocked: (locked: boolean) => ipcRenderer.invoke('canopy:lock', locked),
   signOut: () => ipcRenderer.invoke('canopy:sign-out'),
+  earlierDesktop: () => ipcRenderer.invoke('canopy:earlier-desktop'),
   exitApp: () => ipcRenderer.invoke('canopy:exit-app'),
   onAppClosed: (cb: (kind: string) => void) => {
     const listener = (_e: unknown, kind: string) => cb(kind)

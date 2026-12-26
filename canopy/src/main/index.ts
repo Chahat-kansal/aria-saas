@@ -2,7 +2,7 @@ import { app, ipcMain, BrowserWindow, Menu } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import {
   createCanopyWindow, getCanopyWindow, openAppWindow, closeAppWindow,
-  isAppWindowOpen, registerChromeIpc, signOutOfMachine, isCanopyScreen, showPanes,
+  isAppWindowOpen, registerChromeIpc, signOutOfMachine, isCanopyScreen, showPanes, openEarlierDesktop,
 } from './windows'
 import {
   fetchCurrentBusiness, fetchRecentActivity, fetchHealthQuick, fetchTodaySales, verifyCanopyPin,
@@ -33,7 +33,7 @@ app.on('window-all-closed', () => {
 
 // CANOPY-SHIFT-1 — every control answers Canopy's own screen only (see isCanopyScreen).
 const handle: typeof ipcMain.handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
-  if (!isCanopyScreen(event.senderFrame?.url)) throw new Error('Not allowed from this page')
+  if (event.senderFrame !== event.sender.mainFrame || !isCanopyScreen(event.senderFrame?.url)) throw new Error('Not allowed from this page')
   return fn(event, ...args)
 })
 
@@ -62,6 +62,8 @@ function registerCanopyIpc(): void {
   })
 
   handle('canopy:is-app-open', (_e, kind: string) => isAppWindowOpen(kind))
+
+  handle('canopy:earlier-desktop', () => { openEarlierDesktop(); return true })
 
   handle('canopy:sign-out', async () => {
     await signOutOfMachine()

@@ -15,7 +15,7 @@ import { useShift } from './use-shift'
 const Shop = dynamic(() => import('@/components/venue/VenueView3D'), { ssr: false })
 const keep = { get: (k: string) => { try { return localStorage.getItem('canopy.' + k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem('canopy.' + k, v) } catch { /* private window: it just isn't remembered */ } } }
 /** What the desktop app adds: leaving Canopy. In a browser there is nothing to leave. */
-const shell = () => (typeof window === 'undefined' ? undefined : (window as unknown as { canopyAPI?: { exitApp?: () => Promise<unknown> } }).canopyAPI)
+const shell = () => (typeof window === 'undefined' ? undefined : (window as unknown as { canopyAPI?: { exitApp?: () => Promise<unknown>; earlierDesktop?: () => Promise<unknown> } }).canopyAPI)
 const readApps = (raw: string | null): CanopyApp[] => { try { return (JSON.parse(raw ?? '[]') as CanopyApp[]).filter(a => isPage(a?.route) && typeof a.name === 'string').slice(0, 40).map(a => pageApp(a.route!, a.name)) } catch { return [] } }
 const ago = (iso: string, now: Date) => { const m = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m` }
 const Icon = ({ a, s = 52 }: { a: CanopyApp; s?: number }) => a.icon ? <img src={`/canopy/icons/${a.icon}.webp`} alt="" width={s} height={s} draggable={false} /> : <i className="os-orb" style={{ width: s, height: s }} />
@@ -135,8 +135,8 @@ export default function Desktop() {
         </header>
         <div className="os-body">{w.app === 'today' ? <Today d={d} onOpen={openPage} />
           : w.app === 'look' ? <LookApp look={look} change={change} light={light} />
-          : w.app === 'shop' ? (d.v ? <Shop businessId={d.v.business.id} /> : null)
-          : w.route ? <Frame key={w.route} route={w.route} title={w.title} menu={!!menus[w.id]} held={!!drag} onFocus={() => { act({ do: 'focus', id: w.id }); setAria(false) }} onFind={findNow} onOpen={openPage} /> : null}</div>
+          : w.app === 'shop' ? (d.v ? <Shop businessId={d.v.business.id} background={theme.tone === 'dark' ? '#121930' : undefined} /> : null)
+          : w.route ? <Frame key={w.route} route={w.route} title={w.title} tone={theme.tone} menu={!!menus[w.id]} held={!!drag} onFocus={() => { act({ do: 'focus', id: w.id }); setAria(false) }} onFind={findNow} onOpen={openPage} /> : null}</div>
         {!whole && (['w', 'e', 's', 'se'] as const).map(s => <i key={s} className={'os-size ' + s} onPointerDown={e => grab(e, w, s)} />)}
       </section> })}
       {drag?.hint && <div className={'os-hint ' + drag.hint} />}
@@ -169,5 +169,6 @@ function LookApp({ look, change, light }: { look: Look; change: (l: Partial<Look
   return <div className="cn-pad os-look"><h3>Theme</h3><div className="os-themes">{THEMES.map(t => <button key={t.id} aria-pressed={look.theme === t.id} onClick={() => change({ theme: t.id })}><span style={{ backgroundImage: `url(${t.art})` }} />{t.name}</button>)}</div>
     <h3>Dock</h3>{pick('dock', [['theme', 'As the theme has it'], ['bottom', 'Bottom'], ['left', 'Left']])}
     <h3>Size</h3>{pick('big', [[false, 'Normal'], [true, 'Bigger, for touch']])}
-    <h3>Movement and glow</h3>{pick('effects', [['auto', 'Let Canopy choose'], ['full', 'Everything'], ['light', 'Less, for a slower computer']])}{look.effects === 'auto' && <p>{light ? 'This computer runs smoother with less, so some of it is off.' : 'Everything is on.'}</p>}</div>
+    <h3>Movement and glow</h3>{pick('effects', [['auto', 'Let Canopy choose'], ['full', 'Everything'], ['light', 'Less, for a slower computer']])}{look.effects === 'auto' && <p>{light ? 'This computer runs smoother with less, so some of it is off.' : 'Everything is on.'}</p>}
+    {shell()?.earlierDesktop && <button className="os-link" onClick={() => void shell()?.earlierDesktop?.()}>Use the earlier desktop until Canopy restarts</button>}</div>
 }

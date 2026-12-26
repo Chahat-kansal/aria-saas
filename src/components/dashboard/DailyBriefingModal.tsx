@@ -143,6 +143,8 @@ export function DailyBriefingModal() {
   const read = useReader();
   const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!business?.id) return;
+    // CANOPY-OS-1 — inside a Canopy window this would pop up again in every window that is opened.
+    if (window.self !== window.top) return;
     if (authFailed) return;  // session expired — don't hammer API
     const force = opts?.force === true;
     const keys = briefingStorageKeys(business.id, today);

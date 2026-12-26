@@ -251,6 +251,7 @@ interface SceneProps {
   topDownNonce: number
   /** prefers-reduced-motion: orbit damping is the only animation in here, so it is what gets cut. */
   reducedMotion: boolean
+  background?: string
 }
 
 const VenueScene = dynamic<SceneProps>(
@@ -681,8 +682,8 @@ const VenueScene = dynamic<SceneProps>(
             shadows
             camera={{ fov: 38, near: 0.5, far: 900 }}
             onCreated={({ scene }) => {
-              scene.background = new THREE.Color(0xeef0f2)
-              scene.fog = new THREE.Fog(0xeef0f2, 120, 300)
+              scene.background = new THREE.Color(props.background ?? 0xeef0f2)
+              scene.fog = new THREE.Fog(props.background ?? 0xeef0f2, 120, 300)
             }}
           >
             <Scene {...props} />
@@ -698,7 +699,7 @@ const VenueScene = dynamic<SceneProps>(
 
 /* ── public component ───────────────────────────────────────────────────────────────────────── */
 
-export function VenueView3D({ businessId, onSelect }: { businessId: string; onSelect?: (row: VenueRow) => void }) {
+export function VenueView3D({ businessId, onSelect, background }: { businessId: string; onSelect?: (row: VenueRow) => void; /** Canopy draws it on the desktop's own dark. */ background?: string }) {
   const [rows, setRows] = useState<VenueRow[] | null>(null)
   const [summary, setSummary] = useState<VenueSummary | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -759,7 +760,7 @@ export function VenueView3D({ businessId, onSelect }: { businessId: string; onSe
 
   const shell: React.CSSProperties = {
     position: 'relative', width: '100%', height: '100%', minHeight: 420,
-    borderRadius: 16, overflow: 'hidden', background: '#eef0f2', fontFamily: T.font,
+    borderRadius: 16, overflow: 'hidden', background: background ?? '#eef0f2', fontFamily: T.font,
   }
 
   if (rows === null && !err) {
@@ -780,7 +781,7 @@ export function VenueView3D({ businessId, onSelect }: { businessId: string; onSe
 
   return (
     <div ref={shellRef} style={shell}>
-      <VenueScene
+      <VenueScene background={background}
         rows={rows ?? []}
         onPick={onPick}
         onHover={onHover}

@@ -30,9 +30,9 @@ export function step(wins: Win[], act: Act, a: Area): Win[] {
     case 'open': {
       const has = wins.find(w => w.id === act.win.id)
       if (has) return up(has.id, () => ({ hidden: false, z: topZ(wins) + 1, route: act.win.route ?? has.route }))
-      const w = clamp(act.win.w, MIN.w, a.w - 40), h = clamp(act.win.h, MIN.h, a.h - 24), n = wins.filter(x => !x.hidden).length
+      const w = Math.round(clamp(Math.min(act.win.w, a.w * 0.68), MIN.w, a.w - 40)), h = Math.round(clamp(Math.min(act.win.h, a.h * 0.84), MIN.h, a.h - 24)), n = wins.filter(x => !x.hidden).length
       // Each new window sits a little down and across from the last, and starts again before it runs out of room.
-      const x = clamp((a.w - w) / 2 + ((n % 5) - 1) * 46, 12, a.w - w - 12), y = clamp((a.h - h) / 2 + ((n % 5) - 1) * 30, 8, a.h - h - 8)
+      const x = clamp((a.w - w) / 2 + ((n % 5) - 1) * 84, 12, a.w - w - 12), y = clamp((a.h - h) / 2 + ((n % 5) - 1) * 34, 8, a.h - h - 8)
       return [...wins, { ...act.win, x: Math.round(x), y: Math.round(y), w, h, z: topZ(wins) + 1, hidden: false, fill: null }]
     }
     case 'focus': return front(wins)?.id === act.id ? wins : up(act.id, () => ({ hidden: false, z: topZ(wins) + 1 }))
@@ -44,13 +44,13 @@ export function step(wins: Win[], act: Act, a: Area): Win[] {
     case 'size': return up(act.id, w => ({ ...act.box, w: Math.max(MIN.w, act.box.w ?? w.w), h: Math.max(MIN.h, act.box.h ?? w.h), fill: null }))
     case 'fill': return up(act.id, () => ({ fill: act.fill, hidden: false, z: topZ(wins) + 1 }))
     case 'tile': {
-      const on = wins.filter(w => !w.hidden).sort((p, q) => q.z - p.z), n = on.length
+      const on = wins.filter(w => !w.hidden).sort((p, q) => q.z - p.z).slice(0, a.h > 760 ? 4 : 3), n = on.length
       if (!n) return wins
-      // The one in front gets the big half; the rest share the other side. Two are halves, one fills.
-      if (n === 1) return up(on[0].id, () => ({ fill: 'full' }))
+      // The one in front gets the big half; the next two or three share the other side, and any more step into the dock. Two are halves, one fills.
+      if (n === 1) return up(on[0].id, () => ({ fill: 'full' as const }))
       const big = Math.round((a.w - GAP * 3) * (n === 2 ? 0.5 : 0.6)), side = a.w - GAP * 3 - big, each = (a.h - GAP * n) / (n - 1)
       const at = new Map<string, Box>(on.map((w, i) => [w.id, i === 0 ? { x: GAP, y: GAP, w: big, h: a.h - GAP * 2 } : { x: GAP * 2 + big, y: Math.round(GAP + (i - 1) * (each + GAP)), w: side, h: Math.max(MIN.h, Math.round(each)) }]))
-      return wins.map(w => { const b = at.get(w.id); return b ? { ...w, ...b, fill: null } : w })
+      return wins.map(w => { const b = at.get(w.id); return b ? { ...w, ...b, fill: null } : { ...w, hidden: true } })
     }
     case 'restore': return act.wins
   }

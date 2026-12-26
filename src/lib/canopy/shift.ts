@@ -102,7 +102,7 @@ export async function openShift(db: SupabaseClient, businessId: string, userId: 
     if (error && error.code !== '23505') return { ok: false, status: 500, error: 'The day couldn’t be opened. Try again.' }
     return data || error ? { ok: true } : { ok: false, status: 500, error: 'The day couldn’t be opened. Try again.' }
   }
-  const { error } = await db.from('canopy_shifts').insert({ business_id: businessId, business_date: businessToday(tz), opened_by: userId })
+  const { error } = await db.from('canopy_shifts').insert({ business_id: businessId, business_date: businessToday(tz), opened_by: userId, opened_at: new Date().toISOString(), status: 'open' })
   if (error && error.code !== '23505') { console.error('[canopy] day not opened:', error.message); return { ok: false, status: 500, error: 'The day couldn’t be opened. Try again.' } }
   return { ok: true }
 }

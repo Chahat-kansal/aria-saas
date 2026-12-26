@@ -25,7 +25,7 @@ function Land({ v }: { v: ShiftView }) {
   const back = curve(ridge(usual, s, top), w, base, high), front = curve(ridge(today, s, top), w, base, high)
   const sunX = Math.max(40, Math.min(w - 40, nx * w)), sunY = 116 - Math.sin(Math.PI * nx) * 84
   const ticks: number[] = []; for (let h = Math.ceil(s.from); h <= s.to; h += w < 700 ? 3 : 2) if (h > s.from && h < s.to) ticks.push(h)
-  const shown = v.phase !== 'before', close = `L ${w} ${H} L 0 ${H} Z`
+  const shown = v.phase !== 'before', close = 'Z'
   return <div ref={box} aria-hidden="true">
     {v.phase === 'running' && !!v.sales?.count && <div className="cn-tag" style={{ left: Math.max(76, Math.min(w - 76, sunX)), bottom: H - sunY + 28, transform: 'translateX(-50%)' }}>{money(v.sales.total)}</div>}
     <svg className="cn-land" viewBox={`0 0 ${w} ${H}`} preserveAspectRatio="none">
