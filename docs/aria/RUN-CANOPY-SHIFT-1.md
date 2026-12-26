@@ -10,4 +10,4 @@
 **Framing rule:** a page may be framed only when the browser says one of our own pages asked (`sec-fetch-*`); everything else is still DENY (`next.config.mjs`, `middleware.ts`).
 **Desktop app:** opens `/canopy`; if it can't be reached, the desktop built into the app opens as before. Controls answer the top page at `/canopy` only.
 **Left as they are:** the setup tour and morning pop-up don't show inside windows. Team keeps its own light look. Layout, dock, theme and kept apps are remembered per computer.
-**Waiting for the founder:** the look, and `30_canopy_shifts.sql`. Not pushed: the database check needs the table.
+**The table:** `30_canopy_shifts.sql` applied to production on 26 Dec 2026 after the founder's yes (20261226081209). **Waiting for the founder:** trying it on a preview link before it goes live.

@@ -310,25 +310,25 @@ const VenueScene = dynamic<SceneProps>(
       }
 
       /** A canvas-texture label sprite, as the prototype draws them. */
-      function labelSprite(text: string, sub: string, widthM: number, dot: string) {
+      function labelSprite(text: string, sub: string, widthM: number, dot: string, night = false) {
         const c = document.createElement('canvas')
         c.width = 512
         c.height = 96
         const g = c.getContext('2d')
         if (g) {
-          g.fillStyle = 'rgba(255,255,255,0.96)'
+          g.fillStyle = night ? 'rgba(20,27,52,0.88)' : 'rgba(255,255,255,0.96)'
           roundRect(g, 6, 6, 500, 84, 18)
           g.fill()
           g.fillStyle = dot
           g.beginPath()
           g.arc(40, 48, 10, 0, Math.PI * 2)
           g.fill()
-          g.fillStyle = '#1b1f24'
+          g.fillStyle = night ? '#eef1fb' : '#1b1f24'
           g.font = '600 30px Inter, system-ui, sans-serif'
           g.textBaseline = 'middle'
           g.fillText(text, 64, 48)
           if (sub) {
-            g.fillStyle = '#6b7480'
+            g.fillStyle = night ? '#ffb4a2' : '#6b7480'
             g.font = '500 24px Inter, system-ui, sans-serif'
             g.fillText(sub, 64 + g.measureText(text).width * 1.25 + 14, 48)
           }
@@ -341,7 +341,7 @@ const VenueScene = dynamic<SceneProps>(
       }
 
       /** Builds one element. `surface` rather than `top` — see pre-flight note 10. */
-      function buildRow(r: VenueRow, originX: number, originZ: number) {
+      function buildRow(r: VenueRow, originX: number, originZ: number, night: boolean) {
         const px = r.pos_x ?? 0
         const py = r.pos_y ?? 0
         const wpx = r.width ?? 72
@@ -436,14 +436,15 @@ const VenueScene = dynamic<SceneProps>(
         }
 
         const sub = needsYou(r) ? 'no order rung' : ''
-        const sprite = labelSprite(rowLabel(r), sub, Math.max(4, Math.min(w * 1.6, 8)), dotColour(r))
+        const sprite = labelSprite(rowLabel(r), sub, night ? 4.2 : Math.max(4, Math.min(w * 1.6, 8)), dotColour(r), night)
         sprite.position.set(0, labelY, 0)
         g.add(sprite)
 
         return { group: g, guests, sprite, x, z, radius: Math.max(w, d) / 2 + 0.6 }
       }
 
-      function Scene({ rows, onPick, onHover, selectedId, topDownNonce, reducedMotion }: SceneProps) {
+      function Scene({ rows, onPick, onHover, selectedId, topDownNonce, reducedMotion, background }: SceneProps) {
+        const night = !!background
         const { scene, camera, gl } = useThree()
         const controlsRef = useRef<{ target: TVector3; update: () => void } | null>(null)
         const pickRef = useRef<TObject3D[]>([])
@@ -498,7 +499,7 @@ const VenueScene = dynamic<SceneProps>(
 
           const floor = new THREE.Mesh(
             new THREE.BoxGeometry(floorW, 0.2, floorD),
-            mat(C.floor),
+            mat(night ? 0x4b4568 : C.floor),
           )
           floor.position.y = -0.1
           floor.receiveShadow = true
@@ -506,7 +507,7 @@ const VenueScene = dynamic<SceneProps>(
 
           const spots = new Map<string, { x: number; z: number; r: number }>()
           for (const r of rows) {
-            const built = buildRow(r, originX, originZ)
+            const built = buildRow(r, originX, originZ, night)
             built.group.traverse(o => {
               ents.set(o, r)
               if ((o as TMesh).isMesh) picks.push(o)
@@ -534,7 +535,8 @@ const VenueScene = dynamic<SceneProps>(
 
           // Camera home: polar .78, azimuth .35, 0.9 × floor diagonal.
           const diag = Math.hypot(floorW, floorD)
-          const dist = 0.9 * diag
+          // On the desktop the room is seen lower and closer, so it fills the window.
+          const dist = (night ? 1.02 : 0.9) * diag
           distRef.current = dist
 
           // ⚠️ ONCE. Re-framing on every rebuild would throw the owner back to the default angle
@@ -542,8 +544,8 @@ const VenueScene = dynamic<SceneProps>(
           // were looking at it. Top-down is the only thing that may move the camera afterwards.
           if (!homedRef.current) {
             homedRef.current = true
-            const ph = 0.78
-            const th = 0.35
+            const ph = night ? 0.98 : 0.78
+            const th = night ? 0.5 : 0.35
             camera.position.set(
               dist * Math.sin(ph) * Math.sin(th),
               dist * Math.cos(ph),
@@ -568,7 +570,7 @@ const VenueScene = dynamic<SceneProps>(
             spotRef.current = new Map()
             ringRef.current = null
           }
-        }, [sig, scene, camera])
+        }, [sig, scene, camera, night])
 
         // ── manual raycast: the meshes are imperative, so R3F's event system cannot see them ──
         useEffect(() => {
@@ -642,7 +644,7 @@ const VenueScene = dynamic<SceneProps>(
 
         return (
           <>
-            <hemisphereLight args={[0xffffff, 0xb8c2cc, 0.75]} />
+            <hemisphereLight args={night ? [0xc9d2ff, 0x3a3560, 0.95] : [0xffffff, 0xb8c2cc, 0.75]} />
             <directionalLight
               position={[-40, 80, 40]}
               intensity={0.95}
@@ -795,8 +797,8 @@ export function VenueView3D({ businessId, onSelect, background }: { businessId: 
         <button
           onClick={() => setTopDownNonce(n => n + 1)}
           style={{
-            border: '1px solid rgba(0,0,0,0.08)', borderRadius: 9, cursor: 'pointer',
-            background: 'rgba(255,255,255,0.94)', color: '#1b1f24',
+            border: background ? '1px solid rgba(140,160,230,0.3)' : '1px solid rgba(0,0,0,0.08)', borderRadius: 9, cursor: 'pointer',
+            background: background ? 'rgba(34,43,76,0.92)' : 'rgba(255,255,255,0.94)', color: background ? '#eef1fb' : '#1b1f24',
             padding: '7px 12px', fontSize: 12, fontWeight: 600, fontFamily: T.font,
             boxShadow: '0 2px 8px rgba(0,0,0,0.10)',
           }}
