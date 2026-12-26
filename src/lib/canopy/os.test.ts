@@ -40,3 +40,10 @@ describe('what is sent to the server', () => {
     expect(left).toContain('/canopy'); expect(left.filter(l => !l.startsWith('/'))).toEqual([])
   })
 })
+
+describe('a page in a window', () => {
+  it('keeps its own colours: the window folds away menus and changes nothing else (founder, 26 Dec 2026)', () => {
+    const f = readFileSync('src/components/canopy/Frame.tsx', 'utf8'), css = f.slice(f.indexOf('const FOLD'), f.indexOf('export default'))
+    expect(css).not.toMatch(/background|--bg-|--violet|--terminal/); expect(f).not.toMatch(/dataset\.theme|data-ax-dark/)
+  })
+})
