@@ -9,13 +9,9 @@ export function summarise(rows: Day[], n: number) {
 }
 
 type Reply = { daily?: { date: string; revenue: number; count: number }[]; today?: string; summary?: { transaction_count?: number } | null }
-/** The database hands back at most 1,000 rows a time, so the period is read a week at a time. A week that is still full cannot be totalled: null, never a short total. */
+/** SPEED-2 — one request for the whole period. It used to be one a week (nine for a month), from when the report stopped at 1,000 sales; it reads every page now. */
 export async function readDays(n: number, get: (query: string) => Promise<Reply>): Promise<Day[] | null> {
-  const first = await get('days=7'); if (!first.today || !Array.isArray(first.daily)) return null
-  const spans: string[] = []
-  for (let back = 7; back < n; back += 7) spans.push(`from=${addDaysYmd(first.today, -Math.min(n - 1, back + 6))}&to=${addDaysYmd(first.today, -back)}`)
-  const all = [first, ...(await Promise.all(spans.map(get)))]
-  if (all.some(r => !Array.isArray(r.daily) || Number(r.summary?.transaction_count ?? 0) >= 1000)) return null
-  const at = new Map(all.flatMap(r => r.daily!).map(d => [d.date, d]))
-  return Array.from({ length: n }, (_, i) => { const date = addDaysYmd(first.today!, i - n + 1), d = at.get(date); return { date, revenue: Number(d?.revenue) || 0, count: Number(d?.count) || 0 } })
+  const r = await get('days=' + n); if (!r.today || !Array.isArray(r.daily)) return null
+  const at = new Map(r.daily.map(d => [d.date, d]))
+  return Array.from({ length: n }, (_, i) => { const date = addDaysYmd(r.today!, i - n + 1), d = at.get(date); return { date, revenue: Number(d?.revenue) || 0, count: Number(d?.count) || 0 } })
 }

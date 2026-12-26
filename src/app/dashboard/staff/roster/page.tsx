@@ -6,6 +6,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } fr
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import type { PricedDay } from '@/lib/staff/roster-price'
 import { publishedWords } from '@/lib/staff/published-words'
+import { keepSite, recallSite } from '@/lib/staff/last-site'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { shiftWeek, venueMonday, venueToday, weekDatesFrom } from '@/lib/staff/schedule-week'
 import { clashesWithAvailability, finishDay, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
@@ -68,7 +69,9 @@ export default function RosterPage() {
   const [site, setSite] = useState<string | null>(null)
   const [sites, setSites] = useState<Array<{ id: string; name: string }>>([])
   const [linked, setLinked] = useState(false)
-  useEffect(() => { const q = new URLSearchParams(window.location.search), w = q.get('week'); if (q.get('site')) setSite(q.get('site')); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(venueMonday('UTC', new Date(w + 'T12:00:00Z'))); setLinked(true) }, [])
+  // SPEED-2 — a shop with two sites opened its week without a site, was told which one, and read everything again. The site last looked at is asked for first.
+  const recalled = useRef<string | null>(null)
+  useEffect(() => { const q = new URLSearchParams(window.location.search), w = q.get('week'); if (q.get('site')) setSite(q.get('site')); else if ((recalled.current = recallSite(business?.id))) setSite(recalled.current); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(venueMonday('UTC', new Date(w + 'T12:00:00Z'))); setLinked(true) }, [])   // eslint-disable-line react-hooks/exhaustive-deps -- once, as the page opens
   const [shifts, setShifts] = useState<ShiftEntry[]>([]), shiftsNow = useRef(shifts); shiftsNow.current = shifts
   const [summary, setSummary] = useState<RosterSummary>(EMPTY_SUMMARY)
   const [staff, setStaff] = useState<StaffMember[]>([])
@@ -204,7 +207,10 @@ export default function RosterPage() {
         read<Areas>('/api/staff/areas', { what: 'your areas', quiet: true }).catch((): Areas => ({})),
       ])
       if (again && (dirty.current || turn.current !== from || !rosterRead)) return   // someone started editing, or the line dropped: keep what is here
+      // The site remembered from last time is closed, or is another shop's: forget it and let the server say, as before.
+      if (!rosterRead && site && recalled.current === site) { recalled.current = null; keepSite(business?.id, null); setSite(null); return }
       setSites(rosterData.sites ?? [])
+      if (rosterRead) keepSite(business?.id, (rosterData.sites ?? []).length > 1 ? site ?? rosterData.outlet_id ?? null : null)
       if (!site && (rosterData.sites ?? []).length > 1 && rosterData.outlet_id) { setSite(rosterData.outlet_id); return }   // loads again, for that site by name
       // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
       setLoadNote(rosterRead ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')

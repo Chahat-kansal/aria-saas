@@ -9,6 +9,8 @@ import { isPageInsightClaimed, ARIA_SAYS_CLAIM_EVENT, normalisePath } from '@/li
 // before it spends a request of its own. Effects run before the card's (the strip is an earlier
 // sibling), so without the wait it always fired first.
 const CLAIM_GRACE_MS = 400;
+/** SPEED-2 — the page's own figures load first; the remark is asked for after them. */
+const AFTER_THE_PAGE_MS = 2500;
 import { insightAction } from '@/lib/ui/insight-link';
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
 
@@ -43,6 +45,7 @@ function pageSlug(pathname: string): string {
 
 const SESSION_KEY = (page: string, bid: string) => `aria_insight_${page}_${bid}`;
 const CACHE_TTL = 60 * 60 * 1000; // 1 hour
+const NOTHING_TTL = 10 * 60 * 1000; // SPEED-2 — "nothing to say" was forgotten, so it was asked again on every visit
 
 export function AriaAwarenessBar() {
   const { business } = useBusinessContext();
@@ -68,7 +71,7 @@ export function AriaAwarenessBar() {
         const cached = sessionStorage.getItem(cacheKey);
         if (cached) {
           const { data, ts } = JSON.parse(cached);
-          if (Date.now() - ts < CACHE_TTL) { setInsight(data); return; }
+          if (Date.now() - ts < (data?.insight ? CACHE_TTL : NOTHING_TTL)) { if (data?.insight) setInsight(data); return; }
         }
       } catch (e) { console.warn('[non-fatal]', e) }
     }
@@ -76,11 +79,9 @@ export function AriaAwarenessBar() {
     setLoading(true);
     try {
       const data = await read<Insight>('/api/aria/page-insight', { body: { business_id: business.id, page }, costly: true, quiet: true });
-      if (data.insight) {
-        setInsight(data);
-        if (cacheKey) {
-          try { sessionStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() })); } catch (e) { console.warn('[non-fatal]', e) }
-        }
+      if (data.insight) setInsight(data);
+      if (cacheKey) {
+        try { sessionStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() })); } catch (e) { console.warn('[non-fatal]', e) }
       }
     } catch { /* silent — awareness bar is non-critical */ }
     setLoading(false);
@@ -90,7 +91,7 @@ export function AriaAwarenessBar() {
     setInsight(null);
     setDismissed(false);
     setClaimedByCard(isPageInsightClaimed(pathname));
-    const t = setTimeout(() => { void fetchInsight(); }, CLAIM_GRACE_MS);
+    const t = setTimeout(() => { void fetchInsight(); }, CLAIM_GRACE_MS + AFTER_THE_PAGE_MS);
     return () => clearTimeout(t);
   }, [fetchInsight, pathname]);
 

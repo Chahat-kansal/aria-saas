@@ -10,7 +10,8 @@ import { noSalesYetLine } from '@/lib/pos/session-header'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
-import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
+import { sharedBusinessContext } from '@/lib/aria/shared-business-context'
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { todayAEST, addDaysYmd, toAESTStart } from '@/lib/date-au'
@@ -94,7 +95,7 @@ async function _POST(req: Request) {
   }
 
   try {
-    const _bizCtx = await getBusinessContext(business_id)
+    const _bizCtx = await sharedBusinessContext(business_id)
   const _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail'
   const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
   const msg = 
@@ -126,4 +127,4 @@ Write exactly 2 sentences: one about performance vs recent days, one specific re
   }
 }
 
-export const POST = withErrorCapture('aria/pos-insight', _POST)
+export const POST = withErrorCapture('aria/pos-insight', (req: any) => inSlowLane(async () => _POST(req)))
