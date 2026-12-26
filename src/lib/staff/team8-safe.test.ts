@@ -134,6 +134,12 @@ describe('no answer is never "you have nothing"', () => {
     const failed = /could not (be )?load/i; expect(k.text()).toMatch(failed); expect(k.text()).not.toContain(nothing); expect(k.text()).not.toMatch(/yet/)
     up = true; await k.press('Try again'); expect(k.text()).not.toMatch(failed); await k.close()
   })
+  it('training: both reads failed is one box, and one press brings both back', async () => {
+    let up = false; const cert = { id: 'c', cert_number: 'A-1', course_title: 'Till basics', staff_name: 'Sam', score: null, issued_at: '2026-12-01T00:00:00Z', expires_at: null }
+    const k = await page('training', c => (!up ? { status: 500, body: { error: 'x' } } : { body: c.url.includes('certificates') ? { certificates: [cert] } : { enrolments: [] } }))
+    const boxes = () => k.dom.window.document.querySelectorAll('[data-testid="load-failed"]').length; expect(boxes()).toBe(1); expect(k.text()).not.toContain('No training assigned')
+    up = true; await k.press('Try again'); expect(boxes()).toBe(0); expect(k.text()).toContain('No training assigned yet'); expect(k.text()).toContain('Till basics'); await k.close()
+  })
   it('availability: nothing can be saved until the days have loaded, and the save names what was on screen', async () => {
     let up = false; const k = await page('availability', c => (c.url.includes('/wants') ? { body: {} } : !up ? { status: 500 } : c.method === 'POST' ? { body: { ok: true, lands_on: [] } } : { body: { seen: ['a', 'b'], availability: [{ id: 'a', day_of_week: 1, specific_date: null, unavailable_from: null, unavailable_until: null, reason: null, is_recurring: true }] } }))
     // The page was redrawn (shifts lane): the same promise, in its new words. A day is opened and saved by itself.

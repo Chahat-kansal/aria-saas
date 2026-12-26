@@ -43,7 +43,7 @@ export default function MyTrainingPage() {
   const [enrolments, setEnrolments] = useState<Enrolment[]>([])
   const [loading, setLoading] = useState(true)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(''), [again, setAgain] = useState(0)
 
   const load = useCallback(async () => {
     setLoading(true); setErr('')
@@ -67,7 +67,7 @@ export default function MyTrainingPage() {
 
       {loading && !enrolments.length
         ? <Skeleton blocks={[130, 130]} />
-        : err ? <Failed what="Your training" onTry={() => void load()} />
+        : err ? <Failed what="Your training" onTry={() => { setAgain(n => n + 1); void load() }} />
         : sorted.length === 0
           ? <Empty title="No training assigned yet">When your manager gives you a course, it shows here.</Empty>
           : <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -100,7 +100,8 @@ export default function MyTrainingPage() {
               })}
             </div>}
 
-      <CertificatesSection />
+      {/* When both reads failed there is one box above, and its Try again reads both. */}
+      <CertificatesSection quiet={!!err || loading} again={again} />
 
       {/* TP-SEED — persistent honest line (presence permanent; honest naming is the shield). */}
       <p style={{ fontSize: fs(14), color: MUTED, marginTop: 26, lineHeight: 1.5 }}>
@@ -113,12 +114,13 @@ export default function MyTrainingPage() {
 
 // ── My Certificates — earned certs live here under the user. Viewable + printable. ──
 interface Certificate { id: string; cert_number: string; course_title: string; staff_name: string | null; score: number | null; issued_at: string; expires_at: string | null }
-function CertificatesSection() {
+function CertificatesSection({ quiet, again }: { quiet: boolean; again: number }) {
   const [certs, setCerts] = useState<Certificate[]>([])
   const [open, setOpen] = useState<Certificate | null>(null)
   const [failed, setFailed] = useState(false)
   const load = useCallback(() => { api<{ certificates: Certificate[] }>('/api/staff/portal/training?certificates=1').then(d => { setCerts(d.certificates ?? []); setFailed(false) }).catch(() => setFailed(true)) }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, again])
+  if (failed && !certs.length && quiet) return null
   if (failed && !certs.length) return <div style={{ marginTop: 26 }}><Failed what="Your training certificates" onTry={load} /></div>
   if (certs.length === 0) return null
   return (
