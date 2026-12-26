@@ -48,7 +48,7 @@ const AMark = ({ s = 18 }: { s?: number }) => (
   </svg>
 )
 
-interface App { id: string; label: string; aria: boolean; glyph: string; badge: string; fg: string; flagship?: boolean; real?: 'ariaos' | 'pos' }
+interface App { id: string; label: string; aria: boolean; glyph: string; badge: string; fg: string; flagship?: boolean; real?: 'today' | 'ariaos' | 'pos'; page?: string }
 
 // STAFF_VISIBLE unchanged from SHELL-1 — everything a staff PIN can reach: the register + the order
 // queue, never approvals, brief, reports, or settings.
@@ -57,19 +57,21 @@ const STAFF_VISIBLE = ['pos', 'orders']
 // Exact dock order from the sprint spec — matches design/aria-environment-dock-final.jsx's ALL_APPS
 // order verbatim. Supersedes SHELL-1's narrower 9-app launcher roster; this sprint's dock is the
 // full 17-app set, always visible.
+// CANOPY-SHIFT-1 — `page`: these opened a drawing with made-up orders, stock and customers. They now open the shop's real page.
 const ALL_APPS: App[] = [
+  { id: 'today',     label: 'Today',     aria: true,  glyph: 'sun',       badge: '#2D5240', fg: '#fff4dc', flagship: true, real: 'today' },
   { id: 'ariaos',    label: 'AriaOS',    aria: true,  glyph: 'mark',      badge: A.sage,    fg: '#0a1710', flagship: true, real: 'ariaos' },
   { id: 'pos',       label: 'POS',       aria: true,  glyph: 'cart',      badge: '#2D5240', fg: '#eafff0', real: 'pos' },
-  { id: 'orders',    label: 'Orders',    aria: true,  glyph: 'receipt',   badge: '#BA7517', fg: '#fff7e6' },
-  { id: 'customers', label: 'Customers', aria: true,  glyph: 'users',     badge: '#A85C7A', fg: '#fff0f6' },
-  { id: 'inventory', label: 'Inventory', aria: true,  glyph: 'box',       badge: '#7FB897', fg: '#0a1b10' },
-  { id: 'reports',   label: 'Reports',   aria: true,  glyph: 'chart',     badge: '#3C7A89', fg: '#eafcff' },
-  { id: 'finance',   label: 'Finance',   aria: true,  glyph: 'dollar',    badge: '#1F7A4D', fg: '#eafff0' },
-  { id: 'kitchen',   label: 'Kitchen',   aria: true,  glyph: 'chef',      badge: '#8B5A2B', fg: '#fff5e8' },
-  { id: 'marketing', label: 'Marketing', aria: true,  glyph: 'megaphone', badge: '#C2410C', fg: '#fff3ea' },
-  { id: 'suppliers', label: 'Suppliers', aria: true,  glyph: 'truck',     badge: '#3B5BA5', fg: '#eaf1ff' },
-  { id: 'ariaai',    label: 'Aria AI',   aria: true,  glyph: 'brain',     badge: '#d9f54e', fg: '#0a0a0a' },
-  { id: 'team',      label: 'Team',      aria: true,  glyph: 'users2',    badge: '#5B7FA6', fg: '#eef6ff' },
+  { id: 'orders',    label: 'Orders',    aria: true,  glyph: 'receipt',   badge: '#BA7517', fg: '#fff7e6', page: '/pos/orders' },
+  { id: 'customers', label: 'Customers', aria: true,  glyph: 'users',     badge: '#A85C7A', fg: '#fff0f6', page: '/dashboard/customers' },
+  { id: 'inventory', label: 'Inventory', aria: true,  glyph: 'box',       badge: '#7FB897', fg: '#0a1b10', page: '/dashboard/inventory' },
+  { id: 'reports',   label: 'Reports',   aria: true,  glyph: 'chart',     badge: '#3C7A89', fg: '#eafcff', page: '/pos/reports' },
+  { id: 'finance',   label: 'Finance',   aria: true,  glyph: 'dollar',    badge: '#1F7A4D', fg: '#eafff0', page: '/dashboard/finance' },
+  { id: 'kitchen',   label: 'Kitchen',   aria: true,  glyph: 'chef',      badge: '#8B5A2B', fg: '#fff5e8', page: '/pos/kitchen' },
+  { id: 'marketing', label: 'Marketing', aria: true,  glyph: 'megaphone', badge: '#C2410C', fg: '#fff3ea', page: '/dashboard/marketing' },
+  { id: 'suppliers', label: 'Suppliers', aria: true,  glyph: 'truck',     badge: '#3B5BA5', fg: '#eaf1ff', page: '/pos/suppliers' },
+  { id: 'ariaai',    label: 'Aria AI',   aria: true,  glyph: 'brain',     badge: '#d9f54e', fg: '#0a0a0a', page: '/dashboard/ask-aria' },
+  { id: 'team',      label: 'Team',      aria: true,  glyph: 'users2',    badge: '#5B7FA6', fg: '#eef6ff', page: '/dashboard/staff' },
   { id: 'files',     label: 'Files',     aria: true,  glyph: 'folder',    badge: '#6b6458', fg: '#fff9ee' },
   { id: 'help',      label: 'Help',      aria: true,  glyph: 'help',      badge: '#4a5245', fg: '#f2f7ee' },
   { id: 'settings',  label: 'Settings',  aria: true,  glyph: 'gear',      badge: '#3a3d40', fg: '#eef2ff' },
@@ -136,6 +138,7 @@ const ICON_IDS = ['ariaos', 'pos', 'orders', 'customers', 'inventory', 'reports'
 const APP_ICONS: Record<string, string> = Object.fromEntries(ICON_IDS.map((id) => [id, `./icons/${id}.png`]))
 
 const GLYPH: Record<string, JSX.Element> = {
+  sun: <><circle cx="12" cy="10" r="4" /><path d="M12 2.5v1.5M4.5 10H6M18 10h1.5M6.7 4.7l1 1M17.3 4.7l-1 1M3 18c3-4 6-4 9 0s6 4 9 0" /></>,
   brain: <path d="M9 4.5a2.5 2.5 0 0 0-2.5 2.5V8a2.5 2.5 0 0 0 0 5v1a2.5 2.5 0 0 0 2.5 2.5M15 4.5A2.5 2.5 0 0 1 17.5 7V8a2.5 2.5 0 0 1 0 5v1a2.5 2.5 0 0 1-2.5 2.5M9 4.5h6M9 19.5h6" />,
   cart: <><circle cx="9" cy="19" r="1.3" /><circle cx="16" cy="19" r="1.3" /><path d="M3.5 5h2l2 10h9.5l1.8-7.5H6.2" /></>,
   chart: <><path d="M4.5 19h15" /><path d="M7.5 19v-6M12 19V8M16.5 19v-9" /></>,
@@ -358,6 +361,7 @@ export default function App() {
   const open = useCallback((id: string) => {
     const app = ALL_APPS.find((a) => a.id === id)
     if (app?.real) window.canopyAPI.openApp(app.real)
+    else if (app?.page) window.canopyAPI.openApp(app.id, { route: app.page, title: app.label })
     setWins((w) => [...w.filter((x) => x !== id), id])
     setLauncherOpen(false)
     setSearchQuery('')
@@ -365,7 +369,7 @@ export default function App() {
 
   const close = useCallback((id: string) => {
     const app = ALL_APPS.find((a) => a.id === id)
-    if (app?.real) window.canopyAPI.closeApp(app.real)
+    if (app?.real || app?.page) window.canopyAPI.closeApp(app.id)
     setWins((w) => w.filter((x) => x !== id))
   }, [])
 
@@ -381,6 +385,11 @@ export default function App() {
     setLauncherOpen(false)
     setSearchQuery('')
   }, [])
+
+  // CANOPY-SHIFT-1 — the day is the first thing the owner sees: on start, and again whenever they unlock.
+  useEffect(() => { if (ready && business && role === 'owner' && !locked) open('today') }, [ready, business, role, locked, open])
+  // What is open hides behind the lock, and comes back for the owner only: a staff PIN must not uncover the owner's pages.
+  useEffect(() => { void window.canopyAPI.setLocked(locked || role !== 'owner') }, [locked, role])
 
   const pi = useRef(0)
   const pressPin = (d: string) => {
@@ -493,6 +502,7 @@ export default function App() {
   const Win = ({ id, title, ariaApp = false, w = 480, h = 400, x = 300, y = 90, pad = true, scroll = true, children }: {
     id: string; title: string; ariaApp?: boolean; w?: number; h?: number; x?: number; y?: number; pad?: boolean; scroll?: boolean; children: React.ReactNode
   }) => {
+    if (ALL_APPS.find((a) => a.id === id)?.page) return null // open as its real page, above this screen
     const z = wins.indexOf(id)
     if (z < 0) return null
     return (
