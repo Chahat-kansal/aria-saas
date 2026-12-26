@@ -188,6 +188,8 @@ async function _PATCH(req: Request) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
   const body = await req.json();
+  // TILL-EIGHT-1 — a void has to put stock and money back, which only the void route does.
+  if (body.status === 'voided') return NextResponse.json({ error: 'Void this sale from the Void page.' }, { status: 400 });
   const allowed: Record<string, unknown> = {};
   if (body.status !== undefined)       allowed.status = body.status;
   if (body.served_by !== undefined)    allowed.served_by = body.served_by;

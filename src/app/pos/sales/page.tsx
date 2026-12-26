@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { currentTillUserId } from '@/lib/pos/till-user';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
 
@@ -25,6 +26,7 @@ export default function SalesPage() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Sale | null>(null);
   const [filter, setFilter] = useState<string>('all');
+  const [problem, setProblem] = useState('');
 
   useEffect(() => {
     fetch('/api/pos/sales')
@@ -36,11 +38,17 @@ export default function SalesPage() {
   const totalRevenue = sales.filter(s => s.status === 'completed').reduce((sum, s) => sum + (s.total_amount || 0), 0);
 
   const voidSale = async (id: string) => {
-    await fetch(`/api/pos/sales?id=${id}`, {
+    // TILL-EIGHT-1 — the same void as the Void page: it puts the stock, points and gift card money back. This button only
+    // changed the word on the sale, and said it worked even when it did not.
+    setProblem('');
+    const res = await fetch(`/api/pos/sales/${id}?action=void`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'voided' }),
-    });
+      body: JSON.stringify({ reason: 'Voided from the Sales page', pos_user_id: currentTillUserId() }),
+    }).catch(() => null);
+    const d = await res?.json().catch(() => null);
+    if (!res?.ok) { setProblem(d?.error ?? 'The sale was not voided. Please try again.'); return; }
+    if (Array.isArray(d?.warnings) && d.warnings.length) setProblem(d.warnings.join(' '));
     setSales(ss => ss.map(s => s.id === id ? { ...s, status: 'voided' } : s));
     if (selected?.id === id) setSelected(s => s ? { ...s, status: 'voided' } : null);
   };
@@ -98,6 +106,7 @@ export default function SalesPage() {
                       style={{ fontSize: 18, background: 'none', border: 'none', color: C.muted, cursor: 'pointer', lineHeight: 1 }}>×</button>
                   </div>
                 </div>
+                {problem && <p role="alert" style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', fontSize: 12 }}>{problem}</p>}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
                   {[
                     { label: 'Customer', value: selected.pos_customers?.name ?? 'Walk-in' },

@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@/lib/analytics';
+import { ProductPick, ProductMultiPick, usePickables } from '@/components/promotions/ProductPick';
+import { tillPromoPayload, tillPromoName } from '@/lib/pos/till-promo';
 
 const PROMO_TYPES = ['Percent off', 'Fixed off', 'Bundle price', 'Buy X get Y', 'Mix & match'];
 const CONDITION_TYPES = ['All products', 'Category', 'Brand', 'Specific products'];
@@ -17,14 +19,16 @@ export default function NewPromotionPage() {
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
-    name: '', type: PROMO_TYPES[0], rate: '10', conditions: 'All products', conditionValue: '',
+    name: '', type: PROMO_TYPES[0], rate: '10', buyQty: '2', getQty: '1', conditions: 'All products', categoryId: '', productIds: [] as string[],
     startsAt: new Date().toISOString().split('T')[0], endsAt: '',
-    days: DAYS.map((_, i) => i), hours: [] as number[], customerType: 'All customers', customerValue: '', active: true,
+    days: DAYS.map((_, i) => i), hours: [] as number[], customerType: 'All customers', active: true,
     // Sprint D fields
     stackPriority: '100', maxTotalUses: '', maxUsesPerCustomer: '', maxUsesPerDay: '',
     minLifetimeSpend: '', minVisits: '', excludeDiscounted: false,
     customer_group_id: null as string | null,
   });
+  const [problem, setProblem] = useState('');
+  const { products, categories } = usePickables();
   const [customerGroups, setCustomerGroups] = useState<Array<{ id: string; name: string }>>([]);
 
   useEffect(() => {
@@ -34,28 +38,17 @@ export default function NewPromotionPage() {
       .catch(() => setCustomerGroups([]))
   }, [])
 
-  function upd(field: string, value: unknown) { setForm(f => ({ ...f, [field]: value })); }
+  function upd(field: string, value: unknown) { setProblem(''); setForm(f => ({ ...f, [field]: value })); }
 
   async function save() {
-    setSaving(true);
-    const rule: Record<string, unknown> = { type: form.type, rate: Number(form.rate), conditions: form.conditions, conditionValue: form.conditionValue };
-    await fetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      name: form.name || `${form.type} — ${form.rate}${form.type === 'Percent off' ? '%' : '$'} off`,
-      rule_jsonb: rule,
-      starts_at: form.startsAt ? new Date(form.startsAt).toISOString() : null,
-      ends_at: form.endsAt ? new Date(form.endsAt).toISOString() : null,
-      days_of_week: form.days,
-      customer_eligibility: form.customerType.toLowerCase().replace(' ', '_'),
-      active: form.active,
-      stack_priority: form.stackPriority ? Number(form.stackPriority) : 100,
-      max_total_uses: form.maxTotalUses ? Number(form.maxTotalUses) : null,
-      max_uses_per_customer: form.maxUsesPerCustomer ? Number(form.maxUsesPerCustomer) : null,
-      max_uses_per_day: form.maxUsesPerDay ? Number(form.maxUsesPerDay) : null,
-      min_customer_lifetime_spend: form.minLifetimeSpend ? Number(form.minLifetimeSpend) : null,
-      min_customer_visits: form.minVisits ? Number(form.minVisits) : null,
-      exclude_discounted: form.excludeDiscounted,
-      customer_group_id: form.customer_group_id,
-    }) }).catch(() => {});
+    const made = tillPromoPayload(form);
+    if ('error' in made) { setProblem(made.error); setStep(made.step); return; }
+    setSaving(true); setProblem('');
+    const res = await fetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.payload) }).catch(() => null);
+    if (!res?.ok) {
+      const d = await res?.json().catch(() => null);
+      setProblem(d?.error ?? 'That was not saved. Check your connection and try again.'); setSaving(false); return;
+    }
     track('promotion_created', { type: form.type });
     setSaving(false);
     router.push('/pos/promotions');
@@ -81,6 +74,7 @@ export default function NewPromotionPage() {
       </div>
 
       <div style={{ padding: 28, maxWidth: 680 }}>
+        {problem && <p role="alert" style={{ margin: '0 0 16px', padding: '10px 14px', borderRadius: 9, border: '1px solid rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.08)', color: 'var(--text-primary)', fontSize: 13 }}>{problem}</p>}
         {/* STEP 1 — Type */}
         {step === 1 && (<>
           <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>Promotion type</h2>
@@ -94,11 +88,20 @@ export default function NewPromotionPage() {
           </div>
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Promotion name (optional)</label>
-            <input value={form.name} onChange={e => upd('name', e.target.value)} placeholder={`${form.type} — ${form.rate}% off`} style={{ ...iS, width: '100%', boxSizing: 'border-box' }} />
+            <input value={form.name} onChange={e => upd('name', e.target.value)} placeholder={tillPromoName({ ...form, name: '' })} style={{ ...iS, width: '100%', boxSizing: 'border-box' }} />
           </div>
-          <div style={{ marginBottom: 24 }}>
-            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>{form.type === 'Percent off' ? 'Discount %' : 'Discount A$'}</label>
-            <input type="number" value={form.rate} onChange={e => upd('rate', e.target.value)} style={{ ...iS, width: 120 }} />
+          <div style={{ marginBottom: 24, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+            {(form.type === 'Buy X get Y' || form.type === 'Mix & match') && <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>{form.type === 'Mix & match' ? 'Any how many' : 'Buy'}</label>
+              <input type="number" min={1} aria-label="Buy" value={form.buyQty} onChange={e => upd('buyQty', e.target.value)} style={{ ...iS, width: 120 }} />
+            </div>}
+            {form.type === 'Buy X get Y' ? <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Get free</label>
+              <input type="number" min={1} aria-label="Get free" value={form.getQty} onChange={e => upd('getQty', e.target.value)} style={{ ...iS, width: 120 }} />
+            </div> : <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>{form.type === 'Percent off' ? 'Discount %' : form.type === 'Fixed off' ? 'Discount A$' : 'Price for the deal A$'}</label>
+              <input type="number" min={0} aria-label="Amount" value={form.rate} onChange={e => upd('rate', e.target.value)} style={{ ...iS, width: 120 }} />
+            </div>}
           </div>
           <button onClick={() => setStep(2)} style={{ padding: '10px 28px', borderRadius: 9, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Continue →</button>
         </>)}
@@ -106,17 +109,19 @@ export default function NewPromotionPage() {
         {/* STEP 2 — Conditions */}
         {step === 2 && (<>
           <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 20 }}>Conditions</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }}>
+          {form.type === 'Bundle price' ? <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>Choose the products in the bundle.</p> : <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }}>
             {CONDITION_TYPES.map(c => (
               <label key={c} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 14 }}>
                 <input type="radio" name="cond" checked={form.conditions === c} onChange={() => upd('conditions', c)} style={{ accentColor: 'var(--violet)' }} />
                 {c}
               </label>
             ))}
-          </div>
-          {form.conditions !== 'All products' && (
-            <input value={form.conditionValue} onChange={e => upd('conditionValue', e.target.value)} placeholder={`Search ${form.conditions.toLowerCase()}…`} style={{ ...iS, width: '100%', boxSizing: 'border-box', marginBottom: 20 }} />
-          )}
+          </div>}
+          {form.type !== 'Bundle price' && form.conditions === 'Category' && <div style={{ marginBottom: 20 }}><ProductPick label="Category" placeholder="Search categories…" list={categories} value={form.categoryId} onPick={id => upd('categoryId', id)} style={{ ...iS, width: '100%', boxSizing: 'border-box' }} /></div>}
+          {(form.type === 'Bundle price' || form.conditions === 'Brand' || form.conditions === 'Specific products') && <div style={{ marginBottom: 20 }}>
+            {form.type !== 'Bundle price' && form.conditions === 'Brand' && <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 8px' }}>Choose the brand’s products.</p>}
+            <ProductMultiPick label="Products" placeholder="Search products…" list={products} ids={form.productIds} onChange={ids => upd('productIds', ids)} style={{ ...iS, width: '100%', boxSizing: 'border-box' }} />
+          </div>}
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={() => setStep(1)} style={{ padding: '10px 20px', borderRadius: 9, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>← Back</button>
             <button onClick={() => setStep(3)} style={{ padding: '10px 28px', borderRadius: 9, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Continue →</button>
@@ -161,9 +166,7 @@ export default function NewPromotionPage() {
               </label>
             ))}
           </div>
-          {form.customerType !== 'All customers' && (
-            <input value={form.customerValue} onChange={e => upd('customerValue', e.target.value)} placeholder={`Select ${form.customerType.toLowerCase()}…`} style={{ ...iS, width: '100%', boxSizing: 'border-box', marginBottom: 20 }} />
-          )}
+          {form.customerType === 'Group' && <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '-12px 0 20px' }}>Choose the group just below.</p>}
 
           {/* Customer tier conditions */}
           <div style={{ borderTop: '1px solid var(--divider)', paddingTop: 20, marginBottom: 20 }}>
@@ -231,10 +234,10 @@ export default function NewPromotionPage() {
           <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 20 }}>Review & Activate</h2>
           <div style={{ background: 'var(--bg-surface)', borderRadius: 14, padding: 22, marginBottom: 24 }}>
             {[
-              ['Name', form.name || `${form.type} — ${form.rate}${form.type === 'Percent off' ? '%' : '$'} off`],
+              ['Name', tillPromoName(form)],
               ['Type', form.type],
-              ['Discount', `${form.rate}${form.type === 'Percent off' ? '%' : '$'} off`],
-              ['Conditions', form.conditions + (form.conditionValue ? `: ${form.conditionValue}` : '')],
+              ['Discount', tillPromoName({ ...form, name: '' })],
+              ['Conditions', (form.type === 'Bundle price' ? 'Specific products' : form.conditions) + (form.type !== 'Bundle price' && form.conditions === 'Category' ? `: ${categories.find(c => c.id === form.categoryId)?.name ?? 'none chosen'}` : form.type === 'Bundle price' || form.conditions !== 'All products' ? `: ${form.productIds.map(id => products.find(p => p.id === id)?.name ?? 'Item').join(', ') || 'none chosen'}` : '')],
               ['Starts', form.startsAt || 'Immediately'],
               ['Ends', form.endsAt || 'No end date'],
               ['Days', form.days.map(d => DAYS[d]).join(', ')],

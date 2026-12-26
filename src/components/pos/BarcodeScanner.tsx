@@ -72,7 +72,7 @@ export default function BarcodeScanner({ onScan, onClose, isActive }: Props) {
   /* ── Camera denied ────────────────────────────────────────────────── */
   if (permission === 'denied') {
     return (
-      <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-8 text-center">
+      <div className="fixed inset-0 z-[210] bg-black flex flex-col items-center justify-center p-8 text-center">
         <span className="text-5xl mb-5">📷</span>
         <h2 className="text-white text-xl font-semibold mb-3">Camera access required</h2>
         <p className="text-gray-400 text-sm mb-4">
@@ -92,7 +92,7 @@ export default function BarcodeScanner({ onScan, onClose, isActive }: Props) {
 
   /* ── Viewfinder ───────────────────────────────────────────────────── */
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col" style={{ fontFamily: "'Manrope',system-ui,sans-serif" }}>
+    <div className="fixed inset-0 z-[210] bg-black flex flex-col" style={{ fontFamily: "'Manrope',system-ui,sans-serif" }}>
 
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3 flex-shrink-0"

@@ -35,7 +35,7 @@ describe('A4 pos/modifiers PATCH', () => {
     expect(w.filters).toContainEqual(['business_id', 'biz-1'])
   })
   it('a body with no live column is refused, not written', async () => {
-    const res = await call(PATCH, jsonReq(U + '/modifiers', 'PATCH', { id: 'm1', available: false }))
+    const res = await call(PATCH, jsonReq(U + '/modifiers', 'PATCH', { id: 'm1', colour: 'red' }))
     expect(res.status).toBe(400)
     expect(writesTo('pos_modifiers', 'update')).toHaveLength(0)
   })

@@ -222,6 +222,8 @@ const server = http.createServer(async (req, res) => {
     if (t.startsWith('rpc/')) { log.push({ rpc: t.slice(4), body });
       // EXTERNAL-LINKS — the one function a booking is saved through: the same columns, one row back.
       if (t === 'rpc/confirm_booking_atomic') { const b = Object.fromEntries(Object.entries(body).map(([k, v]) => [k.slice(2), v]).filter(([k]) => k in typeOf.bookings)); checkRow('bookings', b, true); const r = { ...blank('bookings'), ...b, status: 'confirmed', booking_token: 'tok' + (rowsOf('bookings').length + 1) }; rowsOf('bookings').push(r); return send(200, r) }
+      // TILL-EIGHT-1 — the three functions stock moves through. They did nothing here, so no flow could see stock change.
+      if (/^rpc\/(in|de)crement_numeric$|^rpc\/set_numeric$/.test(t)) { const r = rowsOf(body.p_table).find(x => x.id === body.p_id); if (r) { const was = Number(r[body.p_column]) || 0; r[body.p_column] = t === 'rpc/set_numeric' ? Number(body.p_value) : t === 'rpc/increment_numeric' ? was + Number(body.p_amount) : Math.max(0, was - Number(body.p_amount)) } return send(200, r ? r[body.p_column] : null) }
       return send(200, t === 'rpc/rate_limit_hit' ? [{ allowed: true, current_count: 1, retry_after: 0 }] : []) }
     if (!typeOf[t]) throw new PgError(404, 'PGRST205', `Could not find the table 'public.${t}' in the schema cache`)
     let rows

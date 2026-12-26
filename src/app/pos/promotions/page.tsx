@@ -1,6 +1,7 @@
 'use client';
 import Mark from '@/components/pos/shop/Mark'
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
+import { ProductMultiPick, usePickables } from '@/components/promotions/ProductPick';
 import { useState, useEffect, useCallback } from 'react';
 import { useShopView } from '@/components/pos/shop/use-shop-view';
 import ViewButton from '@/components/pos/shop/ViewButton';
@@ -18,6 +19,7 @@ interface Promo {
   discount_amount: number | null;
   discount_percent: number | null;
   bundle_price: number | null;
+  product_ids?: string[] | null;
   buy_quantity: number | null;
   get_quantity: number | null;
   starts_at: string | null;
@@ -39,11 +41,17 @@ const TYPE_LABELS: Record<string, string> = {
   bundle: 'Bundle',
   bogo: 'Buy X Get Y',
 };
+// The types other Aria forms save, for the list only.
+const OTHER_LABELS: Record<string, string> = { percent_off: '% Off', amount_off: 'A$ Off', mix_match: 'Mix & Match', combo: 'Bundle' };
 
 function discountSummary(p: Promo): string {
   switch (p.promotion_type) {
+    case 'percent_off':
     case 'percentage_discount': return p.discount_percent != null ? `${p.discount_percent}% off` : '—';
+    case 'amount_off':
     case 'fixed_discount': return p.discount_amount != null ? `A$${Number(p.discount_amount).toFixed(2)} off` : '—';
+    case 'mix_match': return p.bundle_price != null ? `Any ${p.buy_quantity ?? ''} for A$${Number(p.bundle_price).toFixed(2)}` : '—';
+    case 'combo':
     case 'bundle': return p.bundle_price != null ? `Bundle A$${Number(p.bundle_price).toFixed(2)}` : '—';
     case 'bogo': return (p.buy_quantity != null && p.get_quantity != null) ? `Buy ${p.buy_quantity} Get ${p.get_quantity}` : '—';
     case 'multibuy': return (p.buy_quantity != null && p.discount_percent != null) ? `Buy ${p.buy_quantity} @ ${p.discount_percent}% off` : '—';
@@ -68,6 +76,7 @@ export default function PromotionsPage() {
     discount_percent: '',
     discount_amount: '',
     bundle_price: '',
+    product_ids: [] as string[],
     buy_quantity: '',
     get_quantity: '',
     starts_at: '',
@@ -82,6 +91,7 @@ export default function PromotionsPage() {
   useEffect(() => { load(); }, [load]);
 
   const [error, setError] = useState<string | null>(null);
+  const { products } = usePickables(showAdd);
   const [aiSuggestion, setAiSuggestion] = useState<Record<string, unknown> | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
@@ -97,7 +107,7 @@ export default function PromotionsPage() {
 
   function openAdd() {
     setEditPromo(null);
-    setForm({ name: '', promotion_type: 'percentage_discount', discount_percent: '', discount_amount: '', bundle_price: '', buy_quantity: '', get_quantity: '', starts_at: '', ends_at: '', active: true, notes: '',
+    setForm({ name: '', promotion_type: 'percentage_discount', discount_percent: '', discount_amount: '', bundle_price: '', product_ids: [], buy_quantity: '', get_quantity: '', starts_at: '', ends_at: '', active: true, notes: '',
       stacks_with_others: false, trigger_type: '', trigger_celsius: '10' });
     setError(null);
     setShowAdd(true);
@@ -111,6 +121,7 @@ export default function PromotionsPage() {
       discount_percent: p.discount_percent != null ? String(p.discount_percent) : '',
       discount_amount: p.discount_amount != null ? String(p.discount_amount) : '',
       bundle_price: p.bundle_price != null ? String(p.bundle_price) : '',
+      product_ids: p.product_ids ?? [],
       buy_quantity: p.buy_quantity != null ? String(p.buy_quantity) : '',
       get_quantity: p.get_quantity != null ? String(p.get_quantity) : '',
       starts_at: p.starts_at ? p.starts_at.slice(0, 10) : '',
@@ -130,6 +141,7 @@ export default function PromotionsPage() {
 
   async function save() {
     if (!form.name) return;
+    if (form.promotion_type === 'bundle' && form.product_ids.length < 2) { setError('Choose at least two products for the bundle.'); return; }
     setSaving(true); setError(null);
     const payload: Record<string, unknown> = {
       name: form.name,
@@ -137,6 +149,7 @@ export default function PromotionsPage() {
       discount_percent: form.discount_percent ? parseFloat(form.discount_percent) : null,
       discount_amount: form.discount_amount ? parseFloat(form.discount_amount) : null,
       bundle_price: form.bundle_price ? parseFloat(form.bundle_price) : null,
+      ...(form.promotion_type === 'bundle' ? { applies_to: 'product', product_ids: form.product_ids } : {}),
       buy_quantity: form.buy_quantity ? parseInt(form.buy_quantity) : null,
       get_quantity: form.get_quantity ? parseInt(form.get_quantity) : null,
       starts_at: form.starts_at || null,
@@ -257,7 +270,7 @@ export default function PromotionsPage() {
         {/* Table */}
         {shop && <div style={{ marginBottom: 12 }}><ViewButton on={posters} name="Poster view" set={setView} /></div>}
         {posters && !loading && <Posters onAdd={openAdd} onToggle={(id, on) => void toggle(id, on)} onEdit={id => { const p = promos.find(x => x.id === id); if (p) openEdit(p); }} onRemove={id => void del(id)}
-          posters={promos.map(p => ({ id: p.id, name: p.name, type: TYPE_LABELS[p.promotion_type] ?? p.promotion_type, offer: discountSummary(p), uses: `${p.current_uses ?? 0}${p.max_total_uses ? ` of ${p.max_total_uses}` : ''} used`, starts: p.starts_at ? new Date(p.starts_at).toLocaleDateString('en-AU') : null, ends: p.ends_at ? new Date(p.ends_at).toLocaleDateString('en-AU') : null, active: p.active }))} />}
+          posters={promos.map(p => ({ id: p.id, name: p.name, type: (TYPE_LABELS[p.promotion_type] ?? OTHER_LABELS[p.promotion_type]) ?? p.promotion_type, offer: discountSummary(p), uses: `${p.current_uses ?? 0}${p.max_total_uses ? ` of ${p.max_total_uses}` : ''} used`, starts: p.starts_at ? new Date(p.starts_at).toLocaleDateString('en-AU') : null, ends: p.ends_at ? new Date(p.ends_at).toLocaleDateString('en-AU') : null, active: p.active }))} />}
         <div hidden={posters && !loading} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
@@ -280,7 +293,7 @@ export default function PromotionsPage() {
                   <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: C.text }}>{p.name}</td>
                   <td style={{ padding: '10px 14px' }}>
                     <span style={{ fontSize: 10, padding: '3px 8px', borderRadius: 99, fontWeight: 700, background: 'rgba(139,92,246,0.12)', color: C.violet, border: '1px solid rgba(139,92,246,0.25)' }}>
-                      {TYPE_LABELS[p.promotion_type] ?? p.promotion_type}
+                      {(TYPE_LABELS[p.promotion_type] ?? OTHER_LABELS[p.promotion_type]) ?? p.promotion_type}
                     </span>
                   </td>
                   <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: C.text }}>{discountSummary(p)}</td>
@@ -360,6 +373,8 @@ export default function PromotionsPage() {
                     <input type="number" min={0} value={form.bundle_price}
                       onChange={e => setForm(p => ({ ...p, bundle_price: e.target.value }))}
                       style={iStyle} placeholder="25.00" />
+                    <label style={{ ...lStyle, marginTop: 10 }}>Products in the bundle</label>
+                    <ProductMultiPick label="Products in the bundle" placeholder="Search products…" list={products} ids={form.product_ids} onChange={ids => setForm(p => ({ ...p, product_ids: ids }))} style={{ ...iStyle, width: '100%' }} />
                   </div>
                 )}
                 {(form.promotion_type === 'bogo' || form.promotion_type === 'multibuy') && (

@@ -160,6 +160,10 @@ function filterTargets(promo: Promotion, cart: CartItem[]): CartItem[] {
     targets = cart.filter(i => i.category_id === promo.category_id)
   } else if (scope === 'product' && promo.product_id) {
     targets = cart.filter(i => i.product_id === promo.product_id)
+  } else if (scope !== 'category' && promo.product_ids?.length) {
+    // TILL-EIGHT-1 — a promotion that names products is for those products, whatever its scope says. The list was not
+    // read here, so "10% off iced coffee" (made by Ask Aria, clearance or an agent) took 10% off the whole order.
+    targets = cart.filter(i => promo.product_ids!.includes(i.product_id))
   }
   if (promo.exclude_discounted) {
     targets = targets.filter(i => !(Number(i.discount_percent) || 0))
@@ -213,8 +217,30 @@ function evalPromo(promo: Promotion, cart: CartItem[]): AppliedDiscount | null {
   if (t === 'amount_off' || t === 'fixed_discount') {
     const amt = Number(promo.discount_amount) || 0
     if (amt <= 0) return null
-    const amountOff = Math.min(amt, total)
+    const amountOff = Math.min(amt, cartTotal(filterTargets(promo, cart)))
+    if (amountOff <= 0) return null
     return baseApplied(promo, amountOff, `${promo.name} — A$${amt.toFixed(2)} off`)
+  }
+
+  // "Buy 3 @ 10% off": the percentage comes off once enough of the items are in the cart.
+  if (t === 'multibuy') {
+    const targets = filterTargets(promo, cart), pct = Number(promo.discount_percent) || 0
+    const units = targets.reduce((s, i) => s + (Number(i.quantity) || 0), 0)
+    if (pct <= 0 || units < (promo.buy_quantity ?? 1)) return null
+    const amountOff = cartTotal(targets) * (pct / 100)
+    if (amountOff <= 0) return null
+    return baseApplied(promo, amountOff, `${promo.name} — buy ${promo.buy_quantity ?? 1}, ${pct}% off`)
+  }
+
+  // "Any 3 for $20": whole groups only, dearest items first, and never a group that would cost more than its own prices.
+  if (t === 'mix_match' && promo.bundle_price != null) {
+    const n = promo.buy_quantity ?? 0, price = Number(promo.bundle_price) || 0
+    if (n < 2) return null
+    const units = filterTargets(promo, cart).flatMap(i => Array<number>(Math.max(0, Math.floor(Number(i.quantity) || 0))).fill((Number(i.line_total) || 0) / (Number(i.quantity) || 1))).sort((a, b) => b - a)
+    let amountOff = 0
+    for (let g = 0; g + n <= units.length; g += n) amountOff += Math.max(0, units.slice(g, g + n).reduce((s, u) => s + u, 0) - price)
+    if (amountOff <= 0) return null
+    return baseApplied(promo, amountOff, `${promo.name} — any ${n} for A$${price.toFixed(2)}`)
   }
 
   if (t === 'free_item' && promo.product_id) {
@@ -310,7 +336,7 @@ export function calculateApplicableDiscounts(
       continue
     }
 
-    const AUTO_TYPES = ['combo', 'bundle', 'happy_hour', 'bogo', 'bogo_half', 'free_item']
+    const AUTO_TYPES = ['combo', 'bundle', 'happy_hour', 'bogo', 'bogo_half', 'free_item', 'multibuy', 'mix_match']
     if (AUTO_TYPES.includes(promo.promotion_type)) {
       autoApplicable.push(applied)
     } else {

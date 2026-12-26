@@ -17,13 +17,13 @@ export default function StocktakePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
   const [filterVariance, setFilterVariance] = useState<'all' | 'discrepancies'>('all');
   const [aiInsight, setAiInsight] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  useEffect(() => {
-    fetch('/api/pos/products').then(r => r.json()).then(d => {
+  const load = () => fetch('/api/pos/products').then(r => r.json()).then(d => {
       const tracked = (d.products ?? []).filter((p: Product) => p.track_stock);
       setProducts(tracked);
       const init: Record<string, string> = {};
@@ -31,7 +31,7 @@ export default function StocktakePage() {
       setCounts(init);
       setLoading(false);
     });
-  }, []);
+  useEffect(() => { void load(); }, []);
 
   const changed = products.filter(p => counts[p.id] !== undefined && String(p.stock_quantity ?? 0) !== counts[p.id]);
   const losses = changed.filter(p => parseInt(counts[p.id] || '0') < (p.stock_quantity ?? 0));
@@ -46,16 +46,17 @@ export default function StocktakePage() {
   });
 
   async function save() {
-    setSaving(true);
-    const updates = products
-      .filter(p => counts[p.id] !== '' && counts[p.id] !== undefined)
-      .map(p => fetch(`/api/pos/products?id=${p.id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stock_quantity: parseInt(counts[p.id]) || 0 }),
-      }));
-    await Promise.all(updates);
-    setProducts(ps => ps.map(p => ({ ...p, stock_quantity: parseInt(counts[p.id]) || 0 })));
-    setSaving(false); setSaved(true);
+    // TILL-EIGHT-1 — a count goes through the stocktake engine. It used to write pos_products.stock_quantity, which nothing
+    // sells from, so the page said Saved while the real figure stayed as it was.
+    setSaving(true); setNote('');
+    const items = changed.filter(p => counts[p.id] !== '').map(p => ({ product_id: p.id, counted_qty: parseInt(counts[p.id]) || 0 }));
+    const res = await fetch('/api/pos/stock-takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, spot: true }) }).catch(() => null);
+    const d = await res?.json().catch(() => null);
+    setSaving(false);
+    if (!res?.ok || !d?.success || d.lines_recorded < items.length) { setNote(d?.error ?? 'Some counts were not saved. Please try again.'); return; }
+    setNote(d.reviews_raised > 0 ? `Saved. ${d.reviews_raised} bigger ${d.reviews_raised === 1 ? 'difference is' : 'differences are'} waiting for you to approve before stock changes.` : 'Saved to stock.');
+    await load();
+    setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
 
@@ -98,6 +99,8 @@ export default function StocktakePage() {
           </button>
         </div>
       </div>
+
+      {note && <p role="status" style={{ margin: '0 0 14px', padding: '10px 14px', borderRadius: 10, border: `1px solid ${C.border}`, background: C.card, fontSize: 13 }}>{note}</p>}
 
       {/* Variance summary cards */}
       {changed.length > 0 && (

@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { applyMobileCount, applyMobileReceive, mobileLines, mobileMessage } from '@/lib/inventory/mobile-apply'
 
 // M21 — submitting a mobile scan session; only optional notes are read.
 const MobileSubmitBody = z.object({
@@ -36,29 +37,26 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     .eq('id', bid).eq('user_id', user.id).maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  const items = session.scanned_items as any[];
-  console.log('[submit] session_type:', session.session_type)
-  console.log('[submit] items count:', items.length)
-  console.log('[submit] items:', JSON.stringify(items))
+  const items = (Array.isArray(session.scanned_items) ? session.scanned_items : []) as any[];
 
-  if (session.session_type === 'count') {
-    // Batch update stock quantities
-    await Promise.all(items.map((item: any) =>
-      supabase.from('pos_products').update({ stock_quantity: item.scanned_qty })
-        .eq('id', item.product_id).eq('business_id', bid)
-    ));
-  }
+  // One submit wins: a double tap must not add a delivery twice.
+  const { data: mine, error: claimErr } = await supabase.from('mobile_inventory_sessions').update({ status: 'completed', completed_at: new Date().toISOString() })
+    .eq('id', params.id).eq('business_id', bid).eq('status', 'active').select('id');
+  if (claimErr) return NextResponse.json({ error: claimErr.message }, { status: 500 });
+  if (!mine?.length) return NextResponse.json({ error: 'This was already submitted.' }, { status: 409 });
 
-  if (session.session_type === 'receive') {
-    // Add received quantities to current stock
-    for (const item of items) {
-      const { data: product } = await supabase.from('pos_products')
-        .select('stock_quantity').eq('id', item.product_id).maybeSingle();
-      if (!product) continue;
-      noted(await supabase.from('pos_products').update({
-        stock_quantity: (product.stock_quantity || 0) + item.scanned_qty,
-      }).eq('id', item.product_id).eq('business_id', bid), 'pos_products update');
+  let message: string | null = null;
+  if (session.session_type === 'count' || session.session_type === 'receive') {
+    const { lines, unknown } = mobileLines(items, session.session_type);
+    const result = session.session_type === 'count'
+      ? await applyMobileCount(supabase, bid, user.id, lines)
+      : await applyMobileReceive(supabase, bid, user.email ?? 'Owner', lines);
+    if (!result || (lines.length > 0 && result.failed.length === lines.length)) {
+      const { error: backErr } = await supabase.from('mobile_inventory_sessions').update({ status: 'active', completed_at: null }).eq('id', params.id).eq('business_id', bid);
+      if (backErr) console.error('[mobile-submit] session not reopened:', backErr.message);
+      return NextResponse.json({ error: 'Nothing was saved. Please try again.' }, { status: 500 });
     }
+    message = mobileMessage(session.session_type, result, unknown);
   }
 
   if (session.session_type === 'order') {
@@ -99,7 +97,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     notes: notes || session.notes,
   }).eq('id', params.id).eq('business_id', bid), 'mobile_inventory_sessions update');
 
-  return NextResponse.json({ ok: true, type: session.session_type, items_processed: items.length });
+  return NextResponse.json({ ok: true, type: session.session_type, items_processed: items.length, message });
 }
 
 export const POST = withErrorCapture('pos/mobile-session/[id]/submit', _POST)

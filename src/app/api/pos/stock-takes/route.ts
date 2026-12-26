@@ -58,7 +58,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
   // openStocktake resolves the outlet itself when none is supplied (the dashboard sends none), and
   // RESUMES the one in_progress session for this outlet+type rather than minting a second — that is
   // what uq_stock_takes_one_open_per_outlet enforces, so repeated posts are idempotent, not duplicates.
-  const session = await openStocktake(supabase, bid, plan.outletId, 'full', userId);
+  const session = await openStocktake(supabase, bid, plan.outletId, body?.spot === true ? 'perpetual' : 'full', userId) // TILL-EIGHT-1: a few lines must not submit a full count still in progress;
   if (!session) {
     return NextResponse.json({ error: 'No outlet configured for this business' }, { status: 400 });
   }

@@ -57,18 +57,18 @@ export default function DeadStockPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: `Clearance ${new Date().toLocaleDateString('en-AU')}`,
-          type: 'percent_off',
-          percent: 30,
+          promotion_type: 'percent_off',
+          discount_percent: 30,
+          applies_to: 'product',
           product_ids: selectedIds,
-          min_qty: 1,
           active: true,
           starts_at: new Date().toISOString(),
         }),
       });
       if (res.ok) {
         track('clearance_promo_created', { product_count: selectedIds.length });
-        setToast('Clearance promo created — active immediately');
-        setTimeout(() => { setToast(null); router.push('/pos/promotions'); }, 1800);
+        setToast('30% clearance saved. At the till, tap + Add discount, then Promo, when one of these is in the sale.');
+        setTimeout(() => { setToast(null); router.push('/pos/promotions'); }, 3200);
       } else {
         setToast('Failed to create promo — check settings');
         setTimeout(() => setToast(null), 3000);
