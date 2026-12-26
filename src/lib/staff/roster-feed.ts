@@ -43,7 +43,7 @@ export async function feedFor(token: string, now = new Date()): Promise<string |
   const [team, biz] = await Promise.all([loadTeamDays(bid, addDaysYmd(monday, -7 * WEEKS_BACK), addDaysYmd(monday, 7 * WEEKS_AHEAD), tz), supabaseAdmin.from('businesses').select('name').eq('id', bid).maybeSingle()])
   if (biz.error) throw new Error('businesses read failed: ' + biz.error.message)
   const venue = String((biz.data as { name?: string } | null)?.name ?? '').trim() || 'work'
-  return buildIcs(ownShifts(team, sid).filter(s => !s.declined_at).map(s => {
+  return buildIcs(ownShifts(team, sid).filter(s => !s.declined_at && !s.marked_off).map(s => {
     const start = shiftInstant(s.start_time, tz)
     return { uid: `shift-${s.shift_id}`, title: `Shift at ${venue}`, start: start.toISOString(), durationMin: Math.round((shiftInstant(s.end_time, tz).getTime() - start.getTime()) / 60_000), location: venue, description: [s.role, s.break_minutes ? `${s.break_minutes} min break${s.break_at ? ` at ${s.break_at}` : ''}` : null, 'Check the My shifts app for changes on the day.'].filter(Boolean).join('. '), alarmMin: null }
   }), now)

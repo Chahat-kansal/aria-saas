@@ -7,8 +7,8 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { build } from 'esbuild'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { NO_ANSWER } from '@/lib/staff/timed-fetch'
 import { contrast } from '@/lib/staff/schedule-look'
+import { NO_ANSWER } from '@/lib/staff/timed-fetch'
 
 type Ui = typeof import('./ui')
 let ui: Ui, html: (name: keyof Ui, props?: Record<string, unknown>, ...kids: unknown[]) => string

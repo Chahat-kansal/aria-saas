@@ -131,9 +131,15 @@ describe('swaps that settle themselves', () => {
     ask(); await saveTeamRules('b1', { swap_auto: true, swap_auto_max_cents: 0 }); expect(await say()).toEqual({ ok: true, went_through: true })
     expect(who()).toBe(MIA); expect(rowsOf('shift_swaps')[0].status).toBe('approved'); expect(rowsOf('audit_logs').some(l => l.action === 'team.swap_by_rule')).toBe(true)
   })
-  it.each([['it costs more', () => { rowsOf('staff_members')[1].pay_rate_cents = 5000 }], ['the wage is not known', () => { rowsOf('staff_members')[1].pay_rate_cents = null }], ['they are not down for the job', () => { rowsOf('staff_members')[1].position = 'Kitchen hand' }],
-    ['they would pass 38 hours', () => { (rowsOf('pos_rosters')[0].shifts as J[]).push(...['14', '15', '17', '18'].map((d, i) => shift('m' + i, MIA, '2026-12-' + d, '08:00', '17:00'))) }], ['it cannot be logged', () => { state.fail = (t, op) => (t === 'audit_logs' && op === 'insert' ? 'down' : null) }]])('waits for the owner when %s', async (_w, go) => {
+  it.each([['it costs more', () => { rowsOf('staff_members')[1].pay_rate_cents = 5000 }], ['the wage is not known', () => { rowsOf('staff_members')[1].pay_rate_cents = null }], 
+    ['it cannot be logged', () => { state.fail = (t, op) => (t === 'audit_logs' && op === 'insert' ? 'down' : null) }]])('waits for the owner when %s', async (_w, go) => {
     ask(); await saveTeamRules('b1', { swap_auto: true, swap_auto_max_cents: 500 }); go(); expect(await say()).toEqual({ ok: true }); expect(who()).toBe(SAM); expect(rowsOf('shift_swaps')[0].status).toBe('pending')
+  })
+  // TEAM-8 — these two used to be said yes to and then waited for the owner. Bar 10: only people who have what the job needs and stay inside the rules may take a
+  // shift, so the yes itself is refused, in the colleague's own words, and nothing moves.
+  it.each([['they are not down for the job', () => { rowsOf('staff_members')[1].position = 'Kitchen hand' }],
+    ['they would pass 38 hours', () => { (rowsOf('pos_rosters')[0].shifts as J[]).push(...['14', '15', '17', '18'].map((d, i) => shift('m' + i, MIA, '2026-12-' + d, '08:00', '17:00'))) }]])('a yes is refused when %s', async (_w, go) => {
+    ask(); await saveTeamRules('b1', { swap_auto: true, swap_auto_max_cents: 500 }); go(); expect(await say()).toMatchObject({ ok: false, status: 409 }); expect(who()).toBe(SAM); expect(rowsOf('shift_swaps')[0].status).toBe('pending')
   })
 })
 

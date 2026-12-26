@@ -68,12 +68,11 @@ export function useLoad<D>(url: string | null): { state: 'loading' | 'ok' | 'fai
     if (!url) return
     const mine = ++turn.current; setX(v => (v.data ? v : { ...v, state: 'loading' }))
     try {
-      const data = await loadJson<D>(url, { timeoutMs: WAIT, partial: true }); if (mine === turn.current) setX({ state: 'ok', data, stale: false })
-    } catch (e) {
-      if (mine !== turn.current) return
-      if (e instanceof LoadError && (e.status === 401 || e.status === 403)) { setX({ state: 'denied', data: null, stale: false }); return }
-      setX(v => (v.data ? { ...v, stale: true } : { state: 'failed', data: null, stale: false }))
-    }
+      const r = await timedFetch(url, {}, WAIT)
+      if (r.status === 401 || r.status === 403) { if (mine === turn.current) setX({ state: 'denied', data: null, stale: false }); return }
+      if (!r.ok) throw new Error()
+      const data = await r.json() as D; if (mine === turn.current) setX({ state: 'ok', data, stale: false })
+    } catch { if (mine === turn.current) setX(v => (v.data ? { ...v, stale: true } : { state: 'failed', data: null, stale: false })) }
   }, [url])
   useEffect(() => { void reload() }, [reload])
   const set = useCallback((data: D) => { turn.current++; setX({ state: 'ok', data, stale: false }) }, [])
@@ -112,18 +111,19 @@ export function ShiftBar({ start, end, area, stripe, off, children }: { /** The 
 
 export type DayKind = 'work' | 'leave' | 'cant' | 'off'
 /** `word` is the word under the date ("Work", "Leave", "Can't", "Off", or a start time). It is always shown: the shape is never the only sign. */
-export interface StripDay { date: string; kind: DayKind; word: string; /** The whole story for a screen reader: "Tuesday 6 January, 9 am to 5 pm". */ say?: string }
+export interface StripDay { date: string; kind: DayKind; word: string; /** A second line under the word: when work finishes. */ sub?: string; /** Not settled: leave still waiting for a yes, or a roster not out yet. An outline of its own, and its word. */ open?: 'asked' | 'not_out'; /** Belongs to the month before or after. */ dim?: boolean; /** The whole story for a screen reader: "Tuesday 6 January, 9 am to 5 pm". */ say?: string }
 const SHAPE: Record<DayKind, CSSProperties> = {
   work: { background: T.shift, color: '#fff', border: '1.5px solid ' + T.shift }, leave: { background: T.leave, color: T.leaveInk, border: '1.5px solid ' + T.leave, borderRadius: 16 },
   cant: { background: T.hatch, color: T.ink, border: '1.5px solid ' + B.offA }, off: { background: 'transparent', color: T.muted, border: '1.5px dashed ' + T.rim },
 }
+const OPEN: Record<NonNullable<StripDay['open']>, CSSProperties> = { asked: { background: 'transparent', color: T.leaveInk, border: '2px dotted ' + T.leaveInk, borderRadius: 16 }, not_out: { background: 'transparent', color: T.muted, border: 'none' } }
 /** Seven across on a phone; fewer to a line when the text is set bigger, so a word is never cut. */
 export function DayStrip({ days, today, picked, onPick, label = 'Days' }: { days: StripDay[]; today?: string; picked?: string | null; onPick?: (date: string) => void; label?: string }) {
   const { day } = useWords()
   return <div role="group" aria-label={label} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(2.75rem, 1fr))', gap: 4 }}>
-    {days.map(d => { const words = <><span style={{ display: 'block', fontSize: fs(14), color: T.muted }}>{day(d.date, { weekday: 'short' })}</span><span style={{ display: 'block', fontSize: fs(15), fontWeight: d.date === today ? 800 : 500, color: T.ink, textDecoration: d.date === today ? 'underline' : undefined, textUnderlineOffset: 3 }}>{Number(d.date.slice(8, 10))}</span><span data-kind={d.kind} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 30, marginTop: 3, borderRadius: 6, fontSize: fs(14), fontWeight: 600, lineHeight: 1.1, ...SHAPE[d.kind] }}>{d.word}</span></>
+    {days.map(d => { const words = <><span style={{ display: 'block', fontSize: fs(14), color: T.muted }}>{day(d.date, { weekday: 'short' })}</span><span style={{ display: 'block', fontSize: fs(15), fontWeight: d.date === today ? 800 : 500, color: d.dim ? T.muted : T.ink, textDecoration: d.date === today ? 'underline' : undefined, textUnderlineOffset: 3 }}>{Number(d.date.slice(8, 10))}</span><span data-kind={d.kind} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 38, marginTop: 3, borderRadius: 6, fontSize: fs(14), fontWeight: 600, lineHeight: 1.15, letterSpacing: -.2, fontVariantNumeric: 'tabular-nums', ...SHAPE[d.kind], ...(d.open ? OPEN[d.open] : {}) }}><span>{d.word}</span>{d.sub && <span>{d.sub}</span>}</span></>
       const look: CSSProperties = { minWidth: 0, minHeight: 44, padding: '4px 0', border: 'none', borderRadius: 10, background: picked === d.date ? T.up : 'none', boxShadow: picked === d.date ? 'inset 0 0 0 2px ' + T.ink : undefined, textAlign: 'center', fontFamily: 'inherit' }, say = d.say ?? `${day(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${d.word}`
-      return onPick ? <button key={d.date} type="button" data-date={d.date} aria-label={say} aria-pressed={picked === d.date} aria-current={d.date === today ? 'date' : undefined} onClick={() => onPick(d.date)} style={{ ...look, cursor: 'pointer' }}>{words}</button> : <div key={d.date} data-date={d.date} role="img" aria-label={say} style={look}>{words}</div> })}
+      return onPick ? <button key={d.date} type="button" data-testid="day-cell" data-day={d.date} data-kind={d.kind} data-open={d.open} data-date={d.date} aria-label={say} aria-pressed={picked === d.date} aria-current={d.date === today ? 'date' : undefined} onClick={() => onPick(d.date)} style={{ ...look, cursor: 'pointer' }}>{words}</button> : <div key={d.date} data-date={d.date} role="img" aria-label={say} style={look}>{words}</div> })}
   </div>
 }
 type Kind = 'main' | 'soft' | 'plain' | 'warn'
@@ -188,6 +188,6 @@ export function Group({ text, children }: { text: string; children: ReactNode })
   return <div role="group" aria-label={text} style={{ fontSize: fs(14.5), color: T.ink, fontWeight: 500, marginTop: 14 }}><span style={{ display: 'block', marginBottom: 6 }}>{text}</span>{children}</div>
 }
 
-export function PageTop({ title, sub, right }: { title: string; sub?: ReactNode; right?: ReactNode }) {
+export function PageTop({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return <header style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}><div style={{ flex: '1 1 12rem', minWidth: 0 }}><h1 data-testid="page-title" style={{ fontFamily: T.display, fontSize: fs(24), fontWeight: 700, color: T.ink, margin: 0, lineHeight: 1.2 }}>{title}</h1>{sub && <p style={{ fontSize: fs(14.5), color: T.muted, margin: '4px 0 0', lineHeight: 1.45 }}>{sub}</p>}</div>{right}</header>
 }

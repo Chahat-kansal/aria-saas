@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { ownerRoute } from '@/lib/staff/team-actor'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { syncNotices } from '@/lib/staff/notices-store'
 import { decideRequest } from '@/lib/staff/shift-requests-store'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -27,6 +28,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     return NextResponse.json({ error: 'status must be approved or declined' }, { status: 400 })
   }
   const r = await decideRequest(bid, params.id, status === 'approved')
+  if (r.ok) { try { await syncNotices(bid) } catch (e) { console.error('[staff/swap] notice sync failed:', e instanceof Error ? e.message : String(e)) } }   // TEAM-8 — the answer reaches them now
   return r.ok ? NextResponse.json({ ok: true, published: r.published ?? null }) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 

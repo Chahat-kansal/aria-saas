@@ -20,7 +20,7 @@ export function NoticeSettings() {
   const { w } = useWords()
   const [d, setD] = useState<Data | null>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [here, setHere] = useState<string | null>(null), [missed, setMissed] = useState(false)
   const load = useCallback(async () => {
-    try { const r = await timedFetch(URL); if (r.status === 401 || r.status === 403) return; if (!r.ok) throw new Error(); setD(await r.json() as Data); setMissed(false) } catch { setMissed(true) }
+    try { const r = await timedFetch(URL, {}, 12_000); if (r.status === 401 || r.status === 403) return; if (!r.ok) throw new Error(); setD(await r.json() as Data); setMissed(false) } catch { setMissed(true) }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {

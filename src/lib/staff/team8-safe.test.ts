@@ -136,8 +136,9 @@ describe('no answer is never "you have nothing"', () => {
   })
   it('availability: nothing can be saved until the days have loaded, and the save names what was on screen', async () => {
     let up = false; const k = await page('availability', c => (c.url.includes('/wants') ? { body: {} } : !up ? { status: 500 } : c.method === 'POST' ? { body: { ok: true, lands_on: [] } } : { body: { seen: ['a', 'b'], availability: [{ id: 'a', day_of_week: 1, specific_date: null, unavailable_from: null, unavailable_until: null, reason: null, is_recurring: true }] } }))
-    expect(k.text()).toContain('Could not load your days'); expect(k.text()).not.toContain('Save recurring'); expect(k.text()).not.toContain('Available')
-    up = true; await k.press('Try again'); await k.press(/^Tuesday/); await k.press('Save recurring availability')
+    // The page was redrawn (shifts lane): the same promise, in its new words. A day is opened and saved by itself.
+    expect(k.text()).toContain('Your days could not be loaded'); expect(k.text()).not.toContain('Save'); expect(k.text()).not.toContain('Can work')
+    up = true; await k.press('Try again'); await k.press(/^Tuesday/); await k.press(/^Save: /)
     expect(k.calls.find(c => c.method === 'POST')!.body).toMatchObject({ seen: ['a', 'b'], untouched: [1], recurring: [{ day_of_week: 1 }, { day_of_week: 2 }] }); await k.close()
   })
 })

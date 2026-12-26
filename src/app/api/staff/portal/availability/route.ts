@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { validateBody, validateOptionalBody, zFlag, zId } from '@/lib/api/validate'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { localWallClock } from '@/lib/staff/award-pay'
-import { checkOneOff, checkRecurring, mayReplaceWeek, shiftsHit } from '@/lib/staff/availability-rules'
+import { checkOneOff, checkRecurring, mayReplaceWeek, sameWeek, shiftsHit } from '@/lib/staff/availability-rules'
 import { getOwnShifts } from '@/lib/staff/portal'
 import { availabilityIsAsked, type StoredAvailability } from '@/lib/staff/availability-requests'
 import { availabilityCounts, type AvailabilityRow } from '@/lib/staff/roster-shape'
@@ -52,6 +52,8 @@ async function _GET(_req: Request) {
   return NextResponse.json({
     availability: [...rows.filter(r => !r.is_recurring), ...(asked.length ? asked : weekly.filter(availabilityCounts))], asks: await availabilityIsAsked(), seen: weekly.map(r => r.id),
     week: asked.length ? 'waiting' : weekly.some(r => r.status === 'declined') ? 'declined' : null,
+    // TEAM-8 — the days that count now, and the ones turned down, so each day can say where it stands.
+    standing: weekly.filter(availabilityCounts), declined: weekly.filter(r => r.status === 'declined'), today: venueToday(await resolveBusinessTimezone(identity.business_id)),
   })
 }
 
@@ -80,7 +82,9 @@ async function _POST(req: Request) {
     // A day can hold two stretches and the screen shows one. A day the person left alone is put back exactly as it was stored.
     const left = body.seen ? body.untouched ?? [] : [], asIs = shown.filter(r => left.includes(Number(r.day_of_week)))
     const week = [...days.rows.filter(r => !asIs.some(a => a.day_of_week === r.day_of_week)), ...asIs.map(r => ({ day_of_week: Number(r.day_of_week), unavailable_from: r.unavailable_from ?? null, unavailable_until: r.unavailable_until ?? null, reason: r.reason }))]
-    if (week.length > 0) {
+    // Back to the days already agreed: there is nothing to ask, so what was waiting is taken back and the agreed week stays.
+    const agreed = asks && week.length > 0 && sameWeek(week, stored.filter(availabilityCounts))
+    if (week.length > 0 && !agreed) {
       const { error: addErr } = await supabase.from('staff_availability').insert(
         week.map(r => ({
           business_id: identity.business_id,
@@ -101,7 +105,7 @@ async function _POST(req: Request) {
       const { error: delErr } = await supabase.from('staff_availability').delete().eq('staff_member_id', identity.staff_member_id).in('id', drop)
       if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
     }
-    return NextResponse.json({ ok: true, waiting: asks && week.length > 0, lands_on: await landsOn(identity.staff_member_id, identity.business_id, week.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
+    return NextResponse.json({ ok: true, waiting: asks && week.length > 0 && !agreed, lands_on: await landsOn(identity.staff_member_id, identity.business_id, week.map(r => ({ staff_member_id: identity.staff_member_id, specific_date: null, ...r })), timezone) })
   }
 
   const one = checkOneOff(body, venueToday(timezone))

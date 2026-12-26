@@ -59,7 +59,7 @@ export async function loadPicture(businessId: string, from?: string, to?: string
   return { days, shifts: stops.week ?? days.shifts, leave: absences.leave, unavailable: absences.unavailable, timezone, today, rest_hours, lapsed: stops.lapsed, untrained: stops.untrained, max_week_hours: stops.week ? 38 : null }
 }
 
-const refOf = (s: { id: string; start_time: string; end_time: string; role: string | null; break_minutes: number }): ShiftRef => ({ shift_id: s.id, break_minutes: s.break_minutes, week_start: mondayOf(s.start_time.slice(0, 10)), start: s.start_time, end: s.end_time, role: s.role })
+export const refOf = (s: { id: string; start_time: string; end_time: string; role: string | null; break_minutes: number }): ShiftRef => ({ shift_id: s.id, break_minutes: s.break_minutes, week_start: mondayOf(s.start_time.slice(0, 10)), start: s.start_time, end: s.end_time, role: s.role })
 const inFuture = (naive: string, tz: string) => shiftInstant(naive, tz).getTime() > Date.now()
 
 export async function createRequest(businessId: string, staffId: string, ask: { kind: 'claim' | 'offer' | 'swap'; shift_id: string; target_id?: string | null; their_shift_id?: string | null; message?: string | null }): Promise<Done<{ id: string; got_it?: boolean; waiting_on?: string[] }>> {
@@ -94,14 +94,18 @@ export async function createRequest(businessId: string, staffId: string, ask: { 
       if (!data) return no('That person is not on the team.', 404)
     }
     detail.peer = 'waiting'
+    // TEAM-8 — free is not enough: they must do that job and stay inside the rules. Loaded here, not at the top: that file reads this one.
+    const fit = target || ask.kind === 'swap' ? await (await import('./swap-fit')).loadSwapFit(businessId, detail.shift.week_start) : null, first = (x: string) => fit?.people.find(p => p.id === x)?.first ?? 'They'
+    if (fit && target && ask.kind === 'offer') { if (fit.why(target, detail.shift)) return no(`${first(target)} can't take this one. Pick someone from the list.`) }   // not why: that they are on leave is theirs to say
     if (ask.kind === 'swap') {
       const theirs = pic.days.shifts.find(s => s.id === ask.their_shift_id && s.published && s.source === 'roster' && s.staff_member_id !== staffId)
       if (!theirs || !inFuture(theirs.start_time, pic.timezone)) return no('Pick one of their coming shifts to swap with.', 400)
       if (mondayOf(theirs.start_time.slice(0, 10)) !== detail.shift.week_start) return no('Swaps have to be inside the same week.', 400)
       target = theirs.staff_member_id
       detail.theirs = refOf(theirs)
-      const why = whyNotFree(staffId, theirs.start_time, theirs.end_time, pic, [mine.id], theirs.break_minutes)
+      const why = fit!.why(staffId, detail.theirs, [mine.id])
       if (why) return no(`You can't take their shift: ${why}.`)
+      if (fit!.why(target, detail.shift, [theirs.id])) return no(`${first(target)} can't take yours. Pick someone from the list.`)
     }
   }
   const { data, error } = await supabaseAdmin.from('shift_swaps').insert({ business_id: businessId, requester_id: staffId, target_id: target, shift_date: detail.shift.start.slice(0, 10), status: 'pending', notes: JSON.stringify(detail) }).select('id').single()
@@ -132,10 +136,10 @@ export async function answerRequest(businessId: string, staffId: string, id: str
     if (r.target_id && r.target_id !== staffId) return no('That was offered to someone else.', 403)
     if (d.peer !== 'waiting') return no('That has already been answered.')
     if (answer === 'yes') {
-      const pic = await loadPicture(businessId)
-      const take = d.shift
-      const why = whyNotFree(staffId, take.start, take.end, pic, d.theirs ? [d.theirs.shift_id] : [], take.break_minutes)
+      const fit = await (await import('./swap-fit')).loadSwapFit(businessId, d.shift.week_start)
+      const why = fit.why(staffId, d.shift, d.theirs ? [d.theirs.shift_id] : [])
       if (why) return no(`You can't take this one: ${why}.`)
+      if (d.theirs && r.requester_id && fit.why(r.requester_id, d.theirs, [d.shift.shift_id])) return no(`${fit.people.find(p => p.id === r.requester_id)?.first ?? 'They'} can't take your shift any more, so this swap is off.`)
       d.peer = 'yes'; set.target_id = staffId
     } else if (r.target_id) { d.peer = 'no'; d.closed = 'peer_no'; d.closed_at = new Date().toISOString(); set.status = 'declined' } else return { ok: true } // "not me" to an offer made to everyone leaves it open for the others
   }

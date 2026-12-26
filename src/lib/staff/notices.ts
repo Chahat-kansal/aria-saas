@@ -31,25 +31,28 @@ export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'
 export const OWNER_THREAD = '0a71ce00-0000-4000-8000-000000000002'
 export const NOTICE_THREADS = [NOTICE_THREAD, OWNER_THREAD]
 
-export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'hours' | 'paper' | 'message' | 'details' | 'news' | 'todo' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_hours' | 'o_message' | 'o_details' | 'o_recipe'
+export type NoticeKind = 'roster' | 'hours' | 'days' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'todo' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_hours' | 'o_message' | 'o_details' | 'o_recipe'
 export const TITLE: Record<NoticeKind, string> = {
-  roster: 'Your roster', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours', hours: 'Your hours',
+  roster: 'Your roster', hours: 'Your hours were changed', days: 'When I can’t work', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
   paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', todo: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_hours: 'Someone says their hours are wrong', o_message: 'A message from your team', o_details: 'Details to check', o_recipe: 'A recipe to sign off',
 }
 export const LINK: Record<NoticeKind, string> = {
-  roster: '/staff/portal/schedule', open: '/staff/portal', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets', hours: '/staff/portal/timesheets',
+  roster: '/staff/portal/schedule', hours: '/staff/portal/timesheets', days: '/staff/portal/availability', open: '/staff/portal#open-shifts', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
   paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', todo: '/staff/portal/handbook', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_hours: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup', o_recipe: '/staff/papers',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
 
 /** What a roster notice tells: the week is out, a shift moved, or one was taken away. Read from its own words, so notices stored before this say it too. */
 export const newsOf = (kind: string, body: string): string => (kind === 'hours' ? 'hours_changed' : kind !== 'roster' ? kind : /\bmoved\b/.test(body) ? 'shift_moved' : /no longer on/.test(body) ? 'shift_removed' : 'roster')
+
 export interface Draft {
   key: string; kind: NoticeKind; body: string
   /** The shift this is about (venue wall clock), so a late notice can be let through. */
   about?: string | null
   /** The owner's own words for why this could not wait. Only ever set from an owner's explicit choice. */
   urgent?: string | null
+  /** Kept in the inbox only: no phone buzzes for it. */
+  still?: boolean
   /** The staff member whose action caused it. */
   from?: string | null
 }
@@ -60,7 +63,7 @@ export const day = (ymd: string) => { const d = new Date(ymd.slice(0, 10) + 'T12
 const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t }
 
 // ── The roster, as one line per week per person ─────────────────────────────────────────────────────────────────────────
-export interface MyShift { start_time: string; end_time: string }
+export interface MyShift { start_time: string; end_time: string; /** Where it was before the last change, when it is the same shift moved. */ moved_from?: { start: string; end: string } | null }
 const part = (s: MyShift) => `${s.start_time.slice(0, 16)}-${s.end_time.slice(11, 16)}`
 const sayPart = (p: string) => `${day(p)} ${p.slice(11, 16)}–${p.slice(17)}`
 export const rosterSig = (shifts: MyShift[]) => shifts.map(part).sort().join(',')
@@ -72,7 +75,8 @@ export const rosterSig = (shifts: MyShift[]) => shifts.map(part).sort().join(','
  */
 export function rosterDraft(week: string, shifts: MyShift[], prevKey: string | null, nowWall: string): Draft | null {
   const sig = rosterSig(shifts), key = `roster|${week}|${sig}`
-  if (key === prevKey) return null
+  // Only the shifts are compared: a key may carry a number after them (planRows), for a week that went back to how it was.
+  if (prevKey !== null && (prevKey.split('|')[2] ?? '') === sig) return null
   const ahead = (p: string) => p.slice(0, 16) > nowWall.slice(0, 16)
   const cur = sig ? sig.split(',') : []
   if (prevKey === null) {
@@ -84,10 +88,12 @@ export function rosterDraft(week: string, shifts: MyShift[], prevKey: string | n
   let added = cur.filter(p => !old.includes(p) && ahead(p)), gone = old.filter(p => !cur.includes(p) && ahead(p))
   if (!added.length && !gone.length) return null
   const lines: string[] = []
+  // TEAM-8 — a shift moved to another day is one change with an old and a new time, not one taken off and another put on.
+  const cameFrom = (a: string) => { const m = shifts.find(s => part(s) === a)?.moved_from; return m ? part({ start_time: m.start, end_time: m.end }) : null }
   for (const g of [...gone]) {
-    const to = added.find(a => a.slice(0, 10) === g.slice(0, 10))
+    const to = added.find(a => cameFrom(a) === g) ?? added.find(a => a.slice(0, 10) === g.slice(0, 10) && cameFrom(a) === null) ?? added.find(a => a.slice(0, 10) === g.slice(0, 10))
     if (!to) continue
-    lines.push(`${day(g)} moved from ${g.slice(11, 16)}–${g.slice(17)} to ${to.slice(11, 16)}–${to.slice(17)}.`)
+    lines.push(to.slice(0, 10) === g.slice(0, 10) ? `${day(g)} moved from ${g.slice(11, 16)}–${g.slice(17)} to ${to.slice(11, 16)}–${to.slice(17)}.` : `${sayPart(g)} moved to ${sayPart(to)}.`)
     added = added.filter(a => a !== to); gone = gone.filter(x => x !== g)
   }
   if (added.length) lines.push(`Added: ${added.map(sayPart).join(', ')}.`)
@@ -149,6 +155,12 @@ export function heldWords(held: Buzz['held'] | string | null, at: string, tz: st
 }
 
 // ── The stored state the notices are read from ──────────────────────────────────────────────────────────────────────────
+export interface HoursOf { in: string | null; out: string | null; break_minutes: number }
+/** "finish 14:06 to 13:21, break 30 to 0 minutes": only what is different. */
+export function hoursChange(was: HoursOf, now: HoursOf): string {
+  const t = (x: string | null) => x ?? 'none'
+  return [was.in !== now.in ? `start ${t(was.in)} to ${t(now.in)}` : '', was.out !== now.out ? `finish ${t(was.out)} to ${t(now.out)}` : '', was.break_minutes !== now.break_minutes ? `break ${was.break_minutes} to ${now.break_minutes} minutes` : ''].filter(Boolean).join(', ')
+}
 export interface Facts {
   now: Date; tz: string; today: string
   /** The Mondays whose whole week was read. A week only half in view is never called "changed". */
@@ -159,6 +171,8 @@ export interface Facts {
   free: FreeCheck
   /** Why this person can't ask for this open shift (skill, certificate). null = they can. */
   unfit?: (staffId: string, shift: { id: string; start_time: string }) => string | null
+  /** TEAM-8 — could this person take the shift a colleague offered to everyone (swap-fit.ts)? Absent = being free is enough. */
+  fits?: (staffId: string, r: ShiftRequest) => boolean
   leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string; /** Why it was declined. */ why?: string | null; /** The manager said no to cancelling it, on this date. */ kept?: string | null }>
   /** Certificates that are close to their expiry date or past it (the newest of each kind only). */
   /** TEAM-3 — handbook pages to read and papers the owner asked for (handbook.ts), already worded. */
@@ -172,6 +186,10 @@ export interface Facts {
   /** TEAM-8 — what was done to a person's hours, in the words of the timesheet's own history (old, new, who, why), and what they say is wrong. */
   hours?: Array<{ staff_member_id: string; key: string; at: string; day: string; text: string }>
   claims?: Array<{ staff_member_id: string; sheet_id: string; at: string; day: string; text: string }>
+  /** TEAM-8 — "can't work" requests a manager answered lately: one for a date, one for a whole usual week. */
+  days?: Array<{ id: string; staff_id: string; at: string; yes: boolean; /** The date, with its hours when it is part of the day. null = the usual week. */ when: string | null; date: string | null }>
+  /** TEAM-8 — times a manager changed on a timesheet: what the clock said and what it says now, on the venue's clock. */
+  edits?: Array<{ sheet_id: string; staff_member_id: string; at: string; day: string; was: HoursOf; now: HoursOf; why: string | null }>
   /** Bank-detail changes a person has asked for that the owner has not yet confirmed. */
   bank: Array<{ staff_id: string; asked_at: string }>
   /** A new super fund or a finished tax form waiting for the owner, and money requests lately decided. */
@@ -209,7 +227,7 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
   }
   for (const r of f.requests) {
     const s = r.detail.shift
-    if (stageOf(r) === 'colleague' && r.requester_id !== me && future(s.start) && (r.target_id === me || (!r.target_id && !whyNotFree(me, s.start, s.end, f.free)))) {
+    if (stageOf(r) === 'colleague' && r.requester_id !== me && future(s.start) && (r.target_id === me || (!r.target_id && (f.fits ? f.fits(me, r) : !whyNotFree(me, s.start, s.end, f.free))))) {
       const who = first(r.requester_id)
       const body = r.detail.kind === 'swap' && r.detail.theirs ? `${who} wants to swap: their ${shiftWords(s)} for your ${shiftWords(r.detail.theirs)}.`
         : r.target_id ? `${who} is asking you to take their shift ${shiftWords(s)}.` : `${who} can't do ${shiftWords(s)} and is offering it. Tap if you can take it.`
@@ -232,7 +250,19 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     out.push({ key: `leave|${l.id}|${l.status}`, kind: 'leave', body: l.status === 'approved' ? `Your ${what} was approved.` : `Your ${what} was not approved${l.why ? `: “${cut(l.why, 160)}”` : ''}. Your roster stays as it is.` })
   }
   for (const q of f.queries) if (q.staff_member_id === me && !q.answered && recent(q.at, 14)) out.push({ key: `query|${q.sheet_id}|${q.at}`, kind: 'query', body: `Your manager has a question about your hours on ${day(q.day)}: “${cut(q.text, 160)}” Answer it under Hours.` })
-  for (const h of f.hours ?? []) if (h.staff_member_id === me && recent(h.at, 3)) out.push({ key: `hours|${h.key}`, kind: 'hours', body: `${day(h.day)}: ${cut(h.text, 260)}` })
+  for (const x of f.days ?? []) {
+    if (x.staff_id !== me || !recent(x.at, 7) || (x.date && x.date < f.today)) continue
+    out.push({ key: `days|${x.id}|${x.yes ? 'yes' : 'no'}`, kind: 'days', still: true, body: x.when
+      ? x.yes ? `Your manager agreed that you can’t work ${x.when}.` : `Your manager did not agree that you can’t work ${x.when}. You can still be rostered then.`
+      : x.yes ? 'Your manager agreed to the usual week you asked for. It counts from now.' : 'Your manager did not agree to the usual week you asked for. Your old days still stand.' })
+  }
+  for (const e of f.edits ?? []) {
+    const what = hoursChange(e.was, e.now)
+    if (e.staff_member_id === me && recent(e.at, 7) && what) out.push({ key: `hours|${e.sheet_id}|${e.at}`, kind: 'hours', body: `Your manager changed your hours on ${day(e.day)}: ${what}.${e.why ? ` They said: “${cut(e.why, 160)}”` : ''} Not right? Say so under Hours.` })
+  }
+  // The same change can be read from the sheet (above, in the person's language) and from its history: told once. What only the history knows, a removed,
+  // added or corrected sheet and a claim the manager turned down, is told here.
+  for (const h of f.hours ?? []) if (h.staff_member_id === me && recent(h.at, 3) && !out.some(x => x.key === `hours|${h.key}`)) out.push({ key: `hours|${h.key}`, kind: 'hours', body: `${day(h.day)}: ${cut(h.text, 260)}` })
   for (const x of f.todo ?? []) if (x.staff_id === me) out.push({ key: x.key, kind: 'todo', body: x.body })
   for (const d of f.papers) if (d.staff_id === me) out.push({ key: `paper|${d.id}|${d.state}`, kind: 'paper', body: `Your ${d.label}: ${d.words.toLowerCase()}. Add the new one under Certificates.` })
   // The person is always told about their own money details, so a request they did not make is seen.
