@@ -26,7 +26,7 @@ export interface ClosingRecord {
   unread: string[]
 }
 export interface ShiftView {
-  business: { name: string }; date: string; phase: Phase; ready: boolean
+  business: { id: string; name: string; industry: string | null }; date: string; phase: Phase; ready: boolean
   shift: ShiftRow | null
   /** The day on screen is an earlier one that was never closed. */
   overdue: boolean
@@ -80,7 +80,7 @@ export async function readShift(db: SupabaseClient, businessId: string): Promise
   const o = hoursRes.data?.is_closed ? null : hourOf(hoursRes.data?.open_time as string), cl = hoursRes.data?.is_closed ? null : hourOf(hoursRes.data?.close_time as string)
   const day = days?.find(d => d.date === date), usual = days ? usualHours(days, date) : null, wall = toAESTWallClock(new Date().toISOString(), tz)
   return {
-    business: { name: biz.data.name as string }, date, phase, ready, shift: row, overdue: phase === 'running' && date < today,
+    business: { id: businessId, name: biz.data.name as string, industry: biz.data.industry as string | null }, date, phase, ready, shift: row, overdue: phase === 'running' && date < today,
     hours: o !== null && cl !== null ? { open: o, close: cl > o ? cl : cl + 24 } : null,
     now_hour: wall.getUTCHours() + wall.getUTCMinutes() / 60,
     sales: days && usual ? { total: day?.revenue ?? 0, count: day?.transaction_count ?? 0, by_hour: day?.by_hour ?? {}, usual_by_hour: usual.by_hour, usual_days: usual.days, usual_total: usual.total } : null,

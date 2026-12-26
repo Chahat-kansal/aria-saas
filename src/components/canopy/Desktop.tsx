@@ -1,0 +1,173 @@
+'use client'
+import './canopy.css'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { APPS, ARIA, DOCK, appsFor, pageApp, search, type CanopyApp } from '@/lib/canopy/apps'
+import { drawn, edgeFill, front, isPage, NARROW, readSaved, step, type Act, type Area, type Fill, type Win } from '@/lib/canopy/windows'
+import { LOOK, readLook, THEMES, themeOf, tooSlow, type Look } from '@/lib/canopy/themes'
+import { useReader } from '@/lib/query/use-read'
+import Aria from './Aria'
+import Frame from './Frame'
+import Lock, { type Entry, type People } from './Lock'
+import { Today } from './Today'
+import { useShift } from './use-shift'
+
+const Shop = dynamic(() => import('@/components/venue/VenueView3D'), { ssr: false })
+const keep = { get: (k: string) => { try { return localStorage.getItem('canopy.' + k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem('canopy.' + k, v) } catch { /* private window: it just isn't remembered */ } } }
+/** What the desktop app adds: leaving Canopy. In a browser there is nothing to leave. */
+const shell = () => (typeof window === 'undefined' ? undefined : (window as unknown as { canopyAPI?: { exitApp?: () => Promise<unknown> } }).canopyAPI)
+const readApps = (raw: string | null): CanopyApp[] => { try { return (JSON.parse(raw ?? '[]') as CanopyApp[]).filter(a => isPage(a?.route) && typeof a.name === 'string').slice(0, 40).map(a => pageApp(a.route!, a.name)) } catch { return [] } }
+const ago = (iso: string, now: Date) => { const m = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m` }
+const Icon = ({ a, s = 52 }: { a: CanopyApp; s?: number }) => a.icon ? <img src={`/canopy/icons/${a.icon}.webp`} alt="" width={s} height={s} draggable={false} /> : <i className="os-orb" style={{ width: s, height: s }} />
+
+export default function Desktop() {
+  const d = useShift(), read = useReader(), root = useRef<HTMLDivElement>(null), desk = useRef<HTMLDivElement>(null)
+  const [area, setArea] = useState<Area>({ w: 1200, h: 640 }), areaNow = useRef(area); areaNow.current = area
+  const [wins, act] = useReducer((w: Win[], x: Act) => step(w, x, areaNow.current), [])
+  const [booted, setBooted] = useState(false), [gate, setGate] = useState<'welcome' | 'locked' | null>('welcome'), [who, setWho] = useState<Entry>({ scope: 'owner', name: '' })
+  const [now, setNow] = useState(() => new Date()), [people, setPeople] = useState<People | null>(null), [online, setOnline] = useState(true)
+  const [look, setLook] = useState<Look>(LOOK), [slow, setSlow] = useState(false), [dock, setDock] = useState(DOCK), [kept, setKept] = useState<CanopyApp[]>([])
+  const [all, setAll] = useState(false), [arrange, setArrange] = useState(false), [q, setQ] = useState(''), [aria, setAria] = useState(false), [menus, setMenus] = useState<Record<string, boolean>>({})
+  const [drag, setDrag] = useState<{ id: string; hint: Fill } | null>(null)
+  const staff = who.scope === 'staff', industry = d.v?.business.industry ?? null
+  const apps = useMemo(() => appsFor(industry, staff, kept), [industry, staff, kept])
+  const find = useCallback((id: string) => [...APPS, ARIA, ...kept].find(a => a.id === id) ?? (id.startsWith('page:') ? pageApp(id.slice(5), 'Aria') : undefined), [kept])
+
+  // ── Start: what this computer remembers, then the size of the desktop, then whether it can keep up ──
+  useEffect(() => {
+    const k = readApps(keep.get('apps')); setKept(k); setLook(readLook(keep.get('look')))
+    try { const s = JSON.parse(keep.get('dock') ?? 'null') as string[] | null; if (Array.isArray(s)) setDock(s.filter(x => typeof x === 'string').slice(0, 12)) } catch { /* the usual dock */ }
+    act({ do: 'restore', wins: readSaved(keep.get('windows'), a => a.startsWith('page:') || [...APPS, ARIA].some(x => x.id === a)) })
+    if (keep.get('locked') === '1') setGate('locked')
+    setBooted(true); setOnline(navigator.onLine)
+    const net = () => setOnline(navigator.onLine), t = setInterval(() => setNow(new Date()), 5000)
+    window.addEventListener('online', net); window.addEventListener('offline', net)
+    return () => { clearInterval(t); window.removeEventListener('online', net); window.removeEventListener('offline', net) }
+  }, [])
+  useEffect(() => { const e = desk.current; if (!e) return; const o = new ResizeObserver(() => setArea({ w: e.clientWidth, h: e.clientHeight })); o.observe(e); return () => o.disconnect() }, [])
+  useEffect(() => { if (booted && !staff) keep.set('windows', JSON.stringify(wins)) }, [wins, booted, staff])
+  useEffect(() => { read<People>('/api/canopy/people').then(setPeople, () => setPeople(null)) }, [read])
+  // An open day goes straight to the desktop; only a closed shop stops at the first screen.
+  const passed = useRef(false)
+  useEffect(() => { if (!d.v || passed.current) return; passed.current = true; if (d.v.phase === 'running') setGate(g => (g === 'welcome' ? null : g)) }, [d.v])
+  useEffect(() => {
+    if (look.effects !== 'auto' || gate || !booted) return
+    let n = 0, last = 0, id = 0; const gaps: number[] = []
+    const tick = (t: number) => { if (last && !document.hidden) gaps.push(t - last); last = t; if (++n < 90) id = requestAnimationFrame(tick); else setSlow(tooSlow(gaps.slice(15))) }
+    const wait = setTimeout(() => { id = requestAnimationFrame(tick) }, 2500)
+    return () => { clearTimeout(wait); cancelAnimationFrame(id) }
+  }, [look.effects, gate, booted])
+
+  // ── Opening things ──
+  const launch = useCallback((a: CanopyApp, route?: string) => { act({ do: 'open', win: { id: a.id, app: a.id, title: a.name, route: route ?? a.route, w: a.w, h: a.h } }); setAll(false); setQ(''); setArrange(false) }, [])
+  const openPage = useCallback((route: string, name: string) => {
+    if (!isPage(route)) return
+    const own = APPS.find(a => a.route === route.split('?')[0])
+    setAria(false); launch(own ?? pageApp(route, name), route)
+  }, [launch])
+  const lock = () => { keep.set('locked', '1'); setAll(false); setAria(false); setGate('locked') }
+  function enter(e: Entry | null) {
+    keep.set('locked', '0')
+    if (e) { setWho(e); if (e.scope === 'staff') { act({ do: 'closeAll' }); const till = APPS.find(a => a.id === 'till')!; act({ do: 'open', win: { ...till, app: 'till', title: till.name } }) } else if (staff) act({ do: 'restore', wins: readSaved(keep.get('windows'), () => true) }) }
+    setGate(null)
+  }
+  const findNow = useCallback(() => { setAria(false); setAll(true) }, [])
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (gate) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); findNow() } else if (e.key === 'Escape') { setAll(false); setAria(false); setArrange(false) } }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [gate, findNow])
+
+  const change = (l: Partial<Look>) => setLook(o => { const n = { ...o, ...l }; keep.set('look', JSON.stringify(n)); return n })
+  const pin = (id: string) => setDock(o => { const n = o.includes(id) ? o.filter(x => x !== id) : [...o, id].slice(-12); keep.set('dock', JSON.stringify(n)); return n })
+  const keepApp = (a: CanopyApp, on: boolean) => { setKept(o => { const n = on ? [...o.filter(x => x.id !== a.id), a] : o.filter(x => x.id !== a.id); keep.set('apps', JSON.stringify(n)); return n }); if (!on && dock.includes(a.id)) pin(a.id) }
+
+  const theme = themeOf(look.theme), light = look.effects === 'light' || (look.effects === 'auto' && slow), dockAt = look.dock === 'theme' ? theme.dock : look.dock, active = front(wins)
+  const awake = d.v ? d.v.phase === 'running' : false
+  const docked = [...(staff ? apps : dock.map(find).filter((a): a is CanopyApp => !!a && (a.group === 'Yours' || !a.fits || a.fits(industry)))), ...wins.filter(w => !staff && !dock.includes(w.app)).map(w => find(w.app) ?? pageApp(w.route ?? '', w.title)).map((a, i) => ({ ...a, name: wins.filter(w => !dock.includes(w.app))[i]?.title ?? a.name }))]
+  const half = staff ? docked.length : Math.ceil(docked.length / 2)
+  const dockButton = (a: CanopyApp) => { const w = wins.find(x => x.id === a.id), on = !!w && !w.hidden; return <button key={a.id} data-app={a.id} className={on && active?.id === a.id ? 'front' : ''} aria-label={a.name} onClick={() => { setAria(false); if (w && on && active?.id === a.id && !all) act({ do: 'hide', id: a.id }); else launch(a, w?.route ?? undefined) }}><Icon a={a} /><span>{a.name}</span>{w && <i />}</button> }
+  /** Windows grow out of their dock icon and go back to it. */
+  const home = (id: string) => { const b = root.current?.querySelector(`.os-dock [data-app="${CSS.escape(id)}"]`)?.getBoundingClientRect(), k = desk.current?.getBoundingClientRect(); return b && k ? { x: b.left + b.width / 2 - k.left, y: b.top + b.height / 2 - k.top } : { x: area.w / 2, y: area.h } }
+
+  // ── Moving and sizing: the pointer is captured by the handle, and pages underneath are held still ──
+  function grab(e: React.PointerEvent<HTMLElement>, w: Win, side: '' | 'e' | 's' | 'se' | 'w') {
+    if (e.button || area.w < NARROW || (e.target as Element).closest('button')) return
+    const box = drawn(w, area), k = desk.current!.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, el = e.currentTarget; let moved = false, hint: Fill = null
+    act({ do: 'focus', id: w.id }); el.setPointerCapture(e.pointerId)
+    const go = (m: PointerEvent) => {
+      const dx = m.clientX - sx, dy = m.clientY - sy
+      if (!moved && Math.hypot(dx, dy) < 5) return
+      moved = true
+      if (side) act({ do: 'size', id: w.id, box: { x: side === 'w' ? Math.min(box.x + dx, box.x + box.w - 340) : box.x, y: box.y, w: side === 's' ? box.w : side === 'w' ? box.w - dx : box.w + dx, h: side === 'e' || side === 'w' ? box.h : box.h + dy } })
+      else { // a filled window shrinks back to its own size under the pointer
+        const x = w.fill ? m.clientX - k.left - w.w * ((sx - k.left - box.x) / box.w) : box.x + dx
+        act({ do: 'move', id: w.id, x, y: Math.max(0, box.y + dy) }); hint = edgeFill(m.clientX - k.left, m.clientY - k.top, area)
+      }
+      setDrag({ id: w.id, hint })
+    }
+    const end = () => { el.removeEventListener('pointermove', go); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); if (moved && hint) act({ do: 'fill', id: w.id, fill: hint }); setDrag(null) }
+    el.addEventListener('pointermove', go); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end)
+  }
+
+  const shown = search(q, apps, staff), groups = (['Sell', 'Run', 'You', 'Yours'] as const).map(g => ({ g, l: shown.filter(a => a.group === g) })).filter(x => x.l.length)
+  const vines = aria ? wins.filter(w => !w.hidden).sort((a, b) => b.z - a.z).slice(0, 3).map(w => drawn(w, area)) : []
+  return <div ref={root} className="os" data-dock={dockAt} data-light={light || undefined} data-big={look.big || undefined} data-gate={gate ?? undefined} data-awake={awake || undefined} data-drag={drag ? '' : undefined} style={{ ...theme.vars, '--soft': `url(${theme.soft})` } as React.CSSProperties}>
+    <div className="os-art" style={{ backgroundImage: `url(${theme.art})` }} aria-hidden="true">{!light && theme.id === 'forest' && [...Array(14)].map((_, i) => <i key={i} style={{ left: `${(i * 37 + 11) % 97}%`, top: `${(i * 53 + 17) % 91}%`, animationDelay: `${-i * 1.7}s`, animationDuration: `${7 + (i % 5) * 2}s` }} />)}</div>
+
+    <header className="os-bar">
+      <button onClick={() => launch(find('today')!)} disabled={staff}><b>{d.v?.business.name ?? 'Canopy'}</b>{d.v?.phase === 'running' && d.v.shift ? <span><i />Open {ago(d.v.shift.opened_at, now)}</span> : d.v && <span>Closed</span>}</button>
+      <div>{!online && <span className="os-warn">No internet</span>}{staff && <span>{who.name}</span>}
+        <button onClick={() => act({ do: 'tile' })} aria-label="Arrange windows side by side" title="Side by side"><svg viewBox="0 0 20 20"><path d="M3 4h8v12H3zM13 4h4v5h-4zM13 11h4v5h-4z" /></svg></button>
+        <button onClick={() => act({ do: 'hideAll' })} aria-label="Show the desktop" title="Desktop"><svg viewBox="0 0 20 20"><path d="M3 4h14v10H3zM7 17h6" /></svg></button>
+        <button onClick={lock} aria-label="Lock" title="Lock"><svg viewBox="0 0 20 20"><path d="M5 9h10v7H5zM7 9V6.5a3 3 0 0 1 6 0V9" /></svg></button>
+        <span>{now.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span><time>{now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}</time></div>
+    </header>
+
+    <div ref={desk} className="os-desk">
+      {vines.length > 0 && <svg className="os-vines" aria-hidden="true" width={area.w} height={area.h}><defs><linearGradient id="os-vine" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor="var(--c-hot)" /><stop offset="1" stopColor="var(--c-orb2)" /></linearGradient></defs>
+        {vines.flatMap((b, i) => { const o = dockAt === 'left' ? { x: 0, y: area.h * 0.5 } : { x: area.w / 2, y: area.h }, tx = Math.max(b.x + 24, Math.min(b.x + b.w - 24, o.x + (i - 1) * 160)), ty = b.y + b.h; return [0, 1, 2].map(j => <path key={`${i}-${j}`} style={{ animationDelay: `${i * 90 + j * 70}ms` }} d={`M ${o.x} ${o.y} C ${o.x + (tx - o.x) * 0.2 + (j - 1) * 50} ${o.y - 70}, ${tx + (j - 1) * 60} ${ty + 90}, ${tx + (j - 1) * 34} ${ty}`} />) })}</svg>}
+      {wins.map(w => { const a = find(w.app), b = drawn(w, area), h = home(w.id), whole = b.w === area.w && b.h === area.h; return <section key={w.id} role="dialog" aria-label={w.title} aria-hidden={w.hidden || undefined} onPointerDownCapture={() => act({ do: 'focus', id: w.id })}
+        className={'os-win' + (active?.id === w.id ? ' front' : '') + (w.hidden ? ' away' : '') + (whole ? ' whole' : '') + (aria && !w.hidden ? ' lit' : '') + (drag?.id === w.id ? ' held' : '')}
+        style={{ left: b.x, top: b.y, width: b.w, height: b.h, zIndex: w.z, '--hx': `${h.x - b.x}px`, '--hy': `${h.y - b.y}px`, '--bx': `${-b.x}px`, '--by': `${-b.y}px` } as React.CSSProperties}>
+        <header onPointerDown={e => grab(e, w, '')} onDoubleClick={() => act({ do: 'fill', id: w.id, fill: w.fill === 'full' ? null : 'full' })}>
+          {a && <Icon a={a} s={24} />}<h2>{w.title}</h2>
+          {w.route && !staff && <button className={menus[w.id] ? 'on' : ''} aria-pressed={!!menus[w.id]} aria-label="This app’s own menu" title="Menu" onClick={() => setMenus(m => ({ ...m, [w.id]: !m[w.id] }))}><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h8" /></svg></button>}
+          <button aria-label="Hide" title="Hide" onClick={() => act({ do: 'hide', id: w.id })}><svg viewBox="0 0 20 20"><path d="M5 14h10" /></svg></button>
+          <button className="os-wide" aria-label={w.fill === 'full' ? 'Smaller' : 'Fill the screen'} title={w.fill === 'full' ? 'Smaller' : 'Fill'} onClick={() => act({ do: 'fill', id: w.id, fill: w.fill === 'full' ? null : 'full' })}><svg viewBox="0 0 20 20"><path d={w.fill === 'full' ? 'M8 4v4H4M12 16v-4h4' : 'M12 4h4v4M8 16H4v-4'} /></svg></button>
+          <button aria-label={`Close ${w.title}`} title="Close" onClick={() => act({ do: 'close', id: w.id })}><svg viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg></button>
+        </header>
+        <div className="os-body">{w.app === 'today' ? <Today d={d} onOpen={openPage} />
+          : w.app === 'look' ? <LookApp look={look} change={change} light={light} />
+          : w.app === 'shop' ? (d.v ? <Shop businessId={d.v.business.id} /> : null)
+          : w.route ? <Frame key={w.route} route={w.route} title={w.title} menu={!!menus[w.id]} held={!!drag} onFocus={() => { act({ do: 'focus', id: w.id }); setAria(false) }} onFind={findNow} onOpen={openPage} /> : null}</div>
+        {!whole && (['w', 'e', 's', 'se'] as const).map(s => <i key={s} className={'os-size ' + s} onPointerDown={e => grab(e, w, s)} />)}
+      </section> })}
+      {drag?.hint && <div className={'os-hint ' + drag.hint} />}
+      {!gate && !all && !wins.some(w => !w.hidden) && <div className="os-clock"><p>{now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m/i, '')}</p>{d.v?.phase === 'running' && d.v.sales ? <span>{`$${d.v.sales.total.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} so far today`}</span> : null}</div>}
+    </div>
+
+    {all && <div className="os-all" role="dialog" aria-label="All apps" onClick={e => { if (e.target === e.currentTarget) { setAll(false); setArrange(false) } }}>
+      <form onSubmit={e => { e.preventDefault(); if (shown[0]) launch(shown[0]); else if (q.trim() && !staff) { launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(q.trim())}`) } }}><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Find or ask anything" aria-label="Find or ask anything" />{!staff && <button type="button" className="os-btn" aria-pressed={arrange} onClick={() => setArrange(x => !x)}>{arrange ? 'Done' : 'Arrange'}</button>}</form>
+      {arrange && <p className="os-tip">Tap an app to put it in the dock or take it out.</p>}
+      {groups.map(({ g, l }) => <section key={g}><h2>{g}</h2><div>{l.map(a => { const mine = kept.some(k => k.id === a.id), page = a.id.startsWith('page:'); return <div key={a.id} className="os-app"><button onClick={() => (arrange ? pin(a.id) : launch(a))} aria-pressed={arrange ? dock.includes(a.id) : undefined}><Icon a={a} s={72} /><span>{a.name}</span>{arrange && dock.includes(a.id) && <i>In dock</i>}</button>{page && !staff && (mine ? arrange && <button className="os-link" onClick={() => keepApp(a, false)}>Remove</button> : <button className="os-link" onClick={() => keepApp(a, true)}>Keep as an app</button>)}</div> })}</div></section>)}
+      {!groups.length && !staff && <button className="os-btn os-hot" onClick={() => launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(q.trim())}`)}>Ask Aria: {q}</button>}
+      {!groups.length && staff && <p className="os-tip">Nothing by that name.</p>}
+      {shell()?.exitApp && !staff && !q && <button className="os-link os-exit" onClick={() => { if (window.confirm('Leave Canopy? The shop stays as it is.')) void shell()?.exitApp?.() }}>Leave Canopy</button>}
+    </div>}
+
+    {aria && !gate && <Aria businessId={d.v?.business.id ?? null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
+
+    <nav className="os-dock" aria-label="Dock">{docked.slice(0, half).map(dockButton)}
+      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}><i className="os-orb" /><span>Aria</span></button>}
+      {docked.slice(half).map(dockButton)}
+      <button aria-label="All apps" aria-expanded={all} onClick={() => { setAria(false); setAll(x => !x); setQ('') }}><svg className="os-grid" viewBox="0 0 24 24">{[5, 12, 19].flatMap(y => [5, 12, 19].map(x => <circle key={`${x}${y}`} cx={x} cy={y} r="2.1" />))}</svg><span>All apps</span></button>
+    </nav>
+
+    {gate && <Lock mode={gate} d={d} people={people} now={now} onIn={enter} />}
+  </div>
+}
+
+function LookApp({ look, change, light }: { look: Look; change: (l: Partial<Look>) => void; light: boolean }) {
+  const pick = <K extends keyof Look>(k: K, o: Array<[Look[K], string]>) => <div className="os-pick" role="group">{o.map(([v, n]) => <button key={String(v)} aria-pressed={look[k] === v} onClick={() => change({ [k]: v } as Partial<Look>)}>{n}</button>)}</div>
+  return <div className="cn-pad os-look"><h3>Theme</h3><div className="os-themes">{THEMES.map(t => <button key={t.id} aria-pressed={look.theme === t.id} onClick={() => change({ theme: t.id })}><span style={{ backgroundImage: `url(${t.art})` }} />{t.name}</button>)}</div>
+    <h3>Dock</h3>{pick('dock', [['theme', 'As the theme has it'], ['bottom', 'Bottom'], ['left', 'Left']])}
+    <h3>Size</h3>{pick('big', [[false, 'Normal'], [true, 'Bigger, for touch']])}
+    <h3>Movement and glow</h3>{pick('effects', [['auto', 'Let Canopy choose'], ['full', 'Everything'], ['light', 'Less, for a slower computer']])}{look.effects === 'auto' && <p>{light ? 'This computer runs smoother with less, so some of it is off.' : 'Everything is on.'}</p>}</div>
+}
