@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { formatAuDate } from '@/lib/date-au'
-import type { Payslip } from '@/lib/staff/payslip'
+import { slipState, type Payslip } from '@/lib/staff/payslip'
 import { useReader } from '@/lib/query/use-read'
 import PayslipBody from '@/components/staff/PayslipBody'
 
@@ -25,7 +25,7 @@ export default function PrintPayslips() {
     {d && !d.payslips.length && <p style={{ fontSize: 15 }}>There is nobody in this pay run.</p>}
     {d?.payslips.map((p, i) => <section key={(p.staff_member_id ?? '') + i} className="slip" style={{ border: '1px solid #DDE5DF', borderRadius: 14, padding: 18, marginBottom: 14 }}>
       <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px' }}>Pay slip</h1>
-      <p style={{ fontSize: 14.5, margin: '0 0 10px', lineHeight: 1.5 }}>{formatAuDate(p.period.from)} to {formatAuDate(p.period.to)}. {p.paid_on ? `Paid ${formatAuDate(p.paid_on)}.` : <b>Draft: this pay run is not approved, so nobody has been paid.</b>}</p>
+      <p style={{ fontSize: 14.5, margin: '0 0 10px', lineHeight: 1.5 }}>{formatAuDate(p.period.from)} to {formatAuDate(p.period.to)}. {p.paid_on ? `${slipState(p)}.` : p.approved ? <b>{slipState(p)}.</b> : <b>Draft: this pay run is not approved, so nobody has been paid.</b>}</p>
       <PayslipBody p={p} fundNote="The super fund is not on file." />
       {p.notes.map(n => <p key={n} style={{ fontSize: 14, color: '#55655C', margin: '6px 0 0' }}>{n}</p>)}
     </section>)}

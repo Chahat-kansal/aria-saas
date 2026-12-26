@@ -6,7 +6,7 @@ export const money = (c: number) => '$' + ((Number(c) || 0) / 100).toFixed(2)
 const Row = ({ a, b, bold }: { a: string; b: string; bold?: boolean }) => <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0', fontSize: 15, fontWeight: bold ? 700 : 400, borderTop: '1px solid ' + T.line }}><span>{a}</span><span style={{ whiteSpace: 'nowrap' }}>{b}</span></div>
 export default function PayslipBody({ p, fundNote }: { p: Payslip; /** What to say when the super fund is not on file; it differs for the person and their employer. */ fundNote: string }) {
   return <>
-    <p style={{ fontSize: 14.5, margin: '0 0 6px', lineHeight: 1.5 }}>{p.employer.name || 'Employer name not recorded'}{p.employer.abn ? ` · ABN ${p.employer.abn}` : ''}<br />{p.employee}</p>
+    <p style={{ fontSize: 14.5, margin: '0 0 6px', lineHeight: 1.5 }}>{p.employer.name || 'Employer name not recorded'}{p.employer.abn ? ` · ABN ${p.employer.abn}` : ' · ABN not recorded'}<br />{p.employee}</p>
     {p.ordinary.hours > 0 && <Row a={`${p.ordinary.hours} hours at ${money(p.ordinary.rate_cents)}`} b={money(p.ordinary.cents)} />}
     {p.penalties_cents > 0 && <Row a="Penalty rates, overtime and loadings" b={money(p.penalties_cents)} />}
     {/* TEAM-7 — the same pay for the hours, split by type. It is the working of the lines above, not more money, so it sits apart from the amounts column. */}
