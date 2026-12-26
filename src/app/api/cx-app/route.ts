@@ -9,6 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { businessToday } from '@/lib/date-au'
 import { allRows } from '@/lib/pos/read-all'
 import { pointRewards, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
+import { optionCents } from '@/lib/pos/option-price'
 import { DIETARY } from '@/lib/cx/app-doc'
 import { loadAppOrThrow, outOn, saveApp } from '@/lib/cx/app-settings'
 import { ensureScratchRule } from '@/lib/cx/visit-card-store'
@@ -28,16 +29,16 @@ async function _GET(_req: Request, _ctx: unknown, { businessId }: BusinessContex
     loadAppOrThrow(businessId),
     supabaseAdmin.from('businesses').select('slug, name, timezone').eq('id', businessId).maybeSingle(),
     allRows(supabaseAdmin.from('pos_products').select('id, name, description, price, image_url, status, ordering_mode').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('name').order('id')),
-    supabaseAdmin.from('pos_modifier_groups').select('id, name').eq('business_id', businessId).order('name'),
-    supabaseAdmin.from('pos_modifiers').select('id, name, group_id').eq('business_id', businessId).eq('is_active', true).order('display_order', { nullsFirst: false }).order('name'),
-    supabaseAdmin.from('pos_product_modifier_groups').select('product_id, group_id, pos_products!inner(business_id)').eq('pos_products.business_id', businessId),
+    supabaseAdmin.from('pos_modifier_groups').select('id, name, selection_type, max_selections').eq('business_id', businessId).order('name'),
+    supabaseAdmin.from('pos_modifiers').select('id, name, group_id, price_cents, price_adjustment, is_default').eq('business_id', businessId).eq('is_active', true).order('display_order', { nullsFirst: false }).order('name'),
+    supabaseAdmin.from('pos_product_modifier_groups').select('product_id, group_id, override_max, pos_products!inner(business_id)').eq('pos_products.business_id', businessId),
     supabaseAdmin.from('loyalty_reward_rules').select('id, rule_type, threshold_value, config').eq('business_id', businessId).eq('is_active', true),
   ])
   const failed = biz.error ?? products.error ?? groups.error ?? options.error ?? links.error ?? rules.error
   if (failed) { console.error('[cx-app] read failed:', failed.message); return NextResponse.json({ error: 'This could not be loaded. Please try again.' }, { status: 500 }) }
   return NextResponse.json({
     app, out: Array.from(outOn(app, businessToday(biz.data?.timezone as string | null))), slug: biz.data?.slug ?? null, name: biz.data?.name ?? '',
-    products: products.data ?? [], groups: groups.data ?? [], options: options.data ?? [], links: (links.data ?? []).map(l => ({ product_id: l.product_id, group_id: l.group_id })),
+    products: products.data ?? [], groups: groups.data ?? [], options: (options.data ?? []).map(({ price_cents, price_adjustment, ...o }) => ({ ...o, price: optionCents({ price_cents, price_adjustment }) / 100 })), links: (links.data ?? []).map(l => ({ product_id: l.product_id, group_id: l.group_id, max: l.override_max })),
     rewards: pointRewards((rules.data ?? []) as RewardRuleRow[]).map(r => ({ id: r.id, label: r.label, cost: r.cost })),
   })
 }
