@@ -13,7 +13,7 @@ const cache = (m: Map<string, Response>) => ({ put: async (k: string | Request, 
 beforeEach(() => {
   on = {}; stores = new Map()
   const caches = { open: async (n: string) => { if (!stores.has(n)) stores.set(n, new Map()); return cache(stores.get(n)!) }, keys: async () => [...stores.keys()], delete: async (n: string) => stores.delete(n) }
-  vm.runInNewContext(CODE, { self: { location: { origin: O }, addEventListener: (t: string, f: (e: unknown) => void) => { on[t] = f }, skipWaiting() {}, clients: {}, registration: {} }, caches, fetch: async (r: Request) => server(new URL(r.url).pathname), Response, Headers, Request, URL, Date, console, indexedDB: {} })
+  vm.runInNewContext(CODE, { self: { location: { origin: O }, addEventListener: (t: string, f: (e: unknown) => void) => { on[t] = f }, skipWaiting() {}, clients: {}, registration: {} }, caches, fetch: async (r: Request | string) => server(new URL(typeof r === 'string' ? r : r.url, O).pathname), Response, Headers, Request, URL, Date, console, indexedDB: {} })
 })
 const HOME = '/api/staff/portal/home', SHIFTS = '/api/staff/portal/schedule?view=roster'
 const get = async (p: string) => { let a: Promise<Response> | null = null; on.fetch({ request: new Request(O + p), respondWith: (r: Promise<Response>) => { a = r } }); const r = await a!; await new Promise(f => setTimeout(f, 5)); return r }
@@ -31,5 +31,14 @@ describe('the staff app with no signal', () => {
     as('sam'); await get(SHIFTS); await get(HOME); server = () => new Response('{}', { status: 500 }); await get(HOME); gone(); expect((await get(SHIFTS)).status).toBe(200)
     server = () => new Response('{}', { status: 401 }); await get(HOME); gone(); await expect(get(SHIFTS)).rejects.toThrow(); await expect(get(HOME)).rejects.toThrow()
   })
+  it('one open is enough: with neither page nor answer loaded through the worker, Home and Shifts are made ready, with their code', async () => {
+    const asked: string[] = [], made = async () => { const w: Promise<unknown>[] = []; on.message({ data: { type: 'staff-ready' }, waitUntil: (p: Promise<unknown>) => w.push(p) }); await Promise.all(w) }
+    server = p => { asked.push(p); return p.startsWith('/staff') ? new Response(`<script src="/_next/static/chunks/app${p}/page-1.js?dpl=9"></script><link href="/_next/static/css/a.css"/><script>["static/chunks/7-x.js"]</script>`, { status: 200 }) : p.startsWith('/_next') ? new Response('code') : new Response(JSON.stringify({ p }), { status: 200, headers: { 'X-Aria-For': 'sam' } }) }
+    await made(); const first = asked.length; await made(); expect(asked).toHaveLength(first)   // not again for ten minutes
+    gone(); for (const p of [SHIFTS, HOME]) expect((await get(p)).headers.get('X-Aria-Kept')).toBe('1')
+    for (const p of ['/staff/portal', '/staff/portal/schedule']) { let a: Promise<Response> | null = null; on.fetch({ request: { method: 'GET', url: O + p, mode: 'navigate', headers: new Headers() }, respondWith: (r: Promise<Response>) => { a = r } }); expect(await (await a!).text()).toContain('page-1.js') }
+    for (const p of ['/_next/static/chunks/app/staff/portal/schedule/page-1.js', '/_next/static/css/a.css', '/_next/static/chunks/7-x.js']) expect(await (await get(p)).text()).toBe('code')
+  })
+  it('nobody signed in: nothing is kept', async () => { server = () => new Response('{}', { status: 401 }); const w: Promise<unknown>[] = []; on.message({ data: { type: 'staff-ready' }, waitUntil: (p: Promise<unknown>) => w.push(p) }); await Promise.all(w); gone(); await expect(get(HOME)).rejects.toThrow(); expect(stores.get('staff-v1-pages')?.size ?? 0).toBe(0) })
   it('the wall tablet’s list is not touched by that', async () => { as('sam'); await get('/api/staff/portal/kiosk'); await get(HOME); server = () => new Response('{}', { status: 401 }); await get(HOME); gone(); expect((await get('/api/staff/portal/kiosk')).headers.get('X-Aria-Kept')).toBe('1') })
 })

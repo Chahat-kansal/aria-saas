@@ -34,9 +34,10 @@ async function _GET(req: Request) {
 
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error
-  if (qp.params.get('view') === 'roster') return NextResponse.json(await loadMyRoster(identity))
+  const mine = { headers: { 'X-Aria-For': identity.staff_member_id } }   // TEAM-8 — whose answer this is: the worker keeps no copy that does not say (public/staff-sw.js)
+  if (qp.params.get('view') === 'roster') return NextResponse.json(await loadMyRoster(identity), mine)
   const shifts = await getOwnShifts(identity.staff_member_id, identity.business_id, 4)
-  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) }, { headers: { 'X-Aria-For': identity.staff_member_id } })   // TEAM-8 — whose answer this is, for the worker's kept copy
+  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) }, mine)
 }
 
 async function _POST(req: Request) {

@@ -234,5 +234,7 @@ describe('S3 — a lost phone', () => {
   it('the agreed addresses do the same, and Home and Shifts say whose answer they are', async () => {
     as('u-owner'); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'off' })).body).toEqual({ ok: true, portal_enabled: false }); expect(of(SAM).portal_enabled).toBe(false); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'on' })).status).toBe(200); expect(of(SAM).portal_enabled).toBe(true)
     phone(-1); const r = await (SHIFTS as unknown as (r: Request) => Promise<Response>)(new Request('http://t/x')); expect(r.headers.get('X-Aria-For')).toBe(SAM)
+    // The whole roster is the one the page asks for. Without its owner's name on it the worker drops it at the next open of Home (portal run 2).
+    const whole = await (SHIFTS as unknown as (r: Request) => Promise<Response>)(new Request('http://t/x?view=roster')); expect(whole.status).toBe(200); expect(whole.headers.get('X-Aria-For')).toBe(SAM)
   })
 })

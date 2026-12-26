@@ -123,6 +123,14 @@ function Shell({ children }: { children: ReactNode }) {
     router.replace('/staff/login')
   }
   useStillIn(!isPublicPage && !isKiosk && !checking, () => void leave())
+  // TEAM-8 (bar 9) — once signed in, the worker keeps Home and Shifts for opening with no signal, whichever page was opened (public/staff-sw.js, "made ready").
+  const signedIn = !checking && !isKiosk && !!pathname?.startsWith('/staff/portal')
+  useEffect(() => {
+    if (!signedIn || !('serviceWorker' in navigator)) return
+    const ask = () => { if (document.visibilityState !== 'hidden') navigator.serviceWorker.ready.then(r => r.active?.postMessage({ type: 'staff-ready' })).catch(() => undefined) }
+    ask(); document.addEventListener('visibilitychange', ask)
+    return () => document.removeEventListener('visibilitychange', ask)
+  }, [signedIn])
 
   if (!isPublicPage && !isKiosk && checking) {
     return (

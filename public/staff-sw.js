@@ -35,6 +35,57 @@ async function keep(cache, key, res) {
   await cache.put(key, new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers }));
 }
 
+// What a fresh answer does to the kept copies. The answer itself is not used up: it still goes to the page.
+async function settle(cacheName, cache, key, path, res) {
+  if (cacheName === DATA && OWN_DATA.includes(path)) {
+    if (res.status === 401) return dropOwn(cache);
+    if (!res.ok) return undefined;
+    const copy = res.clone();
+    await dropOwn(cache, res.headers.get('X-Aria-For'));
+    return keep(cache, key, copy);
+  }
+  return res && res.ok ? keep(cache, key, res.clone()) : undefined;
+}
+
+// ── MADE READY ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// One ordinary open of any staff page is enough for Home and Shifts to open later with no signal. The app asks for this when it opens
+// (StaffShell.tsx): on a first visit the pages were loaded before this worker was in charge, and somebody who only opens Home never loads Shifts.
+const READY_DATA = ['/api/staff/portal/home', '/api/staff/portal/schedule?view=roster'];
+const READY_PAGES = ['/staff/portal', '/staff/portal/schedule'];
+const FRESH_MS = 10 * 60 * 1000;
+const isFresh = (r) => !!r && Date.now() - Date.parse(r.headers.get('X-Aria-Saved-At') || '') < FRESH_MS;
+async function makeReady() {
+  const data = await caches.open(DATA);
+  for (const p of READY_DATA) {
+    if (isFresh(await data.match(p))) continue;
+    const res = await fetch(new Request(new URL(p, self.location.origin), { credentials: 'include' }));
+    await settle(DATA, data, p, new URL(p, self.location.origin).pathname, res);
+    if (res.status === 401) return; // nobody is signed in: nothing more to get ready
+  }
+  const pages = await caches.open(PAGES), code = await caches.open(CODE);
+  for (const p of READY_PAGES) {
+    if (isFresh(await pages.match(p))) continue;
+    const res = await fetch(new Request(new URL(p, self.location.origin), { credentials: 'include', headers: { Accept: 'text/html' } }));
+    if (!res.ok || res.redirected) continue;
+    const html = await res.clone().text();
+    // The page's own code and looks first, so a kept page never opens without them.
+    const parts = new Set([...html.matchAll(/static\/(?:chunks|css)\/[^"'\\\s)?<>]+\.(?:js|css)/g)].map((m) => '/_next/' + m[0]));
+    await Promise.all([...parts].map(async (u) => {
+      if (await code.match(u)) return;
+      const c = await fetch(u);
+      if (!c.ok) throw new Error('not kept: ' + u);
+      await code.put(u, c);
+    }));
+    await keep(pages, p, res);
+  }
+}
+let gettingReady = null;
+self.addEventListener('message', (event) => {
+  if (!event.data || event.data.type !== 'staff-ready') return;
+  gettingReady = gettingReady || makeReady().catch(() => undefined).finally(() => { gettingReady = null; });
+  event.waitUntil(gettingReady);
+});
+
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -67,10 +118,7 @@ async function freshFirst(request, cacheName, key) {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(request);
-    if (cacheName === DATA && OWN_DATA.includes(new URL(request.url).pathname)) {
-      if (res.status === 401) await dropOwn(cache);
-      else if (res.ok) { await dropOwn(cache, res.headers.get('X-Aria-For')); keep(cache, key, res.clone()).catch(() => undefined); }
-    } else if (res && res.ok) cache.put(key || request, res.clone());
+    settle(cacheName, cache, key || request, new URL(request.url).pathname, res).catch(() => undefined);
     return res;
   } catch (err) {
     const kept = await cache.match(key || request);
