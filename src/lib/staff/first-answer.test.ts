@@ -59,7 +59,7 @@ describe('where it is sent and kept', () => {
   })
   it('only a browser opening Home, on a phone without the app’s worker, is answered with it', async () => {
     const conf = (await import(/* @vite-ignore */ path.resolve(SRC, '../next.config.mjs'))).default as { rewrites: () => Promise<{ beforeFiles: unknown[] } & Record<string, unknown>> }
-    expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: SEND_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }, { type: 'header', key: 'sec-ch-ua' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }, { type: 'query', key: PLAIN }] }] })
+    expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: SEND_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }, { type: 'query', key: PLAIN }] }] })
     expect([FIRST_PATH, '/staff/portal/schedule', null].map(seenPath)).toEqual([HOME_PATH, '/staff/portal/schedule', '']); expect(read('app/staff/portal/page.tsx')).not.toMatch(/firstAnswer|cookies|headers/)
   })
 })

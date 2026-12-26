@@ -13,10 +13,10 @@ process.env.NEXT_PUBLIC_BUILD_ID = BUILD_ID
 
 // TEAM-8 — the very first open of the staff app's Home, on a phone the app's worker does not look after yet, is answered with the person's next shift already in the page
 // (src/lib/staff/first-path.ts). Only a browser opening the page itself asks for a "document". Moving about in the app does not, and nor does anything that goes through a worker: that
-// matters, because a worker from before this (26 Dec 2026) keeps every page it carries, and must never be handed one with somebody's shifts in it. Measured in Chromium, which
-// also says "sec-ch-ua"; the others get the plain page. Second barrier: the answer says "Vary: *", which no worker can keep (app/staff-first-answer/send). A browser that does not say what it is opening
+// matters, because a worker from before this (26 Dec 2026) keeps every page it carries, and must never be handed one with somebody's shifts in it. Measured with that very worker in
+// Chromium, Firefox and WebKit. Second barrier: the answer says "Vary: *", which no worker can keep (app/staff-first-answer/send). A browser that does not say what it is opening
 // (iPhones before 16.4) gets the plain page.
-const FIRST_OPEN = { source: '/staff/portal', has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }, { type: 'header', key: 'sec-ch-ua' }], missing: [{ type: 'cookie', key: 'aria-staff-app' }, { type: 'query', key: 'plain' }] }
+const FIRST_OPEN = { source: '/staff/portal', has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }], missing: [{ type: 'cookie', key: 'aria-staff-app' }, { type: 'query', key: 'plain' }] }
 
 const nextConfig = {
   // M23 — only for counting requests on the test bench (scripts/phone-pass/rq-flow.mjs): never set in Vercel.
