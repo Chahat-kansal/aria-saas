@@ -82,7 +82,8 @@ describe('reading a business', () => {
     expect(c.group).toBe('coffee')
     expect(by(c, 'goods').yours).toBe(40)   // 180 × $2 over $900 of lattes without GST
     expect(by(c, 'labour').yours).toBe(30)  // $300 over $1,000, today left out
-    expect(c.yearly).toBeCloseTo((100_000 * 365) / 200, -3)
+    // 200 days ago can be the 201st calendar day: Melbourne's clocks changed in between, so for an hour after midnight the first sale is a day further back.
+    expect([200, 201].map(d => Math.round((100_000 * 365) / d))).toContain(Math.round(c.yearly!))
     expect(by(c, 'rent').verdict).toBe('unknown')
   })
   it('a cost typed for a whole carton is not shown as a result: it names the item to check', async () => {
