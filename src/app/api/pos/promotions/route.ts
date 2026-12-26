@@ -48,7 +48,8 @@ const PROMO_TYPE_MAP: Record<string, string> = {
 
 function normPromoPayload(body: Record<string, unknown>, bid?: string): Record<string, unknown> {
   const rawType = String(body.promotion_type ?? body.discount_type ?? body.type ?? 'percent_off')
-  const promotion_type = PROMO_TYPE_MAP[rawType] ?? rawType
+  // TILL-EIGHT-1 — "Buy 3 @ 10% off" was turned into buy-one-get-one, which gave a whole item away.
+  const promotion_type = rawType === 'multibuy' && body.discount_percent != null ? 'multibuy' : PROMO_TYPE_MAP[rawType] ?? rawType
   const p: Record<string, unknown> = { ...body, promotion_type }
   // cleanup legacy keys
   delete p.type; delete p.discount_type; delete p.is_active

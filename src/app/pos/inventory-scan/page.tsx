@@ -88,6 +88,7 @@ export default function InventoryScanPage() {
   const [loading, setLoading]     = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone]           = useState(false);
+  const [doneMsg, setDoneMsg]     = useState('');
   const [toast, setToast]         = useState<{ msg: string; type: 'ok' | 'warn' } | null>(null);
   // Quick-create state
   const [creating, setCreating]   = useState(false);
@@ -152,19 +153,16 @@ export default function InventoryScanPage() {
     };
     setEntries(prev => [entry, ...prev]);
 
-    // Inline stock patch for count/replenish/receive/expiry — no session needed
-    if (product?.id && bid) {
-      const patch: Record<string, unknown> = {};
-      if (mode === 'count')     patch.stock_quantity = qty;
-      if (mode === 'receive')   patch.stock_quantity = (product.stock_quantity ?? 0) + qty;
-      if (mode === 'replenish') { patch.qty_backroom = Math.max(0, qtyBackroom - qty); patch.stock_quantity = (product.stock_quantity ?? 0) + qty; }
-      if (mode === 'expiry' && expiryInput) patch.expiry_date = expiryInput;
-      if (Object.keys(patch).length) {
-        fetch(`/api/pos/products/${product.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
-      }
+    // TILL-EIGHT-1 — counts and deliveries are applied once, on Finish (submitSession). Back room and expiry save here.
+    if (product?.id && bid && (mode === 'replenish' || (mode === 'expiry' && expiryInput))) {
+      const patch = mode === 'expiry' ? { expiry_date: expiryInput } : { qty_backroom: Math.max(0, qtyBackroom - qty) };
+      const name = product.name;
+      fetch(`/api/pos/products/${product.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+        .then(r => { if (!r.ok) showToast(`${name} was not saved. Scan it again.`, 'warn'); })
+        .catch(() => showToast(`${name} was not saved. Scan it again.`, 'warn'));
     }
 
-    const label = mode === 'count' ? `→ ${qty}` : mode === 'receive' ? `+${qty}` : mode === 'replenish' ? `floor +${qty}, backroom −${qty}` : mode === 'expiry' ? expiryInput : `×${qty}`;
+    const label = mode === 'count' ? `→ ${qty}` : mode === 'receive' ? `+${qty}` : mode === 'replenish' ? `${qty} moved to the floor` : mode === 'expiry' ? expiryInput : `×${qty}`;
     showToast(`${entry.product_name} ${label}`);
     clearScan();
   }
@@ -177,7 +175,7 @@ export default function InventoryScanPage() {
       body: JSON.stringify({
         business_id: bid, barcode, name: newName.trim(),
         price: parseFloat(newPrice) || 0, cost_price: parseFloat(newCost) || null,
-        stock_quantity: qty, qty_backroom: qtyBackroom,
+        stock_quantity: 0, qty_backroom: qtyBackroom, // Finish adds the scanned amount
         shelf_capacity: parseInt(newShelf) || null,
       }),
     });
@@ -190,12 +188,14 @@ export default function InventoryScanPage() {
   async function submitSession() {
     if (!bid) return;
     setSubmitting(true);
-    // For order mode — create a purchase order record
-    if (mode === 'order' && entries.length > 0) {
-      await fetch('/api/pos/mobile-session', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: bid, session_type: 'order', scanned_items: entries }),
-      });
+    if ((mode === 'order' || mode === 'count' || mode === 'receive') && entries.length > 0) {
+      const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+      const made = await post('/api/pos/mobile-session', { business_id: bid, session_type: mode, scanned_items: entries });
+      const id = (await made?.json().catch(() => null))?.session?.id;
+      const sent = made?.ok && id ? await post(`/api/pos/mobile-session/${id}/submit`, {}) : null;
+      const d = await sent?.json().catch(() => null);
+      if (!sent?.ok) { showToast(d?.error ?? 'Not saved. Please try again.', 'warn'); setSubmitting(false); return; }
+      setDoneMsg(d?.message ?? '');
     }
     setDone(true); setSubmitting(false);
   }
@@ -209,11 +209,11 @@ export default function InventoryScanPage() {
       alignItems: 'center', justifyContent: 'center', padding: 32, gap: 20 }}>
       <div style={{ fontSize: 56 }}>✅</div>
       <h1 style={{ fontSize: 22, fontWeight: 700 }}>
-        {mode === 'count' ? 'Stock updated!' : mode === 'order' ? 'Order saved!' : mode === 'receive' ? 'Stock received!' : mode === 'replenish' ? 'Replenishment logged!' : mode === 'expiry' ? 'Expiry dates saved!' : 'Done!'}
+        {mode === 'count' ? 'Count saved!' : mode === 'order' ? 'Order saved!' : mode === 'receive' ? 'Stock received!' : mode === 'replenish' ? 'Replenishment logged!' : mode === 'expiry' ? 'Expiry dates saved!' : 'Done!'}
       </h1>
-      <p style={{ fontSize: 14, color: C.muted }}>{entries.length} products processed</p>
+      <p style={{ fontSize: 14, color: C.muted }}>{doneMsg || `${entries.length} products processed`}</p>
       <div style={{ display: 'flex', gap: 12 }}>
-        <button onClick={() => { setDone(false); setMode('select'); setEntries([]); setScanActive(false); }}
+        <button onClick={() => { setDone(false); setDoneMsg(''); setMode('select'); setEntries([]); setScanActive(false); }}
           style={{ padding: '10px 22px', borderRadius: 9, border: `1px solid ${C.border}`,
             background: 'transparent', color: C.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
           Back to modes
@@ -275,7 +275,7 @@ export default function InventoryScanPage() {
 
       {/* Camera */}
       <Suspense fallback={null}>
-        <BarcodeScanner isActive={scanActive} onScan={handleScan} onClose={() => { setScanActive(false); setMode('select'); }} />
+        <BarcodeScanner isActive={scanActive} onScan={handleScan} onClose={() => { setScanActive(false); if (!entries.length) setMode('select'); /* else show the list and its Finish button */ }} />
       </Suspense>
 
       {/* Toast */}
@@ -293,7 +293,7 @@ export default function InventoryScanPage() {
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0,
         background: 'rgba(5,4,15,0.95)', backdropFilter: 'blur(12px)', position: 'sticky', top: 0, zIndex: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button onClick={() => { setMode('select'); setEntries([]); setScanActive(false); clearScan(); }}
+          <button aria-label="Back" onClick={() => { if (entries.length && ['order', 'count', 'receive'].includes(mode) && !window.confirm('Leave without saving what you scanned?')) return; clearScan(); setMode('select'); setEntries([]); setScanActive(false); }}
             style={{ background: 'none', border: 'none', color: C.muted, fontSize: 22, cursor: 'pointer', lineHeight: 1 }}>←</button>
           <div>
             <p style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{mCfg.icon} {mCfg.label}</p>
@@ -614,14 +614,14 @@ export default function InventoryScanPage() {
       </div>
 
       {/* Submit bar */}
-      {entries.length > 0 && !hasCard && mode === 'order' && (
+      {entries.length > 0 && !hasCard && (mode === 'order' || mode === 'count' || mode === 'receive') && (
         <div style={{ padding: '12px 16px', borderTop: `1px solid ${C.border}`, flexShrink: 0 }}>
           <button onClick={submitSession} disabled={submitting}
             style={{ width: '100%', padding: '14px', borderRadius: 12, border: 'none',
               background: `linear-gradient(135deg, ${mCfg.color}, #2D5240)`,
               color: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer',
               fontFamily: 'inherit', opacity: submitting ? 0.6 : 1 }}>
-            {submitting ? 'Saving…' : `Submit order — ${entries.length} items`}
+            {submitting ? 'Saving…' : `${mode === 'order' ? 'Submit order' : mode === 'count' ? 'Save count' : 'Add to stock'} — ${entries.length} ${entries.length === 1 && mode !== 'order' ? 'item' : 'items'}`}
           </button>
         </div>
       )}

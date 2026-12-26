@@ -338,6 +338,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     'loyalty_earn_rate','loyalty_points_override','reorder_point','reorder_qty',
     'featured','sort_order','serial_tracked','quality_hold','stocktake_frozen',
     'is_weight_based','price_per_kg','image_thumb_url',
+    'expiry_date','qty_backroom','shelf_capacity', // the phone stock app sent these and they were dropped
   ]
   const LEGACY_UUID_COLS = new Set(['category_id', 'supplier_id', 'brand_id', 'family_id'])
   const updatePayload: Record<string, unknown> = { updated_at: new Date().toISOString() }

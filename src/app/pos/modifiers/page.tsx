@@ -60,11 +60,12 @@ export default function ModifiersPage() {
   }
 
   async function toggleAvailable(mod: Modifier) {
-    await fetch('/api/pos/modifiers', {
+    const res = await fetch('/api/pos/modifiers', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: mod.id, available: !mod.available }),
-    });
+    }).catch(() => null);
+    if (!res?.ok) alert('That was not saved. Please try again.');
     load();
   }
 

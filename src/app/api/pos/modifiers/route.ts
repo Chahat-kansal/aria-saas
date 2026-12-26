@@ -44,7 +44,7 @@ async function _GET(req: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   // modifier_group was a column in an older schema; the group is now a row the modifier points at.
-  const modifiers = (data ?? []).map(({ pos_modifier_groups: g, ...m }) => ({ ...m, modifier_group: (g as { name?: string } | null)?.name ?? null }))
+  const modifiers = (data ?? []).map(({ pos_modifier_groups: g, ...m }) => ({ ...m, available: m.is_active !== false, modifier_group: (g as { name?: string } | null)?.name ?? null }))
     .sort((a, b) => String(a.modifier_group ?? '').localeCompare(String(b.modifier_group ?? '')));
   const groupSet = new Set<string>();
   for (const m of modifiers) {
@@ -109,6 +109,7 @@ async function _PATCH(req: Request) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   const fields: Record<string, unknown> = {};
   for (const k of MODIFIER_WRITABLE) if (k in rest) fields[k] = rest[k];
+  if (typeof rest.available === 'boolean') fields.is_active = rest.available; // the page's word for it, as POST does
   Object.assign(fields, bothOptionPrices(fields));
   if (Object.keys(fields).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 });
 

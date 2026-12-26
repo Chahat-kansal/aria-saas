@@ -35,6 +35,7 @@ type ViewState = 'cart' | 'scanning' | 'payment' | 'receipt';
 type AppMode = 'sell' | 'stocktake' | 'order' | 'receive' | 'replenish' | 'price' | 'expiry'
 
 type InventoryItem = {
+  expiry_date?: string
   product_id:      string
   product_name:    string
   barcode?:        string
@@ -92,6 +93,7 @@ export default function MobileTerminal() {
   const [invScanning,   setInvScanning]   = useState(false)
   const [invSubmitting, setInvSubmitting] = useState(false)
   const [invDone,       setInvDone]       = useState(false)
+  const [invMsg,        setInvMsg]        = useState('')
   const [invCurrent,    setInvCurrent]    = useState<ScannedProduct | null>(null)
   const [invBarcode,    setInvBarcode]    = useState('')
   const [invQty,        setInvQty]        = useState(1)
@@ -392,6 +394,7 @@ export default function MobileTerminal() {
   /* ── switchMode ──────────────────────────────────────────────── */
   const switchMode = useCallback(async (mode: AppMode) => {
     if (mode === appMode) return
+    if (invItems.length > 0 && !invDone && appMode !== 'price' && !window.confirm('Leave without saving what you scanned?')) return
     setAppMode(mode)
     setInvItems([])
     setInvSession(null)
@@ -399,11 +402,12 @@ export default function MobileTerminal() {
     setInvCurrent(null); setInvBarcode(''); setInvQty(1); setInvQtyBack(0)
     setInvExpiry(''); setInvNotFound(false); setInvExternal(null); setInvCreating(false)
 
-    if (mode !== 'sell' && mode !== 'price') {
+    setInvMsg('')
+    // Replenish and expiry save straight to the product on Submit; only these three are kept as a session.
+    if (mode === 'stocktake' || mode === 'order' || mode === 'receive') {
       try {
         const sessionType = mode === 'stocktake' ? 'count'
-          : mode === 'order' ? 'order' : mode === 'receive' ? 'receive'
-          : mode === 'replenish' ? 'replenish' : 'expiry'
+          : mode === 'order' ? 'order' : 'receive'
         const r = await fetch('/api/pos/mobile-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -411,9 +415,10 @@ export default function MobileTerminal() {
         })
         const d = await r.json()
         if (r.ok) setInvSession({ id: d.session?.id ?? d.id })
-      } catch (err) { console.error('[switchMode] network error:', err) }
+        else setInvMsg('This could not be started. Go back and open it again.')
+      } catch (err) { console.error('[switchMode] network error:', err); setInvMsg('No connection. Go back and open it again.') }
     }
-  }, [appMode, businessId])
+  }, [appMode, businessId, invItems.length, invDone])
 
   /* ── handleInventoryScan ─────────────────────────────────────── */
   const handleInventoryScan = useCallback(async (barcode: string) => {
@@ -461,18 +466,7 @@ export default function MobileTerminal() {
     if (!invBarcode) return
     const product = invCurrent
 
-    // Inline stock patch
-    if (product?.id && businessId) {
-      const patch: Record<string, unknown> = {}
-      if (appMode === 'stocktake') patch.stock_quantity = invQty
-      if (appMode === 'receive')   patch.stock_quantity = (product.stock_quantity ?? 0) + invQty
-      if (appMode === 'replenish') { patch.qty_backroom = Math.max(0, invQtyBack - invQty); patch.stock_quantity = (product.stock_quantity ?? 0) + invQty }
-      if (appMode === 'expiry' && invExpiry) patch.expiry_date = invExpiry
-      if (Object.keys(patch).length) {
-        fetch(`/api/pos/products/${product.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
-      }
-    }
-
+    // TILL-EIGHT-1 — nothing is written per scan. Submit applies the whole list once, so − and + on the list count too.
     if (appMode !== 'price') {
       setInvItems(prev => {
         const existing = prev.find(i => i.product_id === (product?.id ?? invBarcode))
@@ -482,14 +476,15 @@ export default function MobileTerminal() {
           barcode:         product?.barcode,
           sku:             product?.sku,
           current_stock:   product?.stock_quantity ?? 0,
-          qty_backroom:    product?.qty_backroom ?? 0,
+          qty_backroom:    appMode === 'replenish' ? invQtyBack : product?.qty_backroom ?? 0,
+          expiry_date:     appMode === 'expiry' ? invExpiry : undefined,
           shelf_capacity:  product?.shelf_capacity ?? null,
           scanned_qty:     invQty,
           unit_cost_cents: Math.round((product?.cost_price ?? 0) * 100),
           price:           product?.price,
           note:            appMode === 'expiry' ? invExpiry : appMode === 'replenish' ? `back:${invQtyBack}→${Math.max(0, invQtyBack - invQty)}` : undefined,
         }
-        if (existing) return prev.map(i => i.product_id === entry.product_id ? { ...i, scanned_qty: i.scanned_qty + invQty } : i)
+        if (existing) return prev.map(i => i.product_id === entry.product_id ? { ...i, ...(appMode === 'expiry' ? { expiry_date: invExpiry, note: invExpiry } : {}), scanned_qty: i.scanned_qty + invQty } : i)
         return [entry, ...prev]
       })
     }
@@ -508,7 +503,7 @@ export default function MobileTerminal() {
       body: JSON.stringify({
         business_id: businessId, barcode: invBarcode, name: newName.trim(),
         price: parseFloat(newPrice) || 0, cost_price: parseFloat(newCost) || null,
-        stock_quantity: invQty, qty_backroom: invQtyBack,
+        stock_quantity: 0, qty_backroom: invQtyBack, // Submit adds the scanned amount; it was counted here as well
         shelf_capacity: parseInt(newShelf) || null,
       }),
     })
@@ -519,8 +514,24 @@ export default function MobileTerminal() {
 
   /* ── submitInventorySession ──────────────────────────────────── */
   const submitInventorySession = useCallback(async () => {
-    if (!invSession || invItems.length === 0) return
-    setInvSubmitting(true)
+    if (invItems.length === 0) return
+    setInvSubmitting(true); setInvMsg('')
+
+    if (appMode === 'replenish' || appMode === 'expiry') {
+      // Moving stock from the back room to the floor does not change how much the shop has, only what is left out the back.
+      const left: InventoryItem[] = []
+      for (const i of invItems) {
+        const patch = appMode === 'expiry' ? { expiry_date: i.expiry_date || null } : { qty_backroom: Math.max(0, (i.qty_backroom ?? 0) - i.scanned_qty) }
+        const known = /^[0-9a-f-]{36}$/i.test(i.product_id) && (appMode !== 'expiry' || !!i.expiry_date)
+        const r = known ? await fetch(`/api/pos/products/${i.product_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).catch(() => null) : null
+        if (!r?.ok) left.push(i)
+      }
+      if (left.length) { setInvItems(left); setInvMsg(`Not saved: ${left.map(i => i.product_name).slice(0, 5).join(', ')}.${left.length < invItems.length ? ' The rest are saved.' : ''}`) }
+      else setInvDone(true)
+      setInvSubmitting(false)
+      return
+    }
+    if (!invSession) { setInvSubmitting(false); return }
 
     try {
       const patchRes = await fetch(`/api/pos/mobile-session?id=${invSession.id}`, {
@@ -530,11 +541,13 @@ export default function MobileTerminal() {
       })
       if (!patchRes.ok) {
         console.error('[submit] PATCH failed:', await patchRes.text())
+        setInvMsg('Not saved. Please try again.')
         setInvSubmitting(false)
         return
       }
     } catch (err) {
       console.error('[submit] PATCH network error:', err)
+      setInvMsg('No connection, so nothing was saved. Try again.')
       setInvSubmitting(false)
       return
     }
@@ -545,12 +558,14 @@ export default function MobileTerminal() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: businessId }),
       })
+      const d = await r.json().catch(() => null)
+      setInvMsg(d?.message ?? d?.error ?? '')
       if (r.ok) setInvDone(true)
-      else console.error('[submit] submit failed:', await r.text())
-    } catch (err) { console.error('[submit] submit network error:', err) }
+      else console.error('[submit] submit failed:', d?.error)
+    } catch (err) { console.error('[submit] submit network error:', err); setInvMsg('No connection. Check before you submit again.') }
 
     setInvSubmitting(false)
-  }, [invSession, invItems, businessId])
+  }, [invSession, invItems, businessId, appMode])
 
   /* ══ SCANNER VIEW ════════════════════════════════════════════════ */
   if (view === 'scanning') {
@@ -722,10 +737,10 @@ export default function MobileTerminal() {
           </div>
           <h2 className="text-white text-2xl font-bold mb-2">{modeLabel} complete</h2>
           <p className="text-gray-400 text-sm mb-6">
-            {invItems.length} product{invItems.length !== 1 ? 's' : ''} processed
+            {invMsg || `${invItems.length} product${invItems.length !== 1 ? 's' : ''} processed`}
           </p>
           <button
-            onClick={() => { setInvDone(false); setInvItems([]); switchMode('sell') }}
+            onClick={() => switchMode('sell')}
             className="px-8 py-4 rounded-2xl text-white font-bold"
             style={{ background: '#1D9E75' }}>
             Back to Sell
@@ -999,6 +1014,7 @@ export default function MobileTerminal() {
           )}
         </div>
 
+        {invMsg && <p role="alert" className="text-white text-sm px-4 py-3 flex-shrink-0" style={{ background: 'rgba(239,68,68,0.18)' }}>{invMsg}</p>}
         {/* Action bar */}
         <div className="p-4 pb-safe-bottom pb-6 flex-shrink-0 grid grid-cols-2 gap-3"
           style={{ borderTop: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }}>
@@ -1009,7 +1025,7 @@ export default function MobileTerminal() {
             <span>📷</span> Scan
           </button>
           <button onClick={submitInventorySession}
-            disabled={invItems.length === 0 || invSubmitting || (!invSession && appMode !== 'price')}
+            disabled={invItems.length === 0 || invSubmitting || (!invSession && ['stocktake', 'order', 'receive'].includes(appMode))}
             className="py-4 rounded-2xl text-white font-semibold disabled:opacity-40"
             style={{ background: 'rgba(29,158,117,0.2)', border: '1px solid rgba(29,158,117,0.35)' }}>
             {invSubmitting ? 'Saving…' : appMode === 'price' ? `${invItems.length} checked` : `Submit (${invItems.length})`}
