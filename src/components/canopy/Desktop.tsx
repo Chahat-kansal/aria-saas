@@ -44,7 +44,7 @@ export default function Desktop() {
     window.addEventListener('online', net); window.addEventListener('offline', net)
     return () => { clearInterval(t); window.removeEventListener('online', net); window.removeEventListener('offline', net) }
   }, [])
-  useEffect(() => { const e = desk.current; if (!e) return; const o = new ResizeObserver(() => setArea({ w: e.clientWidth, h: e.clientHeight })); o.observe(e); return () => o.disconnect() }, [])
+  useEffect(() => { const e = desk.current; if (!e) return; const o = new ResizeObserver(() => { const was = areaNow.current, is = { w: e.clientWidth, h: e.clientHeight }; if (!is.w || (was.w === is.w && was.h === is.h)) return; areaNow.current = is; setArea(is); if (was.w >= NARROW && is.w >= NARROW) act({ do: 'refit', was }) }); o.observe(e); return () => o.disconnect() }, [])
   useEffect(() => { if (booted && !staff) keep.set('windows', JSON.stringify(wins)) }, [wins, booted, staff])
   useEffect(() => { read<People>('/api/canopy/people').then(setPeople, () => setPeople(null)) }, [read])
   // An open day goes straight to the desktop; only a closed shop stops at the first screen.

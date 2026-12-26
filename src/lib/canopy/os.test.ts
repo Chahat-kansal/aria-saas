@@ -12,6 +12,7 @@ describe('windows', () => {
   it('one can never be lost off a smaller screen', () => { const w = step(open('a'), { do: 'move', id: 'a', x: 5000, y: 5000 }, A), d = drawn(w[0], { w: 900, h: 500 }); expect(d.x).toBeLessThanOrEqual(780); expect(d.y).toBeLessThanOrEqual(456) })
   it('the edges fill, and moving lets go again', () => { expect(edgeFill(3, 200, A)).toBe('left'); expect(edgeFill(1298, 200, A)).toBe('right'); expect(edgeFill(600, 2, A)).toBe('full'); expect(edgeFill(600, 200, A)).toBeNull(); expect(step(step(open('a'), { do: 'fill', id: 'a', fill: 'left' }, A), { do: 'move', id: 'a', x: 5, y: 5 }, A)[0].fill).toBeNull() })
   it('side by side never overlaps', () => { const w = step(open('a', 'b', 'c'), { do: 'tile' }, A).map(x => drawn(x, { w: 1300, h: 900 })).sort((p, q) => p.x - q.x || p.y - q.y); expect(w[0].x + w[0].w).toBeLessThanOrEqual(w[1].x) })
+  it('moving the dock keeps windows on the desktop', () => { const w = step(step(open('a', 'b', 'c'), { do: 'tile' }, A), { do: 'refit', was: A }, { w: 1200, h: 700 }); for (const x of w) expect(x.x + x.w).toBeLessThanOrEqual(1200) })
   it('hiding everything a second time brings it back', () => { const w = step(open('a', 'b'), { do: 'hideAll' }, A); expect(front(w)).toBeNull(); expect(front(step(w, { do: 'hideAll' }, A))).not.toBeNull() })
   it('on a phone a window is the screen', () => { expect(drawn(open('a')[0], { w: 390, h: 700 })).toEqual({ x: 0, y: 0, w: 390, h: 700 }) })
 })

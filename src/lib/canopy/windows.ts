@@ -6,7 +6,7 @@ export interface Win extends Box { id: string; app: string; title: string; route
 export interface OpenAsk { id: string; app: string; title: string; route: string | null; w: number; h: number }
 export type Act =
   | { do: 'open'; win: OpenAsk } | { do: 'focus' | 'close' | 'hide'; id: string } | { do: 'move'; id: string; x: number; y: number } | { do: 'size'; id: string; box: Partial<Box> }
-  | { do: 'fill'; id: string; fill: Fill } | { do: 'hideAll' } | { do: 'tile' } | { do: 'restore'; wins: Win[] } | { do: 'closeAll' }
+  | { do: 'fill'; id: string; fill: Fill } | { do: 'hideAll' } | { do: 'tile' } | { do: 'restore'; wins: Win[] } | { do: 'closeAll' } | { do: 'refit'; was: Area }
 
 export const MIN = { w: 340, h: 280 }, NARROW = 720, GAP = 10
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), n))
@@ -53,6 +53,8 @@ export function step(wins: Win[], act: Act, a: Area): Win[] {
       return wins.map(w => { const b = at.get(w.id); return b ? { ...w, ...b, fill: null } : { ...w, hidden: true } })
     }
     case 'restore': return act.wins
+    // The desktop changed size (the dock moved, the screen turned): one that was wholly on it stays wholly on it. One left hanging over the edge on purpose is left.
+    case 'refit': return wins.map(w => (w.fill || w.x < 0 || w.x + w.w > act.was.w + 1 || w.y + w.h > act.was.h + 1 ? w : (() => { const ww = Math.min(w.w, a.w), hh = Math.min(w.h, a.h); return { ...w, w: ww, h: hh, x: Math.max(0, Math.min(w.x, a.w - ww)), y: Math.max(0, Math.min(w.y, a.h - hh)) } })()))
   }
 }
 

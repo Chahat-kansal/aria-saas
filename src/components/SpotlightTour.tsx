@@ -38,6 +38,8 @@ const POLL_MS = 4000;
 const OWNER_ROUTE_PREFIXES = ['/dashboard', '/pos'];
 
 export function SpotlightTour() {
+  // CANOPY-OS-1 — in a Canopy window the tour would sit over every app at once. It still runs in Aria itself.
+  const inWindow = typeof window !== 'undefined' && window.self !== window.top;
   const pathname = usePathname();
   const router = useRouter();
   const isOwnerRoute = OWNER_ROUTE_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'));
@@ -171,7 +173,7 @@ export function SpotlightTour() {
     if (res.ok) fetchProgress();
   }
 
-  if (!isOwnerRoute || !data || data.dismissed || snoozed || isLastStepDone || !currentStepDef) return null;
+  if (inWindow || !isOwnerRoute || !data || data.dismissed || snoozed || isLastStepDone || !currentStepDef) return null;
 
   const tourData: TourData = {
     businessName: data.business_name, industry: data.industry, productCount: data.product_count, slug: data.slug,
