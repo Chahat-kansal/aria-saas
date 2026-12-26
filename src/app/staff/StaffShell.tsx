@@ -81,7 +81,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
 }
 
 function Shell({ children }: { children: ReactNode }) {
-  const { w } = useWords()
+  const { w, waiting, lang } = useWords()
   const router = useRouter()
   const pathname = usePathname()
   const [checking, setChecking] = useState(true)
@@ -129,12 +129,13 @@ function Shell({ children }: { children: ReactNode }) {
   const signedIn = !checking && !isKiosk && !!pathname?.startsWith('/staff/portal')
   useEffect(() => {
     if (!signedIn || !('serviceWorker' in navigator)) return
-    const ask = () => { if (document.visibilityState !== 'hidden') navigator.serviceWorker.ready.then(r => r.active?.postMessage({ type: 'staff-ready' })).catch(() => undefined) }
+    const ask = () => { if (document.visibilityState !== 'hidden') navigator.serviceWorker.ready.then(r => r.active?.postMessage({ type: 'staff-ready', lang })).catch(() => undefined) }
     ask(); document.addEventListener('visibilitychange', ask)
     return () => document.removeEventListener('visibilitychange', ask)
-  }, [signedIn])
+  }, [signedIn, lang])
 
-  if (!isPublicPage && !isKiosk && checking) {
+  // A person who has chosen another language is never shown English first: the page waits for their words as it waits for their login.
+  if (!isPublicPage && !isKiosk && (checking || waiting)) {
     return (
       <div className="min-h-screen flex items-center justify-center"
         style={{ background: T.bg, color: T.ink }}>

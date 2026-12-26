@@ -79,11 +79,36 @@ async function makeReady() {
     await keep(pages, p, res);
   }
 }
+// The words of the language this phone is set to. Kept under their own address, which changes when the words do; the page that was just kept says which one it needs.
+const WORDS = '/staff-words/';
+async function keepWords(lang) {
+  if (!/^[a-z]{2}$/.test(lang || '') || lang === 'en') return;
+  const page = await (await caches.open(PAGES)).match(READY_PAGES[0]);
+  const at = page && ((await page.text()).match(new RegExp(WORDS + lang + '\\.json\\?v=[0-9a-f]+')) || [])[0];
+  if (!at) return;
+  const code = await caches.open(CODE);
+  if (!(await code.match(at))) { const res = await fetch(at); if (!res.ok) return; await code.put(at, res); }
+  // One language, once: older words and other languages make way only when these are here.
+  for (const req of await code.keys()) { const u = new URL(req.url); if (u.pathname.startsWith(WORDS) && u.pathname + u.search !== at) await code.delete(req); }
+}
+// With no signal, the same language from before an update is better than none: a sentence it lacks is in English.
+async function words(req) {
+  const code = await caches.open(CODE), kept = await code.match(req);
+  if (kept) return kept;
+  let res;
+  try { res = await fetch(req); } catch (err) {
+    const path = new URL(req.url).pathname;
+    for (const k of await code.keys()) if (new URL(k.url).pathname === path) return code.match(k);
+    throw err;
+  }
+  if (res.ok) code.put(req, res.clone()).catch(() => undefined);
+  return res;
+}
 let gettingReady = null;
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'staff-ready') return;
   gettingReady = gettingReady || makeReady().catch(() => undefined).finally(() => { gettingReady = null; });
-  event.waitUntil(gettingReady);
+  event.waitUntil(gettingReady.then(() => keepWords(event.data.lang)).catch(() => undefined));
 });
 
 self.addEventListener('install', () => { self.skipWaiting(); });
@@ -145,6 +170,7 @@ self.addEventListener('fetch', (event) => {
     }));
     return;
   }
+  if (url.pathname.startsWith(WORDS)) { event.respondWith(words(req)); return; }
   if (KEEP_DATA.some((p) => url.pathname === p)) { event.respondWith(freshFirst(req, DATA, url.pathname + url.search)); return; }
   if (!url.pathname.startsWith('/staff/')) return;
   if (req.mode === 'navigate') { event.respondWith(freshFirst(req, PAGES, url.pathname)); return; }

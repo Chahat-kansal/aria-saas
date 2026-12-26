@@ -12,7 +12,7 @@ import { mondayOf } from '@/lib/staff/schedule-week'
 import { readOr } from '@/lib/staff/timed-fetch'
 import { Btn, Card, DayStrip, Failed, FIELD, fs, Label, LinkBtn, Note, Own, PageTop, send, Sheet, Skeleton, T, Title } from '@/components/staff-app/ui'
 import { useWords } from '@/components/staff-app/words'
-import type { Lang } from '@/lib/staff/portal-words'
+import type { Lang } from '@/lib/staff/portal-lang'
 import WantsCard from './WantsCard'
 
 const URL = '/api/staff/portal/availability'

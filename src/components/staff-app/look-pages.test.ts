@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { onLine: true, userAgent: 'x', maxTouchPoints: 0 }); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); w.scrollTo = () => {}
   box = w.document.getElementById('a')!; calls = []; answers = {}
   vi.stubGlobal('fetch', async (url: string, o: { method?: string; body?: string } = {}) => {
+    if (url.startsWith('/staff-words/')) return new Response(readFileSync(path.resolve(SRC, '../public', url.slice(1).split('?')[0]), 'utf8'), { status: 200 })
     const method = o.method ?? 'GET'; calls.push({ url, method, body: o.body ? JSON.parse(o.body) : null })
     const a = answers[method + ' ' + url] ?? answers[url]; if (a === undefined || a === 'fail') return new Response('{"error":"down"}', { status: 500 })
     return new Response(JSON.stringify(a), { status: 200 })

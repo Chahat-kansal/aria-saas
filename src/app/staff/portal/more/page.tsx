@@ -5,7 +5,8 @@ import { InstallCard } from '@/components/staff-app/Install'
 import { fs, Btn, Card, Failed, FIELD, Label, Note, PageTop, Row, Rows, send, T, Title, useLoad } from '@/components/staff-app/ui'
 import { LanguagePicker, useWords } from '@/components/staff-app/words'
 import type { MoreKey, MoreView } from '@/lib/staff/portal-more'
-import { langOf, type Phrase } from '@/lib/staff/portal-words'
+import { langOf } from '@/lib/staff/portal-lang'
+import type { Phrase } from '@/lib/staff/portal-words'
 
 /** TEAM-2 — a person's own PIN for the wall tablet at work. It is kept as a scrambled value; nobody, the owner included, can read it back. */
 function TabletPin() {

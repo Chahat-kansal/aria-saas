@@ -39,6 +39,12 @@ describe('the staff app with no signal', () => {
     for (const p of ['/staff/portal', '/staff/portal/schedule']) { let a: Promise<Response> | null = null; on.fetch({ request: { method: 'GET', url: O + p, mode: 'navigate', headers: new Headers() }, respondWith: (r: Promise<Response>) => { a = r } }); expect(await (await a!).text()).toContain('page-1.js') }
     for (const p of ['/_next/static/chunks/app/staff/portal/schedule/page-1.js', '/_next/static/css/a.css', '/_next/static/chunks/7-x.js']) expect(await (await get(p)).text()).toBe('code')
   })
+  it('the chosen language is kept with the page that needs it, old words and other languages make way, and with no signal an older copy still serves', async () => {
+    const ready = async (lang?: string) => { const w: Promise<unknown>[] = []; on.message({ data: { type: 'staff-ready', lang }, waitUntil: (p: Promise<unknown>) => w.push(p) }); await Promise.all(w) }, kept = () => [...(stores.get('staff-v1-code')?.keys() ?? [])].filter(k => k.includes('staff-words'))
+    server = p => (p.startsWith('/staff-words/') ? new Response('words ' + p) : p.startsWith('/staff') ? new Response(`<script>f={"zh":"/staff-words/zh.json?v=1a","hi":"/staff-words/hi.json?v=2b"}</script>`) : new Response('{}', { headers: { 'X-Aria-For': 'sam' } }))
+    await ready('en'); expect(kept()).toEqual([]); await get('/staff-words/hi.json?v=0a'); await get('/staff-words/zh.json?v=1a'); await ready('hi'); expect(kept()).toEqual([O + '/staff-words/hi.json?v=2b'])
+    gone(); expect(await (await get('/staff-words/hi.json?v=2b')).text()).toBe('words /staff-words/hi.json'); expect(await (await get('/staff-words/hi.json?v=3c')).text()).toBe('words /staff-words/hi.json'); await expect(get('/staff-words/ne.json?v=1a')).rejects.toThrow()
+  })
   it('nobody signed in: nothing is kept', async () => { server = () => new Response('{}', { status: 401 }); const w: Promise<unknown>[] = []; on.message({ data: { type: 'staff-ready' }, waitUntil: (p: Promise<unknown>) => w.push(p) }); await Promise.all(w); gone(); await expect(get(HOME)).rejects.toThrow(); expect(stores.get('staff-v1-pages')?.size ?? 0).toBe(0) })
   it('the wall tablet’s list is not touched by that', async () => { as('sam'); await get('/api/staff/portal/kiosk'); await get(HOME); server = () => new Response('{}', { status: 401 }); await get(HOME); gone(); expect((await get('/api/staff/portal/kiosk')).headers.get('X-Aria-Kept')).toBe('1') })
 })

@@ -2,7 +2,7 @@
  * TEAM-8 — how a time of day is written in the staff app: one way in each language, everywhere. "8 am" and "4:06 pm" in English; the two halves of the day are also said in
  * Arabic; Chinese, Hindi, Vietnamese and Nepali use the 24-hour clock. Pure: a time is always the venue's own "08:00".
  */
-import type { Lang } from './portal-words'
+import type { Lang } from './portal-lang'
 
 /** Arabic runs from the right, and a time put on its own in a left-to-right box turned round: finish before start. These two marks keep it whole and in order wherever it stands. */
 const whole = (lang: Lang, s: string) => (lang === 'ar' ? `\u2067${s.replace(/[\u2067\u2069]/g, '')}\u2069` : s)
