@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, businessToday, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { getRevenueByDay, getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
 import { allRows } from '@/lib/pos/read-all'
+import { sumSales } from '@/lib/pos/revenue'
 import { listBills } from '@/lib/pos/open-bills'
 import { DAY_NAMES, normaliseTime } from '@/lib/trading-hours'
 import { bookingsOn, peopleOnClock, readParts, rosteredOn, runningLow, type Part, type Phase } from './shift-parts'
@@ -129,7 +130,7 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
   return {
     sales: { total: sales.revenue, count: sales.transaction_count, usual: usual.days ? usual.total : null },
     tills: tills.map(t => ({ expected: d(t.expected_cash_cents), counted: d(t.actual_cash_cents), difference: d(t.variance_cents) })),
-    refunds: { count: refunds.length, total: Math.round(refunds.reduce((s, r) => s + Math.abs(Number(r.total_amount) || 0), 0) * 100) / 100 }, voids: back.length - refunds.length,
+    refunds: { count: refunds.length, total: Math.round(sumSales(back).deductions * 100) / 100 }, voids: back.length - refunds.length,
     people: { hours: Math.round(sheets.reduce((s, t) => s + (Number(t.hours_worked) || 0), 0) * 10) / 10, names: [...new Set(sheets.map(s => s.staff_name).filter((n): n is string => !!n))], still_on: on.map(p => p.name) },
     waste: { count: waste.length, cost: waste.reduce((s, w) => s + (Number(w.cost_cents) || 0), 0) / 100 },
     stock: { low: low.low, differences },
