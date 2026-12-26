@@ -121,10 +121,11 @@ describe('availability — a save never removes what it did not show', () => {
 describe('no answer is never "you have nothing"', () => {
   it('a read the database refused is an error from the route', async () => { as('u-sam'); state.fail = (t, op) => (t === 'staff_leave' && op === 'select' ? 'connection lost' : null); expect((await call(LEAVE, 'GET')).status).toBe(500) })
   const page = async (file: string, answer: (c: Call) => Answer) => { const k = await screens(`export { default as P } from '@/app/staff/portal/${file}/page'`, answer); await k.open(k.React.createElement(k.X.P)); return k }
-  it.each([['leave', 'No leave requests yet', { leave: [], balances: [] }], ['timesheets', '0.0h', { timesheets: [], totalHours: 0 }], ['messages', 'Your manager', { messages: [], announcements: [] }]])('%s says it could not load, and Try again works', async (file, nothing, good) => {
+  it.each([['leave', 'No leave requests yet', { leave: [], balances: [] }], ['timesheets', '0.0h', { timesheets: [], totalHours: 0 }], ['messages', 'No messages yet', { must: [], items: [], new: 0, people: [], groups: [], polls: [] }]])('%s says it could not load, and Try again works', async (file, nothing, good) => {
     let up = false; const k = await page(file, c => (c.url.includes('/notices') ? { body: { notices: [], unread: 0, push: { key: null, devices: [] }, quiet: {} } } : up ? { body: good } : file === 'leave' ? 'dropped' : { status: 500, body: { error: 'x' } }))
-    expect(k.text()).toContain('Could not load'); expect(k.text()).not.toContain(nothing); expect(k.text()).not.toMatch(/yet/)
-    up = true; await k.press('Try again'); expect(k.text()).not.toContain('Could not load'); await k.close()
+    // The inbox is the look lane's one list now, whose failed read says "could not be loaded": either wording will do.
+    const failed = /could not (be )?load/i; expect(k.text()).toMatch(failed); expect(k.text()).not.toContain(nothing); expect(k.text()).not.toMatch(/yet/)
+    up = true; await k.press('Try again'); expect(k.text()).not.toMatch(failed); await k.close()
   })
   it('availability: nothing can be saved until the days have loaded, and the save names what was on screen', async () => {
     let up = false; const k = await page('availability', c => (c.url.includes('/wants') ? { body: {} } : !up ? { status: 500 } : c.method === 'POST' ? { body: { ok: true, lands_on: [] } } : { body: { seen: ['a', 'b'], availability: [{ id: 'a', day_of_week: 1, specific_date: null, unavailable_from: null, unavailable_until: null, reason: null, is_recurring: true }] } }))

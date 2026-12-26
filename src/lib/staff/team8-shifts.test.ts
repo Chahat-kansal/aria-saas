@@ -14,6 +14,7 @@ vi.mock('./staff-push', () => ({ pushToStaff: async () => 0, pushToOwner: async 
 
 import { screens, type Answer, type Call } from '@/lib/query/screen-test-kit'
 import { GET as DAYS, POST as SAVE_DAYS } from '@/app/api/staff/portal/availability/route'
+import { GET as INBOX } from '@/app/api/staff/portal/inbox/route'
 import { GET as NOTICES } from '@/app/api/staff/portal/notices/route'
 import { GET as WHO, PATCH as ANSWER, POST as ASK } from '@/app/api/staff/portal/requests/route'
 import { forgetAvailability } from './availability-requests'
@@ -28,7 +29,6 @@ import { loadHome } from './portal-home'
 import { feedFor, makeFeed } from './roster-feed'
 import { loadSwapFit } from './swap-fit'
 import { reset, rowsOf, state } from './team3-fake-db'
-import { countNew } from './unread'
 
 type J = Record<string, any>
 const uid = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, SAM = uid(1), MIA = uid(2), BEN = uid(3)
@@ -142,7 +142,7 @@ describe('being told', () => {
   })
   it('one count: Home, the tab and the inbox say the same number', async () => {
     roster(NEXT, [shift('s', SAM, '2026-12-22', '09:00', '17:00')]); await syncNotices('b1'); rowsOf('staff_messages').push({ id: uid(60), business_id: 'b1', sender_id: MIA, recipient_id: SAM, subject: 'Hi', body: 'x', is_broadcast: false, thread_id: null, created_at: NOW.toISOString(), read_at: null, held_reason: null, scheduled_for: null, sent_at: null })
-    const h = await loadHome(me(), NOW), tab = (await call(NOTICES, 'GET', undefined, '?count=1')).body.count, again = await countNew('b1', SAM), all = (await call(NOTICES)).body.unread; expect(tab.total).toBeGreaterThan(1); expect(h.unread + h.alerts_new).toBe(tab.total); expect(again).toEqual(tab); expect(all).toBe(tab.notices)
+    const h = await loadHome(me(), NOW), tab = (await call(INBOX, 'GET', undefined, '?count=1')).body, page = (await call(INBOX)).body, all = (await call(NOTICES)).body.unread; expect(tab.chat + tab.notices).toBeGreaterThan(1); expect(h.unread + h.alerts_new).toBe(tab.chat + tab.notices); expect(page.new).toBe(tab.chat + tab.notices); expect(all).toBe(tab.notices)
   })
 })
 

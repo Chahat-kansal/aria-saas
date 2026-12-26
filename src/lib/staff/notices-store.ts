@@ -173,8 +173,8 @@ export async function releaseDue(businessId: string, now = new Date()): Promise<
   return { released: go.length, pushed }
 }
 
-export interface NoticeView { id: string; kind: NoticeKind; title: string; body: string; url: string; at: string; read: boolean; urgent: boolean }
-const view = (r: Row): NoticeView => { const k = kindOf(r.subject); return { id: r.id, kind: k, title: TITLE[k], body: r.body, url: LINK[k], at: r.created_at, read: !!r.read_at, urgent: !!r.override_reason?.startsWith('urgent') } }
+export interface NoticeView { id: string; kind: NoticeKind; title: string; body: string; url: string; at: string; read: boolean; urgent: boolean; /** What it is about, after its kind: an announcement's id, a week. */ about: string }
+const view = (r: Row): NoticeView => { const k = kindOf(r.subject); return { id: r.id, kind: k, title: TITLE[k], body: r.body, url: LINK[k], at: r.created_at, read: !!r.read_at, urgent: !!r.override_reason?.startsWith('urgent'), about: r.subject.split('|').slice(1).join('|') } }
 
 /** One person's notices, newest first. A new message is not listed twice: the message itself is in the inbox. */
 export async function listNotices(businessId: string, staffId: string, limit = 40): Promise<NoticeView[]> {
