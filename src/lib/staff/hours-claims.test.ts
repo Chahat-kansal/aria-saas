@@ -138,12 +138,12 @@ await saveTeamRules('b1', { timesheet_auto_approve: true, timesheet_tolerance_mi
 it('the notices: the owner is told what they say, the person is told what was done, nobody else is told either', () => {
   const at = '2027-02-10T00:30:00Z', f = { now: new Date('2027-02-10T01:00:00Z'), tz: 'Australia/Melbourne', today: '2027-02-10', weeks: [], shifts: [], open: [], requests: [], leave: [], papers: [], news: [], messages: [], queries: [], bank: [], people: [{ id: KIT, first: 'Kit', last: 'Lane' }, { id: MIA, first: 'Mia', last: 'Lane' }],
     hours: [{ staff_member_id: KIT, key: 'x|1', at, day: '2027-02-02', text: 'The owner changed finish 19:15 to 18:00.' }], claims: [{ staff_member_id: KIT, sheet_id: MON, at, day: '2027-02-01', text: 'They say this is wrong.' }] } as unknown as Facts
-  expect(ownerDrafts(f)).toMatchObject([{ kind: 'o_hours', from: KIT, body: 'Kit Lane, Mon 1 Feb: They say this is wrong.' }]); expect(staffDrafts(f, KIT, new Map())).toMatchObject([{ kind: 'hours', key: 'hours|x|1', body: 'Tue 2 Feb: The owner changed finish 19:15 to 18:00.' }]); expect(staffDrafts(f, MIA, new Map())).toEqual([])
+  expect(ownerDrafts(f)).toMatchObject([{ kind: 'o_hours', from: KIT, body: 'Kit Lane, Mon 1 Feb: They say this is wrong.' }]); expect(staffDrafts(f, KIT, new Map())).toMatchObject([{ kind: 'hours', key: 'hours|x|1', body: 'Tue 2 Feb: The owner changed finish 7:15 pm to 6 pm.' }]); expect(staffDrafts(f, MIA, new Map())).toEqual([])
 })
 
 it('one change is told once, though the sheet and its history both hold it (the leave and shifts lanes joined)', () => {
   const at = '2027-02-02T10:00:00.000Z', f = { now: new Date('2027-02-02T11:00:00Z'), tz: 'Australia/Melbourne', today: '2027-02-02', weeks: [], shifts: [], open: [], requests: [], free: {}, leave: [], papers: [], news: [], messages: [], staff: [{ id: KIT, first: 'Kit', last: 'Lane' }], queries: [], bank: [], claims: [],
     hours: [{ staff_member_id: KIT, key: `${MON}|${at}`, at, day: '2027-02-01', text: 'The owner changed finish 19:15 to 18:00.' }, { staff_member_id: KIT, key: `${MON}|gone`, at, day: '2027-02-01', text: 'The owner removed this entry.' }],
     edits: [{ sheet_id: MON, staff_member_id: KIT, at, day: '2027-02-01', was: { in: '09:00', out: '19:15', break_minutes: 30 }, now: { in: '09:00', out: '18:00', break_minutes: 30 }, why: null }] } as unknown as Facts
-  const n = staffDrafts(f, KIT, new Map()).filter(x => x.kind === 'hours'); expect(n).toHaveLength(2); expect(n[0].body).toContain('19:15 to 18:00'); expect(n[1].body).toContain('removed this entry')
+  const n = staffDrafts(f, KIT, new Map()).filter(x => x.kind === 'hours'); expect(n).toHaveLength(2); expect(n[0].body).toContain('7:15 pm to 6 pm'); expect(n[1].body).toContain('removed this entry')
 })

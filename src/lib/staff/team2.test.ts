@@ -134,16 +134,16 @@ describe('the roster, told once per week per person', () => {
   const a = { start_time: '2026-12-24T09:00:00', end_time: '2026-12-24T15:00:00' }, b = { start_time: '2026-12-26T10:00:00', end_time: '2026-12-26T16:00:00' }, past = { start_time: '2026-12-21T09:00:00', end_time: '2026-12-21T15:00:00' }
   it('the first notice lists the shifts still ahead, and saying the same thing again says nothing', () => {
     const d = rosterDraft('2026-12-21', [a, b, past], null, now)!
-    expect(d.body).toBe('Your roster for the week of Mon 21 Dec is out. You have 2 shifts: Thu 24 Dec 09:00–15:00, Sat 26 Dec 10:00–16:00.')
+    expect(d.body).toBe('Your roster for the week of Mon 21 Dec is out. You have 2 shifts: Thu 24 Dec, 9 am to 3 pm; Sat 26 Dec, 10 am to 4 pm.')
     expect(rosterDraft('2026-12-21', [a, b, past], d.key, now)).toBeNull()
   })
   it('a moved, an added and a removed shift are each said in plain words, from what the person was last told', () => {
     const first = rosterDraft('2026-12-21', [a, b], null, now)!
     const moved = rosterDraft('2026-12-21', [{ start_time: '2026-12-24T10:00:00', end_time: '2026-12-24T16:00:00' }, b], first.key, now)!
-    expect(moved.body).toBe('Your roster changed. Thu 24 Dec moved from 09:00–15:00 to 10:00–16:00.')
+    expect(moved.body).toBe('Your roster changed. Thu 24 Dec moved: now 10 am to 4 pm, was 9 am to 3 pm.')
     expect(moved.about).toBe('2026-12-24T09:00:00')
-    expect(rosterDraft('2026-12-21', [a], first.key, now)!.body).toBe('Your roster changed. You are no longer on: Sat 26 Dec 10:00–16:00.')
-    expect(rosterDraft('2026-12-21', [a, b, { start_time: '2026-12-27T08:00:00', end_time: '2026-12-27T12:00:00' }], first.key, now)!.body).toBe('Your roster changed. Added: Sun 27 Dec 08:00–12:00.')
+    expect(rosterDraft('2026-12-21', [a], first.key, now)!.body).toBe('Your roster changed. You are no longer on: Sat 26 Dec, 10 am to 4 pm.')
+    expect(rosterDraft('2026-12-21', [a, b, { start_time: '2026-12-27T08:00:00', end_time: '2026-12-27T12:00:00' }], first.key, now)!.body).toBe('Your roster changed. Added: Sun 27 Dec, 8 am to 12 pm.')
   })
   it('a change to a day that has already gone is not news', () => {
     expect(rosterDraft('2026-12-21', [a], 'roster|2026-12-21|2026-12-21T09:00-15:00,2026-12-24T09:00-15:00', now)).toBeNull()
@@ -234,7 +234,7 @@ describe('notices are read from what is stored, and stored once', () => {
     const o = h.t.staff_messages.filter(m => m.thread_id === OWNER_THREAD)
     expect(o).toHaveLength(1)
     expect(o[0]).toMatchObject({ recipient_id: null, is_broadcast: false, sender_id: 's1' })
-    expect(o[0].body).toBe("Sam Lee can't work Sat 26 Dec 09:00–15:00: “exam”. Find cover on the Staff page.")
+    expect(o[0].body).toBe("Sam Lee can't work Sat 26 Dec 9 am to 3 pm: “exam”. Find cover on the Staff page.")
     expect(h.pushed.map(p => p.endpoint)).toContain('https://push/owner')
     for (const who of ['s1', 's2']) expect((await getInbox(B, who)).length).toBe(0)
     expect((await ownerNotices(B, AFTERNOON)).mirror.map(m => m.title)).toEqual(["Someone can't work"])
@@ -256,7 +256,7 @@ describe('notices are read from what is stored, and stored once', () => {
     publish([shift('a', 's1', '2026-12-26T09:00:00', '2026-12-26T15:00:00')])
     await syncNotices(B, NIGHT)
     const held = (await ownerNotices(B, NIGHT)).held
-    expect(held).toEqual([expect.objectContaining({ to: 'Sam', waiting: 'Waiting for the morning: Thu 24 Dec 08:00' })])
+    expect(held).toEqual([expect.objectContaining({ to: 'Sam', waiting: 'Waiting for the morning: Thu 24 Dec 8 am' })])
     expect((await sendNow(B, held[0].id, ' ', 'owner1', NIGHT)).ok).toBe(false)
     expect(h.pushed).toEqual([])
     expect((await sendNow(B, held[0].id, 'Delivery moved to 6 am', 'owner1', NIGHT)).ok).toBe(true)
@@ -289,7 +289,7 @@ describe('what each person is told', () => {
     expect(staffDrafts(f, 's1', new Map()).map(d => d.kind)).toEqual(['roster', 'open'])
     const alex = staffDrafts(f, 's2', new Map())
     expect(alex.map(d => d.kind)).toEqual(['ask']) // on leave on the 26th: not offered the open shift
-    expect(alex[0].body).toBe('Sam is asking you to take their shift Mon 28 Dec 09:00–15:00. “dentist”')
+    expect(alex[0].body).toBe('Sam is asking you to take their shift Mon 28 Dec 9 am to 3 pm. “dentist”')
     expect(ownerDrafts(f)).toEqual([])
   })
   it('leave that was answered, a certificate about to lapse, a new message, an urgent announcement', async () => {

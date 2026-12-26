@@ -128,8 +128,8 @@ describe('what I have asked for', () => {
 describe('being told', () => {
   it('a move to another day is one change with old and new; a removal gives the old times', () => {
     const now = '2026-12-16T12:00', key = 'roster|2026-12-21|2026-12-22T09:00-17:00', was = { start: '2026-12-22T09:00:00', end: '2026-12-22T17:00:00' }
-    const moved = rosterDraft(NEXT, [{ start_time: '2026-12-24T10:00:00', end_time: '2026-12-24T18:00:00', moved_from: was }], key, now)!; expect(moved.body).toBe('Your roster changed. Tue 22 Dec 09:00–17:00 moved to Thu 24 Dec 10:00–18:00.'); expect(newsOf('roster', moved.body)).toBe('shift_moved')
-    const gone = rosterDraft(NEXT, [], key, now)!; expect(gone.body).toContain('no longer on: Tue 22 Dec 09:00–17:00'); expect(newsOf('roster', gone.body)).toBe('shift_removed'); expect(newsOf('roster', 'Your roster for the week of Mon 21 Dec is out.')).toBe('roster'); expect(newsOf('leave', 'x')).toBe('leave')
+    const moved = rosterDraft(NEXT, [{ start_time: '2026-12-24T10:00:00', end_time: '2026-12-24T18:00:00', moved_from: was }], key, now)!; expect(moved.body).toBe('Your roster changed. Tue 22 Dec, 9 am to 5 pm moved to Thu 24 Dec, 10 am to 6 pm.'); expect(newsOf('roster', moved.body)).toBe('shift_moved')
+    const gone = rosterDraft(NEXT, [], key, now)!; expect(gone.body).toContain('no longer on: Tue 22 Dec, 9 am to 5 pm'); expect(newsOf('roster', gone.body)).toBe('shift_removed'); expect(newsOf('roster', 'Your roster for the week of Mon 21 Dec is out.')).toBe('roster'); expect(newsOf('leave', 'x')).toBe('leave')
   })
   it('changed, then put back: told both times', async () => {
     const set = async (a: string) => { rowsOf('pos_rosters').length = 0; roster(NEXT, [shift('s', SAM, '2026-12-22', a, '17:00')]); await syncNotices('b1'); return (await listNotices('b1', SAM)).filter(n => n.kind === 'roster').length }
@@ -138,8 +138,8 @@ describe('being told', () => {
   it('hours a manager changed are told with old, new and why, to that person only', async () => {
     const edit = { type: 'edit', at: '2026-12-16T00:30:00Z', by: 'u-owner', was: { clock_in: '2026-12-14T22:00:00Z', clock_out: '2026-12-15T06:06:00Z', break_minutes: 30 }, now: { clock_in: '2026-12-14T22:00:20Z', clock_out: '2026-12-15T05:21:00Z', break_minutes: 30 }, why: 'Left early' }
     rowsOf('pos_timesheets').push({ id: uid(50), business_id: 'b1', staff_member_id: SAM, clock_in: '2026-12-14T22:00:20Z', clock_out: '2026-12-15T05:21:00Z', allowances: [edit], approved: false, break_minutes: 30, hours_worked: 6.8 }); await syncNotices('b1')
-    const n = (await listNotices('b1', SAM)).find(x => x.kind === 'hours')!; expect(n.body).toBe('Your manager changed your hours on Tue 15 Dec: finish 17:06 to 16:21. They said: “Left early” Not right? Say so under Hours.'); expect(newsOf(n.kind, n.body)).toBe('hours_changed'); expect((await listNotices('b1', MIA)).filter(x => x.kind === 'hours')).toEqual([])
-    expect(editsOn([{ type: 'break', start: 'x' }], 'Australia/Melbourne')).toEqual([]); expect(hoursChange({ in: '09:00', out: null, break_minutes: 0 }, { in: '09:00', out: '17:00', break_minutes: 30 })).toBe('finish none to 17:00, break 0 to 30 minutes')
+    const n = (await listNotices('b1', SAM)).find(x => x.kind === 'hours')!; expect(n.body).toBe('Your manager changed your hours on Tue 15 Dec: finish 5:06 pm to 4:21 pm. They said: “Left early” Not right? Say so under Hours.'); expect(newsOf(n.kind, n.body)).toBe('hours_changed'); expect((await listNotices('b1', MIA)).filter(x => x.kind === 'hours')).toEqual([])
+    expect(editsOn([{ type: 'break', start: 'x' }], 'Australia/Melbourne')).toEqual([]); expect(hoursChange({ in: '09:00', out: null, break_minutes: 0 }, { in: '09:00', out: '17:00', break_minutes: 30 })).toBe('finish none to 5 pm, break 0 to 30 minutes')
   })
   it('an answered availability request is in the person’s inbox, once, with no phone buzzed; what the owner enters is not news', async () => {
     const row = (n: number, x: J) => rowsOf('staff_availability').push({ id: uid(n), business_id: 'b1', staff_member_id: SAM, day_of_week: null, specific_date: null, is_recurring: false, unavailable_from: null, unavailable_until: null, reason: null, status: 'pending', decided_at: null, ...x }), told = async (who = SAM) => (await listNotices('b1', who)).filter(n => n.kind === 'days').map(n => n.body)
@@ -147,7 +147,7 @@ describe('being told', () => {
     rowsOf('staff_messages').push({ ...rowsOf('staff_messages')[0], id: uid(61), business_id: 'b1', recipient_id: MIA, thread_id: '0a71ce00-0000-4000-8000-000000000001', subject: 'news|x', created_at: NOW.toISOString(), sent_at: NOW.toISOString() })   // not the first notice ever, which is never buzzed
     const { PATCH } = await import('@/app/api/staff/availability/[id]/route'); state.user = { id: 'u-owner' }; const say = async (n: number, status: string) => (await (PATCH as unknown as (r: Request, c: unknown) => Promise<Response>)(new Request('http://t', { method: 'PATCH', body: JSON.stringify({ status }) }), { params: { id: uid(n) } })).status
     state.may_delete = ['staff_availability']; expect([await say(70, 'approved'), await say(71, 'declined'), await say(72, 'approved')]).toEqual([200, 200, 200]); await syncNotices('b1')
-    expect((await told()).sort()).toEqual(['Your manager agreed that you can’t work Tue 22 Dec 17:00–24:00.', 'Your manager agreed to the usual week you asked for. It counts from now.', 'Your manager did not agree that you can’t work Wed 23 Dec. You can still be rostered then.']); expect(await told(MIA)).toEqual([])
+    expect((await told()).sort()).toEqual(['Your manager agreed that you can’t work Tue 22 Dec 5 pm to midnight.', 'Your manager agreed to the usual week you asked for. It counts from now.', 'Your manager did not agree that you can’t work Wed 23 Dec. You can still be rostered then.']); expect(await told(MIA)).toEqual([])
     for (const m of rowsOf('staff_messages').filter(r => String(r.subject).startsWith('days|'))) expect(m).toMatchObject({ held_reason: null, sent_at: NOW.toISOString() }); expect(pushed).toEqual([])
   })
   it('unread: a chat message is counted once, as a chat; its copy for the phone buzz and anything read are not', async () => {
@@ -214,7 +214,7 @@ describe('on the phone', () => {
     expect((await import('./my-roster')).matesOf({ shift_id: 'a', start_time: 'T09', end_time: 'T17' }, [['a', 'Bar', SAM], ['b', 'Floor', BEN], ['c', 'Bar', MIA]].map(([id, area_name, who]) => ({ id, area_name, staff_member_id: who, staff_name: who, published: true, outlet_id: null, start_time: 'T09', end_time: 'T17' })) as never, SAM, first)).toEqual(['Mia', 'Ben'])
     await k.tap('shift-cant'); await k.tap('cant-reason'); expect(k.calls.find(c => c.method === 'POST')!.body).toMatchObject({ shift_id: 'a', answer: 'decline', reason: "I'm sick" }); await k.close()
   })
-  it('Home: everybody on is named, however many, and both ends of an afternoon shift say pm', async () => {
+  it('Home: six are named, the rest are one tap away, and both ends of an afternoon shift say pm', async () => {
     const names = Array.from({ length: 19 }, (_, i) => `Name${i}`), k = await page('', c => (c.url.endsWith('/portal/home') ? { body: home({ shifts: [{ ...own('a', '2026-12-18'), start_time: '2026-12-18T14:30:00', end_time: '2026-12-18T20:30:00' }], with: { a: names } }) } : { status: 404 }))
     const t = k.all('next-shift')[0].textContent!; expect(t).toContain('2:30 pm to 8:30 pm'); for (const n of names) expect(t).toContain(n); await k.close()
   })

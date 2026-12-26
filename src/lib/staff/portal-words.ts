@@ -185,6 +185,7 @@ const NOTICES = block({
   'Your roster for the week of {day} is out. You have {n} shifts: {list}.': ['{day} 这一周的排班已发布。你有 {n} 个班次：{list}。', '{day} वाले हफ़्ते का रोस्टर आ गया है। आपकी {n} शिफ्ट हैं: {list}।', 'Đã có lịch tuần của {day}. Bạn có {n} ca: {list}.', 'صدر جدول أسبوع {day}. لديك {n} ورديات: {list}.', '{day} को हप्ताको रोस्टर आयो। तपाईंका {n} शिफ्ट छन्: {list}।'],
   'Your roster changed.': ['你的排班有变动。', 'आपका रोस्टर बदल गया है।', 'Lịch làm việc của bạn đã thay đổi.', 'تغيّر جدولك.', 'तपाईंको रोस्टर बदलियो।'],
   '{day} moved from {was} to {now}.': ['{day} 从 {was} 改为 {now}。', '{day} का समय {was} से बदलकर {now} हुआ।', '{day} chuyển từ {was} sang {now}.', '{day} نُقلت من {was} إلى {now}.', '{day} को समय {was} बाट {now} भयो।'],
+  '{day} moved: now {now}, was {was}.': ['{day} 改为 {now}，原为 {was}。', '{day} बदली: अब {now}, पहले {was}।', '{day} đã đổi: nay là {now}, trước là {was}.', '{day} تغيّرت: الآن {now}، وكانت {was}.', '{day} सर्‍यो: अब {now}, पहिले {was}।'],
   '{was} moved to {now}.': ['{was} 改为 {now}。', '{was} बदलकर {now} हुई।', '{was} chuyển sang {now}.', '{was} نُقلت إلى {now}.', '{was} बाट {now} मा सर्‍यो।'],
   'Added: {list}.': ['新增：{list}。', 'जोड़ी गई: {list}।', 'Thêm: {list}.', 'أُضيفت: {list}.', 'थपियो: {list}।'],
   'You are no longer on: {list}.': ['已取消的班次：{list}。', 'अब आपकी शिफ्ट नहीं है: {list}।', 'Bạn không còn làm ca: {list}.', 'لم تعد في وردية: {list}.', 'अब तपाईंको शिफ्ट छैन: {list}।'],
