@@ -9,7 +9,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
-import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
+import { sharedBusinessContext } from '@/lib/aria/shared-business-context'
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { runAriaCouncil, insertCouncilRun } from '@/lib/aria/answer-council'
@@ -294,7 +295,7 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
   let council = null
   let usedFallback = false
   try {
-    const _bizCtx = await getBusinessContext(businessId)
+    const _bizCtx = await sharedBusinessContext(businessId)
     // I2 GOAL-AWARE — log that Aria was fed the owner's weekly target (or that none is set)
     try {
       const _wt = (JSON.parse(_bizCtx)?.week_tracking ?? {}) as { weekly_target_set?: boolean; weekly_target_pct?: number | null }
@@ -339,7 +340,7 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
 
   // FALLBACK: original single-model briefing path — unchanged
   try {
-    const _bizCtx = await getBusinessContext(businessId)
+    const _bizCtx = await sharedBusinessContext(businessId)
     const _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail'
     const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
     const response =
@@ -363,4 +364,4 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
   }
 }
 
-export const GET = withErrorCapture('aria/briefing', _GET)
+export const GET = withErrorCapture('aria/briefing', (req: any) => inSlowLane(async () => _GET(req)))

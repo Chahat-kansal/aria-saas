@@ -22,7 +22,7 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   return NextResponse.json({
     run: b.run, payslips: slips, leave_balances: left, missing: [...new Set(slips.flatMap(s => s.missing))],
     pay_notes: b.lines.flatMap(l => (l.pay_notes ?? []).map(n => `${l.staff_name}: ${n}`)),
-    super: { total_cents: b.lines.reduce((s, l) => s + l.super_cents, 0), due: b.run.paid_on ? superDueDate(b.run.paid_on) : null, source: PAYDAY_SUPER.source, read_on: PAYDAY_SUPER.read_on, no_fund: b.lines.filter(l => l.super_cents > 0 && !(l.staff_member_id && b.people[l.staff_member_id]?.fund)).map(l => l.staff_name) },
+    super: { total_cents: b.lines.reduce((s, l) => s + l.super_cents, 0), due: b.run.paid_on ? superDueDate(b.run.marked_paid_on ?? b.run.paid_on) : null, source: PAYDAY_SUPER.source, read_on: PAYDAY_SUPER.read_on, no_fund: b.lines.filter(l => l.super_cents > 0 && !(l.staff_member_id && b.people[l.staff_member_id]?.fund)).map(l => l.staff_name) },
     stp: { lodging_connected: stpLodgingConnected(), lodged_on: b.run.stp_lodged_on },
     payslip_rule: 'Give each person their pay slip within 1 working day of pay day, on paper or electronically. Staff with a login can open theirs in the staff app as soon as the run is approved.',
   })

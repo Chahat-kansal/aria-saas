@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -143,6 +144,6 @@ async function _PATCH(req: Request) {
   return NextResponse.json({ ok: true })
 }
 
-export const GET  = withErrorCapture('aria/profit-analysis', _GET)
-export const POST = withErrorCapture('aria/profit-analysis', _POST)
+export const GET  = withErrorCapture('aria/profit-analysis', (req: any) => inSlowLane(async () => _GET(req)))
+export const POST = withErrorCapture('aria/profit-analysis', (req: any) => inSlowLane(async () => _POST(req)))
 export const PATCH = withErrorCapture('aria/profit-analysis', _PATCH)

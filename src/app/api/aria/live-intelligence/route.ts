@@ -1,3 +1,4 @@
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -122,5 +123,5 @@ async function _GET(_req: Request) {
   })
 }
 
-export const GET = withErrorCapture('aria/live-intelligence', _GET)
-export const POST = withErrorCapture('aria/live-intelligence', _POST)
+export const GET = withErrorCapture('aria/live-intelligence', (req: any) => inSlowLane(async () => _GET(req)))
+export const POST = withErrorCapture('aria/live-intelligence', (req: any) => inSlowLane(async () => _POST(req)))

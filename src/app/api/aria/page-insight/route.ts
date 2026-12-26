@@ -13,7 +13,8 @@ import { NextResponse } from 'next/server';
 import { ARIA_VOICE } from '@/lib/aria-voice-guide';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
-import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
+import { sharedBusinessContext } from '@/lib/aria/shared-business-context'
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { z } from 'zod'
@@ -70,6 +71,9 @@ async function onHandByProduct(
   return m;
 }
 
+/** Every page with a branch below. Kept in step by speed-2.test.ts. */
+const PAGES_WITH_A_REMARK = new Set(['stock', 'warehouse/stock', 'winback', 'reviews', 'staff', 'variance', 'profit-leaks', 'profit_leaks', 'reorder', 'pos/terminal', 'dashboard', 'cash-flow', 'orders', 'stocktake', 'suppliers', 'parcel-tracking', 'delivery', 'bookings', 'invoices', 'quotes', 'quote-builder', 'loyalty', 'customers', 'marketing', 'weekly-reports', 'shift-reports', 'seo', 'missed-demand', 'slow-day', 'audit-checks'])
+
 type Priority = 'info' | 'warning' | 'critical';
 
 interface PageInsightResult {
@@ -79,8 +83,8 @@ interface PageInsightResult {
   no_data?: boolean;
 }
 
-async function callClaude(prompt: string, systemPrompt?: string): Promise<string | null> {
-  const sys = systemPrompt ?? 'You are Aria, an AI business co-owner. Be specific and concise.'
+async function callClaude(prompt: string, systemPrompt?: () => Promise<string>): Promise<string | null> {
+  const sys = systemPrompt ? await systemPrompt() : 'You are Aria, an AI business co-owner. Be specific and concise.'
   const msg = await trackAICall(
     { route: 'aria/page-insight', model: 'claude-sonnet-4-6', businessId: undefined, purpose: 'page-insight' },
     () => anthropic.messages.create({
@@ -136,26 +140,30 @@ async function _POST(req: Request): Promise<Response> {
     .maybeSingle();
   if (!biz) return NextResponse.json({ insight: null });
 
-  // SPEED-1 — ownership is proven above; the context and the lifecycle are independent of each other,
-  // so they are read together. A failed lifecycle is still logged and omitted.
+  const page = (body.page ?? '').toLowerCase().trim();
+  pageOf.set(req, page); // FIX-ROUND-7 P1 — for _POSTLinked's self-link check (no second body read)
+  // SPEED-2 — a page with nothing to say is answered here. It used to read the whole business (about 60 reads) and then say nothing.
+  if (!PAGES_WITH_A_REMARK.has(page)) return NextResponse.json({ insight: null } satisfies PageInsightResult);
+
   const _tz = (biz as { timezone?: string | null }).timezone ?? null
-  const [_bizCtx, _stageFact] = await Promise.all([
-    getBusinessContext(business_id),
-    getBusinessLifecycle(business_id, _tz).then(l => l.stage_fact, e => { console.error('[page-insight] lifecycle read failed', e); return '' }),
-  ])
-  let _industry = 'retail'
-  try { _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail' } catch { /* keep default */ }
   // FIX-ROUND-4A P1 (audit T1) — the account's real age and lifecycle stage go into every insight
   // prompt (RULE 19: give the model the fact, don't forbid the symptom). A failed lifecycle read is
   // logged and the line omitted — never replaced by a guessed stage.
   const ageDays = accountAgeDays((biz as { created_at?: string | null }).created_at ?? null, _tz)
-  const systemPrompt = [getSystemPrompt(_industry as string, _bizCtx), accountAgeFact(ageDays), _stageFact ? `LIFECYCLE (fact): ${_stageFact}` : '']
-    .filter(Boolean).join('\n\n')
+  // SPEED-2 — read only when a remark is really going to be written: several pages answer "no data" without one.
+  const systemPrompt = async () => {
+    const [_bizCtx, _stageFact] = await Promise.all([
+      sharedBusinessContext(business_id, { fresh: (body as { fresh?: unknown }).fresh === true }),
+      getBusinessLifecycle(business_id, _tz).then(l => l.stage_fact, e => { console.error('[page-insight] lifecycle read failed', e); return '' }),
+    ])
+    let _industry = 'retail'
+    try { _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail' } catch { /* keep default */ }
+    return [getSystemPrompt(_industry as string, _bizCtx), accountAgeFact(ageDays), _stageFact ? `LIFECYCLE (fact): ${_stageFact}` : '']
+      .filter(Boolean).join('\n\n')
+  }
   /** The honest label for an N-day window: min(account age, N). */
   const W = (n: number) => observedWindow(n, ageDays).label
 
-  const page = (body.page ?? '').toLowerCase().trim();
-  pageOf.set(req, page); // FIX-ROUND-7 P1 — for _POSTLinked's self-link check (no second body read)
   const bizName = (biz as { id: string; name: string }).name ?? 'your business';
 
   try {
@@ -865,4 +873,4 @@ async function _POSTLinked(req: Request): Promise<Response> {
   return NextResponse.json(next, { status: res.status, headers: res.headers })
 }
 
-export const POST = withErrorCapture('aria/page-insight', _POSTLinked)
+export const POST = withErrorCapture('aria/page-insight', req => inSlowLane(() => _POSTLinked(req)))

@@ -3,6 +3,8 @@ import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
+import { SuperDue } from '@/components/staff/SuperDue'
+import { notesToShow } from '@/lib/staff/pay-paid-notes'
 import { EarlyPayPanel } from '@/components/staff/EarlyPayPanel'
 import { BusinessBank } from '@/components/staff/BusinessBank'
 import { leaveLines, loadingLines } from '@/lib/staff/payroll-lines'
@@ -50,7 +52,7 @@ export default function PayrollPage() {
   const [periodStart, setPeriodStart] = useState(() => venueToday(venueTz).slice(0, 8) + '01')
   const [periodEnd, setPeriodEnd] = useState(() => venueToday(venueTz).slice(0, 8) + '14')
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [tab, setTab] = useState<'runs' | 'settings'>('runs')
+  const [tab, setTab] = useState<'runs' | 'super' | 'settings'>('runs')
   const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; bank_bsb: string | null; bank_account: string | null; bank_account_number?: string | null; bank_account_name: string | null; tax_free_threshold: boolean }>>([])
   const [savingStaff, setSavingStaff] = useState<string | null>(null)
   const [bankEdits, setBankEdits] = useState<Record<string, { bsb: string; account: string; account_name: string; tax_free: boolean }>>({})
@@ -71,6 +73,8 @@ export default function PayrollPage() {
     return () => { live = false }
   }, [expanded, runs, read])
 
+  // M15 — the reminder opens this page on Super.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'super') setTab('super') }, [])
   useEffect(() => { void load() }, [load])
   useOnDataChanged(() => void load())
 
@@ -193,14 +197,15 @@ export default function PayrollPage() {
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 20 }}>
-        {(['runs', 'settings'] as const).map(t => (
+        {(['runs', 'super', 'settings'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? 'var(--team-on-accent, #9AD0B2)' : C.muted }}>
-            {t === 'runs' ? 'Payroll runs' : 'Staff bank details'}
+            {t === 'runs' ? 'Payroll runs' : t === 'super' ? 'Super' : 'Staff bank details'}
           </button>
         ))}
       </div>
 
       {/* RUNS TAB */}
+      {tab === 'super' && <SuperDue />}
       {tab === 'runs' && (
         <>
           {/* New run form */}
@@ -299,7 +304,7 @@ export default function PayrollPage() {
                         </div>
 
                         {run.status === 'cancelled' && <p style={{ fontSize: 14, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.</p>}
-                        {run.notes && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)', lineHeight: 1.5 }}>{run.notes}</p>}
+                        {notesToShow(run.notes) && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)', lineHeight: 1.5 }}>{notesToShow(run.notes)}</p>}
                         {/* Line items table */}
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                           <thead>

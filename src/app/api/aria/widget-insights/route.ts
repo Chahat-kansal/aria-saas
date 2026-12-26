@@ -3,7 +3,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
-import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
+import { sharedBusinessContext } from '@/lib/aria/shared-business-context'
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { z } from 'zod'
@@ -60,7 +61,7 @@ async function _POST(req: Request) {
 
   let themes: { theme: string; count: number; example: string }[] = [];
   try {
-    const _bizCtx = await getBusinessContext(business_id)
+    const _bizCtx = await sharedBusinessContext(business_id)
   const _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail'
   const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
   const msg =
@@ -85,4 +86,4 @@ Questions: ${JSON.stringify(userMessages.slice(0, 50))}`,
   return NextResponse.json({ themes, total_conversations: convos.length });
 }
 
-export const POST = withErrorCapture('aria/widget-insights', _POST)
+export const POST = withErrorCapture('aria/widget-insights', (req: any) => inSlowLane(async () => _POST(req)))

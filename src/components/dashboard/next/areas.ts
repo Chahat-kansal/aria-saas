@@ -7,7 +7,7 @@ const BY_FIRST: Partial<Record<Area, string>> = {
   Stock: 'inventory stocktake reorder orders suppliers supplier-import wholesale recipes variance missed-demand parcel-tracking',
   Customers: 'customers inbox loyalty winback churn reviews website-chat community marketplace share',
   Team: 'staff audit-checks compliance shift-reports',
-  Money: 'finance cash-flow profit-leaks invoices receipt-scan bas xero slow-day dynamic-pricing bundles financing billing',
+  Money: 'finance cash-flow profit-leaks invoices receipt-scan bas xero slow-day dynamic-pricing try-outs bundles financing billing',
   Marketing: 'marketing studio reels social social-calendar seo competitors ad-network promotions',
   Settings: 'settings locations integrations scam-check support system-health import-data',
   Warehouse: 'warehouse',
