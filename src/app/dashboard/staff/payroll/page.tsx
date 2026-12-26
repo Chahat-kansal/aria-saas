@@ -5,6 +5,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { EarlyPayPanel } from '@/components/staff/EarlyPayPanel'
 import { BusinessBank } from '@/components/staff/BusinessBank'
+import { SuperToPay } from '@/components/staff/SuperOnRun'
+import { withoutSuperSent } from '@/lib/staff/pay-super'
 import { leaveLines, loadingLines } from '@/lib/staff/payroll-lines'
 import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -191,6 +193,9 @@ export default function PayrollPage() {
         ))}
       </div>
 
+      {/* M15 — what to keep aside for super, and which runs still need it sent. */}
+      <SuperToPay stamp={runs.map(r => r.id + r.status).join()} />
+
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 20 }}>
         {(['runs', 'settings'] as const).map(t => (
@@ -299,7 +304,7 @@ export default function PayrollPage() {
                         </div>
 
                         {run.status === 'cancelled' && <p style={{ fontSize: 14, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.</p>}
-                        {run.notes && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)', lineHeight: 1.5 }}>{run.notes}</p>}
+                        {withoutSuperSent(run.notes) && <p style={{ fontSize: 14, color: C.text, marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)', lineHeight: 1.5 }}>{withoutSuperSent(run.notes)}</p>}
                         {/* Line items table */}
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                           <thead>

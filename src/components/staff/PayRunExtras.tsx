@@ -10,11 +10,13 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate } from '@/lib/date-au'
 import type { Payslip } from '@/lib/staff/payslip'
 import PayslipBody from './PayslipBody'
+import { SuperOnRun } from './SuperOnRun'
+import type { SuperRun } from '@/lib/staff/pay-super'
 
 interface Data {
   payslips: Payslip[]; leave_balances: Array<{ staff_member_id: string; leave_type: string; days: number }> | null
   run: { id: string; status: string; paid_on: string | null; marked_paid_on?: string | null }; missing: string[]; pay_notes: string[]; payslip_rule: string
-  super: { total_cents: number; due: { due: string | null; note?: string } | null; source: string; read_on: string; no_fund: string[] }
+  super: { total_cents: number; due: { due: string | null; note?: string } | null; source: string; read_on: string; no_fund: string[]; late_source: string; /** M15 — null until the run is approved. */ run: SuperRun | null }
   stp: { lodging_connected: boolean; lodged_on: string | null }
 }
 const C = { card: 'var(--bg-surface)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,0.08))', amber: 'var(--team-warn, #D9822B)' }
@@ -56,9 +58,10 @@ export function PayRunExtras({ runId }: { runId: string }) {
       {d.pay_notes.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 15 }}>Not paid, or not taken, in this run</b>{d.pay_notes.map(n => <p key={n} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '6px 0 0' }}>{n}</p>)}</div>}
       <div style={{ marginTop: 14 }}>
         <b style={{ fontSize: 15 }}>Super: {money(d.super.total_cents)}</b>
-        <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0' }}>{!d.run.paid_on ? 'The date super is due by appears once the run is approved.' : d.super.due?.due ? `It has to reach each person’s fund by ${formatAuDate(d.super.due.due)}: 7 business days after pay day, counted Monday to Friday.` : d.super.due?.note}</p>
-        {d.super.no_fund.length > 0 && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0', color: C.amber }}>No super fund recorded for {d.super.no_fund.join(', ')}. Add it on their profile.</p>}
-        <p style={{ fontSize: 13.5, color: C.muted, margin: '4px 0 0' }}>Payday Super, as read on <a href={d.super.source} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>ato.gov.au</a> on {formatAuDate(d.super.read_on)}. A new employee’s first payment can have longer; Aria does not work that out.</p>
+        {d.super.run ? <SuperOnRun key={d.super.run.unsent_cents + d.super.run.pay_day} runId={runId} run={d.super.run} source={d.super.source} lateSource={d.super.late_source} readOn={d.super.read_on} onDone={() => void load()} /> : <>
+          <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0' }}>The date super is due by appears once the run is approved.</p>
+          {d.super.no_fund.length > 0 && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0', color: C.amber }}>No super fund recorded for {d.super.no_fund.join(', ')}. Add it on their profile.</p>}
+        </>}
       </div>
       <div style={{ marginTop: 14 }}>
         <b style={{ fontSize: 15 }}>Files for other software</b>

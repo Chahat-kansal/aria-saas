@@ -92,10 +92,12 @@ describe('what a pay run adds after the hours are priced', () => {
   })
 })
 
-describe('Payday Super (ato.gov.au, read 23 Dec 2026)', () => {
-  it('is due 7 business days after pay day, counted Monday to Friday', () => {
-    expect(superDueDate('2026-12-18')).toEqual({ due: '2026-12-29', rule: 'payday_super' })   // Friday → Tuesday week
-    expect(superDueDate('2026-12-21')).toEqual({ due: '2026-12-30', rule: 'payday_super' })
+// M15 (26 Dec 2026) — this asserted Monday to Friday with no holidays skipped, because the page read on 23 December did not say what a business day
+// is. The Act does (SGAA 1992 s 6(1)): a public holiday for the whole of any state or territory is not one. So both dates move later.
+describe('Payday Super (ato.gov.au and legislation.gov.au, read 26 Dec 2026)', () => {
+  it('is due 7 business days after pay day, public holidays not counted', () => {
+    expect(superDueDate('2026-12-18')).toEqual({ due: '2026-12-31', rule: 'payday_super' })   // 21, 22, 23, 24, 29, 30, 31 December
+    expect(superDueDate('2026-12-21')).toEqual({ due: '2027-01-04', rule: 'payday_super' })
     expect(superDueDate('2026-06-26')).toMatchObject({ due: null, rule: 'quarterly' })          // before 1 July 2026: not guessed
   })
 })
@@ -132,7 +134,7 @@ describe('files for other software', () => {
   it('the super file carries the date it must arrive by, and says what is missing per person', () => {
     const rows = superCsv(run, [line()], { name: 'Sip', abn: '123' }, people).split('\n')
     expect(rows[0]).toContain('"Must reach the fund by"')
-    expect(rows[1]).toContain('"2026-12-30"')
+    expect(rows[1]).toContain('"2027-01-04"')   // M15: public holidays are not business days
     expect(rows[1]).toContain('"No super fund recorded"')
     expect(summaryCsv('myob', run, [line()]).split('\n')[1]).toMatch(/^"Ortiz","Sam","2026-12-14","2026-12-20","10.00","35.00","400.00"/)
   })
@@ -390,7 +392,7 @@ describe('the whole path, against the fake database', () => {
     const v = (await call(runPayslips, 'GET', undefined, { params: { id: RUN } })).json as { missing: string[]; super: { due: { due: string }; no_fund: string[] }; stp: { lodging_connected: boolean } }
     expect(v.missing).toHaveLength(3); expect(v.missing.filter(m => m.includes('super fund'))).toHaveLength(2)   // no super fund for either; TEAM-8: and approved is not paid, so no payment date
     expect(v.missing.filter(m => m.includes('not marked as paid yet'))).toHaveLength(1)
-    expect(v.super).toMatchObject({ due: { due: '2026-12-30' }, no_fund: ['Sam Ortiz', 'Kit Lane'] })
+    expect(v.super).toMatchObject({ due: { due: '2027-01-04' }, no_fund: ['Sam Ortiz', 'Kit Lane'] })
     expect(v.stp.lodging_connected).toBe(false)
     const stp = await call(runFiles, 'GET', undefined, { params: { id: RUN } }, 'http://t/x?kind=stp')
     expect(stp.status).toBe(200)

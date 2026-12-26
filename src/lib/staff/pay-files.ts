@@ -9,10 +9,10 @@
  * A tax file number is never written into any file: only whether one is on record.
  */
 import type { PayrollLineItem } from './payroll'
-import { superDueDate } from './pay-extras'
+import { superForRun, superKeys } from './pay-super'
 
 export interface FilePerson { staff_member_id: string; employment_type: string | null; date_of_birth: string | null; start_date: string | null; tfn_on_file: boolean; fund: { name: string; usi: string | null; member_number: string | null } | null }
-export interface FileRun { id: string; period_start: string; period_end: string; paid_on: string | null }
+export interface FileRun { id: string; period_start: string; period_end: string; paid_on: string | null; /** M15 — the day somebody marked it as paid. Super is counted from this day when there is one. */ marked_paid_on?: string | null; notes?: string | null }
 const d = (c: number | undefined | null) => ((Number(c) || 0) / 100).toFixed(2)
 const csv = (rows: Array<Array<string | number | null>>) => rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
 // Corrections to earlier weeks are wages paid late, so they are in the wages figure and the columns still add up to the gross.
@@ -50,12 +50,14 @@ export function stpData(run: FileRun, lines: PayrollLineItem[], employer: { name
 }
 
 /** What a super clearing house or fund needs for each contribution, with the Payday Super date it has to arrive by. */
-export function superCsv(run: FileRun, lines: PayrollLineItem[], employer: { name: string | null; abn: string | null }, people: Record<string, FilePerson>): string {
-  const due = run.paid_on ? superDueDate(run.paid_on) : null
-  const rows: Array<Array<string | number | null>> = [['Employer ABN', 'Employer name', 'Employee name', 'Date of birth', 'Fund name', 'Fund USI', 'Member number', 'Period start', 'Period end', 'Pay day', 'Super guarantee amount', 'Must reach the fund by', 'Problem']]
-  for (const l of lines) {
+export function superCsv(run: FileRun, lines: PayrollLineItem[], employer: { name: string | null; abn: string | null }, people: Record<string, FilePerson>, /** pay-super-load.ts longerDates. */ longer?: Record<string, string>): string {
+  // The day each fund must have it, and whether it is marked as sent: the same answer as the pay run page (pay-super.ts).
+  const by = superForRun(run, lines, people, run.period_end, longer), keys = superKeys(lines)
+  const rows: Array<Array<string | number | null>> = [['Employer ABN', 'Employer name', 'Employee name', 'Date of birth', 'Fund name', 'Fund USI', 'Member number', 'Period start', 'Period end', 'Pay day', 'Super guarantee amount', 'Must reach the fund by', 'Problem', 'Marked as sent on']]
+  for (const [i, l] of lines.entries()) {
+    const s = by?.people.find(x => x.key === keys[i])
     const p = l.staff_member_id ? people[l.staff_member_id] : undefined
-    rows.push([employer.abn, employer.name, l.staff_name, p?.date_of_birth ?? '', p?.fund?.name ?? '', p?.fund?.usi ?? '', p?.fund?.member_number ?? '', run.period_start, run.period_end, run.paid_on ?? '', d(l.super_cents), due?.due ?? '', !p?.fund ? 'No super fund recorded' : !p.fund.usi ? 'Fund USI not recorded' : !p.fund.member_number ? 'Member number not recorded' : ''])
+    rows.push([employer.abn, employer.name, l.staff_name, p?.date_of_birth ?? '', p?.fund?.name ?? '', p?.fund?.usi ?? '', p?.fund?.member_number ?? '', run.period_start, run.period_end, run.marked_paid_on ?? run.paid_on ?? '', d(l.super_cents), s?.due ?? '', !p?.fund ? 'No super fund recorded' : !p.fund.usi ? 'Fund USI not recorded' : !p.fund.member_number ? 'Member number not recorded' : '', s?.sent_on ?? ''])
   }
   return csv(rows)
 }
