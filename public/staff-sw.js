@@ -16,7 +16,24 @@ const VERSION = 'staff-v1';
 const PAGES = VERSION + '-pages';
 const CODE = VERSION + '-code';
 const DATA = VERSION + '-data';
-const KEEP_DATA = ['/api/staff/portal/home', '/api/staff/portal/kiosk'];
+const KEEP_DATA = ['/api/staff/portal/home', '/api/staff/portal/schedule', '/api/staff/portal/kiosk'];
+// The signed-in person's own answers. The server says whose each one is (X-Aria-For). They go when it says this login may not have them any more,
+// and when somebody else signs in on this phone. The app also empties everything on signing out (clearKept in StillIn.tsx).
+const OWN_DATA = ['/api/staff/portal/home', '/api/staff/portal/schedule'];
+async function dropOwn(cache, unlessFor) {
+  for (const req of await cache.keys()) {
+    if (!OWN_DATA.includes(new URL(req.url).pathname)) continue;
+    const kept = await cache.match(req);
+    if (unlessFor && kept && kept.headers.get('X-Aria-For') === unlessFor) continue;
+    await cache.delete(req);
+  }
+}
+// The time is written on the copy as it is kept, so the page can say "Saved at".
+async function keep(cache, key, res) {
+  const headers = new Headers(res.headers);
+  headers.set('X-Aria-Saved-At', new Date().toISOString());
+  await cache.put(key, new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers }));
+}
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
@@ -50,7 +67,10 @@ async function freshFirst(request, cacheName, key) {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(request);
-    if (res && res.ok) cache.put(key || request, res.clone());
+    if (cacheName === DATA && OWN_DATA.includes(new URL(request.url).pathname)) {
+      if (res.status === 401) await dropOwn(cache);
+      else if (res.ok) { await dropOwn(cache, res.headers.get('X-Aria-For')); keep(cache, key, res.clone()).catch(() => undefined); }
+    } else if (res && res.ok) cache.put(key || request, res.clone());
     return res;
   } catch (err) {
     const kept = await cache.match(key || request);

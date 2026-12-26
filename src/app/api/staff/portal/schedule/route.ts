@@ -30,7 +30,7 @@ async function _GET(_req: Request) {
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const shifts = await getOwnShifts(identity.staff_member_id, identity.business_id, 4)
-  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) })
+  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) }, { headers: { 'X-Aria-For': identity.staff_member_id } })   // TEAM-8 — whose answer this is, for the worker's kept copy
 }
 
 async function _POST(req: Request) {

@@ -146,7 +146,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   const kept = (
     <>
       <CameraShot ref={cam} onShot={async f => { const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }} />
-      {waiting.length > 0 && <Note tone="warn">{waiting.length === 1 ? 'Saved on this phone' : `${waiting.length} taps saved on this phone`} with no signal. {waiting.map(t => `${TAP[t.action]} ${venueHm(t.device_at, tz)}`).join(', ')}. It is sent when you are back in range, and your manager will see it was clocked offline.</Note>}
+      {waiting.length > 0 && <div data-testid="clock-waiting" data-count={waiting.length}><Note tone="warn">{waiting.length === 1 ? 'Saved on this phone' : `${waiting.length} taps saved on this phone`} with no signal. {waiting.map(t => `${TAP[t.action]} ${venueHm(t.device_at, tz)}`).join(', ')}. It is sent when you are back in range, and your manager will see it was clocked offline.</Note></div>}
       {refused.map(t => <Note key={t.id}>Your {TAP[t.action].toLowerCase()} at {venueHm(t.device_at, tz)} could not be recorded: {t.said} Tell your manager the time. <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
       {stop && <StopNote key={stop.says} says={stop.says} go={stop.go} busy={!!busy} onGo={stop.again} onWait={() => setStop(null)} />}
       {asking && <Sheet title={asking.action === 'in' ? 'Before you start' : 'Before you go'} onClose={() => setAsking(null)}><AskQuestions list={(asking.action === 'in' ? checks.ask_in : checks.ask_out) ?? []} label={TAP[asking.action]} onDone={asking.go} /></Sheet>}
@@ -167,7 +167,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   if (clock.state === 'missed_out') {
     const day = venueYmd(clock.since, tz)
     return (
-      <Card accent="#d79a3f">
+      <div data-testid="clock-state" data-state="missed_out"><Card accent="#d79a3f">
         <h2 style={{ fontFamily: T.display, fontSize: 24, fontWeight: 600, margin: 0, color: T.ink }}>You didn&apos;t clock out on {venueDay(clock.since, tz, { weekday: 'long' })}</h2>
         <p style={{ fontSize: 15, color: T.muted, margin: '4px 0 0' }}>You started at {venueHm(clock.since, tz)}. When did you finish?</p>
         <Label text="Finish time"><input type="time" value={fin} onChange={e => setFin(e.target.value)} style={FIELD} /></Label>
@@ -176,15 +176,15 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
         <Btn style={{ width: '100%', marginTop: 16 }} disabled={!fin || brk === null} busy={busy === 'missed_out'} onClick={() => { const past = fin <= venueHm(clock.since, tz); const on = past ? new Date(Date.parse(day + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10) : day; void act('missed_out', { finished_at: `${on}T${fin}`, break_minutes: brk }) }}>Save my finish time</Btn>
         {err && <Note>{err}</Note>}
         {kept}
-      </Card>
+      </Card></div>
     )
   }
   return (
-    <Card style={clock.state === 'out' ? undefined : { background: T.deep, borderColor: T.deep, color: '#fff' }}>
+    <div data-testid="clock-state" data-state={clock.state}><Card style={clock.state === 'out' ? undefined : { background: T.deep, borderColor: T.deep, color: '#fff' }}>
       {clock.state === 'out' ? (
         <>
           {next && <p style={{ fontSize: 15, color: T.muted, margin: '0 0 12px' }}>You&apos;re on at {hm(next.start_time)} today.</p>}
-          <Btn style={{ width: '100%', minHeight: 60, fontSize: 18 }} kind={next ? 'main' : 'soft'} busy={busy === 'in'} onClick={() => void act('in')}>Clock in</Btn>
+          <Btn data-testid="clock-button" data-action="in" style={{ width: '100%', minHeight: 60, fontSize: 18 }} kind={next ? 'main' : 'soft'} busy={busy === 'in'} onClick={() => void act('in')}>Clock in</Btn>
         </>
       ) : (
         <>
@@ -193,8 +193,8 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
           {clock.state === 'working' && clock.break_minutes > 0 && <div style={{ fontSize: 14, opacity: 0.85 }}>{clock.break_minutes} min break taken</div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
             {clock.state === 'working'
-              ? <><Btn style={{ flex: 1, background: '#fff', color: T.deep, border: 'none' }} busy={busy === 'break_start'} onClick={() => void act('break_start')}>Start break</Btn><Btn style={{ flex: 1, background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,.55)' }} busy={busy === 'out'} onClick={() => (askBreak ? setOut(true) : void act('out'))}>Clock out</Btn></>
-              : <Btn style={{ flex: 1, background: '#fff', color: T.deep, border: 'none' }} busy={busy === 'break_end'} onClick={() => void act('break_end')}>Back to work</Btn>}
+              ? <><Btn data-testid="clock-button" data-action="break_start" style={{ flex: 1, background: '#fff', color: T.deep, border: 'none' }} busy={busy === 'break_start'} onClick={() => void act('break_start')}>Start break</Btn><Btn data-testid="clock-button" data-action="out" style={{ flex: 1, background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,.55)' }} busy={busy === 'out'} onClick={() => (askBreak ? setOut(true) : void act('out'))}>Clock out</Btn></>
+              : <Btn data-testid="clock-button" data-action="break_end" style={{ flex: 1, background: '#fff', color: T.deep, border: 'none' }} busy={busy === 'break_end'} onClick={() => void act('break_end')}>Back to work</Btn>}
           </div>
         </>
       )}
@@ -209,6 +209,6 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
           {err && <Note>{err}</Note>}
         </Sheet>
       )}
-    </Card>
+    </Card></div>
   )
 }
