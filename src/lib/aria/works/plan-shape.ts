@@ -313,7 +313,16 @@ export interface StoredStepRow {
   action_data: Record<string, unknown> | null
   requires_stepup: boolean
   outcome_note: string | null
+  outcome_data?: Record<string, unknown> | null
   resolved_at: string | null
+}
+
+/**
+ * M24 — claimed, and nothing heard since (run.ts claims a step on its row before doing it). While the plan is running that is simply the step it is
+ * on. Once the plan is over it is a step that stopped half way.
+ */
+export function isUnderWay(step: Pick<StoredStepRow, 'status' | 'outcome_data'>): boolean {
+  return step.status === 'pending' && step.outcome_data?.started === true
 }
 
 export interface RehydratedPlan {
@@ -354,6 +363,8 @@ export function rehydratePlan(plan: StoredPlanRow, steps: StoredStepRow[]): Rehy
 
     // The same three states the report uses, from the same row facts, so the card and the report
     // cannot say different things about the same step.
+    // M24 — except the step being done at this moment, which has no outcome yet.
+    if (plan.status === 'running' && isUnderWay(s)) return step
     if (s.status === 'executed') outcomes.push({ step_index: s.step_index, title: step.title, result: 'ran', note: s.outcome_note ?? 'Done.' })
     else if (s.resolved_at && s.outcome_note) outcomes.push({ step_index: s.step_index, title: step.title, result: 'failed', note: s.outcome_note })
     else if (s.requires_stepup) outcomes.push({ step_index: s.step_index, title: step.title, result: 'skipped', note: 'Waiting for you.' })

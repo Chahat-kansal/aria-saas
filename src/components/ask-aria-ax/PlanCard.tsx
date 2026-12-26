@@ -45,6 +45,8 @@ export interface PlanCardProps {
    * chance to lose that.
    */
   report?: string | null
+  /** M24 — the engine has this plan, so it goes on without this page. Only set when the server said so. */
+  carriesOn?: boolean
 }
 
 const GREEN = '#7FB897'
@@ -54,7 +56,7 @@ function markColour(step: PlanStep): string {
   return step.runnable_by_aria ? GREEN : AMBER
 }
 
-export default function PlanCard({ result, planId, status, onApprove, approving, outcomes, report }: PlanCardProps) {
+export default function PlanCard({ result, planId, status, onApprove, approving, outcomes, report, carriesOn }: PlanCardProps) {
   if (!result.ok) {
     // THE HONEST REFUSAL. `unplannable_reason` is a column and this is the sentence in it — the
     // owner sees why, rather than the request disappearing. Half a plan presented as whole is the
@@ -127,6 +129,7 @@ export default function PlanCard({ result, planId, status, onApprove, approving,
         <span style={{ fontSize: 11, color: blockInk(0.35) }}>
           {status === 'proposed' || !status
             ? 'Nothing has run. This is the plan.'
+            : status === 'running' && carriesOn ? 'Aria is working on it. You can close this, it carries on.'
             : 'Plan ' + status + '.'}
           {/* M11B PHASE 5 — COST IS UNKNOWN, AND THAT IS THE HONEST ANSWER, not a gap.
               `aria_ai_calls` has no linking column — no conversation_id, no request_id, no

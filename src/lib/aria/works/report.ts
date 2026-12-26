@@ -342,7 +342,9 @@ export function renderPlanReport(request: string, steps: ReportableStep[]): stri
 
   // Failures first in the body too, so the order on screen matches the order of importance.
   for (const { step, state } of [...failed, ...done, ...waiting, ...notRun]) {
-    lines.push(step.step_index + '. ' + (step.title ?? '(untitled step)') + ' — ' + STATE_LABEL[state])
+    // M24 — a step that was started and never heard from again is listed with the failures, but it is not known to have failed.
+    const label = state === 'failed' && step.outcome_data?.started === true ? 'NOT KNOWN IF IT WENT THROUGH' : STATE_LABEL[state]
+    lines.push(step.step_index + '. ' + (step.title ?? '(untitled step)') + ' — ' + label)
     if (step.outcome_note) lines.push('   ' + step.outcome_note)
     else if (state === 'waiting_for_you') lines.push('   Aria proposed this and did not do it. It needs you.')
     else if (state === 'not_run') lines.push('   Nothing was attempted.')

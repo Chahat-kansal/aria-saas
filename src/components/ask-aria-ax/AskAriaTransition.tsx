@@ -26,6 +26,7 @@ import { readDraft, writeDraft, clearDraft, adoptDraft } from '@/lib/aria/draft-
 import { topicPrompt } from '@/lib/aria/ask-topic'
 import { readThreadId, syncThreadUrl, restoreThread, rememberScroll, recallScroll } from '@/lib/aria/thread-session'
 import PlanCard from './PlanCard'
+import { followPlan } from '@/lib/aria/works/follow-plan'
 import { rehydratePlan, type PlanResult, type StoredPlanRow, type StoredStepRow } from '@/lib/aria/works/plan-shape'
 import { formatAxFigure, type AxContext } from '@/lib/aria/ax-context-types'
 import { welcomeCopy } from '@/lib/aria/ax-welcome-copy'
@@ -143,6 +144,8 @@ interface Turn {
     outcomes?: Array<{ step_index: number; title: string; result: 'ran' | 'skipped' | 'failed'; note: string }>
     /** M11B phase 4 — the report, generated from the step rows. */
     report?: string | null
+    /** M24 — the server said the engine is carrying it out, so it goes on without this page. */
+    carriesOn?: boolean
   }
   /**
    * PARITY-2A P2 — an action Aria has STAGED and not run (`result.action` fork/preview). Live turns
@@ -776,6 +779,14 @@ export default function AskAriaTransition() {
    * a second tab may have approved it already, and the route answers that honestly rather than
    * erroring.
    */
+  const followCard = useCallback((planId: string) => {
+    const businessId = ctx?.businessId
+    if (!businessId) return
+    void followPlan(planId, businessId, now => setTurns(prev => prev.map(t => (
+      t.plan?.planId === planId ? { ...t, plan: { ...t.plan, status: now.status, outcomes: now.outcomes, report: now.report } } : t
+    ))), () => aliveRef.current)
+  }, [ctx?.businessId])
+
   const approvePlan = useCallback(async (planId: string, turnIndex: number) => {
     if (approvingId) return
     setApprovingId(planId)
@@ -814,7 +825,7 @@ export default function AskAriaTransition() {
       })
       const r = await runRes.json() as {
         ran?: boolean; note?: string; outcomes?: Array<{ step_index: number; title: string; result: 'ran' | 'skipped' | 'failed'; note: string }>
-        report?: string | null; report_error?: string | null
+        report?: string | null; report_error?: string | null; running?: boolean
         stored?: { plan?: { status?: string; report?: string | null } } | null
       }
       if (!runRes.ok) {
@@ -835,10 +846,13 @@ export default function AskAriaTransition() {
               outcomes: r.outcomes,
               // From the STORED row first — that is the copy the report was written into.
               report: r.stored?.plan?.report ?? r.report ?? null,
+              carriesOn: r.running === true,
             },
           }
           : t
       )))
+      // M24 — the engine is still on it. The card follows along for as long as somebody is looking.
+      if (r.running) followCard(planId)
       // The steps ran but the report could not be written. Both facts, not one instead of the other.
       if (r.report_error) {
         setTurns(prev => [...prev, { role: 'aria', streaming: false, text: 'The steps ran, but I could not write the report: ' + r.report_error }])
@@ -848,7 +862,7 @@ export default function AskAriaTransition() {
     } finally {
       setApprovingId(null)
     }
-  }, [approvingId, ctx])
+  }, [approvingId, ctx, followCard])
 
   /**
    * Regenerate — migrated from the old surface (page.tsx:830). Drops the last Aria turn and re-asks
@@ -1165,10 +1179,11 @@ export default function AskAriaTransition() {
         role: 'aria' as const, text: '', streaming: false,
         plan: { planId: p.planId, result: p.result, status: p.status, outcomes: p.outcomes, report: p.report },
       }))])
+      for (const p of revived) if (p.status === 'running') followCard(p.planId)
     } catch {
       // History is additive: a conversation that cannot load its jobs still shows its messages.
     }
-  }, [ctx])
+  }, [ctx, followCard])
 
   const restoredRef = useRef(false)
   const [plansFor, setPlansFor] = useState<string | null>(null)
@@ -1827,6 +1842,7 @@ export default function AskAriaTransition() {
                             status={t.plan.status}
                             outcomes={t.plan.outcomes}
                             report={t.plan.report}
+                            carriesOn={t.plan.carriesOn}
                             approving={approvingId !== null && approvingId === t.plan.planId}
                             onApprove={id => void approvePlan(id, i)}
                           />

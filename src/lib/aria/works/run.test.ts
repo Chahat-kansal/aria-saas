@@ -157,7 +157,9 @@ describe('M11B phase 3 · the route', () => {
   const c = code(ROUTE)
 
   it('verifies ownership before running anything', () => {
-    expect(c.indexOf("from('businesses')")).toBeLessThan(c.indexOf('runPlan('))
+    // M24 — the route now starts the plan through startPlan (start-plan.ts), which takes the same claim. Same order, new name.
+    expect(c.indexOf("from('businesses')")).toBeGreaterThan(-1)
+    expect(c.indexOf("from('businesses')")).toBeLessThan(c.indexOf('startPlan('))
     expect(c).toMatch(/\.eq\('user_id', user\.id\)/)
   })
 

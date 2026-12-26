@@ -42,3 +42,15 @@ Branch `m24`, worktree `/home/claude/wt/m24`. Not pushed. No database change, no
   Resend also gets an `Idempotency-Key` per report per day (it keeps one for 24 hours, resend.com/docs, read 27 Dec 2026).
 - The older Inngest copy, should it ever be connected, goes through the same claim.
 
+## Phase 2: Aria Works
+
+- `claimPlan` is the old claim, moved into a function of its own and not changed. The owner's request takes it, then hands the plan to the engine.
+- `runPlanStep` is the old loop's body. Which steps wait for a person is now one function (`whyLeft`), used by the runner and by what the owner reads.
+- **New: a step that changes something is claimed on its own row first**, using columns that exist. A second delivery of the same step does nothing.
+  This also closes an older gap: a step the owner had already settled one by one could be done again by the plan.
+- A step whose machine died half way is not done again. The report says "NOT KNOWN IF IT WENT THROUGH" instead of claiming it failed.
+- Looking something up gets up to three goes. Changing something gets one.
+- The request stays 20 seconds for the result. After that it answers with `running: true` (new fields only, so an old open tab still works), the card
+  says "Aria is working on it. You can close this, it carries on." and follows the plan every 5 seconds. A plan still running when a chat is reopened
+  is followed too.
+
