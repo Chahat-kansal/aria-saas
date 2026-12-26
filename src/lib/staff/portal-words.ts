@@ -507,6 +507,7 @@ const SHIFTS = block({
   'Change when I can’t work': ['更改我不能上班的时间', 'कब काम नहीं कर सकता/सकती, बदलें', 'Đổi lúc tôi không làm được', 'غيّر أوقات عدم تمكني من العمل', 'काम गर्न नसक्ने समय बदल्नुहोस्'],
   'I can’t work this day': ['这天我不能上班', 'मैं इस दिन काम नहीं कर सकता/सकती', 'Ngày này tôi không làm được', 'لا أستطيع العمل هذا اليوم', 'म यो दिन काम गर्न सक्दिनँ'],
   'With {names}': ['同班：{names}', 'साथ में {names}', 'Làm cùng {names}', 'مع {names}', 'साथमा {names}'],
+  'and {n} more': ['另有 {n} 人', 'और {n} अन्य', 'và {n} người nữa', 'و{n} آخرون', 'र अरू {n} जना'],
   'With {names} and {n} more': ['同班：{names} 等，另有 {n} 人', 'साथ में {names} और {n} अन्य', 'Làm cùng {names} và {n} người nữa', 'مع {names} و{n} آخرين', 'साथमा {names} र अरू {n} जना'],
   '{n} min break': ['休息 {n} 分钟', '{n} मिनट का ब्रेक', 'nghỉ {n} phút', 'استراحة {n} دقيقة', '{n} मिनेट ब्रेक'],
   '{n} min break at {time}': ['{time} 休息 {n} 分钟', '{time} पर {n} मिनट का ब्रेक', 'nghỉ {n} phút lúc {time}', 'استراحة {n} دقيقة في {time}', '{time} मा {n} मिनेट ब्रेक'],

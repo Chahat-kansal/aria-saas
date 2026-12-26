@@ -67,8 +67,8 @@ export default function StaffPortalHome() {
       {/* TEAM-8 — "when do I work next" is the first thing on the page. On the clock, the clock is: its buttons are what is needed then. */}
       {d.clock.state !== 'out' && <div style={{ marginBottom: 14 }}><Clock d={d} onDone={load} /></div>}
       <section data-testid="next-shift" data-case={d.next ? answerOf(d.next.case) : undefined} aria-label={t('When you work next')} {...(next ? { 'data-shift-id': next.shift_id, 'data-day': next.start_time.slice(0, 10), 'data-start': next.start_time.slice(11, 16), 'data-end': next.end_time.slice(11, 16) } : {})}>
-        {d.next && <h2 style={{ fontSize: fs(18), fontWeight: 700, color: T.ink, margin: '0 4px 6px', lineHeight: 1.3 }}>{known(d.next.title)}</h2>}
-        {next ? <>{d.next?.words && <p style={{ margin: '0 4px 8px', fontSize: fs(15), color: T.muted, lineHeight: 1.45 }}>{known(d.next.words)}</p>}<MyShift s={next} today={d.today} mates={d.with[next.shift_id]} allMates onDone={load} ask={askFor(asks, next.shift_id)} /></>
+        {d.next && <h2 style={{ fontSize: fs(18), fontWeight: 700, color: T.ink, margin: '0 0 6px', lineHeight: 1.3 }}>{known(d.next.title)}</h2>}
+        {next ? <>{d.next?.words && <p style={{ margin: '0 0 8px', fontSize: fs(15), color: T.muted, lineHeight: 1.45 }}>{known(d.next.words)}</p>}<MyShift s={next} today={d.today} mates={d.with[next.shift_id]} onDone={load} ask={askFor(asks, next.shift_id)} /></>
           : <Card><p style={{ margin: 0, fontSize: fs(15.5), color: T.ink, lineHeight: 1.5 }}>{d.next?.words ? known(d.next.words) : t('Your shifts show here as soon as the roster is published.')}</p></Card>}
       </section>
       {d.clock.state === 'out' && <div style={{ marginTop: 14 }}><Clock d={d} onDone={load} /></div>}

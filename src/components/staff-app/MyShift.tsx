@@ -22,7 +22,7 @@ type Way = 'cant' | 'offer' | 'swap'
 const line: React.CSSProperties = { fontSize: fs(15), color: T.ink, lineHeight: 1.5 }
 export function MyShift({ s, today, mates, onDone, ask, allMates }: { s: OwnShift; today: string; mates?: string[]; onDone: () => void; /** What they have asked about THIS shift, while it waits. */ ask?: MyAsk | null; allMates?: boolean }) {
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState<Way | null>(null)
-  const { w, day, times } = useWords(), when = whenWords(s.start_time, today), room = allMates ? 40 : 6, few = mates && mates.length > room ? room - 1 : mates?.length ?? 0
+  const { w, day, times, clock } = useWords(), when = whenWords(s.start_time, today), [everyone, setEveryone] = useState(false), few = allMates || everyone ? mates?.length ?? 0 : Math.min(6, mates?.length ?? 0)
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const reply = async (what: string, body: Record<string, unknown>) => {
     setBusy(what); setErr('')
@@ -37,18 +37,18 @@ export function MyShift({ s, today, mates, onDone, ask, allMates }: { s: OwnShif
   }
   const over = s.start_time.slice(0, 10) < today, state = s.declined_at ? 'no' : s.confirmed_by_staff ? 'yes' : 'ask'
   const close = useCallback(() => setOpen(null), []), can = s.can_answer && !over, yes = () => void reply('yes', { answer: 'confirm' }).then(ok => ok && onDone())
-  const facts = [s.role && s.role !== s.area_name ? <Own key="r">{s.role}</Own> : null, s.site_name ? <Own key="s">{s.site_name}</Own> : null, s.break_minutes && !s.parts?.length ? (s.break_at ? w('{n} min break at {time}', { n: s.break_minutes, time: s.break_at }) : w('{n} min break', { n: s.break_minutes })) : null].filter(Boolean)
+  const facts = [s.role && s.role !== s.area_name ? <Own key="r">{s.role}</Own> : null, s.site_name ? <Own key="s">{s.site_name}</Own> : null, s.break_minutes && !s.parts?.length ? (s.break_at ? w('{n} min break at {time}', { n: s.break_minutes, time: clock(s.break_at) }) : w('{n} min break', { n: s.break_minutes })) : null].filter(Boolean)
   return (
     <Card>
       <div style={{ fontSize: fs(15), color: T.ink, fontWeight: 600, marginBottom: 6 }}>{when === 'Today' || when === 'Tomorrow' ? w(when) : day(s.start_time, { weekday: 'long', day: 'numeric', month: 'short' })}</div>
       <ShiftBar start={s.start_time} end={s.end_time} area={s.parts?.length ? null : s.area_name} off={s.marked_off ? w('Marked off') : state === 'no' ? w('You can’t') : null} />
       <div style={{ ...line, marginTop: 8 }}>
         {facts.map((x, i) => <span key={i}>{i ? ', ' : ''}{x}</span>)}
-        {s.parts?.length ? <span style={{ display: 'block' }}>{s.parts.map((p, i) => <span key={i}>{i ? '. ' : ''}{p.kind !== 'break' && p.area ? around(w('{from} to {to}, {what}', { from: p.from, to: p.to, what: HERE }), p.area) : w('{from} to {to}, {what}', { from: p.from, to: p.to, what: w(p.kind === 'break' ? 'break' : 'work') })}</span>)}</span> : null}
-        {mates?.length ? <span style={{ display: 'block', color: T.muted }}>{around(few < mates.length ? w('With {names} and {n} more', { names: HERE, n: mates.length - few }) : w('With {names}', { names: HERE }), mates.slice(0, few).join(', '))}</span> : null}
+        {s.parts?.length ? <span style={{ display: 'block' }}>{s.parts.map((p, i) => <span key={i}>{i ? '. ' : ''}{p.kind !== 'break' && p.area ? around(w('{from} to {to}, {what}', { from: clock(p.from), to: clock(p.to), what: HERE }), p.area) : w('{from} to {to}, {what}', { from: clock(p.from), to: clock(p.to), what: w(p.kind === 'break' ? 'break' : 'work') })}</span>)}</span> : null}
+        {mates?.length ? <span style={{ display: 'block', color: T.muted }}>{around(w('With {names}', { names: HERE }), mates.slice(0, few).join(', '))}{few < mates.length && <> <button type="button" data-testid="everyone-on" onClick={() => setEveryone(true)} style={{ minHeight: 44, padding: 0, background: 'none', border: 'none', font: 'inherit', fontWeight: 600, color: T.deep, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer' }}>{w('and {n} more', { n: mates.length - few })}</button></>}</span> : null}
         {s.notes ? <span style={{ display: 'block', marginTop: 4 }}><Own>{s.notes}</Own></span> : null}
       </div>
-      {s.by_aria && <p style={{ margin: '8px 0 0', fontSize: fs(14), color: T.muted, lineHeight: 1.45 }}>{s.by_aria === 'auto' ? w('Aria, the roster software, made and published this week.') : w('Aria, the roster software, drafted this. Your manager published it.')} <a href={`/staff/portal/chat?about=${encodeURIComponent(`my shift on ${dayWords(s.start_time)}, ${hm(s.start_time)} to ${hm(s.end_time)}`)}`} style={{ color: T.deep, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{w('Ask someone about it')}</a></p>}
+      {s.by_aria && <p style={{ margin: '8px 0 0', fontSize: fs(14), color: T.muted, lineHeight: 1.45 }}>{s.by_aria === 'auto' ? w('Aria, the roster software, made and published this week.') : w('Aria, the roster software, drafted this. Your manager published it.')} <a href={`/staff/portal/chat?about=${encodeURIComponent(`my shift on ${dayWords(s.start_time)}, ${sayTimes('en', hm(s.start_time), hm(s.end_time))}`)}`} style={{ color: T.deep, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{w('Ask someone about it')}</a></p>}
       {s.moved_from && <Note tone="warn">{w('This moved. It was {was}.', { was: `${day(s.moved_from.start)}, ${times(s.moved_from.start, s.moved_from.end)}` })}</Note>}
       {s.tasks.length > 0 && (
         <div style={{ marginTop: 12 }}>

@@ -216,7 +216,7 @@ describe('on the phone', () => {
   })
   it('Home: six are named, the rest are one tap away, and both ends of an afternoon shift say pm', async () => {
     const names = Array.from({ length: 19 }, (_, i) => `Name${i}`), k = await page('', c => (c.url.endsWith('/portal/home') ? { body: home({ shifts: [{ ...own('a', '2026-12-18'), start_time: '2026-12-18T14:30:00', end_time: '2026-12-18T20:30:00' }], with: { a: names } }) } : { status: 404 }))
-    const t = k.all('next-shift')[0].textContent!; expect(t).toContain('2:30 pm to 8:30 pm'); for (const n of names) expect(t).toContain(n); await k.close()
+    const t = k.all('next-shift')[0].textContent!; expect(t).toContain('2:30 pm to 8:30 pm'); for (const n of names.slice(0, 6)) expect(t).toContain(n); expect(t).not.toContain('Name6'); expect(t).toContain('and 13 more'); await k.tap('everyone-on'); for (const n of names) expect(k.all('next-shift')[0].textContent).toContain(n); expect(k.all('everyone-on')).toHaveLength(0); await k.close()
   })
   it('Home: open shifts with my pay, asked for in two taps, waiting with a way back, and the shift above keeps its words', async () => {
     let asked = false; const o = { id: 'o', start: '2026-12-19T09:00:00', end: '2026-12-19T13:00:00', role: 'Bar', notes: null, asked: false, lacks: null, auto: false, adds_cents: 12000 }
