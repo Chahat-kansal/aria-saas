@@ -11,12 +11,15 @@
  *   Note         good, warn, bad                             Failed       "could not load", with Try again. A failed read is never drawn as nothing
  *   Empty        really nothing, in words                    Skeleton     while it loads
  *   useLoad      reads an address: loading, ok or failed     send         one write, one sentence back when it fails, back within 12 seconds
+ *   useWords     the words in this phone's language (words.tsx; the words themselves are in lib/staff/portal-words.ts)
+ *   Own          a name, a place or somebody's own words inside a sentence: never translated
  *   Sheet  Label  Group  FIELD                               the form pieces: every box sits in a Label
  */
 import Link from 'next/link'
 import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { timesOf } from '@/lib/staff/dayline'
 import { hatchOf, LOOKS } from '@/lib/staff/schedule-look'
+import { LoadError, loadJson } from '@/lib/ui/load-json'
+import { useWords } from './words'
 
 const B = LOOKS.board
 export const T = {
@@ -64,16 +67,20 @@ export function useLoad<D>(url: string | null): { state: 'loading' | 'ok' | 'fai
     if (!url) return
     const mine = ++turn.current; setX(v => (v.data ? v : { ...v, state: 'loading' }))
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(WAIT) })
-      if (r.status === 401 || r.status === 403) { if (mine === turn.current) setX({ state: 'denied', data: null, stale: false }); return }
-      if (!r.ok) throw new Error()
-      const data = await r.json() as D; if (mine === turn.current) setX({ state: 'ok', data, stale: false })
-    } catch { if (mine === turn.current) setX(v => (v.data ? { ...v, stale: true } : { state: 'failed', data: null, stale: false })) }
+      const data = await loadJson<D>(url, { timeoutMs: WAIT, partial: true }); if (mine === turn.current) setX({ state: 'ok', data, stale: false })
+    } catch (e) {
+      if (mine !== turn.current) return
+      if (e instanceof LoadError && (e.status === 401 || e.status === 403)) { setX({ state: 'denied', data: null, stale: false }); return }
+      setX(v => (v.data ? { ...v, stale: true } : { state: 'failed', data: null, stale: false }))
+    }
   }, [url])
   useEffect(() => { void reload() }, [reload])
   const set = useCallback((data: D) => { turn.current++; setX({ state: 'ok', data, stale: false }) }, [])
   return { ...x, reload, set }
 }
+
+/** Words that are not the app's own: a name, a place, a job, what somebody typed. They are never put into another language, and run the way they are written. */
+export const Own = ({ children }: { children: ReactNode }) => <bdi translate="no">{children}</bdi>
 
 export function Card({ children, accent, style }: { children: ReactNode; accent?: string; style?: CSSProperties }) {
   return <section style={{ background: T.card, borderRadius: 14, boxShadow: T.shadow, border: '1px solid ' + T.line, ...(accent ? { borderLeft: '4px solid ' + accent } : {}), padding: 16, ...style }}>{children}</section>
@@ -94,10 +101,11 @@ export function Row({ title, sub, right, mark, href, onClick, strong, ...rest }:
 
 /** A shift as the roster draws it: solid green, white words, the area's stripe at its start. `off` is one that cannot be worked or was taken away: an outline, and its word. */
 export function ShiftBar({ start, end, area, stripe, off, children }: { /** The venue's own clock, no zone: 2026-12-26T09:00:00. */ start: string; end: string; area?: string | null; stripe?: string | null; off?: string | null; children?: ReactNode }) {
+  const { times } = useWords()
   return <div data-shift-bar={off ? 'off' : 'on'} style={{ position: 'relative', overflow: 'hidden', borderRadius: 10, minHeight: 48, boxSizing: 'border-box', padding: '9px 14px', paddingInlineStart: 18, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 12px', background: off ? T.card : T.shift, color: off ? T.ink : '#fff', border: off ? '1.5px dashed ' + B.warn : '1px solid ' + T.shift }}>
     {stripe && <span aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 0, top: 0, bottom: 0, width: 5, background: stripe }} />}
-    <b dir="ltr" style={{ fontSize: fs(17), fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{timesOf({ start_time: start, end_time: end })}</b>
-    {area && <span style={{ fontSize: fs(15) }}>{area}</span>}{off && <span style={{ fontSize: fs(14.5), fontWeight: 600, color: T.amber }}>{off}</span>}{children}
+    <b dir="ltr" style={{ fontSize: fs(17), fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{times(start, end)}</b>
+    {area && <span style={{ fontSize: fs(15) }}><Own>{area}</Own></span>}{off && <span style={{ fontSize: fs(14.5), fontWeight: 600, color: T.amber }}>{off}</span>}{children}
   </div>
 }
 
@@ -110,9 +118,10 @@ const SHAPE: Record<DayKind, CSSProperties> = {
 }
 /** Seven across on a phone; fewer to a line when the text is set bigger, so a word is never cut. */
 export function DayStrip({ days, today, picked, onPick, label = 'Days' }: { days: StripDay[]; today?: string; picked?: string | null; onPick?: (date: string) => void; label?: string }) {
+  const { day } = useWords()
   return <div role="group" aria-label={label} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(2.75rem, 1fr))', gap: 4 }}>
-    {days.map(d => { const words = <><span style={{ display: 'block', fontSize: fs(14), color: T.muted }}>{dayWords(d.date, { weekday: 'short' }).slice(0, 3)}</span><span style={{ display: 'block', fontSize: fs(15), fontWeight: d.date === today ? 800 : 500, color: T.ink, textDecoration: d.date === today ? 'underline' : undefined, textUnderlineOffset: 3 }}>{Number(d.date.slice(8, 10))}</span><span data-kind={d.kind} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 30, marginTop: 3, borderRadius: 6, fontSize: fs(14), fontWeight: 600, lineHeight: 1.1, ...SHAPE[d.kind] }}>{d.word}</span></>
-      const look: CSSProperties = { minWidth: 0, minHeight: 44, padding: '4px 0', border: 'none', borderRadius: 10, background: picked === d.date ? T.up : 'none', boxShadow: picked === d.date ? 'inset 0 0 0 2px ' + T.ink : undefined, textAlign: 'center', fontFamily: 'inherit' }, say = d.say ?? `${dayWords(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${d.word}`
+    {days.map(d => { const words = <><span style={{ display: 'block', fontSize: fs(14), color: T.muted }}>{day(d.date, { weekday: 'short' })}</span><span style={{ display: 'block', fontSize: fs(15), fontWeight: d.date === today ? 800 : 500, color: T.ink, textDecoration: d.date === today ? 'underline' : undefined, textUnderlineOffset: 3 }}>{Number(d.date.slice(8, 10))}</span><span data-kind={d.kind} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 30, marginTop: 3, borderRadius: 6, fontSize: fs(14), fontWeight: 600, lineHeight: 1.1, ...SHAPE[d.kind] }}>{d.word}</span></>
+      const look: CSSProperties = { minWidth: 0, minHeight: 44, padding: '4px 0', border: 'none', borderRadius: 10, background: picked === d.date ? T.up : 'none', boxShadow: picked === d.date ? 'inset 0 0 0 2px ' + T.ink : undefined, textAlign: 'center', fontFamily: 'inherit' }, say = d.say ?? `${day(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${d.word}`
       return onPick ? <button key={d.date} type="button" data-date={d.date} aria-label={say} aria-pressed={picked === d.date} aria-current={d.date === today ? 'date' : undefined} onClick={() => onPick(d.date)} style={{ ...look, cursor: 'pointer' }}>{words}</button> : <div key={d.date} data-date={d.date} role="img" aria-label={say} style={look}>{words}</div> })}
   </div>
 }
@@ -121,21 +130,23 @@ const look: Record<Kind, CSSProperties> = {
   main: { background: T.deep, color: '#fff', border: '1px solid ' + T.deep }, soft: { background: T.tint, color: T.deep, border: '1px solid ' + T.tint },
   plain: { background: '#fff', color: T.ink, border: '1px solid ' + T.rim }, warn: { background: '#fff', color: T.red, border: '1px solid ' + T.red },
 }
-const press = (kind: Kind, off?: boolean): CSSProperties => ({ minHeight: 48, borderRadius: 10, padding: '0 16px', fontSize: fs(15), fontWeight: 600, fontFamily: 'inherit', cursor: off ? 'default' : 'pointer', opacity: off ? 0.55 : 1, ...look[kind] })
+const press = (kind: Kind, off?: boolean): CSSProperties => ({ minHeight: 48, flexShrink: 0, maxWidth: '100%', borderRadius: 10, padding: '0 16px', fontSize: fs(15), fontWeight: 600, fontFamily: 'inherit', cursor: off ? 'default' : 'pointer', opacity: off ? 0.55 : 1, ...look[kind] })
 /** The words of a button stay on one line, unless the text is set so big that they cannot. */
 export function Btn({ kind = 'main', busy, children, style, ...p }: { kind?: Kind; busy?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" {...p} disabled={p.disabled || busy} aria-busy={busy || undefined} style={{ ...press(kind, p.disabled || busy), ...style }}>{busy ? 'Saving…' : children}</button>
+  const { w } = useWords()
+  return <button type="button" {...p} disabled={p.disabled || busy} aria-busy={busy || undefined} style={{ ...press(kind, p.disabled || busy), ...style }}>{busy ? w('Saving…') : children}</button>
 }
 export function LinkBtn({ kind = 'main', href, children, style }: { kind?: Kind; href: string; children: ReactNode; style?: CSSProperties }) {
   return <Link href={href} style={{ ...press(kind), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', textAlign: 'center', textDecoration: 'none', ...style }}>{children}</Link>
 }
 export function Note({ tone = 'bad', children }: { tone?: 'bad' | 'good' | 'warn'; children: ReactNode }) {
-  const c = tone === 'bad' ? [T.redTint, T.red] : tone === 'warn' ? [T.amberTint, T.amber] : [T.tint, T.deep]
-  return <p role={tone === 'bad' ? 'alert' : 'status'} style={{ margin: '10px 0 0', background: c[0], color: c[1], borderRadius: 10, padding: '10px 13px', fontSize: fs(14.5), lineHeight: 1.45 }}>{children}</p>
+  const { known } = useWords(), c = tone === 'bad' ? [T.redTint, T.red] : tone === 'warn' ? [T.amberTint, T.amber] : [T.tint, T.deep]
+  return <p role={tone === 'bad' ? 'alert' : 'status'} data-testid={tone === 'bad' ? 'save-failed' : undefined} style={{ margin: '10px 0 0', background: c[0], color: c[1], borderRadius: 10, padding: '10px 13px', fontSize: fs(14.5), lineHeight: 1.45 }}>{typeof children === 'string' ? known(children) : children}</p>
 }
-/** A read that failed. `what` finishes "could not be loaded": "Your shifts". */
+/** A read that failed. `what` starts "could not be loaded", in the language already: w('Your shifts'). */
 export function Failed({ what, onTry, children }: { what: string; onTry: () => void; children?: ReactNode }) {
-  return <Card><div data-load-failed role="alert"><p style={{ margin: 0, fontSize: fs(16), fontWeight: 600, color: T.ink }}>{what} could not be loaded.</p><p style={{ margin: '4px 0 12px', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 }}>{children ?? 'Check your signal. Nothing has been lost.'}</p></div><Btn style={{ width: '100%' }} onClick={onTry}>Try again</Btn></Card>
+  const { w } = useWords()
+  return <Card><div data-testid="load-failed" data-load-failed role="alert"><p style={{ margin: 0, fontSize: fs(16), fontWeight: 600, color: T.ink }}>{w('{what} could not be loaded.', { what })}</p><p style={{ margin: '4px 0 12px', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 }}>{children ?? w('Check your signal. Nothing has been lost.')}</p><Btn data-testid="try-again" style={{ width: '100%' }} onClick={onTry}>{w('Try again')}</Btn></div></Card>
 }
 /** Read, and there really is nothing. */
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
@@ -143,9 +154,11 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 /** One grey block for each height. */
 export function Skeleton({ blocks = [72, 150, 150] }: { blocks?: number[] }) {
-  return <div aria-busy="true" aria-label="Loading" role="status" className="animate-pulse">{blocks.map((h, i) => <div key={i} style={{ height: h, borderRadius: 14, background: T.up, marginBottom: 12 }} />)}</div>
+  const { w } = useWords()
+  return <div aria-busy="true" aria-label={w('Loading')} role="status" className="animate-pulse">{blocks.map((h, i) => <div key={i} style={{ height: h, borderRadius: 14, background: T.up, marginBottom: 12 }} />)}</div>
 }
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { w } = useWords()
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', key)
@@ -157,7 +170,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <div role="dialog" aria-modal="true" aria-label={title} style={{ background: T.card, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '18px 18px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
           <h2 style={{ fontSize: fs(20), fontWeight: 700, color: T.ink, margin: 0 }}>{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ width: 44, height: 44, borderRadius: 22, border: 'none', background: T.up, color: T.ink, fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>✕</button>
+          <button type="button" onClick={onClose} aria-label={w('Close')} style={{ width: 44, height: 44, borderRadius: 22, border: 'none', background: T.up, color: T.ink, fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
         {children}
       </div>
@@ -175,5 +188,5 @@ export function Group({ text, children }: { text: string; children: ReactNode })
 }
 
 export function PageTop({ title, sub, right }: { title: string; sub?: ReactNode; right?: ReactNode }) {
-  return <header style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}><div style={{ flex: '1 1 12rem', minWidth: 0 }}><h1 style={{ fontFamily: T.display, fontSize: fs(24), fontWeight: 700, color: T.ink, margin: 0, lineHeight: 1.2 }}>{title}</h1>{sub && <p style={{ fontSize: fs(14.5), color: T.muted, margin: '4px 0 0', lineHeight: 1.45 }}>{sub}</p>}</div>{right}</header>
+  return <header style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}><div style={{ flex: '1 1 12rem', minWidth: 0 }}><h1 data-testid="page-title" style={{ fontFamily: T.display, fontSize: fs(24), fontWeight: 700, color: T.ink, margin: 0, lineHeight: 1.2 }}>{title}</h1>{sub && <p style={{ fontSize: fs(14.5), color: T.muted, margin: '4px 0 0', lineHeight: 1.45 }}>{sub}</p>}</div>{right}</header>
 }
