@@ -46,7 +46,7 @@ export function SignOutAll({ leave }: { leave: () => void }) {
     <div style={{ marginTop: 14 }}>
       <p style={{ margin: '0 0 10px', fontSize: 15, color: T.ink, lineHeight: 1.5 }}>Lost a phone? This signs you out everywhere, this phone too, and stops your calendar link. Then sign in again on the phone you have.</p>
       <div style={{ display: 'flex', gap: 10 }}><Btn data-testid="sign-out-all-confirm" busy={busy} onClick={() => void go()}>Yes, sign out everywhere</Btn><Btn kind="plain" disabled={busy} onClick={() => setAsking(false)}>Not now</Btn></div>
-      {error && <div data-testid="save-failed"><Note>{error}</Note></div>}
+      {error && <Note>{error}</Note>}
     </div>
   )
 }
