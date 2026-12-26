@@ -30,6 +30,8 @@ interface Lesson { id: string; sort_order: number; type: string; title: string |
 
 const pill = (c: string): React.CSSProperties => ({ display: 'inline-block', padding: '2px 9px', borderRadius: 99, fontSize: fs(14), fontWeight: 600, background: `${c}1a`, color: INK, border: `1px solid ${c}80` })
 const STATUS_RANK: Record<string, number> = { overdue: 0, assigned: 1, in_progress: 2, complete: 3 }
+/** Where they are up to, in words. Never the stored word itself: one this page does not know has at least been begun. */
+const howFar = (status: string) => (status === 'complete' || status === 'completed' ? 'Finished' : status === 'assigned' || status === 'not_started' ? 'Not started' : 'Started')
 const isOverdue = (e: Enrolment) => e.status !== 'complete' && e.due_at != null && new Date(e.due_at).getTime() < Date.now()
 
 async function api<T = unknown>(url: string, opts?: { method?: string; body?: unknown }): Promise<T> {
@@ -82,7 +84,7 @@ export default function MyTrainingPage() {
                       {e.certified && <span style={pill(DEEP)}>✓ Completed</span>}
                       {overdue
                         ? <span style={{ ...pill(RED), marginLeft: 'auto' }}>Overdue</span>
-                        : <span style={{ ...pill(e.status === 'complete' ? DEEP : e.status === 'in_progress' ? AMBER : MUTED), marginLeft: 'auto' }}>{e.status === 'in_progress' ? 'In progress' : e.status}</span>}
+                        : <span style={{ ...pill(e.status === 'complete' ? DEEP : e.status === 'in_progress' ? AMBER : MUTED), marginLeft: 'auto' }}>{howFar(e.status)}</span>}
                     </div>
                     <div style={{ fontSize: fs(16), fontWeight: 700, color: INK }}>{c?.title ?? 'Course'}</div>
                     {c?.description && <div style={{ fontSize: fs(14), color: MUTED, marginTop: 3, lineHeight: 1.5 }}>{c.description}</div>}
@@ -126,7 +128,7 @@ function CertificatesSection({ quiet, again }: { quiet: boolean; again: number }
   return (
     <div style={{ marginTop: 26 }}>
       <Title>My certificates</Title>
-      <p style={{ fontSize: fs(14), color: MUTED, margin: '0 4px 12px' }}>Proof of what you&apos;ve earned. Tap to view or print.</p>
+      <p style={{ fontSize: fs(14), color: MUTED, margin: '0 0 12px' }}>Proof of what you&apos;ve earned. Tap to view or print.</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {certs.map(c => {
           const expired = c.expires_at != null && new Date(c.expires_at).getTime() < Date.now()

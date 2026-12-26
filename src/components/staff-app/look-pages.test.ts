@@ -88,6 +88,19 @@ describe('More', () => {
   })
 })
 
+describe('Training and My roster', () => {
+  it('a course says how far along it is in words, never the stored word', async () => {
+    const e = (id: string, status: string) => ({ id, course_id: id, status, progress_pct: 0, due_at: null, completed_at: null, certified: false, total_lessons: 1, training_courses: { title: 'Course ' + id, description: null, tier: null, est_minutes: null } })
+    answers = { '/api/staff/portal/training': { enrolments: [e('a', 'assigned'), e('b', 'in_progress'), e('c', 'complete')] } }; await open('app/staff/portal/training/page.tsx', 'Page')
+    for (const w of ['Not started', 'Started', 'Finished']) expect(text()).toContain(w); for (const raw of ['assigned', 'in_progress', 'complete']) expect(all('span').map(x => x.textContent)).not.toContain(raw)
+  })
+  it('a day cell has the short time, and the whole one for a screen reader', async () => {
+    const shift = { week_start: '2026-12-21', shift_id: 's', start_time: '2026-12-21T08:00:00', end_time: '2026-12-21T16:06:00', hours: 7.6, tasks: [], can_answer: false }, days = Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${21 + i}`, kind: i ? 'off' : 'work', also: [], shift_ids: i ? [] : ['s'] }))
+    answers = { '/api/staff/portal/schedule?view=roster': { now: '2026-12-21T00:00:00Z', timezone: 'Australia/Melbourne', today: '2026-12-21', monday: '2026-12-21', weeks: [{ monday: '2026-12-21', out: true, hours: 7.6, days }], shifts: [shift], with: {}, asks: [] } }; await open('app/staff/portal/schedule/page.tsx', 'Page')
+    const cell = q('[data-testid="day-cell"]')!; expect(cell.textContent).toBe('Mon218a4:06p'); expect(cell.getAttribute('aria-label')).toContain('8 am to 4:06 pm'); expect(text()).not.toMatch(/\d\d:\d\d(?! ?[ap])/)
+  })
+})
+
 const MINE = [...['ask', 'chat', 'checkins', 'details', 'documents', 'handbook', 'messages', 'more', 'papers', 'recipes', 'training', 'wallet'].map(x => `app/staff/portal/${x}/page.tsx`), 'app/staff/manage/page.tsx', 'app/staff/login/page.tsx', 'app/staff/reset-password/page.tsx', ...['Chat', 'Inbox', 'Install', 'Notices', 'Papers', 'Wallet'].map(x => `components/staff-app/${x}.tsx`)]
 describe('every page of the lane, read as written', () => {
   it.each(MINE)('%s: text sizes grow with the phone and start at 14; none of the old colours', f => {
