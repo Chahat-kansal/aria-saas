@@ -837,3 +837,6 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 .ax-tagrow{display:flex;gap:8px;overflow-x:auto;padding:0 8px 8px;scrollbar-width:none}
 .ax-tagrow button{flex:none;min-height:40px;padding:0 14px;font:inherit;font-size:13px;color:var(--ink2);background:#fff;border:1px solid rgba(16,24,40,.12);border-radius:999px;cursor:pointer}
 .ax-tagrow button.on{color:#fff;background:#1D4FD0;border-color:#1D4FD0}
+
+/* 26 Dec 2026 — on a phone the Send button sat past the edge of the box, cut off: the text field would not shrink. */
+@media(max-width:640px){.bigask{width:100%;padding-left:18px;gap:8px}.bigask > input{min-width:0}.bigask > button{flex:none}}

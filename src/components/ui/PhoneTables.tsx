@@ -31,11 +31,11 @@ function check(table: HTMLTableElement) {
 
 export default function PhoneTables() {
   useEffect(() => {
-    if (!window.matchMedia('(max-width: 640px)').matches) return
-    const main = document.getElementById('main-content')
-    if (!main) return
+    // The till's side of Aria has no #main-content. The size is asked at every look, not once here: a window (or a turned
+    // phone) that becomes narrow later needs its cards too, and globals.css draws them only while it is narrow.
+    const main = document.getElementById('main-content') ?? document.body
     let frame = 0
-    const run = () => { frame = 0; main.querySelectorAll('table').forEach(check) }
+    const run = () => { frame = 0; if (window.matchMedia('(max-width: 640px)').matches) main.querySelectorAll('table').forEach(check) }
     const soon = () => { if (!frame) frame = requestAnimationFrame(run) }
     const seen = new MutationObserver(soon)
     seen.observe(main, { childList: true, subtree: true })
