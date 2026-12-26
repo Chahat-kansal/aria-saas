@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { heldMembers } from '@/lib/loyalty/hold'
 import { paysFor, pointRewards, rewardItems, POINT_REWARD_TYPE, STAMP_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -52,6 +53,9 @@ async function _GET() {
 
   if (!data) return NextResponse.json({ config: null })
 
+  // Members whose points are on hold (lib/loyalty/hold.ts), so a till does not offer what cannot be spent. Unread, the till is told nothing.
+  const held = await heldMembers(bid).catch(e => { console.error('[pos/loyalty/config] holds could not be read:', e instanceof Error ? e.message : e); return [] as string[] })
+
   const stampRule = ((rules ?? []) as RewardRuleRow[]).find(r => r.rule_type === STAMP_REWARD_TYPE)
   const stampItems = stampRule ? rewardItems(stampRule.config) : null
 
@@ -65,6 +69,7 @@ async function _GET() {
       // What a full stamp card pays for; null = the owner has not said, and nothing comes off by itself.
       stamp_items: paysFor(stampItems) ? stampItems : null,
       rewards: pointRewards((rules ?? []) as RewardRuleRow[]),
+      held,
     },
   })
 }
