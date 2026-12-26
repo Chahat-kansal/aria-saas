@@ -54,6 +54,6 @@ describe('the shared pieces of the staff app', () => {
     } finally { vi.useRealTimers() }
   })
   it('words put straight into a card or a sheet are in the card’s own dark ink, not whatever is round it', () => {
-    for (const [name, props] of [['Card', {}], ['Sheet', { title: 'T', onClose: () => {} }]] as const) { const h = html(name, props, 'plain words'); expect(h.slice(0, h.indexOf('plain words')), name).toContain(`;color:${ui.T.ink}`) }
+    for (const [name, props] of [['Card', {}], ['Sheet', { title: 'T', onClose: () => {} }]] as const) { const h = html(name, props, 'plain words'); expect(h, name).toMatch(new RegExp(`style="background:${ui.T.card};color:${ui.T.ink}`)) }
   })
 })
