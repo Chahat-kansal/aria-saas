@@ -19,6 +19,7 @@ const field: CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, b
 const hm = (s: string) => s.slice(11, 16)
 const day = (s: string) => new Date(s.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const span = (a: string, b: string) => `${day(a)} ${hm(a)}–${hm(b)}`
+const yesterday = (today: string) => new Date(Date.parse(today + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10)
 const usd = (c: number) => '$' + (Math.abs(c) / 100).toFixed(0)
 const change = (c: number) => (Math.abs(c) < 50 ? 'Costs the same' : c > 0 ? `Costs ${usd(c)} more` : `Saves ${usd(c)}`)
 
@@ -37,7 +38,7 @@ export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "
   useEffect(() => { void load() }, [load])
   const [bids, setBids] = useState<string | null>(null), closeBids = useCallback(() => setBids(null), [])
   const closeGap = useCallback(() => setGap(null), []), closeAdd = useCallback(() => setAdding(false), [])
-  const write = async (key: string, url: string, method: 'PATCH' | 'DELETE', body: unknown, ok: string) => {
+  const write = async (key: string, url: string, method: 'PATCH' | 'DELETE' | 'POST', body: unknown, ok: string) => {
     setBusy(key); setSaid('')
     const r = await saveFetch(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
     if (r.ok) { const j = await r.clone().json().catch(() => ({})) as { published?: boolean | null }; setSaid(j.published === false ? ok + ' That week is still a draft, so staff see it when you publish.' : ok) }
@@ -59,6 +60,8 @@ export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "
     ...d.open.filter(o => !o.asked).map(openRow),
     ...(d.built ?? []).map(x => <Row key={'b' + x.week + x.site} act={<Link href={`/dashboard/staff/roster?week=${x.week}${x.site && x.outlet ? `&site=${x.outlet}` : ''}`} style={btn(true)}>Check it</Link>}><b>Aria built the roster</b> for the week of {day(x.week)}{x.site ? `, ${x.site}` : ''}<Small>{x.held ? `It did not publish by itself. ${x.held}` : `${x.shifts} ${x.shifts === 1 ? 'shift' : 'shifts'}${x.gaps ? `, ${x.gaps} ${x.gaps === 1 ? 'gap' : 'gaps'}` : ', no gaps'}. Staff see it when you publish.`}</Small></Row>),
     ...superRow('soon'),
+    ...(d.unmarked ? [(({ day: on, bookings }) => { const n = bookings.length, one = n === 1, send = (came: boolean) => void write('bk' + came, '/api/bookings/unmarked', 'POST', { day: on, ids: bookings.map(b => b.id), came }, came ? 'Marked as came.' : 'Marked as did not come.')
+      return <Row key="bk" data={{ 'data-testid': 'bookings-unmarked', 'data-day': on }} act={<><button type="button" disabled={!!busy} style={btn(true)} onClick={() => send(true)}>{one ? 'Came' : 'They all came'}</button><button type="button" disabled={!!busy} style={btn()} onClick={() => send(false)}>{one ? 'Did not come' : 'None came'}</button>{!one && <Link href="/dashboard/bookings" style={btn()}>One by one</Link>}</>}><b>{n} {one ? 'booking' : 'bookings'} {on === yesterday(d.today) ? 'yesterday' : `on ${day(on)}`} {one ? 'was' : 'were'} not marked:</b> did they come?<Small>{bookings.slice(0, 4).map(b => `${b.name}${b.time ? ` ${b.time}` : ''}`).join(', ')}{n > 4 ? ` and ${n - 4} more` : ''}</Small></Row> })(d.unmarked)] : []),
     ...d.leave.map(x => <Row key={x.id} act={<><Link href="/dashboard/staff/leave" style={btn()}>Decide</Link>{x.shifts_affected > 0 && <Link href={`/dashboard/staff/away?who=${x.staff_id}&from=${x.from}&to=${x.to}`} style={btn()}>Plan cover</Link>}</>}><b>{x.name}</b> asked for {x.type.replace(/_/g, ' ')} leave, {day(x.from)}{x.to !== x.from ? ` to ${day(x.to)}` : ''}<Small>{x.shifts_affected ? `${x.shifts_affected} rostered shift${x.shifts_affected > 1 ? 's' : ''} would need cover` : 'No rostered shifts affected'}</Small></Row>),
     ...d.papers.map((x, i) => <Row key={'p' + i} tone={x.expired ? C.red : undefined} act={<Link href={`/dashboard/staff/${x.staff_id}`} style={btn()}>Open</Link>}><b>{x.name}</b>: {x.what} {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.next_shift ? <Small>Next on {day(x.next_shift)} {hm(x.next_shift)}</Small> : null}</Row>),
     ...(d.dates ?? []).map((x, i) => <Row key={'dt' + i} act={<Link href="/dashboard/staff/people" style={btn()}>Open</Link>}><b>{x.name}</b>: {x.words}<Small>{day(x.on)}{x.on < d.today ? ', already past' : ''}</Small></Row>),

@@ -21,6 +21,8 @@ import { comingUp } from './people-store'
 import type { DueDate } from './people'
 import { loadCheckedDays } from './timesheet-check-load'
 import { loadSuperRuns } from './pay-super-load'
+import { loadUnmarked } from '@/lib/bookings/unmarked'
+import type { Unmarked } from '@/lib/bookings/no-show'
 import type { SuperRun } from './pay-super'
 
 const CONFIRM_WITHIN_H = 48
@@ -51,6 +53,8 @@ export interface Attention {
   built: Array<{ week: string; outlet: string | null; site: string | null; shifts: number; gaps: number; held: string | null }>
   /** M15 — super on approved pay runs that is past its date, or due within days, and not marked as sent. null = could not be read. */
   super: { late: SuperDueRow | null; soon: SuperDueRow | null } | null
+  /** MS-OFF-SWITCH — bookings on a past day that nobody marked either way. null = none, or they could not be read. */
+  unmarked: Unmarked | null
 }
 export interface SuperDueRow { run_id: string; runs: number; cents: number; due: string; pay_day: string }
 /** One row for all the late runs and one for all that are nearly due, each opening the oldest. */
@@ -120,13 +124,14 @@ async function builtWaiting(bid: string, today: string): Promise<Attention['buil
 export async function loadAttention(businessId: string, now = new Date()): Promise<Attention> {
   const pic = await loadPicture(businessId, undefined, undefined, now), { today, timezone: tz } = pic
   const monday = venueMonday(tz, now), lastMonday = addDaysYmd(monday, -7)
-  const [requests, checked, docs, staffQ, sales, dates, built, superDue] = await Promise.all([
+  const [requests, checked, docs, staffQ, sales, dates, built, superDue, unmarked] = await Promise.all([
     loadRequests(businessId, today), loadCheckedDays(businessId, lastMonday, today, { now }), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,status').eq('business_id', businessId),
     getRevenueForRange(businessId, monday, today, tz),
     comingUp(businessId, today, 7).catch(e => { console.error('[attention] people dates failed:', e instanceof Error ? e.message : e); return null }),
     builtWaiting(businessId, today).catch(e => { console.error('[attention] built rosters failed:', e instanceof Error ? e.message : e); return [] as Attention['built'] }),
     loadSuperRuns(businessId, now).then(x => superRows(x.runs)).catch(e => { console.error('[attention] super on pay runs failed:', e instanceof Error ? e.message : e); return null }),
+    loadUnmarked(businessId, today).catch(e => { console.error('[attention] unmarked bookings failed:', e instanceof Error ? e.message : e); return null }),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const people = new Map(((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; status: string | null }>).map(p => [p.id, p]))
@@ -144,7 +149,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   const papers = currentDocs(docs).filter(d => people.get(d.staff_id)?.status === 'active').map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon')
   const waiting = checked.sheets.filter(s => !s.approved && !s.running)
   return {
-    built, super: superDue,
+    built, super: superDue, unmarked,
     today, timezone: tz,
     cant_work: coming.filter(s => s.declined_at && !(s.absent && pic.days.open.some(o => o.start_time.slice(0, 16) === s.start_time.slice(0, 16) && o.end_time.slice(0, 16) === s.end_time.slice(0, 16))) && s.source === 'roster' && instant(s.start_time) > t).map(s => ({ shift_id: s.id, name: s.staff_name, reason: s.decline_reason ?? null, start: s.start_time, end: s.end_time, role: s.role })),
     requests: ready.slice(0, 20).map((r, i) => ({ id: r.id, words: requestWords(r, name), message: r.detail.message, cost_change_cents: costs[i].change, cost_known: costs[i].known })),
