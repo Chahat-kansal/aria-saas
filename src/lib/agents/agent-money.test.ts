@@ -59,11 +59,12 @@ describe('BAS wages', () => {
     expect(d.w1_total_salary_wages).toBe(350)
     expect((d.reconciliation_gaps as string[])[0]).toBe('Wages leave out 10 hours: no pay rate on file for Cal T. W1, W2 and super are too low until it is added')
     expect((d.reconciliation_gaps as string[]).join()).not.toContain('Super was not recorded')   // Cal's was never tried
-    expect(rowsOf('super_obligations').map(s => [s.staff_member_id, s.ordinary_time_earnings])).toEqual([['1', 300]])
+    expect(rowsOf('super_obligations')).toEqual([])   // M15: from 1 July 2026 super is owed pay by pay, so the BAS writes no quarterly row
     expect(h.prompts.join()).toContain('incomplete')
   })
-  it('everybody in the quarter gets a super row, not only the first', async () => {
-    sheets(); (rowsOf('staff_members')[1] as Record<string, unknown>).pay_rate_cents = 2500; await run()
+  it('a quarter before July 2026 still gets a super row for everybody, not only the first', async () => {
+    sheets(); for (const s of rowsOf('pos_timesheets')) s.clock_in = '2026-05-12T00:00:00Z';
+    (rowsOf('staff_members')[1] as Record<string, unknown>).pay_rate_cents = 2500; await agent(BasAgent as never).generateBasDraft('b1', new Date('2026-04-01'), new Date('2026-06-30'))
     expect(rowsOf('super_obligations').map(s => s.staff_member_id).sort()).toEqual(['1', '2'])
     expect((rowsOf('bas_drafts')[0].reconciliation_gaps as string[]).join()).not.toContain('Super was not recorded')
   })

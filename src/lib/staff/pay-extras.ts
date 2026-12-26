@@ -10,6 +10,7 @@
  * Paid leave is paid at the base rate (fairwork.gov.au/leave/annual-leave/payment-for-annual-leave); the extra payment an award adds on
  * annual leave (leave-loading.ts) is its own item beside it, never inside it.
  */
+import { addAtoBusinessDays } from '@/lib/au-public-holidays'
 import { withholdingCents } from './pay-tax'
 import type { LoadingItem } from './leave-loading'
 import type { PayItem } from './person-hr'
@@ -69,18 +70,14 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
 }
 
 /**
- * PAYDAY SUPER, read on ato.gov.au 23 Dec 2026 (super-for-employers/payday-super/…/paying-super-for-your-employees): from
- * 1 July 2026 contributions must be received by the employee's fund "within 7 business days after each payday", at 12% of
- * qualifying earnings. The page does not define a business day, so this counts Monday to Friday and does NOT skip public
- * holidays: the date shown is never later than the real one. A longer period can apply to a new employee's first
- * contribution; that is not worked out here.
+ * PAYDAY SUPER, read on ato.gov.au 27 Dec 2026 ("Payment deadlines for Payday Super"): from 1 July 2026 contributions must be received by the fund
+ * within 7 business days after pay day, at 12% of qualifying earnings. M15: the page now says what a business day is (not a weekend, not a public
+ * holiday for the whole of any state), so holidays are skipped. The longer time for a new employee is worked out in super-due.ts.
  */
-export const PAYDAY_SUPER = { from: '2026-07-01', business_days: 7, source: 'https://www.ato.gov.au/businesses-and-organisations/super-for-employers/payday-super/payday-super-resources/paying-super-for-your-employees', read_on: '2026-12-23' } as const
+export const PAYDAY_SUPER = { from: '2026-07-01', business_days: 7, new_employee_business_days: 20, source: 'https://www.ato.gov.au/businesses-and-organisations/super-for-employers/paying-super-on-payday/payment-deadlines-for-payday-super', read_on: '2026-12-27' } as const
 export function superDueDate(payDay: string): { due: string; rule: 'payday_super' } | { due: null; rule: 'quarterly'; note: string } {
   if (payDay < PAYDAY_SUPER.from) return { due: null, rule: 'quarterly', note: 'This pay day is before Payday Super began on 1 July 2026, when super was due quarterly. Ask your accountant for the date.' }
-  let d = new Date(payDay + 'T12:00:00Z'), left: number = PAYDAY_SUPER.business_days
-  while (left > 0) { d = new Date(d.getTime() + 86_400_000); if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left-- }
-  return { due: d.toISOString().slice(0, 10), rule: 'payday_super' }
+  return { due: addAtoBusinessDays(payDay, PAYDAY_SUPER.business_days), rule: 'payday_super' }
 }
 
 /**
