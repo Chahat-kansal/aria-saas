@@ -2,8 +2,8 @@
  * TEAM-8 (bar 17) — when a pay run was really paid. Approving a run works out the money; it does not move any. Until a person says the money
  * has gone, a pay slip says it has not been marked as paid.
  *
- * The day is one line in the run's own notes ("Marked as paid on 2027-02-12"), because payroll_runs has no column for it. Columns are drafted
- * in docs/aria/ddl-pack/29_pay_run_paid.sql; nothing here needs them.
+ * The day is one line in the run's own notes ("Marked as paid on 2027-02-12"), which every reader uses, and since 26 Dec 2026 it is also kept in
+ * payroll_runs.paid_on with who said so and when, so it can be searched and outlives an edit of the notes.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -15,7 +15,7 @@ export const paidOn = (notes: unknown): string | null => linesOf(notes).map(l =>
 export const withPaid = (notes: unknown, on: string): string => [...linesOf(notes).filter(l => l && !LINE.test(l)), `Marked as paid on ${on}`].join('\n')
 
 /** null = done. The route has checked who is asking. */
-export async function markPaid(businessId: string, runId: string, on: string, now = new Date()): Promise<{ error: string; status: number } | null> {
+export async function markPaid(businessId: string, runId: string, on: string, now = new Date(), by: string | null = null): Promise<{ error: string; status: number } | null> {
   const today = venueToday(await resolveBusinessTimezone(businessId), now)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(on) || Number.isNaN(Date.parse(on))) return { error: 'Pick the day it was paid.', status: 400 }
   if (on > today) return { error: 'That day has not come yet. Mark it once the money has gone.', status: 400 }
@@ -25,6 +25,6 @@ export async function markPaid(businessId: string, runId: string, on: string, no
   const run = data as { status: string; period_start: string; notes: string | null }
   if (run.status !== 'approved') return { error: 'Approve the pay run first.', status: 409 }
   if (on < run.period_start.slice(0, 10)) return { error: 'That is before the first day of this pay.', status: 400 }
-  const { data: done, error: e } = await supabaseAdmin.from('payroll_runs').update({ notes: withPaid(run.notes, on), updated_at: now.toISOString() }).eq('id', runId).eq('business_id', businessId).eq('status', 'approved').select('id')
+  const { data: done, error: e } = await supabaseAdmin.from('payroll_runs').update({ notes: withPaid(run.notes, on), paid_on: on, paid_marked_by: by, paid_marked_at: now.toISOString(), updated_at: now.toISOString() }).eq('id', runId).eq('business_id', businessId).eq('status', 'approved').select('id')
   return e ? { error: e.message, status: 500 } : (done ?? []).length ? null : { error: 'That pay run has just changed. Reload and try again.', status: 409 }
 }

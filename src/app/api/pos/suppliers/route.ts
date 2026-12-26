@@ -14,7 +14,7 @@ const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 // (confirmed live via information_schema — id/business_id/created_at are never client-settable).
 const SUPPLIER_FIELDS = [
   'name', 'contact_name', 'email', 'phone', 'address', 'notes',
-  'delivery_days', 'order_cutoff_days', 'region', 'short_code', 'order_email', 'custom_columns',
+  'delivery_days', 'order_cutoff_days', 'region', 'short_code', 'order_email', 'custom_columns', 'is_active',
 ] as const
 function pickSupplierFields(body: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}

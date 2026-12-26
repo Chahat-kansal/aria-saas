@@ -3,6 +3,7 @@ import OpenAI from 'openai';
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy';
 import { computeCostCentsOrNull } from './cost';
 import { modelForTask, modelForTaskOnProvider, isJudgementTask } from './jobs';
+import { resolveBackgroundModelId, roomFor, shapeRequestForModel } from '@/lib/ai/model-rules';
 
 // AI-COST-2 — this file's runAriaModel() had ZERO aria_ai_calls logging of any kind
 // (AI-COST-AUDIT-1 §1: the single largest confirmed blind spot — business-brain's dashboard-load
@@ -182,11 +183,12 @@ async function callAnthropic(input: RunInput): Promise<ProviderCallResult> {
   // MS15 PHASE 2 — the model comes from the task's JOB, never from a ternary here. Byte-identical
   // to the previous SMART_TASKS choice (asserted per-task in jobs.test.ts); what changed is that
   // swapping a model is now one line in jobs.ts instead of an edit at every call site.
-  const model = modelForTask(input.task);
+  // FINISH-1 — then the cheap tier moves to Haiku 5.5 (see model-rules.ts), with room for its thinking.
+  const model = resolveBackgroundModelId(modelForTask(input.task));
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
   const createParams: any = {
     model,
-    max_tokens: input.maxTokens ?? 2500,
+    max_tokens: roomFor(model, input.maxTokens ?? 2500),
     temperature: input.temperature ?? 0.2,
     system: input.systemPrompt,
     messages: [{ role: 'user', content: input.userPrompt }],
@@ -196,7 +198,7 @@ async function callAnthropic(input: RunInput): Promise<ProviderCallResult> {
     ? { headers: { 'anthropic-beta': 'web-search-2025-03-05' } }
     : {};
   // withBackoff handles 529/503/overload — retries up to 3x with exponential delay
-  const response = await withBackoff(() => client.messages.create(createParams, requestOpts));
+  const response = await withBackoff(() => client.messages.create(shapeRequestForModel(model, createParams), requestOpts));
   const text = response.content
     .map(block => (block.type === 'text' ? block.text : ''))
     .join('')

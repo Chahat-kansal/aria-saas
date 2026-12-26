@@ -113,7 +113,9 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const early = coming && coming.start_time.slice(0, 10) < addDaysYmd(monday, 7) ? null : await loadTeamDays(bid, addDaysYmd(monday, coming ? 0 : -56), today, tz)
   const past = (early?.shifts ?? []).filter(s => s.published && s.staff_member_id === me && !s.absent && !future(s.end_time)), worked = past.some(s => s.start_time.slice(0, 10) >= monday)
   const out = (w: string) => wide.days.publishedWeeks.has(w) || !!early?.publishedWeeks.has(w)
-  const next = { ...nextUp({ today, monday, next: coming, running: !!coming && !future(coming.start_time), worked, next_out: out(addDaysYmd(monday, 7)), this_out: out(monday), lately: past.some(s => s.start_time.slice(0, 10) >= addDaysYmd(monday, -28)), ever: past.length > 0 || checked.sheets.length > 0 }), shift_id: coming?.shift_id ?? null }
+  // A shift they were taken off means they were on a roster: "not been rostered yet" would argue with "You are no longer on Wed, 30 Dec" just below it.
+  const changed = whatChanged(me, shifts, wide.days.removed, requests, name, today), takenOff = changed.some(c => c.key.startsWith('g'))
+  const next = { ...nextUp({ today, monday, next: coming, running: !!coming && !future(coming.start_time), worked, next_out: out(addDaysYmd(monday, 7)), this_out: out(monday), lately: past.some(s => s.start_time.slice(0, 10) >= addDaysYmd(monday, -28)) || takenOff, ever: takenOff || past.length > 0 || checked.sheets.length > 0 }), shift_id: coming?.shift_id ?? null }
   const openBreak = sheet ? breaksOf(sheet.allowances).find(b => !b.end) : undefined
   return {
     me: { id: me, first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
@@ -122,7 +124,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     shifts, next, with: mates,
     open: free.map(o => ({ id: o.id, adds_cents: adds.get(o.id) ?? null, start: o.start_time, end: o.end_time, role: o.role, notes: o.notes, lacks: null, auto: settings.open_rules[o.id]?.auto === true, asked: live.some(r => r.detail.kind === 'claim' && r.requester_id === me && r.detail.shift.shift_id === o.id) })),
     asks: myAsks(live, me, name, canTake), open_asks: opens,
-    changed: whatChanged(me, shifts, wide.days.removed, requests, name, today),
+    changed,
     weeks: [week(monday), week(last)], balances, leave_waiting: (leaveQ.data ?? []).length,
     papers: currentDocs(docs).map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon').map(({ d, e }) => ({ what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, words: e.words, expired: e.state === 'expired' })),
     handover: inbox.filter(m => m.is_broadcast && m.subject === HANDOVER && Date.parse(m.created_at) > now.getTime() - 36 * 3600_000).slice(0, 3).map(m => ({ id: m.id, from: m.sender?.first_name ?? 'The team', body: m.body, at: m.created_at })),

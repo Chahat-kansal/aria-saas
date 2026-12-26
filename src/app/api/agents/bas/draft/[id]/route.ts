@@ -62,10 +62,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (body.status) {
     const validStatuses = ['draft', 'reviewed', 'lodged', 'amended']
     if (!validStatuses.includes(body.status)) return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
-    // The live CHECK allows draft / submitted / lodged. 'reviewed' and 'amended' wait for ddl-pack/23; saying
-    // 'submitted' in their place would tell an accountant the BAS had gone to the ATO.
-    if (body.status === 'reviewed' || body.status === 'amended') return NextResponse.json({ error: 'Marking a BAS as ' + body.status + ' is not switched on yet. Nothing was changed.' }, { status: 409 })
     updates.status = body.status
+    if (body.status === 'reviewed') updates.reviewed_at = new Date().toISOString()
     if (body.status === 'lodged') updates.submitted_at = body.lodged_at ?? new Date().toISOString()
   }
 

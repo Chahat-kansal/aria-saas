@@ -251,8 +251,6 @@ export class BasAgent extends BaseAgent {
           // status is left out on purpose: a new row starts as 'pending' (the column default; 'unpaid' is not
           // allowed) and a row the owner has marked paid stays paid when the figures are refreshed.
         }, { onConflict: 'business_id,staff_member_id,period_start' })
-      // A second staff member in the same quarter is refused by super_obligations_business_id_period_start_key —
-      // see docs/aria/ddl-pack/16_broken_writes_1.sql.
       if (superErr) {
         console.error('[bas-agent] super obligation not saved:', superErr.message)
         superUnsaved.push(staff.name.trim() || 'Unknown')

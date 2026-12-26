@@ -1,0 +1,54 @@
+name: aria-backup
+
+# BACKUP-1 — one encrypted copy of Supabase (database, logins, uploaded files) in storage we own, restored into a throwaway database and
+# counted every time. READ ONLY on the live database. Started by hand from the Actions tab.
+# The nightly run exists but is OFF: set the repository variable BACKUP_NIGHTLY_ENABLED to "true" to turn it on.
+# The logs of a public repository are public, so no row and no secret is ever printed: only table names and counts.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 16 * * *' # 02:37 or 03:37 in Melbourne
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aria-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.event_name == 'workflow_dispatch' || vars.BACKUP_NIGHTLY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      BACKUP_S3_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+      BACKUP_S3_SECRET: ${{ secrets.BACKUP_S3_SECRET }}
+      SUPABASE_S3_KEY_ID: ${{ secrets.SUPABASE_S3_KEY_ID }}
+      SUPABASE_S3_SECRET: ${{ secrets.SUPABASE_S3_SECRET }}
+      DRILL_DB_URL: postgresql://supabase_admin:postgres@localhost:54322/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every key is there
+        run: bash scripts/backup/check-keys.sh
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          npm install --global supabase@3.8.0
+      - name: Copy the database
+        run: bash scripts/backup/dump.sh
+      - name: Start an empty Supabase database on this machine
+        run: |
+          mkdir -p "$RUNNER_TEMP/drill" && cd "$RUNNER_TEMP/drill"
+          supabase init --yes && supabase db start
+      - name: Restore it and count every table
+        run: bash scripts/backup/drill.sh
+      - name: Lock it and store it
+        run: bash scripts/backup/store.sh

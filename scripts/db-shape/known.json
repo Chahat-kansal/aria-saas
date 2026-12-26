@@ -29,12 +29,6 @@
    "fault": "business_subscriptions update reels_stripe_item_id",
    "since": "2026-12-24",
    "why": "Would charge a business through Stripe for each reel. Nothing calls this route. A money decision, see ddl-pack/23 block 6."
-  },
-  {
-   "file": "src/app/api/social/callback/tiktok/route.ts",
-   "fault": "social_connections upsert CHECK platform=tiktok",
-   "since": "2026-12-24",
-   "why": "Waits for ddl-pack/16_broken_writes_1 block 1. The page says TikTok could not be saved."
   }
  ],
  "fine": [
@@ -91,12 +85,6 @@
    "fault": "pos_users filter CHECK role=admin",
    "since": "2026-12-24",
    "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
-  },
-  {
-   "file": "src/app/api/pos/migrate/route.ts",
-   "fault": "pos_migrations insert CHECK source=custom_csv",
-   "since": "2026-12-24",
-   "why": "custom_csv is mapped to an allowed source before the write; ddl-pack/16 block 3 would keep the real name."
   },
   {
    "file": "src/app/api/pos/users/verify-override/route.ts",

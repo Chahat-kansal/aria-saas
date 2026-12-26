@@ -62,6 +62,11 @@ describe('BAS wages', () => {
     expect(rowsOf('super_obligations').map(s => [s.staff_member_id, s.ordinary_time_earnings])).toEqual([['1', 300]])
     expect(h.prompts.join()).toContain('incomplete')
   })
+  it('everybody in the quarter gets a super row, not only the first', async () => {
+    sheets(); (rowsOf('staff_members')[1] as Record<string, unknown>).pay_rate_cents = 2500; await run()
+    expect(rowsOf('super_obligations').map(s => s.staff_member_id).sort()).toEqual(['1', '2'])
+    expect((rowsOf('bas_drafts')[0].reconciliation_gaps as string[]).join()).not.toContain('Super was not recorded')
+  })
   it('a failed timesheet read stops the draft instead of reporting no wages', async () => { sheets(); state.fail = t => (t === 'pos_timesheets' ? 'boom' : null); await expect(run()).rejects.toThrow('timesheets could not be read'); expect(rowsOf('bas_drafts')).toEqual([]) })
 })
 

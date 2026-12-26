@@ -70,7 +70,7 @@ beforeEach(() => {
 describe('my pay slips', () => {
   it('are "paid" once the owner says so, with the day', async () => {
     const one = await mine(); expect(one.payslips).toHaveLength(1); expect(one.payslips[0]).toMatchObject({ paid_on: null, approved: true, approved_on: '2027-02-08' })
-    as('u-owner'); expect((await mark('2027-02-09')).status).toBe(200); expect(rowsOf('payroll_runs')[0].notes).toBe('Left out: nothing\nMarked as paid on 2027-02-09'); expect(rowsOf('payroll_runs')[0].status).toBe('approved')
+    as('u-owner'); expect((await mark('2027-02-09')).status).toBe(200); expect(rowsOf('payroll_runs')[0].notes).toBe('Left out: nothing\nMarked as paid on 2027-02-09'); expect(rowsOf('payroll_runs')[0]).toMatchObject({ status: 'approved', paid_on: '2027-02-09', paid_marked_by: 'u-owner' })
     as('u-kit'); expect((await mine()).payslips[0].paid_on).toBe('2027-02-09')
   })
   it('only whoever runs pay may say so, of an approved run, and never of a day to come', async () => {

@@ -16,7 +16,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const parsed = await validateBody(req, Body)
   if ('error' in parsed) return parsed.error
   { const refused = await logTeamUse(g.actor, 'run_pay', `Marked a pay run as paid on ${parsed.data.on.slice(0, 10)}`, { type: 'payroll_runs', id: params.id }); if (refused) return refused }
-  const no = await markPaid(g.bid, params.id, parsed.data.on)
+  const no = await markPaid(g.bid, params.id, parsed.data.on, new Date(), g.actor.userId)
   return no ? NextResponse.json({ error: no.error }, { status: no.status }) : NextResponse.json({ ok: true, paid_on: parsed.data.on })
 }
 export const POST = withErrorCapture('staff/payroll/[id]/paid', _POST)

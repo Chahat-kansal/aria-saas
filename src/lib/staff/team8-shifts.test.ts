@@ -66,6 +66,9 @@ describe('when do I work next', () => {
     let h = await loadHome(me(), NOW); expect(h.next).toMatchObject({ case: 'this_week', shift_id: 'sat' }); expect(h.with.sat).toEqual(['Mia'])
     rowsOf('pos_rosters')[0].shifts = (rowsOf('pos_rosters')[0].shifts as J[]).filter(s => s.id === 'mon'); h = await loadHome(me(), NOW); expect(h.next).toMatchObject({ case: 'finished', shift_id: null }); expect(h.next.words).toContain('not out yet')
     rowsOf('pos_rosters')[0].shifts = []; h = await loadHome(me(), NOW); expect(h.next.case).toBe('never')
+    // Seen live on 26 Dec: their only shift was taken off, and Home said "not been rostered yet" above "You are no longer on it".
+    rowsOf('pos_rosters')[0].shifts = [{ removed_at: '2026-12-15T01:00:00Z', removed_shift: { id: 'sat', staff: SAM, from: '2026-12-19T08:00:00', to: '2026-12-19T12:00:00' } }]
+    h = await loadHome(me(), NOW); expect(h.changed.map(c => c.text).join()).toContain('no longer on'); expect(h.next.case).toBe('not_on'); expect(h.next.title).toBe('You have no shifts coming up')
   })
 })
 

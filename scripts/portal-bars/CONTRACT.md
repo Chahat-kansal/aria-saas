@@ -212,7 +212,7 @@ The manager sees who has not read it on the handbook page they already have.
 
 The main 6 pages: Home, Shifts, Hours, Leave, Inbox, Wallet. In another language no English word from the app's own text is on the screen: names, areas, jobs, chat words and typed notes are left alone and carry `translate="no"`. `html lang` changes with it.
 
-**Bar 20.** All 20 pages: one `page-title`, one heading font and size; text 14px or more, 13px for tab labels; tap targets 44px high or more; every box has a label; nothing cut or wider than the screen with the root text size doubled (so use `rem`, not `px`, for text); contrast 4.5 to 1. Home's `next-shift` within 2 seconds on slow 4G, on a production build, on a phone that already has the app's files (the very first open is printed beside it). The bottom menu's words may not run into each other with the text doubled.
+**Bar 20.** All 20 pages: one `page-title`, one heading font and size; text 14px or more, 13px for tab labels; tap targets 44px high or more; every box has a label; nothing cut or wider than the screen with the root text size doubled (so use `rem`, not `px`, for text); contrast 4.5 to 1. Home's `next-shift` within 2 seconds on slow 4G, on a production build, judged twice: on a phone that already has the app's files, and on the very first open. The bottom menu's words may not run into each other with the text doubled.
 
 ## As built (26 Dec), where it differs from the above
 
