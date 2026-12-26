@@ -3,7 +3,7 @@
 import chromiumPack from '@sparticuz/chromium'
 import { chromium } from 'playwright-core'
 
-export const SIZES = { laptop: { width: 1366, height: 768 }, phone: { width: 384, height: 832 } }
+export const SIZES = { laptop: { width: 1366, height: 768 }, desk: { width: 1280, height: 800 }, phone: { width: 384, height: 832 } }
 const H = { apikey: 'stub', authorization: 'Bearer stub', 'content-type': 'application/json', prefer: 'return=representation,resolution=merge-duplicates' }
 
 export function database(FAKE) {
