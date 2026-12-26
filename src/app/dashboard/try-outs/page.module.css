@@ -101,9 +101,9 @@
 @media (prefers-reduced-motion:reduce){.page *{transition:none!important}}
 .sheet{display:none}
 @media print{
-  @page{size:A4;margin:0}
-  :global(html),:global(body){height:auto!important;overflow:visible!important;background:#fff!important}
-  :global(body)>*:not(.sheet){display:none!important}
-  .sheet{display:block}
+  @page poster{size:A4;margin:0}
+  :global(html):has(.sheet),:global(body):has(.sheet){height:auto!important;overflow:visible!important;background:#fff!important}
+  :global(body):has(.sheet)>*:not(.sheet){display:none!important}
+  .sheet{display:block;page:poster}
   .sheet .poster{width:210mm;height:296mm;aspect-ratio:auto;border-radius:0}
 }
