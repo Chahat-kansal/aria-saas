@@ -18,13 +18,14 @@ Programs in Aria, some of which use AI, do the following for a business.
 - put customers in groups by how often and how much they buy, and work out loyalty points and tiers
 - choose recent customers to be asked for a review
 - apply a promotion only to the customers it is meant for
-- mark a booking as a no-show when nobody has recorded that the guest came
+- mark a booking as a no-show, on a day when the business recorded other guests arriving and not that one
 - stop chat messages that look abusive
 - mark staff training quizzes
 
 **By themselves, only if the business has turned it on:**
 - publish a roster, give out an open shift, and approve a swap, a timesheet or an early pay request inside limits the business set
 - refuse a shift that breaks a rule the business set
+- hold a member's loyalty points while a flag is open
 - send birthday, win-back and personal offers
 - answer messages from customers
 

@@ -13,7 +13,7 @@ export type Who = 'staff' | 'applicants' | 'customers'
  */
 export type How = 'alone' | 'switch' | 'suggests'
 /** What decidesNow (decides-load.ts) reads to say whether a row is on for this business. */
-export type SwitchKey = 'roster_build' | 'roster_publish' | 'open_first' | 'swap_auto' | 'sheet_auto' | 'late_alert' | 'hard_stops' | 'early_pay' | 'early_pay_auto' | 'early_finish_text' | 'hiring_ai' | 'review_requests' | 'review_after_sale' | 'birthday' | 'winback' | 'points_expiry' | 'clv_auto' | 'flash_auto' | 'council_auto' | 'inbox_reply'
+export type SwitchKey = 'roster_build' | 'roster_publish' | 'open_first' | 'swap_auto' | 'sheet_auto' | 'late_alert' | 'hard_stops' | 'early_pay' | 'early_pay_auto' | 'early_finish_text' | 'hiring_ai' | 'review_requests' | 'review_after_sale' | 'birthday' | 'winback' | 'points_expiry' | 'clv_auto' | 'flash_auto' | 'council_auto' | 'inbox_reply' | 'loyalty_hold'
 export interface Decides {
   id: string; who: Who; how: How
   /** What is decided. */ what: string
@@ -151,9 +151,14 @@ export const DECIDES: Decides[] = [
     code: [{ file: 'src/app/api/cron/loyalty-expiry/route.ts', has: 'loyalty_points_expiry_months ?? 12' }] },
   { id: 'loyalty-flags', who: 'customers', how: 'suggests', what: 'Flags on unusual loyalty use',
     aria: 'When you run a check, flags very fast earning, big jumps, many redemptions, many referrals, or one phone or email on several memberships.',
-    you: 'You decide. A flag does not stop a member earning or spending points.',
+    you: 'You decide what a flag means.',
     uses: ['points history', 'referrals', 'phone and email'], page: { href: '/dashboard/loyalty', label: 'Loyalty' },
     code: [{ file: 'src/lib/loyalty/fraud.ts', has: 'NEVER silently block' }] },
+  { id: 'loyalty-hold', who: 'customers', how: 'switch', switch: 'loyalty_hold', what: 'Holding a flagged member’s points',
+    aria: 'While a flag is open, that member cannot spend points or stamps. They still earn.',
+    you: 'You switch it on, and resolve the flag to release them. With it off, a flag stops nothing.',
+    uses: ['points history', 'referrals', 'phone and email'], page: { href: '/dashboard/loyalty', label: 'Loyalty' },
+    code: [{ file: 'src/lib/loyalty/hold.ts', has: 'export async function whyHeld' }] },
   { id: 'discounts', who: 'customers', how: 'alone', what: 'Who gets a discount at the till',
     aria: 'Applies a promotion only to customers in the group, or over the spend or visits, that the promotion names.',
     you: 'You write the promotion and its limits.',
@@ -169,14 +174,14 @@ export const DECIDES: Decides[] = [
     you: 'In Suggest, which is how it starts, you say yes first.',
     uses: ['visit dates', 'amount spent', 'phone', 'marketing consent'], page: { href: '/dashboard/agents', label: 'Agents' },
     code: [{ file: 'src/lib/agents/flash-revenue-agent.ts', has: "if (mode === 'auto')" }] },
-  { id: 'council', who: 'customers', how: 'switch', switch: 'council_auto', what: 'What Aria’s agents propose',
-    aria: 'The agents propose campaigns, offers and roster changes. In Auto, the ones they agree on are carried out or queued without asking you.',
-    you: 'In Suggest, which is how it starts, nothing happens until you approve it.',
+  { id: 'council', who: 'customers', how: 'suggests', switch: 'council_auto', what: 'What Aria’s agents propose',
+    aria: 'The agents meet each night and propose campaigns, offers and roster changes.',
+    you: 'Nothing happens until you press the button on it. That is so in Auto too: today Auto carries out none of them.',
     uses: ['customer groups', 'phone', 'shifts'], page: { href: '/dashboard/agents', label: 'Agents' },
     code: [{ file: 'src/lib/agents/proposal-council.ts', has: "if (mode === 'auto')" }, { file: 'src/lib/agents/council-executor.ts', has: "case 'send_campaign'" }] },
   { id: 'no-show', who: 'customers', how: 'alone', what: 'Marking a booking as a no-show',
-    aria: 'Marks any booking still “confirmed” 30 minutes after it should have ended as a no-show, each night. If nobody marked the guest as arrived, someone who came is marked too.',
-    you: 'You mark guests as they arrive, and can change it after.',
+    aria: 'On a day when you marked at least one guest as arrived, marks bookings still “confirmed” 30 minutes after their end as no-shows. On any other day it marks nobody and asks you.',
+    you: 'You mark guests as they arrive, or answer in “Needs you”, and can change it after.',
     uses: ['booking time and status'], page: { href: '/dashboard/bookings', label: 'Bookings' },
     code: [{ file: 'src/app/api/cron/booking-reminders/route.ts', has: 'No-show detection' }, { file: 'src/lib/bookings/no-show.ts', has: 'export function noShowUpdate' }] },
   { id: 'chat-block', who: 'customers', how: 'alone', what: 'Blocking an abusive message',

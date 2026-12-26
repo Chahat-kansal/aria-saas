@@ -35,6 +35,8 @@ The list is `src/lib/aria/decides.ts`. Each row names the file that does it and 
 Looked at and left out, because nobody is chosen or judged: booking times (hours and tables only), the community email digest, answers from Ask Aria and the website chat, prices that are the same for everyone, reorder and waste agents.
 
 ## Found
+**27 Dec: 1 (the off button), 2 and 4 are fixed in RUN-MS-OFF-SWITCH.md. The list now has 33 rows.** What follows is as it was found.
+
 1. **Review requests go out every day without anyone switching them on.** `reputation-defence-agent.ts` texts or emails recent customers who agreed to marketing, unless the agent is off. **And the owner's off button does not work, for any agent:** the button on the Agents page (`dashboard/agents/page.tsx`, `toggleAgent`) saves `config.enabled`, while `base-agent.ts` and `proposal-council.ts` read the `enabled` column. Small to fix: have `api/agents/council/settings` write the column too. Not changed here, because it alters what is sent to customers and sits in another part of the app. If the shop has no Google place saved, the message goes out with no link in it. Not changed: it is customer contact.
 2. **A guest who came can be marked a no-show.** Every night any booking still "confirmed" 30 minutes after its end is marked. If staff do not mark arrivals, everybody is a no-show. Not changed.
 3. **Two sentences on Aria's pages are not true today.** `src/app/privacy/page.tsx` says AI content is "always a suggestion". `api/aria/autonomy` says every action waits for approval. Not changed: the first is legal wording.

@@ -21,7 +21,8 @@
 - [Which customers are asked for a review after a visit.]
 - [Birthday rewards, and rewards for members who have not visited for a while.]
 - [Which customers get personal or quiet-time offers.]
-- [Marking a booking as a no-show when nobody has recorded that you came.]
+- [Marking a booking as a no-show, on a day when we recorded other guests arriving and not you.]
+- [Holding loyalty points while we check something unusual.]
 - [Stopping a chat message that looks abusive.]
 - [Answering messages you send us.]
 

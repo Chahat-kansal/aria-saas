@@ -59,10 +59,10 @@ describe('what is on now', () => {
   it('each switch, as the owner sets it', async () => {
     rowsOf('agent_settings').push(
       row('team_rules', { swap_auto: true, timesheet_auto_approve: true, tell_owner_late: true, block_rest: true }), row('auto_roster', { on: true, publish: true }), row('team_app', { open_rules: { s1: { auto: true } } }),
-      row('early_pay', { settings: { on: true, auto_approve: true } }), row('team_hiring', { settings: { on: true, ai_on: true } }), row('inbox', { auto_reply: { sms: true } }), row('council', {}, { mode: 'auto' }),
-      row('clv', { mode: 'auto' }, { enabled: true }), row('flash_revenue', { mode: 'auto' }, { enabled: true }), row('labour_optimisation', { mode: 'auto', send_texts: true }, { enabled: true }), row('reputation_defence', {}, { enabled: false }),
+      row('early_pay', { settings: { on: true, auto_approve: true } }), row('team_hiring', { settings: { on: true, ai_on: true } }), row('inbox', { auto_reply: { sms: true } }), row('council', {}, { enabled: true, mode: 'auto' }),
+      row('clv', { mode: 'auto' }, { enabled: true, mode: 'auto' }), row('flash_revenue', { mode: 'auto' }, { enabled: true, mode: 'auto' }), row('labour_optimisation', { mode: 'auto', send_texts: true }, { enabled: true, mode: 'auto' }), row('reputation_defence', {}, { enabled: false }),
     )
-    rowsOf('pos_loyalty_config').push({ business_id: 'b1', program_type: 'points', birthday_enabled: true, winback_enabled: true }); Object.assign(rowsOf('businesses')[0], { review_auto_request_enabled: true, loyalty_points_expiry_months: 0 })
+    rowsOf('pos_loyalty_config').push({ business_id: 'b1', program_type: 'points', birthday_enabled: true, winback_enabled: true, fraud_auto_hold: true }); Object.assign(rowsOf('businesses')[0], { review_auto_request_enabled: true, loyalty_points_expiry_months: 0 })
     const n = await decidesNow('b1'); expect(Object.entries(n).filter(([, v]) => v !== 'on')).toEqual([['review_requests', 'off'], ['points_expiry', 'off']])
   })
   it('a part switch is not the whole: publish without build, auto on an agent that is off, texts without auto, loyalty off, another shop’s settings', async () => {
@@ -70,9 +70,10 @@ describe('what is on now', () => {
     rowsOf('pos_loyalty_config').push({ business_id: 'b1', program_type: 'off', birthday_enabled: true, winback_enabled: true })
     expect(await decidesNow('b1')).toMatchObject({ roster_publish: 'off', early_pay_auto: 'off', clv_auto: 'off', early_finish_text: 'off', swap_auto: 'off', birthday: 'off', winback: 'off' })
   })
+  it('an agent’s own Auto is not enough: the shop-wide setting has to say so too', async () => { rowsOf('agent_settings').push(row('clv', { mode: 'auto' }, { enabled: true, mode: 'suggest' })); expect((await decidesNow('b1')).clv_auto).toBe('off'); rowsOf('agent_settings')[0].mode = 'auto'; expect((await decidesNow('b1')).clv_auto).toBe('on') })
   it('what could not be read is unknown, not off; and it is the owner’s only', async () => {
     state.fail = t => (t === 'agent_settings' ? 'down' : null); expect(await decidesNow('b1')).toMatchObject({ swap_auto: 'unknown', roster_publish: 'unknown', review_requests: 'unknown', open_first: 'unknown', birthday: 'off', points_expiry: 'on' })
-    state.fail = t => (t === 'pos_loyalty_config' ? 'down' : null); expect(await decidesNow('b1')).toMatchObject({ swap_auto: 'off', birthday: 'unknown', winback: 'unknown' }); state.fail = null
+    state.fail = t => (t === 'pos_loyalty_config' ? 'down' : null); expect(await decidesNow('b1')).toMatchObject({ swap_auto: 'off', birthday: 'unknown', winback: 'unknown', loyalty_hold: 'unknown', points_expiry: 'unknown' }); state.fail = null
     const get = GET as unknown as () => Promise<Response>; expect((await get()).status).toBe(200); state.user = { id: 'u-else' }; const no = await get(); expect(no.status).toBeGreaterThanOrEqual(400); expect(await no.json()).not.toHaveProperty('now')
   })
 })
