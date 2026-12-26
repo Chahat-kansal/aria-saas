@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { clearKept, SignOutAll, useStillIn } from '@/components/staff-app/StillIn'
 import { listenForInstall, OfflineStrip } from '@/components/staff-app/Install'
 import { askNew, onNew } from '@/components/staff-app/new-count'
+import { tabSize } from '@/components/staff-app/tab-size'
 import { Failed, fs, T } from '@/components/staff-app/ui'
 import { useWords, WordsProvider } from '@/components/staff-app/words'
 import type { Phrase } from '@/lib/staff/portal-words'
@@ -35,6 +36,7 @@ function BottomNav() {
   const here = pathname === '/staff/portal/chat' ? '/staff/portal/messages' : pathname.startsWith('/staff/payslip') ? '/staff/portal/wallet' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
   // TEAM-8 — the number the Inbox and Home give. Whoever reads it says it (new-count.ts).
   const [fresh, setFresh] = useState(0)
+  const size = tabSize(tabs.map(t => w(t.label)))
   useEffect(() => onNew(setFresh), [])
   return (
     <nav className="staff-tabs" aria-label={w('Staff app')} style={{
@@ -44,10 +46,10 @@ function BottomNav() {
       {tabs.map(({ href, label, icon }) => {
         const active = here === href
         return (
-          <Link key={href} href={href} aria-current={active ? 'page' : undefined} style={{ flex: 1, minWidth: 0, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textDecoration: 'none', fontSize: fs(13), fontWeight: active ? 700 : 500, color: active ? T.deep : T.muted }}>
+          <Link key={href} href={href} aria-current={active ? 'page' : undefined} aria-label={icon === 'inbox' && fresh > 0 ? `${w(label)}, ${w('{n} new', { n: fresh })}` : w(label)} style={{ flex: 1, minWidth: 0, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textDecoration: 'none', fontSize: size, whiteSpace: 'nowrap', fontWeight: active ? 700 : 500, color: active ? T.deep : T.muted }}>
             <span style={{ position: 'relative', display: 'inline-flex' }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[icon]}</svg>
-              {icon === 'inbox' && fresh > 0 && <span data-testid="unread-count" data-count={fresh} aria-label={w('{n} new', { n: fresh })} style={{ position: 'absolute', top: -3, insetInlineEnd: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: T.red, color: '#fff', fontSize: 12, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
+              {icon === 'inbox' && fresh > 0 && <span data-testid="unread-count" data-count={fresh} aria-label={w('{n} new', { n: fresh })} style={{ position: 'absolute', top: -5, insetInlineEnd: -9, minWidth: 18, height: 18, boxSizing: 'border-box', padding: '0 4px', borderRadius: 9, background: T.red, color: '#fff', fontSize: 13, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }}>{fresh > 9 ? '9+' : fresh}</span>}
             </span>
             {w(label)}
           </Link>
