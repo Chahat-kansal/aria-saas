@@ -21,7 +21,7 @@ describe('what it will open', () => {
   it('only Aria pages, and never itself or another site', () => { for (const r of ['https://evil.example', '//evil.example', 'javascript:alert(1)', '/canopy', '/login', '/dashboard/../canopy']) expect(isPage(r)).toBe(false); expect(isPage('/pos/terminal')).toBe(true) })
   it('a saved layout is checked before it is used', () => { const good = open('till')[0]; expect(readSaved(JSON.stringify([good, { ...good, id: 'x', route: 'https://evil.example' }, { ...good, id: 'y', x: 'z' }]), a => a === 'till').map(w => w.id)).toEqual(['till']); expect(readSaved('{nonsense', () => true)).toEqual([]) })
   it('every app has a picture and a page that exists', () => {
-    for (const a of APPS) { expect(existsSync(`public/canopy/icons/${a.icon}.webp`), a.id).toBe(true); if (a.route) expect([`src/app${a.route}/page.tsx`, `src/app/pos/(fullscreen)${a.route.slice(4)}/page.tsx`].some(existsSync), a.route).toBe(true) }
+    for (const a of APPS) { expect(existsSync(`public/canopy/icons/${a.icon}.webp`), a.id).toBe(true); const page = a.route?.split('#')[0]; if (page) expect([`src/app${page}/page.tsx`, `src/app/pos/(fullscreen)${page.slice(4)}/page.tsx`].some(existsSync), a.route).toBe(true) }
     for (const id of DOCK) expect(APPS.some(a => a.id === id)).toBe(true); expect(existsSync('public/canopy/icons/puzzle.webp')).toBe(true)
   })
   it('staff get the till and orders only, in search as well', () => { expect(appsFor('cafe', true).map(a => a.id)).toEqual(['till', 'orders']); expect(search('payroll', appsFor('cafe', true), true)).toEqual([]) })

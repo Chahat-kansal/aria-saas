@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useRead } from '@/lib/query/use-read'
+import { useMenuHidden } from '@/lib/canopy/in-window'
 import { useRouter, usePathname } from 'next/navigation'
 import { routeForInsight } from '@/lib/aria/insight-route'
 import { stepPrompt } from '@/lib/aria/step-prompt'
@@ -35,7 +36,8 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
   // SPEED-1 — this panel renders nothing on Ask Aria (see the early return below), so it does not
   // fetch there either; leaving Ask loads it.
   const onAsk = !!pathname?.startsWith('/dashboard/ask-aria')
-  const read = useRead<{ insights?: Insight[] }>(onAsk ? null : '/api/aria/pending-insights', { what: 'Aria’s ideas', quiet: true }), loading = read.loading
+  const menuHidden = useMenuHidden() // CANOPY-OS-1 — hidden in a window with the rest of the menu
+  const read = useRead<{ insights?: Insight[] }>(onAsk || menuHidden ? null : '/api/aria/pending-insights', { what: 'Aria’s ideas', quiet: true }), loading = read.loading
 
   // APPROVE-FIX-1 (23 Dec, founder: "approve does nothing") — the answer is read, never assumed, and an approved
   // idea stays on screen with what happens next instead of silently vanishing.

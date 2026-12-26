@@ -146,7 +146,7 @@ export default function ReviewsPage() {
       </div>
 
       {/* Top tabs */}
-      <div style={{ display: 'flex', borderBottom: '1px solid var(--divider)', marginBottom: 20 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: '1px solid var(--divider)', marginBottom: 20 }}>
         {(['reviews','competitors','surveys','settings'] as const).map(t => (
           <button key={t} onClick={() => setTopTab(t)}
             style={{ padding: '9px 18px', border: 'none', borderBottom: '2px solid ' + (topTab === t ? 'var(--violet)' : 'transparent'), background: 'transparent', color: topTab === t ? 'var(--text-primary)' : 'var(--text-secondary)', fontSize: 13, fontWeight: topTab === t ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize', transition: 'color 0.2s' }}>

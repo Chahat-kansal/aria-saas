@@ -12,7 +12,6 @@ import Lock, { type Entry, type People } from './Lock'
 import { Today } from './Today'
 import { useShift } from './use-shift'
 
-const TillLook = dynamic(() => import('./TillLook'), { ssr: false })
 const Shop = dynamic(() => import('@/components/venue/VenueView3D'), { ssr: false })
 const keep = { get: (k: string) => { try { return localStorage.getItem('canopy.' + k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem('canopy.' + k, v) } catch { /* private window: it just isn't remembered */ } } }
 /** What the desktop app adds: leaving Canopy. In a browser there is nothing to leave. */
@@ -137,7 +136,6 @@ export default function Desktop() {
         </header>
         <div className="os-body">{w.app === 'today' ? <Today d={d} onOpen={openPage} />
           : w.app === 'look' ? <LookApp look={look} change={change} light={light} />
-          : w.app === 'till-look' ? <TillLook />
           : w.app === 'shop' ? (d.v ? <Shop businessId={d.v.business.id} background={theme.tone === 'dark' ? '#121930' : undefined} /> : null)
           : w.route ? <Frame key={w.route} route={w.route} title={w.title} menu={!!menus[w.id]} held={!!drag} onFocus={() => { act({ do: 'focus', id: w.id }); setAria(false) }} onFind={findNow} onOpen={openPage} /> : null}</div>
         {!whole && (['w', 'e', 's', 'se'] as const).map(s => <i key={s} className={'os-size ' + s} onPointerDown={e => grab(e, w, s)} />)}

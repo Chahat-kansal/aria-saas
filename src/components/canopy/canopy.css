@@ -4,7 +4,7 @@
 .os button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; } .os button:disabled { cursor:default; }
 .os input, .os textarea { font:inherit; -webkit-user-select:text; user-select:text; } .os p, .os h1, .os h2, .os h3 { margin:0; }
 .os :focus-visible { outline:2.5px solid var(--c-cool); outline-offset:2px; }
-.os svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } .os .tn-design svg[viewBox="0 0 120 75"] { stroke:none; }
+.os svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .os-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .os-art { position:absolute; inset:0; background-size:cover; background-position:center; filter:brightness(.5) saturate(.6); transform:scale(1.04); transition:filter 1.8s ease, transform 2.4s var(--ease); }
 .os[data-awake] .os-art { filter:none; transform:none; }

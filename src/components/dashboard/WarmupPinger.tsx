@@ -1,5 +1,6 @@
 'use client'
 import { useEffect } from 'react'
+import { inCanopyWindow } from '@/lib/canopy/in-window'
 
 // Routes that support GET — safe to warmup with GET
 // POST-only routes (daily-briefing, business-brain, ask) are NOT pinged
@@ -16,6 +17,7 @@ export const WARMUP_DELAY_MS = 10_000
 
 export default function WarmupPinger() {
   useEffect(() => {
+    if (inCanopyWindow()) return // every open window would ping
     // Stagger the pings slightly to avoid hammering on mount
     const timers = WARM_ROUTES.map((url, i) =>
       setTimeout(() => {

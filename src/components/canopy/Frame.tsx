@@ -11,6 +11,11 @@ export default memo(function Frame({ route, title, menu, held, onFocus, onFind, 
   /** Only the page's own menus are folded away. Its colours are Aria's and the owner's setting: a window never changes them. */
   const dress = (h: HTMLElement) => { h.dataset.canopy = showMenu.current ? '0' : '1' }
   useEffect(() => { const h = ref.current?.contentDocument?.documentElement; if (h) dress(h) }, [menu])
+  // Light or dark picked in POS settings: an open Till follows at once, as it would after a reload.
+  useEffect(() => {
+    const follow = (e: StorageEvent) => { const w = ref.current?.contentWindow; if (e.key === 'pos_theme' && w?.location.pathname.startsWith('/pos')) w.document.documentElement.setAttribute('data-theme', e.newValue === 'light' ? 'light' : 'dark') }
+    window.addEventListener('storage', follow); return () => window.removeEventListener('storage', follow)
+  }, [])
   function loaded() {
     const doc = ref.current?.contentDocument, win = ref.current?.contentWindow
     if (!doc || !win) { setReady(true); return }

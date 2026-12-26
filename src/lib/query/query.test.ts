@@ -153,6 +153,7 @@ describe('trying again', () => {
   it('a save does not make a costly read run again', async () => {
     const k = await start(() => ({ body: { v: 'brief' } }))
     await k.open(k.React.createElement(Line(k, '/api/brief', { costly: true })))
+    await k.settle(300) // a slow read lets the ordinary ones go first (turn.ts)
     await k.run(() => k.X.saveFetch('/api/other', { method: 'POST', body: '{}' }))
     expect(k.asked('/api/brief')).toBe(1)
   })

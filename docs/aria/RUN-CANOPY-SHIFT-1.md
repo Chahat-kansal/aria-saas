@@ -15,3 +15,7 @@
 # CANOPY-SHIFT-2 — 26 Dec 2026
 **Built** (`lib/canopy/shift-live.ts`, pure rules tested): People says who is late and who is owed a meal break (award limit, 30 minutes' warning); Wages so far and as a share of sales, naming shifts with no pay rate; the closing record gains wages, "Out of the ordinary" (against this shop's own last 28 days, quiet under 7 trading days) and buttons for tomorrow's order and roster. All read only: nothing is ordered, rostered or messaged.
 **Next for the shift:** the order and roster prepared by Aria at close, for one yes; staff access and stock counts at opening.
+
+# CANOPY-FIT-1 — 27 Dec 2026 (founder tried it on a phone)
+**Fixed:** wide tables become cards in a window that is narrow at any time, and on the till's side of Aria too (Suppliers hid its last columns on a phone, live as well). Rows of tabs wrap on nine pages. Ask Aria's Send is no longer cut off. A window does not ask for the side menu it hides (Stock: 10 requests before, 5 after). Slow, written reads wait for the figures (`lib/query/turn.ts`). The Till design setting is POS settings itself, not a copy. Wages count someone who started before midnight.
+**Seen live 26 Dec, 11:01 pm:** `/pos/terminal` stopped at 25 s and `/api/pos/products` at 30 s in the same minute; cause not proved. At 11:03 pm the dashboard's ~25 requests came back together after 5 to 15 s.

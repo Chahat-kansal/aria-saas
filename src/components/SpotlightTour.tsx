@@ -60,7 +60,7 @@ export function SpotlightTour() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchProgress = useCallback(async () => {
-    if (!isOwnerRoute) { setData(null); return; }
+    if (!isOwnerRoute || inWindow) { setData(null); return; }
     try {
       const res = await fetch('/api/onboarding-tour', { cache: 'no-store' });
       if (!res.ok) { setData(null); return; }

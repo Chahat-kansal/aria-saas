@@ -1,5 +1,6 @@
 'use client';
 import { useRead } from '@/lib/query/use-read'
+import { useMenuHidden } from '@/lib/canopy/in-window'
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveIndustryConfig } from '@/lib/industry-config';
@@ -220,7 +221,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   // Live badge counts + health score. SPEED-1 — this component is mounted twice (desktop + phone drawer), and the dashboard
   // asks for the same counts: M23, one cache answers them all, and they move after a save (an approval, a clock-in, a switch
   // turned off in Settings) instead of at the next page load. `quiet`: a menu does not need its own error message.
-  const bid = business?.id ?? null;
+  const menuHidden = useMenuHidden(); // CANOPY-OS-1 — a window hides this menu, so it asks for nothing until it is opened
+  const bid = menuHidden ? null : business?.id ?? null;
   const badgesR = useRead<Record<string, number>>(bid && `/api/aria/badge-counts?business_id=${bid}`, { quiet: true });
   const healthR = useRead<{ score?: number; grade?: string; insufficient_data?: boolean }>(bid && `/api/aria/business-health-quick?business_id=${bid}`, { quiet: true });
   const inboxR = useRead<{ unread_count?: number }>(bid && '/api/dashboard/inbox?filter=unread', { quiet: true });

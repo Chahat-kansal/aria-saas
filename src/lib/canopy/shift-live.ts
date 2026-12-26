@@ -4,6 +4,7 @@
  * award rules, the timesheet pay); the rules here are pure so they can be tested.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { addDaysYmd } from '@/lib/date-au'
 import { allRows } from '@/lib/pos/read-all'
 import { labourToday, type LabourToday } from '@/lib/staff/attention'
 import { AWARD_RULES } from '@/lib/staff/award-rules'
@@ -42,7 +43,8 @@ export async function teamNow(businessId: string, now = new Date()): Promise<Tea
 }
 
 export async function wagesOn(businessId: string, date: string, tz: string, now = new Date()): Promise<LabourToday> {
-  return labourToday(businessId, date, tz, (await loadCheckedDays(businessId, date, date, { now })).sheets, now)
+  // From the day before: someone who started before midnight is still being paid now. labourToday counts them from midnight only.
+  return labourToday(businessId, date, tz, (await loadCheckedDays(businessId, addDaysYmd(date, -1), date, { now })).sheets, now)
 }
 
 /** Out of the ordinary, against this shop's own last four weeks. With too few days behind it, it stays quiet. */

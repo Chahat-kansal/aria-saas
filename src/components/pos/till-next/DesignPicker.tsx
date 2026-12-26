@@ -18,7 +18,7 @@ function Drawing({ id }: { id: TillDesign | 'current' }) {
   )
 }
 
-const card = (on: boolean, compact?: boolean) => ({ display: 'block', width: '100%', height: 'auto', padding: compact ? 6 : 10, textAlign: 'left', whiteSpace: 'normal', cursor: 'pointer', borderRadius: 12, fontFamily: 'inherit', color: 'var(--text-primary, #E8EDE7)', background: 'var(--bg-elevated, #141816)', border: '2px solid ' + (on ? 'var(--violet, #7FB897)' : 'transparent') } as const)
+const card = (on: boolean, compact?: boolean) => ({ display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'stretch', width: '100%', height: 'auto', padding: compact ? 6 : 10, textAlign: 'left', whiteSpace: 'normal', cursor: 'pointer', borderRadius: 12, fontFamily: 'inherit', color: 'var(--text-primary, #E8EDE7)', background: 'var(--bg-elevated, #141816)', border: '2px solid ' + (on ? 'var(--violet, #7FB897)' : 'transparent') } as const)
 
 export default function DesignPicker({ compact }: { compact?: boolean }) {
   const [shown, choose] = useTillDesign(), [mode, setMode] = useMode(), choice = useTillChoice()

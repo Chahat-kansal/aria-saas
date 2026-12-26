@@ -1,6 +1,7 @@
 import { QueryCache, QueryClient, type Query } from '@tanstack/react-query'
 import { API_ERROR_EVENT } from '@/lib/api/client'
 import { loadJson } from '@/lib/ui/load-json'
+import { afterTheRest, counted } from './turn'
 
 /**
  * M23 — the one cache behind every screen's reads. Rules, each held by query.test.ts:
@@ -41,7 +42,7 @@ export const FRESH_COSTLY_MS = 5 * 60_000
 
 /** What useRead and useReader hand to the cache, in one place so both keep the same rules. */
 export const readQuery = <T>(businessId: string, url: string, o: ReadOptions = {}) => ({
-  queryKey: readKey(businessId, url, o.body), queryFn: () => runRead<T>(url, o), staleTime: o.costly ? FRESH_COSTLY_MS : FRESH_MS, meta: { costly: !!o.costly, quiet: o.quiet ?? false, what: o.what },
+  queryKey: readKey(businessId, url, o.body), queryFn: () => (o.costly ? afterTheRest : counted)(() => runRead<T>(url, o)), staleTime: o.costly ? FRESH_COSTLY_MS : FRESH_MS, meta: { costly: !!o.costly, quiet: o.quiet ?? false, what: o.what },
 })
 
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status
