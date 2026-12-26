@@ -156,7 +156,7 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
   display:flex;align-items:center;gap:12px;box-shadow:0 12px 34px rgba(37,99,235,.16);
   transition:opacity .4s,max-height .6s,margin .6s;overflow:hidden}
 .ax-surface.work .bigask{opacity:0;max-height:0;margin:0;padding:0}
-.bigask input{flex:1;min-width:0;border:0;outline:0;font-family:inherit;font-size:15.5px;color:var(--ink);background:transparent}
+.bigask input{flex:1;border:0;outline:0;font-family:inherit;font-size:15.5px;color:var(--ink);background:transparent}
 .bigask input::placeholder{color:var(--ink3)}
 .bigask .mic{color:var(--ink3);font-size:16px}
 .bigask .send{background:var(--blue);color:#fff;border-radius:999px;width:44px;height:44px;display:grid;
@@ -839,4 +839,4 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 .ax-tagrow button.on{color:#fff;background:#1D4FD0;border-color:#1D4FD0}
 
 /* 26 Dec 2026 — on a phone the Send button sat past the edge of the box, cut off: the text field would not shrink. */
-@media(max-width:640px){.bigask{width:100%;padding-left:18px;gap:8px}.bigask > button{flex:none}}
+@media(max-width:640px){.bigask{width:100%;padding-left:18px;gap:8px}.bigask > input{min-width:0}.bigask > button{flex:none}}
