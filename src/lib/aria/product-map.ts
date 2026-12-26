@@ -89,6 +89,7 @@ export const PRODUCT_MAP: ProductEntry[] = [
   { feature: 'Invoices (Dashboard)', route: '/dashboard/invoices', aliases: ['invoice management', 'accounts receivable'], blurb: 'Create, send, and track customer invoices' },
   { feature: 'Loyalty (Dashboard)', route: '/dashboard/pos/loyalty', aliases: ['loyalty config', 'points setup'], blurb: 'Loyalty program configuration from the dashboard' },
   { feature: 'Gift Cards (Dashboard)', route: '/dashboard/gift-cards', aliases: ['gift card management'], blurb: 'Issue and track gift cards' },
+  { feature: 'Try-outs', route: '/dashboard/try-outs', aliases: ['try out', 'juice test', 'rename an item', 'test a price', 'price test', 'item poster'], blurb: 'Give one item a new name and price for two weeks, print its poster, then see the profit before and after' },
   { feature: 'Dynamic Pricing', route: '/dashboard/dynamic-pricing', aliases: ['smart pricing', 'ai pricing', 'automated pricing'], blurb: 'AI-driven dynamic pricing rules based on demand and time' },
   { feature: 'Competitor Intelligence', route: '/dashboard/competitors', aliases: ['competitors', 'competitive analysis'], blurb: 'Track competitor prices and monitor Google ratings' },
   { feature: 'Churn Risk', route: '/dashboard/churn', aliases: ['churn', 'at-risk customers', 'customer churn'], blurb: 'Identify and act on customers at risk of churning' },
