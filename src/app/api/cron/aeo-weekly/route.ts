@@ -5,6 +5,7 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { agentOn } from '@/lib/agents/switch'
 import { AeoMonitor } from '@/lib/agents/aeo-monitor'
 
 export async function GET(req: Request) {
@@ -22,6 +23,7 @@ export async function GET(req: Request) {
 
   for (const biz of businesses ?? []) {
     try {
+      if (!(await agentOn(biz.id, 'customer_acquisition'))) continue   // the checks are part of the Customer Acquisition agent
       await monitor.runForBusiness(biz.id)
       processed++
     } catch { errors++ }

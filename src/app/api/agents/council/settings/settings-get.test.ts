@@ -31,7 +31,8 @@ describe('Revenue Council settings', () => {
   })
   it('the GET returns the shape the page reads (settings.mode)', () => {
     expect(page).toContain('if (d.settings?.mode) setMode(String(d.settings.mode)')
-    expect(route).toContain("select('agent_type, mode, council_priority, config, updated_at')")
+    // MS-OFF-SWITCH: `enabled` is read as well, so the page can show which agents are off. The council row is still what `settings` holds.
+    expect(route).toContain("select('agent_type, mode, council_priority, config, updated_at, enabled')"); expect(route).toContain("find(r => r.agent_type === 'council')")
   })
 })
 
