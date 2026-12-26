@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * TEAM-8, the safety lane — the staff app: who gets in, whose message, whose days, and what a phone that is lost can still do.
  * MUTATIONS, each run and red, are listed in /home/claude/reports/team8/safe.md and in the commits.
@@ -16,7 +16,7 @@ import { GET as LEAVE } from '@/app/api/staff/portal/leave/route'
 import { NO_ANSWER, patience, timedFetch } from './timed-fetch'
 import { REOPEN, MOVED } from './availability-rules'
 import { forgetAvailability } from './availability-requests'
-import { reset, rowsOf, state } from './team3-fake-db'
+import { COLUMNS, reset, rowsOf, state } from './team3-fake-db'
 import { NOTICE_THREADS } from './notices'
 import { POST as REPLY } from '@/app/api/staff/portal/messages/route'
 import { GET as MAIL } from '@/app/api/staff/messages/route'
@@ -98,7 +98,10 @@ describe('availability — a save never removes what it did not show', () => {
   const day = (id: number, dow: number, x: J = {}) => rowsOf('staff_availability').push({ id: uid(id), business_id: 'b1', staff_member_id: SAM, day_of_week: dow, specific_date: null, is_recurring: true, unavailable_from: null, unavailable_until: null, reason: null, ...x })
   const save = (days: J[], x: J = {}) => call(SAVE_DAYS, 'POST', { replace_recurring: true, recurring: days.map(d => ({ unavailable_from: '00:00', unavailable_until: '23:59', reason: '', ...d })), ...x })
   const kept = () => rowsOf('staff_availability').map(r => `${r.day_of_week} ${r.unavailable_from ? String(r.unavailable_from).slice(0, 5) : 'all'}`).sort()
-  beforeEach(() => { forgetAvailability(); as('u-sam'); state.may_delete = ['staff_availability']; day(70, 1); day(71, 2, { unavailable_from: '17:00:00', reason: 'Class' }) })
+  // Where nothing has to be agreed (the table before ddl-pack/26), so what is stored is what was just saved. With it, availability-asks is in team8-shifts.test.ts.
+  const full = [...COLUMNS.staff_availability]
+  afterEach(() => { COLUMNS.staff_availability = [...full]; forgetAvailability() })
+  beforeEach(() => { COLUMNS.staff_availability = full.filter(c => !['status', 'decided_by', 'decided_at'].includes(c)); forgetAvailability(); as('u-sam'); state.may_delete = ['staff_availability']; day(70, 1); day(71, 2, { unavailable_from: '17:00:00', reason: 'Class' }) })
   it('the new app: what it saw may go; a row it did not see stops the save', async () => {
     const seen = (await call(DAYS, 'GET')).body.seen; expect(seen).toEqual([uid(70), uid(71)])
     expect((await save([], { seen: [] })).body.error).toBe(MOVED); expect((await save([{ day_of_week: 3 }], { seen: [uid(70)] })).status).toBe(409); expect(kept()).toEqual(['1 all', '2 17:00'])
