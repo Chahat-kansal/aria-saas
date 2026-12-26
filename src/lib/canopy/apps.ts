@@ -23,6 +23,7 @@ export const APPS: CanopyApp[] = [
   { id: 'studio', name: 'Studio', icon: 'paint', group: 'You', route: '/dashboard/studio', w: 1040, h: 680, more: 'images design poster' },
   { id: 'reviews', name: 'Reviews', icon: 'star', group: 'You', route: '/dashboard/reviews', w: 900, h: 620, more: 'google rating' },
   { id: 'files', name: 'Files', icon: 'folder', group: 'You', route: '/dashboard/aria/files', w: 900, h: 600, more: 'documents reports pdf' },
+  { id: 'till-look', name: 'Till design', icon: 'leaf', group: 'You', route: null, w: 960, h: 480, more: 'pos register docket counter tiles light dark look setting' },
   { id: 'look', name: 'Look', icon: 'leaf', group: 'You', route: null, w: 560, h: 560, more: 'theme wallpaper dock appearance dark light' },
   { id: 'settings', name: 'Settings', icon: 'gear', group: 'You', route: '/dashboard/settings', w: 960, h: 640 },
 ]

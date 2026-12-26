@@ -12,6 +12,7 @@ import Lock, { type Entry, type People } from './Lock'
 import { Today } from './Today'
 import { useShift } from './use-shift'
 
+const TillLook = dynamic(() => import('./TillLook'), { ssr: false })
 const Shop = dynamic(() => import('@/components/venue/VenueView3D'), { ssr: false })
 const keep = { get: (k: string) => { try { return localStorage.getItem('canopy.' + k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem('canopy.' + k, v) } catch { /* private window: it just isn't remembered */ } } }
 /** What the desktop app adds: leaving Canopy. In a browser there is nothing to leave. */
@@ -128,6 +129,7 @@ export default function Desktop() {
         style={{ left: b.x, top: b.y, width: b.w, height: b.h, zIndex: w.z, '--hx': `${h.x - b.x}px`, '--hy': `${h.y - b.y}px`, '--bx': `${-b.x}px`, '--by': `${-b.y}px` } as React.CSSProperties}>
         <header onPointerDown={e => grab(e, w, '')} onDoubleClick={() => act({ do: 'fill', id: w.id, fill: w.fill === 'full' ? null : 'full' })}>
           {a && <Icon a={a} s={24} />}<h2>{w.title}</h2>
+          {w.app === 'till' && !staff && <button className="os-named" onClick={() => launch(find('till-look')!)}>Till design</button>}
           {w.route && !staff && <button className={menus[w.id] ? 'on' : ''} aria-pressed={!!menus[w.id]} aria-label="This app’s own menu" title="Menu" onClick={() => setMenus(m => ({ ...m, [w.id]: !m[w.id] }))}><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h8" /></svg></button>}
           <button aria-label="Hide" title="Hide" onClick={() => act({ do: 'hide', id: w.id })}><svg viewBox="0 0 20 20"><path d="M5 14h10" /></svg></button>
           <button className="os-wide" aria-label={w.fill === 'full' ? 'Smaller' : 'Fill the screen'} title={w.fill === 'full' ? 'Smaller' : 'Fill'} onClick={() => act({ do: 'fill', id: w.id, fill: w.fill === 'full' ? null : 'full' })}><svg viewBox="0 0 20 20"><path d={w.fill === 'full' ? 'M8 4v4H4M12 16v-4h4' : 'M12 4h4v4M8 16H4v-4'} /></svg></button>
@@ -135,6 +137,7 @@ export default function Desktop() {
         </header>
         <div className="os-body">{w.app === 'today' ? <Today d={d} onOpen={openPage} />
           : w.app === 'look' ? <LookApp look={look} change={change} light={light} />
+          : w.app === 'till-look' ? <TillLook />
           : w.app === 'shop' ? (d.v ? <Shop businessId={d.v.business.id} background={theme.tone === 'dark' ? '#121930' : undefined} /> : null)
           : w.route ? <Frame key={w.route} route={w.route} title={w.title} menu={!!menus[w.id]} held={!!drag} onFocus={() => { act({ do: 'focus', id: w.id }); setAria(false) }} onFind={findNow} onOpen={openPage} /> : null}</div>
         {!whole && (['w', 'e', 's', 'se'] as const).map(s => <i key={s} className={'os-size ' + s} onPointerDown={e => grab(e, w, s)} />)}

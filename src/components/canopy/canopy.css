@@ -4,7 +4,7 @@
 .os button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; } .os button:disabled { cursor:default; }
 .os input, .os textarea { font:inherit; -webkit-user-select:text; user-select:text; } .os p, .os h1, .os h2, .os h3 { margin:0; }
 .os :focus-visible { outline:2.5px solid var(--c-cool); outline-offset:2px; }
-.os svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.os svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } .os .tn-design svg[viewBox="0 0 120 75"] { stroke:none; }
 .os-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .os-art { position:absolute; inset:0; background-size:cover; background-position:center; filter:brightness(.5) saturate(.6); transform:scale(1.04); transition:filter 1.8s ease, transform 2.4s var(--ease); }
 .os[data-awake] .os-art { filter:none; transform:none; }
@@ -29,7 +29,7 @@
 @keyframes os-in { from { opacity:0; transform:scale(.12); } }
 .os-win > header { display:flex; align-items:center; gap:2px; height:44px; flex:none; padding:0 6px 0 12px; touch-action:none; cursor:grab; } .held > header { cursor:grabbing; }
 .os-win > header h2 { flex:1; font-size:15px; font-weight:600; margin-left:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .os-win:not(.front) > header { opacity:.72; }
-.os-win > header button { width:40px; height:38px; border-radius:10px; display:grid; place-items:center; } .os-win > header button:hover, .os-win > header button.on { background:color-mix(in srgb, var(--c-ink) 13%, transparent); } .os-win > header button:last-child:hover { background:var(--c-hot); color:var(--c-hot-ink); } .os-win > header svg { width:18px; height:18px; }
+.os-win > header button { width:40px; height:38px; border-radius:10px; display:grid; place-items:center; } .os-win > header button:hover, .os-win > header button.on { background:color-mix(in srgb, var(--c-ink) 13%, transparent); } .os-win > header button:last-child:hover { background:var(--c-hot); color:var(--c-hot-ink); } .os-win > header svg { width:18px; height:18px; } .os-win > header button.os-named { width:auto; padding:0 12px; font-size:14px; white-space:nowrap; }
 .os-body { position:relative; flex:1; min-height:0; margin:0 6px 6px; border-radius:11px; overflow:hidden; } .whole .os-body { margin:0; border-radius:0; } .os-body > :not(iframe):not(.os-wait) { height:100%; overflow:auto; scrollbar-width:thin; }
 .os-body iframe { position:absolute; inset:0; width:100%; height:100%; border:0; opacity:0; transition:opacity .3s; background:var(--c-deep); } .os-body iframe.on { opacity:1; }
 .os-wait { position:absolute; inset:0; background:linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--c-ink) 9%, transparent) 50%, transparent 70%) 0 0 / 220% 100%; animation:os-wait 1.3s linear infinite; } @keyframes os-wait { from { background-position:160% 0; } to { background-position:-60% 0; } }
