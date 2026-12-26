@@ -4,3 +4,10 @@
 **Still sample content in the desktop app:** the desktop icons, the weather and the Xero and App Store windows.
 **Not built:** Aria's words inside the day, automatic drafts for tomorrow, staff view of the day, offline. No Windows installer was made or tested; the app was run on Linux.
 **Flow:** `scripts/phone-pass/canopy-flow.mjs` (needs `DDL=drafts`).
+
+# CANOPY-OS-1 — 26 Dec 2026
+**Built:** `/canopy` is a desktop: window system (`lib/canopy/windows.ts`), app list (`apps.ts`; any Aria page can be kept as an app), themes (`themes.ts`), lock and opening screen, Aria in the dock, staff desktop. The day (above) is the Today window. Art made in Higgsfield, in `public/canopy`.
+**Framing rule:** a page may be framed only when the browser says one of our own pages asked (`sec-fetch-*`); everything else is still DENY (`next.config.mjs`, `middleware.ts`).
+**Desktop app:** opens `/canopy`; if it can't be reached, the desktop built into the app opens as before. Controls answer the top page at `/canopy` only.
+**Left as they are:** the setup tour and morning pop-up don't show inside windows. Team keeps its own light look. Layout, dock, theme and kept apps are remembered per computer.
+**Waiting for the founder:** the look, and `30_canopy_shifts.sql`. Not pushed: the database check needs the table.
