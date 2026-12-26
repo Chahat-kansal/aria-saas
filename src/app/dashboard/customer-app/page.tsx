@@ -7,11 +7,12 @@ import { useRead } from '@/lib/query/use-read'
 import { SLIDE_COLOURS, type CxApp, type HomeSlide } from '@/lib/cx/app-doc'
 import { foodPicture } from '@/lib/cx/food-picture'
 import { drinkLook } from '@/lib/cx/drink-look'
+import { ItemStarts, type StartsData } from './ItemStarts'
 
 interface Data {
   app: CxApp; out: string[]; slug: string | null; name: string
   products: Array<{ id: string; name: string; description: string | null; price: number; image_url: string | null; status: string | null }>
-  groups: Array<{ id: string; name: string }>; options: Array<{ id: string; name: string; group_id: string }>; links: Array<{ product_id: string; group_id: string }>
+  groups: StartsData['groups']; options: StartsData['options']; links: StartsData['links']
   rewards: Array<{ id: string; label: string; cost: number }>
 }
 const panel: React.CSSProperties = { background: 'var(--bg-surface, rgba(255,255,255,0.04))', border: '1px solid var(--divider)', borderRadius: 16, padding: 20, marginBottom: 18 }
@@ -105,6 +106,11 @@ export default function CustomerAppPage() {
               <div key={o.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 50, borderTop: '1px solid var(--divider)' }}><span style={{ fontSize: 15 }}>{o.name}{out && <span style={{ color: '#BA7517', fontWeight: 600 }}> · out today</span>}</span>
                 <Switch on={!out} disabled={busy === 'out'} label={o.name + ' is available'} onChange={v => void save('out', { out: { option_id: o.id, out: !v } }, v ? o.name + ' is back on.' : o.name + ' is off until tomorrow.')} /></div>) })}
           </div></>}
+      </section>
+
+      <section style={panel}>
+        <Head title="What each item starts with">Pick an item, then choose what is already in it when a customer opens it, and what costs extra. The till uses the same prices.</Head>
+        <ItemStarts d={d} look={{ input, btn, main, small }} Switch={Switch} onSaved={read.reload} />
       </section>
 
       <section style={panel}>
