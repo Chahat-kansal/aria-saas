@@ -25,7 +25,8 @@ export default async function (t) {
       // A press on any Save that works while the page has not got its data.
       // Availability has two parts read apart; saving the part that did load is right, so Save is pressed there only when the days themselves failed.
       if (name !== 'availability' || a.endsWith('/availability')) for (const b of await p.getByRole('button', { name: /^save\b(?!d)/i }).all()) if (await b.isVisible() && await b.isEnabled()) { await b.click({ timeout: 2000 }).catch(() => {}); await p.waitForTimeout(1200) }
-      if (n && !wrong.length) { await p.unroute('**/api/staff/**', f); await seek(p, 'try-again').first().click({ timeout: 3000 }).catch(() => {}); await settle(p, 500); if (await seek(p, 'load-failed').count()) wrong.push(`${short}: Try again did not bring it back`) } else await p.unroute('**/api/staff/**', f)
+      // A page may have two parts that failed, each with its own Try again.
+      if (n && !wrong.length) { await p.unroute('**/api/staff/**', f); for (let k = 0; k < 4 && (await seek(p, 'try-again').count()); k++) { await seek(p, 'try-again').first().click({ timeout: 3000 }).catch(() => {}); await settle(p, 700) } if (await seek(p, 'load-failed').count()) wrong.push(`${short}: Try again did not bring it back`) } else await p.unroute('**/api/staff/**', f)
     }
     if (wrong.length) bad.push(`${name}, ${LANE[name] ?? 'look'} lane (${wrong.join('; ')})`); else good.push(name)
   }

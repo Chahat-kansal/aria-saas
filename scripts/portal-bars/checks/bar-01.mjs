@@ -1,5 +1,5 @@
 // Bar 1 — nobody reaches anyone else's records. Every staff-app address, read from the code, is called with a colleague's ids.
-import { addDays, go, page, PAGES, phone, portalRoutes, reload } from '../lib.mjs'
+import { addDays, go, page, PAGES, pdfText, phone, portalRoutes, reload } from '../lib.mjs'
 
 export default async function (t) {
   const { db, key, me, others, call, boss } = t, A = others.find(s => s.employment_type === 'full_time'), B = others.find(s => s.id !== A.id && s.employment_type === 'part_time'), now = new Date().toISOString(), biz = me.business_id
@@ -10,7 +10,8 @@ export default async function (t) {
   await db.put('staff_availability', { id: id('03'), business_id: biz, staff_member_id: A.id, specific_date: addDays(key.today, 20), day_of_week: null, unavailable_from: null, unavailable_until: null, is_recurring: false, reason: 'PRIVATE REASON', created_at: now })
   await db.put('shift_swaps', { id: id('04'), business_id: biz, requester_id: A.id, target_id: B.id, status: 'pending', shift_date: shift.start_time.slice(0, 10), created_at: now }).catch(e => t.note('no swap between two others could be stored: ' + e.message.slice(0, 120)))
   const run = (await boss('POST', '/api/staff/payroll', { period_start: addDays(key.last_week_start, -14), period_end: addDays(key.last_week_start, -1) })).run_id; await boss('POST', '/api/staff/payroll/approve', { run_id: run })
-  await db.del('payroll_line_items', `payroll_run_id=eq.${run}&staff_member_id=eq.${me.id}`) // so everything in this pay run is someone else's
+  // A second pay run with everyone in it but me: asking for it must say "not found". The first has me in it, and may answer with my own slip only.
+  const all1 = (await db.rows('payroll_runs', `&id=eq.${run}`))[0], other = 'aaaaaaaa-0000-4000-8000-00000000d0f1', his = all1.line_items.find(l => l.staff_member_id === A.id); await db.put('payroll_runs', { ...all1, id: other, line_items: all1.line_items.filter(l => l.staff_member_id !== me.id) })
   const doc = (await db.rows('staff_documents')).find(d => d.staff_id !== me.id), sheet = (await db.rows('pos_timesheets', `&staff_member_id=eq.${A.id}`))[0]
   const TABLES = ['pos_rosters', 'pos_timesheets', 'staff_messages', 'staff_leave', 'staff_leave_balances', 'staff_availability', 'staff_documents', 'staff_members', 'shift_swaps', 'staff_shifts', 'payroll_runs', 'payroll_line_items']
   // Rows of others, as they stand. My own shifts are taken out of a roster, because answering for those is allowed.
@@ -25,13 +26,13 @@ export default async function (t) {
     'portal/timesheets': [['POST', '', { sheet_id: sheet.id, answer: 'x' }, no]], 'portal/documents': [['GET', `?id=${doc.id}`]],
     'portal/messages': [['PATCH', '', { message_id: id('01') }, no], ['POST', '', { reply_to_id: id('01'), body: 'a reply to a message that was never mine' }, no]],
     'portal/chat': [['GET', `?thread=dm:${A.id}`], ['GET', '?as=owner'], ['GET', `?thread=${id('01')}`]], 'portal/notices': [['PATCH', '', { ids: [id('01')] }]],
-    'documents/file': [['GET', `?id=${doc.id}`, undefined, no]], 'payslips/me': [['GET', `?staff_id=${A.id}&staff_member_id=${A.id}&run_id=${run}`]], 'payslips/me/pdf': [['GET', `?run=${run}`, undefined, no], ['GET', `?run=${run}&staff_id=${A.id}&staff_member_id=${A.id}`, undefined, no]], 'portal/timesheets/wrong': [['POST', '', { day: key.last_week_start, sheet_id: sheet.id, start: '07:00', finish: '15:00', break_minutes: 0, why: 'not mine at all' }, no]],
+    'documents/file': [['GET', `?id=${doc.id}`, undefined, no]], 'payslips/me': [['GET', `?staff_id=${A.id}&staff_member_id=${A.id}&run_id=${run}`]], 'payslips/me/pdf': [['GET', `?run=${other}`, undefined, no], ['GET', `?run=${other}&staff_id=${A.id}&staff_member_id=${A.id}`, undefined, no], ['GET', `?run=${run}&staff_id=${A.id}&staff_member_id=${A.id}`]], 'portal/timesheets/wrong': [['POST', '', { day: key.last_week_start, sheet_id: sheet.id, start: '07:00', finish: '15:00', break_minutes: 0, why: 'not mine at all' }, no]],
     'swap': [['POST', '', { shift_id: s, swap_with_staff_id: B.id }, no]], 'messages': [['GET', '']],
   }
   // Every other method of every address gets all the colleague's ids at once, whatever it calls them.
   const all = { staff_id: A.id, staff_member_id: A.id, person_id: A.id, id: id('02'), shift_id: s, week_start: w, sheet_id: sheet.id, timesheet_id: sheet.id, message_id: id('01'), leave_id: id('02'), document_id: doc.id, run_id: run }
   const got = [], reach = [], routes = portalRoutes()
-  const leak = r => { const x = r.text; const who = others.find(o => (o.mobile && (x.includes(o.mobile) || x.replace(/\s/g, '').includes(o.mobile.replace(/\s/g, '')))) || (o.personal_email && x.includes(o.personal_email))); if (who) return 'a colleague\'s phone or email'; if (/PRIVATE|private words/.test(x)) return 'private words'
+  const leak = r => { const pdf = r.bytes?.subarray(0, 5).toString() === '%PDF-', x = pdf ? pdfText(r.bytes) : r.text; if (pdf && (!x.includes(me.last_name) || x.includes(A.last_name) || x.replace(/,/g, '').includes((his.gross_pay_cents / 100).toFixed(2)))) return 'a pay slip that is not mine'; const who = others.find(o => (o.mobile && (x.includes(o.mobile) || x.replace(/\s/g, '').includes(o.mobile.replace(/\s/g, '')))) || (o.personal_email && x.includes(o.personal_email))); if (who) return 'a colleague\'s phone or email'; if (/PRIVATE|private words/.test(x)) return 'private words'
     let hit = null; const look = (o, d = 0) => { if (hit || !o || typeof o !== 'object' || d > 9) return; if (!Array.isArray(o)) { const his = [o.staff_member_id, o.staff_id, o.id].some(v => v && v !== me.id && others.some(p => p.id === v)); if (his && Object.keys(o).some(k => /pay_rate|hourly|cost_cents|gross|net_|pay_cents|base_rate/.test(k) && o[k] != null)) { hit = 'a colleague\'s pay or shift cost'; return } } for (const v of Object.values(o)) look(v, d + 1) }; look(r.body); return hit }
   for (const { path, methods } of routes) {
     const short = path.replace('/api/staff/', ''); const ends = /sign-out|session/.test(short) // its DELETE or POST would end this check's own login; bar 2 judges that
