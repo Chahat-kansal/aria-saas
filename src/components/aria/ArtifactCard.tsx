@@ -105,7 +105,8 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
       const j = await res.json().catch(() => ({})) as { status?: string; status_note?: string | null; version_no?: number; error?: string }
       if (!res.ok) { setMsg(j.error ?? 'That change did not go through.'); return false }
       if (j.status === 'failed') setMsg('That change could not be made: ' + (j.status_note ?? 'unknown reason') + ' Your previous version is unchanged.')
-      else setMsg('Saved as version ' + j.version_no + (j.status === 'partial' ? ' — partly done: ' + (j.status_note ?? '') : '.'))
+      // What was already missing from the file is on the card; it is not a problem with this change.
+      else setMsg('Saved as version ' + j.version_no + '.' + (j.status_note && j.status_note !== a?.status_note ? ' ' + (a?.status_note && j.status_note.startsWith(a.status_note) ? j.status_note.slice(a.status_note.length).trim() : j.status_note) : ''))
       setSelected(null); setInstruction('')
       await load()
       // MICRO-10 06 — tell the progress button whether it worked.

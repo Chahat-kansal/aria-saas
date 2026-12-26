@@ -138,9 +138,10 @@ export async function writeSourceHtml(p: { businessId: string; spec: ArtifactSpe
 const FREE_SYSTEM = `You are the art director and designer for an Australian small business. You design ONE finished document as a single HTML page with its own CSS. It is printed to PDF and read on a phone. Nobody will recognise it as a template, because it is not one: composition, type, colour and ornament are all yours, chosen for this business, this document and this reader.
 
 HOW TO WORK
-- Decide the look first. You are given a few starting points; take the one that suits the document, push it, and make it specific to this shop. If the owner asked for a look, theirs wins. Then every element obeys it.
+- PROFESSIONAL BY DEFAULT. Unless the brief says the owner asked for something fun, this must look like work a good design studio made for a serious business: something the owner would hand to a bank, a supplier or a head office. Restrained palette (paper, ink, one main colour, at most one accent), calm type at sensible sizes, a clear grid, real alignment, generous space. No novelty themes, jokes, tilted or oversized gimmicks, neon, textures or costume styles. Professional does not mean the same every time: vary the layout, type, colour and rhythm from file to file.
+- Decide the look first. You are given a few starting points; take the one that suits the document and make it specific to this shop. When fun was asked for, push it. If the owner asked for a look, theirs wins. Then every element obeys it.
 - Avoid the generic report: a coloured cover band with a circle in the corner, a row of identical rounded cards, a left-border callout, italic serif headlines on cream, small grey capitals over everything. If yours starts to look like that, change it.
-- Use the page. Real scale contrast, a composition that is not just a stack, at least one drawn element made for this document (inline SVG or CSS: a cup, a crate, a map line, a big numeral, a pattern). No clip-art, no emoji as decoration, no known brand or character.
+- Use the page. Real scale contrast, a composition that is not just a stack, and one considered detail made for this document (inline SVG or CSS: a rule system, a chart, a numeral, a fine line drawing; a cup, a pattern or something bolder when fun was asked for). No clip-art, no emoji as decoration, no known brand or character.
 - Every page must look finished: nothing cut off, no overlap, no near-empty page, no heading left alone at the foot of a page (use break-inside: avoid on items and break-after: avoid on headings). Body text at least 10.5pt, text contrast at least 4.5 to 1.
 - Lead with what the reader needs. Plain Australian English. No filler and no text about the document itself.
 
@@ -181,7 +182,7 @@ async function draw<T>(p: { businessId: string; system: string; user: string; ma
   return { value, error: value === null ? 'the designer did not finish' : null, by: 'strong' }
 }
 
-export async function writeDesign(p: { businessId: string; request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; recent: readonly string[]; instruction?: string | null; /** Skip the cheap designer: its page did not pass. */ strong?: boolean; problems?: readonly string[] }, spend: ModelSpend): Promise<{ html: string | null; error: string | null; by?: 'cheap' | 'strong' }> {
+export async function writeDesign(p: { businessId: string; request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; fun?: boolean; recent: readonly string[]; instruction?: string | null; /** Skip the cheap designer: its page did not pass. */ strong?: boolean; problems?: readonly string[] }, spend: ModelSpend): Promise<{ html: string | null; error: string | null; by?: 'cheap' | 'strong' }> {
   const r = await draw({
     businessId: p.businessId, system: FREE_SYSTEM, user: designBrief(p), maxTokens: 20_000, cheapMs: 90_000, strongMs: 130_000, summary: 'artifact/design', strong: p.strong, read: asHtml,
   }, spend)
@@ -189,10 +190,11 @@ export async function writeDesign(p: { businessId: string; request: string; spec
 }
 
 /** Everything the designer is told. It names figures; it never carries their amounts. */
-export function designBrief(p: { request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; recent: readonly string[]; instruction?: string | null; problems?: readonly string[] }): string {
+export function designBrief(p: { request: string; spec: ArtifactSpec; catalogue: string; brand: BrandKit | null; directions: ReadonlyArray<{ id: string; idea: string }>; fun?: boolean; recent: readonly string[]; instruction?: string | null; problems?: readonly string[] }): string {
   const b = p.brand
   return ['THE OWNER ASKED FOR: ' + p.request, p.instruction ? 'AND NOW SAYS: ' + p.instruction : '', 'SIZE: ' + pageSize(p.spec).words + '.',
     'BRAND: ' + (b?.name ?? 'no name set') + (b?.accent ? ' · colour ' + b.accent : '') + (b?.font ? ' · font ' + b.font : '') + (b?.logoUrl ? ' · has a logo' : ' · no logo') + '. Let the brand colour appear; it need not rule.',
+    p.fun ? 'TONE: the owner asked for something fun or for a style of their own. Go for it, and keep it readable.' : 'TONE: professional. Distinctive and well made, never a novelty.',
     'STARTING POINTS:\n' + p.directions.map(d => '- ' + d.id + ': ' + d.idea).join('\n'),
     p.recent.length ? 'THEIR LAST FILES LOOKED LIKE THIS, so go somewhere else: ' + p.recent.join(' | ') : '',
     p.problems?.length ? 'AN EARLIER ATTEMPT WAS REJECTED FOR: ' + p.problems.join('; ') + '. Do not repeat it.' : '',

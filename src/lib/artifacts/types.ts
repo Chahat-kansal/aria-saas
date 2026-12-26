@@ -152,6 +152,9 @@ export interface ArtifactTheme {
   custom?: import('./design/tokens').CustomLook
 }
 
+/** TYPE-OVER — words the owner typed over the finished page: the nth of `of` places that read `was`. */
+export interface TypedOver { was: string; nth: number; of: number; text: string }
+
 export interface ArtifactSpec {
   version: 1
   kind: ArtifactKind
@@ -165,6 +168,8 @@ export interface ArtifactSpec {
   slides?: SpecSlide[]
   /** PARITY-7 — print/platform size for poster, menu and reel layouts. Absent = the layout's default. */
   size?: ArtifactSize
+  /** What the owner typed over words that came from the records, put back after every rebuild. */
+  typed?: TypedOver[]
   /** What the writer could not do honestly (e.g. "no cost data recorded"). Drives partial / needs_input. */
   gaps: string[]
   /** Set when the request cannot proceed without the owner: drives needs_input / unable. */

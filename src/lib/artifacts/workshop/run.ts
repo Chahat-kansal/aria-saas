@@ -37,7 +37,7 @@ Deliver:
 
 Working: every command you run costs the owner money, because everything printed so far is read again. Plan first, then write ONE script that makes every file and preview.png. Look at one preview of at most 1200 pixels, correct everything you see in one edit, check once more, finish. Aim for six commands or fewer. Print only what you need: no library listings, no full file dumps, installs and logs sent to /dev/null.
 
-Design: choose a deliberate look that fits this business and this job, not a default template. Strong hierarchy, a limited palette, generous space, type that suits. Use the brand colour and logo when given. Never copy an existing company's logo or a known character.
+Design: choose a deliberate look that fits this business and this job, not a default template. Keep it professional and restrained, as a good studio would for a serious business, unless the owner asks for something fun or names a style; vary the design from file to file. Strong hierarchy, a limited palette, generous space, type that suits. Use the brand colour and logo when given. Never copy an existing company's logo or a known character.
 
 Facts:
 - records.json holds this business's real figures and price list. Read every business figure from it in code; never type one from memory. A figure that is null or missing is unknown: say so or leave a clearly marked blank for the owner. Never invent a price, sale, date, address, phone number, ABN, name or review.

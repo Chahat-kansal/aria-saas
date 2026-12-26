@@ -37,7 +37,25 @@ export function fontLink(names: readonly string[]): string {
   return '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?' + use.map(n => 'family=' + n.replace(/ /g, '+') + (ONE_WEIGHT.has(n) ? '' : TWO_WEIGHTS.has(n) ? ':wght@400;700' : ':wght@400;500;600;700')).join('&amp;') + '&amp;display=swap">'
 }
 
-/** Starting points, so two files in a row do not come out alike. The designer picks one and makes it its own. */
+/**
+ * Starting points, so two files in a row do not come out alike. The designer picks one and makes it its own.
+ * Professional ones are the default (founder, 26 Dec 2026: "different designs but professional"); the playful ones are
+ * for an owner who asks for something fun, or names a style.
+ */
+export const PRO_DIRECTIONS: ReadonlyArray<{ id: string; idea: string }> = [
+  { id: 'annual-report', idea: 'annual report of a well-run company: wide margins, one large opening statement, thin rules, a restrained deep colour' },
+  { id: 'consulting-brief', idea: 'strategy firm brief: every section opens with its conclusion as a full sentence, evidence below, white page, one dark blue or green' },
+  { id: 'financial-press', idea: 'business newspaper: clear serif headlines, narrow columns, hairline rules, small precise charts, a pale tinted paper' },
+  { id: 'modern-grid', idea: 'contemporary corporate identity: strict twelve-column grid, large plain sans headings flush left, one flat brand-colour panel' },
+  { id: 'quiet-luxury', idea: 'premium hotel stationery: generous space, fine serif headings, ink on warm white, one muted metallic-looking flat colour used once or twice' },
+  { id: 'architect', idea: 'architecture practice folio: asymmetrical columns, small exact captions, lots of air, black, white and one earth tone' },
+  { id: 'data-room', idea: 'investor data sheet: key figures in a ruled band, compact tables with aligned decimals, muted slate palette with one signal colour' },
+  { id: 'trade-catalogue', idea: 'high-end trade catalogue: even product grid, consistent photo frames, tidy specification lines, one confident colour' },
+  { id: 'side-rail', idea: 'a coloured side rail carrying title, date and contents, with a calm wide reading column beside it' },
+  { id: 'editorial', idea: 'quality business magazine: a strong headline and standfirst, two-column text, pulled-out figures, one deep accent' },
+  { id: 'civic', idea: 'well-made public information design: very clear hierarchy, sturdy sans, two flat colours, simple line icons, nothing decorative' },
+  { id: 'letterpress', idea: 'fine print-shop work: centred composed type, a double hairline frame, one ink and one tint on soft white' },
+]
 export const DIRECTIONS: ReadonlyArray<{ id: string; idea: string }> = [
   { id: 'swiss-grid', idea: 'Swiss poster: strict grid, one huge number or word, flush-left grotesque, one loud flat colour' },
   { id: 'broadsheet', idea: 'newspaper front page: masthead, column rules, a lead story and briefs, ink on newsprint' },
@@ -59,10 +77,19 @@ export const DIRECTIONS: ReadonlyArray<{ id: string; idea: string }> = [
   { id: 'night-neon', idea: 'late-night diner: near-black page, thin glowing outlines, one hot and one cool colour' },
 ]
 
-/** Directions not used lately, in an order that changes with the seed. Pure. */
-export function pickDirections(recent: readonly string[], seed: number, n = 4): Array<{ id: string; idea: string }> {
-  const fresh = DIRECTIONS.filter(d => !recent.some(r => r.toLowerCase().includes(d.id)))
-  const pool = fresh.length >= n ? fresh : [...DIRECTIONS]
+/** Did the owner ask for something fun, or name a playful style? What they say now outranks what they first asked. Pure. */
+export function wantsFun(request: string, now?: string | null): boolean {
+  const PRO = /\b(professional|corporate|formal|business[- ]?like|serious|plain|simple|clean|elegant|classy|understated)\b/i
+  const FUN = /\bfun\b(?! run)|\b(funky|funny|playful|quirky|crazy|wild|wacky|cheeky|whimsical|creative|colou?rful|eye[- ]?catching|cartoon|comic|doodles?|hand[- ]?(drawn|lettered)|chalk ?boards?|retro|neon|art deco|brutalist|risograph|pop art|graffiti|seventies|groovy|surprise me|for (the )?kids)\b|\b(19)?[5-9]0'?s\b|\bvintage[- ](style|look|feel|design|poster)/i
+  const said = (t: string) => (FUN.test(t) ? true : PRO.test(t) ? false : null)
+  return said(now ?? '') ?? said(request) ?? false
+}
+
+/** Directions not used lately, in an order that changes with the seed. Professional unless the owner asked for fun. Pure. */
+export function pickDirections(recent: readonly string[], seed: number, n = 4, fun = false): Array<{ id: string; idea: string }> {
+  const all = fun ? DIRECTIONS : PRO_DIRECTIONS
+  const fresh = all.filter(d => !recent.some(r => r.toLowerCase().includes(d.id)))
+  const pool = fresh.length >= n ? fresh : [...all]
   let s = Math.abs(Math.floor(seed)) % 2147483647 || 1
   const out: typeof pool = [], left = [...pool]
   while (out.length < n && left.length) { s = (s * 48271) % 2147483647; out.push(left.splice(s % left.length, 1)[0]!) }
