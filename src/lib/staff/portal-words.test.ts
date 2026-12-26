@@ -1,6 +1,7 @@
 /** TEAM-8 — the words file: nothing missing, no {name} lost, and what the server writes is put into the language. MUTATIONS (each red): drop one Hindi entry; lose a {n}; let `known` guess at a stranger's words. */
 import { describe, expect, it } from 'vitest'
-import { BLOCKS, known, LANGS, readLang, say, sayDay, type Phrase } from './portal-words'
+import { chromeDates } from '@/lib/query/screen-test-kit'
+import { BLOCKS, known, LANGS, readLang, say, sayAt, sayDay, type Phrase } from './portal-words'
 
 const all = Object.entries(BLOCKS).flatMap(([b, words]) => Object.entries(words).map(([en, t]) => ({ b, en, t }))), names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
 const SCRIPT = [/[\u4e00-\u9fff]/, /[\u0900-\u097f]/, /[a-zà-ỹđ]/i, /[\u0600-\u06ff]/, /[\u0900-\u097f]/]
@@ -22,5 +23,14 @@ describe('the staff app’s words', () => {
     expect(known('ne', "Hope can't do Sat 26 Dec 09:00–17:00 and is offering it. Tap if you can take it.")).toContain('Hope')
   })
   it('dates are the venue’s own date in each language', () => { expect(LANGS.map(l => sayDay(l.code, '2027-01-04T23:30:00', { day: 'numeric' }).replace(/\D/g, ''))).toEqual(LANGS.map(() => '4')) })
+  it('Nepali dates are ours, not the phone’s: Chrome has none and writes them in English', () => {
+    const back = chromeDates()
+    try {
+      const all = [sayDay('ne', '2026-12-26', { weekday: 'long', day: 'numeric', month: 'long' }), sayDay('ne', '2026-12-21'), sayDay('ne', '2026-12-21', { weekday: 'short' }), sayDay('ne', '2026-12-01', { month: 'long', year: 'numeric' }), known('ne', 'Mon, 21 Dec'), known('ne', 'Your annual leave for Mon 4 Jan to Fri 8 Jan was approved.'), sayAt('ne', '2026-12-21T04:00:00Z', new Date('2026-12-26T04:00:00Z'))]
+      expect(all.slice(0, 4)).toEqual(['डिसेम्बर 26, शनिबार', 'डिसेम्बर 21, सोम', 'सोम', '2026 डिसेम्बर']); expect(all.join(' ')).not.toMatch(/[A-Za-z]/); for (const l of ['zh', 'hi', 'ar'] as const) expect(known(l, 'Your annual leave for Mon 4 Jan to Fri 8 Jan was approved.'), l).not.toMatch(/[A-Za-z]/)
+    } finally { back() }
+    // Where the machine does carry Nepali, ours says the same.
+    for (let i = 0; i < 366; i++) { const d = new Date(Date.UTC(2027, 0, 1 + i, 12)), iso = d.toISOString(); for (const o of [{ weekday: 'long', day: 'numeric', month: 'long' }, { day: 'numeric', month: 'short' }, { month: 'long', year: 'numeric' }] as const) expect(sayDay('ne', iso, o)).toBe(d.toLocaleDateString('ne-NP-u-nu-latn', { ...o, timeZone: 'UTC' })) }
+  })
   it('an unknown setting is English', () => { expect(['hi', 'fr', null, undefined].map(readLang)).toEqual(['hi', 'en', 'en', 'en']); expect(say('ar', 'not a phrase' as Phrase)).toBe('not a phrase') })
 })

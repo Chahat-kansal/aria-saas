@@ -962,9 +962,24 @@ const fill = (s: string, v?: Vars) => (v ? s.replace(/\{(\w+)\}/g, (m, k: string
 export const say = (lang: Lang, en: Phrase, v?: Vars): string => fill(lang === 'en' ? en : (ALL as Block)[en]?.[AT[lang]] ?? en, v)
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// Nepali is spelled out here. Chrome carries no Nepali dates and quietly writes them in English ("Saturday 26 December"); a server does carry them, so only a phone showed it.
+const NE_DAYS = ['आइत', 'सोम', 'मङ्गल', 'बुध', 'बिहि', 'शुक्र', 'शनि'], NE_MONTHS = ['जनवरी', 'फेब्रुअरी', 'मार्च', 'अप्रिल', 'मे', 'जुन', 'जुलाई', 'अगस्ट', 'सेप्टेम्बर', 'अक्टोबर', 'नोभेम्बर', 'डिसेम्बर']
+/** A date in the language, read from its UTC parts. */
+function dateIn(lang: Lang, d: Date, o: Intl.DateTimeFormatOptions): string {
+  if (lang !== 'ne') return d.toLocaleDateString(langOf(lang).locale, { ...o, timeZone: 'UTC' })
+  const date = [o.year && String(d.getUTCFullYear()), o.month && NE_MONTHS[d.getUTCMonth()], o.day && String(d.getUTCDate())].filter(Boolean).join(' ')
+  return [date, o.weekday && NE_DAYS[d.getUTCDay()] + (o.weekday === 'long' ? 'बार' : '')].filter(Boolean).join(', ')
+}
+/** A moment on this phone's own clock: the time if it was today, the day and time if not. */
+export function sayAt(lang: Lang, iso: string, now = new Date()): string {
+  const d = new Date(iso), two = (n: number) => String(n).padStart(2, '0'), t = lang === 'ne' ? `${two(d.getHours())}:${two(d.getMinutes())}` : d.toLocaleTimeString(langOf(lang).locale, { hour: 'numeric', minute: '2-digit' })
+  return d.toDateString() === now.toDateString() ? t : `${dateIn(lang, new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12)), { weekday: 'short', day: 'numeric', month: 'short' })}, ${t}`
+}
 /** "Mon 4 Jan" inside a sentence, in the language. The weekday is not worked out again: only the names change. */
 function dates(lang: Lang, s: string): string {
-  const f = (o: Intl.DateTimeFormatOptions, d: Date) => d.toLocaleDateString(langOf(lang).locale, { ...o, timeZone: 'UTC' })
+  const f = (o: Intl.DateTimeFormatOptions, d: Date) => dateIn(lang, d, o)
+  // "Mon 4 Jan to Fri 8 Jan": the "to" between two dates is ours as well.
+  s = s.replace(/\b((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),? \d{1,2} [A-Z][a-z]{2}) to ((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),? \d{1,2} [A-Z][a-z]{2})\b/g, (_, from: string, to: string) => say(lang, '{from} to {to}', { from, to }))
   return s.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat),? (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, (_, w: string, n: string, m: string) => `${f({ day: 'numeric', month: 'short' }, new Date(Date.UTC(2024, MONTHS.indexOf(m), Number(n))))} (${f({ weekday: 'short' }, new Date(Date.UTC(2023, 0, 1 + DAYS.indexOf(w))))})`)
 }
 let shapes: Array<{ en: Phrase; match: RegExp; names: string[]; plain: number }> | null = null
@@ -980,8 +995,9 @@ function whole(lang: Lang, text: string): string | null {
   return null
 }
 /** A server's sentence, or several of them one after another, in the language where they are ours. Anything else is given back as it came. */
-export function known(lang: Lang, text: string): string {
-  if (lang === 'en' || !text) return text
+export function known(lang: Lang, given: string): string {
+  if (lang === 'en' || !given) return given
+  const text = given.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat), (?=\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g, '$1 ')   // "Mon, 21 Dec" is one date, not a list of two
   const parts = text.split(/(?<=[.?!”]) (?=[A-Z])/)
   if (parts.length > 1) { const each = parts.map(p => whole(lang, p)); if (each.every(p => p !== null)) return each.join(' ') }
   const one = whole(lang, text); if (one !== null) return one
@@ -990,4 +1006,4 @@ export function known(lang: Lang, text: string): string {
   return dates(lang, text)
 }
 /** The venue's own clock: only the date is read. */
-export const sayDay = (lang: Lang, naive: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(naive.slice(0, 10) + 'T12:00:00Z').toLocaleDateString(langOf(lang).locale, { ...o, timeZone: 'UTC' })
+export const sayDay = (lang: Lang, naive: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => dateIn(lang, new Date(naive.slice(0, 10) + 'T12:00:00Z'), o)

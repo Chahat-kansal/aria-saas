@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 
 /**
  * TEAM-8 shifts lane — when do I work next, my roster, open shifts, can't / offer / swap, availability, and being told.
@@ -13,7 +13,7 @@ vi.mock('@/lib/clicksend', () => ({ sendSMS: async () => null }))
 const pushed = vi.hoisted(() => [] as unknown[])
 vi.mock('./staff-push', () => ({ pushToStaff: async (...a: unknown[]) => { pushed.push(a); return 0 }, pushToOwner: async () => 0, publicPushKey: () => null, staffDevices: async () => [], saveStaffDevice: async () => null, removeStaffDevice: async () => null }))
 
-import { screens, type Answer, type Call } from '@/lib/query/screen-test-kit'
+import { chromeDates, screens, type Answer, type Call } from '@/lib/query/screen-test-kit'
 import { GET as DAYS, POST as SAVE_DAYS } from '@/app/api/staff/portal/availability/route'
 import { GET as INBOX } from '@/app/api/staff/portal/inbox/route'
 import { GET as NOTICES } from '@/app/api/staff/portal/notices/route'
@@ -191,7 +191,7 @@ describe('on the phone', () => {
   /** Words with no colour set on them or anything round them: they take the dark dashboard's pale grey, unreadable on white (it happened on the pay slip). */
   const noInk = (k: { dom: { window: { document: Document } } }) => { const out: string[] = [], walk = (n: Node, ink: boolean) => { if (n.nodeType === 3) { if (!ink && n.textContent!.trim()) out.push(n.textContent!.trim()); return } if (n.nodeType !== 1) return; const e = n as HTMLElement, on = ink || !!e.style?.color; if (!['STYLE', 'OPTION'].includes(e.tagName)) e.childNodes.forEach(c => walk(c, on)) }; walk(k.dom.window.document.body, false); return out }
   it.each(['zh', 'ne', 'ar'])('in %s: no English of ours on Home, the sheets, My roster or Availability', async lang => {
-    vi.useRealTimers(); const day2 = own('b', '2026-12-19', { declined_at: 'x', decline_reason: "I'm sick", tasks: [{ id: 't', title: 'Clean fridge', done_at: null }], moved_from: { start: '2026-12-20T09:00:00', end: '2026-12-20T14:00:00', at: 'x' }, by_aria: 'auto', break_at: '11:00' }), o = { id: 'o', start: '2026-12-19T09:00:00', end: '2026-12-19T13:00:00', role: 'Bar', notes: 'Bring keys', asked: false, lacks: null, auto: true, adds_cents: null }
+    vi.useRealTimers(); onTestFinished(chromeDates()); const day2 = own('b', '2026-12-19', { declined_at: 'x', decline_reason: "I'm sick", tasks: [{ id: 't', title: 'Clean fridge', done_at: null }], moved_from: { start: '2026-12-20T09:00:00', end: '2026-12-20T14:00:00', at: 'x' }, by_aria: 'auto', break_at: '11:00' }), o = { id: 'o', start: '2026-12-19T09:00:00', end: '2026-12-19T13:00:00', role: 'Bar', notes: 'Bring keys', asked: false, lacks: null, auto: true, adds_cents: null }
     const ask = { id: 'q', words: 'You are offering Sat 19 Dec 09:00–14:30', message: null, mine: true, stage: 'colleague', kind: 'offer', shift_id: 'b', waiting_for: 'someone who is free' }
     const h = home({ shifts: [own('a', '2026-12-18'), day2], next: { case: 'later', title: 'You work next week', words: 'Nothing for you this week. Your first shift next week:', shift_id: 'a' }, with: { a: ['Mia', 'Ben', 'Al', 'Bo', 'Cy', 'Di', 'Ed'] }, open: [o], open_asks: [{ request_id: 'q2', shift_id: 'o2', start: o.start, end: o.end, role: 'Bar', state: 'missed', words: 'Missed out: it went to someone else' }], asks: [ask, { ...ask, id: 'q3', mine: false, stage: 'colleague', words: 'Mia is offering Sat 19 Dec 09:00–14:30', shift_id: 'z' }], changed: [{ key: 'k', at: 'x', text: 'You are no longer on Sat 19 Dec 09:00–14:30.' }], weeks: [{ from: W, to: '2026-12-20', hours: 7.6, pay_cents: null, shifts: 1, waiting: 1 }, { from: '2026-12-07', to: '2026-12-13', hours: 38, pay_cents: 90000, shifts: 5, waiting: 0 }], balances: [{ leave_type: 'annual', remaining_days: 5, as_at: '2026-12-01' }], leave_waiting: 1, papers: [{ what: 'RSA', words: 'Expires in 9 days', expired: false }], notices: [{ id: 'n', title: 'Party', body: 'On Friday' }], handover: [{ id: 'h', from: 'Mia', body: 'Low on ice', at: NOW.toISOString() }] })
     const kinds = { 0: { kind: 'asked', word: 'Asked', also: ['Leave asked for, waiting for your manager.'] }, 3: { kind: 'leave', word: 'Leave' }, 4: { kind: 'work', word: 'Work', shift_ids: ['a'] }, 5: { kind: 'cant', word: 'Can’t', also: ['You said you can’t work from 5 pm.'] } }, weeks = [-1, 0, 1, 2].map(n => { const monday = new Date(Date.parse(W) + n * 7 * 86_400_000).toISOString().slice(0, 10); return { monday, out: n < 2, hours: n === 0 ? 38 : 7.6, days: days(monday, n === 0 ? kinds : n === 2 ? { 0: { kind: 'not_out', word: 'Not out' } } : {}) } })
