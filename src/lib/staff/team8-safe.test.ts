@@ -22,6 +22,8 @@ import { POST as REPLY } from '@/app/api/staff/portal/messages/route'
 import { GET as MAIL } from '@/app/api/staff/messages/route'
 import { PATCH as OPENED } from '@/app/api/staff/messages/[id]/route'
 import { POST as SWITCH } from '@/app/api/staff/[id]/access/route'
+import { POST as LOGINS } from '@/app/api/staff/logins/route'
+import { GET as SHIFTS } from '@/app/api/staff/portal/schedule/route'
 import { DELETE as OUT_ALL, GET as STILL } from '@/app/api/staff/portal/session/route'
 import { PATCH as MEMBER } from '@/app/api/staff/members/[id]/route'
 import { feedFor, makeFeed } from './roster-feed'
@@ -209,8 +211,8 @@ describe('S3 — a lost phone', () => {
     const k = await shell('/staff/portal/more', () => ({ body: { state: 'signed_out' } })); expect(k.kit.out).toEqual([]); await k.close()
   })
   it('"Sign out of all my phones" takes two taps, and says so when it did not work', async () => {
-    let up = false; const k = await shell('/staff/portal/more', c => (c.method === 'DELETE' && !up ? { status: 500 } : { body: { state: 'ok', ok: true } }))
-    await k.press('Sign out of all my phones'); expect(k.asked('/portal/session', 'DELETE')).toBe(0); await k.press('Yes, sign out everywhere'); expect(k.text()).toContain('did not save'); expect(k.kit.out).toEqual([])
+    let up = false; const k = await shell('/staff/portal/more', c => (c.url.includes('sign-out-all') && !up ? { status: 500 } : { body: { state: 'ok', ok: true } }))
+    await k.press('Sign out of all my phones'); expect(k.asked('/portal/sign-out-all', 'POST')).toBe(0); await k.press('Yes, sign out everywhere'); expect(k.text()).toContain('did not save'); expect(k.kit.out).toEqual([])
     up = true; await k.press('Yes, sign out everywhere'); expect(k.kit.out).toEqual(['local']); await k.close()
   })
   it('the owner’s switch takes two taps to turn off, and a failure is said', async () => {
@@ -218,5 +220,13 @@ describe('S3 — a lost phone', () => {
     await k.open(k.React.createElement(k.X.AppAccess, { staffId: SAM, name: 'Sam', on: true, onChanged: () => { changed++ } }))
     await k.press('Switch off app access'); expect(k.asked('/access', 'POST')).toBe(0); await k.press('Yes, switch it off'); expect(k.text()).toContain('Press it again.'); expect(changed).toBe(0)
     up = true; await k.press('Yes, switch it off'); expect(k.text()).toContain('signed out on every phone'); expect(changed).toBe(1); expect(k.calls.at(-1)!.body).toEqual({ on: false }); await k.close()
+  })
+  it('signing out empties what this phone kept, before and after, so an answer on its way is not left behind', async () => {
+    let wiped = 0; const k = await shell('/staff/portal/more', () => ({ body: { state: 'ok' } })); vi.stubGlobal('caches', { keys: async () => ['staff-v1-data', 'other'], delete: async (n: string) => { expect(n).toBe('staff-v1-data'); wiped++; return true } })
+    await k.press('Sign out'); expect(wiped).toBe(2); expect(k.kit.out).toEqual(['this login']); await k.close()
+  })
+  it('the agreed addresses do the same, and Home and Shifts say whose answer they are', async () => {
+    as('u-owner'); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'off' })).body).toEqual({ ok: true, portal_enabled: false }); expect(of(SAM).portal_enabled).toBe(false); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'on' })).status).toBe(200); expect(of(SAM).portal_enabled).toBe(true)
+    phone(-1); const r = await (SHIFTS as unknown as (r: Request) => Promise<Response>)(new Request('http://t/x')); expect(r.headers.get('X-Aria-For')).toBe(SAM)
   })
 })

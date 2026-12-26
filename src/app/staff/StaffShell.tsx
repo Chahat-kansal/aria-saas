@@ -112,12 +112,14 @@ function Shell({ children }: { children: ReactNode }) {
     // TEAM-2 — what was kept for opening with no signal goes too (clearKept).
     await clearKept()
     if (supabase) await supabase.auth.signOut()
+    await clearKept()   // again: an answer that was on its way when they pressed it may have been kept since
     router.replace('/staff/login')
   }
   // TEAM-8 S3 — switched off, or signed out everywhere from another phone. Only this phone's login is dropped here; the server has already refused it.
   const leave = async () => {
     await clearKept()
     try { if (supabase) await supabase.auth.signOut({ scope: 'local' }) } catch { /* already gone */ }
+    await clearKept()
     router.replace('/staff/login')
   }
   useStillIn(!isPublicPage && !isKiosk && !checking, () => void leave())

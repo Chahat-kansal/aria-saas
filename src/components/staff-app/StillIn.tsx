@@ -40,13 +40,13 @@ export function useStillIn(on: boolean, leave: () => void) {
 /** "Sign out of all my phones", for the person themselves. Two taps. */
 export function SignOutAll({ leave }: { leave: () => void }) {
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const go = async () => { setBusy(true); setError(''); const r = await send('/api/staff/portal/session', 'DELETE'); setBusy(false); if (r.ok) leave(); else setError(r.error) }
-  if (!asking) return <Btn kind="plain" style={{ width: '100%', marginTop: 10 }} onClick={() => setAsking(true)}>Sign out of all my phones</Btn>
+  const go = async () => { setBusy(true); setError(''); const r = await send('/api/staff/portal/sign-out-all', 'POST'); setBusy(false); if (r.ok) leave(); else setError(r.error) }
+  if (!asking) return <Btn data-testid="sign-out-all" kind="plain" style={{ width: '100%', marginTop: 10 }} onClick={() => setAsking(true)}>Sign out of all my phones</Btn>
   return (
     <div style={{ marginTop: 14 }}>
       <p style={{ margin: '0 0 10px', fontSize: 15, color: T.ink, lineHeight: 1.5 }}>Lost a phone? This signs you out everywhere, this phone too, and stops your calendar link. Then sign in again on the phone you have.</p>
-      <div style={{ display: 'flex', gap: 10 }}><Btn busy={busy} onClick={() => void go()}>Yes, sign out everywhere</Btn><Btn kind="plain" disabled={busy} onClick={() => setAsking(false)}>Not now</Btn></div>
-      {error && <Note>{error}</Note>}
+      <div style={{ display: 'flex', gap: 10 }}><Btn data-testid="sign-out-all-confirm" busy={busy} onClick={() => void go()}>Yes, sign out everywhere</Btn><Btn kind="plain" disabled={busy} onClick={() => setAsking(false)}>Not now</Btn></div>
+      {error && <div data-testid="save-failed"><Note>{error}</Note></div>}
     </div>
   )
 }
