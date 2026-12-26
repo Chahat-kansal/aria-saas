@@ -184,7 +184,16 @@ function checkRow(t, r, insert) {
 const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
 
 const user = { id: USER, aud: 'authenticated', role: 'authenticated', email: 'owner@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Sam Owner' }, factors: [], identities: [] }
-export const session = () => ({ access_token: jwt({ sub: USER, role: 'authenticated', email: user.email, exp: 4102444800, session_id: uuid('session', 0), aal: 'aal1' }), token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, refresh_token: 'stub', user })
+// TEAM-8 — a second person, for checks where the manager and the staff member must be two logins: GET /__session?as=manager.
+// When a login began is in its token, as the real server writes it (`iat`, `amr`).
+const born = () => { const at = Math.floor(Date.now() / 1000); return { aal: 'aal1', iat: at, amr: [{ method: 'password', timestamp: at }] } }, issued = new Set()
+const MANAGER = { ...user, id: '99999999-9999-4999-8999-999999999999', email: 'manager@example.com' }, managerSession = () => ({ ...session(900), access_token: jwt({ sub: MANAGER.id, role: 'authenticated', email: MANAGER.email, exp: 4102444800, session_id: uuid('session', 900), ...born() }), refresh_token: 'stub-manager', user: MANAGER })
+const subOf = req => { try { return JSON.parse(Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '').split('.')[1], 'base64url').toString()).sub ?? null } catch { return null } }
+export const session = (n = 0) => (issued.add(uuid('session', n)), { access_token: jwt({ sub: USER, role: 'authenticated', email: user.email, exp: 4102444800, session_id: uuid('session', n), ...born() }), token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, refresh_token: n ? 'stub-' + n : 'stub', user })
+// TEAM-8 — signing out ends the session behind the token (one phone), or every session (scope=global), and an ended one is refused, as the real server does.
+let ended = new Set()
+const sessionOf = req => { try { return JSON.parse(Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '').split('.')[1], 'base64url').toString()).session_id ?? null } catch { return null } }
+const isEnded = id => !!id && ended.has(id)
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
@@ -194,13 +203,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(204)
   let body = null; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null } catch { /* a file upload */ }
   if (path === '/__mode') { mode = body.mode; db = {}; log = []; return send(200, { mode }) }
-  if (path === '/__reset') { db = {}; log = []; return send(200, {}) }
+  if (path === '/__reset') { db = {}; log = []; ended = new Set(); issued.clear(); return send(200, {}) }
+  // TEAM-8 — a pretend counter store for the app's rate limiter, which in a production build refuses every public address when it has none. It always says "allowed".
+  if (path.startsWith('/__redis')) { const one = c => ({ result: /^eval/i.test(String(c?.[0])) ? [99, 100] : /^(script|ping|set)$/i.test(String(c?.[0])) ? 'OK' : null }); return send(200, Array.isArray(body?.[0]) ? body.map(one) : one(body)) }
   if (path === '/__log') return send(200, log)
-  if (path === '/__session') return send(200, session())
+  if (path === '/__session') return send(200, url.searchParams.get('as') === 'manager' ? managerSession() : session(Number(url.searchParams.get('n')) || 0))
   if (path === '/__columns') return send(200, { ddl: DDL, columns: Object.keys(typeOf[url.searchParams.get('table')] ?? {}) })
   if (path === '/__shop') return send(200, BIG ? BIG.bigShop(Date.now()).key : { shop: 'small' })
-  if (path.startsWith('/auth/v1/user')) return send(200, user)
-  if (path.startsWith('/auth/v1/token')) return send(200, session())
+  if (path.startsWith('/auth/v1/logout')) { const id = sessionOf(req); if (id === uuid('session', 900)) ended.add(id); else if (url.searchParams.get('scope') === 'global' || !url.searchParams.get('scope')) for (const x of issued) ended.add(x); else if (id) ended.add(id); return send(204) }
+  if (path.startsWith('/auth/v1/user')) return isEnded(sessionOf(req)) ? send(403, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' }) : send(200, subOf(req) === MANAGER.id ? MANAGER : user)
+  if (path.startsWith('/auth/v1/token')) return ended.has(uuid('session', Number(/^stub-(\d+)$/.exec(body?.refresh_token ?? '')?.[1]) || 0)) && body?.refresh_token !== 'stub-manager' ? send(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }) : send(200, body?.refresh_token === 'stub-manager' ? managerSession() : session())
   if (path.startsWith('/auth/v1/admin/users')) return send(200, path.split('/').length > 5 ? user : { users: [user] })
   if (path.startsWith('/auth/v1')) return send(200, {})
   if (path.startsWith('/storage/v1')) return send(200, req.method === 'GET' ? [] : { signedURL: '/none', Key: 'none' })
