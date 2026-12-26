@@ -28,13 +28,14 @@ type NextConfigShape = {
 let cfg: NextConfigShape
 
 beforeAll(async () => {
-  // next.config.mjs exports the plain object when SENTRY_AUTH_TOKEN is absent and the
-  // Sentry-wrapped one when it is present. Pin the plain path so this reads the same anywhere.
+  // next.config.mjs exports a function since M24 (the workflow engine wraps it), and Sentry's wrap of
+  // that when SENTRY_AUTH_TOKEN is present. Pin the path without Sentry so this reads the same anywhere,
+  // and ask as the running server does: only a build phase compiles the workflows.
   delete process.env.SENTRY_AUTH_TOKEN
   const mod = (await import(pathToFileURL(join(process.cwd(), 'next.config.mjs')).href)) as {
-    default: NextConfigShape
+    default: (phase: string, ctx: object) => Promise<NextConfigShape>
   }
-  cfg = mod.default
+  cfg = await mod.default('phase-production-server', {})
 })
 
 describe('BUILD-MEM-1 — the build fits in memory without a gate being switched off', () => {

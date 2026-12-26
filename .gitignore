@@ -58,3 +58,6 @@ scripts/out/
 
 # BRAIN-SUBSTRATE-A P3 — npm run eval:ask writes its JSON report here
 .eval-out/
+
+# M24 — the workflow compiler keeps its cache here (withWorkflow adds this line itself if it is missing)
+/.swc
