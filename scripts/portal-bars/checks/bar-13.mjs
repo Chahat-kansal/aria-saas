@@ -5,14 +5,15 @@ import { addDays, allShifts, go, instantOf, must, near, NotBuilt, PAGES, phone, 
 const hoursIn = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` } // how the app writes hours
 const dow = d => new Date(d + 'T12:00:00Z').getUTCDay()
 export default async function (t) {
-  const { db, key, me, as, boss, asOwner, call } = t, bo = t.others.find(o => o.first_name === 'Bo'), mon = addDays(key.week_start, 42), w = await phone(t), p = w.p, wrong = [], done = []
+  const { db, key, me, biz, as, boss, asOwner, call } = t, bo = t.others.find(o => o.first_name === 'Bo'), mon = addDays(key.week_start, 42), w = await phone(t), p = w.p, wrong = [], done = []
   // A holiday this person would have worked, from the app's own table where it lists one ahead; otherwise Australia Day.
-  const hol = (key.public_holidays_ahead ?? []).map(h => h.date).find(d => [1, 2, 3, 4, 5].includes(dow(d))) ?? [0, 1, 2].map(i => `${+key.today.slice(0, 4) + i}-01-26`).find(d => d > addDays(key.today, 14) && [1, 2, 3, 4, 5].includes(dow(d))), hm = addDays(hol, -((dow(hol) + 6) % 7))
-  const usual = async who => { const s = (await allShifts(db)).filter(x => x.staff_member_id === who.id && x.week === key.last_week_start); return { days: new Set(s.map(x => dow(x.start_time.slice(0, 10)))), hours: +(s.reduce((n, x) => n + Number(x.hours), 0) / new Set(s.map(x => x.start_time.slice(0, 10))).size).toFixed(2) } }
-  const U = await usual(me), V = await usual(bo), count = (u, from, to) => { let n = 0; for (let d = from; d <= to; d = addDays(d, 1)) if (u.days.has(dow(d)) && d !== hol) n++; return n }
+  const ahead = (key.public_holidays_ahead ?? []).map(h => h.date), hol = ahead.find(d => [1, 2, 3, 4, 5].includes(dow(d))) ?? [0, 1, 2].map(i => `${+key.today.slice(0, 4) + i}-01-26`).find(d => d > addDays(key.today, 14) && [1, 2, 3, 4, 5].includes(dow(d))), hm = addDays(hol, -((dow(hol) + 6) % 7))
+  // Leave is for ordinary hours. In a shop, a part-timer's hours past the agreed ones are overtime, so Bo, who agreed to 16.5 and works 22, uses 16.5. In a café they count up to 38.
+  const usual = async who => { const s = (await allShifts(db)).filter(x => x.staff_member_id === who.id && x.week === key.last_week_start); return { week: who.employment_type === 'part_time' && !/caf|restaurant|hospitality/i.test(biz.industry ?? '') ? who.custom_fields?.hr?.week_hours ?? 38 : 38, days: new Set(s.map(x => dow(x.start_time.slice(0, 10)))), hours: +(s.reduce((n, x) => n + Number(x.hours), 0) / new Set(s.map(x => x.start_time.slice(0, 10))).size).toFixed(2) } }
+  const U = await usual(me), V = await usual(bo), count = (u, from, to) => { let n = 0; for (let d = from; d <= to; d = addDays(d, 1)) if (u.days.has(dow(d)) && d !== hol && !ahead.includes(d)) n++; return n }
   const bal = async () => (await call('GET', '/api/staff/portal/leave')).body.balances?.find(b => b.leave_type === 'annual')?.remaining_days
   const ask = async ({ from, to, part, u, name, send }) => {
-    const days = part ? null : count(u, from, to), hours = part ? 3 : +(days * u.hours).toFixed(2), now = await bal()
+    const on = part ? 0 : count(u, from, to), hours = part ? 3 : +Math.min(on * u.hours, u.week).toFixed(2), days = part ? null : +(hours / u.hours).toFixed(2), now = await bal()
     await go(w, PAGES.leave); await (await must(p, 'leave-ask')).first().click(); await p.getByLabel('Kind of leave').selectOption('annual'); await (await must(p, 'leave-from')).first().fill(from); await (await must(p, 'leave-to')).first().fill(to)
     if (part) { const box = p.getByRole('dialog'); await box.getByRole('button', { name: 'Part of it' }).click(); await box.locator('input[type=time]').nth(0).fill(part[0]); await box.locator('input[type=time]').nth(1).fill(part[1]) }
     await p.waitForTimeout(2000); const v = (await must(p, 'leave-preview')).first(), d = await v.evaluate(e => ({ ...e.dataset })), say = await told(v), miss = []

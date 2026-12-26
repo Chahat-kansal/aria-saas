@@ -1,6 +1,6 @@
 // Bar 17 — pay slips: 2 taps from Home, adds up, every line the law lists, the leave balance, "Paid" only once paid, no false penalty line, never names
 // family violence leave, saved as a PDF in 1 tap. The list is Fair Work's, as read for src/lib/staff/payslip.ts.
-import { addDays, go, must, near, NotBuilt, page, PAGES, phone, reload, saysMoney, sel, settle, taps, text } from '../lib.mjs'
+import { addDays, faintIn, go, must, near, NotBuilt, page, PAGES, phone, reload, saysMoney, sel, settle, taps, text } from '../lib.mjs'
 
 export default async function (t) {
   const { db, key, me, boss, call, biz } = t, L = key.last_week_start
@@ -9,7 +9,7 @@ export default async function (t) {
   await db.put('staff_leave', { business_id: me.business_id, staff_id: me.id, staff_name: me.first_name, leave_type: 'other', start_date: addDays(L, -7), end_date: addDays(L, -7), days_taken: 1, status: 'approved', notes: 'Family and domestic violence leave', created_at: new Date().toISOString() })
   const run = (await boss('POST', '/api/staff/payroll', { period_start: addDays(L, -7), period_end: addDays(L, 6) })).run_id; await boss('POST', '/api/staff/payroll/approve', { run_id: run })
   const line = (await db.rows('payroll_line_items', `&staff_member_id=eq.${me.id}`))[0], w = await phone(t), p = w.p, tap = taps(); t.stored('before: an approved pay run with my line in it', !!line && line.gross_pay_cents > 0, line ? `gross ${line.gross_pay_cents} cents` : 'no line', 'a line')
-  await t.sabotage('the stored net pay is changed so the slip no longer adds up', async () => { const k = 'net_estimate_cents' in line ? 'net_estimate_cents' : 'net_pay_cents'; await db.patch('payroll_line_items', `id=eq.${line.id}`, { [k]: line[k] - 5000 }) })
+  await t.sabotage('the stored net pay is changed so the slip no longer adds up', async () => { const r = (await db.rows('payroll_runs', `&id=eq.${run}`))[0]; await db.patch('payroll_runs', `id=eq.${run}`, { line_items: r.line_items.map(l => (l.staff_member_id === me.id ? { ...l, net_pay_cents: l.net_pay_cents - 5000 } : l)) }) })
   await go(w, PAGES.home)
   // Straight from Home if there is a way; otherwise through the Wallet tab, counting every press.
   if (await p.locator(sel('newest-payslip')).count()) await tap.press(p.locator(sel('newest-payslip')).first()); else { await tap.press(p.locator('nav a[href="/staff/portal/wallet"]').first()); await p.waitForURL(/wallet/, { timeout: 15000 }).catch(() => {}); await settle(p, 900); const l = p.locator('main a[href^="/staff/payslips"]').first(); if (!(await l.count())) throw new NotBuilt('a way from Home or Wallet to the pay slips'); await tap.press(l) }
@@ -17,6 +17,7 @@ export default async function (t) {
   const shut = l => l.getByRole('button').first().getAttribute('aria-expanded').then(x => x === 'false'), slip = (await must(p, 'my-payslip', { 'run-id': run })).first(); if (await shut(slip)) await tap.press(slip.getByRole('button').first()); await p.waitForTimeout(500)
   await reload(t, w); const one = p.locator(sel('my-payslip', { 'run-id': run })).first(); if (await shut(one)) await one.getByRole('button').first().click(); await p.waitForTimeout(500)
   t.shown('the newest slip is 2 taps from Home', tap.n <= 2, `${tap.n} taps`, '2'); await t.shot(w, 'slip')
+  const pale = await faintIn(one); t.shown('every word on it can be read', !pale.length, pale.length ? `${pale.length} pieces too faint: ${pale.slice(0, 3).join(', ')}` : 'all 4.5 to 1 or better', '4.5 to 1')
   const words = await text(one), D = await one.evaluate(e => ({ ...e.dataset })), S = (await call('GET', '/api/staff/payslips/me')).body.payslips.find(x => x.run_id === run), sum = l => (l ?? []).reduce((n, x) => n + x.cents, 0)
   // Every amount the slip is made of, by the app's own answer; each has to be in the words on the screen, and they have to add up.
   const up = [['ordinary pay', S.ordinary.cents], ['penalties', S.penalties_cents], ...S.leave.map(l => [l.label, l.cents]), ...S.allowances.map(a => [a.label, a.cents])], off = [['tax', S.tax_cents], ...S.deductions.map(x => [x.label, x.cents]), ...S.early_pay.map(x => [x.label, x.cents])], hidden = [...up, ...off].filter(([, c]) => c !== 0 && !saysMoney(words, Math.abs(c))).map(([k]) => k)

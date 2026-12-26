@@ -18,6 +18,6 @@ export default async function (t) {
   const box = (await asOwner(() => call('GET', '/api/staff/requests'))).text
   t.stored('an approved one stays approved, and the manager is asked', (await st(2)) === 'approved' && box.includes(id(2)) && /leave-cancel/.test(box), `${await st(2)}; ${box.includes(id(2)) ? 'with the manager' : 'the manager was not asked'}`, 'approved, with the manager')
   t.shown('and my page says it is waiting for the manager', (await row(2).getAttribute('data-status')) === 'approved' && /asked your manager to cancel/i.test(await row(2).innerText()), (await row(2).innerText()).replace(/\s+/g, ' ').slice(0, 100), 'asked to cancel, waiting for your manager')
-  const other = await call('PATCH', '/api/staff/portal/leave', { id: id(4), why: 'x' }); t.stored('nobody can cancel someone else\'s', other.status === 404 && (await st(4)) === 'pending', `answered ${other.status}, still ${await st(4)}`, '404')
+  const other = await call('PATCH', '/api/staff/portal/leave', { id: id(4), why: 'x' }); t.stored('nobody can cancel someone else\'s', other.status >= 400 && other.status < 500 && !other.text.includes(others[0].first_name) && (await st(4)) === 'pending', `answered ${other.status}, still ${await st(4)}`, 'refused')
   t.measured(`cancelled in ${tap.n} taps; approved leave: ${await st(2)}, manager asked ${box.includes(id(2)) ? 'yes' : 'no'}`)
 }
