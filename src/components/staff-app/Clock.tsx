@@ -49,7 +49,7 @@ async function smallJpeg(file: File): Promise<string | null> {
 }
 
 export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> | void }) {
-  const { timezone: tz } = d, { w, day: dayIn, known, lang } = useWords()
+  const { timezone: tz } = d, { w, day: dayIn, known, lang, clock: at } = useWords()
   const [taps, setTaps] = useState<Tap[]>([]), [checks, setChecks] = useState<Checks>(NO_CHECKS), [ask, setAsk] = useState<null | (() => void)>(null)
   const cam = useRef<HTMLInputElement>(null), afterPhoto = useRef<((photo: string | null) => void) | null>(null)
   // The answer to "may this tap take a location or a photo" is read from here, not from the render the tap started in: the tap that follows
@@ -120,7 +120,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
     if (!r) { await queue(); setBusy(''); return }
     const j = await r.json().catch(() => ({})) as { error?: string; clock_out?: string; stop?: { go: string } }
     if (j.stop) { setOut(false); setStop({ says: String(j.error), go: j.stop.go, again: why => void post(action, { ...more, anyway: why }, photo) }); setBusy(''); return }
-    if (r.ok) { setOut(false); setBrk(null); if (action === 'out') setSaid(w('Clocked out at {time}. Your manager approves the hours.', { time: venueHm(String(j.clock_out), tz) })); await onDone() }
+    if (r.ok) { setOut(false); setBrk(null); if (action === 'out') setSaid(w('Clocked out at {time}. Your manager approves the hours.', { time: at(venueHm(String(j.clock_out), tz)) })); await onDone() }
     else setErr(r.status === 401 ? 'You have been signed out. Sign in and try again.' : r.status < 500 && j.error ? j.error : 'That did not save. Please try again.')
     setBusy('')
   }
@@ -154,8 +154,8 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
   const kept = (
     <>
       <CameraShot ref={cam} onShot={async f => { const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }} />
-      {waiting.length > 0 && <div data-testid="clock-waiting" data-count={waiting.length}><Note tone="warn">{w('Saved on this phone with no signal: {list}.', { list: waiting.map(t => `${w(TAP[t.action])} ${venueHm(t.device_at, tz)}`).join(', ') })} {w('It is sent when you are back in range, and your manager will see it was clocked offline.')}</Note></div>}
-      {refused.map(t => <Note key={t.id}>{w('{what} at {time} could not be recorded.', { what: w(TAP[t.action]), time: venueHm(t.device_at, tz) })} {known(t.said ?? '')} {w('Tell your manager the time.')} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
+      {waiting.length > 0 && <div data-testid="clock-waiting" data-count={waiting.length}><Note tone="warn">{w('Saved on this phone with no signal: {list}.', { list: waiting.map(t => `${w(TAP[t.action])} ${at(venueHm(t.device_at, tz))}`).join(', ') })} {w('It is sent when you are back in range, and your manager will see it was clocked offline.')}</Note></div>}
+      {refused.map(t => <Note key={t.id}>{w('{what} at {time} could not be recorded.', { what: w(TAP[t.action]), time: at(venueHm(t.device_at, tz)) })} {known(t.said ?? '')} {w('Tell your manager the time.')} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
       {stop && <StopNote key={stop.says} says={stop.says} go={stop.go} busy={!!busy} onGo={stop.again} onWait={() => setStop(null)} />}
       {asking && <Sheet title={w(asking.action === 'in' ? 'Before you start' : 'Before you go')} onClose={() => setAsking(null)}><AskQuestions list={(asking.action === 'in' ? checks.ask_in : checks.ask_out) ?? []} label={w(TAP[asking.action])} onDone={asking.go} /></Sheet>}
       {ask && checks.notice && (
@@ -180,7 +180,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
     return (
       <div data-testid="clock-state" data-state="missed_out"><Card accent={T.amber}>
         <h2 style={{ fontFamily: T.display, fontSize: fs(24), fontWeight: 600, margin: 0, color: T.ink }}>{w('You didn’t clock out on {day}', { day: dayIn(day, { weekday: 'long' }) })}</h2>
-        <p style={{ fontSize: fs(15), color: T.muted, margin: '4px 0 0' }}>{w('You started at {time}. When did you finish?', { time: venueHm(clock.since, tz) })}</p>
+        <p style={{ fontSize: fs(15), color: T.muted, margin: '4px 0 0' }}>{w('You started at {time}. When did you finish?', { time: at(venueHm(clock.since, tz)) })}</p>
         <Label text={w('Finish time')}><input type="time" value={fin} onChange={e => setFin(e.target.value)} style={FIELD} /></Label>
         <Group text={w('Break taken')}><BreakPicker value={brk} onPick={setBrk} /></Group>
         {/* Earlier than the start means it ran past midnight. */}
@@ -199,7 +199,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
         </>
       ) : (
         <>
-          <div style={{ fontSize: fs(14.5), opacity: 0.9 }}>{clock.state === 'on_break' ? w('On a break since {time}', { time: venueHm(clock.break_since, tz) }) : w('Working since {time}', { time: venueHm(clock.since, tz) })}</div>
+          <div style={{ fontSize: fs(14.5), opacity: 0.9 }}>{clock.state === 'on_break' ? w('On a break since {time}', { time: at(venueHm(clock.break_since, tz)) }) : w('Working since {time}', { time: at(venueHm(clock.since, tz)) })}</div>
           <div style={{ fontFamily: T.display, fontSize: fs(40), fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'lining-nums' }}>{hoursWords((clock.state === 'on_break' && clock.break_since ? Math.max(0, Math.floor((now - Date.parse(clock.break_since)) / 60_000)) : mins) / 60)}</div>
           {clock.state === 'working' && clock.break_minutes > 0 && <div style={{ fontSize: fs(14), opacity: 0.85 }}>{w('{n} min break taken', { n: clock.break_minutes })}</div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>

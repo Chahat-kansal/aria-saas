@@ -9,7 +9,7 @@ import type { HomeData } from '@/lib/staff/portal-home'
 import { askFor } from '@/lib/staff/my-asks'
 import { answerOf } from '@/lib/staff/next-up'
 import { timedFetch } from '@/lib/staff/timed-fetch'
-import { venueHm, venueTime, venueYmd } from '@/lib/ui/venue-time'
+import { venueHm, venueYmd } from '@/lib/ui/venue-time'
 import { Clock } from '@/components/staff-app/Clock'
 import { around, HERE } from '@/components/staff-app/around'
 import { MyShift, Waits } from '@/components/staff-app/MyShift'
@@ -24,7 +24,7 @@ const KEEP = 'aria-staff-home'
 const link: React.CSSProperties = { color: T.deep, fontSize: fs(14.5), fontWeight: 600, padding: '12px 4px', margin: '-12px -4px' }
 
 export default function StaffPortalHome() {
-  const [d, setD] = useState<HomeData | null>(null), [state, setState] = useState<'loading' | 'ok' | 'none' | 'failed'>('loading'), [stale, setStale] = useState(false), [said, setSaid] = useState(''), [all, setAll] = useState(false), { w: t, day, known, times } = useWords()
+  const [d, setD] = useState<HomeData | null>(null), [state, setState] = useState<'loading' | 'ok' | 'none' | 'failed'>('loading'), [stale, setStale] = useState(false), [said, setSaid] = useState(''), [all, setAll] = useState(false), { w: t, day, known, times, clock } = useWords()
   const load = useCallback(async () => {
     try {
       const r = await timedFetch('/api/staff/portal/home')
@@ -63,7 +63,7 @@ export default function StaffPortalHome() {
   return (
     <div>
       <PageTop title={around(t(hour < 12 ? 'Morning, {name}' : hour < 17 ? 'Afternoon, {name}' : 'Evening, {name}', { name: HERE }), d.me.first)} sub={day(d.today, { weekday: 'long', day: 'numeric', month: 'long' })} />
-      {stale && <div style={{ marginBottom: 14 }}><Note tone="warn"><b data-testid="saved-at" data-at={d.now}>{t('Saved at {time}.', { time: venueTime(d.now, d.timezone) })}</b> {t('No connection just now, so anything newer is not here.')}</Note></div>}
+      {stale && <div style={{ marginBottom: 14 }}><Note tone="warn"><b data-testid="saved-at" data-at={d.now}>{t('Saved at {time}.', { time: clock(venueHm(d.now, d.timezone)) })}</b> {t('No connection just now, so anything newer is not here.')}</Note></div>}
       {/* TEAM-8 — "when do I work next" is the first thing on the page. On the clock, the clock is: its buttons are what is needed then. */}
       {d.clock.state !== 'out' && <div style={{ marginBottom: 14 }}><Clock d={d} onDone={load} /></div>}
       <section data-testid="next-shift" data-case={d.next ? answerOf(d.next.case) : undefined} aria-label={t('When you work next')} {...(next ? { 'data-shift-id': next.shift_id, 'data-day': next.start_time.slice(0, 10), 'data-start': next.start_time.slice(11, 16), 'data-end': next.end_time.slice(11, 16) } : {})}>
@@ -137,13 +137,13 @@ function OnCall({ on, onDone }: { on: boolean; onDone: () => void }) {
 }
 
 function Handover({ d, onDone }: { d: HomeData; onDone: () => void }) {
-  const { w, day } = useWords(), fresh = d.unread + (d.alerts_new ?? 0), [open, setOpen] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const { w, day, clock } = useWords(), fresh = d.unread + (d.alerts_new ?? 0), [open, setOpen] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const save = async () => { setBusy(true); setErr(''); const r = await send('/api/staff/portal/messages', 'POST', { handover: true, body: text }); setBusy(false); if (r.ok) { setText(''); setOpen(false); onDone() } else setErr(r.error) }
   return (
     <>
       <Title right={<Link href="/staff/portal/messages" style={link}>{fresh ? <span data-testid="unread-count" data-count={fresh}>{w('Inbox ({n} new)', { n: fresh })}</span> : w('Inbox')}</Link>}>{w('Handover')}</Title>
       <Card>
-        {d.handover.map((h, i) => <div key={h.id} style={{ paddingTop: i ? 10 : 0, marginTop: i ? 10 : 0, borderTop: i ? '1px solid ' + T.line : 'none' }}><p style={{ margin: 0, fontSize: fs(15), lineHeight: 1.5, color: T.ink, whiteSpace: 'pre-wrap' }}><Own>{h.body}</Own></p><p style={{ margin: '3px 0 0', fontSize: fs(14), color: T.muted }}><Own>{h.from}</Own>, {day(venueYmd(h.at, d.timezone))}, {venueHm(h.at, d.timezone)}</p></div>)}
+        {d.handover.map((h, i) => <div key={h.id} style={{ paddingTop: i ? 10 : 0, marginTop: i ? 10 : 0, borderTop: i ? '1px solid ' + T.line : 'none' }}><p style={{ margin: 0, fontSize: fs(15), lineHeight: 1.5, color: T.ink, whiteSpace: 'pre-wrap' }}><Own>{h.body}</Own></p><p style={{ margin: '3px 0 0', fontSize: fs(14), color: T.muted }}><Own>{h.from}</Own>, {day(venueYmd(h.at, d.timezone))}, {clock(venueHm(h.at, d.timezone))}</p></div>)}
         {!d.handover.length && !open && <p style={{ margin: 0, fontSize: fs(15), color: T.muted }}>{w('Nothing left for you by the last shift.')}</p>}
         {open ? <div style={{ marginTop: d.handover.length ? 12 : 0 }}><textarea value={text} onChange={e => setText(e.target.value)} maxLength={1000} rows={3} autoFocus aria-label={w('Handover for the next shift')} placeholder={w('Low on cups. Table 4 wobbles. Fridge man at 2.')} style={{ ...FIELD, resize: 'vertical' }} /><div style={{ display: 'flex', gap: 10, marginTop: 10 }}><Btn style={{ flex: 1 }} disabled={!text.trim()} busy={busy} onClick={() => void save()}>{w('Leave it for the team')}</Btn><Btn kind="plain" onClick={() => setOpen(false)}>{w('Cancel')}</Btn></div></div>
           : <Btn kind="soft" style={{ width: '100%', marginTop: 12 }} onClick={() => setOpen(true)}>{w('Leave a note for the next shift')}</Btn>}

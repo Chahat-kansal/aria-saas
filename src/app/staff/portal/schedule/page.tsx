@@ -9,7 +9,7 @@ import { weekHours, weekName, type MyDay, type MyWeek } from '@/lib/staff/my-day
 import type { MyRoster } from '@/lib/staff/my-roster'
 import type { OwnShift } from '@/lib/staff/portal'
 import { timedFetch } from '@/lib/staff/timed-fetch'
-import { venueTime } from '@/lib/ui/venue-time'
+import { venueHm } from '@/lib/ui/venue-time'
 import { CalendarCard } from '@/components/staff-app/CalendarCard'
 import { MyShift } from '@/components/staff-app/MyShift'
 import { Btn, DayStrip, Failed, fs, hm, LinkBtn, Note, Own, PageTop, Row, Rows, Sheet, Skeleton, T, type StripDay } from '@/components/staff-app/ui'
@@ -20,17 +20,17 @@ type Words = ReturnType<typeof useWords>
 const SAY = { work: 'work', leave: 'Leave', asked: 'off, leave asked for', cant: 'can’t work', off: 'Off', not_out: 'roster not out yet' } as const
 const WORD = { work: 'Work', leave: 'Leave', asked: 'Asked', cant: 'Can\'t', off: 'Off', not_out: 'Not out' } as const
 /** One day of mine for the strip: times on a work day, a word on every other. */
-function asStrip({ w, day, known }: Words, d: MyDay, shifts: OwnShift[], today: string, month?: string): StripDay {
+function asStrip({ w, day, known, times, shortTime }: Words, d: MyDay, shifts: OwnShift[], today: string, month?: string): StripDay {
   const on = shifts.filter(s => d.shift_ids.includes(s.shift_id)), one = on.find(s => !s.marked_off) ?? on[0], work = d.kind === 'work' && one
-  const said = work ? w('work {times}', { times: on.map(s => `${hm(s.start_time)}–${hm(s.end_time)}`).join(', ') }) : d.kind === 'cant' && d.also[0] ? known(d.also[0]) : w(SAY[d.kind])
+  const said = work ? w('work {times}', { times: on.map(s => times(s.start_time, s.end_time)).join(', ') }) : d.kind === 'cant' && d.also[0] ? known(d.also[0]) : w(SAY[d.kind])
   return {
     date: d.date, kind: d.kind === 'asked' || d.kind === 'not_out' ? 'off' : d.kind, open: d.kind === 'asked' || d.kind === 'not_out' ? d.kind : undefined, dim: !!month && monthOf(d.date) !== month,
-    word: work ? hm(one.start_time) : w(WORD[d.kind]), sub: work ? (on.length > 1 ? `+${on.length - 1}` : hm(one.end_time)) : undefined, say: `${day(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}${d.date === today ? `, ${w('Today')}` : ''}: ${said}`,
+    word: work ? shortTime(hm(one.start_time)) : w(WORD[d.kind]), sub: work ? (on.length > 1 ? `+${on.length - 1}` : shortTime(hm(one.end_time))) : undefined, say: `${day(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}${d.date === today ? `, ${w('Today')}` : ''}: ${said}`,
   }
 }
 
 export default function StaffSchedulePage() {
-  const [d, setD] = useState<MyRoster | null>(null), [failed, setFailed] = useState(false), [kept, setKept] = useState(false), [view, setView] = useState<'week' | 'month'>('week'), [at, setAt] = useState(''), [month, setMonth] = useState(''), [open, setOpen] = useState<string | null>(null), words = useWords(), { w: t, day, known, times } = words
+  const [d, setD] = useState<MyRoster | null>(null), [failed, setFailed] = useState(false), [kept, setKept] = useState(false), [view, setView] = useState<'week' | 'month'>('week'), [at, setAt] = useState(''), [month, setMonth] = useState(''), [open, setOpen] = useState<string | null>(null), words = useWords(), { w: t, day, known, times, clock } = words
   const load = useCallback(async () => {
     setFailed(false)
     const r = await timedFetch('/api/staff/portal/schedule?view=roster'), j = r.ok ? await r.json().catch(() => null) as MyRoster | null : null
@@ -51,8 +51,8 @@ export default function StaffSchedulePage() {
   return (
     <div>
       <PageTop title={t('My roster')} sub={t('Four weeks back and four ahead. Tap a day to see it.')} />
-      {failed ? <div style={{ marginBottom: 14 }}><Failed what={t('Your roster')} onTry={() => void load()}><b data-testid="saved-at" data-at={d.now}>{t('Saved at {time}.', { time: venueTime(d.now, d.timezone) })}</b> {t('It may be out of date.')}</Failed></div>
-        : kept && <div style={{ marginBottom: 14 }}><Note tone="warn"><b data-testid="saved-at" data-at={d.now}>{t('Saved at {time}.', { time: venueTime(d.now, d.timezone) })}</b> {t('No connection just now, so anything newer is not here.')}</Note></div>}
+      {failed ? <div style={{ marginBottom: 14 }}><Failed what={t('Your roster')} onTry={() => void load()}><b data-testid="saved-at" data-at={d.now}>{t('Saved at {time}.', { time: clock(venueHm(d.now, d.timezone)) })}</b> {t('It may be out of date.')}</Failed></div>
+        : kept && <div style={{ marginBottom: 14 }}><Note tone="warn"><b data-testid="saved-at" data-at={d.now}>{t('Saved at {time}.', { time: clock(venueHm(d.now, d.timezone)) })}</b> {t('No connection just now, so anything newer is not here.')}</Note></div>}
       <div role="group" aria-label={t('Week or month')} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>{([['week', 'Week'], ['month', 'Month']] as const).map(([v, name]) => <Btn key={v} data-testid="roster-view" data-view={v} kind={view === v ? 'main' : 'plain'} aria-pressed={view === v} style={{ flex: 1 }} onClick={() => setView(v)}>{t(name)}</Btn>)}</div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14 }}>
         <Btn data-testid="roster-earlier" kind="plain" aria-label={t(view === 'week' ? 'The week before' : 'The month before')} disabled={!step(-1)} style={{ width: 52, padding: 0, fontSize: fs(20) }} onClick={() => go(-1)}>‹</Btn>

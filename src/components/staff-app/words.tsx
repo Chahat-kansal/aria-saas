@@ -1,7 +1,7 @@
 'use client'
 /** TEAM-8 — which language the staff app is in on this phone, and the words in it (lib/staff/portal-words.ts). Outside the provider, everything is English. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { clock, minuteOf } from '@/lib/staff/dayline'
+import { sayClock, sayTimes, shortClock } from '@/lib/staff/clock-words'
 import { known, LANG_KEY, langOf, LANGS, readLang, say, sayAt, sayDay, type Lang, type Phrase } from '@/lib/staff/portal-words'
 
 const Here = createContext<{ lang: Lang; setLang: (l: Lang) => void }>({ lang: 'en', setLang: () => {} })
@@ -29,7 +29,9 @@ export function useWords() {
     /** A moment, on this phone's own clock: the time if it was today, the day and time if not. */
     at: (iso: string) => sayAt(lang, iso),
     /** Both ends in full, "2:30 pm to 8:30 pm": a start that borrows its am or pm from the finish is read wrongly at a glance. */
-    times: (start: string, end: string) => (lang === 'en' ? `${clock(minuteOf(start.slice(0, 10), start))} to ${clock(minuteOf(start.slice(0, 10), end))}` : `${start.slice(11, 16)}–${end.slice(11, 16)}`),
+    times: (start: string, end: string) => sayTimes(lang, start.slice(11, 16), end.slice(11, 16)),
+    /** One time of day, given as the venue's own "08:00"; and the shortest form of it, for a day cell. */
+    clock: (hhmm: string) => sayClock(lang, hhmm), shortTime: (hhmm: string) => shortClock(lang, hhmm),
   }), [lang, setLang])
 }
 /** Each language in its own name, so it can be found by somebody who cannot read the one that is on. */

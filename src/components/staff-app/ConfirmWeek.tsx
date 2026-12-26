@@ -28,7 +28,7 @@ export function ConfirmWeek({ week, confirmed, onDone, ready = true, why, onWron
 export interface WrongDay { day: string; sheets: Array<{ id: string; in: string; out: string | null; break_min: number }>; rostered: Array<{ start: string; end: string; break_min: number }> }
 /** `days` are the days of the week that have come. Which day, the right times (filled in with what is on record), and why. */
 export function WrongHours({ days, onClose, onSent }: { days: WrongDay[]; onClose: () => void; onSent: () => void }) {
-  const { w, day: say } = useWords(), [day, setDay] = useState(''), [sheet, setSheet] = useState(''), [start, setStart] = useState(''), [finish, setFinish] = useState(''), [brk, setBrk] = useState(''), [why, setWhy] = useState(''), [busy, setBusy] = useState(false), [no, setNo] = useState('')
+  const { w, day: say, clock } = useWords(), [day, setDay] = useState(''), [sheet, setSheet] = useState(''), [start, setStart] = useState(''), [finish, setFinish] = useState(''), [brk, setBrk] = useState(''), [why, setWhy] = useState(''), [busy, setBusy] = useState(false), [no, setNo] = useState('')
   const at = days.find(d => d.day === day), missing = !!at && !at.sheets.length
   const fill = (s: WrongDay['sheets'][number] | undefined, r?: WrongDay['rostered'][number]) => { setSheet(s?.id ?? ''); setStart(s?.in ?? r?.start ?? ''); setFinish(s ? s.out ?? '' : r?.end ?? ''); setBrk(String(s?.break_min ?? r?.break_min ?? 0)) }
   const pick = (d: WrongDay) => { setDay(d.day); setNo(''); fill(d.sheets.length === 1 ? d.sheets[0] : undefined, d.sheets.length ? undefined : d.rostered[0]) }
@@ -42,7 +42,7 @@ export function WrongHours({ days, onClose, onSent }: { days: WrongDay[]; onClos
   return (
     <Sheet title={w('Something is wrong')} onClose={onClose}>
       <Group text={w('Which day?')}><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{days.map(d => <Btn key={d.day} kind={day === d.day ? 'main' : 'plain'} aria-pressed={day === d.day} data-day={d.day} style={{ minHeight: 44, padding: '0 12px' }} onClick={() => pick(d)}>{say(d.day)}</Btn>)}</div></Group>
-      {at && at.sheets.length > 1 && <Group text={w('Which one?')}><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{at.sheets.map(s => <Btn key={s.id} kind={sheet === s.id ? 'main' : 'plain'} aria-pressed={sheet === s.id} style={{ minHeight: 44 }} onClick={() => fill(s)}>{s.out ? w('{from} to {to}', { from: s.in, to: s.out }) : `${s.in}, ${w('No finish time')}`}</Btn>)}</div></Group>}
+      {at && at.sheets.length > 1 && <Group text={w('Which one?')}><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{at.sheets.map(s => <Btn key={s.id} kind={sheet === s.id ? 'main' : 'plain'} aria-pressed={sheet === s.id} style={{ minHeight: 44 }} onClick={() => fill(s)}>{s.out ? w('{from} to {to}', { from: clock(s.in), to: clock(s.out) }) : `${clock(s.in)}, ${w('No finish time')}`}</Btn>)}</div></Group>}
       {at && (missing || sheet) && <>
         {missing && <Note tone="warn">{w('There is no record of you working that day. Put in the times you worked.')}</Note>}
         <div style={half}><Label text={w('The right start')}><input type="time" value={start} onChange={e => setStart(e.target.value)} style={FIELD} data-testid="wrong-start" /></Label><Label text={w('The right finish')}><input type="time" value={finish} onChange={e => setFinish(e.target.value)} style={FIELD} data-testid="wrong-finish" /></Label></div>

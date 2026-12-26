@@ -7,6 +7,7 @@
  * owner is told on that timesheet. The same tap is never recorded twice.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { sayClock, timesIn } from '@/lib/staff/clock-words'
 import { venueHm } from '@/lib/ui/venue-time'
 import { allTaps, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
 import { AskQuestions, StopNote } from '@/components/staff-app/ClockAsk'
@@ -110,14 +111,14 @@ export default function KioskPage() {
     const keep = async () => {
       const ok = await keepTap({ id, url: URL, headers: { 'x-kiosk-key': key }, action, device_at: at, who: who.id, body: body(at) })
       if (!ok) { setErr('No connection, and this tablet could not keep it. Tell your manager your time.'); return }
-      await refresh(); setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}. Kept on this tablet until the connection is back.`); close()
+      await refresh(); setSaid(`${DONE[action]}, ${who.name}. ${sayClock('en', venueHm(at, tz))}. Kept on this tablet until the connection is back.`); close()
     }
     let r: Response | null = null
     if (!off && navigator.onLine !== false) r = await postTap(URL, body(), { 'x-kiosk-key': key })
     if (!r) { setOff(true); await keep(); setBusy(false); return }
     const j = await r.json().catch(() => ({})) as { error?: string; stop?: { go: string } }
     if (j.stop) setStop({ says: String(j.error), go: j.stop.go, again: why => void tap(action, breakMinutes, { ...more, anyway: why }) })
-    else if (r.ok) { setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}.`); close(); await load(key) }
+    else if (r.ok) { setSaid(`${DONE[action]}, ${who.name}. ${sayClock('en', venueHm(at, tz))}.`); close(); await load(key) }
     else { setErr(r.status < 500 && j.error ? j.error : 'That did not save. Try again.'); if (r.status === 401 || r.status === 429) { setPin(''); setOpen(false) } }
     setBusy(false)
   }
@@ -133,7 +134,7 @@ export default function KioskPage() {
       </header>
       {off && <Note tone="warn">No connection. You can still clock: it is kept on this tablet and sent when the connection is back. PINs cannot be checked offline, so your manager will see that.</Note>}
       {waiting.length > 0 && <Note tone="warn">{waiting.length} {waiting.length === 1 ? 'tap is' : 'taps are'} waiting on this tablet to be sent.</Note>}
-      {refused.map(t => <Note key={t.id}>A tap from {venueHm(t.device_at, tz)} could not be recorded: {t.said} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
+      {refused.map(t => <Note key={t.id}>A tap from {sayClock('en', venueHm(t.device_at, tz))} could not be recorded: {t.said} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
       {said && <Note tone="good">{said}</Note>}
 
       {!who && (
@@ -143,7 +144,7 @@ export default function KioskPage() {
             {list.people.map(p => { const s = stateOf(p); return (
               <button type="button" key={p.id} onClick={() => pick(p)} style={{ minHeight: 104, borderRadius: 18, border: '1px solid ' + (s === 'out' ? T.line : T.deep), background: s === 'out' ? '#fff' : T.deep, color: s === 'out' ? T.ink : '#fff', fontFamily: 'inherit', cursor: 'pointer', padding: '10px 12px', textAlign: 'left', boxShadow: T.shadow }}>
                 <span style={{ display: 'block', fontSize: 21, fontWeight: 700, overflowWrap: 'anywhere' }}>{p.name}</span>
-                <span style={{ display: 'block', fontSize: 15, opacity: 0.85, marginTop: 4 }}>{s === 'working' ? 'Working' : s === 'on_break' ? 'On a break' : p.today ? `On today ${p.today}` : 'Not on the clock'}</span>
+                <span style={{ display: 'block', fontSize: 15, opacity: 0.85, marginTop: 4 }}>{s === 'working' ? 'Working' : s === 'on_break' ? 'On a break' : p.today ? `On today ${timesIn('en', p.today)}` : 'Not on the clock'}</span>
               </button>
             ) })}
           </div>
@@ -175,7 +176,7 @@ export default function KioskPage() {
       {who && open && (
         <div style={{ maxWidth: 440, margin: '14px auto 0', textAlign: 'center' }}>
           <h2 style={{ fontFamily: T.display, fontSize: 28, color: T.ink, margin: 0 }}>{who.name}</h2>
-          <p style={{ fontSize: 17, color: T.muted, margin: '6px 0 16px' }}>{st === 'working' ? `Working${who.since && !mine(who.id).length ? ' since ' + venueHm(who.since, tz) : ''}` : st === 'on_break' ? 'On a break' : who.today ? `You're on ${who.today} today` : 'Not on the clock'}</p>
+          <p style={{ fontSize: 17, color: T.muted, margin: '6px 0 16px' }}>{st === 'working' ? `Working${who.since && !mine(who.id).length ? ' since ' + sayClock('en', venueHm(who.since, tz)) : ''}` : st === 'on_break' ? 'On a break' : who.today ? `You're on ${who.today} today` : 'Not on the clock'}</p>
           {stop ? <div style={{ textAlign: 'left' }}><StopNote says={stop.says} go={stop.go} busy={busy} onGo={stop.again} onWait={close} big /></div>
             : asking ? <div style={{ textAlign: 'left' }}><AskQuestions list={(asking.action === 'in' ? list.ask_in : list.ask_out) ?? []} label={asking.action === 'in' ? 'Clock in' : 'Clock out'} busy={busy} onDone={a => void tap(asking.action, asking.brk, { answers: a })} big /></div>
             : <>

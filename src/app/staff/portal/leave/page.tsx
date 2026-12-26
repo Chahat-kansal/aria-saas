@@ -78,7 +78,7 @@ function Request({ l, onDone }: { l: Mine; onDone: (said: string) => void }) {
 }
 
 function AskSheet({ today, onClose, onSent }: { today: string; onClose: () => void; onSent: () => void }) {
-  const { w, day, days, known } = useSay(), [f, setF] = useState(EMPTY), [p, setP] = useState<LeavePreview | null>(null), [looking, setLooking] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false), turn = useRef(0)
+  const { w, day, days, known, clock } = useSay(), [f, setF] = useState(EMPTY), [p, setP] = useState<LeavePreview | null>(null), [looking, setLooking] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false), turn = useRef(0)
   const set = (x: Partial<typeof EMPTY>) => setF(o => { const n = { ...o, ...x }; if (x.start_date && (!n.end_date || n.end_date < x.start_date)) n.end_date = x.start_date; if (n.start_date !== n.end_date) n.part = false; return n })
   const { leave_type, start_date, end_date, part, part_from, part_to } = f, ready = !!start_date && !!end_date && (!part || (!!part_from && !!part_to))
   const look = useCallback(async () => {
@@ -117,7 +117,7 @@ function AskSheet({ today, onClose, onSent }: { today: string; onClose: () => vo
         {b && <><p style={line}>{w('You have {days} today.', { days: days(b.today) })}</p><p style={{ ...line, fontWeight: 600 }}>{w('On {day} you would have {days}, and {left} after this leave.', { day: day(start_date), days: days(b.then), left: days(b.after) })}</p>
           <p style={{ ...line, fontSize: fs(14.5), color: T.muted }}>{b.waiting > 0 ? w('That counts {days} you have already asked for.', { days: days(b.waiting) }) + ' ' : ''}{b.builds_up ? w('It includes what should build up by then.') : w('What builds up by then is not known, so it is left out.')}</p></>}
         {p.no_balance && <p style={line}>{known(p.no_balance)}</p>}
-        <p style={line}>{p.shifts.length ? w(p.shifts.length === 1 ? 'One shift would need cover: {list}' : '{n} shifts would need cover: {list}', { n: p.shifts.length, list: p.shifts.slice(0, 5).map(s => `${day(s.start)} ${s.start.slice(11, 16)}`).join(', ') + (p.shifts.length > 5 ? '…' : '') }) : start_date >= today ? w('You have no published shifts in that time.') : ''}</p>
+        <p style={line}>{p.shifts.length ? w(p.shifts.length === 1 ? 'One shift would need cover: {list}' : '{n} shifts would need cover: {list}', { n: p.shifts.length, list: p.shifts.slice(0, 5).map(s => `${day(s.start)} ${clock(s.start.slice(11, 16))}`).join(', ') + (p.shifts.length > 5 ? '…' : '') }) : start_date >= today ? w('You have no published shifts in that time.') : ''}</p>
         {!p.enough && <Note tone="warn">{w('You would not have enough. Ask for fewer days, or talk to your manager.')}</Note>}
       </div>}
       {err && <Note>{err}</Note>}

@@ -9,14 +9,16 @@ import Link from 'next/link'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate, addDaysYmd } from '@/lib/date-au'
 import { finishDay } from '@/lib/staff/roster-shape'
+import { sayClock, timesIn } from '@/lib/staff/clock-words'
+import { dollars } from '@/lib/staff/dollars'
 import { dayWords, Failed, FIELD, fs, Note, PageTop, Skeleton, T as LOOK } from '@/components/staff-app/ui'
 
 const T = { ink: LOOK.ink, muted: LOOK.muted, card: LOOK.card, line: LOOK.line, green: LOOK.deep, amber: LOOK.amber, red: LOOK.red }
 const card: React.CSSProperties = { background: T.card, border: '1px solid ' + T.line, borderRadius: 14, padding: 14, marginBottom: 12 }
 const btn = (primary = false): React.CSSProperties => ({ minHeight: 48, borderRadius: 10, border: primary ? 'none' : '1px solid ' + LOOK.rim, background: primary ? T.green : '#fff', color: primary ? '#fff' : T.ink, fontSize: fs(15), fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', padding: '0 16px' })
 const field: React.CSSProperties = { ...FIELD, minWidth: 0 }
-const money = (c: number | null | undefined) => (c == null ? null : '$' + (c / 100).toFixed(2))
-const hhmm = (iso: string) => iso.slice(11, 16)
+const money = (c: number | null | undefined) => (c == null ? null : dollars(c))
+const hhmm = (iso: string) => sayClock('en', iso.slice(11, 16))
 
 interface Me { kind: string; name: string; staff_member_id: string | null; permissions: Array<{ id: string; label: string }>; team: Array<{ id: string; name: string; position: string | null }>; this_week: string; today: string }
 interface Sheet { id: string; staff_member_id: string | null; name: string; date: string; from: string; to: string | null; hours: number | null; pay_cents: number | null; issues: Array<{ text: string }>; clean: boolean; approved: boolean; running: boolean }
@@ -71,8 +73,8 @@ function Timesheets({ me, say }: { me: Me; say: (s: string) => void }) {
         {clean.length > 0 && <button type="button" disabled={busy} style={{ ...btn(true), width: '100%', marginBottom: 8 }} onClick={() => void approve()}>{busy ? 'Approving…' : `Approve ${clean.length} with nothing wrong`}</button>}
         {waiting.map(s => (
           <div key={s.id} style={{ padding: '9px 0', borderTop: '1px solid ' + T.line, fontSize: fs(14.5), lineHeight: 1.45 }}>
-            <b>{s.name}</b> · {formatAuDate(s.date)} · {s.from}{s.to ? ` to ${s.to}` : ''}{s.hours != null ? ` · ${s.hours} h` : ''}{money(s.pay_cents) ? ` · ${money(s.pay_cents)}` : ''}
-            {mine(s) ? <div style={{ color: T.muted }}>This is yours. The owner approves it.</div> : s.issues.map(i => <div key={i.text} style={{ color: T.amber }}>• {i.text}</div>)}
+            <b>{s.name}</b> · {formatAuDate(s.date)} · {sayClock('en', s.from)}{s.to ? ` to ${sayClock('en', s.to)}` : ''}{s.hours != null ? ` · ${s.hours} h` : ''}{money(s.pay_cents) ? ` · ${money(s.pay_cents)}` : ''}
+            {mine(s) ? <div style={{ color: T.muted }}>This is yours. The owner approves it.</div> : s.issues.map(i => <div key={i.text} style={{ color: T.amber }}>• {timesIn('en', i.text)}</div>)}
           </div>
         ))}
         {waiting.some(s => !s.clean && !mine(s)) && <p style={{ color: T.muted, fontSize: fs(14), margin: '8px 0 0' }}>The ones with a note need the time fixed first. Ask the owner if you cannot tell what happened.</p>}

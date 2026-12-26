@@ -32,10 +32,10 @@ function Tag({ s }: { s: keyof typeof TAG }) {
 }
 const statusOf = (r: Row) => (r.status === 'pending' ? 'waiting' as const : r.status === 'declined' ? 'declined' as const : 'approved' as const)
 /** "From 5 pm and until 9 am" (cantWords) in the person's language. null = they can work. */
-function says({ w }: Words, words: string | null): string {
+function says({ w, known }: Words, words: string | null): string {
   if (words === null) return w('Can work')
   if (words === 'All day') return w('Can’t work all day')
-  const one = (x: string) => { const m = /^(from|until) (.+)$/i.exec(x), b = /^(.+) to (.+)$/.exec(x); return m ? w(m[1].toLowerCase() === 'from' ? 'from {time}' : 'until {time}', { time: m[2] }) : b ? w('{from} to {to}', { from: b[1], to: b[2] }) : x }
+  const one = (x: string) => { const m = /^(from|until) (.+)$/i.exec(x), b = /^(.+) to (.+)$/.exec(x); return m ? w(m[1].toLowerCase() === 'from' ? 'from {time}' : 'until {time}', { time: known(m[2]) }) : b ? w('{from} to {to}', { from: known(b[1]), to: known(b[2]) }) : x }
   return w('Can’t work {times}', { times: words.split(' and ').map(one).join(', ') })
 }
 /** English only: the same words inside a sentence. */

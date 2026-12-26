@@ -5,6 +5,7 @@ import { ConfirmWeek, WrongHours } from '@/components/staff-app/ConfirmWeek'
 import { HoursQuestions, type HoursQuestion } from '@/components/staff-app/HoursQuestions'
 import { Btn, Card, Empty, Failed, fs, money, Note, Own, PageTop, Skeleton, T, Title, useLoad } from '@/components/staff-app/ui'
 import { useWords } from '@/components/staff-app/words'
+import { sayTimes } from '@/lib/staff/clock-words'
 import type { Phrase } from '@/lib/staff/portal-words'
 import type { MyDay, MyWeek } from '@/lib/staff/my-hours'
 import type { CardLine } from '@/lib/staff/timesheet-card'
@@ -55,13 +56,13 @@ export default function StaffHoursPage() {
 }
 
 function Day({ d, today }: { d: MyDay; today: string }) {
-  const { w, day, known } = useWords()
+  const { w, day, known, clock, lang } = useWords()
   if (!d.sheets.length && !d.rostered.length && !d.leave.length) return null
   return (
     <div data-testid="hours-day" data-day={d.day} data-hours={d.total_hours} style={{ borderTop: '1px solid ' + T.line, marginTop: 12, paddingTop: 12 }}>
       <p style={{ ...row, margin: 0, fontWeight: 700 }}><span>{day(d.day)}</span><span>{d.sheets.length ? w('{n} hours', { n: d.total_hours.toFixed(2) }) : ''}</span></p>
-      <Line a={w('Rostered')} b={d.rostered.length ? d.rostered.map(r => { const times = w('{from} to {to}', { from: r.start, to: r.end }); return r.break_min ? w('{times}, {n} min break', { times, n: r.break_min }) : times }).join('; ') : w('Not rostered')} />
-      {d.sheets.map(s => <div key={s.id} data-testid="hours-sheet" data-in={s.in} data-out={s.out ?? ''} data-break={s.break_min}><Line a={w('Clocked in')} b={s.in} /><Line a={w('Clocked out')} b={s.out ?? (s.running ? w('Still working') : w('No finish time'))} /><Line a={w('Break')} b={s.break_min ? w('{n} min', { n: s.break_min }) : w('None')} /></div>)}
+      <Line a={w('Rostered')} b={d.rostered.length ? d.rostered.map(r => { const times = sayTimes(lang, r.start, r.end); return r.break_min ? w('{times}, {n} min break', { times, n: r.break_min }) : times }).join('; ') : w('Not rostered')} />
+      {d.sheets.map(s => <div key={s.id} data-testid="hours-sheet" data-in={s.in} data-out={s.out ?? ''} data-break={s.break_min}><Line a={w('Clocked in')} b={clock(s.in)} /><Line a={w('Clocked out')} b={s.out ? clock(s.out) : (s.running ? w('Still working') : w('No finish time'))} /><Line a={w('Break')} b={s.break_min ? w('{n} min', { n: s.break_min }) : w('None')} /></div>)}
       {!d.sheets.length && d.rostered.length > 0 && !d.leave.length && <Line a={w('Clocked in')} b={d.day < today ? w('No record') : w('Not yet')} />}
       {d.lines.map((l, i) => <Pay key={l.type + i} l={l} />)}
       {d.lines.filter(l => l.type === 'leave').map((l, i) => <p key={i} style={quiet}>{known(l.reason)}</p>)}
