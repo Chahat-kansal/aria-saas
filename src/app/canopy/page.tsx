@@ -105,7 +105,7 @@ export default function CanopyToday() {
 
   if (!v) return <main className="cn" data-light="dawn"><div className="cn-sky" style={{ flex: 1 }}><div className="cn-say" role="status"><h1>{err ? 'Hold on' : 'Good to see you'}</h1><p className="cn-sub">{err || 'Reading the shop…'}</p></div></div></main>
   const light = lightOf(v.phase, v.now_hour), askFloat = v.phase !== 'running' && !v.parts.some(p => p.id === 'till' && p.state === 'look')
-  const looks = v.parts.filter(p => p.state !== 'ok').length, usualTotal = Object.values(v.sales?.usual_by_hour ?? {}).reduce((a, b) => a + b, 0)
+  const looks = v.parts.filter(p => p.state !== 'ok').length, usualTotal = v.sales?.usual_total ?? 0
   const head = v.phase === 'before' ? `${v.business.name} is closed` : v.phase === 'closed' ? `${v.business.name} is closed for the day` : v.overdue ? `${longDate(v.date)} was never closed` : `${v.business.name} is open`
   const sub = !v.ready ? 'Opening from Canopy isn’t switched on yet. Everything below is live.' : v.phase === 'before' ? (v.hours ? `Doors at ${clock(v.hours.open)}.${usualTotal ? ` A usual day like this brings about ${money(usualTotal)}.` : ''}` : 'Your hours say you’re closed today. You can still open.') : v.phase === 'closed' ? `Closed at ${new Date(v.shift!.closed_at!).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}. Nothing more to do.` : v.overdue ? 'Count the till and close it, then open today.' : `${v.sales ? `${v.sales.count} ${v.sales.count === 1 ? 'sale' : 'sales'} so far, ${money(v.sales.total)}.` : 'Sales couldn’t be read just now.'} ${looks ? `${looks} ${looks === 1 ? 'thing needs' : 'things need'} a look.` : 'Everything is running.'}`
   return <main className="cn" data-light={light}>

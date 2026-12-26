@@ -31,7 +31,7 @@ export interface ShiftView {
   overdue: boolean
   hours: { open: number; close: number } | null
   now_hour: number
-  sales: { total: number; count: number; by_hour: Record<number, number>; usual_by_hour: Record<number, number>; usual_days: number } | null
+  sales: { total: number; count: number; by_hour: Record<number, number>; usual_by_hour: Record<number, number>; usual_days: number; usual_total: number } | null
   parts: Part[]
   closing: { bills: number; still_on: string[]; till: { id: string; opening_float: number } | null } | null
   last_float: number | null
@@ -42,10 +42,12 @@ const hourOf = (t: string | null | undefined) => { const n = normaliseTime(t); r
 const dayOfWeek = (ymd: string) => new Date(ymd + 'T12:00:00Z').getUTCDay()
 
 /** The usual day: the last four of the same weekday that had any sales, averaged hour by hour. */
-export function usualHours(days: Array<{ date: string; by_hour: Record<number, number> }>, date: string): { by_hour: Record<number, number>; days: number } {
+export function usualHours(days: Array<{ date: string; by_hour: Record<number, number> }>, date: string): { by_hour: Record<number, number>; days: number; total: number } {
   const same = days.filter(d => d.date < date && dayOfWeek(d.date) === dayOfWeek(date)), out: Record<number, number> = {}
   for (const d of same) for (const [h, v] of Object.entries(d.by_hour)) out[Number(h)] = (out[Number(h)] ?? 0) + v / same.length
-  return { by_hour: Object.fromEntries(Object.entries(out).map(([h, v]) => [h, Math.round(v * 100) / 100])), days: same.length }
+  let cents = 0
+  for (const v of Object.values(out)) cents += v * 100
+  return { by_hour: Object.fromEntries(Object.entries(out).map(([h, v]) => [h, Math.round(v * 100) / 100])), days: same.length, total: Math.round(cents) / 100 }
 }
 
 async function currentShift(db: SupabaseClient, businessId: string, today: string): Promise<{ row: ShiftRow | null; ready: boolean }> {
@@ -80,7 +82,7 @@ export async function readShift(db: SupabaseClient, businessId: string): Promise
     business: { name: biz.data.name as string }, date, phase, ready, shift: row, overdue: phase === 'running' && date < today,
     hours: o !== null && cl !== null ? { open: o, close: cl > o ? cl : cl + 24 } : null,
     now_hour: wall.getUTCHours() + wall.getUTCMinutes() / 60,
-    sales: days && usual ? { total: day?.revenue ?? 0, count: day?.transaction_count ?? 0, by_hour: day?.by_hour ?? {}, usual_by_hour: usual.by_hour, usual_days: usual.days } : null,
+    sales: days && usual ? { total: day?.revenue ?? 0, count: day?.transaction_count ?? 0, by_hour: day?.by_hour ?? {}, usual_by_hour: usual.by_hour, usual_days: usual.days, usual_total: usual.total } : null,
     parts,
     closing: phase === 'running' ? { bills, still_on: on, till: tills.data ? { id: tills.data.id as string, opening_float: Number(tills.data.opening_float) || 0 } : null } : null,
     last_float: last.data ? Number(last.data.opening_float) || 0 : null,
@@ -125,7 +127,7 @@ async function buildRecord(db: SupabaseClient, businessId: string, row: ShiftRow
   ])
   const usual = usualHours(days, row.business_date), refunds = back.filter(b => b.status === 'refunded'), d = (n: number | null) => n === null ? null : n / 100
   return {
-    sales: { total: sales.revenue, count: sales.transaction_count, usual: usual.days ? Math.round(Object.values(usual.by_hour).reduce((a, b) => a + b, 0) * 100) / 100 : null },
+    sales: { total: sales.revenue, count: sales.transaction_count, usual: usual.days ? usual.total : null },
     tills: tills.map(t => ({ expected: d(t.expected_cash_cents), counted: d(t.actual_cash_cents), difference: d(t.variance_cents) })),
     refunds: { count: refunds.length, total: Math.round(refunds.reduce((s, r) => s + Math.abs(Number(r.total_amount) || 0), 0) * 100) / 100 }, voids: back.length - refunds.length,
     people: { hours: Math.round(sheets.reduce((s, t) => s + (Number(t.hours_worked) || 0), 0) * 10) / 10, names: [...new Set(sheets.map(s => s.staff_name).filter((n): n is string => !!n))], still_on: on.map(p => p.name) },

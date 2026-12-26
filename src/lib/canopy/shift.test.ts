@@ -6,9 +6,9 @@ import { names, readParts, type PartContext } from './shift-parts'
 describe('a usual day', () => {
   it('is the same weekday only, averaged hour by hour, and never includes today', () => {
     const r = usualHours([{ date: '2026-12-12', by_hour: { 9: 100 } }, { date: '2026-12-19', by_hour: { 9: 50, 10: 20 } }, { date: '2026-12-20', by_hour: { 9: 999 } }, { date: '2026-12-26', by_hour: { 9: 999 } }], '2026-12-26')
-    expect(r).toEqual({ days: 2, by_hour: { 9: 75, 10: 10 } })
+    expect(r).toEqual({ days: 2, by_hour: { 9: 75, 10: 10 }, total: 85 })
   })
-  it('no earlier day like it = no usual, not a zero day', () => { expect(usualHours([], '2026-12-26')).toEqual({ days: 0, by_hour: {} }) })
+  it('no earlier day like it = no usual, not a zero day', () => { expect(usualHours([], '2026-12-26')).toEqual({ days: 0, by_hour: {}, total: 0 }) })
 })
 describe('the land', () => {
   it('covers a sale outside opening hours', () => { expect(daySpan({ open: 9, close: 17 }, { 7: 5, 19: 2 }, {})).toEqual({ from: 6, to: 21 }) })
