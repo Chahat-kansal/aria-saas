@@ -5,6 +5,7 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { localWallClock } from './award-pay'
 import { lockedWhy } from './payroll-periods'
 import { writeEdits } from './timesheet-edits'
+import { unconfirmWeek } from './hours-claims'
 
 /**
  * A closed or paid timesheet is not removed. Any other leaves its record behind first: what it said, who removed it and when.
@@ -23,5 +24,7 @@ export async function beforeRemoving(businessId: string, sheetId: string, by: st
     sheetId, staffId: s.staff_member_id, by, byName: 'The owner', at: new Date().toISOString(), reason: null,
     changes: [{ field: 'removed', old: `${wall.slice(0, 10)} ${wall.slice(11, 16)} to ${s.clock_out ? localWallClock(s.clock_out, tz).slice(11, 16) : 'no finish'}, ${Number(s.break_minutes) || 0} min break`, new: null }],
   })
+  // TEAM-8 — they confirmed a week that had this in it.
+  if (!failed && s.staff_member_id) { const e = await unconfirmWeek(businessId, s.staff_member_id, wall.slice(0, 10), tz); if (e) return NextResponse.json({ error: 'Not deleted: their confirmation of the week could not be taken off. Try again.' }, { status: 500 }) }
   return failed ? NextResponse.json({ error: 'Not deleted: the record of it could not be kept. Try again.' }, { status: 500 }) : null
 }

@@ -22,6 +22,7 @@ import { closedOver } from './payroll-periods'
 import { loadAwardContext, loadPayPersons } from './roster'
 import { shiftInstant } from './roster-shape'
 import { mondayOf, venueDayWindow } from './schedule-week'
+import { claimsCorrected, unconfirmWeek } from './hours-claims'
 import { payFor, type PayContext } from './timesheet-check'
 import { computeHours } from './timesheets'
 import { groupEdits, readEdits, writeEdits, type EditRow } from './timesheet-edits'
@@ -146,6 +147,7 @@ export async function makeCorrection(businessId: string, c: { staffId: string; d
   if (editErr) return no('The correction was not saved: ' + editErr, 500)
   const { data, error } = await supabaseAdmin.from('pay_corrections').insert({ business_id: businessId, staff_member_id: c.staffId, staff_name: `${person.first_name} ${person.last_name}`.trim(), pay_period_id: period?.id ?? null, timesheet_id: sheetId, old_cents: oldCents, new_cents: newCents, reason, created_by: c.by, created_at: at }).select('id').single()
   if (error || !data) return no('The correction was not saved: ' + (error?.message ?? 'no answer'), 500)
+  { const e = await unconfirmWeek(businessId, c.staffId, c.day, tz) ?? await claimsCorrected(businessId, c.staffId, c.day, reason, c.by, tz, c.now); if (e) console.error('[corrections] the confirmation or what they said was not updated:', e) }   // TEAM-8 — they confirmed other hours
   return { correction: { id: String((data as { id: string }).id), day: c.day, old_cents: oldCents, new_cents: newCents } }
 }
 

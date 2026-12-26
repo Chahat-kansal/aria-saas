@@ -21,6 +21,9 @@ import { loadStandings, onCall, whyNotQualified } from './open-rules-store'
 import { REMOVED } from './messages'
 import { readTeamSettings } from './team-settings'
 import { questionsOn } from './timesheet-query'
+import { claimsOn, claimWords } from './hours-claims'
+import { hoursChanges } from './hours-changes'
+import type { EditRow } from './timesheet-edits'
 import { localWallClock } from './award-pay'
 import { buzzText, heldWords, kindOf, LINK, NOTICE_THREAD, NOTICE_THREADS, OWNER_THREAD, ownerDrafts, staffDrafts, TITLE, whenToBuzz, whenToBuzzOwner, type Buzz, type Draft, type Facts, type NoticeKind, type QuietMode } from './notices'
 import { todosFor } from './handbook'
@@ -47,19 +50,20 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
   const pic = await loadPicture(businessId, monday, addDaysYmd(monday, WEEKS_AHEAD * 7 - 1), now)
   const since = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
   const handbook = await loadHandbook(businessId)
-  const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings, recipes] = await Promise.all([
+  const [requests, docs, staffQ, leaveQ, newsQ, msgQ, sheetQ, bizQ, settings, standings, recipes, removed] = await Promise.all([
     loadRequests(businessId, addDaysYmd(pic.today, -7)), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,user_id,portal_enabled,status,custom_fields').eq('business_id', businessId),
     supabaseAdmin.from('staff_leave').select('id,staff_id,leave_type,start_date,end_date,status,approved_at,created_at,notes').eq('business_id', businessId).or(`approved_at.gte.${since(3)},created_at.gte.${since(3)}`).limit(200),
     supabaseAdmin.from('staff_announcements').select('id,title,body,priority,expires_at,created_at').eq('business_id', businessId).gte('created_at', since(7)).limit(50),
     supabaseAdmin.from('staff_messages').select('id,sender_id,recipient_id,is_broadcast,subject,body,created_at,thread_id,held_reason').eq('business_id', businessId).gte('created_at', since(1)).order('created_at', { ascending: false }).limit(300),
-    allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances').eq('business_id', businessId).gte('clock_in', since(14)).order('id')),
+    allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances,approved,approved_at,staff_confirmed_at').eq('business_id', businessId).gte('clock_in', since(14)).order('id')),
     supabaseAdmin.from('businesses').select('user_id').eq('id', businessId).maybeSingle(), readTeamSettings(businessId), loadStandings(businessId), recipeFacts(businessId),
+    supabaseAdmin.from('timesheet_edits').select('id,timesheet_id,staff_member_id,field,old_value,new_value,reason,edited_by_name,edited_at').eq('business_id', businessId).gte('edited_at', since(3)).limit(500),
   ])
-  for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)
+  for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ], ['timesheet_edits', removed]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)
   const staff = ((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; user_id: string | null; portal_enabled: boolean | null; status: string | null; custom_fields: unknown }>).filter(p => p.status !== 'terminated')
   const team: Person[] = staff.map(p => ({ id: p.id, first: p.preferred_name || p.first_name, last: p.last_name ?? '', user_id: p.user_id, login: !!p.user_id && p.portal_enabled === true && p.status === 'active', mode: quietModeOf(p.custom_fields), on_call: onCall(p.custom_fields) }))
-  const sheets = (sheetQ.data ?? []) as Array<{ id: string; staff_member_id: string | null; clock_in: string; clock_out: string | null; allowances: unknown }>
+  const sheets = (sheetQ.data ?? []) as Array<{ id: string; staff_member_id: string | null; clock_in: string; clock_out: string | null; allowances: unknown; approved: boolean | null; approved_at: string | null; staff_confirmed_at: string | null }>
   const active = new Set(staff.filter(p => p.status === 'active').map(p => p.id))
   return {
     now, tz: pic.timezone, today: pic.today, weeks: Array.from({ length: WEEKS_AHEAD }, (_, i) => addDaysYmd(monday, i * 7)),
@@ -74,6 +78,8 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
       .map(m => ({ ...m, members: m.thread_id ? settings.groups.find(g => g.id === m.thread_id)?.members : undefined })),
     owner_member: team.find(p => p.user_id && p.user_id === (bizQ.data as { user_id?: string } | null)?.user_id && !p.login)?.id ?? null,
     queries: sheets.flatMap(s => (s.staff_member_id ? questionsOn(s.allowances).map(q => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, at: q.at, text: q.text, day: localWallClock(s.clock_in, pic.timezone), answered: !!q.answer, answer: q.answer })) : [])),
+    hours: hoursChanges(sheets, (removed.data ?? []) as EditRow[], pic.timezone),
+    claims: sheets.flatMap(s => (s.staff_member_id ? claimsOn(s).filter(c => c.state === 'waiting').map(c => ({ staff_member_id: s.staff_member_id!, sheet_id: s.id, at: c.at, day: c.day, text: claimWords(c, c.day === localWallClock(s.clock_in, pic.timezone).slice(0, 10)) })) : [])),
     bank: staff.flatMap(p => { const b = (p.custom_fields as { bank_change?: { status?: string; asked_at?: string } } | null)?.bank_change; return b?.status === 'waiting' && b.asked_at ? [{ staff_id: p.id, asked_at: b.asked_at }] : [] }),
     money: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as { super_change?: { status?: string; asked_at?: string }; tax_form?: { declared_at?: string; applied_at?: string | null } }; return [...(c.super_change?.status === 'waiting' && c.super_change.asked_at ? [{ staff_id: p.id, what: 'super' as const, asked_at: c.super_change.asked_at }] : []), ...(c.tax_form?.declared_at && !c.tax_form.applied_at ? [{ staff_id: p.id, what: 'tax' as const, asked_at: c.tax_form.declared_at }] : [])] }),
     decided: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as Record<string, { status?: string; asked_at?: string; decided_at?: string } | undefined>; return (['bank', 'super'] as const).flatMap(what => { const r = c[what + '_change']; return r?.asked_at && r.decided_at && (r.status === 'confirmed' || r.status === 'refused') && now.getTime() - Date.parse(r.decided_at) < 7 * DAY ? [{ staff_id: p.id, what, asked_at: r.asked_at, status: r.status }] : [] }) }),

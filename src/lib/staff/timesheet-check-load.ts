@@ -13,6 +13,7 @@ import { weekSoFar } from './week-hours'
 import { ruleLines } from './clock-rules'
 import { buddySignals, clockIssues, type PunchFact } from './clock-checks'
 import { questionWords } from './timesheet-query'
+import { claimsOn, claimWords, type ClaimRow } from './hours-claims'
 import { checkSheet, markOverlaps, markSignals, type Checked, type PayContext, type SheetIn } from './timesheet-check'
 
 export interface CheckedDays { sheets: Checked[]; roster_published: boolean; team: TeamDays; pay: PayContext; /** TEAM-7 — published shifts that have finished with no clock-in against them, and no approved leave that day. */ absent: Absent[] }
@@ -22,7 +23,7 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
   const pay: PayContext = { awards: ctx.awards, state: ctx.state, timezone: tz }
   // TEAM-7 (bar 24) — read from the Monday, whatever day was asked for: overtime depends on what was already worked that week.
   const w = venueDayWindow(mondayOf(from), to, tz), asked = Date.parse(venueDayWindow(from, to, tz).from)
-  let q = supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,staff_name,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,approved,allowances')
+  let q = supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,staff_name,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,approved,approved_at,staff_confirmed_at,allowances')
     .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
   if (opts.staffId) q = q.eq('staff_member_id', opts.staffId)
   const [sheetQ, staffQ, team] = await Promise.all([
@@ -34,7 +35,10 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const staff = new Map(((staffQ.data ?? []) as Array<{ id: string; employment_type: string | null; pay_rate_cents: number | null; department?: string | null }>).map(s => [s.id, s]))
   const all = (sheetQ.data ?? []) as Array<SheetIn & { allowances: unknown }>, raw = all.filter(s => Date.parse(s.clock_in) >= asked)
-  const rows: SheetIn[] = raw.map(({ allowances, ...s }) => ({ ...s, finish_entered_later: finishedLater(allowances), from_phone: isFromPhone(allowances), extra: [...clockIssues(allowances, tz), ...ruleLines(allowances), ...(questionWords(allowances) ? [{ kind: 'query' as const, text: questionWords(allowances)! }] : [])] }))
+  // TEAM-8 — what the person says is wrong, still waiting. A missing day kept on another day's timesheet is dealt with once that day is there.
+  const dayAt = (s: { clock_in: string }) => localWallClock(s.clock_in, tz).slice(0, 10)
+  const wrong = (s: SheetIn & ClaimRow) => claimsOn(s).filter(c => c.state === 'waiting' && (c.day === dayAt(s) || !all.some(o => o.id !== s.id && o.staff_member_id === s.staff_member_id && dayAt(o) === c.day))).map(c => ({ kind: 'wrong' as const, text: claimWords(c, c.day === dayAt(s)) }))
+  const rows: SheetIn[] = raw.map(({ allowances, ...s }) => ({ ...s, finish_entered_later: finishedLater(allowances), from_phone: isFromPhone(allowances), extra: [...wrong({ ...s, allowances }), ...clockIssues(allowances, tz), ...ruleLines(allowances), ...(questionWords(allowances) ? [{ kind: 'query' as const, text: questionWords(allowances)! }] : [])] }))
   const published = team.shifts.filter(s => s.published)
   const now = (opts.now ?? new Date()).toISOString()
   // TEAM-3 — each person's own award minimum, and what was changed on a timesheet after the clock (edit history).
