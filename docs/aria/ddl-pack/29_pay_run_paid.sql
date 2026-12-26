@@ -1,3 +1,4 @@
+-- APPLIED 26 Dec 2026 (migration 20261226065446_finish_1_super_tiktok_bas_supplier_paid): all of it.
 -- 29_pay_run_paid.sql — TEAM-8 (staff portal, bar 17). DRAFT ONLY. NOT APPLIED. For the founder to approve; Claude in chat applies it (RULE 10a).
 --
 -- IN PLAIN WORDS

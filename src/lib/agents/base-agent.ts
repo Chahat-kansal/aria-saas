@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { computeCostCents } from '@/lib/aria/cost';
+import { resolveBackgroundModelId, roomFor, textOfContent } from '@/lib/ai/model-rules';
 import type { AgentType, AgentDecision, AgentDecisionInput, AgentRunResult, AgentSettings } from './types';
 
 export abstract class BaseAgent {
@@ -177,16 +178,17 @@ export abstract class BaseAgent {
     business_id?: string;
   }): Promise<string> {
     const t0 = Date.now();
-    const model = opts.model ?? 'claude-haiku-4-5-20251001';
+    // FINISH-1 — nobody waits on these, so the cheap tier is Haiku 5.5, with room for its thinking (model-rules.ts).
+    const model = resolveBackgroundModelId(opts.model ?? 'claude-haiku-4-5-20251001');
     try {
       const msg = await this.anthropic.messages.create({
         model,
-        max_tokens: opts.maxTokens ?? 256,
+        max_tokens: roomFor(model, opts.maxTokens ?? 256),
         system: opts.system,
         messages: [{ role: 'user', content: opts.user }],
       });
       const latencyMs = Date.now() - t0;
-      const raw = msg.content[0]?.type === 'text' ? msg.content[0].text : '';
+      const raw = textOfContent(msg.content); // a 5.5 reply can open with a thinking block
 
       if (opts.agent_key && opts.role) {
         // AI-COST-2 — was a private, hardcoded pricing table 4x too cheap on haiku ($0.25/$1.25 vs

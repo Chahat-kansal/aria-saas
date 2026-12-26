@@ -1,3 +1,4 @@
+-- APPLIED 26 Dec 2026 (migration 20261226065446_finish_1_super_tiktok_bas_supplier_paid): blocks 1, 2 and 3.
 -- DDL-PACK · 16 · BROKEN-WRITES-1 — the writes that cannot be fixed in code
 -- PROPOSED. NOT APPLIED. Written by the BROKEN-WRITES-1 run (23 Dec 2026); RULE 10a — Claude applies after founder yes.
 -- Every constraint and index name below was read live on 23 Dec 2026 (project nxfzippunqvqsvkmwtjv).

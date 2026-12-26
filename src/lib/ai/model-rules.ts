@@ -66,6 +66,20 @@ export function resolveCheapModelId(env: Record<string, string | undefined> = pr
 }
 
 /**
+ * FINISH-1 (26 Dec 2026, founder: "finish everything") — jobs nobody waits on (the daily report, the nightly agents) use Haiku 5.5: a tenth
+ * of the price of 4.5 and already answering every Ask question without a failure (7 of 7 in the four days read). `ARIA_BACKGROUND_MODEL=haiku-4-5`
+ * puts them back without a deploy of code. Only the cheap tier moves: a Sonnet or Opus job is returned as it came.
+ */
+export function resolveBackgroundModelId(modelId: string, env: Record<string, string | undefined> = process.env): string {
+  if (modelId !== HAIKU_45_MODEL_ID) return modelId
+  return (env.ARIA_BACKGROUND_MODEL ?? '').trim() === 'haiku-4-5' ? HAIKU_45_MODEL_ID : HAIKU_55_MODEL_ID
+}
+/** Its thinking counts toward max_tokens and it needs about 30% more tokens for the same words, so the caller's limit gets room for both. */
+export function roomFor(modelId: string, maxTokens: number): number {
+  return ADAPTIVE_ONLY.has(modelId) ? Math.ceil(maxTokens * 1.3) + 2000 : maxTokens
+}
+
+/**
  * MIND-2 (24 Dec 2026) — the model that answers a real question in Ask. Founder: "4 to 9 cents USD per question is a
  * lot". Haiku 5.5 thinks before it answers and costs $0.10 in / $0.50 out per MTok, a twentieth of Sonnet 5.5 and a
  * tenth of the Haiku 4.5 that answered most questions before. `ARIA_MIND_MODEL` moves it to Sonnet 5.5, Sonnet 4.6

@@ -183,7 +183,7 @@ If a column doesn't match any target, set target: null.
     const details = { source_label: source, mapping }
     const { data: migration, error } = await supabase.from('pos_migrations').insert({
       business_id: bid,
-      source: ['shopfront', 'square', 'lightspeed'].includes(source) ? source : 'shopfront',
+      source: ['shopfront', 'square', 'lightspeed', 'custom_csv'].includes(source) ? source : 'custom_csv',
       status: 'importing',
       unmatched_jsonb: details,
       started_at: new Date().toISOString(),

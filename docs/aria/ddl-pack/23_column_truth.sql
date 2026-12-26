@@ -1,3 +1,4 @@
+-- APPLIED 26 Dec 2026 (migration 20261226065446_finish_1_super_tiktok_bas_supplier_paid): blocks 1, 2 and 4 (3 is not needed: a sent invoice is kept in audit_logs and refused the second time; 5 is warehouse, parked).
 -- DDL-PACK · 23 · COLUMN-TRUTH — columns the code needs and the database does not have
 -- PROPOSED. NOT APPLIED. Written by the COLUMN-TRUTH run (24 Dec 2026); RULE 10a — Claude applies after founder yes.
 -- Read live on 24 Dec 2026 (project nxfzippunqvqsvkmwtjv). Each block stands alone: apply any one without the others.
