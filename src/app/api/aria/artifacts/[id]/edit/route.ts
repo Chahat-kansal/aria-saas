@@ -10,7 +10,7 @@ import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
-const Body = z.object({ instruction: z.string().optional(), find: z.string().max(2000).optional(), text: z.string().max(2000).optional(), action: z.string().optional(), versionId: z.string().optional(), fromVersionId: z.string().nullable().optional() }).passthrough()
+const Body = z.object({ instruction: z.string().optional(), find: z.string().max(2000).optional(), text: z.string().max(2000).optional(), nth: z.number().int().min(0).max(5000).optional(), action: z.string().optional(), versionId: z.string().optional(), fromVersionId: z.string().nullable().optional() }).passthrough()
 
 // BRAIN-8 — every change makes a NEW version (history is never rewritten or deleted):
 //   { "instruction": "make the headline bigger" }      → "Change this" (edit_instruction recorded)
@@ -40,9 +40,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     } else {
       const instruction = typeof body?.instruction === 'string' ? body.instruction.trim().slice(0, 4000) : ''
       // FREE-DESIGN-1 — words tapped and retyped by the owner: { find, text, instruction }. Placed by code, no model.
-      const swap = body?.find?.trim() && body.text?.trim() ? { find: body.find, text: body.text } : null
+      const swap = body?.find?.trim() && body.text?.trim() ? { find: body.find, text: body.text, nth: body.nth } : null
+      // Tapped, then told what to do with it: { find, nth, instruction }.
+      const tapped = !swap && body?.find?.trim() ? { words: body.find, nth: body.nth ?? 0 } : null
       if (instruction.length < 2) return NextResponse.json({ error: 'Say what to change.' }, { status: 400, headers: NO_STORE })
-      r = await editArtifact({ businessId: c.bid, userId: c.userId, artifactId, instruction, swap, fromVersionId: typeof body?.fromVersionId === 'string' ? body.fromVersionId : null })
+      r = await editArtifact({ businessId: c.bid, userId: c.userId, artifactId, instruction, swap, tapped, fromVersionId: typeof body?.fromVersionId === 'string' ? body.fromVersionId : null })
     }
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status, headers: NO_STORE })
     const o = r.outcome

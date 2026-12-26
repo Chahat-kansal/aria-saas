@@ -1,6 +1,6 @@
 // FREE-DESIGN-1 — a page the model designed is cleaned, filled from the records by code, and changed in place.
 import { describe, expect, it, vi } from 'vitest'
-import { applyPatch, bindDesign, cleanCss, designCatalogue, DIRECTIONS, fontLink, fromRecords, pageSize, pickDirections, readPatch, swapInSpec, swapWords, wantsNewLook } from './free'
+import { applyPatch, bindDesign, cleanCss, designCatalogue, DIRECTIONS, PRO_DIRECTIONS, fontLink, fromRecords, pageSize, pickDirections, readPatch, swapInSpec, swapWords, wantsFun, wantsNewLook } from './free'
 import { LEDGER } from '../artifacts.test'
 import { createArtifact, editArtifact, refreshArtifact, type EngineDeps } from '../engine'
 import { resolvePalette } from './tokens'
@@ -50,9 +50,17 @@ describe('nothing in a designed page can run or reach out', () => {
 
 describe('no two files alike', () => {
   it('skips looks used lately and changes with the seed', () => {
-    const recent = DIRECTIONS.slice(0, 6).map(d => d.id + ' something')
+    const recent = PRO_DIRECTIONS.slice(0, 6).map(d => d.id + ' something')
     for (const s of [1, 2, 99]) { const got = pickDirections(recent, s).map(d => d.id); expect(new Set(got).size).toBe(4); expect(got.some(id => recent.some(r => r.includes(id)))).toBe(false) }
     expect(pickDirections([], 1).map(d => d.id)).not.toEqual(pickDirections([], 2).map(d => d.id))
+  })
+  // Founder, 26 Dec 2026: professional by default and still different each time; the fun ones only when the owner asks.
+  it('is professional unless the owner asks for fun', () => {
+    const pro = new Set(PRO_DIRECTIONS.map(d => d.id)), playful = new Set(DIRECTIONS.map(d => d.id))
+    for (let s = 1; s < 40; s++) { expect(pickDirections([], s).every(d => pro.has(d.id))).toBe(true); expect(pickDirections([], s, 4, true).every(d => playful.has(d.id))).toBe(true) }
+    for (const t of ['make a best sellers report', 'a poster for our fun run', 'our vintage wine list', 'Christmas trading hours sign', 'price list as a pdf']) expect(wantsFun(t), t).toBe(false)
+    for (const t of ['a fun poster for Friday', 'chalkboard menu', 'something retro', '80s style flyer', 'be more creative with it']) expect(wantsFun(t), t).toBe(true)
+    expect(wantsFun('a fun poster', 'make it more professional')).toBe(false); expect(wantsFun('sales report', 'make it playful')).toBe(true)
   })
   it('sizes, fonts, and colours that follow into Word and charts', () => {
     expect(pageSize({ layout: 'deck' })).toMatchObject({ width: 1280, height: 720 }); expect(pageSize({ layout: 'poster', size: 'ig_post' })).toMatchObject({ width: 1080, height: 1350 })
@@ -101,7 +109,7 @@ describe('the whole way through', () => {
     return { deps, files, versions, head: () => head }
   }
   const make = (deps: EngineDeps) => createArtifact({ businessId: BID, userId: null, conversationId: null, request: 'make me a report', kind: 'pdf', title: 'R' }, deps)
-  const edit = (deps: EngineDeps, instruction: string, swap?: { find: string; text: string }) => editArtifact({ businessId: BID, userId: null, artifactId: AID, instruction, swap }, deps)
+  const edit = (deps: EngineDeps, instruction: string, swap?: { find: string; text: string; nth?: number }) => editArtifact({ businessId: BID, userId: null, artifactId: AID, instruction, swap }, deps)
 
   it('designs the page, remembers the look, and sends the size it is drawn at', async () => {
     const r = rig(), o = await make(r.deps)
@@ -126,10 +134,32 @@ describe('the whole way through', () => {
     const o = await refreshArtifact({ businessId: BID, userId: null, artifactId: AID }, r.deps)
     expect(o.ok && o.outcome.html).toContain('A$4,446.90'); expect(r.deps.writeDesign).toHaveBeenCalledTimes(1); expect(r.deps.critiquePage).toHaveBeenCalledTimes(1)
   })
-  it('a change to a record says where to change it, and the good version stays', async () => {
+  // TYPE-OVER — this asserted a refusal ("those words come from your own records"). The founder typed over a row number twice
+  // on 26 Dec 2026 and nothing changed. What the owner types on their own document now always lands.
+  it('words that came from the records can be typed over, with no model, and stay after a refresh', async () => {
     const r = rig(); await make(r.deps)
-    const o = await edit(r.deps, 'x', { find: 'Banana bread', text: 'Toast' })
-    expect(o.ok && o.outcome.status).toBe('failed'); expect(o.ok && o.outcome.statusNote).toMatch(/^Those words come from your own records/); expect(r.head().status).toBe('ready'); expect(r.deps.patchDesign).not.toHaveBeenCalled()
+    const o = await edit(r.deps, 'x', { find: 'Banana bread', text: 'Toast', nth: 1 })
+    expect(o.ok && o.outcome.status).toBe('ready'); expect(r.deps.patchDesign).not.toHaveBeenCalled(); expect(o.ok && o.outcome.spend.calls).toBe(0)
+    const page = o.ok ? o.outcome.html! : ''
+    expect(page.match(/Banana bread/g)).toHaveLength(2); /* its card and its chart label */ expect(page).toMatch(/<h3[^>]*>Banana bread<\/h3>/); expect(page).toMatch(/<td data-owner="1">Toast<\/td>/)
+    expect(o.ok && o.outcome.statusNote).toMatch(/Excel copies still show your recorded figures/)
+    const f = await refreshArtifact({ businessId: BID, userId: null, artifactId: AID }, r.deps)
+    expect(f.ok && f.outcome.html).toMatch(/Toast<\/td>/); expect(f.ok && f.outcome.html).toContain('A$4,446.90')
+  })
+  it('a figure can be typed over, and typed over again', async () => {
+    const r = rig(); await make(r.deps)
+    await edit(r.deps, 'x', { find: 'A$4,446.90', text: '$5,000' })
+    const o = await edit(r.deps, 'x', { find: '$5,000', text: '$6,000' })
+    expect(o.ok && o.outcome.html).toContain('$6,000'); expect(o.ok && o.outcome.html).not.toMatch(/4,446\.90|\$5,000/)
+    const f = await refreshArtifact({ businessId: BID, userId: null, artifactId: AID }, r.deps)
+    expect(f.ok && f.outcome.html).toContain('$6,000'); expect(f.ok && f.outcome.issues.filter(i => i.code === 'unverified_figure')).toEqual([])
+  })
+  it('"change X to Y" is done by code; a wish about looks still goes to the designer, told where the tapped words are', async () => {
+    const r = rig(); await make(r.deps)
+    const o = await edit(r.deps, 'Change Our week to Our best week')
+    expect(o.ok && o.outcome.html).toContain('Our best week'); expect(r.deps.patchDesign).not.toHaveBeenCalled()
+    await editArtifact({ businessId: BID, userId: null, artifactId: AID, instruction: 'make this bigger', tapped: { words: 'A$4,446.90', nth: 0 } }, r.deps)
+    expect((r.deps.patchDesign as ReturnType<typeof vi.fn>).mock.calls[0]![0].instruction).toContain('<b data-fig="revenue_7d">')
   })
   it('no designer → the template, and the note says so', async () => {
     const r = rig({ writeDesign: vi.fn(async () => ({ html: null, error: 'busy' })) }), o = await make(r.deps)

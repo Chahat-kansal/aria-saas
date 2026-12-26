@@ -12,7 +12,7 @@ import { PageFrame, type PageFrameHandle, type Tapped } from './PageFrame'
  *
  * The frame has NO allow-scripts: nothing in the document can run. An interactive page (scripts on) never opens here.
  */
-export type DocEdit = { instruction: string; find?: string; text?: string }
+export type DocEdit = { instruction: string; find?: string; text?: string; nth?: number }
 
 export default function DocPane({ title, html, layout, picture, busy, message, onEdit, onClose }: { title: string; html: string; layout?: string | null; /** The page is only a picture of the file. */ picture?: boolean; busy: boolean; message: string; onEdit: (edit: DocEdit) => Promise<boolean>; onClose: () => void }) {
   const page = useRef<PageFrameHandle>(null)
@@ -45,7 +45,10 @@ export default function DocPane({ title, html, layout, picture, busy, message, o
   const send = async () => {
     const w = wish.trim()
     if (!w || same || busy) return
-    if (await onEdit(target ? { instruction: tapInstruction(target.words, how, w), ...(swap ? { find: target.words, text: w } : {}) } : { instruction: w })) clear()
+    // The new words show on the page while they are saved, and come off again if they could not be.
+    const undo = swap ? page.current?.put(w) : undefined
+    if (await onEdit(target ? { instruction: tapInstruction(target.words, how, w), find: target.words, nth: target.nth, ...(swap ? { text: w } : {}) } : { instruction: w })) clear()
+    else undo?.()
   }
 
   return createPortal(
@@ -73,12 +76,12 @@ export default function DocPane({ title, html, layout, picture, busy, message, o
             aria-label={swap ? 'New words' : 'What to change'} placeholder={swap ? '' : target ? 'e.g. make this bigger' : 'e.g. bigger prices'} />
           <button type="submit" className="go" disabled={busy || !wish.trim() || same}>{busy ? 'Changing…' : 'Change'}</button>
         </form>
-        {target && <div className="acts"><button type="button" onClick={clear}>Cancel</button>{message && <p>{message}</p>}</div>}
+        {target && <div className="acts"><button type="button" onClick={clear}>Cancel</button>{message && <p role="alert">{message}</p>}</div>}
       </footer>
     </div>, document.body)
 }
 
-const CSS = `.aria-docpane{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--ax-c-panel,#fff);color:var(--ax-c-ink,#101828);font-family:Inter,system-ui,sans-serif;font-size:14px}
+const CSS = `.aria-docpane{position:fixed;inset:0;z-index:10050;display:flex;flex-direction:column;background:var(--ax-c-panel,#fff);color:var(--ax-c-ink,#101828);font-family:Inter,system-ui,sans-serif;font-size:14px}
 @media(min-width:1000px){.aria-docpane{left:50%;border-left:1px solid var(--ax-c-line,rgba(16,24,40,.14));box-shadow:-12px 0 32px rgba(16,24,40,.10)}}
 .aria-docpane header{display:flex;align-items:center;gap:0;padding:6px 4px 6px 16px;border-bottom:1px solid var(--ax-c-line,rgba(16,24,40,.1))}
 .aria-docpane header b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

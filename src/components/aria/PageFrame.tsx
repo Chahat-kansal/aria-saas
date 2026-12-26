@@ -9,9 +9,10 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref
  * The frame has no allow-scripts, so nothing in the document can run; `allow-same-origin` only lets this page read it.
  */
 const BLOCK = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,figcaption,button,a,span,b,strong,em,i,small,time,text,tspan,div'
-export interface PageFrameHandle { move: (dir: 1 | -1) => void; clear: () => void }
+export interface PageFrameHandle { move: (dir: 1 | -1) => void; clear: () => void; /** Show the new words on the page at once; call what it returns to take them off again. */ put: (text: string) => () => void }
 /** The words tapped: as they read on screen, and as they are written in the page. */
-export interface Tapped { shown: string; words: string }
+export interface Tapped { shown: string; words: string; /** Which of the places reading these words, counted as src/lib/artifacts/design/typed.ts counts them. */ nth: number }
+const squash = (s: string) => s.replace(/\s+/g, '')
 
 const WIDTH: Record<string, number> = { deck: 1280, dashboard: 1123, poster: 1123, reel: 1080 }
 export const pageWidth = (html: string, layout?: string | null) => Number(/data-page-w="(\d{3,4})"/.exec(html.slice(0, 4000))?.[1]) || WIDTH[layout ?? ''] || 794
@@ -32,9 +33,17 @@ export function PageFrame({ html, title, layout, zoom = 1, maxHeight, onTap, han
   }, [])
   const measure = useCallback(() => { const d = frame.current?.contentDocument; const h = d ? Math.max(d.body?.scrollHeight ?? 0, d.body?.offsetHeight ?? 0) : 0; if (h > 40) setTall(Math.min(h, 60_000)) }, [])
   const clear = useCallback(() => { if (marked.current) marked.current.style.outline = ''; marked.current = null }, [])
-  useEffect(() => { marked.current = null; setTall(0) }, [html])
+  // The height stays until the new page is measured: letting it go sent the reader back to the top after every change.
+  useEffect(() => { marked.current = null }, [html])
   useImperativeHandle(handle, () => ({
     clear,
+    put: text => {
+      const el = marked.current
+      if (!el) return () => {}
+      const was = [...el.childNodes]
+      el.textContent = text
+      return () => { el.replaceChildren(...was) }
+    },
     move: dir => {
       const el = box.current, d = frame.current?.contentDocument
       if (!el || !d) return
@@ -54,7 +63,10 @@ export function PageFrame({ html, title, layout, zoom = 1, maxHeight, onTap, han
     // A tap on empty space or a whole section is not a tap on words.
     if (!el || el === d.body || !words || words.length > 600) { onTap(null); return }
     el.style.outline = '3px solid #2563EB'; marked.current = el
-    onTap({ shown: shown.toLowerCase() === words.toLowerCase() ? words : shown, words })
+    const want = squash(words), spot = el
+    const same = [...d.body.querySelectorAll<HTMLElement>('*')].filter(n => squash(n.textContent ?? '') === want)
+    const nth = Math.max(0, same.filter(n => ![...n.children].some(c => squash(c.textContent ?? '') === want)).findIndex(n => spot.contains(n)))
+    onTap({ shown: shown.toLowerCase() === words.toLowerCase() ? words : shown, words, nth })
   }
 
   return (

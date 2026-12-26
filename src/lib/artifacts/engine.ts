@@ -33,7 +33,8 @@ import { runDedicated, dedicatedVersionData, type DedicatedKind } from './dedica
 import { loadBrandKit, type BrandKit } from './design/brand-kit'
 import { viewportFor, freezeReelHtml } from './design/sizes'
 import { writeSpec, critiquePage, writeSourceHtml, writeDesign, patchDesign, type ModelSpend } from './writer'
-import { applyPatch, bindDesign, designCatalogue, FREE_LAYOUTS, fromRecords, isFreeDesignOn, ownerFigures, pageSize, pickDirections, swapInSpec, swapWords, wantsNewLook } from './design/free'
+import { applyPatch, bindDesign, designCatalogue, FREE_LAYOUTS, fromRecords, isFreeDesignOn, ownerFigures, pageSize, pickDirections, swapInSpec, swapWords, wantsFun, wantsNewLook } from './design/free'
+import { plainSwap, reapplyTyped, typeOver, whereInPage } from './design/typed'
 import { buildDocx, buildPptx, buildXlsx, buildCsv } from './export/office'
 import { bindModelHtml, isSandboxEnabled, renderBoundHtmlInSandbox } from './sandbox-path'
 import {
@@ -157,7 +158,10 @@ interface RunInput {
   /** FREE-DESIGN-1 — the page source this version starts from, and every word the owner has asked with. */
   baseDesign?: SavedDesign | null
   /** The owner's own new words for words they tapped: no model call. */
-  swap?: { find: string; text: string } | null
+  swap?: { find: string; text: string; nth?: number } | null
+  /** TYPE-OVER — the finished page the owner was looking at, and where in it they tapped. */
+  shown?: string | null
+  where?: string | null
   /** refresh / revert: keep the spec, re-pull the ledger, no writer call. */
   keepSpec?: boolean
   parentVersionId?: string | null
@@ -201,6 +205,10 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
     }
   }
 
+  if (spec && !spec.typed && input.baseSpec?.typed) spec = { ...spec, typed: input.baseSpec.typed }
+  let lostWords: string[] = []
+  const putBack = (page: string) => { const t = reapplyTyped(page, spec?.typed); lostWords = t.lost.map(x => x.text); return t }
+
   // 3–5. SOURCE → RENDER → CHECK → LOOK AND FIX
   let html: string | null = null
   let pdf: Buffer | null = null, png: Buffer | null = null, pdfError: string | null = null
@@ -212,11 +220,29 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   let roundIssues: ArtifactCheckIssue[] = []
 
   let look: string | null = null
-  if (spec && !spec.blocked && (kept || (designOn && FREE_LAYOUTS.has(spec.layout) && !(deps.sandboxEnabled ?? isSandboxEnabled)() && !(input.keepSpec || input.swap || (input.createdBy === 'owner' && !redesign))))) {
-    const mine = ownerFigures(ownerWords.join(' \n '))
+  // TYPE-OVER — the owner's words go on the page they were looking at, exactly where they tapped. Nothing else moves: the
+  // page is not filled in again, so no other figure changes under them.
+  const over = spec && !spec.blocked && input.swap && input.shown ? typeOver(input.shown, input.swap.find, input.swap.text, input.swap.nth) : null
+  if (spec && over && input.swap) {
+    // Words of the page's own, there once, are changed in its source too, so later changes start from them.
+    const own = over.typed.of === 1 && !!kept && swapWords(kept.html, input.swap.find, input.swap.text)
+    const plan = over.typed.of === 1 ? swapInSpec(spec, input.swap.find, input.swap.text) : null
+    if (own) { designSource = own; spec = plan!.spec }
+    else if (!kept && plan?.hits) spec = plan.spec
+    else spec = { ...spec, typed: [...(spec.typed ?? []), over.typed] }
+    html = over.html; look = kept?.look ?? null; lookOk = true; renderedBy = 'in_process'
+    try {
+      const size = kept ? pageSize(spec) : null
+      const r = await (deps.renderInProcess ?? defaultRenderInProcess)(spec.layout === 'reel' ? freezeReelHtml(html, REEL_POSTER_T) : html, spec.layout, size ? { width: size.width, height: size.height, tall: size.many ? size.height * 3 : size.height } : viewportFor(spec))
+      pdf = r.pdf; png = r.png
+    } catch (e) { pdfError = (e as Error).message }
+  }
+  if (spec && !spec.blocked && !html && (kept || (designOn && FREE_LAYOUTS.has(spec.layout) && !(deps.sandboxEnabled ?? isSandboxEnabled)() && !(input.keepSpec || input.swap || (input.createdBy === 'owner' && !redesign))))) {
+    const mine = ownerFigures([...ownerWords, ...(spec.typed ?? []).map(t => t.text)].join(' \n '))
     const print = async (source: string) => {
       roundIssues = []
       const b = bindDesign(source, spec!, ledger, roundIssues, { brand, ownerWords: ownerWords.join(' \n '), now: deps.now?.() })
+      b.html = putBack(b.html).html
       // A figure the owner typed is theirs; it is not "unverified".
       roundIssues.push(...checkRenderedText(htmlToText(b.html), ledger).filter(i => i.code !== 'unverified_figure' || ![...mine].some(d => d && i.detail.replace(/,/g, '').includes(d))))
       const size = pageSize(spec!)
@@ -236,7 +262,7 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
         else if (next) spec = swapInSpec(spec, input.swap.find, input.swap.text).spec
       }
       if (!next && !why) {
-        const r = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: kept.html, instruction: input.editInstruction ?? '', catalogue: designCatalogue(ledger) }, spend)
+        const r = await (deps.patchDesign ?? patchDesign)({ businessId: input.businessId, html: kept.html, instruction: (input.editInstruction ?? '') + (input.where ? '\nIn the page source those words are the text inside: ' + input.where + '. A figure from the records is blank there until it is printed.' : ''), catalogue: designCatalogue(ledger) }, spend)
         const done = r.patch ? applyPatch(kept.html, r.patch) : null
         if (done?.applied) next = done.html
         else why = r.error ?? 'the change did not match anything on the page'
@@ -245,8 +271,9 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
     } else if (kept) { await print(kept.html); lookOk = true } else {
       const recent = await (deps.recentLooks ?? recentLooks)(input.businessId).catch(e => { console.error('[artifacts/engine] recent looks:', (e as Error).message); return [] as string[] })
       const seen = [...(input.baseDesign?.look ? [input.baseDesign.look] : []), ...recent.filter(r => r !== input.baseDesign?.look)]
+      const fun = wantsFun(input.request, input.editInstruction)
       const seed = parseInt(artifactId.replace(/\D/g, '').slice(0, 9) || '7', 10) + seen.length
-      const brief = { businessId: input.businessId, request: input.request, spec, catalogue: designCatalogue(ledger), brand, directions: pickDirections(seen, seed), recent: seen, instruction: input.editInstruction ?? null }
+      const brief = { businessId: input.businessId, request: input.request, spec, catalogue: designCatalogue(ledger), brand, directions: pickDirections(seen, seed, 4, fun), fun, recent: seen, instruction: input.editInstruction ?? null }
       const d = await (deps.writeDesign ?? writeDesign)(brief, spend)
       if (d.html) {
         designSource = d.html
@@ -302,8 +329,9 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
       } else {
         pageHtml = renderArtifactHtml(spec, ledger, roundIssues, renderOpts).html
       }
-      html = pageHtml!
-      roundIssues.push(...checkRenderedText(htmlToText(html), ledger))
+      html = putBack(pageHtml!).html
+      const typedFigures = ownerFigures((spec.typed ?? []).map(t => t.text).join(' \n '))
+      roundIssues.push(...checkRenderedText(htmlToText(html), ledger).filter(i => i.code !== 'unverified_figure' || ![...typedFigures].some(d => d && i.detail.replace(/,/g, '').includes(d))))
 
       if (renderedBy !== 'sandbox' || usedSandboxFallback) {
         try {
@@ -330,7 +358,7 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
       }
       const fix = await (deps.writeSpec ?? writeSpec)({ businessId: input.businessId, request: input.request, kind: spec.kind, layout: spec.layout, catalogue, prior: spec, critique: look.issues }, spend)
       if (!fix.spec || fix.spec.blocked) break
-      spec = fix.spec
+      spec = { ...fix.spec, ...(spec.typed ? { typed: spec.typed } : {}) }
     }
     issuesAll.push(...roundIssues)
     if (renderedBy === 'sandbox' && !usedSandboxFallback) sourceKind = 'html'
@@ -341,6 +369,9 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   if (kept && !spec && writerError) decided.note = writerError.charAt(0).toUpperCase() + writerError.slice(1) + '.'
 
   // 6. FILES
+  if (lostWords.length && spec?.typed && html) { const now = lostWords; spec = { ...spec, typed: spec.typed.filter(t => !now.includes(t.text)) }; decided.note = (decided.note ? decided.note + ' ' : '') + 'What you typed (' + now.slice(0, 3).map(w => '“' + w.slice(0, 40) + '”').join(', ') + ') is not on this version, because the words under it have changed.' }
+  if (spec?.typed?.length && html && formatsFor(spec.kind, true).some(f => f === 'docx' || f === 'xlsx' || f === 'pptx')) decided.note = (decided.note ? decided.note + ' ' : '') + 'The words you typed are on the PDF, picture and web page. The Word, PowerPoint and Excel copies still show your recorded figures.'
+
   const { figures: usedFigs, tables: usedTables } = spec ? specFigureKeys(spec) : { figures: [], tables: [] }
   const hasData = usedFigs.length + usedTables.length > 0
   const wanted = spec && html ? formatsFor(spec.kind, hasData) : []
@@ -481,7 +512,7 @@ async function baseVersion(businessId: string, artifactId: string, versionId: st
 export type EditResult = { ok: true; outcome: ArtifactOutcome } | { ok: false; status: 404 | 409; error: string }
 
 /** "Change this" — a new version from the current one (or a chosen one) plus the owner's instruction. */
-export async function editArtifact(p: { businessId: string; userId: string | null; artifactId: string; instruction: string; swap?: { find: string; text: string } | null; fromVersionId?: string | null }, deps: EngineDeps = {}): Promise<EditResult> {
+export async function editArtifact(p: { businessId: string; userId: string | null; artifactId: string; instruction: string; swap?: { find: string; text: string; nth?: number } | null; /** Words tapped before saying what to change about them. */ tapped?: { words: string; nth: number } | null; fromVersionId?: string | null }, deps: EngineDeps = {}): Promise<EditResult> {
   const ded = await dedicatedBase(p.businessId, p.artifactId, p.fromVersionId ?? null, deps)
   if (ded === 'not_found') return { ok: false, status: 404, error: 'Not found' }
   if (ded) {
@@ -496,11 +527,14 @@ export async function editArtifact(p: { businessId: string; userId: string | nul
   if (!b) return { ok: false, status: 404, error: 'Not found' }
   if (b.head.status === 'generating') return { ok: false, status: 409, error: 'This is still being made — try again in a moment.' }
   const kind = (b.spec?.kind ?? b.head.output_kind) as ArtifactKind
+  const shown = b.version?.source_text ?? (b.version?.id === b.head.current_version_id || !b.version ? b.head.render_html : null) ?? b.head.render_html ?? null
+  const swap: { find: string; text: string; nth?: number } | null = p.swap ?? (shown && !p.tapped && b.spec ? plainSwap(p.instruction, shown) : null)
+  const onPage = !!(swap && shown && b.spec && typeOver(shown, swap.find, swap.text, swap.nth))
   // A file made before FREE-DESIGN-1 has no page source: the words are changed in its plan, with no model call.
-  const old = p.swap && b.spec && !b.design ? swapInSpec(b.spec, p.swap.find, p.swap.text) : null
+  const old = swap && b.spec && !b.design && !onPage ? swapInSpec(b.spec, swap.find, swap.text) : null
   const outcome = await safeRun(p.artifactId, p.businessId, () => runPipeline(p.artifactId, {
     businessId: p.businessId, userId: p.userId, conversationId: b.head.conversation_id, request: b.head.task_prompt,
-    kind, layout: b.spec?.layout ?? LAYOUT_FOR_KIND[kind], baseSpec: old?.hits ? old.spec : b.spec, keepSpec: !!old?.hits, baseDesign: b.design, swap: b.design ? p.swap ?? null : null, editInstruction: p.instruction.slice(0, 4000),
+    kind, layout: b.spec?.layout ?? LAYOUT_FOR_KIND[kind], baseSpec: old?.hits ? old.spec : b.spec, keepSpec: !!old?.hits || (onPage && !b.design), baseDesign: b.design, swap: b.design || onPage ? swap ?? null : null, shown, where: p.tapped && shown ? whereInPage(shown, p.tapped.words, p.tapped.nth) : null, editInstruction: p.instruction.slice(0, 4000),
     parentVersionId: b.version?.id ?? null, createdBy: 'owner',
   }, deps), deps, false)
   return { ok: true, outcome }
