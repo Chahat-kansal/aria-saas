@@ -170,7 +170,7 @@ async function generatePDF(html: string): Promise<Buffer> {
   }
 }
 
-async function sendEmail(to: { name: string; email: string }[], subject: string, html: string, pdfBuffer: Buffer, filename: string): Promise<boolean> {
+async function sendEmail(to: { name: string; email: string }[], subject: string, html: string, pdfBuffer: Buffer, filename: string, once: string): Promise<boolean> {
   const resendKey = process.env.RESEND_API_KEY
   if (!resendKey) { console.warn('[send-scheduled-reports] RESEND_API_KEY not set'); return false }
 
@@ -180,7 +180,8 @@ async function sendEmail(to: { name: string; email: string }[], subject: string,
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+      // M24 — Resend sends an Idempotency-Key once in 24 hours. The claim below is the first barrier; this one covers a run killed between the send and its stamp.
+      headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': once },
       body: JSON.stringify({
         from: 'Aria <aria@ariaos.site>',
         to: toAddresses,
@@ -195,6 +196,30 @@ async function sendEmail(to: { name: string; email: string }[], subject: string,
     console.error('[send-scheduled-reports] send failed:', (e as Error).message)
     return false
   }
+}
+
+/**
+ * M24 — ONE SENDER PER REPORT. Each report is claimed before its PDF is made, in the UPDATE itself, so two runs at the same moment (the cron delivered
+ * twice, a retry, the older Inngest copy) cannot both send it. Before this the row was stamped only AFTER the send, which stopped the second run only
+ * if it came late enough.
+ *
+ * scheduled_pdf_reports: the due time is moved half an hour on while we work, longer than any run may last. If the run is killed, the report comes due
+ * again by itself; if it fails, it is put back at once. aria_scheduled_reports has no due time, only `last_sent_at`, so the claim is today's stamp.
+ */
+const CLAIM_MS = 30 * 60_000
+
+async function claim(table: 'scheduled_pdf_reports' | 'aria_scheduled_reports', id: string, column: 'next_send_at' | 'last_sent_at', was: string | null, held: string): Promise<boolean> {
+  const mine = supabaseAdmin.from(table).update({ [column]: held }).eq('id', id)
+  const { data, error } = await (was === null ? mine.is(column, null) : mine.eq(column, was)).select('id')
+  // Not knowing whether it is ours means not sending: a report a day late is better than two.
+  if (error) { console.error(`[send-scheduled-reports] could not claim ${table} ${id}, not sent:`, error.message); return false }
+  return (data ?? []).length === 1
+}
+
+/** Give a report back, but only if it is still ours: nothing went out, so it stays due as it was. */
+async function release(table: 'scheduled_pdf_reports' | 'aria_scheduled_reports', id: string, column: 'next_send_at' | 'last_sent_at', was: string | null, held: string): Promise<void> {
+  const { error } = await supabaseAdmin.from(table).update({ [column]: was }).eq('id', id).eq(column, held)
+  if (error) console.error(`[send-scheduled-reports] could not give back ${table} ${id}:`, error.message)
 }
 
 /**
@@ -215,7 +240,7 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
   // the prior select errored → this loop never ran). page_path drives whether it's an inventory report.
   const { data: due } = await supabaseAdmin
     .from('scheduled_pdf_reports')
-    .select('id, business_id, label, frequency, day_of_week, day_of_month, send_hour_aest, recipients, page_path, include_share_link')
+    .select('id, business_id, label, frequency, day_of_week, day_of_month, send_hour_aest, recipients, page_path, include_share_link, next_send_at')
     .eq('is_active', true)
     .lt('next_send_at', now.toISOString())
 
@@ -231,6 +256,9 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
   const yday = addDaysYmd(todayAEST(), -1)
 
   for (const report of due) {
+    const dueAt = report.next_send_at as string, held = new Date(Date.now() + CLAIM_MS).toISOString()
+    if (!(await claim('scheduled_pdf_reports', report.id as string, 'next_send_at', dueAt, held))) continue
+    let sending = false
     try {
       const [bizRes, ytdRes, monthRes] = await Promise.all([
         supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', report.business_id as string).maybeSingle(),
@@ -241,7 +269,7 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       ])
 
       const biz = bizRes.data
-      if (!biz) continue
+      if (!biz) { await release('scheduled_pdf_reports', report.id as string, 'next_send_at', dueAt, held); continue }
 
       const ytdSales = ytdRes.data ?? []
       const monthSales = monthRes.data ?? []
@@ -287,7 +315,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       const filename = `aria-report-${(report.label as string).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`
 
       const recipients = (report.recipients as { name: string; email: string }[]) ?? []
-      const ok = await sendEmail(recipients, subject, emailHtml, pdfBuffer, filename)
+      sending = true
+      const ok = await sendEmail(recipients, subject, emailHtml, pdfBuffer, filename, `scheduled-pdf/${report.id}/${now.toISOString().slice(0, 10)}`)
 
       const nextSend = computeNextSend(report.frequency as string, report.day_of_week as number | null, report.day_of_month as number | null, report.send_hour_aest as number ?? 8)
       await supabaseAdmin.from('scheduled_pdf_reports').update({
@@ -298,6 +327,7 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       if (ok) sent++
     } catch (e) {
       console.error(`[send-scheduled-reports] Failed for report ${report.id}:`, (e as Error).message)
+      if (!sending) await release('scheduled_pdf_reports', report.id as string, 'next_send_at', dueAt, held)
     }
   }
 
@@ -311,6 +341,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
     .eq('is_active', true)
 
   for (const sched of ariaSched ?? []) {
+    const before = (sched.last_sent_at as string | null) ?? null, stamp = now.toISOString()
+    let claimed = false, sending = false
     try {
       // LIVE-REPAIR-2 — a deliverable schedule belongs to the deliverable-aware sender
       // (api/crons/aria-intelligence). This loop builds a generic sales PDF for whatever row it is
@@ -343,6 +375,9 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
         : []
       if (recipients.length === 0) continue
 
+      claimed = await claim('aria_scheduled_reports', String(sched.id), 'last_sent_at', before, stamp)
+      if (!claimed) continue
+
       const [bizRes, ytdRes, monthRes] = await Promise.all([
         supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', String(sched.business_id)).maybeSingle(),
         // INTEL-COMPUTE-3 — same fix as the scheduled_pdf_reports loop above.
@@ -351,7 +386,7 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       ])
 
       const biz = bizRes.data
-      if (!biz) continue
+      if (!biz) { await release('aria_scheduled_reports', String(sched.id), 'last_sent_at', before, stamp); continue }
 
       const ytdSales2 = ytdRes.data ?? []
       const monthSales2 = monthRes.data ?? []
@@ -376,7 +411,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       const subject = reportLabel + ' — ' + month
 
       const recips = recipients.map((e: string) => ({ name: 'Report Recipient', email: e }))
-      const ok = await sendEmail(recips, subject, emailHtml, pdfBuffer, filename)
+      sending = true
+      const ok = await sendEmail(recips, subject, emailHtml, pdfBuffer, filename, `aria-scheduled/${sched.id}/${todayStr}`)
 
       await supabaseAdmin.from('aria_scheduled_reports').update({
         last_sent_at: now.toISOString(),
@@ -385,6 +421,7 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       if (ok) sent++
     } catch (e) {
       console.error('[send-scheduled-reports] aria_sched ' + String(sched.id) + ':', (e as Error).message)
+      if (claimed && !sending) await release('aria_scheduled_reports', String(sched.id), 'last_sent_at', before, stamp)
     }
   }
 

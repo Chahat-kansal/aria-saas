@@ -34,3 +34,11 @@ Branch `m24`, worktree `/home/claude/wt/m24`. Not pushed. No database change, no
 - The installed Inngest files are untouched.
 - `/api/cron/durable-check` (cron secret required, on no schedule) starts a run that touches nothing, starts it again, and says what happened.
 
+## Phase 1: the daily reports
+
+- `/api/cron/send-scheduled-reports` hands them to a run named by the hour. One implementation, the same file as before.
+- **Found and fixed: two runs at the same moment sent every report twice.** The row was stamped after the email, so the second run saw it as still due.
+  Each report is now claimed on its row before its PDF is made. If it fails it is given back; if the machine dies it comes due again after half an hour.
+  Resend also gets an `Idempotency-Key` per report per day (it keeps one for 24 hours, resend.com/docs, read 27 Dec 2026).
+- The older Inngest copy, should it ever be connected, goes through the same claim.
+
