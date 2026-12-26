@@ -5,14 +5,14 @@
 import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd } from '@/lib/date-au'
-import { accrualPerson, dayHoursOf, type PersonRow } from './leave-accrual-load'
+import { loadLeaveCounter } from './leave-count-load'
 import { shiftInstant, usableShifts } from './roster-shape'
 import type { Author } from './roster-history'
 import { changeDraft, editWeek } from './roster-store'
 import { mondayOf } from './schedule-week'
 import { loadPicture, openShiftRows, person, reprice, totalsFor, type Done, type TeamPicture } from './shift-requests-store'
 import type { ShiftEntry } from './roster'
-import { applyTimeOff, daysOff, gapsOf, goodWindow, offDuring, partNote, partOf, type TimeOff, type Window } from './time-off'
+import { applyTimeOff, gapsOf, goodWindow, offDuring, partNote, partOf, type TimeOff, type Window } from './time-off'
 import { whyNotFree } from './who-is-free'
 
 const no = (error: string, status = 409): { ok: false; error: string; status: number } => ({ ok: false, error, status })
@@ -58,10 +58,9 @@ export async function addTimeOff(businessId: string, ask: OffAsk, by: Author): P
   const start = `${ask.from}T${ask.part?.from ?? '00:00'}`, end = `${ask.to}T${ask.part?.to ?? '23:59'}`
   const had = pic.leave.find(l => l.staff_id === who.id && offDuring(l, start, end))
   if (had) return no(had.status === 'approved' ? `${who.name} already has time off then.` : `${who.name} has already asked for time off then. Approve that request instead.`)
-  const { data: m, error: mErr } = await supabaseAdmin.from('staff_members').select('employment_type,custom_fields').eq('id', who.id).eq('business_id', businessId).maybeSingle()
-  if (mErr) return no(mErr.message, 500)
   const mine = pic.days.shifts.filter(s => s.source === 'roster' && s.staff_member_id === who.id && !s.absent && offDuring({ start_date: ask.from, end_date: ask.to, part: ask.part }, s.start_time, s.end_time))
-  const days = ask.days ?? daysOff(mine, who.id, ask.from, ask.to, ask.part, m ? dayHoursOf(accrualPerson(m as unknown as PersonRow)) : null)
+  // TEAM-8 — counted the one way (leave-count.ts), the same as a request from their phone.
+  const days = ask.days ?? (await loadLeaveCounter(businessId, [who.id], ask.from, ask.to)).count(who.id, ask.from, ask.to, ask.part)?.days ?? null
   const at = new Date().toISOString()
   const { data, error } = await supabaseAdmin.from('staff_leave').insert({ business_id: businessId, staff_id: who.id, staff_name: who.name, leave_type: ask.leave_type, start_date: ask.from, end_date: ask.to, days_taken: days, status: 'approved', approved_at: at, approved_by: by.user_id, notes: partNote(ask.part, ask.note) }).select('id').single()
   if (error) return no(error.message, 500)
@@ -99,6 +98,22 @@ export async function putLeaveOnRoster(businessId: string, l: { id: string; staf
   const from = l.start_date < pic.today ? pic.today : l.start_date
   const { gaps: _gaps, ...r } = await markRoster(businessId, pic, mine, { staff_id: l.staff_id, from, to: l.end_date, part, leave_id: l.id, at: new Date().toISOString(), by: by.name }, by)
   return r
+}
+
+/**
+ * TEAM-8 — leave that was approved and is now cancelled: the shifts it marked "On leave" are theirs again. A shift that was cut back for part of a
+ * day is not put back together (nothing says what it was), and cover already found is left where it is: both are said.
+ */
+export async function takeLeaveOffRoster(businessId: string, l: { id: string; staff_id: string; start_date: string; end_date: string; notes?: string | null }, by: Author): Promise<{ back: number; missed: string[] }> {
+  const pic = await loadPicture(businessId, l.start_date, l.end_date), out = { back: 0, missed: [] as string[] }, done = new Set<string>(), mine = pic.days.shifts.filter(s => s.source === 'roster' && s.staff_member_id === l.staff_id && s.absent?.leave_id === l.id)
+  for (const s of mine) {
+    if (done.has(s.id)) continue
+    let n = 0, seen: string[] = []
+    const r = await editWeek(supabaseAdmin, businessId, s.week_start, pic.timezone, s.id, shifts => { n = 0; seen = shifts.map(k => k.id); return shifts.map(k => (k.staff_member_id === l.staff_id && k.absent?.leave_id === l.id ? (n++, { ...k, absent: null, declined_at: null, decline_reason: null }) : k)) }, totalsFor(pic.timezone), by)
+    if (r.ok) { out.back += n; seen.forEach(k => done.add(k)) } else out.missed.push(`${s.start_time.slice(0, 10)}: ${r.error}`)
+  }
+  if (partOf(l)) out.missed.push('Part of a day was taken off their shift. Set its hours back on the roster.')
+  return out
 }
 
 export interface AddReport { added: Array<{ day: string }>; skipped: Array<{ day: string; why: string }> }

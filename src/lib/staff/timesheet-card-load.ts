@@ -5,6 +5,8 @@ import { accrualPerson, baseRateCents, dayHoursOf, type PersonRow } from './leav
 import { loadLeaveBalances } from './leave-balance'
 import { PAID_LEAVE } from './pay-extras'
 import { partOf } from './time-off'
+import { COUNTED_FROM, daysOn } from './leave-count'
+import { loadLeaveCounter } from './leave-count-load'
 import { mondayOf } from './schedule-week'
 import { historyLines, loadCheckedDays } from './timesheet-check-load'
 import { allRowsFor } from '@/lib/pos/read-all'
@@ -14,7 +16,6 @@ import { asEntry, groupEdits, readEdits } from './timesheet-edits'
 import { entriesOf } from './time-clock'
 import { cardSheet, LEAVE_WORDS, mergeLines, type CardDay, type CardLine, type Timecard } from './timesheet-card'
 
-const days = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000) + 1
 const minutes = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
 
 /**
@@ -34,14 +35,18 @@ export async function loadTimecard(businessId: string, staffId: string, week: st
 
   const [checked, leaveQ, balances] = await Promise.all([
     loadCheckedDays(businessId, from, to, { staffId, now: opts.now }),
-    supabaseAdmin.from('staff_leave').select('id,staff_id,start_date,end_date,leave_type,status,notes,days_taken').eq('business_id', businessId).eq('staff_id', staffId).in('status', ['approved', 'pending']).lte('start_date', to).gte('end_date', from),
+    supabaseAdmin.from('staff_leave').select('id,staff_id,start_date,end_date,leave_type,status,notes,days_taken,created_at').eq('business_id', businessId).eq('staff_id', staffId).in('status', ['approved', 'pending']).lte('start_date', to).gte('end_date', from),
     loadLeaveBalances(businessId, staffId, opts.now),
   ])
   if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
   // The old accrual job stored a credit as a one-day approved leave row; nobody is away on those days (as rostered.ts loadAbsences).
-  const leaveRows = ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string; notes: string | null; days_taken: number | string | null }>)
+  const leaveRows = ((leaveQ.data ?? []) as Array<{ id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string; notes: string | null; days_taken: number | string | null; created_at?: string | null }>)
     .filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual').map(l => ({ ...l, part: partOf(l) }))
   const dayHours = dayHoursOf(accrualPerson(me)), rate = baseRateCents(me)
+  // TEAM-8 — which days a leave uses, counted the way it was when it was asked for. Older leave keeps its even spread (daysOn).
+  const counted = leaveRows.filter(l => String(l.created_at ?? '').slice(0, 10) >= COUNTED_FROM && l.start_date !== l.end_date)
+  const counter = counted.length ? await loadLeaveCounter(businessId, [staffId], counted.reduce((m, l) => (l.start_date < m ? l.start_date : m), from), counted.reduce((m, l) => (l.end_date > m ? l.end_date : m), to), opts.now) : null
+  const countOf = new Map(counted.map(l => [l.id, counter!.count(staffId, l.start_date, l.end_date, l.part)]))
   const own = !!opts.viewerStaffId && opts.viewerStaffId === staffId
   // Jobs 8 and 9 — the marks on this week's timesheets (confirmed, paid), the period, the change table and any corrections.
   const ids = checked.sheets.map(s => s.id), tz = checked.pay.timezone
@@ -61,10 +66,11 @@ export async function loadTimecard(businessId: string, staffId: string, week: st
       .map(s => ({ start: s.start_time.slice(11, 16), end: s.end_time.slice(11, 16), break_min: Number(s.break_minutes) || 0, role: s.role ?? null }))
     const leaveLines: CardLine[] = [], leave: CardDay['leave'] = []
     for (const l of leaveRows.filter(x => x.start_date <= day && x.end_date >= day)) {
-      const taken = Number(l.days_taken)
+      const taken = l.days_taken == null ? NaN : Number(l.days_taken), used = taken > 0 ? daysOn({ ...l, days_taken: taken }, [day], countOf.get(l.id) ?? null) : null
+      if (used === 0) continue   // a day off they would have had anyway
       // A part-day is its own hours. A whole day is the person's usual day; unknown when that is not set.
       const hours = l.part ? +((minutes(l.part.to) - minutes(l.part.from)) / 60).toFixed(2)
-        : dayHours == null ? null : +(dayHours * (Number.isFinite(taken) && taken > 0 ? taken / days(l.start_date, l.end_date) : 1)).toFixed(2)
+        : dayHours == null ? null : +(dayHours * (used ?? 1)).toFixed(2)
       const name = LEAVE_WORDS[l.leave_type] ?? l.leave_type
       const paid = l.status === 'approved' && PAID_LEAVE.has(l.leave_type) && (me.employment_type === 'full_time' || me.employment_type === 'part_time')
       const why = l.status !== 'approved' ? `${name}, waiting for an answer: not paid until it is approved.`

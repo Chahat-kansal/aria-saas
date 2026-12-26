@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadLeaveBalances } from '@/lib/staff/leave-balance'
 import { leaveToShown } from '@/lib/staff/leave-status'
+import { askForLeave } from '@/lib/staff/leave-ask'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalSession } from '@/lib/staff-portal/session'
 import { z } from 'zod'
@@ -38,24 +39,10 @@ async function _POST(req: Request) {
   const bodyParse = await validateOptionalBody(req, LeaveBody)
   if ('error' in bodyParse) return bodyParse.error
   const body = bodyParse.data
-  const { leave_type, start_date, end_date, notes } = body
-  if (!start_date || !end_date) return NextResponse.json({ error: 'start_date and end_date required' }, { status: 400 })
-
-  const daysTaken = Math.max(1, Math.round((new Date(end_date).getTime() - new Date(start_date).getTime()) / 86400000) + 1)
-
-  const { data, error } = await supabaseAdmin.from('staff_leave').insert({
-    business_id: identity.business_id,
-    staff_id: identity.staff_member_id,
-    leave_type: String(leave_type ?? 'annual'),
-    start_date: String(start_date),
-    end_date: String(end_date),
-    days_taken: daysTaken,
-    notes: notes ? String(notes).slice(0, 500) : null,
-    status: 'pending',
-  }).select('id, leave_type, start_date, end_date, days_taken, status').single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ leave: data }, { status: 201 })
+  // TEAM-8 — the same request as the staff app makes: counted, checked and refused the same way.
+  const r = await askForLeave({ business_id: identity.business_id, staff_member_id: identity.staff_member_id }, body)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  return NextResponse.json({ leave: r.leave }, { status: 201 })
 }
 
 export const GET = withErrorCapture('staff-portal/leave', _GET)

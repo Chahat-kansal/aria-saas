@@ -24,7 +24,7 @@ import { fillWeek, onlyFixed, patternKey, shiftsIn, type Pattern } from './roste
 import { keepPatternsFilled } from './roster-pattern-store'
 import { copyShift, exchange, exchangeProblems, heldFast, repeatPlan } from './shift-edits'
 import { withParts } from './shift-parts'
-import { applyTimeOff, daysOff, gapsOf, partNote, partOf } from './time-off'
+import { applyTimeOff, gapsOf, partNote, partOf } from './time-off'
 import { loadAttention } from './attention'
 
 type J = Record<string, any>
@@ -53,7 +53,7 @@ describe('time off on a shift', () => {
   })
   it('a whole day leaves the shift standing empty, and never says why', () => { const r = applyTimeOff([sh('1', ANA, d(1)), sh('2', BEN, d(1))], off({}), true, () => 'n'); expect(r.empty).toHaveLength(1); expect(r.shifts[0].absent).toMatchObject({ reason: 'On leave', leave_id: 'L' }); expect(r.shifts[1].absent).toBeUndefined(); expect(gapsOf([sh('1', ANA, d(1), '09:00', '15:00', { break_minutes: 30 })], off({}))).toMatchObject([{ start: '09:00', end: '15:00', break_minutes: 30 }]) })
   it('the hours are read back from the note, and an ordinary note is whole days', () => { const n = partNote({ from: '11:00', to: '13:00' }, 'Dentist'); expect(partOf({ start_date: d(1), end_date: d(1), notes: n })).toEqual({ from: '11:00', to: '13:00' }); expect(partOf({ start_date: d(1), end_date: d(1), notes: 'Part day maybe' })).toBeNull(); expect(partOf({ start_date: d(1), end_date: d(2), notes: n })).toBeNull() })
-  it('part of a day with no usual day on file is unknown, not a guess', () => { expect(daysOff([], ANA, d(1), d(1), { from: '11:00', to: '13:00' }, null)).toBeNull(); expect(daysOff([], ANA, d(1), d(1), { from: '11:00', to: '13:00' }, 8)).toBe(.25) })
+  // Days off a balance are counted in leave-count.ts now (one way for both sides): leave-count.test.ts.
 })
 
 describe('repeating weeks', () => {

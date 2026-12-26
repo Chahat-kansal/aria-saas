@@ -157,7 +157,7 @@ export interface Facts {
   free: FreeCheck
   /** Why this person can't ask for this open shift (skill, certificate). null = they can. */
   unfit?: (staffId: string, shift: { id: string; start_time: string }) => string | null
-  leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string }>
+  leave: Array<{ id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; status: string; decided_at: string | null; created_at: string; /** Why it was declined. */ why?: string | null; /** The manager said no to cancelling it, on this date. */ kept?: string | null }>
   /** Certificates that are close to their expiry date or past it (the newest of each kind only). */
   /** TEAM-3 — handbook pages to read and papers the owner asked for (handbook.ts), already worded. */
   todo?: Array<{ staff_id: string; key: string; body: string }>
@@ -220,9 +220,11 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     }
   }
   for (const l of f.leave) {
-    if (l.staff_id !== me || !recent(l.decided_at, 3) || (l.status !== 'approved' && l.status !== 'rejected')) continue
+    if (l.staff_id !== me || !recent(l.decided_at, 3) || (l.status !== 'approved' && l.status !== 'rejected' && l.status !== 'cancelled')) continue
     const what = `${LEAVE_WORDS[l.leave_type] ?? 'leave'} for ${span(l.start_date, l.end_date)}`
-    out.push({ key: `leave|${l.id}|${l.status}`, kind: 'leave', body: l.status === 'approved' ? `Your ${what} was approved.` : `Your ${what} was not approved. Your roster stays as it is.` })
+    if (l.status === 'approved' && l.kept) { out.push({ key: `leave|${l.id}|kept|${l.kept}`, kind: 'leave', body: `Your ${what} was not cancelled, so it still stands. Talk to your manager if you need to.` }); continue }
+    if (l.status === 'cancelled') { out.push({ key: `leave|${l.id}|cancelled`, kind: 'leave', body: `Your ${what} has been cancelled, as you asked. Check your shifts for that time.` }); continue }
+    out.push({ key: `leave|${l.id}|${l.status}`, kind: 'leave', body: l.status === 'approved' ? `Your ${what} was approved.` : `Your ${what} was not approved${l.why ? `: “${cut(l.why, 160)}”` : ''}. Your roster stays as it is.` })
   }
   for (const q of f.queries) if (q.staff_member_id === me && !q.answered && recent(q.at, 14)) out.push({ key: `query|${q.sheet_id}|${q.at}`, kind: 'query', body: `Your manager has a question about your hours on ${day(q.day)}: “${cut(q.text, 160)}” Answer it under Hours.` })
   for (const x of f.todo ?? []) if (x.staff_id === me) out.push({ key: x.key, kind: 'todo', body: x.body })

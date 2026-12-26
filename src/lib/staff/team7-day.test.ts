@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('./t
 vi.mock('@/lib/supabase-server', async () => { const { fakeDb } = await import('./team3-fake-db'); return { createServerSupabaseClient: () => fakeDb } })
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f }))
-vi.mock('./notices-store', () => ({ syncNotices: async () => ({}) }))
+vi.mock('./notices-store', () => ({ syncNotices: async () => ({}), noticeNow: async () => undefined }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: async () => null }))
 import { COLUMNS, reset, rowsOf, state } from './team3-fake-db'
 import { GET as GETin } from '@/app/api/staff/whos-in/route'

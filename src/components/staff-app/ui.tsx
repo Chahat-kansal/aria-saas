@@ -17,6 +17,7 @@ import Link from 'next/link'
 import { Children, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { timesOf } from '@/lib/staff/dayline'
 import { hatchOf, LOOKS } from '@/lib/staff/schedule-look'
+import { LoadError, loadJson } from '@/lib/ui/load-json'
 
 const B = LOOKS.board
 export const T = {
@@ -64,11 +65,12 @@ export function useLoad<D>(url: string | null): { state: 'loading' | 'ok' | 'fai
     if (!url) return
     const mine = ++turn.current; setX(v => (v.data ? v : { ...v, state: 'loading' }))
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(WAIT) })
-      if (r.status === 401 || r.status === 403) { if (mine === turn.current) setX({ state: 'denied', data: null, stale: false }); return }
-      if (!r.ok) throw new Error()
-      const data = await r.json() as D; if (mine === turn.current) setX({ state: 'ok', data, stale: false })
-    } catch { if (mine === turn.current) setX(v => (v.data ? { ...v, stale: true } : { state: 'failed', data: null, stale: false })) }
+      const data = await loadJson<D>(url, { timeoutMs: WAIT, partial: true }); if (mine === turn.current) setX({ state: 'ok', data, stale: false })
+    } catch (e) {
+      if (mine !== turn.current) return
+      if (e instanceof LoadError && (e.status === 401 || e.status === 403)) { setX({ state: 'denied', data: null, stale: false }); return }
+      setX(v => (v.data ? { ...v, stale: true } : { state: 'failed', data: null, stale: false }))
+    }
   }, [url])
   useEffect(() => { void reload() }, [reload])
   const set = useCallback((data: D) => { turn.current++; setX({ state: 'ok', data, stale: false }) }, [])
