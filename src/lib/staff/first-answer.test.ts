@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => ({
 }) }))
 vi.mock('./portal-home', () => ({ loadHome: async (id: { staff_member_id: string }) => { S.asked.push(id); return S.home ? S.home(id) : { me: { id: id.staff_member_id } } } }))
 import { canRead, firstAnswer } from './first-answer'
-import { FIRST_MARK, FIRST_PATH, HOME_PATH, seenPath, WORKER_COOKIE } from './first-path'
+import { FIRST_MARK, FIRST_PATH, HOME_PATH, PLAIN, SEND_PATH, seenPath, WORKER_COOKIE } from './first-path'
 
 const SRC = path.resolve(__dirname, '../..'), read = (f: string) => readFileSync(path.resolve(SRC, f), 'utf8')
 const jwt = (o: object) => ['e30', Buffer.from(JSON.stringify(o)).toString('base64url'), 'x'].join('.'), cookie = (secs: number, name = 'sb-abc-auth-token') => [{ name, value: 'base64-' + Buffer.from(JSON.stringify({ expires_at: Math.floor(Date.now() / 1000) + secs })).toString('base64url') }]
@@ -49,9 +49,17 @@ describe('where it is sent and kept', () => {
     const own = read('lib/staff/first-answer.ts'), api = read('app/api/staff/portal/home/route.ts'); for (const w of ["resolvePortalIdentity", "loadHome(me)"]) { expect(own).toContain(w); expect(api).toContain(w) }
     for (const f of ['page.tsx', 'layout.tsx']) { const s = read('app/staff-first-answer/' + f); expect(s, f).toContain("export const dynamic = 'force-dynamic'"); expect(s, f).not.toMatch(/revalidate|unstable_cache|generateStaticParams|force-static|force-cache/) }; expect(own).not.toMatch(/unstable_cache|cache\(/)
   })
+  it('it is handed over saying that no worker may keep it, with the person’s own login and nothing else of theirs; if it cannot be had, the plain page, once', async () => {
+    const { GET } = await import('@/app/staff-first-answer/send/route'), { NextRequest } = await import('next/server'), asked: Array<[string, Headers]> = []; vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const ask = async (answer: () => Response | Promise<Response>) => { vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { asked.push([u, new Headers(i.headers)]); expect(i.cache).toBe('no-store'); return answer() }); try { return await GET(new NextRequest('http://t' + SEND_PATH + '?from=x', { headers: { cookie: 'a=1', 'accept-language': 'hi', 'x-other': 'no' } })) } finally { vi.unstubAllGlobals() } }
+    const html = { 'content-type': 'text/html; charset=utf-8', link: '</font.woff2>; rel=preload', vary: 'RSC' }, ok = await ask(() => new Response('Sam 8 am', { headers: html }))
+    expect([ok.status, await ok.text(), ok.headers.get('vary'), ok.headers.get('link')]).toEqual([200, 'Sam 8 am', '*', null]); expect(ok.headers.get('cache-control')).toMatch(/private.*no-store/)
+    expect([asked[0][0], asked[0][1].get('cookie'), asked[0][1].get('x-other')]).toEqual(['http://t' + FIRST_PATH + '?from=x', 'a=1', null])
+    for (const bad of [() => new Response('x', { status: 500, headers: html }), () => new Response(null, { status: 307, headers: { location: '/login' } }), () => new Response('{}', { headers: { 'content-type': 'application/json' } }), () => { throw new TypeError('no way through') }]) { const r = await ask(bad); expect([r.status, r.headers.get('location'), r.headers.get('vary')]).toEqual([307, `${HOME_PATH}?from=x&${PLAIN}=1`, '*']) }
+  })
   it('only a browser opening Home, on a phone without the app’s worker, is answered with it', async () => {
     const conf = (await import(/* @vite-ignore */ path.resolve(SRC, '../next.config.mjs'))).default as { rewrites: () => Promise<{ beforeFiles: unknown[] } & Record<string, unknown>> }
-    expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: FIRST_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }, { type: 'header', key: 'sec-ch-ua' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }] }] })
+    expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: SEND_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }, { type: 'query', key: PLAIN }] }] })
     expect([FIRST_PATH, '/staff/portal/schedule', null].map(seenPath)).toEqual([HOME_PATH, '/staff/portal/schedule', '']); expect(read('app/staff/portal/page.tsx')).not.toMatch(/firstAnswer|cookies|headers/)
   })
 })
