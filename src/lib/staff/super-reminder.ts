@@ -1,5 +1,6 @@
 /** M15 — reminders to the owner about super on pay runs: one before the date and one after it, per run, never twice. Called by the bas-monitor cron. Nothing goes to staff, funds or the ATO. */
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRows } from '@/lib/pos/read-all'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { addDaysYmd, formatAuDate } from '@/lib/date-au'
 import { loadSuperRuns } from './pay-super-load'
@@ -16,9 +17,9 @@ export async function remindSuper(businessId: string, now = new Date()): Promise
       ? { r, title: `Super for the pay of ${pay} is past its date`, subtitle: `${money} is not marked as sent. The funds had to have it by ${formatAuDate(r.due!)}. If you have sent it, mark it on the pay run. If not, pay the funds as soon as you can.` }
       : { r, title: `Super for the pay of ${pay} is due soon`, subtitle: `${money} must be in the funds by ${formatAuDate(r.due!)}. Send it a few days before, then mark it on the pay run. Aria does not pay it.` }
   })
-  const { data, error } = await supabaseAdmin.from('aria_autopilot_actions').select('title').eq('business_id', businessId).eq('action_type', 'super_reminder').in('title', wanted.map(w => w.title))
+  const { data, error } = await allRows<{ title: string }>(supabaseAdmin.from('aria_autopilot_actions').select('title').eq('business_id', businessId).eq('action_type', 'super_reminder').in('title', wanted.map(w => w.title)).order('id'))
   if (error) throw new Error('reminders read failed: ' + error.message)   // not knowing what was said is no reason to say it again
-  const said = new Set(((data ?? []) as Array<{ title: string }>).map(x => x.title))
+  const said = new Set((data ?? []).map(x => x.title))
   let n = 0
   for (const w of wanted) {
     if (said.has(w.title)) continue

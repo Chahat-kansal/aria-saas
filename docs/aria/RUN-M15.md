@@ -47,6 +47,7 @@ Two existing dates in `team3-pay.test.ts` changed (30 Dec to 4 Jan, 29 Dec to 31
 
 ## Checks
 - Mutations: 26 (P1 to P21, S1 to S5 in the test files' order). 25 went red the first time. P15 (a draft can be marked) stayed green, because the write itself also refuses a draft. The test now asks for the guard's own words, and it goes red.
+- Gates: tsc 0, eslint clean. Full suite with both sprints in: 9,560 of 9,562. The two were a rule against reads that can be cut short (the reminder) and a list of pages (the new page). Both fixed, and those groups run again: 526 of 526. `npm run build` was not run here.
 - Sweep: every place that worked out or showed a super date: `superDueDate` (3 callers), `payment_due_date` (agent, cron, BAS page). `api/agents/bas/super` only passes it on.
 
 ## Not done, and why
@@ -54,7 +55,7 @@ Two existing dates in `team3-pay.test.ts` changed (30 Dec to 4 Jan, 29 Dec to 31
 - Under 18s working 30 hours a week or less, the yearly earnings cap ($270,830 in 2026-27), salary sacrifice, extra payments outside the usual pay days, and a person changing fund: not worked out. The screen says Aria does not work out unusual pay days.
 - Aria sees a new starter only when their start date is inside the days the run pays. Anyone else gets the earlier, ordinary date.
 - Dates after 2027 may be too early where states have not published holidays, never too late. The screen says so.
-- Not looked at in a signed-in browser. The screens were drawn in tests with the real components.
+- Not looked at in a signed-in browser. The screens were drawn with the real components and made-up data at 390 and 820 wide, and looked at.
 
 ## For an adviser (accountant or payroll specialist)
 1. Super on overtime, penalty rates, leave loading and allowances: which parts of this shop's pay are qualifying earnings.
