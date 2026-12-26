@@ -3,6 +3,8 @@
  * server has already put the person's next shift in the page. Everything else (moving about in the app, the worker's kept copy, a phone the worker looks after) gets the plain page.
  */
 export const HOME_PATH = '/staff/portal', FIRST_PATH = '/staff-first-answer'
+/** Who hands it over: app/staff-first-answer/send says on it that no worker may keep it. PLAIN in the address = the first page could not be had: give the plain one, and do not try again. */
+export const SEND_PATH = FIRST_PATH + '/send', PLAIN = 'plain'
 /** Set once the app's worker is in charge of this phone: from then on the plain page is asked for, so nobody's shifts are ever in a page the worker keeps. */
 export const WORKER_COOKIE = 'aria-staff-app'
 /** The language this phone is set to, said to the server. The choice itself is in the phone's own storage. */
