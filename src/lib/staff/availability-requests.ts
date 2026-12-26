@@ -42,6 +42,22 @@ export async function loadAvailabilityAsks(businessId: string, today: string): P
   return groupAsks((data ?? []) as StoredAvailability[], today)
 }
 
+/** The requests answered since then, for the person's own inbox. What the owner enters themselves has no `decided_at`, so it is never news. */
+export async function loadAnswered(businessId: string, since: string): Promise<Array<{ id: string; staff_id: string; at: string; yes: boolean; when: string | null; date: string | null }>> {
+  if (!(await availabilityIsAsked())) return []
+  const { data, error } = await supabaseAdmin.from('staff_availability').select('*').eq('business_id', businessId).in('status', ['approved', 'declined']).gte('decided_at', since).order('id').limit(500)
+  if (error) throw new Error('staff_availability read failed: ' + error.message)
+  const by = new Map<string, Array<StoredAvailability & { decided_at: string }>>()
+  for (const r of (data ?? []) as Array<StoredAvailability & { decided_at: string }>) { const k = r.specific_date ? r.id : `week ${r.staff_member_id} ${r.decided_at}`; by.set(k, [...(by.get(k) ?? []), r]) }
+  const WD = DAY.map(d => d.slice(0, 3)), MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  return [...by.values()].map(([r]) => {
+    const d = r.specific_date ? new Date(r.specific_date.slice(0, 10) + 'T12:00:00Z') : null, all = cantWords(r) === 'All day'
+    // Written like every other notice: "Tue 29 Dec 17:00–24:00".
+    const when = d ? `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}${all ? '' : ` ${(r.unavailable_from ?? '00:00').slice(0, 5)}–${/^23:59/.test(r.unavailable_until ?? '23:59') ? '24:00' : r.unavailable_until!.slice(0, 5)}`}` : null
+    return { id: r.id, staff_id: r.staff_member_id, at: r.decided_at, yes: r.status === 'approved', when, date: r.specific_date ?? null }
+  })
+}
+
 /** The owner's yes or no. Yes to a repeating week replaces the approved one; until every new day is in, the old week still stands. */
 export async function decideAvailability(businessId: string, id: string, approve: boolean, by: string): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
   const no = (error: string, status = 409) => ({ ok: false as const, error, status })

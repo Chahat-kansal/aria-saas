@@ -5,15 +5,13 @@ import type { OwnShift } from '@/lib/staff/portal'
 import type { MyAsk } from '@/lib/staff/my-asks'
 import { loadJson } from '@/lib/ui/load-json'
 import { Btn, Card, dayWords, FIELD, fs, Group, hm, Label, Note, Own, send, Sheet, ShiftBar, T, whenWords } from './ui'
+import { around, HERE } from './around'
 import { useWords } from './words'
 
 interface Mate { id: string; name: string; busy: string | null; swaps: Array<{ id: string; start: string; end: string; role: string | null }> }
 /** Shown in the person's language, sent to the manager in English. */
 const REASONS = ['I’m sick', 'Family needs me', 'I have something else on', 'I need the rest'] as const
 
-/** A name inside a sentence of ours: only the sentence is put into the language. `text` holds HERE where the name goes. */
-export const HERE = '\u0001'
-export const around = (text: string, node: React.ReactNode) => { const [a, b] = text.split(HERE); return <>{a}<Own>{node}</Own>{b}</> }
 /** "Waiting for Ben." */
 export function Waits({ ask }: { ask: MyAsk }) {
   const { w } = useWords()

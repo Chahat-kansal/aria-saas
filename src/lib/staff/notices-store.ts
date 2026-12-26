@@ -19,6 +19,7 @@ import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs
 import { entriesOf, LONGEST_SHIFT_HOURS } from './time-clock'
 import { loadStandings, onCall, whyNotQualified } from './open-rules-store'
 import { REMOVED } from './messages'
+import { loadAnswered } from './availability-requests'
 import { readTeamSettings } from './team-settings'
 import { questionsOn } from './timesheet-query'
 import { localWallClock } from './award-pay'
@@ -55,7 +56,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     supabaseAdmin.from('staff_messages').select('id,sender_id,recipient_id,is_broadcast,subject,body,created_at,thread_id,held_reason').eq('business_id', businessId).gte('created_at', since(1)).order('created_at', { ascending: false }).limit(300),
     allRows(supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,clock_in,clock_out,allowances').eq('business_id', businessId).gte('clock_in', since(14)).order('id')),
     supabaseAdmin.from('businesses').select('user_id').eq('id', businessId).maybeSingle(), readTeamSettings(businessId), loadStandings(businessId), recipeFacts(businessId),
-  ])
+  ]), days = await loadAnswered(businessId, since(7))
   for (const [what, q] of [['staff_members', staffQ], ['staff_leave', leaveQ], ['staff_announcements', newsQ], ['staff_messages', msgQ], ['pos_timesheets', sheetQ]] as const) if (q.error) throw new Error(`${what} read failed: ${q.error.message}`)
   const staff = ((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; user_id: string | null; portal_enabled: boolean | null; status: string | null; custom_fields: unknown }>).filter(p => p.status !== 'terminated')
   const team: Person[] = staff.map(p => ({ id: p.id, first: p.preferred_name || p.first_name, last: p.last_name ?? '', user_id: p.user_id, login: !!p.user_id && p.portal_enabled === true && p.status === 'active', mode: quietModeOf(p.custom_fields), on_call: onCall(p.custom_fields) }))
@@ -78,7 +79,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
       .map(m => ({ ...m, members: m.thread_id ? settings.groups.find(g => g.id === m.thread_id)?.members : undefined })),
     owner_member: team.find(p => p.user_id && p.user_id === (bizQ.data as { user_id?: string } | null)?.user_id && !p.login)?.id ?? null,
     queries: sheets.flatMap(s => (s.staff_member_id ? questionsOn(s.allowances).map(q => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, at: q.at, text: q.text, day: localWallClock(s.clock_in, pic.timezone), answered: !!q.answer, answer: q.answer })) : [])),
-    edits: sheets.flatMap(s => (s.staff_member_id ? editsOn(s.allowances, pic.timezone).map(e => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, day: localWallClock(s.clock_in, pic.timezone), ...e })) : [])),
+    days, edits: sheets.flatMap(s => (s.staff_member_id ? editsOn(s.allowances, pic.timezone).map(e => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, day: localWallClock(s.clock_in, pic.timezone), ...e })) : [])),
     bank: staff.flatMap(p => { const b = (p.custom_fields as { bank_change?: { status?: string; asked_at?: string } } | null)?.bank_change; return b?.status === 'waiting' && b.asked_at ? [{ staff_id: p.id, asked_at: b.asked_at }] : [] }),
     money: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as { super_change?: { status?: string; asked_at?: string }; tax_form?: { declared_at?: string; applied_at?: string | null } }; return [...(c.super_change?.status === 'waiting' && c.super_change.asked_at ? [{ staff_id: p.id, what: 'super' as const, asked_at: c.super_change.asked_at }] : []), ...(c.tax_form?.declared_at && !c.tax_form.applied_at ? [{ staff_id: p.id, what: 'tax' as const, asked_at: c.tax_form.declared_at }] : [])] }),
     decided: staff.flatMap(p => { const c = (p.custom_fields ?? {}) as Record<string, { status?: string; asked_at?: string; decided_at?: string } | undefined>; return (['bank', 'super'] as const).flatMap(what => { const r = c[what + '_change']; return r?.asked_at && r.decided_at && (r.status === 'confirmed' || r.status === 'refused') && now.getTime() - Date.parse(r.decided_at) < 7 * DAY ? [{ staff_id: p.id, what, asked_at: r.asked_at, status: r.status }] : [] }) }),
@@ -113,7 +114,7 @@ export function planRows(businessId: string, f: StoredFacts, existing: Array<Pic
     if (have.has(k) && d.kind === 'roster') { d = { ...d, key: `${d.key}|${existing.filter(r => r.recipient_id === to && r.subject.startsWith(d.key.split('|').slice(0, 2).join('|') + '|')).length}` }; k = `${to}|${d.key}` }
     if (have.has(k)) return
     have.add(k)
-    out.push({ business_id: businessId, sender_id: sender, recipient_id: to, subject: d.key, body: d.body, is_broadcast: false, thread_id: thread, scheduled_for: firstRun ? nowIso : b.at, sent_at: firstRun ? nowIso : null, held_reason: firstRun ? null : b.held, override_reason: firstRun ? null : why(b, d) })
+    out.push({ business_id: businessId, sender_id: sender, recipient_id: to, subject: d.key, body: d.body, is_broadcast: false, thread_id: thread, scheduled_for: firstRun || d.still ? nowIso : b.at, sent_at: firstRun || d.still ? nowIso : null, held_reason: firstRun || d.still ? null : b.held, override_reason: firstRun || d.still ? null : why(b, d) })
   }
   for (const p of f.team.filter(x => x.login)) {
     const prev = new Map<string, string>()

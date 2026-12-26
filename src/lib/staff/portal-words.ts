@@ -575,8 +575,85 @@ const SHIFTS = block({
   'Hold the address to copy it.': ['长按地址即可复制。', 'कॉपी करने के लिए पते को दबाए रखें।', 'Nhấn giữ địa chỉ để sao chép.', 'اضغط مطولًا على العنوان لنسخه.', 'कपी गर्न ठेगाना थिचिराख्नुहोस्।'],
 })
 
-const ALL = { ...SHARED, ...INBOX, ...NOTICES, ...WALLET, ...MORE, ...HOME, ...SHIFTS }
-export const BLOCKS: Record<string, Block> = { SHARED, INBOX, NOTICES, WALLET, MORE, HOME, SHIFTS }
+/** When I can't work, and the hours I would like. */
+const AVAILABILITY = block({
+  'When I can’t work': ['我不能上班的时间', 'जब मैं काम नहीं कर सकता/सकती', 'Khi tôi không làm được', 'متى لا أستطيع العمل', 'म काम गर्न नसक्ने समय'],
+  'Your days': ['你的日期', 'आपके दिन', 'Các ngày của bạn', 'أيامك', 'तपाईंका दिन'],
+  'Check your signal. Nothing has been changed, and nothing can be until they load.': ['请检查信号。没有任何更改，加载前也无法更改。', 'सिग्नल जाँचें। कुछ नहीं बदला, और लोड होने तक बदला नहीं जा सकता।', 'Hãy kiểm tra sóng. Chưa có gì thay đổi, và chưa thể đổi khi chưa tải xong.', 'تحقّق من الإشارة. لم يتغير شيء، ولا يمكن التغيير حتى يتم التحميل.', 'सिग्नल जाँच्नुहोस्। केही बदलिएको छैन, र लोड नभएसम्म बदल्न मिल्दैन।'],
+  'Your manager agrees to it first. Until then your old days stand.': ['需要经理先同意。在此之前以原来的日期为准。', 'पहले मैनेजर की मंज़ूरी चाहिए। तब तक पुराने दिन ही मान्य हैं।', 'Quản lý phải đồng ý trước. Đến lúc đó, các ngày cũ vẫn giữ nguyên.', 'يجب أن يوافق مديرك أولًا. حتى ذلك الحين تبقى أيامك السابقة.', 'पहिले म्यानेजरले मान्नुपर्छ। त्यतिन्जेल पुरानै दिन कायम रहन्छन्।'],
+  'So you are not rostered or offered those times.': ['这样就不会在这些时间给你排班或提供班次。', 'ताकि उस समय आपको शिफ्ट न दी जाए।', 'Để bạn không bị xếp hoặc mời làm vào những lúc đó.', 'حتى لا تُدرج أو تُعرض عليك ورديات في تلك الأوقات.', 'ताकि ती समयमा तपाईंलाई शिफ्ट नदिइयोस्।'],
+  'Sent to your manager. It counts once they say yes.': ['已发给经理。经理同意后生效。', 'मैनेजर को भेज दिया। उनके हाँ कहने पर लागू होगा।', 'Đã gửi quản lý. Có hiệu lực khi họ đồng ý.', 'أُرسل إلى مديرك. يسري عندما يوافق.', 'म्यानेजरलाई पठाइयो। उनले हुन्छ भनेपछि लागू हुन्छ।'],
+  'Taken off.': ['已移除。', 'हटा दिया।', 'Đã bỏ.', 'تمت الإزالة.', 'हटाइयो।'],
+  'You are already rostered on {days}.': ['你在 {days} 已有排班。', '{days} को आपकी शिफ्ट पहले से है।', 'Bạn đã có ca vào {days}.', 'لديك ورديات بالفعل في {days}.', '{days} मा तपाईंको शिफ्ट पहिल्यै छ।'],
+  'This does not take you off. Tap “I can’t” on the shift so your manager can find cover.': ['这不会取消你的班。请在班次上点“我不行”，让经理找人顶班。', 'इससे आप शिफ्ट से नहीं हटते। शिफ्ट पर “नहीं आ सकता/सकती” दबाएँ ताकि मैनेजर किसी और को ढूँढ सके।', 'Việc này không gỡ bạn khỏi ca. Hãy chạm “Không được” ở ca đó để quản lý tìm người thay.', 'هذا لا يزيلك من الوردية. اضغط «لا أستطيع» على الوردية ليجد مديرك بديلًا.', 'यसले तपाईंलाई शिफ्टबाट हटाउँदैन। शिफ्टमा “सक्दिनँ” थिच्नुहोस् ताकि म्यानेजरले अर्को मान्छे खोजून्।'],
+  'Open my roster': ['打开我的排班', 'मेरा रोस्टर खोलें', 'Mở lịch của tôi', 'افتح جدولي', 'मेरो रोस्टर खोल्नुहोस्'],
+  'My usual week': ['我平常的一周', 'मेरा सामान्य हफ़्ता', 'Tuần thường lệ của tôi', 'أسبوعي المعتاد', 'मेरो सामान्य हप्ता'],
+  'Can work': ['可以上班', 'काम कर सकते हैं', 'Làm được', 'يمكنني العمل', 'काम गर्न सकिन्छ'],
+  'Can’t work all day': ['全天不能上班', 'पूरे दिन काम नहीं', 'Không làm được cả ngày', 'لا أعمل طوال اليوم', 'दिनभरि काम गर्न सकिँदैन'],
+  'Can’t work {times}': ['{times} 不能上班', '{times} काम नहीं', 'Không làm được {times}', 'لا أعمل {times}', '{times} काम गर्न सकिँदैन'],
+  'from {time}': ['{time} 起', '{time} से', 'từ {time}', 'من {time}', '{time} देखि'],
+  'until {time}': ['{time} 前', '{time} तक', 'đến {time}', 'حتى {time}', '{time} सम्म'],
+  '{from} to {to}': ['{from} 到 {to}', '{from} से {to}', '{from} đến {to}', 'من {from} إلى {to}', '{from} देखि {to}'],
+  'Waiting': ['等待中', 'इंतज़ार', 'Đang chờ', 'بانتظار الرد', 'प्रतीक्षामा'],
+  'Approved': ['已同意', 'मंज़ूर', 'Đã duyệt', 'تمت الموافقة', 'स्वीकृत'],
+  'Declined': ['未同意', 'नामंज़ूर', 'Bị từ chối', 'مرفوض', 'अस्वीकृत'],
+  'Until your manager says yes, this stands: {what}.': ['经理同意之前以此为准：{what}。', 'मैनेजर के हाँ कहने तक यह मान्य है: {what}।', 'Đến khi quản lý đồng ý, vẫn giữ: {what}.', 'حتى يوافق مديرك يبقى هذا: {what}.', 'म्यानेजरले हुन्छ नभनेसम्म यही कायम: {what}।'],
+  'You asked for this, and your manager said no: {what}.': ['你申请了这个，经理没有同意：{what}。', 'आपने यह माँगा था और मैनेजर ने मना किया: {what}।', 'Bạn đã xin điều này và quản lý không đồng ý: {what}.', 'طلبت هذا ورفض مديرك: {what}.', 'तपाईंले यो माग्नुभयो र म्यानेजरले हुँदैन भने: {what}।'],
+  'One-off dates': ['单个日期', 'अलग-अलग तारीखें', 'Ngày riêng lẻ', 'تواريخ منفردة', 'छुट्टाछुट्टै मिति'],
+  'Add a date': ['添加日期', 'तारीख जोड़ें', 'Thêm ngày', 'أضف تاريخًا', 'मिति थप्नुहोस्'],
+  'Or tap one in the next four weeks.': ['或点选未来四周中的一天。', 'या अगले चार हफ़्तों में से एक दिन पर टैप करें।', 'Hoặc chạm một ngày trong bốn tuần tới.', 'أو اضغط على يوم في الأسابيع الأربعة القادمة.', 'वा आउने चार हप्ताको कुनै दिनमा ट्याप गर्नुहोस्।'],
+  'Part': ['部分', 'कुछ', 'Một phần', 'جزء', 'केही'],
+  'gone': ['已过', 'बीत गया', 'đã qua', 'انقضى', 'बितिसक्यो'],
+  'waiting for your manager': ['等待经理', 'मैनेजर का इंतज़ार', 'đang chờ quản lý', 'بانتظار مديرك', 'म्यानेजरको प्रतीक्षा'],
+  'add this date': ['添加这一天', 'यह तारीख जोड़ें', 'thêm ngày này', 'أضف هذا التاريخ', 'यो मिति थप्नुहोस्'],
+  'Take off': ['移除', 'हटाएँ', 'Bỏ', 'إزالة', 'हटाउनुहोस्'],
+  'Take off {day}': ['移除 {day}', '{day} हटाएँ', 'Bỏ {day}', 'إزالة {day}', '{day} हटाउनुहोस्'],
+  'Every {day}': ['每个{day}', 'हर {day}', 'Mỗi {day}', 'كل {day}', 'हरेक {day}'],
+  'A date I can’t work': ['我不能上班的日期', 'जिस तारीख मैं काम नहीं कर सकता/सकती', 'Ngày tôi không làm được', 'تاريخ لا أستطيع العمل فيه', 'म काम गर्न नसक्ने मिति'],
+  'Which date?': ['哪一天？', 'कौन-सी तारीख?', 'Ngày nào?', 'أي تاريخ؟', 'कुन मिति?'],
+  'Stored now: {what}. Saving here keeps one stretch only.': ['目前保存：{what}。在此保存只保留一段时间。', 'अभी सेव है: {what}। यहाँ सेव करने पर एक ही समय रहेगा।', 'Đang lưu: {what}. Lưu ở đây chỉ giữ một khoảng.', 'المحفوظ الآن: {what}. الحفظ هنا يُبقي فترة واحدة فقط.', 'अहिले सेभ: {what}। यहाँ सेभ गर्दा एउटा समय मात्र रहन्छ।'],
+  'Can’t work from': ['从何时起不能上班', 'कब से काम नहीं', 'Không làm được từ', 'لا أعمل من', 'कहिलेदेखि काम गर्न सकिँदैन'],
+  'Until': ['到何时', 'कब तक', 'Đến', 'حتى', 'कहिलेसम्म'],
+  'Both empty is the whole day. Only a start is from then on.': ['都留空表示全天。只填开始表示从那时起。', 'दोनों खाली हों तो पूरा दिन। सिर्फ़ शुरू का समय हो तो उसके बाद।', 'Bỏ trống cả hai là cả ngày. Chỉ có giờ bắt đầu là từ lúc đó trở đi.', 'تركهما فارغين يعني اليوم كله. البداية فقط تعني من ذلك الوقت فصاعدًا.', 'दुवै खाली भए दिनभरि। सुरु मात्र भए त्यसपछि।'],
+  'Why (optional)': ['原因（选填）', 'कारण (वैकल्पिक)', 'Lý do (không bắt buộc)', 'السبب (اختياري)', 'कारण (ऐच्छिक)'],
+  'Save: {what}': ['保存：{what}', 'सेव करें: {what}', 'Lưu: {what}', 'حفظ: {what}', 'सेभ गर्नुहोस्: {what}'],
+  'I can work every {day}': ['每个{day}我都可以上班', 'मैं हर {day} काम कर सकता/सकती हूँ', 'Tôi làm được mỗi {day}', 'أستطيع العمل كل {day}', 'म हरेक {day} काम गर्न सक्छु'],
+  'Your saved days have changed since you opened this. Nothing was saved. Look at the latest and try again.': ['打开后你保存的日期有变动。没有保存任何内容。请查看最新内容后重试。', 'आपके खोलने के बाद सेव दिन बदल गए। कुछ सेव नहीं हुआ। नया देखकर फिर कोशिश करें।', 'Các ngày đã lưu thay đổi sau khi bạn mở trang. Chưa lưu gì. Hãy xem bản mới nhất rồi thử lại.', 'تغيرت أيامك المحفوظة منذ فتحت الصفحة. لم يُحفظ شيء. اطلع على الأحدث وحاول مجددًا.', 'तपाईंले खोलेपछि सेभ भएका दिन बदलिए। केही सेभ भएन। नयाँ हेरेर फेरि प्रयास गर्नुहोस्।'],
+  'That date has already passed.': ['该日期已过。', 'वह तारीख बीत चुकी है।', 'Ngày đó đã qua.', 'انقضى هذا التاريخ.', 'त्यो मिति बितिसक्यो।'],
+  'The finish time has to be after the start time. Leave both empty for the whole day.': ['结束时间必须晚于开始时间。全天请都留空。', 'खत्म होने का समय शुरू के बाद होना चाहिए। पूरे दिन के लिए दोनों खाली छोड़ें।', 'Giờ kết thúc phải sau giờ bắt đầu. Để trống cả hai nếu là cả ngày.', 'يجب أن يكون وقت الانتهاء بعد البداية. اترك الاثنين فارغين لليوم كله.', 'सकिने समय सुरुपछि हुनुपर्छ। दिनभरिका लागि दुवै खाली छोड्नुहोस्।'],
+  'On each day the finish time has to be after the start time.': ['每一天的结束时间都必须晚于开始时间。', 'हर दिन खत्म होने का समय शुरू के बाद होना चाहिए।', 'Mỗi ngày, giờ kết thúc phải sau giờ bắt đầu.', 'في كل يوم يجب أن يكون الانتهاء بعد البداية.', 'हरेक दिन सकिने समय सुरुपछि हुनुपर्छ।'],
+  'Hours I would like': ['我希望的工时', 'मैं कितने घंटे चाहता/चाहती हूँ', 'Số giờ tôi muốn', 'الساعات التي أريدها', 'मैले चाहेको घण्टा'],
+  'The hours you want': ['你希望的工时', 'आपके चाहे हुए घंटे', 'Số giờ bạn muốn', 'الساعات التي تريدها', 'तपाईंले चाहेको घण्टा'],
+  'A week. The roster tries for this. It is not a promise, and it does not change your contract.': ['每周。排班会尽量满足，但不是承诺，也不改变你的合同。', 'हर हफ़्ते। रोस्टर इसकी कोशिश करता है। यह वादा नहीं है, और इससे आपका अनुबंध नहीं बदलता।', 'Mỗi tuần. Lịch sẽ cố đáp ứng. Đây không phải lời hứa và không đổi hợp đồng của bạn.', 'في الأسبوع. يحاول الجدول تحقيق ذلك. ليس وعدًا ولا يغيّر عقدك.', 'प्रति हप्ता। रोस्टरले यसको कोसिस गर्छ। यो वाचा होइन, र यसले तपाईंको सम्झौता बदल्दैन।'],
+  'At least, h': ['至少（小时）', 'कम से कम, घंटे', 'Ít nhất, giờ', 'على الأقل، ساعة', 'कम्तीमा, घण्टा'],
+  'At most, h': ['最多（小时）', 'ज़्यादा से ज़्यादा, घंटे', 'Nhiều nhất, giờ', 'على الأكثر، ساعة', 'बढीमा, घण्टा'],
+  'Your manager has set other hours for you, and the roster works to that: {hours}. Talk to them if it is not right.': ['经理为你设定了其他工时，排班以此为准：{hours}。如不对请与经理沟通。', 'मैनेजर ने आपके लिए अलग घंटे तय किए हैं और रोस्टर उसी पर चलता है: {hours}। सही न हो तो उनसे बात करें।', 'Quản lý đã đặt số giờ khác cho bạn và lịch theo đó: {hours}. Nếu chưa đúng, hãy nói với họ.', 'حدد مديرك ساعات أخرى لك ويعمل الجدول بها: {hours}. تحدث معه إن لم يكن ذلك صحيحًا.', 'म्यानेजरले तपाईंका लागि अर्कै घण्टा राखेका छन् र रोस्टर त्यसैअनुसार चल्छ: {hours}। मिलेन भने कुरा गर्नुहोस्।'],
+  'Save my hours': ['保存我的工时', 'मेरे घंटे सेव करें', 'Lưu số giờ của tôi', 'احفظ ساعاتي', 'मेरो घण्टा सेभ गर्नुहोस्'],
+  'Saved. Your manager can see it.': ['已保存。经理可以看到。', 'सेव हो गया। मैनेजर इसे देख सकता है।', 'Đã lưu. Quản lý có thể xem.', 'تم الحفظ. يمكن لمديرك رؤيتها.', 'सेभ भयो। म्यानेजरले देख्न सक्छन्।'],
+  'Your manager agreed that you can’t work {when}.': ['经理已同意你 {when} 不上班。', 'मैनेजर मान गए कि आप {when} काम नहीं कर सकते।', 'Quản lý đã đồng ý bạn không làm được {when}.', 'وافق مديرك على أنك لا تستطيع العمل {when}.', 'तपाईं {when} काम गर्न नसक्ने कुरा म्यानेजरले माने।'],
+  'Your manager did not agree that you can’t work {when}. You can still be rostered then.': ['经理没有同意你 {when} 不上班。你仍可能被排班。', 'मैनेजर नहीं माने कि आप {when} काम नहीं कर सकते। तब भी आपकी शिफ्ट लग सकती है।', 'Quản lý không đồng ý bạn nghỉ {when}. Bạn vẫn có thể được xếp ca lúc đó.', 'لم يوافق مديرك على أنك لا تستطيع العمل {when}. قد تُدرج في الجدول حينها.', 'तपाईं {when} काम गर्न नसक्ने कुरा म्यानेजरले मानेनन्। त्यतिबेला पनि शिफ्ट पर्न सक्छ।'],
+  'Your manager agreed to the usual week you asked for. It counts from now.': ['经理同意了你申请的平常一周。即日起生效。', 'मैनेजर ने आपका माँगा हुआ सामान्य हफ़्ता मान लिया। यह अब से लागू है।', 'Quản lý đã đồng ý tuần thường lệ bạn xin. Có hiệu lực từ bây giờ.', 'وافق مديرك على الأسبوع المعتاد الذي طلبته. يسري من الآن.', 'तपाईंले मागेको सामान्य हप्ता म्यानेजरले माने। अहिलेदेखि लागू हुन्छ।'],
+  'Your manager did not agree to the usual week you asked for. Your old days still stand.': ['经理没有同意你申请的平常一周。仍以原来的日期为准。', 'मैनेजर ने आपका माँगा हुआ सामान्य हफ़्ता नहीं माना। पुराने दिन ही मान्य हैं।', 'Quản lý không đồng ý tuần thường lệ bạn xin. Các ngày cũ vẫn giữ nguyên.', 'لم يوافق مديرك على الأسبوع المعتاد الذي طلبته. تبقى أيامك السابقة.', 'तपाईंले मागेको सामान्य हप्ता म्यानेजरले मानेनन्। पुरानै दिन कायम छन्।'],
+})
+
+/** Home's card for a person's first days and what is left to read or finish. */
+const PAPERS = block({
+  'Your papers': ['你的文件', 'आपके काग़ज़', 'Giấy tờ của bạn', 'أوراقك', 'तपाईंका कागजात'],
+  'Welcome to the team': ['欢迎加入团队', 'टीम में आपका स्वागत है', 'Chào mừng bạn vào nhóm', 'أهلًا بك في الفريق', 'टिममा स्वागत छ'],
+  '{name} is looking after you. Ask them anything.': ['{name} 会照顾你，有问题尽管问。', '{name} आपका ध्यान रखेंगे। उनसे कुछ भी पूछें।', '{name} sẽ giúp đỡ bạn. Cứ hỏi họ bất cứ điều gì.', '{name} يعتني بك. اسأله عن أي شيء.', '{name} ले तपाईंलाई हेर्नेछन्। जे पनि सोध्नुहोस्।'],
+  'Watch the welcome video': ['观看欢迎视频', 'स्वागत वीडियो देखें', 'Xem video chào mừng', 'شاهد فيديو الترحيب', 'स्वागत भिडियो हेर्नुहोस्'],
+  'Your first days': ['你的头几天', 'आपके पहले दिन', 'Những ngày đầu của bạn', 'أيامك الأولى', 'तपाईंका सुरुका दिन'],
+  'You are the buddy for {name}. Show them around and check in on their first shifts.': ['你是 {name} 的带教伙伴。请带他们熟悉环境，并在头几个班关心一下。', 'आप {name} के साथी हैं। उन्हें सब दिखाएँ और पहली शिफ्टों में हालचाल पूछें।', 'Bạn là người kèm {name}. Hãy chỉ dẫn và hỏi thăm trong những ca đầu.', 'أنت المرافق لـ{name}. عرّفه على المكان واطمئن عليه في وردياته الأولى.', 'तपाईं {name} को साथी हुनुहुन्छ। सबै देखाउनुहोस् र सुरुका शिफ्टमा हालखबर सोध्नुहोस्।'],
+  'Finish your paperwork.': ['请完成你的文件。', 'अपना काग़ज़ी काम पूरा करें।', 'Hãy hoàn tất giấy tờ.', 'أكمل أوراقك.', 'आफ्नो कागजी काम पूरा गर्नुहोस्।'],
+  '{n} still to do': ['还有 {n} 项待完成', '{n} अभी बाकी', 'còn {n} mục', 'بقي {n}', '{n} बाँकी'],
+  'Finish it': ['去完成', 'पूरा करें', 'Hoàn tất', 'أكملها', 'पूरा गर्नुहोस्'],
+  'One handbook page to read': ['有 1 页手册要读', 'हैंडबुक का एक पेज पढ़ना है', 'Có 1 trang sổ tay cần đọc', 'صفحة واحدة من الدليل للقراءة', 'ह्यान्डबुकको एक पृष्ठ पढ्न बाँकी'],
+  '{n} handbook pages to read': ['有 {n} 页手册要读', 'हैंडबुक के {n} पेज पढ़ने हैं', 'Có {n} trang sổ tay cần đọc', '{n} صفحات من الدليل للقراءة', 'ह्यान्डबुकका {n} पृष्ठ पढ्न बाँकी'],
+  'Read now': ['现在阅读', 'अभी पढ़ें', 'Đọc ngay', 'اقرأ الآن', 'अहिले पढ्नुहोस्'],
+})
+
+const ALL = { ...SHARED, ...INBOX, ...NOTICES, ...WALLET, ...MORE, ...HOME, ...SHIFTS, ...AVAILABILITY, ...PAPERS }
+export const BLOCKS: Record<string, Block> = { SHARED, INBOX, NOTICES, WALLET, MORE, HOME, SHIFTS, AVAILABILITY, PAPERS }
 export type Phrase = keyof typeof ALL
 const AT: Record<Exclude<Lang, 'en'>, 0 | 1 | 2 | 3 | 4> = { zh: 0, hi: 1, vi: 2, ar: 3, ne: 4 }
 type Vars = Record<string, string | number>

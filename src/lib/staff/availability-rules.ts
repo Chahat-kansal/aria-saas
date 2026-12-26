@@ -51,15 +51,15 @@ export const usualWords = (rows: DayRow[], dow: number): string | null => {
 }
 /** Do two usual weeks say the same? A day stored as 00:00 to 23:59 and one stored with no times are both all day. */
 export const sameWeek = (a: DayRow[], b: DayRow[]): boolean => a.length === b.length && [0, 1, 2, 3, 4, 5, 6].every(d => usualWords(a, d) === usualWords(b, d))
-export interface UsualDay { dow: number; /** free = can work, cant = no part of it, part = only some of it. */ state: 'free' | 'cant' | 'part'; /** null = can work. */ words: string | null; status: 'waiting' | 'approved' | 'declined' | null; /** What stands until the manager answers, or what was turned down. */ note: string | null }
+export interface UsualDay { dow: number; /** free = can work, cant = no part of it, part = only some of it. */ state: 'free' | 'cant' | 'part'; /** null = can work. */ words: string | null; status: 'waiting' | 'approved' | 'declined' | null; /** What stands until the manager answers, or what was turned down. */ note: string | null; /** The other half of the note: what stands, or what was turned down. null = can work. */ other?: string | null }
 /** The usual week, Monday first like the roster, each day with where it stands. `asks` false = nothing needs a yes, so there is no status to show. */
 export function usualWeek(i: { standing: DayRow[]; asked: DayRow[] | null; declined: DayRow[]; asks: boolean }): UsualDay[] {
   const say = (w: string | null) => (w === null ? 'you can work' : w === 'All day' ? 'can’t work all day' : `can’t work ${w.replace(/^[FU]/, c => c.toLowerCase())}`)
   return [1, 2, 3, 4, 5, 6, 0].map((dow): Omit<UsualDay, 'state'> => {
     const now = usualWords(i.standing, dow), want = i.asked ? usualWords(i.asked, dow) : now, no = usualWords(i.declined, dow)
     if (!i.asks) return { dow, words: want, status: null, note: null }
-    if (want !== now) return { dow, words: want, status: 'waiting', note: `Until your manager says yes: ${say(now)}.` }
-    if (!i.asked && i.declined.length && no !== now) return { dow, words: now, status: 'declined', note: `You asked: ${say(no)}. Your manager said no.` }
+    if (want !== now) return { dow, words: want, status: 'waiting', note: `Until your manager says yes: ${say(now)}.`, other: now }
+    if (!i.asked && i.declined.length && no !== now) return { dow, words: now, status: 'declined', note: `You asked: ${say(no)}. Your manager said no.`, other: no }
     return { dow, words: now, status: now === null ? null : 'approved', note: null }
   }).map(u => ({ ...u, state: u.words === null ? 'free' as const : u.words === 'All day' ? 'cant' as const : 'part' as const }))
 }

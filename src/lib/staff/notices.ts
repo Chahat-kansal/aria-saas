@@ -31,13 +31,13 @@ export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'
 export const OWNER_THREAD = '0a71ce00-0000-4000-8000-000000000002'
 export const NOTICE_THREADS = [NOTICE_THREAD, OWNER_THREAD]
 
-export type NoticeKind = 'roster' | 'hours' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'todo' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details' | 'o_recipe'
+export type NoticeKind = 'roster' | 'hours' | 'days' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'details' | 'news' | 'todo' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer' | 'o_message' | 'o_details' | 'o_recipe'
 export const TITLE: Record<NoticeKind, string> = {
-  roster: 'Your roster', hours: 'Your hours were changed', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
+  roster: 'Your roster', hours: 'Your hours were changed', days: 'When I can’t work', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
   paper: 'Certificate', message: 'New message', details: 'Your details', news: 'From your manager', todo: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours', o_message: 'A message from your team', o_details: 'Details to check', o_recipe: 'A recipe to sign off',
 }
 export const LINK: Record<NoticeKind, string> = {
-  roster: '/staff/portal/schedule', hours: '/staff/portal/timesheets', open: '/staff/portal#open-shifts', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
+  roster: '/staff/portal/schedule', hours: '/staff/portal/timesheets', days: '/staff/portal/availability', open: '/staff/portal#open-shifts', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
   paper: '/staff/portal/documents', message: '/staff/portal/chat', details: '/staff/portal/details', news: '/staff/portal/messages', todo: '/staff/portal/handbook', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/staff/setup', o_answer: '/dashboard/staff/timesheets', o_message: '/staff/team', o_details: '/staff/setup', o_recipe: '/staff/papers',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
@@ -51,6 +51,8 @@ export interface Draft {
   about?: string | null
   /** The owner's own words for why this could not wait. Only ever set from an owner's explicit choice. */
   urgent?: string | null
+  /** Kept in the inbox only: no phone buzzes for it. */
+  still?: boolean
   /** The staff member whose action caused it. */
   from?: string | null
 }
@@ -181,6 +183,8 @@ export interface Facts {
   /** The owner's own staff record, when they have no staff login: messages to it reach the owner. */
   owner_member?: string | null
   queries: Array<{ sheet_id: string; staff_member_id: string; at: string; text: string; day: string; answered: boolean; answer?: { text: string; at: string } | null }>
+  /** TEAM-8 — "can't work" requests a manager answered lately: one for a date, one for a whole usual week. */
+  days?: Array<{ id: string; staff_id: string; at: string; yes: boolean; /** The date, with its hours when it is part of the day. null = the usual week. */ when: string | null; date: string | null }>
   /** TEAM-8 — times a manager changed on a timesheet: what the clock said and what it says now, on the venue's clock. */
   edits?: Array<{ sheet_id: string; staff_member_id: string; at: string; day: string; was: HoursOf; now: HoursOf; why: string | null }>
   /** Bank-detail changes a person has asked for that the owner has not yet confirmed. */
@@ -241,6 +245,12 @@ export function staffDrafts(f: Facts, me: string, prevRoster: Map<string, string
     out.push({ key: `leave|${l.id}|${l.status}`, kind: 'leave', body: l.status === 'approved' ? `Your ${what} was approved.` : `Your ${what} was not approved. Your roster stays as it is.` })
   }
   for (const q of f.queries) if (q.staff_member_id === me && !q.answered && recent(q.at, 14)) out.push({ key: `query|${q.sheet_id}|${q.at}`, kind: 'query', body: `Your manager has a question about your hours on ${day(q.day)}: “${cut(q.text, 160)}” Answer it under Hours.` })
+  for (const x of f.days ?? []) {
+    if (x.staff_id !== me || !recent(x.at, 7) || (x.date && x.date < f.today)) continue
+    out.push({ key: `days|${x.id}|${x.yes ? 'yes' : 'no'}`, kind: 'days', still: true, body: x.when
+      ? x.yes ? `Your manager agreed that you can’t work ${x.when}.` : `Your manager did not agree that you can’t work ${x.when}. You can still be rostered then.`
+      : x.yes ? 'Your manager agreed to the usual week you asked for. It counts from now.' : 'Your manager did not agree to the usual week you asked for. Your old days still stand.' })
+  }
   for (const e of f.edits ?? []) {
     const what = hoursChange(e.was, e.now)
     if (e.staff_member_id === me && recent(e.at, 7) && what) out.push({ key: `hours|${e.sheet_id}|${e.at}`, kind: 'hours', body: `Your manager changed your hours on ${day(e.day)}: ${what}.${e.why ? ` They said: “${cut(e.why, 160)}”` : ''} Not right? Say so under Hours.` })
