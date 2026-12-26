@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const S = vi.hoisted(() => ({ user: null as { id: string } | null, people: [] as Array<Record<string, unknown>>, token: '', asked: [] as unknown[], home: null as null | ((id: { staff_member_id: string }) => Promise<unknown>) }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => ({
   auth: { getUser: async () => ({ data: { user: S.user } }), getSession: async () => ({ data: { session: { access_token: S.token } }, error: null }) },
-  from: () => { const want: Array<[string, unknown]> = [], q = { select: () => q, eq: (k: string, v: unknown) => { want.push([k, v]); return q }, maybeSingle: async () => ({ data: S.people.find(p => want.every(([k, v]) => p[k] === v)) ?? null }) }; return q },
+  from: () => { const want: Array<[string, unknown]> = [], q = { select: () => q, eq: (k: string, v: unknown) => { want.push([k, v]); return q }, maybeSingle: async () => { const got = S.people.filter(p => want.every(([k, v]) => p[k] === v)); return got.length > 1 ? { data: null, error: { code: 'PGRST116', message: 'more than one row' } } : { data: got[0] ?? null, error: null } } }; return q },
 }) }))
 vi.mock('./portal-home', () => ({ loadHome: async (id: { staff_member_id: string }) => { S.asked.push(id); return S.home ? S.home(id) : { me: { id: id.staff_member_id } } } }))
 import { canRead, firstAnswer } from './first-answer'
@@ -33,6 +33,10 @@ describe('whose answer is in the page', () => {
     S.user = null; expect(await firstAnswer(cookie(3600))).toBeNull(); S.user = { id: 'u1' }
     S.people = [person('sam', 'u1', { custom_fields: { access: { out_at: new Date(Date.now() + 60_000).toISOString() } } })]; expect(await firstAnswer(cookie(3600))).toBeNull(); expect(S.asked).toEqual([])
   })
+  it('an owner who is not on the team gets the plain page; one who is gets their own; a person with two jobs gets the plain page, never the wrong shop', async () => {
+    S.user = { id: 'owner' }; expect(await firstAnswer(cookie(3600))).toBeNull(); expect(S.asked).toEqual([]); S.people.push(person('olga', 'owner')); expect(await firstAnswer(cookie(3600))).toEqual({ me: { id: 'olga' } })
+    S.asked = []; S.user = { id: 'u1' }; S.people.push(person('sam-2', 'u1', { business_id: 'other' })); expect(await firstAnswer(cookie(3600))).toBeNull(); expect(S.asked).toEqual([])
+  })
   it('no login, or one that would have to be renewed, is left to the page’s own code: a page cannot store a renewed login', async () => {
     expect(await firstAnswer([])).toBeNull(); expect(await firstAnswer(cookie(-10))).toBeNull(); expect(await firstAnswer(cookie(60))).toBeNull(); expect(canRead([{ name: 'sb-abc-auth-token', value: 'base64-rubbish' }])).toBe(false); expect(canRead(cookie(3600, 'other'))).toBe(false); expect(S.asked).toEqual([])
     const v = cookie(3600)[0].value; expect(canRead([{ name: 'sb-abc-auth-token.1', value: v.slice(20) }, { name: 'sb-abc-auth-token.0', value: v.slice(0, 20) }])).toBe(true)
@@ -47,7 +51,7 @@ describe('where it is sent and kept', () => {
   })
   it('only a browser opening Home, on a phone without the app’s worker, is answered with it', async () => {
     const conf = (await import(/* @vite-ignore */ path.resolve(SRC, '../next.config.mjs'))).default as { rewrites: () => Promise<{ beforeFiles: unknown[] } & Record<string, unknown>> }
-    expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: FIRST_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }] }] })
+    expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: FIRST_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }, { type: 'header', key: 'sec-ch-ua' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }] }] })
     expect([FIRST_PATH, '/staff/portal/schedule', null].map(seenPath)).toEqual([HOME_PATH, '/staff/portal/schedule', '']); expect(read('app/staff/portal/page.tsx')).not.toMatch(/firstAnswer|cookies|headers/)
   })
 })
