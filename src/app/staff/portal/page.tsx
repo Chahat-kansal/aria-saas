@@ -87,7 +87,7 @@ export default function StaffPortalHome() {
       {opens.map(o => <Got key={o.request_id} o={o} pay={d.open.find(x => x.id === o.shift_id)?.adds_cents} onDone={load} />)}
       {free.slice(0, all ? undefined : 6).map(o => <OpenShift key={o.id} o={o} onDone={m => { setSaid(m); void load() }} />)}
       {free.length > 6 && !all && <Btn kind="plain" style={{ width: '100%', marginBottom: 10 }} onClick={() => setAll(true)}>{t('Show {n} more', { n: free.length - 6 })}</Btn>}
-      {!free.length && <p style={{ margin: '0 4px 10px', fontSize: fs(15), color: T.muted }}>{t(opens.length ? 'Nothing else you can take right now.' : 'None you can take right now.')}</p>}<OnCall on={d.on_call} onDone={load} />
+      {!free.length && <p style={{ margin: '0 0 10px', fontSize: fs(15), color: T.muted }}>{t(opens.length ? 'Nothing else you can take right now.' : 'None you can take right now.')}</p>}<OnCall on={d.on_call} onDone={load} />
 
       <Handover d={d} onDone={load} />
       {d.notices.length > 0 && <><Title>{t('From your manager')}</Title>{d.notices.map(n => <Card key={n.id} style={{ marginBottom: 10 }}><b style={{ fontSize: fs(15.5), color: T.ink }}><Own>{n.title}</Own></b><p style={{ margin: '4px 0 0', fontSize: fs(15), lineHeight: 1.5, color: T.ink, whiteSpace: 'pre-wrap' }}><Own>{n.body}</Own></p></Card>)}</>}

@@ -65,10 +65,10 @@ export default function StaffSchedulePage() {
         const cards = n === 0 && !past ? coming : [], lines = n === 0 && !past ? [] : mine
         return (
           <section key={w.monday} {...stamp(w)} style={{ marginBottom: 26 }}>
-            {n > 0 && <h3 style={{ fontSize: fs(16), fontWeight: 700, color: T.ink, margin: '0 2px' }}>{known(weekName(w.monday, d.monday))}</h3>}
-            <p style={{ fontSize: fs(15), color: T.ink, margin: '2px 2px 8px', lineHeight: 1.4 }}>{t('Week of {day}', { day: day(w.monday, { day: 'numeric', month: 'long' }) })}: <b>{hoursOf(w)}</b>{w.monday === d.monday && w.hours - left > .01 ? `, ${left > .01 ? t('{hours} still to come', { hours: hours(left) }) : t('none still to come')}` : ''}</p>
+            {n > 0 && <h3 style={{ fontSize: fs(16), fontWeight: 700, color: T.ink, margin: 0 }}>{known(weekName(w.monday, d.monday))}</h3>}
+            <p style={{ fontSize: fs(15), color: T.ink, margin: '2px 0 8px', lineHeight: 1.4 }}>{t('Week of {day}', { day: day(w.monday, { day: 'numeric', month: 'long' }) })}: <b>{hoursOf(w)}</b>{w.monday === d.monday && w.hours - left > .01 ? `, ${left > .01 ? t('{hours} still to come', { hours: hours(left) }) : t('none still to come')}` : ''}</p>
             {strip(w)}
-            {w.out && !cards.length && !lines.length && <p style={{ fontSize: fs(15), color: T.muted, margin: '10px 2px 0' }}>{t(mine.length ? 'No more shifts for you this week.' : 'No shifts for you in this week.')}</p>}
+            {w.out && !cards.length && !lines.length && <p style={{ fontSize: fs(15), color: T.muted, margin: '10px 0 0' }}>{t(mine.length ? 'No more shifts for you this week.' : 'No shifts for you in this week.')}</p>}
             {cards.length > 0 && <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>{cards.map(s => <MyShift key={s.shift_id} s={s} today={d.today} mates={d.with[s.shift_id]} ask={askFor(d.asks, s.shift_id)} onDone={() => void load()} />)}</div>}
             {lines.length > 0 && <div style={{ marginTop: 10 }}><Rows>{lines.map(s => { const no = s.marked_off ? t('Marked off') : s.declined_at ? t('Can\'t') : askFor(d.asks, s.shift_id) ? t('Asked') : null
               return <Row key={s.shift_id} onClick={() => setOpen(s.start_time.slice(0, 10))} title={day(s.start_time)} sub={<>{times(s.start_time, s.end_time)}{s.area_name && <>, <Own>{s.area_name}</Own></>}</>} right={no ? <b style={{ fontWeight: 600, color: T.amber }}>{no}</b> : past ? undefined : s.confirmed_by_staff ? <b style={{ fontWeight: 600, color: T.deep }}>✓ {t('Yes')}</b> : undefined} /> })}</Rows></div>}
@@ -77,9 +77,9 @@ export default function StaffSchedulePage() {
       }) : <section aria-label={t('Month')} data-month={month}>
         {d.weeks.filter(w => w.days.some(x => monthOf(x.date) === month)).map(w => <div key={w.monday} {...stamp(w)} style={{ borderTop: '1px solid ' + T.line, padding: '4px 0 8px' }}>
           {strip(w, month)}
-          <p style={{ margin: '4px 4px 0', fontSize: fs(14.5), color: T.muted, textAlign: 'end' }}>{known(weekName(w.monday, d.monday))}: <b style={{ color: T.ink }}>{hoursOf(w)}</b></p>
+          <p style={{ margin: '4px 0 0', fontSize: fs(14.5), color: T.muted, textAlign: 'end' }}>{known(weekName(w.monday, d.monday))}: <b style={{ color: T.ink }}>{hoursOf(w)}</b></p>
         </div>)}
-        <p style={{ fontSize: fs(14.5), color: T.muted, margin: '10px 4px 0', lineHeight: 1.45 }}>{t('Four weeks back and four ahead are kept here.')}</p>
+        <p style={{ fontSize: fs(14.5), color: T.muted, margin: '10px 0 0', lineHeight: 1.45 }}>{t('Four weeks back and four ahead are kept here.')}</p>
       </section>}
       <LinkBtn kind="soft" href="/staff/portal#open-shifts" style={{ width: '100%', marginTop: 4 }}>{t('Open shifts you can take')}</LinkBtn>
       <CalendarCard />

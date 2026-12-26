@@ -88,7 +88,7 @@ export function Card({ children, accent, style }: { children: ReactNode; accent?
   return <section style={{ background: T.card, color: T.ink, borderRadius: 14, boxShadow: T.shadow, border: '1px solid ' + T.line, ...(accent ? { borderLeft: '4px solid ' + accent } : {}), padding: 16, ...style }}>{children}</section>
 }
 export function Title({ children, right }: { children: ReactNode; right?: ReactNode }) {
-  return <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, margin: '24px 4px 10px' }}><h2 style={{ fontSize: fs(16), fontWeight: 700, color: T.ink, margin: 0 }}>{children}</h2>{right}</div>
+  return <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, margin: '24px 0 10px' }}><h2 style={{ fontSize: fs(16), fontWeight: 700, color: T.ink, margin: 0 }}>{children}</h2>{right}</div>
 }
 /** A card that holds rows. */
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {

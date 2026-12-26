@@ -194,7 +194,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
     <div data-testid="clock-state" data-state={clock.state}><Card style={clock.state === 'out' ? undefined : { background: T.deep, borderColor: T.deep, color: '#fff' }}>
       {clock.state === 'out' ? (
         <>
-          {next && <p style={{ fontSize: fs(15), color: T.muted, margin: '0 0 12px' }}>{w('You’re on at {time} today.', { time: hm(next.start_time) })}</p>}
+          {next && <p style={{ fontSize: fs(15), color: T.muted, margin: '0 0 12px' }}>{w('You’re on at {time} today.', { time: at(hm(next.start_time)) })}</p>}
           <Btn data-testid="clock-button" data-action="in" style={{ width: '100%', minHeight: 60, fontSize: fs(18) }} kind={next ? 'main' : 'soft'} busy={busy === 'in'} onClick={() => void act('in')}>{w('Clock in')}</Btn>
         </>
       ) : (

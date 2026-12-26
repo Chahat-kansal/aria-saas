@@ -59,7 +59,7 @@ export function Chat({ owner = false }: { owner?: boolean }) {
       {d.polls.length > 0 && <><Title>{w('Polls')}</Title>{d.polls.map(p => <Poll key={p.id} p={p} act={act} onDone={load} />)}</>}
       {d.mood.ask && <Mood act={act} onDone={() => { setSaid(w('Thanks. No name is kept with your answer.')); void load() }} />}
       {d.mood.weeks.length > 0 ? <><Title>{w('How the team’s weeks were')}</Title><Card>{d.mood.weeks.map(x => <p key={x.week_start} style={{ margin: '4px 0', fontSize: fs(15), color: T.ink }}>{w('Week of {day}', { day: day(x.week_start) })}: <b>{w('{n} out of 4', { n: x.avg_score.toFixed(1) })}</b><span style={{ color: T.muted }}>, {w('{n} answers', { n: x.responses })}</span></p>)}<p style={{ margin: '8px 0 0', fontSize: fs(14), color: T.muted, lineHeight: 1.45 }}>{w('Shown after the week ends, and only when four or more people answered. No names are kept.')}</p></Card></>
-        : owner && <p style={{ margin: '18px 4px 0', fontSize: fs(14), color: T.muted, lineHeight: 1.5 }}>Staff are asked once a week how it was, with no names. You see it after the week ends, once four or more people have answered.</p>}
+        : owner && <p style={{ margin: '18px 0 0', fontSize: fs(14), color: T.muted, lineHeight: 1.5 }}>Staff are asked once a week how it was, with no names. You see it after the week ends, once four or more people have answered.</p>}
 
       {sheet === 'new' && <NewChat people={d.people} onClose={shut} onPick={(key, name) => { shut(); setOpen({ key, name }) }} onGroup={() => setSheet('group')} />}
       {sheet === 'group' && <NewGroup people={d.people} err={err} onClose={shut} act={act} onMade={(id, name) => { shut(); setOpen({ key: 'group:' + id, name }) }} />}

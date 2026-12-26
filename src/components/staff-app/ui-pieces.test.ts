@@ -35,6 +35,7 @@ describe('the shared pieces of the staff app', () => {
     const { T } = ui; for (const [w, g] of [['ink', 'bg'], ['ink', 'card'], ['ink', 'up'], ['muted', 'bg'], ['muted', 'card'], ['muted', 'up'], ['deep', 'card'], ['deep', 'bg'], ['deep', 'tint'], ['amber', 'amberTint'], ['amber', 'card'], ['red', 'redTint'], ['red', 'card'], ['leaveInk', 'leave']] as const) expect(contrast(T[w], T[g]), `${w} on ${g}`).toBeGreaterThanOrEqual(4.5)
     expect(contrast('#ffffff', ui.T.shift)).toBeGreaterThanOrEqual(4.5); expect(contrast('#ffffff', ui.T.deep)).toBeGreaterThanOrEqual(4.5)
   })
+  it('a heading inside a page starts where the page title does', () => { const side = (h: string) => /margin:([^;"]+)/.exec(h)![1].split(' ')[1]; expect(side(html('Title', {}, 'Coming up'))).toBe('0') })
   it('a day says what it is in a word, and each kind has its own shape', () => {
     const h = html('DayStrip', { days: DAYS }); expect(words(h)).toBe("Mon 4 Work Tue 5 Leave Wed 6 Can't Thu 7 Off")
     const shapes = [...h.matchAll(/data-kind="\w+" style="([^"]*)"/g)].map(m => m[1].replace(/color:[^;]+;?/g, '').replace(/background:#[^;]+/g, 'solid')); expect(new Set(shapes).size).toBe(4)

@@ -61,7 +61,7 @@ export default function MorePage() {
       </Rows>
       {(rest.length > 0 || !pin) && state !== 'loading' && <div style={{ marginTop: 12 }}>
         <button type="button" data-everything-else aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '10px 16px', background: 'none', border: '1px solid ' + T.rim, borderRadius: 14, color: T.ink, fontSize: fs(16), fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'start' }}>{w('Everything else')}<span aria-hidden="true" style={{ color: T.muted }}>{open ? '−' : '+'}</span></button>
-        {open && <div style={{ marginTop: 10 }}><p style={{ margin: '0 4px 10px', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 }}>{w('Nothing in these for you yet. They move up when there is.')}</p>{rest.length > 0 && <Rows label={w('Everything else')}>{rest.map(row)}</Rows>}{!pin && <TabletPin />}</div>}
+        {open && <div style={{ marginTop: 10 }}><p style={{ margin: '0 0 10px', fontSize: fs(14.5), color: T.muted, lineHeight: 1.45 }}>{w('Nothing in these for you yet. They move up when there is.')}</p>{rest.length > 0 && <Rows label={w('Everything else')}>{rest.map(row)}</Rows>}{!pin && <TabletPin />}</div>}
       </div>}
       <Title>{w('Language')}</Title>
       <Card>
