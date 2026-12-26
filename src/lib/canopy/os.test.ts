@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { existsSync } from 'node:fs'
 import { drawn, edgeFill, front, isPage, readSaved, step, type Win } from './windows'
@@ -31,4 +32,11 @@ describe('themes', () => {
   it('each sets the same colours and has its pictures', () => { const k = Object.keys(THEMES[0].vars).sort(); for (const t of THEMES) { expect(Object.keys(t.vars).sort()).toEqual(k); expect(existsSync('public' + t.art) && existsSync('public' + t.soft)).toBe(true) } })
   it('a broken setting falls back', () => { expect(readLook('{x').theme).toBe('forest'); expect(readLook('{"theme":"gone","dock":"up"}')).toMatchObject({ theme: 'forest', dock: 'theme' }) })
   it('one slow frame is not a slow computer', () => { expect(tooSlow([...Array(30).fill(16), 400])).toBe(false); expect(tooSlow(Array(30).fill(40))).toBe(true) })
+})
+
+describe('what is sent to the server', () => {
+  it('only the desktop app folder at the top is left out, never src/app/canopy (a bare "canopy" left out every folder of that name)', () => {
+    const left = readFileSync('.vercelignore', 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+    expect(left).toContain('/canopy'); expect(left.filter(l => !l.startsWith('/'))).toEqual([])
+  })
 })
