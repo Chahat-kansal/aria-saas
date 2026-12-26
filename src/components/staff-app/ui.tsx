@@ -83,7 +83,8 @@ export function useLoad<D>(url: string | null): { state: 'loading' | 'ok' | 'fai
 export const Own = ({ children }: { children: ReactNode }) => <bdi translate="no">{children}</bdi>
 
 export function Card({ children, accent, style }: { children: ReactNode; accent?: string; style?: CSSProperties }) {
-  return <section style={{ background: T.card, borderRadius: 14, boxShadow: T.shadow, border: '1px solid ' + T.line, ...(accent ? { borderLeft: '4px solid ' + accent } : {}), padding: 16, ...style }}>{children}</section>
+  // Its own ink: words with no colour of their own would take the dark dashboard's pale grey and vanish on white.
+  return <section style={{ background: T.card, color: T.ink, borderRadius: 14, boxShadow: T.shadow, border: '1px solid ' + T.line, ...(accent ? { borderLeft: '4px solid ' + accent } : {}), padding: 16, ...style }}>{children}</section>
 }
 export function Title({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, margin: '24px 4px 10px' }}><h2 style={{ fontSize: fs(16), fontWeight: 700, color: T.ink, margin: 0 }}>{children}</h2>{right}</div>
@@ -168,7 +169,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose])
   return (
     <div className="team-sheet" onClick={e => { if (e.target === e.currentTarget) onClose() }} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(20,32,26,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: T.card, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '18px 18px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom))' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: T.card, color: T.ink, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '18px 18px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
           <h2 style={{ fontSize: fs(20), fontWeight: 700, color: T.ink, margin: 0 }}>{title}</h2>
           <button type="button" onClick={onClose} aria-label={w('Close')} style={{ width: 44, height: 44, borderRadius: 22, border: 'none', background: T.up, color: T.ink, fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>✕</button>

@@ -53,4 +53,7 @@ describe('the shared pieces of the staff app', () => {
       await vi.advanceTimersByTimeAsync(11_900); expect(r).toBeNull(); await vi.advanceTimersByTimeAsync(200); expect(r).toMatchObject({ ok: false, error: NO_ANSWER })
     } finally { vi.useRealTimers() }
   })
+  it('words put straight into a card or a sheet are in the card’s own dark ink, not whatever is round it', () => {
+    for (const [name, props] of [['Card', {}], ['Sheet', { title: 'T', onClose: () => {} }]] as const) { const h = html(name, props, 'plain words'); expect(h.slice(0, h.indexOf('plain words')), name).toContain(`;color:${ui.T.ink}`) }
+  })
 })

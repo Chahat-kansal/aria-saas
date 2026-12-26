@@ -127,7 +127,7 @@ function Shell({ children }: { children: ReactNode }) {
   if (!isPublicPage && !isKiosk && checking) {
     return (
       <div className="min-h-screen flex items-center justify-center"
-        style={{ background: T.bg }}>
+        style={{ background: T.bg, color: T.ink }}>
         <div className="w-5 h-5 rounded-full border-2 animate-spin"
           style={{ borderColor: '#7FB897', borderTopColor: 'transparent' }} />
       </div>
@@ -135,10 +135,10 @@ function Shell({ children }: { children: ReactNode }) {
   }
 
   if (isPublicPage) return <>{children}</>
-  if (isBare) return <div className="min-h-screen" style={{ background: T.bg }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
+  if (isBare) return <div className="min-h-screen" style={{ background: T.bg, color: T.ink }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
 
   return (
-    <div className="min-h-screen" style={{ background: T.bg }}>
+    <div className="min-h-screen" style={{ background: T.bg, color: T.ink }}>
       <main className="max-w-2xl mx-auto" style={{ paddingLeft: 16, paddingRight: 16, paddingTop: 'calc(20px + env(safe-area-inset-top))', paddingBottom: 110 }}>
         {pathname !== '/staff/portal' && <OfflineStrip />}
         {children}

@@ -21,7 +21,7 @@ type Way = 'cant' | 'offer' | 'swap'
 const line: React.CSSProperties = { fontSize: fs(15), color: T.ink, lineHeight: 1.5 }
 export function MyShift({ s, today, mates, onDone, ask, allMates }: { s: OwnShift; today: string; mates?: string[]; onDone: () => void; /** What they have asked about THIS shift, while it waits. */ ask?: MyAsk | null; allMates?: boolean }) {
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState<Way | null>(null)
-  const { w, day, times } = useWords(), when = whenWords(s.start_time, today), few = mates && !allMates && mates.length > 6 ? 5 : mates?.length ?? 0
+  const { w, day, times } = useWords(), when = whenWords(s.start_time, today), room = allMates ? 40 : 6, few = mates && mates.length > room ? room - 1 : mates?.length ?? 0
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const reply = async (what: string, body: Record<string, unknown>) => {
     setBusy(what); setErr('')
