@@ -52,8 +52,9 @@ export default async function (t) {
   // "Every shift" on the person's home page is where they see what they clocked.
   await p.getByRole('link', { name: 'Every shift' }).first().click(); await p.waitForURL(/\/staff\/portal\/timesheets/, { timeout: 240000 }); await p.waitForTimeout(6000)
   const mine = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); await t.shot(w, '3-my-hours')
-  // My hours writes them on two lines, "Clocked in 12:57" and "Clocked out 13:00"; the older page wrote "12:57 to 13:00".
-  const lines = [...mine.matchAll(/Clocked in (\d{1,2}:\d{2})(?: (?!Clocked in)\S+){0,3}? Clocked out (\d{1,2}:\d{2})/g)].map(m => [m[1], m[2]].map(x => x.padStart(5, '0')))
+  // My hours writes them on two lines, "Clocked in 12:57 pm" and "Clocked out 1 pm"; the older page wrote "12:57 to 13:00".
+  const h24 = (x, ap) => { let [h, m] = x.split(':'); h = +h % (ap ? 12 : 24) + (ap === 'pm' ? 12 : 0); return `${String(h).padStart(2, '0')}:${m ?? '00'}` }
+  const lines = [...mine.matchAll(/Clocked in (\d{1,2}(?::\d{2})?)(?: ([ap]m))?(?: (?!Clocked in)\S+){0,3}? Clocked out (\d{1,2}(?::\d{2})?)(?: ([ap]m))?/g)].map(m => [h24(m[1], m[2]), h24(m[3], m[4])])
   const pair = [...lines, ...[...mine.matchAll(/(\d{1,2}[:.]\d{2})\s*(am|pm)?\s*(?:–|-|to)\s*(\d{1,2}[:.]\d{2})\s*(am|pm)?/gi)].map(m => { const to24 = (x, ap) => { let [h, mi] = x.replace('.', ':').split(':').map(Number); if (ap && /pm/i.test(ap) && h < 12) h += 12; if (ap && /am/i.test(ap) && h === 12) h = 0; return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` }; return [to24(m[1], m[2] ?? m[4]), to24(m[3], m[4])] })]
   t.shown('the person sees the shift with its real start and finish minutes', pair.some(([a, b]) => near(a, inHm) && near(b, outHm)), pair.length ? `times on their "Every shift" page: ${pair.slice(0, 8).map(x => x.join(' to ')).join('; ')}` : 'no start and finish pair found on their "Every shift" page', `${inHm} to ${outHm}`)
   await w.go('/dashboard/staff/timesheets?week=' + key.week_start)

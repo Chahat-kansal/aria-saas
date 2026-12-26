@@ -8,14 +8,15 @@ export default async function (t) {
   for (const path of [PAGES.home, PAGES.schedule, PAGES.home, PAGES.schedule, PAGES.home]) { await p.goto(t.BASE + path, { waitUntil: 'load' }); await settle(p, 2500) }
   const worker = await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration('/staff/'); return { there: !!r?.active, controls: !!navigator.serviceWorker.controller } })
   t.stored('the app\'s own worker is still on the phone after 5 opens', worker.there && worker.controls, worker.there ? (worker.controls ? 'there, and in charge of the page' : 'there, but not in charge of the page') : 'it is gone', 'there, in charge')
-  await t.sabotage('the background worker is taken off the phone before the signal goes', () => p.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k) }))
+  // From an empty page: while one of the app's pages is still open its worker lives on and fills its copies again.
+  await t.sabotage('the background worker and its copies are taken off the phone before the signal goes', async () => { await p.goto('about:blank'); const c = await w.c.newCDPSession(p); await c.send('Storage.clearDataForOrigin', { origin: t.BASE, storageTypes: 'service_workers,cache_storage' }); await p.waitForTimeout(1000) })
   await w.c.setOffline(true)
   const open = async path => { try { await p.goto(t.BASE + path, { waitUntil: 'domcontentloaded', timeout: 20000 }); await settle(p, 2500); return true } catch { return false } }
   const next = (await db.rows('pos_rosters')).filter(r => r.week_start > key.week_start).sort((a, b) => a.week_start.localeCompare(b.week_start)).map(r => r.shifts.find(s => s.staff_member_id === me.id))
   const schedule = await open(PAGES.schedule), sw = schedule ? await page(p) : '', marked = schedule && (await seek(p, 'saved-at').count()) > 0
   const home = await open(PAGES.home)
   try { await reload(t, w, 2000) } catch { t.note('with no signal a reload does not bring the app back') }
-  if (!home) { t.stored('the app opens with no signal', false, 'Home would not open', 'it opens'); await w.c.setOffline(false); await reload(t, w); t.shown('Shifts opens with no signal', false, schedule ? 'opened' : 'would not open', 'it opens'); t.measured(`worker ${worker.there ? 'kept' : 'gone'}; Home would not open with no signal`); return }
+  if (!home) {  await w.c.setOffline(false); await reload(t, w); t.shown('Home opens with no signal and says when it was saved', false, 'Home would not open', '"Saved at" and a time'); t.shown('Shifts opens with no signal, with the next 4 weeks, marked the same way', false, schedule ? 'opened' : 'would not open', '4 weeks, marked'); t.measured(`worker ${worker.there ? 'kept' : 'gone'}; Home would not open with no signal`); return }
   const said = (await seek(p, 'saved-at').count()) ? await text(seek(p, 'saved-at').first()) : ''
   t.shown('Home opens with no signal and says when it was saved', /saved/i.test(said) && /\d/.test(said), said || 'no "saved at"', '"Saved at" and a time')
   const weeks = next.filter(s => s && timeWords(s.start_time.slice(11, 16)).test(sw) && sw.includes(String(+s.start_time.slice(8, 10)))).length

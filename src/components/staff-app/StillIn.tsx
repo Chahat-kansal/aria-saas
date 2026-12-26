@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
 import { timedFetch } from '@/lib/staff/timed-fetch'
+import { loginClient } from './login-client'
 import { Btn, Note, send, T } from './ui'
 
 /** What the staff app keeps on this phone is this person's own: it goes when they leave, so the next person on this phone never sees it. */
@@ -17,7 +17,9 @@ async function mustLeave(): Promise<boolean> {
     if (!r.ok) return false
     const { state } = await r.json() as { state?: string }
     if (state === 'off') return true
-    if (state !== 'signed_out' || !supabase) return false
+    if (state !== 'signed_out') return false
+    const supabase = await loginClient()
+    if (!supabase) return false
     // The server saw no login. This phone asks the sign-in service itself before it believes that.
     const { data, error } = await supabase.auth.getUser()
     return !data.user && !!error && error.name !== 'AuthRetryableFetchError'
