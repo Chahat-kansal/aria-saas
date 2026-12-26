@@ -35,8 +35,15 @@ async function keep(cache, key, res) {
   await cache.put(key, new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers }));
 }
 
+const isFirstAnswer = (html) => html.includes('data-first-answer');
 // What a fresh answer does to the kept copies. The answer itself is not used up: it still goes to the page.
 async function settle(cacheName, cache, key, path, res) {
+  // The very first Home page has one person's shifts in it. It is never kept: the plain page is, and the answers are kept apart, by whose they are.
+  if (cacheName === PAGES) {
+    if (!res || !res.ok) return undefined;
+    const copy = res.clone();
+    return isFirstAnswer(await res.clone().text()) ? undefined : keep(cache, key, copy);
+  }
   if (cacheName === DATA && OWN_DATA.includes(path)) {
     if (res.status === 401) return dropOwn(cache);
     if (!res.ok) return undefined;
@@ -68,6 +75,7 @@ async function makeReady() {
     const res = await fetch(new Request(new URL(p, self.location.origin), { credentials: 'include', headers: { Accept: 'text/html' } }));
     if (!res.ok || res.redirected) continue;
     const html = await res.clone().text();
+    if (isFirstAnswer(html)) continue;
     // The page's own code and looks first, so a kept page never opens without them.
     const parts = new Set([...html.matchAll(/static\/(?:chunks|css)\/[^"'\\\s)?<>]+\.(?:js|css)/g)].map((m) => '/_next/' + m[0]));
     await Promise.all([...parts].map(async (u) => {

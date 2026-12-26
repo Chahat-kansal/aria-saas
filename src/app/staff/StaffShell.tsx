@@ -1,16 +1,16 @@
 'use client'
 import type { ReactNode } from 'react'
-import type { Session } from '@supabase/supabase-js'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
-import { supabase } from '@/lib/supabase'
 import { clearKept, SignOutAll, useStillIn } from '@/components/staff-app/StillIn'
 import { listenForInstall, OfflineStrip } from '@/components/staff-app/Install'
+import { loginClient } from '@/components/staff-app/login-client'
 import { askNew, onNew } from '@/components/staff-app/new-count'
 import { tabSize } from '@/components/staff-app/tab-size'
 import { Failed, fs, T } from '@/components/staff-app/ui'
-import { useWords, WordsProvider } from '@/components/staff-app/words'
+import { useWords, WordsProvider, type FirstWords } from '@/components/staff-app/words'
+import { FIRST_MARK, HOME_PATH, remember, seenPath, WORKER_COOKIE } from '@/lib/staff/first-path'
 import type { Phrase } from '@/lib/staff/portal-words'
 
 const ICON: Record<string, ReactNode> = {
@@ -23,7 +23,7 @@ const ICON: Record<string, ReactNode> = {
 }
 // TEAM-1 — tabs a thumb can hit (TEAM-2: six with Wallet, still over 50px wide on the smallest phone). Leave, availability, training and certificates are one tap away under More.
 function BottomNav() {
-  const pathname = usePathname() ?? ''
+  const pathname = seenPath(usePathname())
   const { w } = useWords()
   const tabs: Array<{ href: string; label: Phrase; icon: string }> = [
     { href: '/staff/portal', label: 'Home', icon: 'home' },
@@ -61,7 +61,7 @@ function BottomNav() {
 
 /** Home and the Inbox read the number themselves. Everywhere else it is asked for on opening a page and on coming back to the app; if that fails, it says so rather than showing none. */
 function NewCount() {
-  const pathname = usePathname() ?? '', { w } = useWords(), [missed, setMissed] = useState(false)
+  const pathname = seenPath(usePathname()), { w } = useWords(), [missed, setMissed] = useState(false)
   const own = ['/staff/portal', '/staff/portal/messages', '/staff/portal/chat'].includes(pathname)
   const ask = useCallback(async () => setMissed(!(await askNew()) && navigator.onLine !== false), [])
   useEffect(() => {
@@ -74,17 +74,20 @@ function NewCount() {
   return missed ? <div style={{ marginTop: 18 }}><Failed what={w('How many new messages you have')} onTry={() => void ask()} /></div> : null
 }
 
-export default function StaffShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname()
+/** True once this visit has a login. Moving from the first answer's page to another tab draws a new shell, which need not ask before it draws. */
+let known = false
+/** `first` = the very first open of Home (app/staff-first-answer). `show` = there is a login to answer for, so the frame is drawn at once instead of the wait. */
+export default function StaffShell({ children, first }: { children: ReactNode; first?: FirstWords & { show: boolean } }) {
+  const pathname = seenPath(usePathname())
   // The owner's own pages under /staff and the wall tablet stay in English: they are not a staff member's phone.
-  return ['/staff/setup', '/staff/papers', '/staff/team', '/staff/kiosk'].includes(pathname ?? '') ? <Shell>{children}</Shell> : <WordsProvider><Shell>{children}</Shell></WordsProvider>
+  return ['/staff/setup', '/staff/papers', '/staff/team', '/staff/kiosk'].includes(pathname) ? <Shell>{children}</Shell> : <WordsProvider first={first}><Shell show={first?.show}>{children}</Shell></WordsProvider>
 }
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, show = false }: { children: ReactNode; show?: boolean }) {
   const { w, waiting, lang } = useWords()
   const router = useRouter()
-  const pathname = usePathname()
-  const [checking, setChecking] = useState(true)
+  const pathname = seenPath(usePathname())
+  const [checking, setChecking] = useState(!known)
 
   const isPublicPage = pathname === '/staff/login'
     || pathname === '/staff/accept-invite'
@@ -102,25 +105,34 @@ function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isPublicPage || isKiosk) { setChecking(false); return }
-    if (!supabase) { router.replace('/staff/login'); return }
-    supabase.auth.getSession().then((result: { data: { session: Session | null } }) => {
-      const session = result.data.session
-      if (!session) router.replace('/staff/login')
-      else setChecking(false)
-    })
+    let live = true, again: ReturnType<typeof setTimeout> | undefined
+    const look = async () => {
+      let sb: Awaited<ReturnType<typeof loginClient>>
+      // Only the first answer's page can miss it: it is on its way, and is asked for until it comes. What the server put on the page stays.
+      try { sb = await loginClient() } catch { if (live) again = setTimeout(() => void look(), 3_000); return }
+      if (!sb) { router.replace('/staff/login'); return }
+      const { data } = await sb.auth.getSession()
+      if (!live) return
+      if (!data.session) { known = false; router.replace('/staff/login') } else { known = true; setChecking(false) }
+    }
+    void look()
+    return () => { live = false; clearTimeout(again) }
   }, [isPublicPage, isKiosk, router])
 
   const handleSignOut = async () => {
     // TEAM-2 — what was kept for opening with no signal goes too (clearKept).
+    known = false
     await clearKept()
-    if (supabase) await supabase.auth.signOut()
+    const sb = await loginClient()
+    if (sb) await sb.auth.signOut()
     await clearKept()   // again: an answer that was on its way when they pressed it may have been kept since
     router.replace('/staff/login')
   }
   // TEAM-8 S3 — switched off, or signed out everywhere from another phone. Only this phone's login is dropped here; the server has already refused it.
   const leave = async () => {
+    known = false
     await clearKept()
-    try { if (supabase) await supabase.auth.signOut({ scope: 'local' }) } catch { /* already gone */ }
+    try { const sb = await loginClient(); if (sb) await sb.auth.signOut({ scope: 'local' }) } catch { /* already gone */ }
     await clearKept()
     router.replace('/staff/login')
   }
@@ -129,13 +141,22 @@ function Shell({ children }: { children: ReactNode }) {
   const signedIn = !checking && !isKiosk && !!pathname?.startsWith('/staff/portal')
   useEffect(() => {
     if (!signedIn || !('serviceWorker' in navigator)) return
-    const ask = () => { if (document.visibilityState !== 'hidden') navigator.serviceWorker.ready.then(r => r.active?.postMessage({ type: 'staff-ready', lang })).catch(() => undefined) }
-    ask(); document.addEventListener('visibilitychange', ask)
-    return () => document.removeEventListener('visibilitychange', ask)
+    const ask = async () => {
+      if (document.visibilityState === 'hidden') return
+      try {
+        const r = await navigator.serviceWorker.ready
+        // A worker from before the first answer may have kept this very page. It goes before the plain one is asked for, and the server is told not to send another.
+        if (navigator.serviceWorker.controller) remember(WORKER_COOKIE, '1')
+        if (document.querySelector(`[${FIRST_MARK}]`)) for (const k of await caches.keys()) if (/^staff-.*-pages$/.test(k)) { const c = await caches.open(k), kept = await c.match(HOME_PATH); if (kept && (await kept.text()).includes(FIRST_MARK)) await c.delete(HOME_PATH) }
+        r.active?.postMessage({ type: 'staff-ready', lang })
+      } catch { /* no worker on this phone */ }
+    }
+    void ask(); document.addEventListener('visibilitychange', ask); navigator.serviceWorker.addEventListener?.('controllerchange', ask)
+    return () => { document.removeEventListener('visibilitychange', ask); navigator.serviceWorker.removeEventListener?.('controllerchange', ask) }
   }, [signedIn, lang])
 
   // A person who has chosen another language is never shown English first: the page waits for their words as it waits for their login.
-  if (!isPublicPage && !isKiosk && (checking || waiting)) {
+  if (!isPublicPage && !isKiosk && (checking || waiting) && !(show && pathname === HOME_PATH)) {
     return (
       <div className="min-h-screen flex items-center justify-center"
         style={{ background: T.bg, color: T.ink }}>

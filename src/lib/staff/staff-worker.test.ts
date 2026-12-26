@@ -45,6 +45,12 @@ describe('the staff app with no signal', () => {
     await ready('en'); expect(kept()).toEqual([]); await get('/staff-words/hi.json?v=0a'); await get('/staff-words/zh.json?v=1a'); await ready('hi'); expect(kept()).toEqual([O + '/staff-words/hi.json?v=2b'])
     gone(); expect(await (await get('/staff-words/hi.json?v=2b')).text()).toBe('words /staff-words/hi.json'); expect(await (await get('/staff-words/hi.json?v=3c')).text()).toBe('words /staff-words/hi.json'); await expect(get('/staff-words/ne.json?v=1a')).rejects.toThrow()
   })
+  it('the very first Home page, with one person’s shifts in it, is never kept, whichever way it came; the plain page is', async () => {
+    const pages = () => [...(stores.get('staff-v1-pages')?.keys() ?? [])], open = async () => { let a: Promise<Response> | null = null; on.fetch({ request: { method: 'GET', url: O + '/staff/portal', mode: 'navigate', headers: new Headers() }, respondWith: (r: Promise<Response>) => { a = r } }); const t = await (await a!).text(); await new Promise(f => setTimeout(f, 5)); return t }
+    const made = async () => { const w: Promise<unknown>[] = []; on.message({ data: { type: 'staff-ready' }, waitUntil: (p: Promise<unknown>) => w.push(p) }); await Promise.all(w) }
+    server = p => (p.startsWith('/staff') ? new Response('<script data-first-answer="">x</script>Sam 8 am') : new Response('{}', { headers: { 'X-Aria-For': 'sam' } })); expect(await open()).toContain('Sam'); await made(); expect(pages()).toEqual([])
+    server = p => (p.startsWith('/staff') ? new Response('plain') : new Response('{}', { headers: { 'X-Aria-For': 'sam' } })); expect(await open()).toBe('plain'); expect(pages()).toEqual([O + '/staff/portal']); gone(); expect(await open()).toBe('plain')
+  })
   it('nobody signed in: nothing is kept', async () => { server = () => new Response('{}', { status: 401 }); const w: Promise<unknown>[] = []; on.message({ data: { type: 'staff-ready' }, waitUntil: (p: Promise<unknown>) => w.push(p) }); await Promise.all(w); gone(); await expect(get(HOME)).rejects.toThrow(); expect(stores.get('staff-v1-pages')?.size ?? 0).toBe(0) })
   it('the wall tablet’s list is not touched by that', async () => { as('sam'); await get('/api/staff/portal/kiosk'); await get(HOME); server = () => new Response('{}', { status: 401 }); await get(HOME); gone(); expect((await get('/api/staff/portal/kiosk')).headers.get('X-Aria-Kept')).toBe('1') })
 })

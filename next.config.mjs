@@ -119,6 +119,11 @@ const nextConfig = {
       'oaidalleapiprodscus.blob.core.windows.net',
     ],
   },
+  // TEAM-8 — the very first open of the staff app's Home, on a phone the app's worker does not look after yet, is answered with the person's next shift already in the page
+  // (src/lib/staff/first-path.ts). Only a browser opening the page asks for a "document": moving about in the app and the worker's own requests get the plain page.
+  async rewrites() {
+    return { beforeFiles: [{ source: '/staff/portal', has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }], missing: [{ type: 'cookie', key: 'aria-staff-app' }], destination: '/staff-first-answer' }] }
+  },
   async redirects() {
     return [
       { source: '/pos/closures',                    destination: '/pos/reports/closures',            permanent: false },

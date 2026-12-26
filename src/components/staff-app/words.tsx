@@ -2,7 +2,8 @@
 /** TEAM-8 — which language the staff app is in on this phone, and the words in it (lib/staff/portal-words.ts). Outside the provider, everything is English. */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { sayClock, sayTimes, shortClock } from '@/lib/staff/clock-words'
-import { hasWords, known, LANG_KEY, langOf, LANGS, readLang, say, sayAt, sayDay, type Lang } from '@/lib/staff/portal-lang'
+import { LANG_COOKIE, remember } from '@/lib/staff/first-path'
+import { addWords, hasWords, known, LANG_KEY, langOf, LANGS, readLang, say, sayAt, sayDay, type Lang, type Table } from '@/lib/staff/portal-lang'
 import type { Phrase } from '@/lib/staff/portal-words'
 import { loadWords } from '@/lib/staff/portal-words-load'
 
@@ -10,23 +11,30 @@ interface Words { lang: Lang; /** false = the words could not be had, and nothin
 const Here = createContext<Words>({ lang: 'en', setLang: async () => true, waiting: false, missed: null })
 // Before the first paint in a browser. On the server there is no paint, and React warns about the other one.
 const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect
-export function WordsProvider({ children }: { children: ReactNode }) {
-  const [x, set] = useState<Omit<Words, 'setLang'>>({ lang: 'en', waiting: false, missed: null }), turn = useRef(0)
+/** What the server drew the very first page in: the language this phone told it, and that language's words. */
+export interface FirstWords { lang: Lang; words: Table | null }
+/** The page may be drawn: it was held back only if the server had drawn it in another language than this phone is set to (portal-words-load.ts). */
+const show = () => document.documentElement.removeAttribute('data-staff-wait')
+export function WordsProvider({ children, first }: { children: ReactNode; first?: FirstWords }) {
+  const [x, set] = useState<Omit<Words, 'setLang'>>(() => { if (first?.words && !hasWords(first.lang)) addWords(first.lang, first.words); return { lang: first && hasWords(first.lang) ? first.lang : 'en', waiting: false, missed: null } }), turn = useRef(0)
   const { lang } = x
   /** `keep` = their own choice just now. If it fails the choice from before stands. On opening, a failure means English until there is a signal. */
   const go = useCallback(async (l: Lang, keep: boolean) => {
     const mine = ++turn.current, ok = await loadWords(l)
     if (mine !== turn.current) return ok
-    if (ok) { set({ lang: l, waiting: false, missed: null }); if (keep) try { localStorage.setItem(LANG_KEY, l) } catch { /* for this visit */ } } else set(v => ({ ...v, waiting: false, missed: l }))
+    if (ok) { set({ lang: l, waiting: false, missed: null }); if (keep) { try { localStorage.setItem(LANG_KEY, l) } catch { /* for this visit */ } remember(LANG_COOKIE, l) } } else set(v => ({ ...v, waiting: false, missed: l }))
     return ok
   }, [])
   const setLang = useCallback((l: Lang) => go(l, true), [go])
   useFirst(() => {
     let l: Lang = 'en'; try { l = readLang(localStorage.getItem(LANG_KEY)) } catch { /* no storage: English */ }
-    if (l === 'en') return
+    remember(LANG_COOKIE, l)
+    if (l === first?.lang) return
+    if (l === 'en') { set({ lang: l, waiting: false, missed: null }); return }
     if (hasWords(l)) { set({ lang: l, waiting: false, missed: null }); return }
     set(v => ({ ...v, waiting: true })); void go(l, false)
-  }, [go])
+  }, [go, first?.lang])
+  useEffect(() => { if (!x.waiting) show() }, [x])
   // No signal when it was asked for: asked again when there is one.
   useEffect(() => { const l = x.missed; if (!l) return; const again = () => void go(l, true); window.addEventListener('online', again); return () => window.removeEventListener('online', again) }, [x.missed, go])
   const v = useMemo(() => ({ ...x, setLang }), [x, setLang])
