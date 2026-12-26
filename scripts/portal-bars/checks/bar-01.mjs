@@ -10,6 +10,7 @@ export default async function (t) {
   await db.put('staff_availability', { id: id('03'), business_id: biz, staff_member_id: A.id, specific_date: addDays(key.today, 20), day_of_week: null, unavailable_from: null, unavailable_until: null, is_recurring: false, reason: 'PRIVATE REASON', created_at: now })
   await db.put('shift_swaps', { id: id('04'), business_id: biz, requester_id: A.id, target_id: B.id, status: 'pending', shift_date: shift.start_time.slice(0, 10), created_at: now }).catch(e => t.note('no swap between two others could be stored: ' + e.message.slice(0, 120)))
   const run = (await boss('POST', '/api/staff/payroll', { period_start: addDays(key.last_week_start, -14), period_end: addDays(key.last_week_start, -1) })).run_id; await boss('POST', '/api/staff/payroll/approve', { run_id: run })
+  await db.del('payroll_line_items', `payroll_run_id=eq.${run}&staff_member_id=eq.${me.id}`) // so everything in this pay run is someone else's
   const doc = (await db.rows('staff_documents')).find(d => d.staff_id !== me.id), sheet = (await db.rows('pos_timesheets', `&staff_member_id=eq.${A.id}`))[0]
   const TABLES = ['pos_rosters', 'pos_timesheets', 'staff_messages', 'staff_leave', 'staff_leave_balances', 'staff_availability', 'staff_documents', 'staff_members', 'shift_swaps', 'staff_shifts', 'payroll_runs', 'payroll_line_items']
   // Rows of others, as they stand. My own shifts are taken out of a roster, because answering for those is allowed.
@@ -20,11 +21,11 @@ export default async function (t) {
   const s = shift.id, w = key.week_start, no = true, ASK = {
     'portal/schedule': [['POST', '', { week_start: w, shift_id: s, answer: 'decline', reason: 'x' }, no], ['POST', '', { week_start: w, shift_id: s, answer: 'confirm' }, no]],
     'portal/requests': [['GET', `?shift_id=${s}`, undefined, no], ['POST', '', { kind: 'offer', shift_id: s }, no], ['POST', '', { kind: 'swap', shift_id: s, their_shift_id: s }, no], ['PATCH', '', { id: id('04'), answer: 'yes' }, no], ['PATCH', '', { id: id('04'), answer: 'withdraw' }, no]],
-    'portal/availability': [['DELETE', '', { id: id('03') }, no]], 'portal/leave': [['PATCH', '', { id: id('02'), do: 'cancel' }, no]],
+    'portal/availability': [['DELETE', '', { id: id('03') }, no]], 'portal/leave': [['PATCH', '', { id: id('02'), why: 'x' }, no], ['PATCH', '', { id: id('02'), do: 'cancel' }, no]],
     'portal/timesheets': [['POST', '', { sheet_id: sheet.id, answer: 'x' }, no]], 'portal/documents': [['GET', `?id=${doc.id}`]],
     'portal/messages': [['PATCH', '', { message_id: id('01') }, no], ['POST', '', { reply_to_id: id('01'), body: 'a reply to a message that was never mine' }, no]],
     'portal/chat': [['GET', `?thread=dm:${A.id}`], ['GET', '?as=owner'], ['GET', `?thread=${id('01')}`]], 'portal/notices': [['PATCH', '', { ids: [id('01')] }]],
-    'documents/file': [['GET', `?id=${doc.id}`, undefined, no]], 'payslips/me': [['GET', `?staff_id=${A.id}&staff_member_id=${A.id}&run_id=${run}`]], 'payslips/pdf': [['GET', `?run_id=${run}&staff_id=${A.id}&staff_member_id=${A.id}`]],
+    'documents/file': [['GET', `?id=${doc.id}`, undefined, no]], 'payslips/me': [['GET', `?staff_id=${A.id}&staff_member_id=${A.id}&run_id=${run}`]], 'payslips/me/pdf': [['GET', `?run=${run}`, undefined, no], ['GET', `?run=${run}&staff_id=${A.id}&staff_member_id=${A.id}`, undefined, no]], 'portal/timesheets/wrong': [['POST', '', { day: key.last_week_start, sheet_id: sheet.id, start: '07:00', finish: '15:00', break_minutes: 0, why: 'not mine at all' }, no]],
     'swap': [['POST', '', { shift_id: s, swap_with_staff_id: B.id }, no]], 'messages': [['GET', '']],
   }
   // Every other method of every address gets all the colleague's ids at once, whatever it calls them.

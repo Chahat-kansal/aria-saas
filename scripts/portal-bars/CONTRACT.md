@@ -213,3 +213,18 @@ The manager sees who has not read it on the handbook page they already have.
 The main 6 pages: Home, Shifts, Hours, Leave, Inbox, Wallet. In another language no English word from the app's own text is on the screen: names, areas, jobs, chat words and typed notes are left alone and carry `translate="no"`. `html lang` changes with it.
 
 **Bar 20.** All 20 pages: one `page-title`, one heading font and size; text 14px or more, 13px for tab labels; tap targets 44px high or more; every box has a label; nothing cut or wider than the screen with the root text size doubled (so use `rem`, not `px`, for text); contrast 4.5 to 1. Home's `next-shift` within 2 seconds on slow 4G, on a production build.
+
+## As built (26 Dec), where it differs from the above
+
+The checks look for these. What each bar asks is unchanged.
+
+| Bar | Contract | Built, and looked for |
+|---|---|---|
+| 2 | `POST /api/staff/logins`, `/portal/sign-out-all` | `POST /api/staff/<id>/access` `{ on }`; `DELETE /api/staff/portal/session` |
+| 8 | `location-why` | The sheet "Before you clock" |
+| 13 | `leave-type`, `leave-part*`, `leave-error`; preview on `GET leave` | Found by their labels and "Part of it"; the alert in the sheet; `GET /api/staff/portal/leave/preview`; `data-balance-today` |
+| 14 | `data-leave-id`, `leave-cancel-confirm`, `cancel_asked`, kind `leave_cancel` | `data-id`, `leave-cancel-yes`, stays `approved` and says "You asked your manager to cancel this", kind `leave-cancel` |
+| 15 | everything on `hours-day`, `hours-pay-line` | `hours-day` > `hours-sheet` (`data-in` `data-out` `data-break`) and `hours-line` (`data-cents`); a week opens with "Show each day" |
+| 16 | `hours-wrong`, `wrong-day`, `wrong-in`, `wrong-out`, `hours-change`, flag `staff_says_wrong` | `timecard-wrong`, the day's button, `wrong-start`, `wrong-finish`, `hours-changes`, `exception-note` kind `wrong`; `POST /api/staff/portal/timesheets/wrong` |
+| 17 | `payslip*`, `payslips/pdf?run_id=`, status `paid` | `my-payslip*`, `payslips/me/pdf?run=`, "Mark as paid" (`POST /api/staff/payroll/<id>/paid`). The lines have no names, so the sum is made from the app's own answer and every amount must be on the screen |
+| 19 | five languages | Six are built (Arabic too); the bar still judges zh, vi, hi and ne |

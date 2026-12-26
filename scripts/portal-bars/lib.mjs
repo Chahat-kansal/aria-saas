@@ -82,6 +82,7 @@ const WORDS = {
   'load-failed': p => p.locator('[role="alert"]').filter({ hasText: /could not (be )?load/i }), 'try-again': p => BUTTON(p, /^try again$/i),
   'leave-ask': p => BUTTON(p, /request leave/i), 'leave-from': p => p.locator('input[type=date]').nth(0), 'leave-to': p => p.locator('input[type=date]').nth(1), 'leave-send': p => BUTTON(p, /^(submit request|submitting)/i),
   'avail-add-date': p => BUTTON(p, /add date/i), 'avail-date': p => p.locator('input[type=date]').first(), 'avail-date-save': p => BUTTON(p, /^(add unavailability|saving)/i), 'my-mobile': p => p.getByLabel('Mobile', { exact: true }), 'details-save': p => BUTTON(p, /^(save|saving…)$/i).first(),
+  'location-why': p => p.getByRole('dialog', { name: 'Before you clock' }),
   'saved-at': p => p.getByText(/saved (at|on) .*\d/i), 'clock-waiting': p => p.locator('[role="status"]').filter({ hasText: /saved on this phone/i }),
 }
 const TAP = { in: 'Clock in', break_start: 'Start break', break_end: 'Back to work', out: 'Clock out' }
