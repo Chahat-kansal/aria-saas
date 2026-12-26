@@ -9,8 +9,8 @@ import { isClientFile, rawFetches } from './raw-fetch-rule'
 import list from './raw-fetch-grandfather.json'
 
 // Lower both with each batch (npx tsx scripts/raw-fetch-list.ts prints them). Never raise them.
-const FILES = 514
-const CALLS = 1675
+const FILES = 513
+const CALLS = 1674
 
 const ROOT = path.resolve(__dirname, '../../..')
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))

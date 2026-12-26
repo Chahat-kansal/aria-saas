@@ -652,8 +652,61 @@ const PAPERS = block({
   'Read now': ['现在阅读', 'अभी पढ़ें', 'Đọc ngay', 'اقرأ الآن', 'अहिले पढ्नुहोस्'],
 })
 
-const ALL = { ...SHARED, ...INBOX, ...NOTICES, ...WALLET, ...MORE, ...HOME, ...SHIFTS, ...AVAILABILITY, ...PAPERS }
-export const BLOCKS: Record<string, Block> = { SHARED, INBOX, NOTICES, WALLET, MORE, HOME, SHIFTS, AVAILABILITY, PAPERS }
+/** The clock card on Home, and what the clock asks. */
+const CLOCK = block({
+  'What your work asks at the clock': ['打卡时的工作要求', 'क्लॉक पर आपके काम की ज़रूरतें', 'Yêu cầu của chỗ làm khi chấm công', 'ما يطلبه عملك عند تسجيل الوقت', 'क्लकमा तपाईंको कामले माग्ने कुरा'],
+  'You can still clock in and out.': ['你仍可打卡上下班。', 'आप फिर भी क्लॉक इन और आउट कर सकते हैं।', 'Bạn vẫn có thể chấm công vào và ra.', 'لا يزال بإمكانك تسجيل الدخول والخروج.', 'तपाईं अझै क्लक इन र आउट गर्न सक्नुहुन्छ।'],
+  'Clock in': ['上班打卡', 'क्लॉक इन', 'Vào ca', 'تسجيل الدخول', 'क्लक इन'],
+  'Clock out': ['下班打卡', 'क्लॉक आउट', 'Ra ca', 'تسجيل الخروج من العمل', 'क्लक आउट'],
+  'Break': ['休息', 'ब्रेक', 'Nghỉ giữa ca', 'استراحة', 'ब्रेक'],
+  'Back from break': ['休息结束', 'ब्रेक से वापस', 'Hết giờ nghỉ', 'العودة من الاستراحة', 'ब्रेकबाट फिर्ता'],
+  'Start break': ['开始休息', 'ब्रेक शुरू करें', 'Bắt đầu nghỉ', 'ابدأ الاستراحة', 'ब्रेक सुरु गर्नुहोस्'],
+  'Back to work': ['回到工作', 'काम पर वापस', 'Trở lại làm việc', 'العودة إلى العمل', 'काममा फिर्ता'],
+  'None': ['无', 'कोई नहीं', 'Không', 'لا شيء', 'छैन'],
+  '{n} min': ['{n} 分钟', '{n} मिनट', '{n} phút', '{n} دقيقة', '{n} मिनेट'],
+  'On a break since {time}': ['从 {time} 开始休息', '{time} से ब्रेक पर', 'Nghỉ từ {time}', 'في استراحة منذ {time}', '{time} देखि ब्रेकमा'],
+  'Working since {time}': ['从 {time} 开始工作', '{time} से काम पर', 'Làm từ {time}', 'تعمل منذ {time}', '{time} देखि काममा'],
+  '{n} min break taken': ['已休息 {n} 分钟', '{n} मिनट का ब्रेक लिया', 'Đã nghỉ {n} phút', 'أخذت استراحة {n} دقيقة', '{n} मिनेट ब्रेक लिइयो'],
+  'You’re on at {time} today.': ['你今天 {time} 上班。', 'आज आपका काम {time} पर है।', 'Hôm nay bạn vào ca lúc {time}.', 'ورديتك اليوم في {time}.', 'आज तपाईंको काम {time} मा छ।'],
+  'You didn’t clock out on {day}': ['{day}你没有打下班卡', '{day} को आपने क्लॉक आउट नहीं किया', 'Bạn chưa chấm ra ca vào {day}', 'لم تسجّل خروجك يوم {day}', '{day} तपाईंले क्लक आउट गर्नुभएन'],
+  'You started at {time}. When did you finish?': ['你 {time} 开始。几点结束的？', 'आपने {time} पर शुरू किया। कब खत्म किया?', 'Bạn bắt đầu lúc {time}. Bạn xong lúc mấy giờ?', 'بدأت في {time}. متى انتهيت؟', 'तपाईंले {time} मा सुरु गर्नुभयो। कहिले सकियो?'],
+  'Finish time': ['结束时间', 'खत्म होने का समय', 'Giờ kết thúc', 'وقت الانتهاء', 'सकिएको समय'],
+  'Break taken': ['休息时长', 'लिया गया ब्रेक', 'Thời gian đã nghỉ', 'الاستراحة المأخوذة', 'लिएको ब्रेक'],
+  'Save my finish time': ['保存结束时间', 'खत्म होने का समय सेव करें', 'Lưu giờ kết thúc', 'احفظ وقت الانتهاء', 'सकिएको समय सेभ गर्नुहोस्'],
+  'Saved on this phone with no signal: {list}.': ['没有信号，已存在这部手机上：{list}。', 'सिग्नल नहीं था, इस फ़ोन पर सेव है: {list}।', 'Không có sóng, đã lưu trên điện thoại này: {list}.', 'حُفظ على هذا الهاتف دون إشارة: {list}.', 'सिग्नल थिएन, यो फोनमा सेभ छ: {list}।'],
+  'It is sent when you are back in range, and your manager will see it was clocked offline.': ['恢复信号后会发送，经理会看到这是离线打卡。', 'सिग्नल आने पर यह भेजा जाएगा, और मैनेजर देखेगा कि यह ऑफ़लाइन किया गया था।', 'Sẽ gửi khi có sóng lại, và quản lý sẽ thấy đây là chấm công ngoại tuyến.', 'يُرسل عند عودة الإشارة، وسيرى مديرك أنه سُجّل دون اتصال.', 'सिग्नल आएपछि पठाइन्छ, र म्यानेजरले अफलाइन गरिएको देख्छन्।'],
+  '{what} at {time} could not be recorded.': ['{time} 的“{what}”未能记录。', '{time} का {what} दर्ज नहीं हो सका।', 'Không ghi được {what} lúc {time}.', 'تعذّر تسجيل {what} في {time}.', '{time} को {what} दर्ता हुन सकेन।'],
+  'Tell your manager the time.': ['请把时间告诉经理。', 'मैनेजर को समय बताएँ।', 'Hãy báo giờ cho quản lý.', 'أخبر مديرك بالوقت.', 'म्यानेजरलाई समय भन्नुहोस्।'],
+  'Clocked out at {time}. Your manager approves the hours.': ['已于 {time} 下班打卡。工时由经理批准。', '{time} पर क्लॉक आउट हुआ। घंटे मैनेजर मंज़ूर करेंगे।', 'Đã ra ca lúc {time}. Quản lý sẽ duyệt giờ làm.', 'سُجّل خروجك في {time}. يوافق مديرك على الساعات.', '{time} मा क्लक आउट भयो। घण्टा म्यानेजरले स्वीकृत गर्छन्।'],
+  'No connection. Adding a missed finish time needs a signal.': ['没有网络。补填结束时间需要信号。', 'कनेक्शन नहीं है। छूटा हुआ समय जोड़ने के लिए सिग्नल चाहिए।', 'Không có kết nối. Cần có sóng để thêm giờ kết thúc bị sót.', 'لا يوجد اتصال. إضافة وقت انتهاء فائت تحتاج إلى إشارة.', 'कनेक्सन छैन। छुटेको समय थप्न सिग्नल चाहिन्छ।'],
+  'That is already saved on this phone and waiting to be sent.': ['已存在这部手机上，等待发送。', 'यह इस फ़ोन पर पहले से सेव है और भेजे जाने के इंतज़ार में है।', 'Đã lưu trên điện thoại này và đang chờ gửi.', 'هذا محفوظ على الهاتف بالفعل وينتظر الإرسال.', 'यो यही फोनमा सेभ भइसकेको छ र पठाउन बाँकी छ।'],
+  'No connection, and this phone could not keep it. Try again when you have signal.': ['没有网络，手机也未能保存。有信号后请重试。', 'कनेक्शन नहीं है, और यह फ़ोन इसे रख नहीं सका। सिग्नल आने पर फिर कोशिश करें।', 'Không có kết nối và điện thoại không lưu được. Hãy thử lại khi có sóng.', 'لا يوجد اتصال ولم يتمكن الهاتف من حفظه. حاول عند توفر الإشارة.', 'कनेक्सन छैन, र यो फोनले राख्न सकेन। सिग्नल आएपछि फेरि प्रयास गर्नुहोस्।'],
+  'Before you start': ['开始之前', 'शुरू करने से पहले', 'Trước khi bắt đầu', 'قبل أن تبدأ', 'सुरु गर्नुअघि'],
+  'Before you go': ['离开之前', 'जाने से पहले', 'Trước khi về', 'قبل أن تغادر', 'जानुअघि'],
+  'Before you clock': ['打卡之前', 'क्लॉक करने से पहले', 'Trước khi chấm công', 'قبل تسجيل الوقت', 'क्लक गर्नुअघि'],
+  'I agree': ['我同意', 'मैं सहमत हूँ', 'Tôi đồng ý', 'أوافق', 'म सहमत छु'],
+  'Not now, clock without it': ['暂不，直接打卡', 'अभी नहीं, इसके बिना क्लॉक करें', 'Để sau, chấm công không cần', 'ليس الآن، سجّل بدونه', 'अहिले होइन, यसबिना क्लक गर्नुहोस्'],
+  'It is written in English. If any of it is not clear, ask your manager before you agree.': ['内容为英文。如有不清楚，同意前请问经理。', 'यह अंग्रेज़ी में है। कुछ साफ़ न हो तो सहमत होने से पहले मैनेजर से पूछें।', 'Nội dung bằng tiếng Anh. Nếu chưa rõ, hãy hỏi quản lý trước khi đồng ý.', 'النص بالإنجليزية. إن لم يكن شيء واضحًا فاسأل مديرك قبل الموافقة.', 'यो अङ्ग्रेजीमा लेखिएको छ। केही नबुझे सहमत हुनुअघि म्यानेजरलाई सोध्नुहोस्।'],
+  'Did you take a break?': ['你休息了吗？', 'क्या आपने ब्रेक लिया?', 'Bạn đã nghỉ giữa ca chưa?', 'هل أخذت استراحة؟', 'ब्रेक लिनुभयो?'],
+  'You have been on for {time} and no break is recorded.': ['你已工作 {time}，没有休息记录。', 'आप {time} से काम पर हैं और कोई ब्रेक दर्ज नहीं है।', 'Bạn đã làm {time} và chưa ghi giờ nghỉ nào.', 'تعمل منذ {time} ولا توجد استراحة مسجلة.', 'तपाईं {time} देखि काममा हुनुहुन्छ र कुनै ब्रेक दर्ता छैन।'],
+  'Your manager sees your answers. If you are unwell or hurt, tell them in person.': ['经理会看到你的回答。如果不舒服或受伤，请当面告诉他们。', 'मैनेजर आपके जवाब देखते हैं। बीमार या घायल हों तो उन्हें सीधे बताएँ।', 'Quản lý xem được câu trả lời của bạn. Nếu bạn ốm hoặc bị thương, hãy nói trực tiếp.', 'يرى مديرك إجاباتك. إن كنت مريضًا أو مصابًا فأخبره شخصيًا.', 'म्यानेजरले तपाईंका जवाफ देख्छन्। बिरामी वा चोट लागेको भए प्रत्यक्ष भन्नुहोस्।'],
+  'OK, I will wait': ['好，我等一下', 'ठीक है, मैं रुकता/रुकती हूँ', 'Được, tôi sẽ chờ', 'حسنًا، سأنتظر', 'ठीक छ, म पर्खन्छु'],
+  'Working now? Say why, and it is recorded as worked.': ['现在就开始工作？请说明原因，会记为已工作。', 'अभी काम कर रहे हैं? कारण बताएँ, यह काम के रूप में दर्ज होगा।', 'Đang làm rồi? Ghi lý do, giờ này sẽ được tính là đã làm.', 'تعمل الآن؟ اذكر السبب وسيُسجَّل كعمل.', 'अहिले काम गर्दै हुनुहुन्छ? कारण लेख्नुहोस्, काम गरेको रूपमा दर्ता हुन्छ।'],
+  'Your shift starts at {time}.': ['你的班次 {time} 开始。', 'आपकी शिफ्ट {time} पर शुरू होती है।', 'Ca của bạn bắt đầu lúc {time}.', 'تبدأ ورديتك في {time}.', 'तपाईंको शिफ्ट {time} मा सुरु हुन्छ।'],
+  'You can clock in from {time}.': ['你可以从 {time} 开始打卡。', 'आप {time} से क्लॉक इन कर सकते हैं।', 'Bạn có thể chấm công từ {time}.', 'يمكنك تسجيل الدخول من {time}.', 'तपाईं {time} देखि क्लक इन गर्न सक्नुहुन्छ।'],
+  'You can clock in from then.': ['从那时起可以打卡。', 'आप तभी से क्लॉक इन कर सकते हैं।', 'Bạn có thể chấm công từ lúc đó.', 'يمكنك تسجيل الدخول من ذلك الوقت.', 'त्यतिबेलादेखि क्लक इन गर्न सकिन्छ।'],
+  'You finished at {time}, {ago} ago.': ['你在 {time} 下班，距今 {ago}。', 'आपने {time} पर काम खत्म किया, {ago} पहले।', 'Bạn xong ca lúc {time}, cách đây {ago}.', 'انتهيت في {time}، قبل {ago}.', 'तपाईंले {time} मा सक्नुभयो, {ago} अघि।'],
+  'Your workplace asks for {n} hours off between shifts, which is until {time}.': ['工作地点要求两班之间休息 {n} 小时，即到 {time}。', 'आपका काम दो शिफ्टों के बीच {n} घंटे की छुट्टी माँगता है, यानी {time} तक।', 'Chỗ làm yêu cầu nghỉ {n} giờ giữa hai ca, tức là đến {time}.', 'يطلب مكان عملك {n} ساعات راحة بين الورديات، أي حتى {time}.', 'तपाईंको कामले दुई शिफ्टबीच {n} घण्टा आराम माग्छ, अर्थात् {time} सम्म।'],
+  'Check with your manager before you start.': ['开始前请先问经理。', 'शुरू करने से पहले मैनेजर से पूछें।', 'Hãy hỏi quản lý trước khi bắt đầu.', 'راجع مديرك قبل أن تبدأ.', 'सुरु गर्नुअघि म्यानेजरलाई सोध्नुहोस्।'],
+  'Your break is {n} minutes and you have had {had}.': ['你的休息是 {n} 分钟，已休息 {had} 分钟。', 'आपका ब्रेक {n} मिनट का है और आप {had} मिनट ले चुके हैं।', 'Giờ nghỉ của bạn là {n} phút và bạn đã nghỉ {had} phút.', 'استراحتك {n} دقيقة وأخذت منها {had}.', 'तपाईंको ब्रेक {n} मिनेट हो र {had} मिनेट लिनुभयो।'],
+  'It finishes at {time}.': ['{time} 结束。', 'यह {time} पर खत्म होगा।', 'Sẽ kết thúc lúc {time}.', 'تنتهي في {time}.', '{time} मा सकिन्छ।'],
+  'I am starting work now': ['我现在开始工作', 'मैं अभी काम शुरू कर रहा/रही हूँ', 'Tôi bắt đầu làm ngay', 'أبدأ العمل الآن', 'म अहिले काम सुरु गर्दैछु'],
+  'My manager knows, start now': ['经理知道，现在开始', 'मैनेजर को पता है, अभी शुरू करें', 'Quản lý đã biết, bắt đầu ngay', 'مديري يعلم، ابدأ الآن', 'म्यानेजरलाई थाहा छ, अहिले सुरु गर्नुहोस्'],
+  'I am needed back now': ['现在需要我回去', 'मेरी अभी ज़रूरत है', 'Tôi cần quay lại ngay', 'أنا مطلوب الآن', 'मलाई अहिले बोलाइएको छ'],
+})
+
+const ALL = { ...SHARED, ...INBOX, ...NOTICES, ...WALLET, ...MORE, ...HOME, ...SHIFTS, ...AVAILABILITY, ...PAPERS, ...CLOCK }
+export const BLOCKS: Record<string, Block> = { SHARED, INBOX, NOTICES, WALLET, MORE, HOME, SHIFTS, AVAILABILITY, PAPERS, CLOCK }
 export type Phrase = keyof typeof ALL
 const AT: Record<Exclude<Lang, 'en'>, 0 | 1 | 2 | 3 | 4> = { zh: 0, hi: 1, vi: 2, ar: 3, ne: 4 }
 type Vars = Record<string, string | number>
