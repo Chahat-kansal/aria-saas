@@ -70,7 +70,7 @@ export async function addPayExtras(businessId: string, lines: PayrollLineItem[],
       }
       const dh = m ? dayHoursOf(accrualPerson(m)) : null, rate = m ? baseRateCents(m) : null
       const why = !m ? 'the staff record was not found' : m.employment_type === 'casual' ? 'casual staff do not get paid leave' : m.employment_type !== 'full_time' && m.employment_type !== 'part_time' ? 'their employment type is not recorded' : dh == null ? 'their usual day length is not set (Leave → Balances)' : !rate ? 'no pay rate is on file' : null
-      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : part * dh, rate_cents: rate, why_not: why, leave_id: String(l.id), dates }
+      const item: LeaveToPay = { leave_type: l.leave_type, days: part, hours: why || dh == null ? null : +(part * dh).toFixed(2) /* what every screen says */, rate_cents: rate, why_not: why, leave_id: String(l.id), dates }
       x.leave.push(item)
     }
     // Job 9 — a correction that adds pay goes on this run; one that makes a day worth less is said, not taken.

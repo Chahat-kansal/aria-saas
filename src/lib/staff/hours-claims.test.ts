@@ -98,7 +98,7 @@ describe('something is wrong', () => {
     as('u-owner'); const r = await seen(); expect(r.look).toContain(MON); expect(r.clean).not.toContain(MON); expect(issue(r, MON)[0].text).toBe('They say this is wrong. It should be: start 08:30. Why: “I opened up”')
     as('u-kit'); const w = await week(); expect(w.total_hours).toBe(17.25); expect(w.claims).toMatchObject([{ day: '2027-02-01', state: 'waiting', why: 'I opened up' }])
   })
-  it('is only ever about their own', async () => { expect((await say({ sheet_id: MIAS })).status).toBe(409); as('u-mia'); expect((await say({ sheet_id: MON })).status).toBe(409); expect(sheet(MON).allowances).toEqual([]); expect(sheet(MIAS).allowances).toEqual([]) })
+  it('is only ever about their own', async () => { const hers = await say({ sheet_id: MIAS }); expect(hers.status).toBe(404); expect(hers).toEqual(await say({ sheet_id: uid(99) })); as('u-mia'); expect((await say({ sheet_id: MON })).status).toBe(404); expect(sheet(MON).allowances).toEqual([]); expect(sheet(MIAS).allowances).toEqual([]) })
   it('checks what is sent, in words', async () => {
     for (const [x, why] of [[{ day: '2027-02-30x' }, /Pick the day/], [{ start: '25:00' }, /could not be read/], [{ why: ' ' }, /few words/], [{ day: '2027-02-12' }, /not happened yet/], [{ day: '2026-10-01' }, /12 weeks/], [{ break_minutes: 999 }, /0 to 480/], [{ ...saw('3'), finish: '' }, /started and the time you finished/]] as const) { const r = await say(x); expect(r.status).toBe(400); expect(r.j.error).toMatch(why) }
     const none = await say({ day: '2027-01-20' }); expect(none.status).toBe(409); expect(none.j.error).toBe(NO_RECORD); expect(sheet(MON).allowances).toEqual([])

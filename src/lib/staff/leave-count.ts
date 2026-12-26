@@ -13,14 +13,18 @@
  * SO: leave uses the ordinary hours the person would have worked, and nothing on a day they would not have worked or on a public holiday.
  * What they would have worked is, week by week: the published roster, if they are on it that week; else their repeating pattern; else what
  * they usually worked in the last four published weeks; else their agreed hours spread over Monday to Friday. Which one was used is kept
- * and said. No week uses more than their ordinary week (agreed hours, or 38): hours past that are overtime, and overtime earns no leave.
+ * and said. No week uses more than their ordinary week: s 90 pays, and so uses, "ordinary hours of work in the period", and s 147 leaves it to the
+ * award to say which hours those are. For a part-timer that differs. Retail (MA000004 cl. 10.5, 10.6, 10.8): hours past the agreed ones are
+ * overtime unless varied in writing, so the agreed hours are the limit. Hospitality and restaurants (cl. 10.13): rostered hours are ordinary up to
+ * 38. The rule is the pay engine's own (award-pay.ts weekly_clause), so a week at work and a week away are cut at the same place.
  */
 import { addDaysYmd } from '@/lib/date-au'
 import { dayHoursOf, NES_LEAVE, weekHoursOf, type AccrualPerson } from './leave-accrual'
 import { mondayOf } from './schedule-week'
+import { breakWindow } from './break-plan'
 import type { Window } from './time-off'
 
-export interface WorkSpan { start_time: string; end_time: string; break_minutes?: number | null }
+export interface WorkSpan { start_time: string; end_time: string; break_minutes?: number | null; /** When the break is planned, HH:MM. */ break_at?: string | null }
 export type LeaveBasis = 'roster' | 'pattern' | 'usual' | 'agreed' | 'unknown'
 export interface LeaveFacts {
   person: AccrualPerson
@@ -29,7 +33,9 @@ export interface LeaveFacts {
   /** The shifts their repeating pattern gives a week (its Monday), or null when they have no pattern. */
   pattern: ((monday: string) => WorkSpan[]) | null
   /** Hours usually worked on each weekday (0 = Monday), from recent published weeks. null = too little to go on. */
-  usual: Array<{ hours: number; from: string; to: string } | null> | null
+  usual: Array<{ hours: number; from: string; to: string; break_minutes?: number; break_at?: string | null } | null> | null
+  /** The award makes a part-timer's hours past the agreed ones overtime (retail). Otherwise their ordinary week runs to 38. */
+  past_agreed_is_overtime?: boolean
   /** true, false, or null when the table does not reach that date. */
   holiday: (day: string) => boolean | null
 }
@@ -47,13 +53,17 @@ export interface LeaveCount {
 
 const ms = (t: string) => Date.parse(t.slice(0, 16) + ':00Z')
 const r = (n: number, p = 4) => +n.toFixed(p)
-/** Paid hours of a shift, or of the part of it inside a window: the break comes off in proportion. */
+/** Paid hours of a shift, or of the part of it inside a window. Only the part of the break inside the window comes off; when nobody has said when the break is, it comes off in proportion. */
 export function hoursIn(s: WorkSpan, w?: { from: number; to: number }): number {
   const a = ms(s.start_time), b = ms(s.end_time), gross = (b - a) / 3600_000
   if (!(gross > 0)) return 0
   const net = Math.max(0, gross - (Number(s.break_minutes) || 0) / 60)
-  return w ? net * Math.max(0, Math.min(b, w.to) - Math.max(a, w.from)) / (b - a) : net
+  if (!w) return net
+  const both = (x: number, y: number) => Math.max(0, Math.min(y, w.to) - Math.max(x, w.from)), inside = both(a, b), rest = s.break_at ? breakWindow({ start_time: s.start_time, end_time: s.end_time, break_minutes: Number(s.break_minutes) || 0, break_at: s.break_at }) : null
+  return rest ? Math.max(0, inside - both(rest.from, rest.to)) / 3600_000 : net * inside / (b - a)
 }
+/** A shift that does not say when its break is (a repeating pattern never does) takes it from the same shift on recent rosters. */
+const withBreak = (s: WorkSpan, u: { from: string; to: string; break_minutes?: number; break_at?: string | null } | null | undefined): WorkSpan => (!s.break_at && u?.break_at && u.from === s.start_time.slice(11, 16) && u.to === s.end_time.slice(11, 16) && u.break_minutes === (Number(s.break_minutes) || 0) ? { ...s, break_at: u.break_at } : s)
 const weekday = (day: string) => (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7
 
 /** What somebody usually works, from published weeks they were on: a weekday counts when they worked it in at least half of them. Two weeks or nothing. */
@@ -64,7 +74,7 @@ export function usualWeek(shifts: WorkSpan[]): LeaveFacts['usual'] {
     const on = shifts.filter(s => weekday(s.start_time.slice(0, 10)) === d), seen = new Set(on.map(s => s.start_time.slice(0, 10))).size
     if (seen * 2 < weeks.size) return null
     const last = [...on].sort((a, b) => b.start_time.localeCompare(a.start_time))[0]
-    return { hours: r(on.reduce((t, s) => t + hoursIn(s), 0) / seen, 2), from: last.start_time.slice(11, 16), to: last.end_time.slice(11, 16) }
+    return { hours: r(on.reduce((t, s) => t + hoursIn(s), 0) / seen, 2), from: last.start_time.slice(11, 16), to: last.end_time.slice(11, 16), break_minutes: Number(last.break_minutes) || 0, break_at: last.break_at ?? null }
   })
 }
 /** The hours somebody can expect to work in an ordinary week, for looking ahead. null = not known. */
@@ -82,7 +92,7 @@ const BASIS_WORDS: Record<LeaveBasis, string> = {
 }
 
 export function countLeave(f: LeaveFacts, from: string, to: string, part: Window | null = null): LeaveCount {
-  const by_day: LeaveDay[] = [], holidays: string[] = [], unknown: string[] = [], week38 = weekHoursOf(f.person) ?? NES_LEAVE.max_ordinary_week_hours, dayHours = dayHoursOf(f.person)
+  const by_day: LeaveDay[] = [], holidays: string[] = [], unknown: string[] = [], week38 = f.person.employment_type === 'part_time' && !f.past_agreed_is_overtime ? NES_LEAVE.max_ordinary_week_hours : weekHoursOf(f.person) ?? NES_LEAVE.max_ordinary_week_hours, dayHours = dayHoursOf(f.person)
   let capped = false
   for (let mon = mondayOf(from); mon <= to; mon = addDaysYmd(mon, 7)) {
     const sun = addDaysYmd(mon, 6), inWeek = (s: WorkSpan) => { const d = s.start_time.slice(0, 10); return d >= mon && d <= sun }
@@ -90,11 +100,11 @@ export function countLeave(f: LeaveFacts, from: string, to: string, part: Window
     const basis: LeaveBasis = rostered.length ? 'roster' : planned.length ? 'pattern' : f.usual?.some(Boolean) ? 'usual' : agreed != null ? 'agreed' : 'unknown'
     const week: LeaveDay[] = []
     for (let d = mon < from ? from : mon; d <= to && d <= sun; d = addDaysYmd(d, 1)) {
-      const spans: WorkSpan[] = basis === 'roster' || basis === 'pattern' ? (rostered.length ? rostered : planned).filter(s => s.start_time.slice(0, 10) === d) : []
+      const spans: WorkSpan[] = basis === 'roster' || basis === 'pattern' ? (rostered.length ? rostered : planned).filter(s => s.start_time.slice(0, 10) === d).map(s => withBreak(s, f.usual?.[weekday(d)])) : []
       const wd = weekday(d), u = basis === 'usual' ? f.usual![wd] : null, flat = basis === 'agreed' && wd < 5 ? agreed! / 5 : basis === 'unknown' && wd < 5 ? 1 : 0
       const w = part ? { from: ms(`${d}T${part.from}`), to: ms(`${d}T${part.to}`) } : undefined, asked = w ? (w.to - w.from) / 3600_000 : Infinity
       let hours = spans.reduce((t, s) => t + hoursIn(s, w), 0)
-      if (u) { const end = u.to <= u.from ? addDaysYmd(d, 1) : d, s = { start_time: `${d}T${u.from}`, end_time: `${end}T${u.to}` }, all = hoursIn(s); hours = w && all > 0 ? u.hours * hoursIn(s, w) / all : u.hours }
+      if (u) { const end = u.to <= u.from ? addDaysYmd(d, 1) : d, s = { start_time: `${d}T${u.from}`, end_time: `${end}T${u.to}`, break_minutes: u.break_minutes, break_at: u.break_at }, all = hoursIn(s); hours = w && all > 0 ? u.hours * hoursIn(s, w) / all : u.hours }
       // With no times to hold it against, part of a day is the hours asked for, never more than the day.
       if (flat) hours = basis === 'unknown' ? (w ? asked : flat) : Math.min(flat, asked)
       if (!(hours > 0)) continue
@@ -112,7 +122,7 @@ export function countLeave(f: LeaveFacts, from: string, to: string, part: Window
   const hours = blind ? null : r(by_day.reduce((t, x) => t + x.hours, 0), 2), words = bases.map(b => BASIS_WORDS[b])
   if (holidays.length) words.push(`${holidays.map(au).join(', ')} ${holidays.length === 1 ? 'is a public holiday, so it does' : 'are public holidays, so they do'} not use leave.`)
   if (unknown.length) words.push(`Aria does not know the public holidays that far ahead, so none were taken out of ${unknown.map(au).slice(0, 3).join(', ')}${unknown.length > 3 ? '…' : ''}. Check before saying yes.`)
-  if (capped) words.push('Hours past an ordinary week do not use leave.')
+  if (capped) words.push(week38 < NES_LEAVE.max_ordinary_week_hours ? `${r(week38, 2)} hours a week are agreed, so leave covers those. If more was agreed in writing, the agreed hours on the profile need changing first.` : 'Hours past an ordinary week do not use leave.')
   if (!by_day.length) words.push(holidays.length ? 'Nothing else in that time is a working day.' : 'There is no work in that time to take leave from.')
   return { hours, days: hours != null && dayHours ? r(hours / dayHours) : new Set(by_day.map(x => x.day)).size, by_day, holidays, holiday_unknown: unknown, bases, capped, words }
 }

@@ -107,7 +107,12 @@ export async function askForLeave(me: Me, raw: Parameters<typeof checkAsk>[0], n
 /** Take back a request nobody has answered; for leave already approved, ask the manager to cancel it. */
 export async function cancelLeave(me: Me, id: string, why: string | null, now = new Date()): Promise<{ ok: true; cancelled: boolean } | No> {
   const row = (await mine(me)).find(l => l.id === id)
-  if (!row) return no('That request is not waiting any more. Refresh to see it.', 409)
+  if (!row) {
+    // Their own, already answered or taken back: say so. Anybody else's, and one that was never there, get the same answer.
+    const { data: own, error } = await supabaseAdmin.from('staff_leave').select('id').eq('id', id).eq('business_id', me.business_id).eq('staff_id', me.staff_member_id).limit(1).maybeSingle()
+    if (error) return no('That was not cancelled. Please try again.', 500)
+    return own ? no('That request is not waiting any more. Refresh to see it.', 409) : no('That request was not found.', 404)
+  }
   if (row.status === 'pending') {
     const { data, error } = await supabaseAdmin.from('staff_leave').update({ status: 'cancelled' }).eq('id', id).eq('business_id', me.business_id).eq('staff_id', me.staff_member_id).eq('status', 'pending').select('id')
     if (error) return no('That was not cancelled. Please try again.', 500)

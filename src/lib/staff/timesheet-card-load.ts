@@ -68,8 +68,9 @@ export async function loadTimecard(businessId: string, staffId: string, week: st
     for (const l of leaveRows.filter(x => x.start_date <= day && x.end_date >= day)) {
       const taken = l.days_taken == null ? NaN : Number(l.days_taken), used = taken > 0 ? daysOn({ ...l, days_taken: taken }, [day], countOf.get(l.id) ?? null) : null
       if (used === 0) continue   // a day off they would have had anyway
-      // A part-day is its own hours. A whole day is the person's usual day; unknown when that is not set.
-      const hours = l.part ? +((minutes(l.part.to) - minutes(l.part.from)) / 60).toFixed(2)
+      // A part-day counted the new way is what it was stored as, so the card, the balance and the pay say one figure (an unpaid break inside it is not
+      // leave). An older one is the hours typed. A whole day is the person's usual day; unknown when that is not set.
+      const hours = l.part && dayHours != null && used != null && String(l.created_at ?? '').slice(0, 10) >= COUNTED_FROM ? +(dayHours * used).toFixed(2) : l.part ? +((minutes(l.part.to) - minutes(l.part.from)) / 60).toFixed(2)
         : dayHours == null ? null : +(dayHours * (used ?? 1)).toFixed(2)
       const name = LEAVE_WORDS[l.leave_type] ?? l.leave_type
       const paid = l.status === 'approved' && PAID_LEAVE.has(l.leave_type) && (me.employment_type === 'full_time' || me.employment_type === 'part_time')

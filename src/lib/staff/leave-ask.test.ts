@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  * C3 calendar days · C4 no 38-hour cap · C5 pattern skipped · C6 usual week skipped · C7 part day ignores the shift · C8 even spread for new leave ·
  * C9 old leave respread · A1 overlap allowed · A2 a second tap kept · A3 waiting leave not counted · A4 nothing builds up before the date ·
  * A5 someone else's request cancelled · A6 approved leave cancelled by its own person · A7 cancel leaves them off the roster · A8 a paid leave cancelled ·
- * A9 the manager's reason lost · A10 a manager cancels what nobody asked · A11 a failed read shown as no leave.
+ * A9 the manager's reason lost · A10 a manager cancels what nobody asked · A11 a failed read shown as no leave ·
+ * R1 the break always in proportion · R2 the break of a pattern shift not looked up · R3 agreed hours the limit under every award · R4 no award asked · R5 a colleague's
+ * leave told apart from none · R6 the timecard shows the clock hours of a part day.
  */
 const sms = vi.hoisted(() => vi.fn(async () => null))
 vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('./team3-fake-db')).fakeDb }))
@@ -22,6 +24,8 @@ vi.mock('@/lib/clicksend', () => ({ sendSMS: sms }))
 import { countLeave, daysOn, usualWeek, type LeaveFacts, type WorkSpan } from './leave-count'
 import { keptOn, readLeaveNotes, typedNote, withCancelAsk, withCancelRefused, withReason } from './leave-notes'
 import { partOf } from './time-off'
+import { isAuPublicHoliday } from '@/lib/au-public-holidays'
+import { loadLeaveCounter } from './leave-count-load'
 import { reset, rowsOf, state } from './team3-fake-db'
 import { loadLeaveBalances } from './leave-balance'
 import { loadTimecard } from './timesheet-card-load'
@@ -82,6 +86,26 @@ describe('what leave uses', () => {
   })
 })
 
+/** The joined run's three cases, on the figures of its pretend shop (reports/team8/leave.md has the sums by hand). */
+describe('the joined run: breaks, holidays and agreed hours', () => {
+  const d = (x: string, a = '08:00', z = '16:06', b: string | null = '11:45'): WorkSpan => ({ ...s(x, a, z), break_at: b }), four = ['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14'], plus = (x: string, n: number) => new Date(Date.parse(x) + n * 86400000).toISOString().slice(0, 10)
+  const tamsin = usualWeek(four.flatMap(m => [0, 1, 2, 3, 4].map(n => d(plus(m, n))))), bo = usualWeek(four.flatMap(m => [0, 2, 4, 6].map(n => d(plus(m, n), '10:00', '16:00', '12:45')))), pt = { employment_type: 'part_time', week_hours: 16.5, day_hours: 5.5 }
+  it('part of a day: only the break inside the part asked for comes off', () => {
+    const h = (from: string, to: string, x: Partial<LeaveFacts> = { usual: tamsin }) => countLeave(facts(x), day(1), day(1), { from, to }).hours
+    expect(h('08:00', '11:00')).toBe(3); expect(h('08:00', '12:00')).toBe(3.75); expect(h('08:00', '13:00')).toBe(4.5); expect(h('12:15', '16:06')).toBe(3.85); expect(h('08:00', '16:06')).toBe(7.6); expect(h('11:45', '12:15')).toBe(0)
+    expect(h('08:00', '11:00', { roster: [d(day(1))] })).toBe(3); expect(h('08:00', '11:00', { pattern: m => [d(m, '08:00', '16:06', null)], usual: tamsin })).toBe(3)   // a pattern never says when: the recent rosters do
+    expect(h('08:00', '11:00', { roster: [d(day(1), '08:00', '16:06', null)] })).toBe(2.81)   // nobody has said when the break is: in proportion
+  })
+  it('28 December to 3 January in Victoria has TWO public holidays, so a Monday to Friday week uses three days', () => {
+    const c = countLeave(facts({ usual: tamsin, holiday: x => isAuPublicHoliday(x, 'VIC') }), '2026-12-28', '2027-01-03'); expect(c).toMatchObject({ hours: 22.8, days: 3, holidays: ['2026-12-28', '2027-01-01'] }); expect(c.by_day.map(x => x.day)).toEqual(['2026-12-29', '2026-12-30', '2026-12-31'])
+  })
+  it('a part-timer rostered past their agreed hours: retail stops at the agreed hours, a café at 38', () => {
+    const retail = countLeave(facts({ person: pt, usual: bo, past_agreed_is_overtime: true }), day(1), day(7)), cafe = countLeave(facts({ person: pt, usual: bo }), day(1), day(7))
+    expect(retail).toMatchObject({ hours: 16.5, days: 3, capped: true }); expect(retail.words.join(' ')).toContain('16.5 hours a week are agreed'); expect(cafe).toMatchObject({ hours: 22, days: 4, capped: false })
+    expect(countLeave(facts({ person: { ...pt, week_hours: 22 }, usual: bo, past_agreed_is_overtime: true }), day(1), day(7))).toMatchObject({ hours: 22, days: 4 })
+  })
+})
+
 describe('what is said about a request', () => {
   it('reads back, in order, and typed words can never pass for one', () => {
     const a = withReason('Part day 09:00 to 11:00. Dentist', ' Too   many away '); expect(readLeaveNotes(a)).toEqual({ note: 'Dentist', declined_because: 'Too many away', cancel_asked: null }); expect(partOf({ start_date: day(1), end_date: day(1), notes: a })).toEqual({ from: '09:00', to: '11:00' })
@@ -124,6 +148,15 @@ describe('asking', () => {
     const card = (await loadTimecard('b1', KIT, day(1)))!; expect(card.days.map(d => d.lines.filter(l => l.type === 'leave').reduce((t, l) => t + (l.hours ?? 0), 0))).toEqual([7.6, 7.6, 7.6, 7.6, 7.6, 0, 0])
     const { lines } = await buildPayrollRunChecked('b1', day(1), day(7)); for (const id of [KIT, MIA]) expect(lines.find(l => l.staff_member_id === id)!.leave_items).toMatchObject([{ hours: 38, cents: 114000 }])
   })
+  it('which award covers the shop decides where a part-timer’s ordinary week ends', async () => {
+    const at = async (industry: string) => { rowsOf('businesses')[0].industry = industry; return (await loadLeaveCounter('b1', [KIT], day(1), day(7))).facts(KIT)!.past_agreed_is_overtime }
+    expect(await at('grocery')).toBe(true); expect(await at('cafe')).toBe(false); expect(await at('')).toBe(false)
+  })
+  it('part of a day is one figure on the request, the timecard and the pay run, with a break inside it', async () => {
+    for (const r of rowsOf('pos_rosters') as J[]) for (const x of r.shifts) x.break_at = '12:00'
+    const r = await call(ask, 'POST', { leave_type: 'annual', start_date: day(2), end_date: day(2), part_from: '09:00', part_to: '13:00' }); expect(r.j.hours).toBe(3.5); as('u-owner'); await reply(leaves()[0].id, { status: 'approved' })
+    const line = (await loadTimecard('b1', KIT, day(1)))!.days[1].lines.find(l => l.type === 'leave')!; expect(line).toMatchObject({ hours: 3.5, pay_cents: 10500 }); expect((await buildPayrollRunChecked('b1', day(1), day(7))).lines.find(l => l.staff_member_id === KIT)!.leave_items).toMatchObject([{ hours: 3.5, cents: 10500 }])
+  })
   it('leave over a weekend and two pays is paid on its working days, once', async () => {
     await call(ask, 'POST', { ...week, start_date: day(5), end_date: day(8) }); as('u-owner'); await reply(leaves()[0].id, { status: 'approved' })
     const paid = async (a: string, z: string) => (await buildPayrollRunChecked('b1', a, z)).lines.find(l => l.staff_member_id === KIT)?.leave_items?.[0].hours
@@ -153,8 +186,8 @@ describe('following, taking back and cancelling', () => {
   const mine = async () => (await call(list, 'GET')).j.leave as J[], cancel = (id: string, why?: string) => call(takeBack, 'PATCH', { id, why })
   it('a waiting request is taken back; only by its own person', async () => {
     await call(ask, 'POST', week); const id = leaves()[0].id; expect((await mine())[0]).toMatchObject({ status: 'pending', can_cancel: 'now' })
-    as('u-mia'); expect((await cancel(id)).status).toBe(409); expect(leaves()[0].status).toBe('pending')
-    as('u-kit'); expect((await cancel(id)).j).toMatchObject({ cancelled: true }); expect(leaves()[0].status).toBe('cancelled')
+    as('u-mia'); const hers = await cancel(id), nobody = await cancel(uid(99)); expect(hers.status).toBe(404); expect(hers).toEqual(nobody); expect(leaves()[0].status).toBe('pending')   // the same words as one that was never there
+    as('u-kit'); expect((await cancel(id)).j).toMatchObject({ cancelled: true }); expect(leaves()[0].status).toBe('cancelled'); expect((await cancel(id)).status).toBe(409)
     as('u-owner'); expect((await reply(id, { status: 'approved' })).status).toBe(409); expect(leaves()[0].status).toBe('cancelled')
   })
   it('approved leave is asked about, and a yes gives back the shifts and the balance', async () => {

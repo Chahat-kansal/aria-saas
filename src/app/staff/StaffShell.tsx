@@ -135,10 +135,11 @@ function Shell({ children }: { children: ReactNode }) {
   }
 
   if (isPublicPage) return <>{children}</>
-  if (isBare) return <div className="min-h-screen" style={{ background: T.bg }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
+  if (isBare) return <div className="min-h-screen" style={{ background: T.bg, color: T.ink }}><main className={isKiosk ? 'max-w-5xl mx-auto' : 'max-w-2xl mx-auto'} style={{ padding: 'calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))' }}>{children}</main></div>
 
+  // The staff app is light and the rest of the app is dark: words that name no colour take this one, never the dashboard's pale text.
   return (
-    <div className="min-h-screen" style={{ background: T.bg }}>
+    <div className="min-h-screen" style={{ background: T.bg, color: T.ink }}>
       <main className="max-w-2xl mx-auto" style={{ paddingLeft: 16, paddingRight: 16, paddingTop: 'calc(20px + env(safe-area-inset-top))', paddingBottom: 110 }}>
         {pathname !== '/staff/portal' && <OfflineStrip />}
         {children}

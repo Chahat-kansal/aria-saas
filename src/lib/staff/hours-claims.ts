@@ -65,7 +65,7 @@ export async function sayWrong(me: Me, raw: ClaimAsk, now = new Date()): Promise
     const { data, error } = await allRows<Row>(supabaseAdmin.from('pos_timesheets').select('id,clock_in,clock_out,break_minutes,allowances,updated_at').eq('business_id', me.business_id).eq('staff_member_id', me.staff_member_id).gte('clock_in', w.from).lte('clock_in', w.to).order('clock_in').order('id'))
     if (error) return no('That was not sent. Please try again.', 500)
     const rows = (data ?? []) as Row[], dayOf = (r: Row) => localWallClock(r.clock_in, tz).slice(0, 10), on = rows.filter(r => dayOf(r) === day)
-    if (raw.sheet_id && !on.some(r => r.id === raw.sheet_id)) return no('That entry has changed. Refresh to see it.')
+    if (raw.sheet_id && !on.some(r => r.id === raw.sheet_id)) return no('That entry was not found. Refresh to see your hours.', 404)
     const own = raw.sheet_id ? on.find(r => r.id === raw.sheet_id)! : on.length === 1 ? on[0] : null
     if (!own && on.length > 1) return no('You clocked in more than once that day. Pick which one is wrong.', 400)
     if (!own && (!start || !finish)) return no('Give the time you started and the time you finished.', 400)
