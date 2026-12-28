@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { makeTestDb, type TestDb } from './test-db'
 
 const h = vi.hoisted(() => ({ db: null as unknown as TestDb }))
@@ -38,7 +38,10 @@ const liveGrant = (over: Record<string, unknown> = {}) => ({
 })
 const status = (id: string) => h.db.tables.aria_autopilot_actions.find(r => r.id === id)?.status
 
-beforeEach(() => seed())
+// listGrants() compares expires_at with the real clock, so the fixture grant (expires 27 Dec 2026) died on
+// that date and took two tests with it. Pin Date only: the timers the fake DB awaits stay real.
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); seed() })
+afterEach(() => { vi.useRealTimers() })
 
 describe('PARITY-12 P1 · the sweep applies the owner\'s policy to WAITING decisions', () => {
   it('with no rules and no grants it changes nothing', async () => {
