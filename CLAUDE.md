@@ -169,6 +169,11 @@ A task is NOT done when it compiles. For anything user-facing, you must verify t
   - `table <name>` prints one table from `src/types/database.types.ts` (29,000 lines: never read it whole)
 - RULE 2 still holds: before editing a big file, read the whole symbol you change, its imports, and every
   caller. The outline replaces reading unrelated parts, not understanding the change.
+- **Every step re-reads the whole conversation, so steps cost more than output.** Measured 29 Dec 2026: about
+  335K tokens re-read per step. Put related commands in one call, make all edits to a file in one pass,
+  and send independent calls together. Do not narrate between steps.
+- Look things up on the web only for facts outside this repo. Fetch the one official page, not five.
+- Do not re-read a file, memory note or doc already in this conversation unless it changed.
 - Send long command output to a log file, then read the errors and the exit code.
 - Use the `Explore` agent (runs on Haiku) to locate code. Read the lines it points to before relying on them.
 - At most 2 subagents at once unless the prompt asks for more.
