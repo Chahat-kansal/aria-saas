@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReputationDefenceAgent } from '@/lib/agents/reputation-defence-agent'
+import { runPaperReminders } from '@/lib/licence/papers-remind'
 import { runTrainingReminders } from '@/lib/training/reminders'
 
 export async function GET(req: Request) {
@@ -34,5 +35,9 @@ export async function GET(req: Request) {
   let trainingNotified = 0
   try { const r = await runTrainingReminders(); trainingNotified = r.businesses_notified } catch (e) { console.error('[training reminders] failed', (e as Error).message) }
 
-  return NextResponse.json({ ok: true, processed, errors, businesses: businesses?.length ?? 0, training_notified: trainingNotified })
+  // M277 — the shop's own licences, insurance and lease, in the same way.
+  let papersNotified = 0
+  try { papersNotified = (await runPaperReminders()).told } catch (e) { console.error('[paper reminders] failed', (e as Error).message) }
+
+  return NextResponse.json({ ok: true, processed, errors, businesses: businesses?.length ?? 0, training_notified: trainingNotified, papers_notified: papersNotified })
 }

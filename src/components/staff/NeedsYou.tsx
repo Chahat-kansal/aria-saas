@@ -48,7 +48,11 @@ export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "
   if (!d) return <section aria-busy="true" style={{ ...box, height: 64 }} />
   const l = d.labour
   const openRow = (o: Attention['open'][number]) => <Row key={o.id} act={<><button type="button" style={btn(true)} onClick={() => setGap(o.id)}>Fill it</button>{o.asked > 0 && <button type="button" style={btn(true)} onClick={() => setBids(o.id)}>See who asked</button>}<button type="button" disabled={!!busy} style={btn()} onClick={() => void write(o.id, `/api/staff/open-shifts?id=${o.id}`, 'DELETE', null, 'Open shift removed.')}>Remove</button></>}><b>Nobody on</b> {span(o.start, o.end)}{o.role ? `, ${o.role}` : ''}<Small>{o.asked ? `${o.asked} asked for it` : 'Offered in the app to everyone free'}</Small></Row>
+  // M277 — a paper that can close the shop comes before everything; the rest of the shop's papers go with the staff's.
+  const paperRow = (x: NonNullable<Attention['shop_papers']>[number]) => <Row key={'sp' + x.id} tone={x.ended ? C.red : undefined} act={<Link href="/dashboard/compliance" style={btn(x.ended)}>Open</Link>}><b>{x.name}</b>: {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.stops && <Small>{x.stops} {x.ended ? 'Renew it, then type the new end date.' : 'Start renewing it now.'}</Small>}</Row>
   const rows: ReactNode[] = [
+    ...(d.shop_papers ?? []).filter(x => x.stops).map(paperRow),
+    ...(d.shop_papers === null ? [<Row key="sp0"><b>Licences and insurance</b> could not be checked just now.</Row>] : []),
     ...(besideWhosIn ? [] : d.late_now).map((x, i) => <Row key={'l' + i} tone={C.red}><b>{x.name}</b> was due at {hm(x.start)} and has not clocked in ({x.minutes} min).</Row>),
     ...d.cant_work.map(x => <Row key={x.shift_id} act={<button type="button" style={btn(true)} onClick={() => setGap(x.shift_id)}>Find cover</button>}><b>{x.name} can&apos;t work</b> {span(x.start, x.end)}{x.reason ? <Small>“{x.reason}”</Small> : null}</Row>),
     // A shift people asked for comes before the single requests: only five rows show at first, and the choice between them must not hide.
@@ -58,6 +62,7 @@ export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "
     ...(d.built ?? []).map(x => <Row key={'b' + x.week + x.site} act={<Link href={`/dashboard/staff/roster?week=${x.week}${x.site && x.outlet ? `&site=${x.outlet}` : ''}`} style={btn(true)}>Check it</Link>}><b>Aria built the roster</b> for the week of {day(x.week)}{x.site ? `, ${x.site}` : ''}<Small>{x.held ? `It did not publish by itself. ${x.held}` : `${x.shifts} ${x.shifts === 1 ? 'shift' : 'shifts'}${x.gaps ? `, ${x.gaps} ${x.gaps === 1 ? 'gap' : 'gaps'}` : ', no gaps'}. Staff see it when you publish.`}</Small></Row>),
     ...d.leave.map(x => <Row key={x.id} act={<><Link href="/dashboard/staff/leave" style={btn()}>Decide</Link>{x.shifts_affected > 0 && <Link href={`/dashboard/staff/away?who=${x.staff_id}&from=${x.from}&to=${x.to}`} style={btn()}>Plan cover</Link>}</>}><b>{x.name}</b> asked for {x.type.replace(/_/g, ' ')} leave, {day(x.from)}{x.to !== x.from ? ` to ${day(x.to)}` : ''}<Small>{x.shifts_affected ? `${x.shifts_affected} rostered shift${x.shifts_affected > 1 ? 's' : ''} would need cover` : 'No rostered shifts affected'}</Small></Row>),
     ...d.papers.map((x, i) => <Row key={'p' + i} tone={x.expired ? C.red : undefined} act={<Link href={`/dashboard/staff/${x.staff_id}`} style={btn()}>Open</Link>}><b>{x.name}</b>: {x.what} {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.next_shift ? <Small>Next on {day(x.next_shift)} {hm(x.next_shift)}</Small> : null}</Row>),
+    ...(d.shop_papers ?? []).filter(x => !x.stops).map(paperRow),
     ...(d.dates ?? []).map((x, i) => <Row key={'dt' + i} act={<Link href="/dashboard/staff/people" style={btn()}>Open</Link>}><b>{x.name}</b>: {x.words}<Small>{day(x.on)}{x.on < d.today ? ', already past' : ''}</Small></Row>),
     ...(d.not_confirmed.length ? [<Row key="nc" act={<Link href="/dashboard/staff/messages" style={btn()}>Message</Link>}><b>Not confirmed yet</b> for the next two days<Small>{d.not_confirmed.slice(0, 5).map(x => `${x.name} ${day(x.start)} ${hm(x.start)}`).join(', ')}{d.not_confirmed.length > 5 ? ` and ${d.not_confirmed.length - 5} more` : ''}</Small></Row>] : []),
     ...(d.rates_note ? [<Row key="rates"><b>Award rates</b><Small>{d.rates_note}</Small></Row>] : []),
@@ -67,7 +72,7 @@ export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "
   return (
     <section aria-label="What the team needs from you" style={box}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{rows.length ? 'Needs you' : 'Nothing about the team needs you'}</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{rows.length ? 'Needs you' : 'Nothing about the team or your licences needs you'}</h2>
         <button type="button" style={btn()} onClick={() => setAdding(true)}>+ Open shift</button>
         {/* TEAM-2 — the wall tablet, clock checks, tablet PINs and notices waiting to go out. */}
         <Link href="/staff/team" style={{ ...btn(), display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Team chat</Link>
