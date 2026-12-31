@@ -75,8 +75,9 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
     readAll<TillSaleRow>((a, b) => {
       // This register's own sales, and the ones that were saved without a register.
       let q = db.from('pos_sales').select('id, status, total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code, tip_total, session_id')
-        .eq('business_id', businessId).in('status', ['completed', 'refunded']).gte('created_at', from).or(`session_id.eq.${session.id},session_id.is.null`)
-      if (to) q = q.lte('created_at', to)
+        .eq('business_id', businessId).in('status', ['completed', 'refunded']).gte('created_at', from)
+        // M62 — a sale made with no signal can arrive after its register was closed. It is still this register's sale; it was left out.
+        .or(to ? `session_id.eq.${session.id},and(session_id.is.null,created_at.lte.${to})` : `session_id.eq.${session.id},session_id.is.null`)
       return q.order('id').range(a, b)
     }),
     readAll<CashMove>((a, b) => {

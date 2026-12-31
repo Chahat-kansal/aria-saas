@@ -181,7 +181,7 @@ function checkRow(t, r, insert) {
   }
   for (const k of SHAPE[t]?.req ?? []) if (k !== 'id' && ((insert || k in r)) && r[k] == null) throw new PgError(400, '23502', `null value in column "${k}" of relation "${t}" violates not-null constraint`)
 }
-const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
+const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated|fired)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
 
 const user = { id: USER, aud: 'authenticated', role: 'authenticated', email: 'owner@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Sam Owner' }, factors: [], identities: [] }
 // TEAM-8 — a second person, for checks where the manager and the staff member must be two logins: GET /__session?as=manager.

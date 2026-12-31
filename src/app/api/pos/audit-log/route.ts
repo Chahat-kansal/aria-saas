@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { getPosUser, tillStaffId } from '@/lib/pos/check-permission'
+import { deviceTime, isUuid, managerWhoMay } from '@/lib/pos/register-sync'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ limit: z.string().optional(), offset: z.string().optional() }).passthrough()
@@ -38,10 +40,41 @@ const SCAM_KINDS = new Set(['gift_card_sale', 'refund_to_other_card'])
 const SCAM_DECISIONS = new Set(['continued', 'cancelled'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const parsed = await validateOptionalBody(req, z.object({ kind: z.unknown(), decision: z.unknown(), amount: z.unknown(), pos_user_id: z.unknown(), sale_ref: z.unknown() }).passthrough())
+// M66, M62 — what a till writes down by itself: the drawer opened without a sale, and the cash figures a person chose not
+// to use. Kept on the till first and sent when it can be, so `ref` makes the second arrival the same row.
+const ENTRIES: Record<string, (note: string, amount: string) => string> = {
+  drawer_opened: note => `Cash drawer opened without a sale: ${note}`,
+  register_float_not_used: (_n, amount) => `Register was already open on another till. The float counted here, A$${amount}, was not used`,
+  register_count_not_used: (_n, amount) => `Register was already closed. The second count, A$${amount}, was not used`,
+  register_late_sales_left: () => 'Sales arrived after the register was closed. Its count was left as it was',
+}
+async function keepEntry(b: Record<string, unknown>, { supabase, userId, businessId: bid }: BusinessContext) {
+  const say = ENTRIES[String(b.entry)], note = String(b.reason ?? '').trim().slice(0, 300)
+  if (!say || !isUuid(b.ref)) return NextResponse.json({ error: 'entry and ref required' }, { status: 400 })
+  if (b.entry === 'drawer_opened' && !note) return NextResponse.json({ error: 'Say why the drawer was opened.' }, { status: 400 })
+  const staff = await tillStaffId(supabase, bid, b.pos_user_id), who = staff ? await getPosUser(supabase, staff, bid) : null
+  const manager = b.manager_token ? await managerWhoMay(supabase, bid, b.manager_token, 'drawer') : null
+  const allowed = b.entry !== 'drawer_opened' || !who || !!manager || who.permissions?.can_open_cash_drawer !== false
+  const amount = b.amount === null || b.amount === undefined || !Number.isFinite(Number(b.amount)) ? null : Number(b.amount)
+  const extra = b.metadata && typeof b.metadata === 'object' ? b.metadata as Record<string, unknown> : {}
+  const { error } = await supabaseAdmin.from('pos_audit_log').insert({
+    id: b.ref, business_id: bid, action: b.entry, reason_note: note || null, amount, pos_user_id: staff, manager_approved_by: manager, performed_by: userId,
+    created_at: deviceTime(b.at), metadata: { ...extra, source: 'till', ...(allowed ? {} : { without_permission: true }) },
+  })
+  if (error?.code === '23505') return NextResponse.json({ ok: true, already: true })
+  if (error) { console.error('[pos/audit-log] till entry not written:', error.message); return NextResponse.json({ error: 'Could not log' }, { status: 500 }) }
+  // The page owners read (/pos/audit-log) lists activity_log.
+  const { logActivity } = await import('@/lib/aria/brain')
+  await logActivity(bid, String(b.entry), say(note, (amount ?? 0).toFixed(2)) + (who?.name ? ` (${who.name})` : ''), { ref: b.ref, at: deviceTime(b.at), ...extra }).catch(() => {})
+  return NextResponse.json({ ok: true }, { status: 201 })
+}
+
+async function _POST(req: Request, _context: unknown, ctx: BusinessContext) {
+  const { supabase, userId, businessId: bid } = ctx
+  const parsed = await validateOptionalBody(req, z.object({ entry: z.unknown(), kind: z.unknown(), decision: z.unknown(), amount: z.unknown(), pos_user_id: z.unknown(), sale_ref: z.unknown() }).passthrough())
   if ('error' in parsed) return parsed.error
   const body = parsed.data as Record<string, unknown>
+  if (body.entry !== undefined) return keepEntry(body, ctx)
   const kind = String(body.kind ?? '')
   const decision = String(body.decision ?? '')
   if (!SCAM_KINDS.has(kind) || !SCAM_DECISIONS.has(decision)) {

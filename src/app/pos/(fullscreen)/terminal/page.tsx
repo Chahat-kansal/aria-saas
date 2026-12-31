@@ -16,7 +16,6 @@ import dynamic from 'next/dynamic';
 import type { FlyToCartHandle } from '@/components/pos/FlyToCart';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import { printReceiptWithTemplate } from '@/lib/pos-print';
-import { printReceipt as printESCPOS } from '@/lib/pos/escpos';
 import { AriaChatMessage } from '@/components/pos/AriaChatMessage';
 import type { AriaResponse } from '@/components/pos/AriaChatMessage';
 
@@ -66,7 +65,6 @@ import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
-import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
 import GiftCardRest from '@/components/pos/GiftCardRest';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -80,6 +78,10 @@ import { TillTypeAsk } from '@/components/pos/BusinessTypeAsk';
 import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
 import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
+import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
+import { useTillHardware } from '@/components/pos/useTillHardware';
+import { createRegisterOutbox, type RegisterOutbox } from '@/lib/pos/register-outbox';
+import type { LateForRegister } from '@/lib/pos/register-sync';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
 import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
@@ -425,6 +427,19 @@ export default function TerminalPage() {
     send: (saleBody: string) => terminalActions.sendSale(saleBody),
     afterSave: (sale, after) => afterSaveRef.current(sale, after),
     currentBusiness: () => businessIdRef.current,
+    holdBack: saleBody => registerRef.current?.holdBack(saleBody) ?? null,
+  });
+  // M62 — opening and closing the register with no signal: kept on this device, sent in order with its sales. See register-outbox.ts.
+  const posUserIdRef = useRef<string | null>(null);
+  posUserIdRef.current = posUserId;
+  const registerSessionRef = useRef<RegisterSession | null>(null);
+  registerSessionRef.current = registerSession;
+  const loadRegisterRef = useRef<(again?: boolean) => Promise<void>>(async () => {});
+  const registerRef = useRef<RegisterOutbox | null>(null);
+  if (!registerRef.current) registerRef.current = createRegisterOutbox({
+    open: body => terminalActions.openRegister(body), close: body => terminalActions.closeRegister(body), note: body => terminalActions.writeDown(body),
+    sales: () => unsavedRef.current, currentBusiness: () => businessIdRef.current, staffId: () => posUserIdRef.current,
+    changed: () => void loadRegisterRef.current(true), say: text => showToast(text, 'info'),
   });
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
@@ -689,12 +704,13 @@ export default function TerminalPage() {
   }, []);
 
   /* ── Register load ────────────────────────────────────────────── */
-  const loadRegister = useCallback(async () => {
-    setRegisterLoading(true);
-    try { const r = await terminalActions.loadRegister(); if (r.ok) { const d = await r.json(); setRegisterSession(d.openSession ?? null); } }
-    catch { /* silent */ }
-    setRegisterLoading(false);
+  const loadRegister = useCallback(async (again = false) => {
+    if (!again) setRegisterLoading(true); // again: the signal is back, or a kept opening or close arrived. Nothing on screen goes away meanwhile.
+    try { const r = await (again ? terminalActions.loadRegisterAgain() : terminalActions.loadRegister()); if (r.ok) { const d = await r.json(); const s = registerRef.current!.now<RegisterSession>(d.openSession ?? null); if (!again || JSON.stringify(s) !== JSON.stringify(registerSessionRef.current)) setRegisterSession(s); } }
+    catch { setRegisterSession(registerRef.current!.now<RegisterSession>(registerSessionRef.current)); /* no answer: what is on screen, with what this till did since */ }
+    if (!again) setRegisterLoading(false);
   }, []);
+  loadRegisterRef.current = loadRegister;
 
   /* ── Initial data load ────────────────────────────────────────── */
   useEffect(() => {
@@ -1438,6 +1454,8 @@ export default function TerminalPage() {
   }
   /* ─── POS-2 — open tables and tabs (components/pos/open-bills) ─── */
   const bills = useOpenBills({ on: posFeatures.tables ?? takesTabs(businessType), businessId, servedBy, outletId: activeOutletId, posUserId, sessionId: registerSession?.id ?? null, sales: unsavedRef.current! });
+  // M66 — the printer and the drawer. Called after a sale is on the screen; nothing waits for it.
+  const hw = useTillHardware({ register: registerRef.current!, businessId, posUserId, businessName, seller: posSettings?.seller, mayOpenDrawer: posUserPerms.can_open_cash_drawer !== false });
   function payBill(bill: Bill, how: 'all' | 'split', take?: Record<string, number>) {
     setCart(toPay({ id: bill.id, label: bill.label, table_id: bill.table_id, paid: bill.part_payments.map(p => ({ method: p.method, amount: p.amount, tip: p.tip })) }, bill.lines, products, take));
     if (bill.table_id) { setSelectedTable({ id: bill.table_id, name: bill.label }); setOrderType('dine_in'); }
@@ -1812,6 +1830,7 @@ export default function TerminalPage() {
     alert([`Refund of A$${r.total_refund.toFixed(2)} saved (${r.return_number}).`, back && !r.store_credit_code ? 'Give back: ' + back + '.' : '',
       r.tenders?.card || r.tenders?.eftpos ? 'Do the card refund on your card machine: the till does not do it.' : '',
       r.store_credit_code ? 'Credit note code: ' + r.store_credit_code : '', ...(r.warnings ?? [])].filter(Boolean).join('\n'));
+    if ((r.tenders?.cash ?? 0) > 0) hw.opened();
     refreshProducts();
   }
   /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
@@ -1902,10 +1921,10 @@ export default function TerminalPage() {
   async function openRegister() {
     setOpeningRegister(true); setRegisterError(null);
     try {
-      const res = await terminalActions.openRegister({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId });
-      const d = await res.json();
-      if (!res.ok) { setRegisterError(d.error ?? 'Failed to open register'); setOpeningRegister(false); return; }
-      await loadRegister(); setShowRegisterModal(false);
+      const r = await registerRef.current!.open({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId });
+      if (r.error) { setRegisterError(r.error); setOpeningRegister(false); return; }
+      if (r.kept) setRegisterSession(registerRef.current!.now<RegisterSession>(null)); else await loadRegister();
+      setShowRegisterModal(false);
     } catch { setRegisterError('Failed to open register — check connection'); }
     setOpeningRegister(false);
   }
@@ -1913,9 +1932,10 @@ export default function TerminalPage() {
     if (!registerSession) return;
     setClosingRegister(true); setRegisterError(null);
     try {
-      const res = await terminalActions.closeRegister({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 });
-      if (!res.ok) { const d = await res.json(); setRegisterError(d.error ?? 'Failed to close register'); setClosingRegister(false); return; }
-      await loadRegister(); setShowCloseModal(false); setClosingFloat('');
+      const r = await registerRef.current!.close({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 });
+      if (r.error) { setRegisterError(r.error); setClosingRegister(false); return; }
+      if (r.kept) setRegisterSession(registerRef.current!.now<RegisterSession>(registerSession)); else await loadRegister();
+      setShowCloseModal(false); setClosingFloat('');
     } catch { setRegisterError('Failed to close register — check connection'); }
     setClosingRegister(false);
   }
@@ -2154,6 +2174,9 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
+    hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
+      ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
+      capturedPayMethod === 'cash' || (capturedPayMethod === 'split' && capturedSplitCash > 0));
   }
 
   /**
@@ -2167,6 +2190,8 @@ export default function TerminalPage() {
         const capturedCustomerDetails = { name: after.table_label };
         // Only this sale's own receipt: by now another customer's may be on screen.
         setShowReceipt((prev: any) => prev && prev.id === after.receipt_id ? { ...sale, cartSnapshot: prev.cartSnapshot, customerSnapshot: prev.customerSnapshot, businessName: prev.businessName } : prev);
+        hw.saved(after.receipt_id, sale);
+        if (sale.register_closed) registerRef.current!.lateSale(sale.register_closed as LateForRegister, sale.id);
         setRecentSales(prev => prev.some(r => r.id === sale.id) ? prev : [{ id: sale.id, total: capturedTotal, items: after.item_count, time: new Date() }, ...prev].slice(0, 5));
         // KDS auto-fire (non-blocking) — belt-and-braces alongside the reliable server-side call
         // /api/pos/sale now makes itself (KDS-FIX-1); fireKdsTickets is idempotent so this is
@@ -2283,7 +2308,7 @@ export default function TerminalPage() {
     return (
       <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
         {/* TILL-FIX-1 P3 — a sale not saved yet is shown with the register closed too. */}
-        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillTypeAsk /><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
+        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillTypeAsk /><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><TillHardwareBar hw={hw} /></div>
         <div style={{ position: 'absolute', ...BAKED_GLOWS.terminalTeal, top: '-100px', left: '-100px', borderRadius: '50%', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
         <div style={{ background: 'var(--pos-elevated,#162030)', backdropFilter: 'blur(20px)', border: '1px solid rgba(20,184,166,0.2)', borderRadius: 24, padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'pos-scale-in 0.4s var(--pos-ease,cubic-bezier(0.16,1,0.3,1))' }}>
           <svg width={36} height={36} viewBox="0 0 32 32" fill="none" style={{ margin: '0 auto 12px' }}>
@@ -2330,7 +2355,7 @@ export default function TerminalPage() {
       <ToastContainer />
       <TillTypeAsk />
       <TillOffline />
-      <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} />
+      <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><TillHardwareBar hw={hw} />
       <POSAriaInsight page="terminal" businessId={businessId} />
       {showCafeSetup && (
         <CafeSetupModal
@@ -2852,26 +2877,7 @@ export default function TerminalPage() {
               <button
                 onClick={async () => {
                   if (!showReceipt) return;
-                  const inv = buildInvoice({ seller: posSettings?.seller ?? { name: businessName ?? '', abn: null, gst_registered: null }, sale: showReceipt, lines: cartLines(showReceipt.cartSnapshot, showReceipt.tax_free_lines), buyer: showReceipt.customerSnapshot?.name });
-                  const r = await printESCPOS({
-                    businessName: inv.seller.name || businessName || 'Aria POS',
-                    businessAddress: inv.seller.address ?? undefined, businessPhone: inv.seller.phone ?? undefined, businessAbn: inv.abn ?? undefined,
-                    title: inv.title, buyer: inv.buyer ?? undefined, taxNote: inv.mixed ? TAXABLE_NOTE : undefined, hideTax: !inv.gstLabel,
-                    receiptNumber: showReceipt.sale_number ?? showReceipt.id?.slice(-6) ?? '000',
-                    date: showReceipt.created_at ? new Date(showReceipt.created_at).toLocaleString('en-AU') : new Date().toLocaleString('en-AU'),
-                    cashier: showReceipt.served_by ?? undefined,
-                    items: inv.lines.map(l => ({ name: l.name + mark(inv, l), qty: l.qty, price: l.total })),
-                    discount: inv.discount || undefined,
-                    subtotal: inv.total - inv.gst,
-                    tip: inv.tip,
-                    tax: inv.gst,
-                    total: inv.total,
-                    paymentMethod: showReceipt.payment_method ?? 'card',
-                    amountTendered: showReceipt.cash_tendered ?? undefined,
-                    change: showReceipt.change_given ?? undefined,
-                    loyaltyPoints: showReceipt.loyaltyEarned ?? undefined,
-                  });
-                  if (!r.ok) alert('Thermal print failed: ' + r.error);
+                  await hw.print(showReceipt);
                 }}
                 title="Print to USB thermal printer (Chrome/Edge)"
                 style={{ height: 40, width: 40, borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)', color: 'rgba(220,240,255,0.7)', fontFamily: 'inherit', fontSize: 16, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3101,6 +3107,14 @@ export default function TerminalPage() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors w-full text-left" style={{ color: 'var(--text-secondary)' }} onMouseEnter={e=>{(e.currentTarget as HTMLElement).style.background='var(--bg-hover)';}} onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.background='';}}>
                   <span className="text-base w-6 text-center">📺</span>
                   <span>Customer Display ↗</span>
+                </button>
+                <button data-added="m66" onClick={() => { setShowQuickPanel(false); hw.askDrawer(); }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors w-full text-left" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="text-base w-6 text-center">💵</span><span>Open drawer</span>
+                </button>
+                <button data-added="m66" onClick={() => { setShowQuickPanel(false); hw.printLast(); }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors w-full text-left" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="text-base w-6 text-center">🧾</span><span>Print last receipt</span>
                 </button>
               </div>
               {lowStockItems.length > 0 && (
