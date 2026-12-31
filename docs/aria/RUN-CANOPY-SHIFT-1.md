@@ -19,3 +19,12 @@
 # CANOPY-FIT-1 — 27 Dec 2026 (founder tried it on a phone)
 **Fixed:** wide tables become cards in a window that is narrow at any time, and on the till's side of Aria too (Suppliers hid its last columns on a phone, live as well). Rows of tabs wrap on nine pages. Ask Aria's Send is no longer cut off. A window does not ask for the side menu it hides (Stock: 10 requests before, 5 after). Slow, written reads wait for the figures (`lib/query/turn.ts`). The Till design setting is POS settings itself, not a copy. Wages count someone who started before midnight.
 **Seen live 26 Dec, 11:01 pm:** `/pos/terminal` stopped at 25 s and `/api/pos/products` at 30 s in the same minute; cause not proved. At 11:03 pm the dashboard's ~25 requests came back together after 5 to 15 s.
+
+# CANOPY-MIRROR-1 — 1 Jan 2027
+**Asked:** the owner sees exactly what is on the shop's Canopy, from anywhere. Canopy itself is for computers; phones use ariaos.site.
+**Built:** `/dashboard/watch` ("Watch the shop", owner only) shows the shop's Canopy live, open windows included. The shop's computer records changes to the page (rrweb), seals them (AES-GCM, key from `/api/canopy/mirror`, new each day) and sends them over a Supabase Realtime channel. No table, no recording, no paid service. Rules in `lib/canopy/mirror.ts`; sender `use-mirror.ts`; viewer `Watch.tsx`.
+**Only while watched:** nothing is sent unless the owner's page says hello every 10 s; it stops within about 35 s of them leaving. The shop shows "Owner is watching". Look → "Let the owner watch" turns it off.
+**Hidden:** PIN pads and the lock screen stop the picture; passwords, card, bank and tax numbers are dots. The owner's page can only say hello or ask for the screen again; nothing it sends does anything in the shop.
+**Tested:** `scripts/phone-pass/mirror-flow.mjs` (two browsers; an item rung up showed in about 1 s). Real Supabase Realtime carried 12 of 12 made-up messages, four of them full size.
+**Not mirrored:** pictures drawn on a canvas (the Shop's 3D view). **Not tested:** a real shop and phone, a weak connection, a whole day of watching.
+**Before others use it:** some states ask for written notice to staff (NSW and ACT: 14 days). Check the rule for each shop's state.

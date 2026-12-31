@@ -308,6 +308,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // GAPS-1 (K11) — everything waiting on the owner, from both queues.
     { href: '/dashboard/approvals', label: 'Waiting on you', icon: CheckSquareIcon, section: 'Overview' },
     // GAPS-1 (B4) — the owner app (decisions, jobs, rules, phone tools) had no menu link at all.
+    // CANOPY-MIRROR-1 — the shop's Canopy screen, live, from anywhere.
+    { href: '/dashboard/watch', label: 'Watch the shop', icon: GridIcon, section: 'Overview' },
     { href: '/owner', label: 'Aria on your phone', icon: PhoneIcon, section: 'Overview' },
     { href: '/dashboard/integrations', label: 'Integrations', icon: PlugIcon, badge: business?.square_connected ? '●' : undefined, section: 'Overview' },
   ];

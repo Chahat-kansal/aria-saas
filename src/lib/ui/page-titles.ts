@@ -86,6 +86,7 @@ export const PAGE_TITLES: Record<string, string> = {
   // jobs (customer hub/kiosk vs read-only links for an accountant). Each now names its job.
   '/dashboard/settings/sharing': 'Accountant & partner links',
   '/dashboard/share': 'Share with customers',
+  '/dashboard/watch': 'Watch the shop',
   // FIX-ROUND-7 P6 (audit row 31) — Ask Aria's tab read "Dashboard" (it inherited the dashboard layout's title).
   '/dashboard/ask-aria': 'Ask Aria',
   '/dashboard/shift-reports': 'Shift reports',

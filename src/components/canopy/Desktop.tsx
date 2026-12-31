@@ -10,6 +10,7 @@ import Aria from './Aria'
 import Frame from './Frame'
 import Lock, { type Entry, type People } from './Lock'
 import { Today } from './Today'
+import { MIRROR, readMirror, useMirror, type MirrorSet } from './use-mirror'
 import { useShift } from './use-shift'
 
 const Shop = dynamic(() => import('@/components/venue/VenueView3D'), { ssr: false })
@@ -29,13 +30,14 @@ export default function Desktop() {
   const [look, setLook] = useState<Look>(LOOK), [slow, setSlow] = useState(false), [dock, setDock] = useState(DOCK), [kept, setKept] = useState<CanopyApp[]>([])
   const [all, setAll] = useState(false), [arrange, setArrange] = useState(false), [q, setQ] = useState(''), [aria, setAria] = useState(false), [menus, setMenus] = useState<Record<string, boolean>>({})
   const [drag, setDrag] = useState<{ id: string; hint: Fill } | null>(null)
+  const [mirror, setMirror] = useState<MirrorSet>(MIRROR), watched = useMirror(mirror, gate, booted && !!d.v)
   const staff = who.scope === 'staff', industry = d.v?.business.industry ?? null
   const apps = useMemo(() => appsFor(industry, staff, kept), [industry, staff, kept])
   const find = useCallback((id: string) => [...APPS, ARIA, ...kept].find(a => a.id === id) ?? (id.startsWith('page:') ? pageApp(id.slice(5), 'Aria') : undefined), [kept])
 
   // ── Start: what this computer remembers, then the size of the desktop, then whether it can keep up ──
   useEffect(() => {
-    const k = readApps(keep.get('apps')); setKept(k); setLook(readLook(keep.get('look')))
+    const k = readApps(keep.get('apps')); setKept(k); setLook(readLook(keep.get('look'))); setMirror(readMirror(keep.get('mirror')))
     try { const s = JSON.parse(keep.get('dock') ?? 'null') as string[] | null; if (Array.isArray(s)) setDock(s.filter(x => typeof x === 'string').slice(0, 12)) } catch { /* the usual dock */ }
     act({ do: 'restore', wins: readSaved(keep.get('windows'), a => a.startsWith('page:') || [...APPS, ARIA].some(x => x.id === a)) })
     if (keep.get('locked') === '1') setGate('locked')
@@ -113,7 +115,7 @@ export default function Desktop() {
 
     <header className="os-bar">
       <button onClick={() => launch(find('today')!)} disabled={staff}><b>{d.v?.business.name ?? 'Canopy'}</b>{d.v?.phase === 'running' && d.v.shift ? <span><i />Open {ago(d.v.shift.opened_at, now)}</span> : d.v && <span>Closed</span>}</button>
-      <div>{!online && <span className="os-warn">No internet</span>}{staff && <span>{who.name}</span>}
+      <div>{watched && <span className="os-eye" role="status"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" /><circle cx="10" cy="10" r="2.2" /></svg>Owner is watching</span>}{!online && <span className="os-warn">No internet</span>}{staff && <span>{who.name}</span>}
         <button onClick={() => act({ do: 'tile' })} aria-label="Arrange windows side by side" title="Side by side"><svg viewBox="0 0 20 20"><path d="M3 4h8v12H3zM13 4h4v5h-4zM13 11h4v5h-4z" /></svg></button>
         <button onClick={() => act({ do: 'hideAll' })} aria-label="Show the desktop" title="Desktop"><svg viewBox="0 0 20 20"><path d="M3 4h14v10H3zM7 17h6" /></svg></button>
         <button onClick={lock} aria-label="Lock" title="Lock"><svg viewBox="0 0 20 20"><path d="M5 9h10v7H5zM7 9V6.5a3 3 0 0 1 6 0V9" /></svg></button>
@@ -135,7 +137,7 @@ export default function Desktop() {
           <button aria-label={`Close ${w.title}`} title="Close" onClick={() => act({ do: 'close', id: w.id })}><svg viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg></button>
         </header>
         <div className="os-body">{w.app === 'today' ? <Today d={d} onOpen={openPage} />
-          : w.app === 'look' ? <LookApp look={look} change={change} light={light} />
+          : w.app === 'look' ? <LookApp look={look} change={change} light={light} mirror={mirror} onMirror={m => { setMirror(m); keep.set('mirror', JSON.stringify(m)) }} />
           : w.app === 'shop' ? (d.v ? <Shop businessId={d.v.business.id} background={theme.tone === 'dark' ? '#121930' : undefined} /> : null)
           : w.route ? <Frame key={w.route} route={w.route} title={w.title} menu={!!menus[w.id]} held={!!drag} onFocus={() => { act({ do: 'focus', id: w.id }); setAria(false) }} onFind={findNow} onOpen={openPage} /> : null}</div>
         {!whole && (['w', 'e', 's', 'se'] as const).map(s => <i key={s} className={'os-size ' + s} onPointerDown={e => grab(e, w, s)} />)}
@@ -165,11 +167,14 @@ export default function Desktop() {
   </div>
 }
 
-function LookApp({ look, change, light }: { look: Look; change: (l: Partial<Look>) => void; light: boolean }) {
+function LookApp({ look, change, light, mirror, onMirror }: { look: Look; change: (l: Partial<Look>) => void; light: boolean; mirror: MirrorSet; onMirror: (m: MirrorSet) => void }) {
   const pick = <K extends keyof Look>(k: K, o: Array<[Look[K], string]>) => <div className="os-pick" role="group">{o.map(([v, n]) => <button key={String(v)} aria-pressed={look[k] === v} onClick={() => change({ [k]: v } as Partial<Look>)}>{n}</button>)}</div>
   return <div className="cn-pad os-look"><h3>Theme</h3><div className="os-themes">{THEMES.map(t => <button key={t.id} aria-pressed={look.theme === t.id} onClick={() => change({ theme: t.id })}><span style={{ backgroundImage: `url(${t.art})` }} />{t.name}</button>)}</div>
     <h3>Dock</h3>{pick('dock', [['theme', 'As the theme has it'], ['bottom', 'Bottom'], ['left', 'Left']])}
     <h3>Size</h3>{pick('big', [[false, 'Normal'], [true, 'Bigger, for touch']])}
     <h3>Movement and glow</h3>{pick('effects', [['auto', 'Let Canopy choose'], ['full', 'Everything'], ['light', 'Less, for a slower computer']])}{look.effects === 'auto' && <p>{light ? 'This computer runs smoother with less, so some of it is off.' : 'Everything is on.'}</p>}
+    <h3>Let the owner watch</h3><div className="os-pick" role="group">{([[true, 'On'], [false, 'Off']] as const).map(([v, n]) => <button key={n} aria-pressed={mirror.on === v} onClick={() => onMirror({ ...mirror, on: v })}>{n}</button>)}</div>
+    <p>The owner can see this screen from anywhere on ariaos.site, under Watch the shop. This computer says so while they do. Tell your staff first: some states ask for written notice.</p>
+    {mirror.on && <label className="os-called">This computer’s name<input defaultValue={mirror.name} maxLength={40} onBlur={e => onMirror({ ...mirror, name: e.target.value.trim() || MIRROR.name })} /></label>}
     {shell()?.earlierDesktop && <button className="os-link" onClick={() => void shell()?.earlierDesktop?.()}>Use the earlier desktop until Canopy restarts</button>}</div>
 }
