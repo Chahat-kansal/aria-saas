@@ -1594,7 +1594,8 @@ export default function TerminalPage() {
 
   const ringLabel = (code: string) => scaleLabels.handle(code, products, p => { SFX.scan(); void checkAndAddToCart(p); }, text => showToast(text, 'error', false)); // the next scan is the answer, so it goes by itself
 
-  async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null) {
+  // knownNoOptions: the options sheet has just looked and found none (tapped before the list had loaded).
+  async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null, knownNoOptions = false) {
     if (!p.is_active) return;
     // Sold out stops a NEW line only. What is already in the cart can always be paid for.
     if (isSoldOut(p)) {
@@ -1619,7 +1620,8 @@ export default function TerminalPage() {
     const __tapT0 = performance.now();
 
     // Check pre-loaded cache — no network needed for most products
-    const cached = modifierCache.current[p.id];
+    // hasVariants: true means "sizes not checked yet", so they are still asked about below.
+    const cached = modifierCache.current[p.id] ?? (knownNoOptions ? { hasModifiers: false, hasVariants: true } : undefined);
     if (cached !== undefined) {
       if (!cached.hasModifiers && !cached.hasVariants) {
         // Cached: no modifiers, no variants — add directly. INSTANT.
@@ -1700,7 +1702,7 @@ export default function TerminalPage() {
       )
       if (activeBatch) {
         setExpiryPrompt({ product_id: p.id, product_name: p.name, existing_batch: activeBatch, mode: 'confirm_existing', pending_date: activeBatch.expiry_date })
-      } else if (isStockTracked(p)) {
+      } else if (isStockTracked(p) && !knownNoOptions) { // a loaded list never asks this either
         setExpiryPrompt({ product_id: p.id, product_name: p.name, existing_batch: null, mode: 'ask_new', pending_date: '' })
       }
     }).catch(() => {})
@@ -4627,9 +4629,7 @@ export default function TerminalPage() {
           onNoOptions={() => {
             const p = modifierPicker.product;
             setModifierPicker(null);
-            // hasVariants: true means "sizes not checked yet", so the usual path still asks about them.
-            modifierCache.current[p.id] = { hasModifiers: false, hasVariants: true };
-            void checkAndAddToCart(p);
+            void checkAndAddToCart(p, null, true);
           }}
           onConfirm={(selections, unitPrice, notes) => {
             const line: CartItem = {

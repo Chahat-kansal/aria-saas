@@ -79,6 +79,7 @@ test.describe('POS sale integrity — DB assertions', () => {
     await login(page)
     if (!await openPOSTerminal(page)) return
 
+    const startedAt = new Date().toISOString()
     // Get first product from the grid for the sale
     const grid = page.locator('.pos-product-grid')
     await expect(grid).toBeVisible({ timeout: 10_000 })
@@ -98,6 +99,7 @@ test.describe('POS sale integrity — DB assertions', () => {
         .select('id, total_amount, status')
         .eq('business_id', businessId)
         .neq('status', 'voided')
+        .gte('created_at', startedAt) // its own sale: the seeded ones satisfied this without the till saving anything
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
