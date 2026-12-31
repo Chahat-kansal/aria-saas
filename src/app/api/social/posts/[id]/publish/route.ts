@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { decryptFieldSafe } from '@/lib/encryption'
+import { whyItCannotGo } from '@/lib/social/can-post'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 type Params = { params: Promise<{ id: string }> }
@@ -63,16 +65,26 @@ async function _POST(req: Request, { params }: Params) {
     .maybeSingle()
 
   if (connErr) return NextResponse.json({ error: connErr.message }, { status: 500 })
-  if (!connection) {
-    return NextResponse.json({ error: 'No active connection for platform' }, { status: 400 })
-  }
+  const blocked = whyItCannotGo(post, connection)
+  if (blocked && !isCron) return NextResponse.json({ error: blocked }, { status: 400 })
 
-  {
-    const { error: e } = await scopeToPost(db.from('social_posts')
-      .update({ status: 'generating' }) // in progress; 'publishing' is not allowed, so the post stayed 'scheduled' and could be sent twice
-      .eq('id', id))
-    if (e) console.error('[social/publish] in-progress status update failed:', e.message)
+  // M180 — ONCE EACH. Whoever moves the post out of waiting sends it; the database lets one caller do that, so two runs
+  // that overlap (or a second press) cannot both send. 'publishing' is not an allowed status; 'generating' is "in progress".
+  const waiting = isCron ? ['scheduled', 'approved'] : ['draft', 'approved', 'scheduled', 'failed', 'pending_approval', 'skipped']
+  const { data: mine, error: claimErr } = await scopeToPost(db.from('social_posts')
+    .update({ status: 'generating' })
+    .eq('id', id).in('status', waiting)).select('id')
+  if (claimErr) return NextResponse.json({ error: claimErr.message }, { status: 500 })
+  if (!mine?.length) return NextResponse.json({ error: 'This post has already gone out, or is going out now.', taken: true }, { status: 409 })
+
+  if (blocked) {
+    // Its time came and it cannot go: said on the post, once, instead of trying again until it is too old.
+    const { error: e } = await scopeToPost(db.from('social_posts').update({ status: 'failed', publish_error: blocked }).eq('id', id))
+    if (e) console.error('[social/publish] status=failed update failed:', e.message)
+    return NextResponse.json({ error: blocked }, { status: 400 })
   }
+  // The connection is saved encrypted (integrations/facebook/callback); it was sent to Facebook as it was stored.
+  connection.access_token = decryptFieldSafe(connection.access_token as string | null, post.business_id as string)
 
   try {
     let platformPostId: string | null = null

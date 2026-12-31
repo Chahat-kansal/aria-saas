@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
+import { connectionsOf, NOT_CHECKED, whyItCannotGo } from '@/lib/social/can-post'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
@@ -37,7 +38,7 @@ async function _GET(req: Request) {
 
   let query = supabase
     .from('social_posts')
-    .select('id, platform, caption, hashtags, image_url, image_prompt, status, approval_status, scheduled_for, published_at, owner_request, aria_reasoning, reel_concept, reel_script, created_at')
+    .select('id, platform, caption, hashtags, image_url, image_prompt, status, approval_status, scheduled_for, published_at, platform_url, publish_error, owner_request, aria_reasoning, reel_concept, reel_script, created_at')
     .eq('business_id', business_id)
     .order('scheduled_for', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false });
@@ -69,7 +70,7 @@ async function _PATCH(req: Request) {
   // Verify ownership via business join
   const { data: post } = await supabase
     .from('social_posts')
-    .select('id, business_id, businesses!inner(user_id)')
+    .select('id, business_id, platform, image_url, video_url, status, scheduled_for, businesses!inner(user_id)')
     .eq('id', id)
     .maybeSingle();
 
@@ -79,12 +80,23 @@ async function _PATCH(req: Request) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  // M180 — approving a draft that already has a time schedules it, as Approve does everywhere else. It used to stay a draft for ever.
+  const approvesTimed = approval_status === 'approved' && scheduled_for === undefined && !!post.scheduled_for && post.status === 'draft';
+  if (scheduled_for || approvesTimed) {
+    if (post.status === 'published' || post.status === 'generating') return NextResponse.json({ error: 'This post has already gone out, or is going out now.' }, { status: 409 });
+    const conn = await connectionsOf(supabase, post.business_id as string);
+    if (conn.error) return NextResponse.json({ error: NOT_CHECKED }, { status: 500 });
+    const why = whyItCannotGo(post, conn.by.get(post.platform as string));
+    if (why) return NextResponse.json({ error: why, not_ready: true }, { status: 409 });
+  }
+
   const updates: Record<string, unknown> = {};
+  if (approvesTimed) updates.status = 'scheduled';
   if (scheduled_for !== undefined) {
     updates.scheduled_for = scheduled_for;
     updates.status = scheduled_for ? 'scheduled' : 'draft';
     // Owner scheduling their own post → auto-approve so publish cron picks it up
-    if (scheduled_for) updates.approval_status = 'approved';
+    if (scheduled_for) { updates.approval_status = 'approved'; updates.publish_error = null; }
   }
   if (caption       !== undefined) updates.caption = caption;
   if (approval_status !== undefined) updates.approval_status = approval_status;

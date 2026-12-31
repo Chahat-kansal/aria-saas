@@ -28,12 +28,15 @@ vi.mock('@supabase/supabase-js', () => ({
       const preds: Array<(r: { scheduled_for: string }) => boolean> = []
       const chain: Record<string, unknown> = {}
       chain.select = () => chain
-      chain.eq = () => chain
+      let status: string | null = null
+      chain.eq = (c: string, v: string) => { if (c === 'status') status = v; return chain }
+      chain.is = () => chain
+      chain.order = () => chain
       for (const op of ['update', 'delete', 'insert', 'upsert']) chain[op] = () => { writes.push(op); return chain }
       chain.lte = (_c: string, v: string) => { preds.push((r) => r.scheduled_for <= v); return chain }
       chain.gte = (_c: string, v: string) => { preds.push((r) => r.scheduled_for >= v); return chain }
       chain.lt = (_c: string, v: string) => { preds.push((r) => r.scheduled_for < v); return chain }
-      chain.limit = async () => ({ data: ROWS.filter((r) => preds.every((p) => p(r))), error: null })
+      chain.limit = async () => ({ data: (status === 'scheduled' ? ROWS : []).filter((r) => preds.every((p) => p(r))) /* M180: posts cut off part way ('generating') are looked for too; none here */, error: null })
       return chain
     },
   }),

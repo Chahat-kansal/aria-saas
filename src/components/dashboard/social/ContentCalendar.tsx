@@ -1,10 +1,10 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
-import { formatSlotDay, formatSlotTime } from '@/lib/social/smart-scheduler'
+import { formatSlotDay } from '@/lib/social/smart-scheduler'
 import { loadJson } from '@/lib/ui/load-json'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { fromTypedTime, toTypedTime } from '@/lib/ui/venue-time'
+import { fromTypedTime, toTypedTime, venueTime } from '@/lib/ui/venue-time'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -22,6 +22,7 @@ const PLATFORM_ICONS: Record<string, string> = {
 const STATUS_BADGES: Record<string, { label: string; color: string; bg: string }> = {
   draft:      { label: 'Draft',        color: '#94a3b8', bg: 'rgba(148,163,184,0.1)' },
   scheduled:  { label: 'Scheduled',    color: '#7FB897', bg: 'rgba(127,184,151,0.1)' },
+  generating: { label: 'Going out now', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)'  },
   publishing: { label: 'Publishing...', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)'  },
   published:  { label: 'Published',    color: '#22c55e', bg: 'rgba(34,197,94,0.1)'   },
   failed:     { label: 'Failed',       color: '#ef4444', bg: 'rgba(239,68,68,0.1)'   },
@@ -70,6 +71,7 @@ export function ContentCalendar({
   const [editCaption,    setEditCaption]    = useState('')
   const [weekOffset,     setWeekOffset]     = useState(0)
   const [loadError,      setLoadError]      = useState<string | null>(null)
+  const [notReady,       setNotReady]       = useState<string | null>(null)
 
   const getWeekDays = useCallback(() => {
     const now = new Date()
@@ -171,11 +173,14 @@ export function ContentCalendar({
 
   const handleBulkApprove = async () => {
     const pending = posts.filter(p => p.approval_status === 'pending')
-    if (!(await saveFetch('/api/social/posts/bulk-approve', {
+    const r = await saveFetch('/api/social/posts/bulk-approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: businessId, post_ids: pending.map(p => p.id) }),
-    })).ok) return
+    })
+    if (!r.ok) return
+    const left = ((await r.json().catch(() => ({}))) as { not_ready?: Array<{ why: string }> }).not_ready ?? []
+    setNotReady(left.length ? `${left.length} not scheduled. ${[...new Set(left.map(x => x.why))].join(' ')}` : null)
     await fetchPosts()
   }
 
@@ -253,6 +258,8 @@ export function ContentCalendar({
           {generating ? '✨ Generating...' : '✨ Generate week'}
         </button>
       </div>
+
+      {notReady && <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: '#F59E0B' }}>{notReady}</p>}
 
       {/* ── Owner request box ──────────────────────────────── */}
       <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, padding: 16 }}>
@@ -444,7 +451,7 @@ function PostCard({
           )}
           {post.scheduled_for && (
             <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginLeft: 'auto' }}>
-              {formatSlotTime(new Date(post.scheduled_for))}
+              {venueTime(post.scheduled_for, business?.timezone)}
             </span>
           )}
           {post.ai_generated && (
@@ -478,7 +485,7 @@ function PostCard({
         {/* Publish error */}
         {post.publish_error && (
           <p style={{ fontSize: 11, color: '#ef4444', margin: '4px 0 0' }}>
-            ⚠️ {post.publish_error.slice(0, 80)}
+            {post.publish_error.slice(0, 220)}
           </p>
         )}
 
