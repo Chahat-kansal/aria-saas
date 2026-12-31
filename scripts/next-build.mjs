@@ -5,15 +5,15 @@
 // ~6.1 GB heap ("Ineffective mark-compacts near heap limit") during type-checking, after the
 // codebase grew. Vercel's Elastic build machines move a project that ran out of memory onto a
 // bigger machine (up to 60 GB), but a pinned 6 GB heap would still crash there. So the heap is
-// now 75% of the machine's memory, never below the old 6144 MB, leaving room for the build
-// worker and the OS. An explicit ARIA_BUILD_HEAP_MB overrides it.
+// now 60% of the machine's memory, never below the old 6144 MB, leaving room for the build
+// worker, the workflow compiler and the OS (M24: at 75% of 16 GB the worker was killed, 27 Dec 2026). An explicit ARIA_BUILD_HEAP_MB overrides it.
 import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { createRequire } from 'node:module'
 
 const totalMb = Math.floor(os.totalmem() / 1024 / 1024)
 const override = Number(process.env.ARIA_BUILD_HEAP_MB)
-const heapMb = Number.isFinite(override) && override > 0 ? override : Math.max(6144, Math.floor(totalMb * 0.75))
+const heapMb = Number.isFinite(override) && override > 0 ? override : Math.max(6144, Math.floor(totalMb * 0.6))
 const existing = (process.env.NODE_OPTIONS ?? '').replace(/--max-old-space-size=\d+/g, '').trim()
 const nodeOptions = `${existing} --max-old-space-size=${heapMb}`.trim()
 
