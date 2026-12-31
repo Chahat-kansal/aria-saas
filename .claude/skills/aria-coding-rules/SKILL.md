@@ -42,7 +42,7 @@ Template literals ARE fine in:
 
 ## RULE 6: DB column names (verified against schema)
 - pos_sale_payments: method, amount_cents (NOT payment_method, amount)
-- pos_sales: status != 'voided', served_by is TEXT not UUID
+- pos_sales: revenue filter is status = 'completed' (never != 'voided'), served_by is TEXT not UUID
 - pos_customers: last_visit_at, total_spend, loyalty_points
 - pos_products: track_inventory, stock_quantity, reorder_point, reorder_qty
 - aria_ai_calls role CHECK: generator|judge|search|data|forecast|chat|classify|
@@ -51,15 +51,12 @@ Template literals ARE fine in:
   schedule|compliance|other
 
 ## RULE 7: vercel.json
-- Max 22 functions
-- Crons: daily max, never sub-daily
+- Limits are in `.claude/rules/vercel.md` (paid plan). The old 22-function and daily-cron limits are retired.
 - NEVER add nodeVersion field (invalid, blocks all deploys)
 - maxDuration: 300 for crons, 120 for AI routes, 60 default
 
-## RULE 8: Model IDs (exact strings)
-- claude-haiku-4-5-20251001
-- claude-sonnet-4-5-20250929
-- claude-opus-4-5-20251101
+## RULE 8: Model IDs
+- Use only the IDs in `.claude/rules/ai-models.md`. Retired IDs return 404.
 
 ## RULE 9: Never touch these files
 - src/components/ui/AnimatedBg.tsx
