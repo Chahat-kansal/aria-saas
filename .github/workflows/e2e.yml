@@ -53,7 +53,7 @@ on:
 jobs:
   typecheck:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       NODE_OPTIONS: "--max-old-space-size=9000"
     steps:
@@ -82,7 +82,7 @@ jobs:
 
   e2e-local:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -190,7 +190,7 @@ jobs:
   # ── Pre-existing prod smoke test — unchanged, kept as-is per RULE0 ─────────
   test:
     if: github.event.client_payload.environment == 'production'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
