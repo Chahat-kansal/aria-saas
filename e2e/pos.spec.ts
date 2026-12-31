@@ -42,7 +42,7 @@ test.describe('POS terminal — UI smoke', () => {
   test('search bar present in terminal', async ({ page }) => {
     if (!await openPOSTerminal(page)) return
     await expect(
-      page.locator('input[placeholder*="Search"]').or(page.locator('input[placeholder*="scan"]'))
+      page.getByPlaceholder(/search or scan barcode/i)
     ).toBeVisible({ timeout: 10_000 })
   })
 

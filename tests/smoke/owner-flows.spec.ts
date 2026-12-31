@@ -73,6 +73,8 @@ test.describe('Owner flows (authenticated)', () => {
     const text = await response.textContent()
     expect(text?.trim().length).toBeGreaterThan(20)
     expect(text).not.toMatch(/application error|500|crashed/i)
+    // It answered the question, rather than apologising for not being able to.
+    expect(text).toMatch(/Sip/)
   })
 
   test('admin/costs renders for the founder role', async ({ browser }) => {
