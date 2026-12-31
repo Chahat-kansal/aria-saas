@@ -20,6 +20,10 @@ import { currentDocs, expiryState, loadStaffDocs, DOC_TYPES } from './staff-docs
 import { comingUp } from './people-store'
 import type { DueDate } from './people'
 import { loadCheckedDays } from './timesheet-check-load'
+import { loadSuperPays } from './super-due-load'
+import { loadUnmarked } from '@/lib/bookings/unmarked'
+import type { Unmarked } from '@/lib/bookings/no-show'
+import type { SuperPay } from './super-due'
 
 const CONFIRM_WITHIN_H = 48
 const LATE_AFTER_MIN = 10
@@ -47,6 +51,19 @@ export interface Attention {
   rates_note: string | null
   /** TEAM-5 — weeks Aria built by itself that are still waiting for the owner. */
   built: Array<{ week: string; outlet: string | null; site: string | null; shifts: number; gaps: number; held: string | null }>
+  /** M15 — super on approved pay runs that is past its date, or due within days, and not marked as sent. null = could not be read. */
+  super: { late: SuperDueRow | null; soon: SuperDueRow | null } | null
+  /** MS-OFF-SWITCH — bookings on a past day that nobody marked either way. null = none, or they could not be read. */
+  unmarked: Unmarked | null
+}
+export interface SuperDueRow { run_id: string; runs: number; cents: number; due: string; pay_day: string }
+/** One row for all the late runs and one for all that are nearly due, each opening the oldest. */
+export function superRows(runs: Array<Pick<SuperPay, 'run_id' | 'state' | 'unsent_cents' | 'due' | 'pay_day'>>): { late: SuperDueRow | null; soon: SuperDueRow | null } {
+  const row = (state: SuperPay['state']): SuperDueRow | null => {
+    const mine = runs.filter(r => r.state === state).sort((a, b) => a.due.localeCompare(b.due))
+    return mine.length ? { run_id: mine[0].run_id, runs: mine.length, cents: mine.reduce((t, r) => t + r.unsent_cents, 0), due: mine[0].due, pay_day: mine[0].pay_day } : null
+  }
+  return { late: row('late'), soon: row('soon') }
 }
 
 export function labourWeek(from: string, to: string, sheets: Array<{ date: string; pay_cents: number | null; hours: number | null; topup_hours?: number }>, sales: number): LabourWeek {
@@ -107,12 +124,14 @@ async function builtWaiting(bid: string, today: string): Promise<Attention['buil
 export async function loadAttention(businessId: string, now = new Date()): Promise<Attention> {
   const pic = await loadPicture(businessId, undefined, undefined, now), { today, timezone: tz } = pic
   const monday = venueMonday(tz, now), lastMonday = addDaysYmd(monday, -7)
-  const [requests, checked, docs, staffQ, sales, dates, built] = await Promise.all([
+  const [requests, checked, docs, staffQ, sales, dates, built, superDue, unmarked] = await Promise.all([
     loadRequests(businessId, today), loadCheckedDays(businessId, lastMonday, today, { now }), loadStaffDocs(businessId),
     supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,status').eq('business_id', businessId),
     getRevenueForRange(businessId, monday, today, tz),
     comingUp(businessId, today, 7).catch(e => { console.error('[attention] people dates failed:', e instanceof Error ? e.message : e); return null }),
     builtWaiting(businessId, today).catch(e => { console.error('[attention] built rosters failed:', e instanceof Error ? e.message : e); return [] as Attention['built'] }),
+    loadSuperPays(businessId, now).then(x => superRows(x.pays)).catch(e => { console.error('[attention] super on pay runs failed:', e instanceof Error ? e.message : e); return null }),
+    loadUnmarked(businessId, today).catch(e => { console.error('[attention] unmarked bookings failed:', e instanceof Error ? e.message : e); return null }),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const people = new Map(((staffQ.data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null; status: string | null }>).map(p => [p.id, p]))
@@ -130,7 +149,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   const papers = currentDocs(docs).filter(d => people.get(d.staff_id)?.status === 'active').map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon')
   const waiting = checked.sheets.filter(s => !s.approved && !s.running)
   return {
-    built,
+    built, super: superDue, unmarked,
     today, timezone: tz,
     cant_work: coming.filter(s => s.declined_at && !(s.absent && pic.days.open.some(o => o.start_time.slice(0, 16) === s.start_time.slice(0, 16) && o.end_time.slice(0, 16) === s.end_time.slice(0, 16))) && s.source === 'roster' && instant(s.start_time) > t).map(s => ({ shift_id: s.id, name: s.staff_name, reason: s.decline_reason ?? null, start: s.start_time, end: s.end_time, role: s.role })),
     requests: ready.slice(0, 20).map((r, i) => ({ id: r.id, words: requestWords(r, name), message: r.detail.message, cost_change_cents: costs[i].change, cost_known: costs[i].known })),

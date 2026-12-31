@@ -26,8 +26,9 @@ beforeEach(() => {
 
 describe('B19 — no-shows are saved, and only when the visit is over at the venue', () => {
   it('marks the ones that ended 30+ minutes ago on the venue\'s own clock', async () => {
-    expect((await run()).noShows).toBe(2)
-    expect(shown()).toEqual({ done: 'no_show', lastNight: 'no_show', later: 'confirmed', justEnded: 'confirmed', tomorrow: 'confirmed', perth: 'confirmed', came: 'completed' })
+    // MS-OFF-SWITCH: 'lastNight' used to be marked too. Nobody was marked as arrived on the 22nd, so that day says nothing about who came.
+    expect((await run()).noShows).toBe(1)
+    expect(shown()).toEqual({ done: 'no_show', lastNight: 'confirmed', later: 'confirmed', justEnded: 'confirmed', tomorrow: 'confirmed', perth: 'confirmed', came: 'completed' })
   })
 
   it('counts nothing when the database refuses the change', async () => {

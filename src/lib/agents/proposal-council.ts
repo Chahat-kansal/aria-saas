@@ -14,6 +14,7 @@
 import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { agentSwitch } from './switch'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
 import { callModel } from '@/lib/ai/gateway'
 import type { AgentType, AgentDecision, AgentCouncilSession, AgentCouncilProposal } from './types'
@@ -488,20 +489,10 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
   await Promise.allSettled(
     ALL_AGENT_TYPES.map(async (agentType) => {
       try {
-        const { data: agentSettings, error: agentSettingsErr } = await supabaseAdmin
-          .from('agent_settings')
-          .select('enabled')
-          .eq('business_id', business_id)
-          .eq('agent_type', agentType)
-          .maybeSingle()
-
-        // ⚠️ A failed read here defaults the agent to ENABLED, so a broken settings query silently
-        // runs an agent the owner switched off. Recorded as a failure rather than swallowed.
-        if (agentSettingsErr) {
-          agentFailures.push({ agent_type: agentType, kind: 'threw', reason: 'settings read failed: ' + agentSettingsErr.message.slice(0, 200) })
-          return
-        }
-        if (agentSettings?.enabled === false) { agentsSkipped.push(agentType); return }
+        // switch.ts: off if either place says off, and off when it cannot be read. A failed read used to run an agent the owner had switched off.
+        const asked = await agentSwitch(business_id, agentType)
+        if (!asked.known) { agentFailures.push({ agent_type: agentType, kind: 'threw', reason: 'settings read failed' }); return }
+        if (!asked.on) { agentsSkipped.push(agentType); return }
 
         // Resolve agent from the explicit registry (no fragile string transforms).
         const AgentClass = AGENT_REGISTRY[agentType] ?? null

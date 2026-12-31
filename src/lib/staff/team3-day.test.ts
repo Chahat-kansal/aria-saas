@@ -10,7 +10,11 @@ vi.mock('@/lib/supabase-server', async () => { const { fakeDb } = await import('
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 vi.mock('@/lib/push/notifyOwner', () => ({ notifyOwner: async (p: Record<string, string>) => { if (push.seen.has(p.subject_id)) return { status: 'deduped' }; push.seen.add(p.subject_id); push.sent.push(p); return { status: 'sent' } } }))
 
+vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1' }))
+vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f }))
+
 import { reset, rowsOf } from './team3-fake-db'
+import { POST as rulesPost } from '@/app/api/staff/rules/route'
 import { loadAttention } from './attention'
 import { coverPlan } from './cover-plan'
 import { reassignShift } from './shift-requests-store'
@@ -45,6 +49,10 @@ describe('someone has not clocked in', () => {
     late(); await saveTeamRules('b1', { tell_owner_late: true }); expect(await venuesWantingLateAlerts()).toEqual(['b1'])
     expect(await tellOwnerLate('b1', now)).toBe(1); expect(push.sent[0]).toMatchObject({ title: 'Sam Ortiz has not clocked in', body: 'They were due at 10 am. Open Staff to call them or find cover.' })
     expect(await tellOwnerLate('b1', new Date(now.getTime() + 15 * 60_000))).toBe(1); expect(push.sent.map(s => s.title)).toEqual(['Sam Ortiz has not clocked in', 'Mia Chen has not clocked in'])   // Mia now, Sam not again
+  })
+  it('MS-OFF-SWITCH: on and then off through the route, nobody is buzzed', async () => {
+    const set = async (on: boolean) => expect((await (rulesPost as (r: Request) => Promise<Response>)(new Request('http://t', { method: 'POST', body: JSON.stringify({ action: 'settings', tell_owner_late: on }) }))).status).toBe(200)
+    late(); await set(true); expect(await venuesWantingLateAlerts()).toEqual(['b1']); await set(false); expect(await venuesWantingLateAlerts()).toEqual([]); expect(await tellOwnerLate('b1', now)).toBe(0); expect(push.sent).toEqual([])
   })
   it('is quiet once they clock in, when they said they can’t, and where nobody uses the clock', async () => {
     late(); await saveTeamRules('b1', { tell_owner_late: true })

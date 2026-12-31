@@ -457,6 +457,7 @@ export class WasteEliminationAgent extends BaseAgent {
   }
 
   async runEndOfDay(business_id: string): Promise<void> {
+    if (!(await this.getSettings(business_id)).enabled) return
     const todayStr = todayAEST() // TZ-1: AEST calendar date, was UTC date
 
     const { data: todayPreds, error: predErr } = await supabaseAdmin

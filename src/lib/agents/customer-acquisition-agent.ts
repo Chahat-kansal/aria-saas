@@ -27,14 +27,14 @@ export class CustomerAcquisitionAgent extends BaseAgent {
     const errors: Error[] = []
 
     try {
-      const settings = await this.getSettings(business_id)
+      const settings = await this.getSettings(business_id, 'response_mode')
       if (!settings.enabled) return { decisions: [], errors: [], duration_ms: Date.now() - start }
       // COLUMN-TRUTH — OFF UNTIL THE OWNER TURNS IT ON. This agent read a column that does not exist, so it has never
       // run for anyone. Working, it would pay for up to four AI calls a week per business and save written FAQs and
       // posts on its own. agent_settings.config.website_writing = true is the switch for the weekly run;
       // the owner pressing "Run AEO Analysis" runs it once.
       if (!opts.ownerAsked && settings.config.website_writing !== true) return { decisions: [], errors: [], duration_ms: Date.now() - start }
-      const autoMode = String(settings.config.response_mode ?? 'suggest') === 'auto'
+      const autoMode = settings.mayAct
 
       const { data: bizRow, error: bizErr } = await supabaseAdmin
         .from('businesses')
