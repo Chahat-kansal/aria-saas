@@ -54,8 +54,8 @@ async function detectLedgerSignals(businessId: string): Promise<Candidate[]> {
 
 async function detectReferralRings(businessId: string): Promise<Candidate[]> {
   const dayAgo = new Date(Date.now() - 86400000).toISOString()
-  const { data: refs } = await supabaseAdmin.from('loyalty_referrals')
-    .select('referrer_customer_id, referral_date').eq('business_id', businessId).gte('referral_date', dayAgo).limit(5000)
+  const { data: refs } = await allRows(supabaseAdmin.from('loyalty_referrals')
+    .select('referrer_customer_id, referral_date').eq('business_id', businessId).gte('referral_date', dayAgo).order('id'))
   const counts: Record<string, number> = {}
   for (const r of refs ?? []) {
     const rid = r.referrer_customer_id as string | null
@@ -100,8 +100,8 @@ export async function detectFraud(businessId: string): Promise<{ created: number
   const autoHold = !!cfg?.fraud_auto_hold
 
   // De-dup: skip a candidate if an UNRESOLVED flag of the same (customer, type) already exists.
-  const { data: open } = await supabaseAdmin.from('loyalty_fraud_flags')
-    .select('customer_id, flag_type').eq('business_id', businessId).eq('resolved', false).limit(5000)
+  const { data: open } = await allRows(supabaseAdmin.from('loyalty_fraud_flags')
+    .select('customer_id, flag_type').eq('business_id', businessId).eq('resolved', false).order('id'))
   const openSet = new Set((open ?? []).map(f => `${f.customer_id}|${f.flag_type}`))
 
   const toInsert = candidates

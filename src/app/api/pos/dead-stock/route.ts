@@ -62,11 +62,12 @@ async function _GET(req: Request) {
   // Get last sale date per product in the cutoff window.
   // pos_sale_items has no business_id column — product_ids are already
   // scoped to the business via the products query above.
-  const { data: recentSales } = await allRowsFor(products.map(p => p.id), some => supabase.from('pos_sale_items')
+  const { data: recentSales, error: recentErr } = await allRowsFor(products.map(p => p.id), some => supabase.from('pos_sale_items')
     .select('product_id,created_at')
     .gte('created_at', cutoff)
     .in('product_id', some).order('id'));
 
+  if (recentErr) return NextResponse.json({ error: 'Recent sales could not be read: ' + recentErr.message }, { status: 500 }); // unread, everything looked dead
   const soldRecently = new Set((recentSales ?? []).map(s => s.product_id));
 
   // Find last sale ever for dead items
@@ -74,11 +75,12 @@ async function _GET(req: Request) {
 
   const lastSaleMap = new Map<string, string>();
   if (deadProductIds.length > 0) {
-    const { data: lastSales } = await supabase.from('pos_sale_items')
+    // ROWS-1 — this read the newest two lines per product on average, so one product sold often crowded out the rest and they read "never sold".
+    const { data: lastSales, error: lastErr } = await allRowsFor(deadProductIds, some => supabase.from('pos_sale_items')
       .select('product_id,created_at')
-      .in('product_id', deadProductIds)
-      .order('created_at', { ascending: false })
-      .limit(deadProductIds.length * 2);
+      .in('product_id', some)
+      .order('created_at', { ascending: false }).order('id'));
+    if (lastErr) return NextResponse.json({ error: 'Past sales could not be read: ' + lastErr.message }, { status: 500 });
     for (const s of (lastSales ?? [])) {
       if (!lastSaleMap.has(s.product_id)) lastSaleMap.set(s.product_id, s.created_at);
     }

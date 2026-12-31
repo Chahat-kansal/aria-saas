@@ -252,10 +252,10 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
   // newer schema), then items (where the data actually lives today — MS8 phase 2).
   const poByProduct = new Map<string, { confirmed_price?: unknown; last_purchase_price?: unknown }>()
   if (needPo.length) {
-    const { data: lines } = await supabase.from('pos_purchase_order_lines')
+    const { data: lines } = await allRows(supabase.from('pos_purchase_order_lines')
       .select(PO_LINE)
       .eq('business_id', businessId).in('product_id', needPo)
-      .order('created_at', { ascending: false }).limit(5000)
+      .order('created_at', { ascending: false }).order('id'))
     for (const l of (lines ?? []) as unknown as Array<PoLine & { product_id: string }>) {
       const pid = l.product_id
       const per = perUnit(l)

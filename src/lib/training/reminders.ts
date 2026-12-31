@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // TP-7 — daily training reminders. Runs from an existing daily cron (no new vercel cron).
@@ -28,12 +29,12 @@ export async function runTrainingReminders(): Promise<ReminderResult> {
   const in30 = new Date(now + 30 * 86400000).toISOString()
 
   const [enrRes, certRes] = await Promise.all([
-    db.from('training_enrolments')
+    allRows(db.from('training_enrolments')
       .select('business_id, due_at, status, staff_members(first_name, last_name), training_courses(title, is_mandatory)')
-      .neq('status', 'complete').not('due_at', 'is', null).lte('due_at', in3).limit(5000),
-    db.from('training_certificates')
+      .neq('status', 'complete').not('due_at', 'is', null).lte('due_at', in3).order('id')),
+    allRows(db.from('training_certificates')
       .select('business_id, expires_at, staff_name, course_title, training_courses(is_mandatory)')
-      .not('expires_at', 'is', null).lte('expires_at', in30).limit(5000),
+      .not('expires_at', 'is', null).lte('expires_at', in30).order('id')),
   ])
   const enrols = (enrRes.data ?? []) as unknown as EnrolRow[]
   const certs = (certRes.data ?? []) as unknown as CertRow[]
