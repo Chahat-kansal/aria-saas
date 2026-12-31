@@ -38,5 +38,16 @@ export async function prepareTestShop(db: SupabaseClient, email: string): Promis
   const { error: stockErr } = await db.from('pos_products')
     .update({ stock_quantity: 100 }).eq('business_id', id).eq('is_active', true)
   if (stockErr) throw new Error('[test-shop] could not restock the test shop: ' + stockErr.message)
+  // What the till reads is the outlet's own count; the column above is only its fallback.
+  const [{ data: products, error: pErr }, { data: outlets, error: oErr }] = await Promise.all([
+    db.from('pos_products').select('id').eq('business_id', id).eq('is_active', true),
+    db.from('pos_outlets').select('id').eq('business_id', id),
+  ])
+  if (pErr || oErr) throw new Error('[test-shop] could not read products or outlets: ' + (pErr ?? oErr)!.message)
+  const counts = (outlets ?? []).flatMap(o => (products ?? []).map(p => ({ business_id: id, outlet_id: o.id, product_id: p.id, items_on_hand: 100 })))
+  if (counts.length > 0) {
+    const { error: countErr } = await db.from('pos_outlet_inventory').upsert(counts, { onConflict: 'business_id,product_id,outlet_id' })
+    if (countErr) throw new Error('[test-shop] could not restock the outlet: ' + countErr.message)
+  }
   return id
 }
