@@ -80,7 +80,7 @@ export async function payInCash(page: Page): Promise<void> {
   await expect(charge).toContainText(/Charge A\$\s*[\d.,]+/, { timeout: 5_000 })
   await charge.click({ timeout: 8_000 })
   // The Cash tab, then the exact-money button ("Tender A$…"): Confirm stays off until enough is given.
-  await page.getByRole('button', { name: /^\S*\s*Cash$/ }).click({ timeout: 10_000 })
+  await page.getByRole('button', { name: '💵 Cash' }).click({ timeout: 10_000 })
   await page.getByRole('button', { name: /^Tender A\$/ }).first().click({ timeout: 5_000 })
   await page.getByRole('button', { name: /^Confirm Cash/ }).click({ timeout: 5_000 })
   await expect(page.getByText('Sale complete').first()).toBeVisible({ timeout: 20_000 })

@@ -73,8 +73,14 @@ test.describe('Owner flows (authenticated)', () => {
     const text = await response.textContent()
     expect(text?.trim().length).toBeGreaterThan(20)
     expect(text).not.toMatch(/application error|500|crashed/i)
-    // It answered the question, rather than apologising for not being able to.
-    expect(text).toMatch(/Sip/)
+    // With an AI key it must answer the question. Without one (CI has none) the right behaviour is the calm
+    // outage message, once: this used to pass on that message and read as "Ask Aria works".
+    const outage = text!.match(/thinking cap is off/g)?.length ?? 0
+    if (process.env.ANTHROPIC_API_KEY) expect(text).toMatch(/Sip/)
+    else if (outage) {
+      expect(outage, 'Aria quoted its own outage message').toBe(1)
+      test.info().annotations.push({ type: 'warning', description: 'No AI key here: this checked the outage message, not an answer.' })
+    }
   })
 
   test('admin/costs renders for the founder role', async ({ browser }) => {
