@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import {
   WRITER_REGISTRY, classifyWriter, classifyCron, sortColdest,
@@ -79,11 +80,10 @@ export async function buildColdList(now: Date = new Date()): Promise<ColdListRep
   // CRONS — registered jobs vs what has actually logged a run.
   const crons: CronVerdict[] = []
   try {
-    const { data: rows } = await supabaseAdmin
+    const { data: rows } = await allRows(supabaseAdmin
       .from('cron_logs')
       .select('job_name, started_at, status')
-      .order('started_at', { ascending: false })
-      .limit(5000)
+      .order('started_at', { ascending: false }).order('id'))
 
     const byJob = new Map<string, { runs: number; lastRunAt: string | null; failures: number }>()
     for (const r of (rows ?? []) as Array<{ job_name: string; started_at: string; status: string }>) {

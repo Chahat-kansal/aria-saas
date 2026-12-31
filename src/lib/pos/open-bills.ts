@@ -14,6 +14,7 @@
  *
  * Paying is createSale(): the bill's own row becomes the completed sale, on the day it is paid.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -485,11 +486,11 @@ export async function listBills(biz: string): Promise<BillView[]> {
   const tickets: Array<{ id: string; fired_at: string; status: string }> = [], pays: Array<{ sale_id: string; method: string; amount: number; tip_amount: number; created_at: string }> = []
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50)
-    tickets.push(...must(await db().from('pos_kds_tickets').select('id, fired_at, status').in('sale_id', chunk).limit(5000)) as never[])
+    tickets.push(...must(await allRows(db().from('pos_kds_tickets').select('id, fired_at, status').in('sale_id', chunk).order('id'))) as never[])
     pays.push(...must(await db().from('pos_sale_payments').select('sale_id, method, amount, tip_amount, created_at').in('sale_id', chunk)) as never[])
   }
   // Not only each bill's own table: a party can sit at several.
-  const tables = must(await db().from('pos_tables').select('id, name, table_number, display_name, current_sale_id').eq('business_id', biz).order('name', { ascending: true }).limit(2000)) as Array<Place & { current_sale_id: string | null }>
+  const tables = must(await allRows(db().from('pos_tables').select('id, name, table_number, display_name, current_sale_id').eq('business_id', biz).order('name', { ascending: true }).order('id'))) as Array<Place & { current_sale_id: string | null }>
   const sent = new Map(tickets.map(t => [t.id, t]))
   return heads.map(h => {
     const mine = lines.filter(l => l.sale_id === h.id), paid = pays.filter(p => p.sale_id === h.id), on = ownFirst(tables.filter(x => x.id === h.table_id || x.current_sale_id === h.id), h.table_id), t = joinTables(on.map(tableName))

@@ -205,7 +205,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       const now = Date.now()
       const in30 = new Date(now + 30 * 86400000).toISOString()
       const [enrRes, certRes, staffRes, recipesRes, recipeLessonRes, courseRes, bizRes] = await Promise.all([
-        db.from('training_enrolments').select('status, due_at, certified, staff_member_id, training_courses(title, is_mandatory)').eq('business_id', businessId).limit(2000),
+        allRows(db.from('training_enrolments').select('status, due_at, certified, staff_member_id, training_courses(title, is_mandatory)').eq('business_id', businessId).order('id')),
         db.from('training_certificates').select('staff_name, course_title, expires_at').eq('business_id', businessId).gte('expires_at', new Date(now).toISOString()).lte('expires_at', in30).limit(50),
         db.from('staff_members').select('id').eq('business_id', businessId).eq('status', 'active'),
         db.from('recipes').select('id').eq('business_id', businessId).is('deleted_at', null).limit(1000),
@@ -257,7 +257,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
         allRows(db.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).order('id')),
         allRows(db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since30).order('id')),
         allRows(db.from('business_expenses').select('amount, category').eq('business_id', businessId).gte('expense_date', since30.slice(0, 10)).order('id')),
-        db.from('aria_external_costs').select('cost_cents').eq('business_id', businessId).gte('created_at', since30).limit(5000),
+        allRows(db.from('aria_external_costs').select('cost_cents').eq('business_id', businessId).gte('created_at', since30).order('id')),
         db.from('cash_flow_forecasts').select('forecast_week, risk_level, risk_reason, closing_cash_position').eq('business_id', businessId).order('forecast_week', { ascending: false }).limit(1),
         db.from('daily_reconciliations').select('recon_date, variance_amount, status').eq('business_id', businessId).order('recon_date', { ascending: false }).limit(1),
         db.from('expense_anomalies').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
@@ -298,8 +298,8 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     try {
       const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
       const [creditR, laybyR, salesR, returnsR] = await Promise.all([
-        db.from('pos_store_credits').select('balance').eq('business_id', businessId).eq('is_active', true).limit(2000),
-        db.from('pos_laybys').select('total_cents, paid_cents, status').eq('business_id', businessId).neq('status', 'completed').limit(2000),
+        allRows(db.from('pos_store_credits').select('balance').eq('business_id', businessId).eq('is_active', true).order('id')),
+        allRows(db.from('pos_laybys').select('total_cents, paid_cents, status').eq('business_id', businessId).neq('status', 'completed').order('id')),
         db.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).gte('created_at', since30).not('status', 'in', '("voided","refunded")'),
         db.from('pos_returns').select('id', { count: 'exact', head: true }).eq('business_id', businessId).gte('created_at', since30),
       ])

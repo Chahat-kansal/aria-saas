@@ -53,10 +53,10 @@ export async function runTillFraudWatch(sb: SupabaseClient, businessId: string, 
     }
   }
 
-  const { data: audit, error: aErr } = await sb.from('pos_audit_log')
+  const { data: audit, error: aErr } = await allRows(sb.from('pos_audit_log')
     .select('pos_user_id, performed_by')
     .eq('business_id', businessId).in('action', ['refund', 'return'])
-    .gte('created_at', start).lte('created_at', end).limit(5000)
+    .gte('created_at', start).lte('created_at', end).order('id'))
   if (aErr) throw new Error('[till-watch] audit read failed: ' + aErr.message)
   const auditRefunds: AuditRefundRow[] = (audit ?? []).map(a => ({ staff_key: (a.pos_user_id as string | null) ?? (a.performed_by as string | null) ?? null }))
 
