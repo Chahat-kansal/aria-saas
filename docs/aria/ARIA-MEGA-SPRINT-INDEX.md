@@ -34,6 +34,8 @@ Sources folded in: ARIA-MASTER-ORDER (13 phases, 8 Aug) · ARIA-NCR-BUILD-ORDER 
 
 **Standing rules that apply to every sprint below** — do not restate them per sprint, they are in CLAUDE.md: RULE 0 extend-never-remove · nothing is ever cut, deferred means later · Claude Code writes NO DDL (propose, founder applies via MCP, then commit byte-identical) · preflight before every sprint, report what already exists · one commit per phase · tsc 0 + build 0 + BUILD_EXIT read from the log · every rail carries an anti-vacuity assertion · mutation checks must be proven able to fail · money/sending/authorisation/personal-data = PARK · observed output beats static analysis.
 
+**Before starting any row read `INDEX-TRUTH.md`: what is really built, and which chat has taken which row.**
+
 **Status key:** ✅ done · ▶ next · ⏸ blocked on a founder action · ○ not started
 
 ---
