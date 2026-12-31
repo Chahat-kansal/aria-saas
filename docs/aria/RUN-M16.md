@@ -15,5 +15,5 @@ Scope: say plainly which decisions about people Aria makes by itself, which it o
 Mutations: list everything, swap decides/helps, add an unlisted switch: each red. `decisions-flow.mjs` 3 steps at 390 and 1280 in the pretend shop.
 
 ## Open
-- PARK (founder): the wording is legal wording. Not on `main` until he says yes, and a lawyer should read it.
+- Founder approved the wording for `main` on 1 Jan 2027. A lawyer has not read it yet.
 - The privacy page's line that AI providers "do not train on your data" was not checked for each provider. The code can also call OpenRouter, Deepgram, ElevenLabs, Tavily and Perplexity, which section 4 does not name.
