@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { afterTheRest } from '@/lib/query/turn'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { claimPageInsight, ariaSaysView } from '@/lib/aria/aria-says-registry'
@@ -76,11 +77,13 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
     }
 
     setLoading(true); setError(false)
-    fetch(force ? '/api/aria/page-insight?fresh=true' : '/api/aria/page-insight', {
+    // The page's own figures go first; pressing Retry or Regenerate asks at once.
+    const ask = () => fetch(force ? '/api/aria/page-insight?fresh=true' : '/api/aria/page-insight', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: businessId ?? undefined, page, page_data: pageData ?? null, fresh: force }),
     })
+    ;(force ? ask() : afterTheRest(ask))
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
       .then((d: InsightResult) => {
         if (cancelled) return
