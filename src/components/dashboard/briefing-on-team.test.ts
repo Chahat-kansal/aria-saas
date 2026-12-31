@@ -69,6 +69,7 @@ describe('the morning brief on the Team pages', () => {
   })
   it('every other page is as it was: it opens by itself', async () => {
     await open('/dashboard'); await wait(1000); expect([pill(), card()]).toEqual([false, true])
+    expect(briefingStaysSmall('/dashboard/watch', false)).toBe(true); expect(briefingStaysSmall('/dashboard/watch', true)).toBe(false)
     expect(['/dashboard/staffing', '/dashboard', '/dashboard/shift-reports', null].map(p => briefingStaysSmall(p, false))).toEqual([false, false, false, false])
   })
 })
