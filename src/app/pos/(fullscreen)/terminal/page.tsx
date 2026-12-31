@@ -4888,6 +4888,13 @@ export default function TerminalPage() {
           basePrice={Number(modifierPicker.product.price) || 0}
           initialGroups={modifierPicker.prefetchedGroups}
           onCancel={() => setModifierPicker(null)}
+          onNoOptions={() => {
+            const p = modifierPicker.product;
+            setModifierPicker(null);
+            // hasVariants: true means "sizes not checked yet", so the usual path still asks about them.
+            modifierCache.current[p.id] = { hasModifiers: false, hasVariants: true };
+            void checkAndAddToCart(p);
+          }}
           onConfirm={(selections, unitPrice, notes) => {
             const line: CartItem = {
               product: modifierPicker.product,
