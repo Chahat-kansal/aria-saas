@@ -24,6 +24,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/community/profile': 'Community profile',
   '/dashboard/competitors': 'Competitor watch',
   '/dashboard/compliance': 'Compliance',
+  '/dashboard/compliance/decisions': 'What Aria decides',
   '/dashboard/compliance/refused': 'Refused 18+ sales',
   '/dashboard/custom-features': 'Custom features',
   '/dashboard/customer-tabs': 'Customer tabs',
@@ -76,7 +77,6 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/settings/ai-usage': 'AI usage & spend',
   // PARITY-14+15
   '/dashboard/settings/capabilities': 'Aria capabilities',
-  '/dashboard/settings/capabilities/decisions': 'What Aria decides',
   '/dashboard/settings/security-check': 'Security check',
   '/dashboard/settings/supplier-websites': 'Supplier websites',
   '/dashboard/settings/audit-log': 'Activity log',

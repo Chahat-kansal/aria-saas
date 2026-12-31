@@ -184,6 +184,7 @@ const AGENT_CARDS: AgentCard[] = [
   { type: 'labour_optimisation', label: 'Labour Optimisation', color: '#0D9488', description: 'Keeps labour % within target and flags roster inefficiencies.', icon: '⏱️' },
   { type: 'waste_elimination', label: 'Waste Elimination', color: '#7FB897', description: 'Promotes near-expiry stock and reduces write-offs.', icon: '♻️' },
   { type: 'supplier_negotiation', label: 'Supplier Negotiation', color: '#EF4444', description: 'Identifies supplier price anomalies and negotiation opportunities.', icon: '🤝' },
+  { type: 'social_posts', label: 'Scheduled Posts', color: '#1877F2', description: 'Sends the posts you approved at the time you picked. Switched off, they wait. One that is more than a day late is not sent.', icon: '📣' },
   { type: 'bas_compliance', label: 'BAS Compliance', color: '#6366F1', description: 'Flags GST and BAS obligations based on cash flow patterns.', icon: '📋' },
   { type: 'reputation_defence', label: 'Reputation Defence', color: '#EC4899', description: 'Monitors reviews and triggers response workflows.', icon: '⭐' },
   { type: 'reconciliation', label: 'Reconciliation', color: '#64748B', description: 'Matches bank transactions to POS sales and flags gaps.', icon: '🔍' },
@@ -992,7 +993,7 @@ export default function AgentsPage() {
                     {isRunning ? 'Running...' : runResult ?? 'Run now'}
                   </button> : <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>No manual run</span>}
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
-                    {mode === 'auto' ? '⚡ Auto' : '✋ Suggest'}
+                    {agent.type === 'social_posts' ? 'You approve each post' : mode === 'auto' ? '⚡ Auto' : '✋ Suggest'}
                   </span>
                 </div>
               </div>

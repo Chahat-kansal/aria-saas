@@ -45,6 +45,8 @@ describe('the Agents page', () => {
     if (!sw('Pricing')) { const tab = [...s.dom.window.document.querySelectorAll('button')].find(b => /agents/i.test(b.textContent ?? '')); if (tab) await s.run(() => tab.click()) }
     await s.settle(100); expect(sw('Customer Lifetime Value').getAttribute('aria-checked')).toBe('false'); expect(sw('Pricing').getAttribute('aria-checked')).toBe('true')
     await s.run(() => sw('Pricing').click()); expect(sw('Pricing').getAttribute('aria-checked')).toBe('false'); expect(s.calls.find(c => c.method === 'PATCH')!.body).toEqual({ agent_type: 'pricing', config: { enabled: false } })
+    await s.run(() => sw('Scheduled Posts').click()); expect(s.calls.filter(c => c.method === 'PATCH').at(-1)!.body).toEqual({ agent_type: 'social_posts', config: { enabled: false } })   // the name the post job asks
+    expect(readFileSync('src/app/api/cron/publish-scheduled/route.ts', 'utf8')).toContain("agentOn(b, 'social_posts')")
     ok = false; await s.run(() => sw('Smart Reorder').click()); await s.settle(200); expect(sw('Smart Reorder').getAttribute('aria-checked')).toBe('true')
   })
 })

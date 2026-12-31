@@ -12,12 +12,15 @@ export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
 
-  const { data: businesses } = await supabaseAdmin
+  const { data: businesses, error: subErr } = await supabaseAdmin
     .from('business_subscriptions')
     .select('business_id')
     .in('status', ['active', 'trialing'])
-
-  const bizIds = (businesses ?? []).map((b: { business_id: string }) => b.business_id)
+  if (subErr) throw new Error('business_subscriptions read failed: ' + subErr.message)
+  // ERRORS-1 — a subscription can outlive its business. A session for one that is gone is refused every night.
+  const { data: here, error: hereErr } = await supabaseAdmin.from('businesses').select('id').in('id', [...new Set((businesses ?? []).map((b: { business_id: string }) => b.business_id))])
+  if (hereErr) throw new Error('businesses read failed: ' + hereErr.message)
+  const bizIds = (here ?? []).map((b: { id: string }) => b.id)
   if (bizIds.length === 0) {
     return NextResponse.json({ processed: 0, sessions_created: 0, errors: [] })
   }

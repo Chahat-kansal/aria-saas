@@ -234,6 +234,7 @@ export default function CompliancePage() {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Compliance</h1>
           <p style={{ fontSize: 13, color: C.muted }}>Stay on top of licenses, certifications, and legal obligations.</p>
+          <a href="/dashboard/compliance/decisions" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 15, color: C.text, textUnderlineOffset: 3 }}>What Aria decides about people</a>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {([

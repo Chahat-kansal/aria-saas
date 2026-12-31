@@ -4,7 +4,7 @@
 
 **Do you need it?** Most businesses with a turnover of $3 million or less a year are not covered by the Privacy Act. There are exceptions, such as health services and businesses that sell or swap personal information. Ask an adviser. A business that is not covered can still choose to say this.
 
-**How to use it.** Keep only the lines that are true for your business. Settings, Aria capabilities, "What Aria decides and what you decide" shows which are on. Square brackets are for you to fill in.
+**How to use it.** Keep only the lines that are true for your business. Compliance, "What Aria decides" shows which are on. Square brackets are for you to fill in.
 
 ---
 

@@ -86,7 +86,7 @@ export default function CapabilitiesSettingsPage() {
       {note && <div role="status" style={{ ...card, color: 'var(--text-primary)' }}>{note}</div>}
 
       {/* M16 — the plain list of what Aria decides about people. */}
-      <Link href="/dashboard/settings/capabilities/decisions" style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, textDecoration: 'none', color: 'var(--text-primary)' }}>
+      <Link href="/dashboard/compliance/decisions" style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, textDecoration: 'none', color: 'var(--text-primary)' }}>
         <span><span style={{ fontWeight: 700, fontSize: 15 }}>What Aria decides and what you decide</span><br /><span style={{ ...sub, fontSize: 14 }}>Every decision about your staff, applicants and customers, and who makes it.</span></span><span aria-hidden="true">›</span>
       </Link>
 
