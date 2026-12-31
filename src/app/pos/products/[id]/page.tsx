@@ -1,4 +1,5 @@
 'use client';
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -185,7 +186,8 @@ export default function ProductDetailPage() {
             {product.is_active ? 'Active' : 'Inactive'}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <AskAboutLink compact type="product" id={String(id)} label={product.name} />
           <Link href={`/pos/products/${id}/edit`} style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.violet}`, background: 'rgba(139,92,246,0.1)', color: C.violet, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>✏️ Edit</Link>
           <Link href={`/pos/shelf-tickets`} style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.border}`, background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>🖨️ Shelf Ticket</Link>
           <Link href={`/pos/reports/sales?product_id=${id}`} style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${C.border}`, background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>📊 Sales</Link>

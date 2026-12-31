@@ -1,4 +1,5 @@
 'use client'
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -146,6 +147,7 @@ export default function CustomerProfilePage() {
           </div>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
+          <AskAboutLink compact type="crm_customer" id={String(id)} label={name} />
           {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? '#7FB897' : '#ef4444' }}>{saveMsg}</span>}
           {showWinbackButton && (
             <button onClick={() => setShowWinback(true)} className="px-4 py-1.5 text-sm rounded-lg font-medium"
