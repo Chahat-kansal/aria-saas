@@ -49,6 +49,8 @@ export default function OwnerTodayPage() {
         {data.handled_today} handled today. {coveringLine}
       </div>
       <div style={{ marginTop: 14, color: INK }}><DailyMinute light /></div>
+      {/* ARIA-LIVE-1 — the same day, done with Aria */}
+      <Link href="/today" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, marginTop: 14, padding: '0 18px', borderRadius: 26, background: '#d9f54e', color: INK, fontWeight: 600, fontSize: 15, textDecoration: 'none' }}><span>Do today with Aria</span><span aria-hidden="true">→</span></Link>
 
       <div style={{ marginTop: 20, background: INK, borderRadius: 16, padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: FONT_MONO, fontSize: 10, color: '#d9f54e', letterSpacing: '0.06em', textTransform: 'uppercase' }}>

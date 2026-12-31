@@ -21,7 +21,7 @@ export interface BuyGroup { supplier_id: string | null; supplier_name: string; n
 
 /** Resolve a product→supplier map: pos_products.supplier_id first, else the supplier of the product's most
  *  recent purchase order line (history fallback). Returns Map<product_id, {supplier_id, supplier_name}>. */
-async function productSupplierMap(sb: SupabaseClient, businessId: string, productIds: string[], supplierNames: Map<string, string>): Promise<Map<string, { id: string; name: string }>> {
+export async function productSupplierMap(sb: SupabaseClient, businessId: string, productIds: string[], supplierNames: Map<string, string>): Promise<Map<string, { id: string; name: string }>> {
   const map = new Map<string, { id: string; name: string }>()
   if (!productIds.length) return map
   const { data: prods } = await allRowsFor(productIds, some => sb.from('pos_products').select('id, supplier_id').in('id', some).eq('business_id', businessId).order('id'))
@@ -43,7 +43,7 @@ async function productSupplierMap(sb: SupabaseClient, businessId: string, produc
 }
 
 /** Supplier-specific cost for a product (supplier_product_prices), newest first. null if none. */
-async function supplierCost(sb: SupabaseClient, businessId: string, supplierId: string | null, productId: string): Promise<number | null> {
+export async function supplierCost(sb: SupabaseClient, businessId: string, supplierId: string | null, productId: string): Promise<number | null> {
   if (!supplierId) return null
   const { data } = await sb.from('supplier_product_prices').select('cost_price')
     .eq('business_id', businessId).eq('supplier_id', supplierId).eq('product_id', productId)

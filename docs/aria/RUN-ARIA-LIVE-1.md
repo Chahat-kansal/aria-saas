@@ -1,0 +1,22 @@
+# RUN — ARIA-LIVE-1 (1 Jan 2027, Claude in chat, private preview)
+
+**Asked for:** build the "Aria comes alive" demo into the app exactly as shown, make it a main part of Aria OS and the
+assistant in Canopy, take the wizard in the founder's Dribbble video as the design bar, and let the owner change the character in Settings.
+
+**Built**
+- `/today`: three real jobs (stock, an empty shift, short-dated stock), decisions waiting, today by hour, Aria's memory with a real
+  forget, ten switches on real settings, and a practice day that saves nothing (`?practice=1`).
+- The assistant on every dashboard page: ask, hand over a background job, answer a decision. She stands on the page and can be sent off.
+- Twelve characters: six sculpted people (wizard, captain, chef, barista, detective, astronaut) and six playful ones.
+  Chosen on `/today` or in Settings, kept on the device. The people are original, made by `scripts/aria-live/sculpt.py`
+  (about 0.5 to 0.7 MB each, fetched only when picked). If one cannot load, the puppy stays.
+
+**Decisions**
+- No new table or column. The character is kept per device, not per business.
+- An order goes out by email only when the supplier has an address and email is set up; otherwise it stays a draft and says to ring.
+- Gift cards are not a switch: `gift_card_settings.enabled` is not read anywhere, so the switch would have done nothing.
+- `src/lib/inventory/buying.ts`: two functions exported, nothing changed in them.
+
+**Checked:** see `scripts/phone-pass/aria-live-flow.mjs` (real pages and routes, pretend database), unit tests in `src/lib/aria-live`.
+
+**Not done:** not tried on a real phone. Nothing sent to a real supplier.

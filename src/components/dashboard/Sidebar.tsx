@@ -300,6 +300,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
 
   sections['Overview'] = [
     ALL_ITEMS['dashboard'],
+    // ARIA-LIVE-1 — the day's jobs, done with Aria.
+    { href: '/today', label: 'Today with Aria', icon: SparklesIcon, badge: 'New', section: 'Overview' },
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
