@@ -118,6 +118,8 @@ async function _POST(req: Request) {
         product_sku: l.sku ?? null,
         sku: l.sku ?? null,
         quantity: qty,
+        // M116 — this screen orders single units; saying so stops them being read as cases when they arrive.
+        unit: 'item', quantity_cases: 0, quantity_items: Math.round(qty),
         // unknown cost stays unknown (null), never 0 — GROUNDING-TEETH
         unit_cost: cost,
         line_total: cost != null ? Math.round(qty * cost * 100) / 100 : null,
