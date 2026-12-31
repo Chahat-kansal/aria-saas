@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const menuLabel = (cfgRes.data?.menu_label as string | null) ?? menu_key
     return customerPageMetadata({
       title: bizName + ' — ' + menuLabel, description: menuLabel + ' menu from ' + bizName + '.',
-      path: '/menu/' + slug + '/' + menu_key, image: bizRes.data?.logo_url as string | null, siteName: bizName,
+      path: '/menu/' + slug + '/' + menu_key, image: bizRes.data?.logo_url as string | null, shop: slug, siteName: bizName,
     })
   } catch { return { title: 'Menu' } }
 }

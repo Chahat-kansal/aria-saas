@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { food } = shopWords(biz?.industry as string | null, biz?.industry_subtype as string | null)
     return customerPageMetadata({
       title: name + (food ? ' menu' : ' shop'), description: (food ? 'See the menu and order from ' : 'See what we sell and order from ') + name + '.',
-      path: '/menu/' + slug, image: biz?.logo_url as string | null, siteName: name,
+      path: '/menu/' + slug, image: biz?.logo_url as string | null, shop: slug, siteName: name,
     })
   } catch { return { title: 'Menu' } }
 }

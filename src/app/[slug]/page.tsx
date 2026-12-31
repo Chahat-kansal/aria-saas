@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = locality ? (biz.name as string) + ' — ' + locality : (biz.name as string)
   const bio = biz.community_bio as string | null
   const description = bio ? bio.slice(0, 160) : ('Visit ' + (biz.name as string) + (locality ? ' in ' + locality : '') + ' — order, book, and earn loyalty points online.')
-  return customerPageMetadata({ title, description, path: '/' + ((biz.slug as string) ?? slug), image: biz.logo_url as string | null, siteName: biz.name as string })
+  return customerPageMetadata({ title, description, path: '/' + ((biz.slug as string) ?? slug), image: biz.logo_url as string | null, shop: (biz.slug as string) ?? slug, siteName: biz.name as string })
 }
 
 export default async function CustomerHubPage({ params }: { params: { slug: string } }) {

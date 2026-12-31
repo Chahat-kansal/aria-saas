@@ -78,12 +78,12 @@ export async function generateMetadata({ params }: { params: { slug: string; id:
   if (!bid || !/^[0-9a-f-]{36}$/i.test(params.id)) return {}
   const [{ data: p }, { data: biz }] = await Promise.all([
     supabaseAdmin.from('pos_products').select('name, description, image_url').eq('id', params.id).eq('business_id', bid).eq('is_active', true).is('deleted_at', null).maybeSingle(),
-    supabaseAdmin.from('businesses').select('name').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).maybeSingle(),
   ])
   if (!p || !biz) return {}
   return customerPageMetadata({
     title: p.name + ' at ' + biz.name, description: (p.description as string | null)?.slice(0, 160) || p.name + ' from ' + biz.name + '.',
-    path: '/' + slug + '/item/' + params.id, image: p.image_url as string | null, siteName: biz.name as string,
+    path: '/' + slug + '/item/' + params.id, image: (p.image_url as string | null) || (biz.logo_url as string | null), shop: slug, siteName: biz.name as string,
   })
 }
 

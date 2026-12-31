@@ -29,7 +29,7 @@ export default async function OrderTrackingPage({ params }: Props) {
   if (!order) notFound()
 
   const [{ data: biz }, venue] = await Promise.all([
-    supabaseAdmin.from('businesses').select('name, timezone, industry, industry_subtype').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name, timezone, industry, industry_subtype, logo_url').eq('id', bid).maybeSingle(),
     loadPublicOrdering(bid),
   ])
   // The receipt this order really has (its own page needs the sale's token). None yet = no receipt button.
@@ -63,6 +63,7 @@ export default async function OrderTrackingPage({ params }: Props) {
       fulfillmentType={(order.fulfillment_type as string) ?? 'pickup'}
       notes={(order.notes as string | null) ?? null}
       businessName={(biz?.name as string | null) ?? ''}
+      logoUrl={(biz?.logo_url as string | null) ?? null}
       slug={slug}
       initialPickedUpAt={(order.picked_up_at as string | null) ?? null}
       initialPaymentStatus={(order.stripe_payment_status as string | null) ?? null}

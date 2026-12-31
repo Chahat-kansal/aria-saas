@@ -54,7 +54,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
     // Business contact info for the receipt header — scoped by the sale's own business_id.
     supabaseAdmin
       .from('businesses')
-      .select('name, abn, phone, email, address, timezone, gst_registered')
+      .select('name, abn, phone, email, address, timezone, gst_registered, logo_url')
       .eq('id', bid)
       .maybeSingle(),
   ])

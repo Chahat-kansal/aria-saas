@@ -195,6 +195,7 @@ let ended = new Set()
 const sessionOf = req => { try { return JSON.parse(Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '').split('.')[1], 'base64url').toString()).session_id ?? null } catch { return null } }
 const isEnded = id => !!id && ended.has(id)
 
+const files = new Map()
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
   const chunks = []; for await (const c of req) chunks.push(c)
@@ -215,6 +216,10 @@ const server = http.createServer(async (req, res) => {
   if (path.startsWith('/auth/v1/token')) return ended.has(uuid('session', Number(/^stub-(\d+)$/.exec(body?.refresh_token ?? '')?.[1]) || 0)) && body?.refresh_token !== 'stub-manager' ? send(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }) : send(200, body?.refresh_token === 'stub-manager' ? managerSession() : session())
   if (path.startsWith('/auth/v1/admin/users')) return send(200, path.split('/').length > 5 ? user : { users: [user] })
   if (path.startsWith('/auth/v1')) return send(200, {})
+  // MS-BRAND — a public file that was stored can be opened again; anything else answers as before.
+  const kept = path.startsWith('/storage/v1/object/') ? path.replace(/^\/storage\/v1\/object\/(public\/)?/, '') : ''
+  if (kept && req.method === 'POST' && !path.includes('/sign/')) { const raw = Buffer.concat(chunks), at = raw.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47])); files.set(kept, at >= 0 ? raw.subarray(at) : raw); return send(200, { Key: kept, Id: kept }) }
+  if (kept && req.method === 'GET' && files.has(kept)) { res.writeHead(200, { 'content-type': 'image/png', ...cors }); return res.end(files.get(kept)) }
   if (path.startsWith('/storage/v1')) return send(200, req.method === 'GET' ? [] : { signedURL: '/none', Key: 'none' })
   if (!path.startsWith('/rest/v1/')) return send(404, {})
   const t = path.slice(9), q = url.searchParams, one = (req.headers.accept ?? '').includes('pgrst.object')

@@ -17,6 +17,7 @@ import type { FlyToCartHandle } from '@/components/pos/FlyToCart';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import { printReceiptWithTemplate } from '@/lib/pos-print';
 import { printReceipt as printESCPOS } from '@/lib/pos/escpos';
+import { receiptLogo, shopName } from '@/lib/brand/brand';
 import { AriaChatMessage } from '@/components/pos/AriaChatMessage';
 import type { AriaResponse } from '@/components/pos/AriaChatMessage';
 
@@ -2854,7 +2855,7 @@ export default function TerminalPage() {
                   if (!showReceipt) return;
                   const inv = buildInvoice({ seller: posSettings?.seller ?? { name: businessName ?? '', abn: null, gst_registered: null }, sale: showReceipt, lines: cartLines(showReceipt.cartSnapshot, showReceipt.tax_free_lines), buyer: showReceipt.customerSnapshot?.name });
                   const r = await printESCPOS({
-                    businessName: inv.seller.name || businessName || 'Aria POS',
+                    businessName: shopName(inv.seller.name, businessName), logoUrl: receiptLogo(inv.seller.logo) ?? undefined,
                     businessAddress: inv.seller.address ?? undefined, businessPhone: inv.seller.phone ?? undefined, businessAbn: inv.abn ?? undefined,
                     title: inv.title, buyer: inv.buyer ?? undefined, taxNote: inv.mixed ? TAXABLE_NOTE : undefined, hideTax: !inv.gstLabel,
                     receiptNumber: showReceipt.sale_number ?? showReceipt.id?.slice(-6) ?? '000',

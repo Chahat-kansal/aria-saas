@@ -4,6 +4,8 @@
  * Requires Chrome/Edge on desktop with printer connected via USB or Bluetooth serial
  */
 
+import { fitInk, rasterBytes, toInk } from '@/lib/brand/ink'
+
 const ESC = 0x1B
 const GS  = 0x1D
 
@@ -42,6 +44,8 @@ function twoCol(left: string, right: string, width = 42): string {
 
 export interface ReceiptData {
   businessName: string
+  /** The shop's black and white logo. Left off when it cannot be fetched quickly. */
+  logoUrl?: string
   businessAddress?: string
   businessPhone?: string
   businessAbn?: string
@@ -66,6 +70,20 @@ export interface ReceiptData {
   discount?: number
 }
 
+/** The logo as printer dots. Null after 1.5 seconds or on any failure: a receipt never waits for a picture. */
+async function logoBytes(url: string | undefined): Promise<number[] | null> {
+  if (!url || typeof Image === 'undefined') return null
+  try {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    await new Promise<void>((yes, no) => { const t = setTimeout(() => no(new Error('slow')), 1500); img.onload = () => { clearTimeout(t); yes() }; img.onerror = () => { clearTimeout(t); no(new Error('not loaded')) }; img.src = url })
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight
+    const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0)
+    const ink = toInk(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height)
+    return ink && rasterBytes(fitInk(ink, 360, 160))
+  } catch { return null }
+}
+
 export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; error?: string }> {
   // Check Web Serial API support
   if (!('serial' in navigator)) {
@@ -77,6 +95,7 @@ export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; er
     port = await (navigator as any).serial.requestPort()
     await port.open({ baudRate: 9600 })
 
+    const logo = await logoBytes(data.logoUrl)
     const bytes: number[] = []
     const push = (...cmds: number[][]) => { for (const cmd of cmds) bytes.push(...cmd) }
     const text = (t: string) => bytes.push(...textToBytes(t))
@@ -85,6 +104,8 @@ export async function printReceipt(data: ReceiptData): Promise<{ ok: boolean; er
 
     // Init
     push(CMD.INIT, CMD.ALIGN_CENTER)
+
+    if (logo) { for (const b of logo) bytes.push(b); push(CMD.FEED_LINE) }
 
     // Business header
     push(CMD.BOLD_ON, CMD.DOUBLE_HEIGHT)
