@@ -372,7 +372,7 @@ export default function BookingsPage() {
       )}
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 16, borderBottom: '1px solid ' + C.border }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 16, borderBottom: '1px solid ' + C.border }}>
         {([['calendar', '📅 Calendar'], ['list', '📋 List'], ['services', '🛎 Services'], ['availability', '⚙️ Availability'], ['tables', '🪑 Tables']] as const).map(([t, label]) => (
           <button key={t} onClick={() => { setTab(t); if (t === 'availability') loadAvailability(); if (t === 'tables') loadTableCounts() }}
             style={{ padding: '8px 16px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 700 : 400, color: tab === t ? C.green : C.muted, borderBottom: '2px solid ' + (tab === t ? C.green : 'transparent'), marginBottom: -1 }}>

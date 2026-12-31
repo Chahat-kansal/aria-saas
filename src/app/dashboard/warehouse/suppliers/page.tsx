@@ -313,7 +313,7 @@ export default function SuppliersPage() {
       </div>
 
       {/* Tab bar */}
-      <div className="flex gap-1 mb-5 border-b" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+      <div className="flex flex-wrap gap-1 mb-5 border-b" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
         {TABS.map(t => (
           <button key={t.id} onClick={() => setActiveTab(t.id)}
             className="px-4 py-2.5 text-sm font-medium rounded-t-lg"

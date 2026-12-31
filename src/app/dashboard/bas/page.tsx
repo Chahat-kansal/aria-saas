@@ -148,7 +148,7 @@ export default function BasPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 0 }}>
         {(['current','history','classification','super','settings'] as TabId[]).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 16px', borderRadius: '8px 8px 0 0', border: 'none', background: tab === t ? 'rgba(45,82,64,0.4)' : 'transparent', color: tab === t ? '#7FB897' : 'rgba(255,255,255,0.55)', fontSize: 13, fontWeight: tab === t ? 600 : 400, cursor: 'pointer', textTransform: 'capitalize' }}>
             {t === 'current' ? 'Current Quarter' : t === 'classification' ? 'Product Classification' : t.charAt(0).toUpperCase() + t.slice(1)}

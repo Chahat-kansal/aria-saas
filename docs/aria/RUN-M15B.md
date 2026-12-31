@@ -46,7 +46,7 @@ In plain words:
 
 ## Checks
 - Mutations: 23 (B1 to B18, S1 to S5), all red. The first pass was thrown away because one test was already failing under it. The test was fixed and all 23 were run again.
-- Full suite 9,644 of 9,644 before the commit; eslint clean. The first run caught one read of mine that could be cut short. The read was fixed, not the list.
+- Full suite 9,644 of 9,644, and 9,647 of 9,647 after merging main at 6976317c. Type check 0 errors; eslint clean. The first run caught one read of mine that could be cut short. The read was fixed, not the list.
 - Not run: `npm run build`, a signed-in browser, and `scripts/phone-pass/super-flow.mjs`. The page was drawn from the real component with made-up data at 390 and 1000 wide, and looked at.
 
 ## Not done, and why

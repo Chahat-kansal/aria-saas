@@ -72,7 +72,7 @@ export default function QuarantinePage() {
       )}
 
       {/* Filter */}
-      <div className="flex gap-2 mb-5">
+      <div className="flex flex-wrap gap-2 mb-5">
         {['quarantined', 'released', 'disposed', 'returned_to_supplier', 'all'].map(s => (
           <button key={s} onClick={() => setStatusFilter(s)}
             className="px-3 py-1.5 rounded-lg text-xs capitalize transition-all"

@@ -291,7 +291,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
           <h1 style={{ fontFamily: 'Georgia,serif', fontStyle: 'italic', color: '#fff', fontSize: 17, margin: 0, lineHeight: 1 }}>Price Tickets</h1>
           <p style={{ fontSize: 10, color: '#9CA3AF', margin: 0 }}>Design · Print</p>
         </div>
-        <div className="m-wrap" style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div className="m-wrap" style={{ marginLeft: 'auto', maxWidth: '100%', minWidth: 0, display: 'flex', gap: 6, alignItems: 'center' }}>
           {/* Tabs */}
           {(['design', 'print', 'batches'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)} style={{ padding: '5px 14px', borderRadius: 8, fontSize: 12, fontWeight: 500, border: 'none', cursor: 'pointer', background: tab === t ? G : 'rgba(255,255,255,0.06)', color: tab === t ? '#070d09' : 'rgba(255,255,255,0.55)', transition: 'all 0.15s' }}>
@@ -300,7 +300,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
           ))}
           {templates.length > 0 && (
             <select value={editingId ?? ''} onChange={e => { if (e.target.value) { const t = templates.find(x => x.id === e.target.value); if (t) loadTemplateObj(t) } else { setEditingId(null); setTplName(''); setIsDefault(false); setElements(defaultEls(cw, ch)); setSelId(null) } }}
-              style={{ background: 'rgba(255,255,255,0.06)', border: `1px solid ${BORDER}`, borderRadius: 8, color: '#e5e7eb', fontSize: 12, padding: '5px 8px', cursor: 'pointer' }}>
+              style={{ maxWidth: '100%', background: 'rgba(255,255,255,0.06)', border: `1px solid ${BORDER}`, borderRadius: 8, color: '#e5e7eb', fontSize: 12, padding: '5px 8px', cursor: 'pointer' }}>
               <option value="">＋ New template</option>
               {templates.map(t => <option key={t.id} value={t.id}>{t.name as string}{(t as { is_default?: boolean }).is_default ? ' ★' : ''}</option>)}
             </select>
