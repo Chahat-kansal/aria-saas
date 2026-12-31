@@ -86,6 +86,9 @@ import { terminalActions } from '@/lib/pos/terminal-store/actions';
 import { AvailabilityButton, hasAvailabilityButton } from '@/components/pos/Availability';
 import { forgetTill } from '@/lib/pos/till-memory';
 import { TillTypeAsk } from '@/components/pos/BusinessTypeAsk';
+import { alcoholStop } from '@/lib/licence/alcohol';
+import { askAlcoholHours } from '@/lib/licence/till-ask';
+import { RefuseSale } from '@/components/licence/RefuseSale';
 import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
 import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
@@ -1982,6 +1985,9 @@ export default function TerminalPage() {
     }
     const bill = billOf(cart);
     if (alreadyPaid(bill) > 0 && !splitRef.current) { alert(`A$${alreadyPaid(bill).toFixed(2)} of this bill is already paid. Go back to the order and use "Rest in cash" or "Rest by card".`); return; }
+    // M224 — outside the hours the licence allows: reads memory only, and is nothing at all when no hours are set.
+    const outside = idJustChecked ? null : alcoholStop(cart.map(i => i.product));
+    if (outside && !(await askAlcoholHours(outside))) return;
     // Age restriction gate — require ID check confirmation before proceeding
     const hasAgeRestricted = cart.some(i => i.product.is_age_restricted);
     if (hasAgeRestricted && !ageVerified && !idJustChecked) {
@@ -4612,6 +4618,7 @@ export default function TerminalPage() {
                 ✓ ID verified — complete sale
               </button>
             </div>
+            <RefuseSale businessId={businessId} items={cart.filter(i => i.product.is_age_restricted).map(i => i.label ?? i.product.name)} onDone={() => setShowAgeModal(false)} />
           </div>
         </div>
       )}

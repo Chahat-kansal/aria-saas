@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
+import { HandOver, saveHandOver } from '@/components/licence/HandOver'
+import { lines18, mayComplete, type HandOver as Hand } from '@/lib/licence/age'
 import QRCode from 'qrcode'
 import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 import { publicMenuUrl } from '@/lib/ui/public-menu-url'
@@ -9,7 +11,7 @@ import { useVerticalCopy } from '@/lib/industry/use-industry'
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 
 interface Outlet { id: string; name: string; accepts_online_orders: boolean; delivery_enabled: boolean; delivery_fee: number; min_order_amount: number; prep_time_minutes: number; pickup_ready_estimate_minutes: number | null; online_ordering_note: string | null }
-interface OnlineOrder { id: string; order_number: string; customer_name: string; customer_phone: string | null; customer_email: string | null; fulfillment_type: string; status: string; total: number; subtotal: number; delivery_fee: number; delivery_address?: string | null; items: Array<{ product_name?: string; quantity?: number; unit_price?: number; note?: string; modifiers?: Array<{ name: string; price_cents?: number }> }>; notes: string | null; special_instructions: string | null; aria_upsell: string | null; created_at: string; accepted_at: string | null; estimated_ready_at: string | null }
+interface OnlineOrder { id: string; order_number: string; customer_name: string; customer_phone: string | null; customer_email: string | null; fulfillment_type: string; status: string; total: number; subtotal: number; delivery_fee: number; delivery_address?: string | null; items: Array<{ product_name?: string; quantity?: number; unit_price?: number; note?: string; modifiers?: Array<{ name: string; price_cents?: number }> }>; notes: string | null; special_instructions: string | null; aria_upsell: string | null; created_at: string; accepted_at: string | null; estimated_ready_at: string | null; hand_over?: Hand | null }
 
 const STATUS_COLOR: Record<string, string> = { pending: C.amber, accepted: '#60a5fa', preparing: '#a78bfa', ready: C.green, completed: C.muted, rejected: C.red }
 
@@ -265,8 +267,15 @@ export default function OnlineOrderingPage() {
             {selected.status === 'preparing' && (
               <button onClick={() => updateOrder(selected.id, 'ready')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Mark ready for {selected.fulfillment_type === 'delivery' ? 'pickup' : 'collection'}</button>
             )}
-            {selected.status === 'ready' && (
-              <button onClick={() => updateOrder(selected.id, 'completed')} style={{ background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Complete order</button>
+            {lines18(selected.items).length > 0 && !['completed', 'rejected', 'cancelled'].includes(selected.status) && (
+              <HandOver items={selected.items} hand={selected.hand_over} delivery={selected.fulfillment_type === 'delivery'} save={saveHandOver(selected.id)}
+                onSaved={h => { setOrders(prev => prev.map(o => (o.id === selected.id ? { ...o, hand_over: h } : o))); setSelected(s => (s ? { ...s, hand_over: h } : s)) }} />
+            )}
+            {selected.hand_over?.result === 'refused' && !['completed', 'rejected', 'cancelled'].includes(selected.status) && (
+              <button onClick={() => updateOrder(selected.id, 'cancelled')} style={{ background: 'rgba(239,68,68,0.1)', color: C.red, border: `1px solid rgba(239,68,68,0.3)`, borderRadius: 10, padding: '12px 0', fontWeight: 600, cursor: 'pointer' }}>Cancel order</button>
+            )}
+            {selected.status === 'ready' && !mayComplete(selected.items, selected.hand_over) && (
+              <button onClick={() => updateOrder(selected.id, 'completed')} style={{ background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>{selected.hand_over?.result === 'refused' ? 'Hand over the rest' : 'Complete order'}</button>
             )}
           </div>
         </div>

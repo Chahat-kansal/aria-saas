@@ -19,6 +19,8 @@ import { loadPicture, loadRequests } from './shift-requests-store'
 import { currentDocs, expiryState, loadStaffDocs, DOC_TYPES } from './staff-docs'
 import { comingUp } from './people-store'
 import type { DueDate } from './people'
+import { needsYou, type NeedsPaper } from '@/lib/licence/papers'
+import { papersOf } from '@/lib/licence/papers-remind'
 import { loadCheckedDays } from './timesheet-check-load'
 import { loadSuperPays } from './super-due-load'
 import { loadUnmarked } from '@/lib/bookings/unmarked'
@@ -42,6 +44,8 @@ export interface Attention {
   on_now: Array<{ name: string; since: string }>
   leave: Array<{ id: string; staff_id: string; name: string; type: string; from: string; to: string; shifts_affected: number }>
   papers: Array<{ staff_id: string; name: string; what: string; words: string; expired: boolean; next_shift: string | null }>
+  /** M277 — the shop's own licences, insurance and lease, near their end or past it. null = could not be read. */
+  shop_papers?: NeedsPaper[] | null
   /** TEAM-3 — dates about people that are due within a week or already past (people.ts). null = could not be read. */
   dates: DueDate[] | null
   sheets: { look: number; clean: number; weeks: string[] }
@@ -148,8 +152,10 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   const leave = pic.leave.filter(l => l.status === 'pending' && l.end_date >= today)
   const papers = currentDocs(docs).filter(d => people.get(d.staff_id)?.status === 'active').map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon')
   const waiting = checked.sheets.filter(s => !s.approved && !s.running)
+  const shopPapers = await papersOf(businessId).then(r => needsYou(r, today)).catch(e => { console.error('[attention] shop papers not read:', (e as Error).message); return null })
   return {
     built, super: superDue, unmarked,
+    shop_papers: shopPapers,
     today, timezone: tz,
     cant_work: coming.filter(s => s.declined_at && !(s.absent && pic.days.open.some(o => o.start_time.slice(0, 16) === s.start_time.slice(0, 16) && o.end_time.slice(0, 16) === s.end_time.slice(0, 16))) && s.source === 'roster' && instant(s.start_time) > t).map(s => ({ shift_id: s.id, name: s.staff_name, reason: s.decline_reason ?? null, start: s.start_time, end: s.end_time, role: s.role })),
     requests: ready.slice(0, 20).map((r, i) => ({ id: r.id, words: requestWords(r, name), message: r.detail.message, cost_change_cents: costs[i].change, cost_known: costs[i].known })),

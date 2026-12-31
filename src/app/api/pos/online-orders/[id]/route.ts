@@ -6,6 +6,8 @@ import { notifyReady } from '@/lib/notify-ready'
 import { senderName } from '@/lib/brand/brand'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { handOvers } from '@/lib/licence/age-store'
+import { mayComplete } from '@/lib/licence/age'
 import { waitUntil } from '@vercel/functions'
 import { fireKdsForOrder } from '@/lib/online-orders/fireKdsForOrder'
 import { earnOnSale } from '@/lib/loyalty/earnOnSale'
@@ -22,8 +24,16 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
   // Read current state BEFORE update — for dedup guard and notification payload.
   const { data: currentOrder } = await supabaseAdmin
     .from('pos_online_orders')
-    .select('status, customer_name, customer_phone, customer_email, order_number, customer_id, sale_id, total')
+    .select('status, customer_name, customer_phone, customer_email, order_number, customer_id, sale_id, total, created_at, items')
     .eq('id', id).eq('business_id', bid).maybeSingle()
+
+  // M222 — an order with 18+ goods is not handed over until ID was checked (or those items were refused and the rest is given).
+  if (body.status === 'completed' && currentOrder && currentOrder.status !== 'completed') {
+    const h = await handOvers(bid, [{ id, created_at: currentOrder.created_at as string, items: currentOrder.items }])
+    if (h.error) return NextResponse.json({ error: 'Aria could not see whether ID was checked. Please try again.' }, { status: 500 })
+    const why = mayComplete(currentOrder.items, h.by.get(id))
+    if (why) return NextResponse.json({ error: why, check_id: true }, { status: 409 })
+  }
 
   const allowed: Record<string, unknown> = { updated_at: now }
   if (body.status !== undefined) {

@@ -4,6 +4,7 @@ export const revalidate = 60;
 
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
+import { readAlcoholHours } from '@/lib/licence/alcohol'
 import { businessType, featureOn, isTypeMissing, readFeatureChoices } from '@/lib/industry/business-type';
 import { bothStockFlags, isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -141,13 +142,13 @@ async function _GET(req: Request) {
     });
   }
 
-  const { data: biz, error: bizErr } = await supabase.from('businesses').select('name,industry,industry_subtype,terminal_layout,enterprise_policies').eq('id', bid).maybeSingle();
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('name,industry,industry_subtype,terminal_layout,enterprise_policies,timezone').eq('id', bid).maybeSingle();
   if (bizErr) console.error('[pos/products] business not read, the till falls back to general retail:', bizErr.message);
   const [{ data: online, error: onlineErr }, { data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
     supabase.from('pos_online_settings').select('enabled, accept_orders').eq('business_id', bid).maybeSingle(),
 allRows(supabase
       .from('pos_products')
-      .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
+      .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,unit,purchase_uom,purchase_uom_qty,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
       .eq('business_id', bid)
       .is('deleted_at', null)
       .neq('agent_hidden', true)
@@ -191,6 +192,9 @@ allRows(supabase
     takes_online_orders: !!online?.enabled && !!online?.accept_orders,
     business_type_missing: !!biz && isTypeMissing((biz as any)?.industry),
     pos_features:      readFeatureChoices((biz as any)?.enterprise_policies),
+    // M224 — the hours the licence allows alcohol, on the shop's clock. null = none set, and the till changes nothing.
+    alcohol_hours:     readAlcoholHours((biz as any)?.enterprise_policies),
+    business_timezone: (biz as any)?.timezone ?? null,
     terminal_layout:   (biz as any)?.terminal_layout ?? null,
     // One answer for every screen that reads this list: counted, or not.
     products:          productList.map(p => ({ ...p, track_stock: isStockTracked(p as StockFlags) })),

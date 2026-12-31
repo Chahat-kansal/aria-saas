@@ -5,6 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
+import { handOvers } from '@/lib/licence/age-store'
+import { mayComplete } from '@/lib/licence/age'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
@@ -52,7 +54,10 @@ async function _GET(req: Request) {
 
   const { data, error } = await q
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ orders: data ?? [] })
+  // M222 — for an order with 18+ goods: whether ID was checked, or the hand-over refused.
+  const hands = await handOvers(bid, (data ?? []) as Array<{ id: string; created_at: string; items: unknown }>)
+  if (hands.error) console.error('[online-orders] hand-overs not read:', hands.error)
+  return NextResponse.json({ orders: hands.by.size ? (data ?? []).map(o => (hands.by.has(o.id as string) ? { ...o, hand_over: hands.by.get(o.id as string) } : o)) : data ?? [] })
 }
 
 async function _PATCH(req: Request) {
@@ -66,6 +71,13 @@ async function _PATCH(req: Request) {
   const body = parsed.data
   const { id, status, rejection_reason, estimated_ready_at } = body
   if (!id || !status) return NextResponse.json({ error: 'id and status required' }, { status: 400 })
+  if (status === 'completed') {
+    const { data: o, error: readErr } = await supabaseAdmin.from('pos_online_orders').select('id, created_at, items').eq('id', id as string).eq('business_id', bid).maybeSingle()
+    if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
+    const h = o ? await handOvers(bid, [o as { id: string; created_at: string; items: unknown }]) : null
+    const why = o && !h?.error ? mayComplete(o.items, h?.by.get(o.id as string)) : null
+    if (why) return NextResponse.json({ error: why, check_id: true }, { status: 409 })
+  }
   const update: Record<string, unknown> = { status, updated_at: new Date().toISOString() }
   if (status === 'accepted') update.accepted_at = new Date().toISOString()
   if (status === 'rejected') { update.rejected_at = new Date().toISOString(); update.rejection_reason = rejection_reason || 'Unable to fulfil' }

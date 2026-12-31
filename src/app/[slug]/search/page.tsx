@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { LICENCE_COLUMNS, onOfferNow } from '@/lib/licence/online'
 import { allRows } from '@/lib/pos/read-all'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -30,7 +31,7 @@ export default async function SearchPage({ params }: { params: { slug: string } 
 
   const { data: products, error } = await allRows(supabaseAdmin
     .from('pos_products')
-    .select('id, name, description, price, image_url, status, track_stock, track_inventory, stock_quantity')
+    .select('id, name, description, price, image_url, status, track_stock, track_inventory, stock_quantity, category, ' + LICENCE_COLUMNS)
     .eq('business_id', bid)
     .eq('is_active', true) // switched-off and deleted items were listed here, with an Order button
     .is('deleted_at', null)
@@ -42,10 +43,14 @@ export default async function SearchPage({ params }: { params: { slug: string } 
   if (bizErr) console.error('[search] timezone unread:', bizErr.message)
   const [{ enabled: ordering }, menu] = await Promise.all([loadPublicOrdering(bid), loadActiveMenu(bid, biz?.timezone as string | null)])
 
+  // M224 — outside the licence hours alcohol is not found either, and the page says why.
+  const now = await onOfferNow(bid, (products ?? []) as unknown as Array<SearchProduct & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)
+
   return (
     <SearchClient
+      note={now.note}
       slug={slug}
-      products={onMenu(products ?? [], menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as SearchProduct[]}
+      products={onMenu(now.rows, menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as SearchProduct[]}
     />
   )
 }

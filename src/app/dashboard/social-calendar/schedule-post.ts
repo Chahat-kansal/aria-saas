@@ -38,7 +38,7 @@ export async function scheduleCalendarPost(
   })
   if (!schedRes.ok) {
     const d = await schedRes.json().catch(() => ({}))
-    return { ok: false, error: d?.error ?? 'Post saved as a draft but could not be scheduled' }
+    return { ok: false, error: d?.error ? `${d.error} It is saved as a draft.` : 'Post saved as a draft but could not be scheduled' }
   }
   return { ok: true, id }
 }

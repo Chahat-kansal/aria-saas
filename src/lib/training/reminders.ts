@@ -75,27 +75,29 @@ export async function runTrainingReminders(): Promise<ReminderResult> {
   return { businesses_notified: details.length, details }
 }
 
-// One consolidated notification per business; preserve `read` if the message is unchanged
-// (so re-running the cron the same day does not re-mark it unread / re-nag).
-async function upsertTrainingNotification(businessId: string, message: string) {
-  const title = 'Training needs attention'
+const upsertTrainingNotification = (businessId: string, message: string) =>
+  upsertOwnerNotice(businessId, { type: 'training', title: 'Training needs attention', message, url: '/dashboard/staff/training', label: 'Open training' })
+
+// One consolidated notification per business and type; preserve `read` if the message is unchanged
+// (so re-running the cron the same day does not re-mark it unread / re-nag). M277 — the shop's licences use it too.
+export async function upsertOwnerNotice(businessId: string, n: { type: string; title: string; message: string; url: string; label: string }) {
   const { data: existing } = await supabaseAdmin.from('aria_notifications')
-    .select('id, message, read').eq('business_id', businessId).eq('type', 'training').maybeSingle()
+    .select('id, message, read').eq('business_id', businessId).eq('type', n.type).order('created_at', { ascending: false }).limit(1).maybeSingle()
 
   if (existing) {
-    const unchanged = existing.message === message
+    const unchanged = existing.message === n.message
     const { error } = await supabaseAdmin.from('aria_notifications').update({
-      title, message, action_url: '/dashboard/staff/training', action_label: 'Open training',
+      title: n.title, message: n.message, action_url: n.url, action_label: n.label,
       // keep `read` if nothing changed; if the facts changed, re-surface (read=false).
       read: unchanged ? existing.read : false,
     }).eq('id', existing.id)
-    if (error) console.error('[training reminders] update failed', error.message)
+    if (error) console.error(`[${n.type} reminders] update failed`, error.message)
     return
   }
   const { error } = await supabaseAdmin.from('aria_notifications').insert({
-    business_id: businessId, type: 'training', title, message,
-    action_url: '/dashboard/staff/training', action_label: 'Open training',
+    business_id: businessId, type: n.type, title: n.title, message: n.message,
+    action_url: n.url, action_label: n.label,
     read: false, created_at: new Date().toISOString(),
   })
-  if (error) console.error('[training reminders] insert failed', error.message)
+  if (error) console.error(`[${n.type} reminders] insert failed`, error.message)
 }
