@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -58,9 +58,18 @@ export async function restoreCachedSession(page: Page): Promise<boolean> {
 // open shift, same as it would for a real new customer. Shared since both e2e/pos.spec.ts and
 // tests/e2e/02-terminal.spec.ts hit this identically.
 export async function openRegisterIfNeeded(page: Page): Promise<void> {
-  const openBtn = page.getByRole('button', { name: /open register/i })
-  if (await openBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
+  const openBtn = page.getByRole('button', { name: /^open register$/i }).first()
+  const grid = page.locator('.pos-product-grid')
+  // Whichever comes first: the till reads its session before it shows either.
+  await openBtn.or(grid).first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {})
+  if (await openBtn.isVisible()) {
     await openBtn.click()
-    await page.waitForTimeout(800)
+    await grid.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
   }
+}
+
+/** Wait up to `ms` for something that may never come. `locator.isVisible({ timeout })` does NOT wait:
+ *  Playwright ignores that timeout and answers at once, so a slow screen read as "not there". */
+export async function appears(locator: Locator, ms: number): Promise<boolean> {
+  return locator.waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false)
 }

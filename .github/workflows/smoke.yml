@@ -92,10 +92,10 @@ jobs:
       # `services:` above). The token is a fixed word for a container only this job can reach.
       UPSTASH_REDIS_REST_URL: http://localhost:8079
       UPSTASH_REDIS_REST_TOKEN: ci-only-not-a-secret
-      # MS8 phase 5 — explicit fixture. The SMOKE suite keeps its own business (…0101); the e2e
-      # suite pins …0001. Keeping them separate is the fix for the root cause: one suite's fixture
-      # silently became the other's when resolution was "newest owned business".
-      TEST_BUSINESS_ID: 00000000-0000-4000-a000-000000000101
+      # The shop the test account actually opens, same as e2e.yml. This said ...0101 while the screens
+      # showed ...0001, so the database checks were reading a shop the test never touched. It is made
+      # the active shop, with a live trial, by e2e/helpers/test-shop.ts.
+      TEST_BUSINESS_ID: 00000000-0000-4000-a000-000000000001
       TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL }}
       TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
       # Cloudflare official always-pass test keys — public, not secret.

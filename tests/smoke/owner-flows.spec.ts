@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test'
 import { dbAdmin, hasDbAccess, waitFor } from '../../e2e/helpers/supabase'
 import { resolveTestBusinessId, getUserIdByEmail } from '../../e2e/helpers/test-business'
 import { EMAIL } from '../../e2e/helpers/auth'
-import { openRegisterIfNeeded } from '../../e2e/helpers/session'
+import { appears, openRegisterIfNeeded } from '../../e2e/helpers/session'
 import { OWNER_STATE, ADMIN_STATE } from './global-setup'
 import { existsSync } from 'node:fs'
 
@@ -33,7 +33,7 @@ test.describe('Owner flows (authenticated)', () => {
   test('account security: profile renders passkey/authenticator/devices rows; export needs step-up', async ({ page }) => {
     await page.goto('/profile')
     await expect(page).not.toHaveURL(/\/login\/mfa/)
-    await expect(page.getByText('Authenticator app')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/^Authenticator app/)).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText(/^Passkeys/)).toBeVisible()
     await expect(page.getByText('Devices & sessions')).toBeVisible()
     await page.goto('/profile/devices')
@@ -128,7 +128,7 @@ test.describe('POS sale (authenticated, DB-verified, self-cleaning)', () => {
     await page.goto('/pos/terminal')
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
     const bypassBtn = page.getByRole('button', { name: /continue as owner/i })
-    if (await bypassBtn.isVisible({ timeout: 8_000 }).catch(() => false)) {
+    if (await appears(bypassBtn, 8_000)) {
       await bypassBtn.click()
       await page.waitForTimeout(800)
     }

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { login, hasCredentials, EMAIL } from './helpers/auth'
 import { dbAdmin, hasDbAccess, waitFor } from './helpers/supabase'
 import { resolveTestBusinessId, getUserIdByEmail } from './helpers/test-business'
-import { openRegisterIfNeeded } from './helpers/session'
+import { appears, openRegisterIfNeeded } from './helpers/session'
 
 /** Navigate to POS terminal, bypass the "Who's working today?" staff login screen, and open the
  * register if it's closed (see session.ts's openRegisterIfNeeded — a fresh business's terminal
@@ -13,7 +13,7 @@ async function openPOSTerminal(page: import('@playwright/test').Page): Promise<b
   if (!page.url().includes('/pos/terminal')) return false
 
   const bypassBtn = page.getByRole('button', { name: /continue as owner/i })
-  if (await bypassBtn.isVisible({ timeout: 8_000 })) {
+  if (await appears(bypassBtn, 8_000)) {
     await bypassBtn.click()
     await page.waitForTimeout(800)
   }

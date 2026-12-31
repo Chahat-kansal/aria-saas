@@ -1,0 +1,36 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { resolveTestBusinessId, assertSafeTestBusiness } from './test-business'
+
+const TRIAL_DAYS = 14
+
+/**
+ * CI-REDIS-1 — puts the test account in front of an OPEN shop before a suite signs in. Both suites call it.
+ *
+ * Trial: both fixtures' 14-day trials ended by 8 Aug 2026. Since then /pos/terminal sent every test to
+ * the upgrade page, and nothing said so: the till test only ever reported "product grid not found".
+ * It is a normal trial, not is_internal, so the trial gate itself is still running in the tests.
+ *
+ * Active shop: the screens open whatever user_active_business says, while the database checks read
+ * TEST_BUSINESS_ID. Setting one from the other is what makes them the same shop.
+ *
+ * Writes only to a seeded fixture that the test account owns; anything else throws.
+ */
+export async function prepareTestShop(db: SupabaseClient, email: string): Promise<string> {
+  const { data: page, error: usersErr } = await db.auth.admin.listUsers({ perPage: 1000 })
+  if (usersErr) throw new Error('[test-shop] could not list users: ' + usersErr.message)
+  const user = page.users.find(u => u.email?.toLowerCase() === email.toLowerCase())
+  if (!user) throw new Error('[test-shop] TEST_USER_EMAIL has no account in this project')
+
+  const id = assertSafeTestBusiness(await resolveTestBusinessId(user.id), 'prepare the test shop')
+  const { data: shop, error } = await db.from('businesses').update({
+    onboarding_complete: true,
+    subscription_status: 'trial',
+    trial_ends_at: new Date(Date.now() + TRIAL_DAYS * 86_400_000).toISOString(),
+  }).eq('id', id).eq('user_id', user.id).select('id').maybeSingle()
+  if (error || !shop) throw new Error('[test-shop] could not open the test shop: ' + (error?.message ?? 'the test account does not own ' + id))
+
+  const { error: activeErr } = await db.from('user_active_business')
+    .upsert({ user_id: user.id, business_id: id }, { onConflict: 'user_id' })
+  if (activeErr) throw new Error('[test-shop] could not make it the active shop: ' + activeErr.message)
+  return id
+}
