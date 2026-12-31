@@ -94,7 +94,7 @@ export default function BusinessesPage() {
   async function signOut() {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     router.push('/login');
   }
 

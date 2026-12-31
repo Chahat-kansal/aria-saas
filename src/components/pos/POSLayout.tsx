@@ -335,7 +335,7 @@ function UserMenu({ userName }: { userName: string }) {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
     await forgetTill();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     window.location.href = '/login';
   }
 
