@@ -10,6 +10,7 @@ import { test, expect } from '@playwright/test'
 import { dbAdmin, hasDbAccess, waitFor } from '../../e2e/helpers/supabase'
 import { resolveTestBusinessId, getUserIdByEmail } from '../../e2e/helpers/test-business'
 import { EMAIL } from '../../e2e/helpers/auth'
+import { openRegisterIfNeeded } from '../../e2e/helpers/session'
 import { OWNER_STATE, ADMIN_STATE } from './global-setup'
 import { existsSync } from 'node:fs'
 
@@ -62,8 +63,11 @@ test.describe('Owner flows (authenticated)', () => {
     //
     // `.m:not(.me) .bub` is Aria's side specifically — matching `.bub` alone would happily pass on
     // the echo of the owner's OWN question, which is the failure mode this test exists to catch.
-    const response = page.locator('.m:not(.me) .bub')
-      .filter({ hasText: /\S{10,}/ })
+    // A finished answer only: the waiting line and a half-written reply use the same bubble. The old
+    // filter, /\S{10,}/, asked for one single WORD of ten letters, which "Your business is called
+    // Smoke Test Café." does not have.
+    const response = page.locator('.m:not(.me) .bub:not(.is-waiting):not(.is-writing)')
+      .filter({ hasText: /\S.{19,}/s })
       .last()
     await expect(response).toBeVisible({ timeout: 45_000 })
     const text = await response.textContent()
@@ -128,22 +132,23 @@ test.describe('POS sale (authenticated, DB-verified, self-cleaning)', () => {
       await bypassBtn.click()
       await page.waitForTimeout(800)
     }
+    // A till with no open shift shows "Open Register" and no products, as it does for a real shop.
+    await openRegisterIfNeeded(page)
 
+    const startedAt = new Date().toISOString()
     const grid = page.locator('.pos-product-grid')
     await expect(grid).toBeVisible({ timeout: 10_000 })
     const productTile = grid.locator('button, [role="button"]').first()
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     await productTile.click()
-    await expect(page.getByText(/A\$\s*[\d.,]+/)).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.charge-btn')).toContainText(/Charge A\$\s*[\d.,]+/, { timeout: 5_000 })
 
     await page.locator('.charge-btn').click({ timeout: 8_000 })
-    const cashBtn = page.getByRole('button', { name: /cash/i })
-    await expect(cashBtn).toBeVisible({ timeout: 10_000 })
-    await cashBtn.click()
-    const confirmBtn = page.getByRole('button', { name: /confirm|complete|finish|charge/i })
-    await expect(confirmBtn).toBeVisible({ timeout: 5_000 })
-    await confirmBtn.click()
-    await expect(page.getByText(/success|receipt|thank you|sale complete/i)).toBeVisible({ timeout: 20_000 })
+    // The Cash tab, then the exact-money button ("Tender A$…"): Confirm stays off until enough is given.
+    await page.getByRole('button', { name: /^\S*\s*Cash$/ }).click({ timeout: 10_000 })
+    await page.getByRole('button', { name: /^Tender A\$/ }).first().click({ timeout: 5_000 })
+    await page.getByRole('button', { name: /^Confirm Cash/ }).click({ timeout: 5_000 })
+    await expect(page.getByText('Sale complete').first()).toBeVisible({ timeout: 20_000 })
 
     if (!dbAdmin) return
     const db = dbAdmin
@@ -153,6 +158,7 @@ test.describe('POS sale (authenticated, DB-verified, self-cleaning)', () => {
         .select('id, total_amount, status, created_at')
         .eq('business_id', businessId)
         .neq('status', 'voided')
+        .gte('created_at', startedAt) // this test's own sale, so cleanup can never void another
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -220,7 +226,7 @@ test.describe('Bookings (authenticated, DB-verified, self-cleaning)', () => {
       customer_name: SMOKE_TAG,
       booking_date: new Date(Date.now() + 86400_000).toISOString().slice(0, 10),
       status: 'confirmed',
-      source: SMOKE_TAG,
+      source: 'manual', // bookings_source_check allows a fixed list; the tag lives in name and notes
       notes: SMOKE_TAG,
     }).select('id').single()
     expect(bookingErr?.message ?? null, 'bookings insert was rejected').toBeNull()
