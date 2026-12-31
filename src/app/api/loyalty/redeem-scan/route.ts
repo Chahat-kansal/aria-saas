@@ -42,7 +42,8 @@ async function _POST(req: Request) {
   const nowIso = new Date().toISOString()
 
   // On hold (lib/loyalty/hold.ts): said before the customer's code is used up, on the look and on the confirm.
-  const { data: owner } = await supabaseAdmin.from('loyalty_identity').select('id').eq('redeem_token_hash', hash).maybeSingle()
+  const { data: owner, error: ownerErr } = await supabaseAdmin.from('loyalty_identity').select('id').eq('redeem_token_hash', hash).maybeSingle()
+  if (ownerErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   const { data: member } = owner?.id ? await supabaseAdmin.from('pos_customers').select('id').eq('loyalty_identity_id', owner.id as string).eq('business_id', bid).is('deleted_at', null).order('created_at').limit(1).maybeSingle() : { data: null }
   if (member?.id) { const held = await whyHeld(bid, member.id as string); if (held) return NextResponse.json({ error: held.error }, { status: held.status }) }
 

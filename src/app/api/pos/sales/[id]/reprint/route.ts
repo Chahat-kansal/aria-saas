@@ -29,7 +29,8 @@ async function _POST(req: Request, { params }: Params) {
     const resendKey = process.env.RESEND_API_KEY
     const domain = process.env.RESEND_FROM_DOMAIN ?? 'ariaos.site'
     if (resendKey) {
-      const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
+      const { data: biz, error: bizErr } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
+      if (bizErr) console.warn('[reprint] biz could not be read:', bizErr.message)
       await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },

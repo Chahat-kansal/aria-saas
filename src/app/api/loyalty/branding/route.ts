@@ -23,7 +23,8 @@ async function _GET() {
     .select('name, loyalty_program_name, loyalty_points_name, loyalty_points_expiry_months')
     .eq('id', bid).maybeSingle();
   // An empty name means nobody has chosen one; `shown_as` is what customers read until they do.
-  const { data: till } = await supabase.from('pos_settings').select('loyalty_program_name').eq('business_id', bid).maybeSingle();
+  const { data: till, error: tillErr } = await supabase.from('pos_settings').select('loyalty_program_name').eq('business_id', bid).maybeSingle();
+  if (tillErr) console.warn('[branding] till could not be read:', tillErr.message)
   const { name: _shop, ...saved } = data ?? { name: null, loyalty_program_name: null, loyalty_points_name: 'points', loyalty_points_expiry_months: 12 };
   return NextResponse.json({ branding: { ...saved, loyalty_program_name: chosenRewardsName(saved.loyalty_program_name) ?? '' }, shown_as: rewardsName(data, till?.loyalty_program_name) });
 }

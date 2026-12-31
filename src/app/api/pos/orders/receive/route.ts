@@ -41,7 +41,8 @@ async function _POST(req: Request) {
   // that silently matches 0 rows on mismatch) on the final status update AFTER the loop below had
   // already read/written pos_purchase_order_items by item.line_id alone. Verify up front so every
   // item.line_id used below is scoped to an order this business actually owns (BUG-HUNT-1 Tier 0.3).
-  const { data: order } = await supabase.from('pos_purchase_orders').select('id, status').eq('id', order_id).eq('business_id', bid).maybeSingle();
+  const { data: order, error: orderErr } = await supabase.from('pos_purchase_orders').select('id, status').eq('id', order_id).eq('business_id', bid).maybeSingle();
+  if (orderErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   if (order.status === 'received') return NextResponse.json({ error: 'This order is already received. Nothing was added twice.' }, { status: 409 });
 

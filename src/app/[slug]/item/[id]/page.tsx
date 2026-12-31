@@ -97,13 +97,14 @@ export default async function ItemDetailPage({ params, searchParams }: { params:
   const bid = await resolveBusinessId(supabaseAdmin, slug)
   if (!bid) notFound()
 
-  const { data: found } = await supabaseAdmin
+  const { data: found, error: foundErr } = await supabaseAdmin
     .from('pos_products')
     .select('id, name, description, price, image_url, category, is_active, tags, allergens, status, track_stock, track_inventory, stock_quantity, ' + LICENCE_COLUMNS)
     .eq('id', id)
     .eq('business_id', bid)
     .is('deleted_at', null)
     .maybeSingle()
+  if (foundErr) console.warn('[item page] the item could not be read:', foundErr.message)
 
   if (!found) notFound()
   // M224 — outside the licence hours alcohol cannot be ordered: the menu says why.

@@ -102,7 +102,8 @@ async function _PATCH(req: Request) {
 
   if (rest.expiry_date != null && !realDay(rest.expiry_date)) return NextResponse.json({ error: 'Please check the end date.' }, { status: 400 })
 
-  const { data: item } = await supabaseAdmin.from('compliance_items').select('business_id, category').eq('id', id).maybeSingle()
+  const { data: item, error: itemErr } = await supabaseAdmin.from('compliance_items').select('business_id, category').eq('id', id).maybeSingle()
+  if (itemErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!item) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', item.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -130,7 +131,8 @@ async function _POST(req: Request) {
   if (!isPaperKind(kind)) return NextResponse.json({ error: 'Choose what it is.' }, { status: 400 })
   if (expiry_date != null && !realDay(expiry_date)) return NextResponse.json({ error: 'Please check the end date.' }, { status: 400 })
   if (kind === 'other' && !title?.trim()) return NextResponse.json({ error: 'Give it a name.' }, { status: 400 })
-  const { data: biz } = await supabase.from('businesses').select('id, industry').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id, industry').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data, error: e } = await supabaseAdmin.from('compliance_items').insert({
     business_id, industry: (biz.industry as string | null) || 'retail', category: categoryOf(kind), title: title?.trim() || PAPERS[kind].label, description: PAPERS[kind].stops ?? '',

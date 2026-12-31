@@ -31,7 +31,8 @@ async function _POST(req: Request) {
   const { business_id, month, platforms, posts_per_week = 3 } = parsed.data
   if (!business_id || !month) return NextResponse.json({ error: 'business_id and month required' }, { status: 400 })
 
-  const { data: biz } = await supabase.from('businesses').select('id,name,industry,city,timezone').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id,name,industry,city,timezone').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   // Server-side guard: only connected platforms generate calendar posts (token-spend protection).

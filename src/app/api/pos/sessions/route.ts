@@ -174,7 +174,8 @@ async function _POST(req: Request) {
 
   if (error?.code === '23505') {
     // The same opening twice at once, or another till's a moment earlier. Look again and say which.
-    const { data: now } = await supabase.from('pos_cash_sessions').select('*').eq('business_id', bid).eq('status', 'open').order('opened_at', { ascending: false }).limit(1);
+    const { data: now, error: nowErr } = await supabase.from('pos_cash_sessions').select('*').eq('business_id', bid).eq('status', 'open').order('opened_at', { ascending: false }).limit(1);
+    if (nowErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
     if (now?.[0] && now[0].id === own_id) return NextResponse.json({ cashSession: now[0], already: true });
     if (now?.[0]) return NextResponse.json({ error: 'A session is already open', ...openElsewhere(now[0]) }, { status: 400 });
   }
@@ -331,7 +332,8 @@ async function _PATCH(req: Request) {
   }
   if (!closedRows?.length) {
     // Closed by another till between the look and the write.
-    const { data: now } = await supabase.from('pos_cash_sessions').select('*').eq('id', session_id).eq('business_id', bid).maybeSingle();
+    const { data: now, error: nowErr } = await supabase.from('pos_cash_sessions').select('*').eq('id', session_id).eq('business_id', bid).maybeSingle();
+    if (nowErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
     if (now?.status === 'closed') return isOwnClose(now, updatePayload.closed_at, body) ? NextResponse.json({ ok: true, already: true, expected_cash_cents: now.expected_cash_cents ?? null, variance_cents: now.variance_cents ?? null }) : NextResponse.json(closedElsewhere(now), { status: 409 });
     return NextResponse.json({ error: 'The register was not closed. Try again.' }, { status: 500 });
   }
