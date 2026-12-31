@@ -35,7 +35,7 @@ const TARGET_QUERIES: Record<string, { table: string; timeColumn: string; filter
   'aria_skills (kind=agent)': { table: 'aria_skills', timeColumn: 'created_at', filter: q => q.eq('kind', 'agent') },
   'stripe_events': { table: 'stripe_events', timeColumn: 'received_at' },
   'aria_conversation_summaries': { table: 'aria_conversation_summaries', timeColumn: 'created_at' },
-  'aria_advice_weights': { table: 'aria_advice_weights', timeColumn: 'updated_at' },
+  'aria_advice_weights': { table: 'aria_advice_weights', timeColumn: 'last_updated_at' },
   'aria_action_log': { table: 'aria_action_log', timeColumn: 'executed_at' },
   'aria_task_outputs': { table: 'aria_task_outputs', timeColumn: 'created_at' },
 }
