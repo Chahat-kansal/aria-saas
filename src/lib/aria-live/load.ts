@@ -4,7 +4,6 @@
  * and nothing is made up: an unknown cost or speed stays null and the screen says so.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { packConversion } from '@/lib/inventory/uom'
 import { allRows } from '@/lib/pos/read-all'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
