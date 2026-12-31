@@ -6,10 +6,12 @@
 /* Under the page's own pop-ups (they start at 50), over everything else. */
 .al-dashboard .al-stage{z-index:49}.al-dashboard .al-panel{z-index:48;right:88px}
 .al-dashboard .al-ground{right:84px;bottom:5px}
-.al-canopy .al-ground{bottom:var(--dock-space,92px);right:12vw}
+/* In Canopy she wears the theme: under the app list and the dock, over the windows. */
+.al-canopy{--b:rgba(20,18,44,.95);--b2:rgba(255,255,255,.1);--t:#f4f3fb;--s:#c9cee6;--h:var(--c-hot,#ff7f6e)}.al-canopy .al-stage{z-index:54}.al-canopy .al-panel{z-index:58;box-shadow:0 30px 80px #0009,0 0 0 1px var(--c-hot,#ffffff24)}.al-canopy .al-panel>* .hot{color:var(--c-hot-ink,#17342a)}.al-canopy .al-ask .hot{color:#fff}
+.al-canopy .al-ground{bottom:calc(var(--dock,88px) + 10px);right:12vw}.os[data-dock=left] .al-canopy .al-ground{bottom:4px}
 .al-desk .al-hit{width:70px;height:82px;margin:-82px 0 0 -35px}
 .al-panel{position:fixed;z-index:10001;right:24px;bottom:92px;width:min(410px,calc(100vw - 32px));max-height:min(600px,calc(100dvh - 250px));display:flex;flex-direction:column;background:var(--b);border-radius:28px;box-shadow:0 30px 80px #0009,0 0 0 1px #ffffff14;animation:al-up .4s cubic-bezier(.2,1.2,.35,1)}
-.al-canopy .al-panel{right:auto;left:50%;margin-left:-205px;bottom:calc(var(--dock-space,92px) + 14px)}
+.al-canopy .al-panel{right:auto;left:50%;margin-left:-205px;bottom:calc(var(--dock,88px) + 26px)}.os[data-dock=left] .al-canopy .al-panel{bottom:24px}@media (max-width:719px){.al-canopy .al-panel{left:16px;right:16px;margin:0;width:auto}}
 @keyframes al-up{from{opacity:0;transform:translateY(26px) scale(.94)}}
 .al-panel header{display:flex;align-items:center;gap:10px;padding:16px 10px 6px 20px}
 .al-panel h2{margin:0;flex:1;font:600 24px/1.1 var(--font-display,Cormorant),Georgia,serif;color:var(--t)}

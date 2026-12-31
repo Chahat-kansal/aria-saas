@@ -25,6 +25,8 @@ export interface AssistantProps {
   /** What else she can stand on. */
   ledges?: () => HTMLElement[]
   open?: boolean
+  /** A slow computer: everything works, and nobody is drawn. */
+  quiet?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
@@ -36,7 +38,7 @@ const rest = () => { const h = new Date().getHours(); return h >= 19 || h < 5 ? 
  * the owner carries on (the same background jobs as the phone app), comes back when it is finished or when she needs a yes, and opens things.
  * She never approves, sends or spends by herself: a decision is the owner's tap, and one that needs a PIN opens the page that asks for it.
  */
-export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange }: AssistantProps) {
+export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false }: AssistantProps) {
   const [own, setOwn] = useState(false), open = asked ?? own, [here, setHere] = useState(false), [drawn, setDrawn] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([]), [q, setQ] = useState(''), [thinking, setThinking] = useState(false), [conversation, setConversation] = useState<string | null>(null)
   const [wait, setWait] = useState<OwnerDecision[] | null>(null), [skip, setSkip] = useState(0), [jobs, setJobs] = useState<Jobs | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [unread, setUnread] = useState(false), [source, setSource] = useState<string | null>(null)
@@ -48,11 +50,11 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   useEffect(() => {
     if (window.self !== window.top) return
     const wide = window.matchMedia(where === 'canopy' ? '(min-width: 700px)' : '(min-width: 1024px) and (pointer: fine)')
-    const look = () => { let v: string | null = null; try { v = localStorage.getItem(COMPANION_KEY) } catch { /* private window: she is here */ } setHere(wide.matches && companionOn(v)) }
-    const told = (e: Event) => setHere(wide.matches && (e as CustomEvent<boolean>).detail)
+    const look = () => { let v: string | null = null; try { v = localStorage.getItem(COMPANION_KEY) } catch { /* private window: she is here */ } setHere(wide.matches && !quiet && companionOn(v)) }
+    const told = (e: Event) => setHere(wide.matches && !quiet && (e as CustomEvent<boolean>).detail)
     look(); wide.addEventListener('change', look); window.addEventListener(COMPANION_EVENT, told)
     return () => { wide.removeEventListener('change', look); window.removeEventListener(COMPANION_EVENT, told) }
-  }, [where])
+  }, [where, quiet])
 
   // ── Drawing her waits until the page itself is done ──
   useEffect(() => {
