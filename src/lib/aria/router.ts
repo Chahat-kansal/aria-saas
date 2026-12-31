@@ -35,6 +35,7 @@ function agentToCategory(key: AgentKey): string {
     council_context: 'operations',
     council_synthesis: 'operations',
     cx_app_season: 'marketing',
+    try_out_names: 'marketing',
   }
   return map[key] ?? 'sales'
 }

@@ -17,6 +17,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'aria_tool_permissions' | 'chat_marks' | 'supplier_bank_seen'
   // CX-APP-2 — the customer app: home slides, ingredient notes, what has run out today, the visit card, gift cards.
   | 'cx_app'
+  // TRY-OUT — the items being tried with a new name and price, and how each one went.
+  | 'try_outs'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

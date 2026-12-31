@@ -74,6 +74,6 @@ describe('V10 — an in-app route in an insight becomes the link', () => {
   })
   it('the route wraps every branch', () => {
     const src = readFileSync(path.join(__dirname, '../../app/api/aria/page-insight/route.ts'), 'utf8')
-    expect(src).toMatch(/export const POST = withErrorCapture\('aria\/page-insight', _POSTLinked\)/)
+    expect(src).toMatch(/export const POST = withErrorCapture\('aria\/page-insight', req => inSlowLane\(\(\) => _POSTLinked\(req\)\)\)/)   // SPEED-2: in the slow lane, same wrapper
   })
 })

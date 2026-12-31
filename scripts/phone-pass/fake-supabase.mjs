@@ -183,6 +183,7 @@ function checkRow(t, r, insert) {
 }
 const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
 
+let reads = []
 const user = { id: USER, aud: 'authenticated', role: 'authenticated', email: 'owner@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Sam Owner' }, factors: [], identities: [] }
 // TEAM-8 — a second person, for checks where the manager and the staff member must be two logins: GET /__session?as=manager.
 // When a login began is in its token, as the real server writes it (`iat`, `amr`).
@@ -206,6 +207,8 @@ const server = http.createServer(async (req, res) => {
   if (path === '/__reset') { db = {}; log = []; ended = new Set(); issued.clear(); return send(200, {}) }
   // TEAM-8 — a pretend counter store for the app's rate limiter, which in a production build refuses every public address when it has none. It always says "allowed".
   if (path.startsWith('/__redis')) { const one = c => ({ result: /^eval/i.test(String(c?.[0])) ? [99, 100] : /^(script|ping|set)$/i.test(String(c?.[0])) ? 'OK' : null }); return send(200, Array.isArray(body?.[0]) ? body.map(one) : one(body)) }
+  if (path === '/__reads') { const r = reads; reads = []; return send(200, r) } // SPEED-2: every read since it was last asked
+  if (path.startsWith('/rest/v1/') && /^(GET|HEAD)$/.test(req.method)) reads.push(path.slice(9) + '?' + (url.searchParams.get('select') ?? '').slice(0, 60))
   if (path === '/__log') return send(200, log)
   if (path === '/__session') return send(200, url.searchParams.get('as') === 'manager' ? managerSession() : session(Number(url.searchParams.get('n')) || 0))
   if (path === '/__columns') return send(200, { ddl: DDL, columns: Object.keys(typeOf[url.searchParams.get('table')] ?? {}) })

@@ -56,9 +56,9 @@ export function PayRunExtras({ runId }: { runId: string }) {
       {d.pay_notes.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 15 }}>Not paid, or not taken, in this run</b>{d.pay_notes.map(n => <p key={n} style={{ fontSize: 14.5, lineHeight: 1.5, margin: '6px 0 0' }}>{n}</p>)}</div>}
       <div style={{ marginTop: 14 }}>
         <b style={{ fontSize: 15 }}>Super: {money(d.super.total_cents)}</b>
-        <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0' }}>{!d.run.paid_on ? 'The date super is due by appears once the run is approved.' : d.super.due?.due ? `It has to reach each person’s fund by ${formatAuDate(d.super.due.due)}: 7 business days after pay day, counted Monday to Friday.` : d.super.due?.note}</p>
+        <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0' }}>{!d.run.paid_on ? 'The date super is due by appears once the run is approved.' : d.super.due?.due ? `It has to reach each person’s fund by ${formatAuDate(d.super.due.due)}: 7 business days after ${d.run.marked_paid_on ? 'it was paid' : 'it was approved. Mark it as paid if the money went on another day'}.` : d.super.due?.note}</p>
         {d.super.no_fund.length > 0 && <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: '4px 0 0', color: C.amber }}>No super fund recorded for {d.super.no_fund.join(', ')}. Add it on their profile.</p>}
-        <p style={{ fontSize: 13.5, color: C.muted, margin: '4px 0 0' }}>Payday Super, as read on <a href={d.super.source} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>ato.gov.au</a> on {formatAuDate(d.super.read_on)}. A new employee’s first payment can have longer; Aria does not work that out.</p>
+        <p style={{ fontSize: 13.5, color: C.muted, margin: '4px 0 0' }}>Payday Super, as read on <a href={d.super.source} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>ato.gov.au</a> on {formatAuDate(d.super.read_on)}. Weekends and public holidays are not counted. A new person’s first super can have longer: see Payroll, Super.</p>
       </div>
       <div style={{ marginTop: 14 }}>
         <b style={{ fontSize: 15 }}>Files for other software</b>

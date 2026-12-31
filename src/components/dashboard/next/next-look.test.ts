@@ -57,9 +57,11 @@ describe('the figures on Home', () => {
   const rows = [1, 2, 3, 4].map((v, i) => ({ date: `2026-05-0${i + 1}`, revenue: v * 10, count: v }))
   it('compares with the same number of days before', () => { const s = summarise(rows, 2); expect([s.total, s.before, s.count, s.best]).toEqual([70, 30, 7, 1]); expect(s.change).toBeCloseTo(133.33, 1) })
   it('makes no comparison when there is nothing before', () => { expect(summarise(rows.map((r, i) => (i < 2 ? { ...r, revenue: 0 } : r)), 2).change).toBeNull(); expect(summarise(rows.slice(1), 2).change).toBeNull() })
-  it('reads a long period in weeks, fills quiet days with 0, and refuses a week the database cut short', async () => {
-    const asked: string[] = [], get = (full: boolean) => async (q: string) => { asked.push(q); return { today: '2026-05-31', daily: q === 'days=7' ? [{ date: '2026-05-31', revenue: 5, count: 1 }] : [], summary: { transaction_count: full ? 1000 : 3 } } }
-    const d = await readDays(30, get(false)); expect(d).toHaveLength(30); expect([d![0].date, d![29].revenue, d![3].revenue]).toEqual(['2026-05-02', 5, 0])
-    expect(asked).toEqual(['days=7', 'from=2026-05-18&to=2026-05-24', 'from=2026-05-11&to=2026-05-17', 'from=2026-05-04&to=2026-05-10', 'from=2026-05-02&to=2026-05-03']); expect(await readDays(30, get(true))).toBeNull()
+  // SPEED-2: this used to expect one request a week, from when the report stopped at 1,000 sales. It reads every page now (pos/reports → readAll).
+  it('reads the whole period in one request and fills quiet days with 0', async () => {
+    const asked: string[] = [], get = async (q: string) => { asked.push(q); return { today: '2026-05-31', daily: [{ date: '2026-05-31', revenue: 5, count: 1 }], summary: { transaction_count: 3000 } } }
+    const d = await readDays(60, get); expect(d).toHaveLength(60); expect([d![0].date, d![59].revenue, d![33].revenue]).toEqual(['2026-04-02', 5, 0])
+    expect(asked).toEqual(['days=60']); expect(read('src/app/api/pos/reports/route.ts')).toMatch(/rows = await readAll\(/)
+    expect(await readDays(60, async () => ({}))).toBeNull()
   })
 })

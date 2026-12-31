@@ -1,4 +1,6 @@
 'use client'
+import { SuperDue } from '@/components/staff/SuperDue'
+import { PAYDAY_SUPER } from '@/lib/staff/pay-extras'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -80,7 +82,7 @@ export default function BasPage() {
       ])
       if (draftsRes.ok) { const d = await draftsRes.json() as { drafts: BasDraft[]; current_quarter?: { quarter: string; period_start: string; period_end: string; due_date: string } }; setDrafts(d.drafts ?? []); setCurrentQuarter(d.current_quarter ?? null) }
       if (classRes.ok) { const d = await classRes.json() as { classifications: Classification[] }; setClassifications(d.classifications ?? []) }
-      if (superRes.ok) { const d = await superRes.json() as { obligations: SuperObligation[] }; setSuperObligations(d.obligations ?? []) }
+      if (superRes.ok) { const d = await superRes.json() as { obligations: SuperObligation[] }; setSuperObligations((d.obligations ?? []).filter(o => o.period_start < PAYDAY_SUPER.from)) }
     } catch (e) { console.error('[non-fatal]', e) }
     setLoading(false)
   }, [bid])
@@ -371,8 +373,11 @@ export default function BasPage() {
           )}
 
           {/* ── Super ── */}
-          {tab === 'super' && (
-            <div>
+          {/* M15 — since 1 July 2026 super is owed pay by pay. The quarterly list stays for the quarters before that. */}
+          {tab === 'super' && <SuperDue />}
+          {tab === 'super' && superObligations.length > 0 && (
+            <div style={{ marginTop: 28 }}>
+              <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: '0 0 12px' }}>Quarters before July 2026</h3>
               {superDueSoon.length > 0 && (
                 <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '12px 16px', marginBottom: 16 }}>
                   <span style={{ fontSize: 13, color: '#EF4444' }}>⚠ {superDueSoon.length} super payment{superDueSoon.length > 1 ? 's' : ''} due within 14 days — total ${superDueSoon.reduce((s, o) => s + Number(o.super_amount_owed), 0).toFixed(0)}</span>
