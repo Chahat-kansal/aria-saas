@@ -24,6 +24,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/community/profile': 'Community profile',
   '/dashboard/competitors': 'Competitor watch',
   '/dashboard/compliance': 'Compliance',
+  '/dashboard/compliance/refused': 'Refused 18+ sales',
   '/dashboard/custom-features': 'Custom features',
   '/dashboard/customer-tabs': 'Customer tabs',
   '/dashboard/customers': 'Customers',

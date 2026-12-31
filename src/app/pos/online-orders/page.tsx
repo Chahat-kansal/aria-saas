@@ -4,6 +4,8 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { StickyNote } from 'lucide-react'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useShopView } from '@/components/pos/shop/use-shop-view'
+import { HandOver, saveHandOver } from '@/components/licence/HandOver'
+import { lines18, mayComplete, type HandOver as Hand } from '@/lib/licence/age'
 import OrderBags from '@/components/pos/shop/OrderBags'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -40,6 +42,8 @@ interface OnlineOrder {
   created_at: string
   items: OrderItem[] | null
   estimated_ready_at: string | null
+  /** M222 — ID checked, or refused, for an order with 18+ goods. */
+  hand_over?: Hand | null
 }
 
 // ── Status config ─────────────────────────────────────────────────────────────
@@ -138,10 +142,16 @@ function RiderLink({ orderId }: { orderId: string }) {
   )
 }
 
-function OrderCard({ order, onAdvance }: { order: OnlineOrder; onAdvance: (id: string, status: string) => Promise<void> }) {
+function OrderCard({ order, onAdvance, onHand }: { order: OnlineOrder; onAdvance: (id: string, status: string) => Promise<void>; onHand: (id: string, h: Hand) => void }) {
   const [busy, setBusy] = useState('')
   const sm = STATUS_META[order.status] ?? STATUS_META.pending
-  const actions = nextStatuses(order.status)
+  // M222 — with 18+ goods the last step waits for the ID; after a refusal the order is cancelled, or the rest is handed over.
+  const refused = order.hand_over?.result === 'refused', wait = mayComplete(order.items, order.hand_over)
+  const open18 = lines18(order.items).length > 0 && !['completed', 'rejected', 'cancelled'].includes(order.status)
+  const actions = [
+    ...nextStatuses(order.status).filter(a => a.status !== 'completed' || !wait).map(a => (a.status === 'completed' && refused ? { ...a, label: 'Hand over the rest' } : a)),
+    ...(refused && open18 && !nextStatuses(order.status).some(a => a.status === 'rejected') ? [{ label: 'Cancel order', status: 'cancelled', danger: true }] : []),
+  ]
   const items = order.items ?? []
 
   async function advance(newStatus: string) {
@@ -202,6 +212,8 @@ function OrderCard({ order, onAdvance }: { order: OnlineOrder; onAdvance: (id: s
           {!['completed', 'cancelled', 'rejected'].includes(order.status) && <RiderLink orderId={order.id} />}
         </div>
       )}
+
+      {open18 && <HandOver items={order.items} hand={order.hand_over} delivery={order.fulfillment_type === 'delivery'} save={saveHandOver(order.id)} onSaved={h => onHand(order.id, h)} />}
 
       {/* Notes */}
       {order.notes && (
@@ -356,7 +368,7 @@ export default function OnlineOrdersPage() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {filtered.map(o => (
-              <div key={o.id} id={'order-' + o.id} tabIndex={-1} className="sp-order"><OrderCard order={o} onAdvance={handleAdvance} /></div>
+              <div key={o.id} id={'order-' + o.id} tabIndex={-1} className="sp-order"><OrderCard order={o} onAdvance={handleAdvance} onHand={(id, h) => setOrders(prev => prev.map(x => (x.id === id ? { ...x, hand_over: h } : x)))} /></div>
             ))}
           </div>
         )}

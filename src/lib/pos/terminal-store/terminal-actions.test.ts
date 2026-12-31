@@ -12,6 +12,7 @@
  * The full old-page/new-page replay (real components, real clicks) is
  * `node scripts/pos/terminal-replay.mjs --base=<ref>`.
  */
+import { alcoholStop, rememberAlcoholHours } from '@/lib/licence/alcohol';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { paysFor } from '@/lib/loyalty/point-rewards';
 import { readFileSync } from 'fs';
@@ -153,6 +154,7 @@ describe('M22 sale path — processSale never waits for the network', () => {
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
       businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
+      alcoholStop, askAlcoholHours: () => { events.push('asked about the hours'); return new Promise(() => {}); }, // M224: no hours set, so nothing is asked and nothing waits
       dayCart: [], dayAmt: 0, // POS-2: no weekend or holiday surcharge today
       billOf, alreadyPaid, withBillLines, // POS-2: an ordinary order goes through them untouched
       paysFor, addUp: () => 0, splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
@@ -179,6 +181,14 @@ describe('M22 sale path — processSale never waits for the network', () => {
     expect(events).toEqual(['setProcessing(true)', 'setProducts(updater)', 'setShowReceipt(object)', 'setTerminalView(confirm)', 'clearSale', 'setProcessing(false)', 'ching', 'kept on device', 'send /api/pos/sale']);
     await done; // resolves although the server never answers
     expect(events.length).toBe(9);
+  });
+
+  it('M224 — outside the licence hours it stops before anything is taken; with no hours set nothing is asked', () => {
+    const cart = [{ product: { id: 'p1', name: 'Shiraz', price: 5, alcohol_percentage: 14 }, qty: 1, unitPrice: 5 }];
+    rememberAlcoholHours({ alcohol_hours: { mode: 'stop', days: [0, 1, 2, 3, 4, 5, 6].map(d => (d === (new Date().getUTCDay() + 3) % 7 ? { open: '10:00', close: '10:01' } : null)) }, business_timezone: 'UTC' });
+    expect(sell({ cart }).events).toEqual(['asked about the hours']);
+    rememberAlcoholHours(null);
+    expect(sell({ cart }).events).toContain('send /api/pos/sale');
   });
 
   it('a training sale and a $0 sale send nothing', () => {

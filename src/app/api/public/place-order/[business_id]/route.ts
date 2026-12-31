@@ -9,6 +9,10 @@ import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase-fresh'
+import { businessToday } from '@/lib/date-au'
+import { isAlcohol, outsideHours, readAlcoholHours } from '@/lib/licence/alcohol'
+import { is18, lines18 } from '@/lib/licence/age'
+import { recordRefusal } from '@/lib/licence/age-store'
 
 const stripeOrders = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
@@ -64,12 +68,14 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     delivery_address?: string
     menu_key?: string               // which /menu/<slug>/<key> page the prices were read on
     source?: string
+    /** M222 — asked for only when the order has 18+ goods. Compared with today below and never kept, logged or passed on. */
+    date_of_birth?: string
   } | null
 
   if (!body || !Array.isArray(body.items) || !body.items.length)
     return NextResponse.json({ error: 'items required' }, { status: 400 })
 
-  const { data: biz } = await sb.from('businesses').select('id, timezone').eq('id', business_id).eq('is_active', true).maybeSingle()
+  const { data: biz } = await sb.from('businesses').select('id, timezone, enterprise_policies').eq('id', business_id).eq('is_active', true).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   // ── Derive identity from session (not body) ──
@@ -94,7 +100,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const [prodRes, modRes, settingsRes, menusRes, outletRes] = await Promise.all([
     allRowsFor(productIds, some => sb.from('pos_products')
-      .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status')
+      .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status, category, alcohol_percentage, is_age_restricted, age_restricted, pos_categories(name)')
       .eq('business_id', business_id)
       .in('id', some).order('id')),
     modifierIds.length > 0
@@ -127,7 +133,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   const menu = menus.find(m => m.menu_key === body.menu_key) ?? resolveActiveMenu(menus, (biz as { timezone?: string | null }).timezone)
   const checked = verifyOrder({
     lines: body.items,
-    products: (prodRes.data ?? []) as OrderProduct[],
+    products: (prodRes.data ?? []) as unknown as OrderProduct[],
     // An option the kitchen has run out of today is refused here as well, whatever the page still showed.
     modifiers: (modRes.data ?? []).filter(m => !out.has(m.id as string)).map(m => ({ id: m.id, name: m.name, price_cents: optionCents(m) })) as OrderModifier[],
     settings: (settingsRes.data ?? null) as OrderSettings | null,
@@ -139,6 +145,26 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   const { items: verifiedItems, subtotal, total } = checked
   const pickupAt = body.pickup_time ? new Date(body.pickup_time) : null
   const pickupIso = pickupAt && !Number.isNaN(pickupAt.getTime()) ? pickupAt.toISOString() : null
+
+  // M224 — outside the hours the shop's licence allows, alcohol is not sold here either: not now, and not for a pickup then.
+  const shop = biz as { timezone?: string | null; enterprise_policies?: unknown }
+  const ordered = new Set(verifiedItems.map(i => i.product_id))
+  const drink = ((prodRes.data ?? []) as unknown as OrderProduct[]).filter(p => ordered.has(p.id) && isAlcohol(p))
+  if (drink.length) {
+    const hours = readAlcoholHours(shop.enterprise_policies)
+    const why = outsideHours(hours, shop.timezone) ?? (pickupIso ? outsideHours(hours, shop.timezone, new Date(pickupIso)) : null)
+    if (why) return NextResponse.json({ error: `${why} Please take ${drink.map(p => p.name).join(', ')} out of your order, or order again in those hours.`, alcohol: drink.map(p => p.id) }, { status: 409 })
+  }
+  // M222 — 18+ goods: a date of birth before the order is taken. Nothing has been written or charged yet.
+  const need18 = lines18(verifiedItems).map(i => i.product_name ?? 'Item')
+  if (need18.length) {
+    const adult = is18(body.date_of_birth, businessToday(shop.timezone))
+    if (adult === null) return NextResponse.json({ error: body.date_of_birth ? 'Please check your date of birth.' : 'This order has items for people 18 and over. Please give your date of birth to go on.', age_needed: need18 }, { status: 409 })
+    if (!adult) {
+      await recordRefusal(business_id, { why: 'under_18', where: 'online', items: need18 })
+      return NextResponse.json({ error: `You must be 18 or over to order ${need18.join(', ')}. Please take ${need18.length === 1 ? 'it' : 'them'} out of your order.`, under_18: true }, { status: 403 })
+    }
+  }
 
   const orderNumber = 'ONL-' + Date.now().toString(36).toUpperCase().slice(-6)
 

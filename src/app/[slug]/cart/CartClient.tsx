@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import { CxTabBar } from '../CxTabBar'
 import { useVenue } from '@/components/public/venue'
 import { ItemLetter } from '@/components/public/ItemPicture'
+import { AgeAsk, ageNeeded, type AgeNeeded } from '@/components/licence/AgeAsk'
 import { StripePaymentModal } from '@/components/order/StripePaymentModal'
 import type { PublicOrdering } from '@/lib/ordering/public-ordering'
 import { CX } from '@/components/cx/tokens'
@@ -71,6 +72,8 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
   // Placed and not paid yet: pressing again opens the same payment, it never makes a second order.
   const [due, setDue] = useState<Due | null>(null)
   const [paying, setPaying] = useState(false)
+  // M222 — 18+ goods: asked when the shop says so. Kept in this page only, and not with what is saved for coming back from sign-in.
+  const [age, setAge] = useState<AgeNeeded | null>(null), [birth, setBirth] = useState('')
   const [byPayId, setByPayId] = useState<{ orderNumber: string; total: number } | null>(null)
 
   useEffect(() => {
@@ -92,6 +95,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
   }
 
   const adjustQty = (idx: number, delta: number) => {
+    setAge(null)
     setItems(prev => {
       const next = [...prev]
       const newQty = next[idx].quantity + delta
@@ -152,6 +156,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
           payment_method: form.pay,
           menu_key: menuKey ?? undefined,
           source: 'online',
+          ...(age && birth ? { date_of_birth: birth } : {}),
         }),
       })
       if (res.status === 401) {
@@ -162,6 +167,8 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
       }
       const data = await res.json() as PlaceOrderResponse
       if (!data.ok) {
+        const need = ageNeeded(data)
+        if (need) { setAge(need); setOrderError(birth ? data.error ?? null : null); setPlacing(false); return }
         setOrderError(data.error ?? 'Order failed. Please try again.')
         setPlacing(false)
         return
@@ -231,7 +238,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
     )
   }
 
-  const stuck = placing || !orderingEnabled || subtotal < minOrder
+  const stuck = (age !== null && !birth) || placing || !orderingEnabled || subtotal < minOrder
   return (
     <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, maxWidth: '28rem', margin: '0 auto', paddingBottom: 'calc(80px + env(safe-area-inset-bottom) + 24px)' }}>
       <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
@@ -308,6 +315,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
         {orderingEnabled && closedLabel && <p style={{ fontSize: 14, color: AMBER, margin: '0 0 14px' }}>{closedLabel + '. The venue will see your order when it opens.'}</p>}
         {orderingEnabled && note && <p style={{ fontSize: 14, margin: '0 0 14px' }}>{note}</p>}
         {unpaid && !paying && <p role="status" style={{ fontSize: 14, color: AMBER, margin: '0 0 14px', lineHeight: 1.45 }}>{'Order ' + unpaid.orderNumber + ' is saved but not paid yet. Press the button to pay for it.'}</p>}
+        {age && <AgeAsk need={age} value={birth} onChange={v => { setBirth(v); setOrderError(null) }} delivery={form.how === 'delivery'} />}
         {orderError && <p role="alert" style={{ fontSize: 14, color: DANGER, margin: '0 0 14px', lineHeight: 1.45 }}>{orderError}</p>}
 
         <button className="cx-focus" onClick={() => void placeOrder()} disabled={stuck} style={{ ...big, background: stuck ? 'rgba(10,10,10,0.12)' : ACCENT, color: stuck ? MUTED : INK, cursor: stuck ? 'default' : 'pointer' }}>
