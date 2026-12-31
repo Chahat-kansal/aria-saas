@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test'
 import { dbAdmin, hasDbAccess, waitFor } from '../../e2e/helpers/supabase'
 import { resolveTestBusinessId, getUserIdByEmail } from '../../e2e/helpers/test-business'
 import { EMAIL } from '../../e2e/helpers/auth'
-import { appears, openRegisterIfNeeded } from '../../e2e/helpers/session'
+import { appears, openRegisterIfNeeded, payInCash } from '../../e2e/helpers/session'
 import { OWNER_STATE, ADMIN_STATE } from './global-setup'
 import { existsSync } from 'node:fs'
 
@@ -141,14 +141,7 @@ test.describe('POS sale (authenticated, DB-verified, self-cleaning)', () => {
     const productTile = grid.locator('button, [role="button"]').first()
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     await productTile.click()
-    await expect(page.locator('.charge-btn')).toContainText(/Charge A\$\s*[\d.,]+/, { timeout: 5_000 })
-
-    await page.locator('.charge-btn').click({ timeout: 8_000 })
-    // The Cash tab, then the exact-money button ("Tender A$…"): Confirm stays off until enough is given.
-    await page.getByRole('button', { name: /^\S*\s*Cash$/ }).click({ timeout: 10_000 })
-    await page.getByRole('button', { name: /^Tender A\$/ }).first().click({ timeout: 5_000 })
-    await page.getByRole('button', { name: /^Confirm Cash/ }).click({ timeout: 5_000 })
-    await expect(page.getByText('Sale complete').first()).toBeVisible({ timeout: 20_000 })
+    await payInCash(page)
 
     if (!dbAdmin) return
     const db = dbAdmin

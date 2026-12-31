@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -72,4 +72,16 @@ export async function openRegisterIfNeeded(page: Page): Promise<void> {
  *  Playwright ignores that timeout and answers at once, so a slow screen read as "not there". */
 export async function appears(locator: Locator, ms: number): Promise<boolean> {
   return locator.waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false)
+}
+
+/** Take the whole amount in cash for what is in the cart, and wait for the till to say it is done. */
+export async function payInCash(page: Page): Promise<void> {
+  const charge = page.locator('.charge-btn')
+  await expect(charge).toContainText(/Charge A\$\s*[\d.,]+/, { timeout: 5_000 })
+  await charge.click({ timeout: 8_000 })
+  // The Cash tab, then the exact-money button ("Tender A$…"): Confirm stays off until enough is given.
+  await page.getByRole('button', { name: /^\S*\s*Cash$/ }).click({ timeout: 10_000 })
+  await page.getByRole('button', { name: /^Tender A\$/ }).first().click({ timeout: 5_000 })
+  await page.getByRole('button', { name: /^Confirm Cash/ }).click({ timeout: 5_000 })
+  await expect(page.getByText('Sale complete').first()).toBeVisible({ timeout: 20_000 })
 }

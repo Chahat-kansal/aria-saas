@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { login, hasCredentials, EMAIL } from './helpers/auth'
 import { dbAdmin, hasDbAccess, waitFor } from './helpers/supabase'
 import { resolveTestBusinessId, getUserIdByEmail } from './helpers/test-business'
-import { appears, openRegisterIfNeeded } from './helpers/session'
+import { appears, openRegisterIfNeeded, payInCash } from './helpers/session'
 
 /** Navigate to POS terminal, bypass the "Who's working today?" staff login screen, and open the
  * register if it's closed (see session.ts's openRegisterIfNeeded — a fresh business's terminal
@@ -54,8 +54,7 @@ test.describe('POS terminal — UI smoke', () => {
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     await productTile.click()
     // Price must appear — not just "any text"
-    await expect(page.getByText(/A\$\s*[\d.,]+/)).toBeVisible({ timeout: 5_000 })
-    await expect(page.locator('.charge-btn')).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.charge-btn')).toContainText(/Charge A\$\s*[\d.,]+/, { timeout: 5_000 })
   })
 })
 
@@ -88,25 +87,7 @@ test.describe('POS sale integrity — DB assertions', () => {
     const productName = await productTile.textContent()
     await productTile.click()
 
-    // Proceed to charge
-    await page.locator('.charge-btn').click({ timeout: 8_000 })
-
-    // Select cash payment (look for Cash button in payment modal)
-    const cashBtn = page.getByRole('button', { name: /cash/i })
-    await expect(cashBtn).toBeVisible({ timeout: 10_000 })
-    await cashBtn.click()
-
-    // Confirm sale
-    const confirmBtn = page.getByRole('button', { name: /confirm|complete|finish|charge/i })
-    await expect(confirmBtn).toBeVisible({ timeout: 5_000 })
-
-    const idempotencyKey = 'test-sale-' + Date.now()
-    await confirmBtn.click()
-
-    // Wait for success indicator
-    await expect(page.getByText(/success|receipt|thank you|sale complete/i)).toBeVisible({
-      timeout: 20_000,
-    })
+    await payInCash(page)
 
     // DB assertion: pos_sales row was created
     if (!dbAdmin) return
