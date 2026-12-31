@@ -159,8 +159,8 @@ export default function Desktop() {
       {shell()?.exitApp && !staff && !q && <button className="os-link os-exit" onClick={() => { if (window.confirm('Leave Canopy? The shop stays as it is.')) void shell()?.exitApp?.() }}>Leave Canopy</button>}
     </div>}
 
-    {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her. */}
-    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={light} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
+    {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her, and she is off the screen while the Till is in front: nothing stands between a hand and a sale. */}
+    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={light || active?.app === 'till'} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
       : aria && !gate && <Aria businessId={null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
 
     <nav className="os-dock" aria-label="Dock">{docked.slice(0, half).map(dockButton)}

@@ -20,3 +20,7 @@ assistant in Canopy, take the wizard in the founder's Dribbble video as the desi
 **Checked:** see `scripts/phone-pass/aria-live-flow.mjs` (real pages and routes, pretend database), unit tests in `src/lib/aria-live`.
 
 **Not done:** not tried on a real phone. Nothing sent to a real supplier.
+
+**Canopy** (branch `preview-aria-live-canopy`, which carries `preview-canopy` and this work together): Aria is the assistant on the desktop.
+The orb opens her; "open stock" opens the app; she stands on the dock and the windows; the picker is also in Look. She is off the screen for
+staff, on the lock screen, on a slow computer, and whenever the Till is in front, because a test showed her catching a click meant for a window.

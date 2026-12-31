@@ -169,7 +169,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
         <div className="row"><button type="submit" className="hot" disabled={!q.trim() || thinking}>Ask</button><button type="button" disabled={!q.trim() || busy} onClick={() => void hand(q)}>Do it in the background</button></div>
       </form>
       <footer><button className="link" onClick={() => onOpen(q.trim() ? '/dashboard/ask-aria?q=' + encodeURIComponent(q.trim()) : '/dashboard/ask-aria', 'Ask Aria')}>Open the full chat</button>
-        {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
+        {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !quiet && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
     </section>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
     <div ref={stage} className="al-stage" />
