@@ -39,9 +39,9 @@ async function bestTimes(business_id: string): Promise<Record<number, number>> {
   const defaultByDow: Record<number, number> = { 0: 11, 1: 9, 2: 9, 3: 10, 4: 12, 5: 16, 6: 11 }
   if (postIds.length === 0) return defaultByDow
 
-  const { data: engs, error: engErr } = await supabaseAdmin.from('community_post_engagement')
+  const { data: engs, error: engErr } = await allRows(supabaseAdmin.from('community_post_engagement')
     .select('created_at, engagement_type')
-    .in('post_id', postIds).limit(5000)
+    .in('post_id', postIds).order('id'))
   if (engErr) console.error('[marketer/plan] best-times engagement read failed — using defaults:', engErr.message)
   type Eng = { created_at: string; engagement_type: string }
   // Score engagement: like=2, comment=4, save=3, share=3, view=1

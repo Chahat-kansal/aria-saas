@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -21,7 +22,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+
 async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
   const b = await validateBody(req, Body)
   if ('error' in b) return b.error
-  const { data, error } = await supabaseAdmin.from('aria_business_memory').select('content').eq('business_id', bid).eq('is_active', true).is('deleted_at', null).limit(2000)
+  const { data, error } = await allRows(supabaseAdmin.from('aria_business_memory').select('content').eq('business_id', bid).eq('is_active', true).is('deleted_at', null).order('id'))
   if (error) { console.error('[memory/import] read failed:', error.message); return NextResponse.json({ error: 'Your current memory could not be read, so nothing was imported.' }, { status: 500 }) }
   const have = new Set((data ?? []).map(r => norm(String((r as { content: string }).content))))
 

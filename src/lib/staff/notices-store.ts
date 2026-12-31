@@ -107,7 +107,7 @@ export function editsOn(allowances: unknown, tz: string): Array<{ at: string; wa
 }
 
 async function readRows(businessId: string, now: Date, days = 60): Promise<Row[]> {
-  const { data, error } = await supabaseAdmin.from('staff_messages').select(ROW).eq('business_id', businessId).in('thread_id', NOTICE_THREADS).gte('created_at', new Date(now.getTime() - days * DAY).toISOString()).order('created_at', { ascending: true }).limit(5000)
+  const { data, error } = await allRows(supabaseAdmin.from('staff_messages').select(ROW).eq('business_id', businessId).in('thread_id', NOTICE_THREADS).gte('created_at', new Date(now.getTime() - days * DAY).toISOString()).order('created_at', { ascending: true }).order('id'))
   if (error) throw new Error('staff_messages (notices) read failed: ' + error.message)
   return (data ?? []) as Row[]
 }

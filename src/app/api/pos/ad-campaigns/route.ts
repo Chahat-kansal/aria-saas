@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -37,9 +38,9 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
 
   // impressions in last 30d per campaign
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString()
-  const { data: imps, error: impErr } = await supabaseAdmin.from('ad_impressions')
+  const { data: imps, error: impErr } = await allRows(supabaseAdmin.from('ad_impressions')
     .select('campaign_id, shown_at')
-    .eq('business_id', bid).gte('shown_at', thirtyDaysAgo).limit(20000)
+    .eq('business_id', bid).gte('shown_at', thirtyDaysAgo).order('id'))
   if (impErr) return NextResponse.json({ error: impErr.message }, { status: 500 })
   const impCounts: Record<string, number> = {}
   for (const i of (imps ?? []) as Array<{ campaign_id: string | null }>) {

@@ -278,7 +278,7 @@ async function rDaysCover(sb: SupabaseClient, bid: string): Promise<{ sections: 
 }
 
 async function rCountAccuracy(sb: SupabaseClient, bid: string, range: { start: string; end: string }): Promise<{ sections: ReportSection[]; note: string | null }> {
-  const { data: takes } = await sb.from('pos_stock_takes').select('started_by, items_counted, items_with_variance').eq('business_id', bid).gte('completed_at', range.start).lte('completed_at', range.end).limit(5000)
+  const { data: takes } = await allRows(sb.from('pos_stock_takes').select('started_by, items_counted, items_with_variance').eq('business_id', bid).gte('completed_at', range.start).lte('completed_at', range.end).order('id'))
   const byStaff = new Map<string, { counted: number; variances: number }>()
   for (const t of takes ?? []) { const who = (t.started_by as string) ?? 'Unknown'; const s = byStaff.get(who) ?? { counted: 0, variances: 0 }; s.counted += Number(t.items_counted) || 0; s.variances += Number(t.items_with_variance) || 0; byStaff.set(who, s) }
   // resolve staff names

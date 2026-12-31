@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
-import { allRowsFor } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -67,10 +67,10 @@ async function _GET(req: Request, { params }: Params) {
 
   // Habit pills — count accuracy from THIS staff's committed counts (last 30d). INV-DEPTH-COUNTING G.
   const since30 = new Date(Date.now() - 30 * 86400_000).toISOString()
-  const { data: takes } = await supabaseAdmin.from('pos_stock_takes')
+  const { data: takes } = await allRows(supabaseAdmin.from('pos_stock_takes')
     .select('items_counted, items_with_variance')
     .eq('business_id', bid).eq('started_by', acting.staff_id).eq('status', 'committed')
-    .gte('completed_at', since30).limit(2000)
+    .gte('completed_at', since30).order('id'))
   const counted = (takes ?? []).reduce((s, t) => s + (Number(t.items_counted) || 0), 0)
   const variances = (takes ?? []).reduce((s, t) => s + (Number(t.items_with_variance) || 0), 0)
   const accuracy = counted > 0 ? Math.round((1 - variances / counted) * 100) : null
