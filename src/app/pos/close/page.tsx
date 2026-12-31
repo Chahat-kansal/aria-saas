@@ -3,6 +3,10 @@ import { useState, useEffect } from 'react';
 import DrawerDetective from '@/components/pos/DrawerDetective';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import OpenDrawerDialog from '@/components/pos/OpenDrawerDialog';
+import { sendNotes } from '@/lib/pos/register-outbox';
+import { terminalActions } from '@/lib/pos/terminal-store/actions';
+import { UNSAVED_PREFIX } from '@/lib/pos/unsaved-sales';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 
 const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444', amber:'#F59E0B', cyan:'#006AFF' };
@@ -33,6 +37,15 @@ export default function CloseRegisterPage() {
   const [showMore, setShowMore] = useState(false);
   const [businessId, setBusinessId] = useState<string | null>(null);
   const [showAuditPrompt, setShowAuditPrompt] = useState(false);
+  const [askDrawer, setAskDrawer] = useState(false);
+  const [till_, setTillUser] = useState<{ id: string | null; mayOpen: boolean }>({ id: null, mayOpen: true });
+  // M62 — it said "All sales uploaded" whatever was true. This counts what this device still keeps.
+  const [notSaved, setNotSaved] = useState(0);
+  useEffect(() => {
+    try { const u = JSON.parse(localStorage.getItem('aria_pos_user') ?? 'null'); if (u) setTillUser({ id: u.id ?? null, mayOpen: u.permissions?.can_open_cash_drawer !== false }) } catch { /* nobody is logged in */ }
+    const look = () => { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(UNSAVED_PREFIX) && JSON.parse(localStorage.getItem(k) ?? '{}').state !== 'saved') n++ } } catch { /* storage is off: nothing is kept */ } setNotSaved(n) };
+    look(); const t = setInterval(look, 4000); return () => clearInterval(t);
+  }, []);
 
   // Editable received amount
   const [manualReceived, setManualReceived] = useState('');
@@ -215,7 +228,7 @@ export default function CloseRegisterPage() {
         <h1 style={{ fontSize: 20, fontWeight: 800 }}>Close Register</h1>
         <div style={{ display: 'flex', gap: 24, marginTop: 6 }}>
           <p style={{ fontSize: 12, color: C.muted }}>Open time: <span style={{ color: C.text, fontWeight: 600 }}>{openedAgo}</span></p>
-          <p style={{ fontSize: 12, color: C.green, fontWeight: 600 }}>✓ All sales uploaded</p>
+          {notSaved === 0 ? <p style={{ fontSize: 12, color: C.green, fontWeight: 600 }}>✓ Every sale on this device is saved</p> : <p role="alert" style={{ fontSize: 13, color: C.amber, fontWeight: 600 }}>{notSaved === 1 ? '1 sale' : `${notSaved} sales`} on this device not saved yet. Open the till and let {notSaved === 1 ? 'it' : 'them'} go in first, or the count will be out.</p>}
         </div>
       </div>
 
@@ -239,7 +252,7 @@ export default function CloseRegisterPage() {
                     <td style={{ padding: '12px 14px', fontSize: 13, fontWeight: 600, color: C.text }}>
                       {row.label}
                       {row.showDrawer && (
-                        <button style={{ marginLeft: 10, fontSize: 10, padding: '2px 8px', borderRadius: 5, border: '1px solid rgba(0,229,255,0.2)', background: 'transparent', color: C.cyan, cursor: 'pointer', fontFamily: 'inherit' }}>Open Drawer</button>
+                        <button type="button" onClick={() => setAskDrawer(true)} style={{ marginLeft: 10, fontSize: 13, minHeight: 44, padding: '0 12px', borderRadius: 5, border: '1px solid rgba(0,229,255,0.2)', background: 'transparent', color: C.cyan, cursor: 'pointer', fontFamily: 'inherit' }}>Open Drawer</button>
                       )}
                     </td>
                     <td style={{ padding: '12px 14px', fontSize: 13, color: C.muted, textAlign: 'right', fontFamily: 'monospace' }}>
@@ -439,6 +452,8 @@ export default function CloseRegisterPage() {
           </div>
         </div>
       </div>
+
+      {askDrawer && <OpenDrawerDialog businessId={businessId} posUserId={till_.id} mayOpen={till_.mayOpen} sent={() => void sendNotes(businessId, b => terminalActions.writeDown(b))} onClose={() => setAskDrawer(false)} />}
 
       {/* Manager PIN Modal */}
       {showManagerPin && (

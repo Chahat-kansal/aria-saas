@@ -90,7 +90,7 @@ export default function LotsPage() {
       {/* Filters */}
       <div className="flex flex-wrap gap-2 mb-4">
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search product or lot…" className="px-3 py-2 rounded-xl text-sm outline-none flex-1 min-w-40" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff' }} />
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {STATUS_OPTS.map(s => (
             <button key={s} onClick={() => { setFilter(s); load(s); }} className={`px-3 py-2 rounded-xl text-xs capitalize transition-colors ${filter === s ? 'text-white' : ''}`} style={filter === s ? { background: '#1D9E75' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.55)' }}>
               {s}

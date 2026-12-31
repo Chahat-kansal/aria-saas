@@ -179,6 +179,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
       // FEAT-186 (#38) — your shares of sales beside the tax office's published range for shops like yours.
       { href: '/dashboard/compare',         label: 'You and shops like yours', icon: TrendingUpIcon, section: 'Growth' },
       { href: '/dashboard/bundles',         label: 'Bundle builder',  icon: LayersIcon,     section: 'Growth', badge: 'AI', fresh: true },
+      // TRY-OUT — a new name and price on one item for two weeks, then the profit before and after.
+      { href: '/dashboard/try-outs',        label: 'Try-outs',        icon: SparklesIcon,   section: 'Growth', badge: 'New', fresh: true },
       { href: '/dashboard/dynamic-pricing', label: 'Dynamic pricing', icon: TrendingUpIcon, section: 'Growth', badge: 'AI', fresh: true },
       { href: '/dashboard/ad-network',      label: 'Ad network',      icon: DollarIcon,     section: 'Growth', fresh: true },
       { href: '/dashboard/finance',         label: 'Finance (P&L)',   icon: DollarIcon,     section: 'Growth', badge: 'New', fresh: true },

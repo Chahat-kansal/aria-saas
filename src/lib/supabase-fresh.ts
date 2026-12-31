@@ -1,4 +1,5 @@
 import { createClient as create, type SupabaseClient, type SupabaseClientOptions } from '@supabase/supabase-js'
+import { laneHook } from '@/lib/db/lane-hook'
 import { logRefused } from '@/lib/db/log-refused'
 
 /**
@@ -10,7 +11,10 @@ import { logRefused } from '@/lib/db/log-refused'
  * trading hour or a roster read that way is wrong with nothing in any log. So no server client here uses that store.
  */
 export const freshFetch: typeof fetch = async (input, init) => {
-  const res = await fetch(input, { ...init, cache: 'no-store' })
+  // SPEED-2 — a read made by Aria's background work waits its turn (db/slow-lane.ts). Everything else, and every write, goes straight through.
+  const reading = !init?.method || init.method === 'GET' || init.method === 'HEAD'
+  const release = reading ? await laneHook.take() : null
+  const res = await fetch(input, { ...init, cache: 'no-store' }).finally(() => release?.())
   if (!res.ok) await logRefused(input, init, res)
   // MIND-3 — a full first page of 1,000 with no page asked for is a list cut short, and nothing else says so.
   if (res.headers?.get?.('content-range')?.startsWith('0-999/')) {

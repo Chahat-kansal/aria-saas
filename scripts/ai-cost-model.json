@@ -493,6 +493,17 @@
       "usdPerBusinessPerDayHigh": 0.02,
       "basis": "~3,600 input (up to 120 menu lines) + ~320 output on the cheap 'haiku' tier, priced at the Haiku 4.5 fallback $1/$5 per M = $0.0052 a press. Mid = about 3 presses a month; high = 4 presses in a day.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "try_out_names",
+      "label": "TRY-OUT — three plain names for one item (only when the owner opens an item to try)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0002,
+      "usdPerBusinessPerDayHigh": 0.01,
+      "basis": "~700 input + ~250 output on the cheap 'haiku' tier at the Haiku 4.5 fallback $1/$5 per M = $0.002 a press. Mid = about 3 presses a month; high = 5 in a day. Every sum on the screen is code.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [

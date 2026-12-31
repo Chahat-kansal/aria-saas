@@ -28,6 +28,7 @@
 - Not customers: supplier orders and staff emails (roster, invitation, login link) also come from "Aria"; the staff login page says "Aria staff app" because it does not know the shop yet.
 
 ## Not done
+- Merged with ms-till: its one thermal receipt (`thermal-receipt.ts`, `escpos.ts`) now carries the name and logo. A Star printer gets the name only: its own mode does not read the Epson picture command, and I have not checked Star's.
 - Tips, transfers, purchases, actions and BAS reports draw their own tables and have no Ask link.
 - No logo step at sign-up: Settings is the one place.
 - An old logo file is not deleted when it is replaced: emails already sent point at it.

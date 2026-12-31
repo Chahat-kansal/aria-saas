@@ -831,9 +831,9 @@ export default function AgentsPage() {
               </div>
 
               {/* Priority selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 20 }}>
                 <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Optimise for:</span>
-                <div style={{ display: 'flex', gap: 4, background: surface, borderRadius: 8, padding: 3 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, background: surface, borderRadius: 8, padding: 3 }}>
                   {(['growth', 'margin', 'retention', 'balanced'] as Priority[]).map(p => (
                     <button key={p} onClick={() => savePriority(p)} style={{
                       padding: '6px 14px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,

@@ -107,6 +107,7 @@ Return ONLY valid JSON. No prose. No code fences.`
     council_context: '',
     council_synthesis: '',
     cx_app_season: '',
+    try_out_names: '',
   }
 
   return `${baseRules}\n\n${schemas[agentKey] ?? schemas.generic}`
@@ -169,6 +170,7 @@ export async function runAgent(
     council_context: 'haiku',
     council_synthesis: 'haiku',
     cx_app_season: 'haiku',
+    try_out_names: 'haiku',
   }
 
   const result = await callAnthropic<Recommendation>({

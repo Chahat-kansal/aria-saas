@@ -20,6 +20,8 @@ import { customerPageMetadata } from '@/lib/public/metadata'
 import { emailLogo, receiptLogo, rewardsName, senderName, shopName } from './brand'
 import { customerManifest } from './customer-manifest'
 import { clampCrop, firstCrop, place, readEdges } from './crop'
+import { receiptBytes } from '@/lib/pos/escpos'
+import { thermalReceipt } from '@/lib/pos/thermal-receipt'
 import { fitInk, rasterBytes, toInk } from './ink'
 
 type Row = Record<string, unknown>
@@ -152,6 +154,13 @@ describe('the shop’s name where ours stood', () => {
   it('kept on a phone, the customer app is the shop’s: its name, its icon, its address', () => {
     expect(customerManifest({ name: 'Corner Store', slug: 'corner', logo: 'https://x/l.png' })).toMatchObject({ id: '/corner', name: 'Corner Store', short_name: 'Corner Store', start_url: '/corner', icons: [{ src: 'https://x/l.png' }] })
     expect(customerManifest({ name: 'Corner Store', slug: 'corner', logo: null }).icons[0].src).toBe('/api/public/share-card/corner?as=icon')
+  })
+  it('the thermal receipt carries the shop’s name and logo; a Star, which would garble the picture, gets the name', () => {
+    const r = thermalReceipt({ id: 's1', sale_number: 'A1', total_amount: 5, cartSnapshot: [] }, { name: 'Corner Store', abn: null, gst_registered: null, logo: 'https://x/business-logos/' + BID + '/a.png' }, 'AriaPOS')
+    expect(r).toMatchObject({ businessName: 'Corner Store', logoUrl: 'https://x/business-logos/' + BID + '/a-receipt.png' })
+    expect(thermalReceipt({ id: 's1', total_amount: 5, cartSnapshot: [] }, null, 'AriaPOS').businessName).toBe('')
+    const dots = rasterBytes({ width: 8, height: 1, dots: new Uint8Array(8).fill(1) }), has = (b: Uint8Array) => Buffer.from(b).includes(Buffer.from(dots))
+    expect([has(receiptBytes(r, 'epson', 80, dots)), has(receiptBytes(r, 'star', 80, dots)), has(receiptBytes(r, 'epson', 80))]).toEqual([true, false, false])
   })
   it('no page or message a customer gets goes back to our name', () => {
     const read = (f: string) => readFileSync(f, 'utf8')

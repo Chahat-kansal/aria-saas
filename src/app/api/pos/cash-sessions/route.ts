@@ -43,6 +43,11 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     const { data: existing } = await supabase.from('pos_cash_sessions')
       .select('id').eq('business_id', bid).eq('register_id', register_id).eq('status', 'open').maybeSingle()
     if (existing) return NextResponse.json({ error: 'A session is already open for this register. Close it first.' }, { status: 409 })
+  } else {
+    // M62 — the end-of-day screen names no register, so nothing stopped a second one being opened beside the till's.
+    const { data: open, error: openErr } = await supabase.from('pos_cash_sessions').select('id').eq('business_id', bid).eq('status', 'open').limit(1)
+    if (openErr) return NextResponse.json({ error: openErr.message }, { status: 500 })
+    if (open?.length) return NextResponse.json({ error: 'A register is already open. Reload to see it.' }, { status: 409 })
   }
 
   const { data, error } = await supabase.from('pos_cash_sessions').insert({
