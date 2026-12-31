@@ -44,7 +44,8 @@ M66 POS-HARDWARE and M62 POS-OFFLINE. Branch `ms-till` from `origin/main` b2cbd3
 - Till replay against main: 66 of 66 (3 new scenarios). Docket, Counter, Tiles against the current till: 66 of 66 each.
 - `till-offline-check.mjs`: both till pages open with no signal; with the old worker the second fails.
 - Bytes checked against: Epson ESC/POS reference (ESC p, GS V, DLE EOT, ESC !); STAR Line Mode Command Specifications rev 0.70; TSP600/700/800 Programmer's Manual.
-- The real app on the pretend shop (`scripts/phone-pass/till-hardware-flow.mjs`, a pretend USB printer): Counter and Tiles at 1280, 11 of 11 steps. At 384, FLOW384. It showed one wrong message ("closed on
+- The real app on the pretend shop (`scripts/phone-pass/till-hardware-flow.mjs`, a pretend USB printer): Counter and Tiles at 1280, 11 of 11 steps. At 384, the current till and Docket: 11 of 11 each on the merged tree. Earlier runs on a busy
+  machine missed the kitchen docket inside the 20 second wait several times; three repeats with the ticket watched all printed it, and the last runs wait for the ticket first. The cause of the misses was not found. It showed one wrong message ("closed on
   another till" when this till had just opened its own); fixed, with a test.
 
 ## Only a real printer can show
