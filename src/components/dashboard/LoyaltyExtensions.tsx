@@ -476,11 +476,12 @@ export function RevenueForecastCard() {
 }
 
 export function BrandingSection() {
-  const [branding, setBranding] = useState({ loyalty_program_name: 'Aria Rewards', loyalty_points_name: 'points', loyalty_points_expiry_months: 12 })
+  const [branding, setBranding] = useState({ loyalty_program_name: '', loyalty_points_name: 'points', loyalty_points_expiry_months: 12 })
+  const [shownAs, setShownAs] = useState('')
   const [savedMsg, setSavedMsg] = useState('')
 
   useEffect(() => {
-    fetch('/api/loyalty/branding').then(r => r.json()).then(d => { if (d.branding) setBranding(d.branding) }).catch(() => {})
+    fetch('/api/loyalty/branding').then(r => r.json()).then(d => { if (d.branding) setBranding(d.branding); setShownAs(d.shown_as ?? '') }).catch(() => {})
   }, [])
 
   async function save() {
@@ -500,7 +501,7 @@ export function BrandingSection() {
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,0.7fr)', gap: 8 }}>
         <div>
           <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 4 }}>Program name</label>
-          <input style={inp} value={branding.loyalty_program_name} onChange={e => setBranding(b => ({ ...b, loyalty_program_name: e.target.value }))} placeholder="Aria Rewards" />
+          <input style={inp} value={branding.loyalty_program_name} onChange={e => setBranding(b => ({ ...b, loyalty_program_name: e.target.value }))} placeholder={shownAs || 'Your shop’s name and Rewards'} />
         </div>
         <div>
           <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 4 }}>Points name</label>

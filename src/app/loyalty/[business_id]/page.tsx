@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 
 // Locked Pipel design (prompt 83) — light, ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
@@ -13,7 +14,7 @@ interface Config { program_enabled?: boolean | null; program_type?: string; poin
 export default function LoyaltyEnrolPage() {
   const params = useParams()
   const bid = params?.business_id as string
-  const [biz, setBiz] = useState<{ name: string; slug?: string | null } | null>(null)
+  const [biz, setBiz] = useState<{ name: string; program_name?: string; logo_url?: string | null; slug?: string | null } | null>(null)
   const [config, setConfig] = useState<Config | null>(null)
   const [form, setForm] = useState({ name: '', email: '', phone: '', birthday: '' })
   const [offersOk, setOffersOk] = useState(false)
@@ -112,8 +113,8 @@ export default function LoyaltyEnrolPage() {
     <div>
       {/* Hero */}
       <div style={{ background: SURFACE, border: BORDER, borderRadius: 22, padding: 24, textAlign: 'center', boxShadow: '4px 4px 0 #0a0a0a', marginBottom: 16 }}>
-        <div style={{ width: 56, height: 56, borderRadius: 16, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 26 }}>★</div>
-        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 6px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{biz.name} Rewards</h1>
+        <ShopLogo src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} fallback={<div style={{ width: 56, height: 56, borderRadius: 16, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 26 }}>★</div>} />
+        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 6px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{biz.program_name ?? biz.name + ' Rewards'}</h1>
         <p style={{ color: INK_SOFT, fontSize: 14, margin: 0 }}>
           {isStamps ? `Collect stamps — ${config.stamp_reward_text ?? 'a free reward'} after ${config.stamps_to_reward ?? 10} visits` : `Earn ${config.points_per_dollar ?? 1} ${Number(config.points_per_dollar ?? 1) === 1 ? 'point' : 'points'} per $1 spent`}
         </p>
