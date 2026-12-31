@@ -1,3 +1,4 @@
+import PhoneTables from '@/components/ui/PhoneTables'
 import '@/styles/pos-design-system.css';
 import '@/styles/aria-tokens.css';
 import '@/styles/look-next.css';
@@ -61,6 +62,7 @@ export default async function PosLayout({ children }: { children: React.ReactNod
           {children}
         </POSShell>
         <ShopLook />
+        <PhoneTables />
         <AriaBrainPanel businessId={biz.id} />
         <SpotlightTour />
       </BusinessProvider>

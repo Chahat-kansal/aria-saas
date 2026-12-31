@@ -22,6 +22,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
     const start = Date.now()
     const errors: Error[] = []
     const decisions: AgentDecisionInput[] = []
+    if (!(await this.getSettings(business_id)).enabled) return { decisions: [], errors: [], duration_ms: Date.now() - start }
     const twelveMonthsAgo = new Date(Date.now() - 365 * 86400000).toISOString()
     const thirteenMonthsAgo = new Date(Date.now() - 396 * 86400000).toISOString()
     const elevenMonthsAgo = new Date(Date.now() - 335 * 86400000).toISOString()

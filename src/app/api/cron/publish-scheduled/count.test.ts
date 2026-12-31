@@ -21,6 +21,8 @@ const ROWS = [
 ]
 const writes: string[] = []
 
+let switched = true
+vi.mock('@/lib/agents/switch', () => ({ agentOn: async () => switched }))
 vi.mock('@/lib/auth/cron', () => ({ verifyCronAuth: () => null }))
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -44,7 +46,7 @@ vi.mock('@supabase/supabase-js', () => ({
 
 const realFetch = globalThis.fetch
 const fetched: string[] = []
-beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); fetched.length = 0; writes.length = 0 })
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); fetched.length = 0; writes.length = 0; switched = true })
 afterEach(() => { globalThis.fetch = realFetch; vi.useRealTimers() })
 
 async function run() {
@@ -63,6 +65,13 @@ describe('cron/publish-scheduled', () => {
     }) as unknown as typeof fetch
     const out = await run()
     expect(out).toMatchObject({ ok: true, published: 1, failed: 2, total: 3 })
+  })
+
+  it('switched off: nothing is sent and nothing is written', async () => {
+    switched = false
+    globalThis.fetch = vi.fn(async (url: string) => { fetched.push(url); return new Response('{}') }) as unknown as typeof fetch
+    expect(await run()).toMatchObject({ published: 0 })
+    expect([fetched, writes]).toEqual([[], []])
   })
 
   it('never publishes a post more than 24h overdue; counts it stale and writes nothing', async () => {

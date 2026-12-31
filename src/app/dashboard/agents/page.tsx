@@ -397,7 +397,9 @@ export default function AgentsPage() {
     setAgentSettings(settings)
     const r = await fetch('/api/agents/council/settings').catch(() => null)
     if (r?.ok) {
-      const d = await r.json() as { settings: Record<string, unknown> }
+      const d = await r.json() as { settings: Record<string, unknown> | null; off?: string[] }
+      // What is saved, not a guess: an agent the owner stopped used to show as Active after a reload.
+      setAgentSettings(prev => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, { ...v, enabled: !(d.off ?? []).includes(k) }])))
       if (d.settings?.mode) setMode(String(d.settings.mode) as 'suggest' | 'auto')
     }
   }, [bid])
@@ -693,11 +695,13 @@ export default function AgentsPage() {
 
   const toggleAgent = async (agentType: string, enabled: boolean) => {
     setAgentSettings(prev => ({ ...prev, [agentType]: { ...prev[agentType], enabled } }))
-    await saveFetch('/api/agents/council/settings', {
+    const saved = await saveFetch('/api/agents/council/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agent_type: agentType, config: { enabled } }),
-    }).catch(() => {})
+    }).then(r => r.ok).catch(() => false)
+    // Not saved, so not switched: show what is true.
+    if (!saved) setAgentSettings(prev => ({ ...prev, [agentType]: { ...prev[agentType], enabled: !enabled } }))
   }
 
   const runAgent = async (agentType: string) => {
@@ -831,9 +835,9 @@ export default function AgentsPage() {
               </div>
 
               {/* Priority selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 20 }}>
                 <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Optimise for:</span>
-                <div style={{ display: 'flex', gap: 4, background: surface, borderRadius: 8, padding: 3 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, background: surface, borderRadius: 8, padding: 3 }}>
                   {(['growth', 'margin', 'retention', 'balanced'] as Priority[]).map(p => (
                     <button key={p} onClick={() => savePriority(p)} style={{
                       padding: '6px 14px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
@@ -963,7 +967,7 @@ export default function AgentsPage() {
                     </div>
                   </div>
                   {/* Toggle */}
-                  <button onClick={() => toggleAgent(agent.type, !settings.enabled)} style={{
+                  <button role="switch" aria-checked={settings.enabled} aria-label={agent.label} onClick={() => toggleAgent(agent.type, !settings.enabled)} style={{
                     width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer',
                     background: settings.enabled ? '#2D5240' : 'rgba(255,255,255,0.15)',
                     position: 'relative', transition: 'background 0.2s',

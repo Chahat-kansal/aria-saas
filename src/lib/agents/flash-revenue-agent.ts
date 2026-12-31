@@ -252,7 +252,7 @@ Return ONLY valid JSON with no markdown.`;
 
     // STEP 7 — Execute intervention
     const expiresAt = new Date(Date.now() + (intervention.expires_minutes ?? 60) * 60000);
-    const mode = config.mode ?? 'suggest';
+    const mode = settings.mayAct ? 'auto' : 'suggest'; // the shop-wide setting counts too (switch.ts)
     let targetCount = 0;
     const interventionData: Record<string, unknown> = { reasoning: intervention.reasoning };
 

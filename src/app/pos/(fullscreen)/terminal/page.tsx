@@ -55,6 +55,7 @@ import { AriaInlineCard } from '@/components/terminal/AriaInlineCard';
 import { LiveIntelligenceBadges } from '@/components/terminal/LiveIntelligenceBadges';
 import { ProductImage } from '@/components/terminal/ProductImage';
 import CustomerLookupBar, { type LoyaltyCustomer, type PendingRedemption } from '@/components/pos/CustomerLookupBar';
+import { heldAtTill } from '@/lib/loyalty/held';
 import type { DiscountBarCartItem } from '@/components/pos/DiscountBar';
 import { useScanner } from '@/lib/hardware/scanner';
 import type { AppliedDiscount } from '@/lib/pos/discount-engine';
@@ -3779,7 +3780,7 @@ export default function TerminalPage() {
                       {loyaltyConfig && customer && (() => {
                         const earnPts = Math.floor(roundedTotal * (loyaltyConfig.points_per_dollar ?? 1));
                         const redeemThreshold = Math.round(100 / (loyaltyConfig.point_value_cents ?? 1));
-                        const canRedeem = (customer.points_balance ?? customer.loyalty_points ?? 0) >= redeemThreshold;
+                        const canRedeem = (customer.points_balance ?? customer.loyalty_points ?? 0) >= redeemThreshold && !heldAtTill(loyaltyConfig, customer.id);
                         // TILL-FIX-1 P2 — this button changed its own label and nothing else: no money came off and no points
                         // were taken. It now redeems, through the same path as the reward chips above.
                         const redeemActive = pendingRedemption?.rule_id === null && pendingRedemption.type === 'points';

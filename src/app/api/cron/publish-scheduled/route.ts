@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
+import { agentOn } from '@/lib/agents/switch'
 
 // M180 — every 5 minutes (vercel.json). It ran once a day, at 09:00 UTC, whatever time the owner picked. It still runs in
 // dispatch/h09 as well: the publish route lets one caller send a post, so a second run finds nothing to do.
@@ -60,9 +61,9 @@ export async function GET(req: Request) {
   }
 
   // Find posts that are approved, scheduled, and whose time has arrived (within the stale window)
-  const { data: posts, error: postsErr } = await supabase
+  const { data: due, error: postsErr } = await supabase
     .from('social_posts')
-    .select('id')
+    .select('id, business_id')
     .eq('approval_status', 'approved')
     .eq('status', 'scheduled')
     .gte('scheduled_for', staleCutoff)
@@ -74,7 +75,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: postsErr.message }, { status: 500 })
   }
 
-  if (!posts || posts.length === 0) {
+  // MS-OFF-SWITCH — the one rule for every job that acts: off, or cannot be read, and nothing goes out. The post keeps waiting.
+  const shops = [...new Set((due ?? []).map(p => p.business_id as string))]
+  const on = new Map(await Promise.all(shops.map(async b => [b, await agentOn(b, 'social_posts')] as const)))
+  const posts = (due ?? []).filter(p => on.get(p.business_id as string))
+
+  if (posts.length === 0) {
     return NextResponse.json({ ok: true, published: 0, stale })
   }
 

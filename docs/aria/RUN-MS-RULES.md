@@ -10,6 +10,11 @@
 - **M224 hours.** Compliance, Hours you can sell alcohol. Outside them the till asks or stops, online ordering does not list alcohol and says why, and the order route refuses it. Not set means no change.
 - **M277 papers.** Licences, registration, insurance and lease with end dates on the compliance page. One that can close the shop is told two months ahead, the others one month. First thing under Needs you, plus one notice in the bell from the daily certificate run.
 
+After the merge with M15: the post job asks the one switch place (`lib/agents/switch.ts`, name `social_posts`). Off, or cannot be read, and nothing goes out. No screen sets that switch yet. The licence rows are in the one Needs you list with the super and booking rows.
+
+## Checked
+Seven deliberate breaks each turned a test red: last night's hours, the age question, the hand-over rule, sending once, the case count, the lease, the switch. `scripts/phone-pass/rules-flow.mjs` presses the real buttons at 384 wide against the pretend shop. Not walked at 1280.
+
 ## The till: what was touched
 `terminal/page.tsx` and `terminal-next/page.tsx`: two lines at the top of `processSale` (nothing at all when no hours are set), one line in the ID box, and imports. The hours arrive with the item list (`lib/pos/feature-choices.ts`, `api/pos/products`), which the till already keeps for no signal. Not touched: `src/lib/hardware`, receipts, the register.
 

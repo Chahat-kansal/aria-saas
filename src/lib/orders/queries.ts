@@ -1,4 +1,4 @@
-import { allRows } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { applyPackSizeChange, type ProductUnitInfo } from '@/lib/inventory/uom'
 import { caseSize, keepOnLine, type OrderLineFigures } from './case-lines'
@@ -63,7 +63,7 @@ export async function getPurchaseOrder(supabase: SB, id: string, businessId: str
 
   // M116 — with how many are in a case of each, so the page can say what an order in cases comes to.
   const ids = [...new Set((lines ?? []).map(l => l.product_id as string | null).filter((x): x is string => !!x))]
-  const { data: prods, error: pErr } = ids.length ? await supabase.from('pos_products').select('id, unit, purchase_uom, purchase_uom_qty').eq('business_id', businessId).in('id', ids) : { data: [], error: null }
+  const { data: prods, error: pErr } = ids.length ? await allRowsFor(ids, some => supabase.from('pos_products').select('id, unit, purchase_uom, purchase_uom_qty').eq('business_id', businessId).in('id', some).order('id')) : { data: [], error: null }
   if (pErr) console.error('[orders] case sizes not read:', pErr.message)
   const size = new Map((prods ?? []).map(p => [p.id as string, caseSize(p)]))
   return { ...(order as PurchaseOrder), lines: (lines ?? []).map(l => ({ ...l, case_size: size.get(l.product_id as string) ?? null })) as PurchaseOrderLine[] }
