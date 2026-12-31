@@ -12,6 +12,14 @@ Branch `m24`, worktree `/home/claude/wt/m24`. Not pushed. No database change, no
 3. **It has not run on Vercel yet.** Everything here was proven with the package's own file-based engine. If Vercel's engine cannot start, all of it
    falls back to how it works today and the log says so. The check to run on a preview is at the end of this file.
 
+## 1 Jan 2027: this branch (`m24b`) leaves the hourly jobs out
+
+Vercel's build was killed for memory, so the part of phase 3 that runs the hourly jobs in the engine was taken out. It is whole on branch `m24`
+(`abfe6f7a`). Here the dispatchers are byte for byte those on `main`: each job runs once, inside the hour's 300 seconds. Phases 0 to 2 and the list
+of which jobs may be tried again (`job-safety.ts`, read by nobody yet) are unchanged. What this file says about phase 3 below, and about hourly jobs
+in the summary and the preview check (step 6, and "4 workflows", which is 3 here), describes `m24`. The generated workflow route is also left out of
+Sentry's source map upload.
+
 ## How it hangs together
 
 - `src/lib/durable/engine.ts` is the only place that starts a run. It answers *started*, *duplicate*, *unavailable* (do it the old way) or *unknown*.

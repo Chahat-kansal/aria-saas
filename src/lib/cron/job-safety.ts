@@ -1,6 +1,9 @@
 /**
  * M24 PHASE 3 — EVERY SCHEDULED JOB, AND WHETHER IT MAY BE TRIED AGAIN.
  *
+ * NOTHING READS THIS LIST YET. The part of phase 3 that hands the jobs to the engine is on branch `m24`, not here: it made the Vercel build run out
+ * of memory. Today the dispatchers run every job once, as they always have (docs/aria/RUN-M24.md).
+ *
  * `again: true` means: run it a second time straight after a first run that stopped anywhere at all, and nobody can tell. The same rows end up with
  * the same values, no message goes out twice, no money moves twice, no model is paid twice. It also means the job tells us when it failed (a thrown
  * error or a 4xx/5xx), because otherwise there is nothing to retry on.

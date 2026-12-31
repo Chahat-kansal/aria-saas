@@ -223,6 +223,7 @@ const sentryOptions = {
   tunnelRoute: '/monitoring',
   hideSourceMaps: true,
   disableLogger: true,
+  sourcemaps: { ignore: ['**/.well-known/**'] }, // M24 — the generated workflow route is not ours to debug
 }
 
 // M24 — Vercel Workflows (docs/aria/DURABLE-ENGINE-DECISION.md). This compiles the 'use workflow' / 'use step' files and writes the
