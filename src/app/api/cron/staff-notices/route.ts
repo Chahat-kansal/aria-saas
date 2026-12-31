@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
 export const maxDuration = 120
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -20,7 +21,7 @@ async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
   const started = new Date().toISOString()
-  const { data, error } = await supabaseAdmin.from('staff_members').select('business_id').not('user_id', 'is', null).eq('portal_enabled', true).eq('status', 'active').limit(5000)
+  const { data, error } = await allRows(supabaseAdmin.from('staff_members').select('business_id').not('user_id', 'is', null).eq('portal_enabled', true).eq('status', 'active').order('id'))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const venues = [...new Set(((data ?? []) as Array<{ business_id: string }>).map(r => r.business_id))]
   let created = 0, released = 0, pushed = 0

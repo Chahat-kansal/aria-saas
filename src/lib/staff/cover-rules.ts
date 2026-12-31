@@ -2,6 +2,7 @@
  * TEAM-3 — the owner's cover rules, kept in the existing pos_staffing_rules (one row an hour, per site), which the auto-built
  * week already reads. Nothing is deleted: a rule that is taken away becomes "0 people, nobody in particular". Server only.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { toHours, type CoverRule, type HourRule } from './cover-rules-words'
 export { toRules } from './cover-rules-words'
@@ -12,7 +13,7 @@ type Stored = HourRule & { id: string; outlet_id: string; area_id?: string | nul
  * there, the read that names it is refused, so it is read without, and every rule is for the whole shop, as before.
  */
 export async function readStaffingRules(businessId: string, outletId?: string | null): Promise<{ rows: Stored[]; by_area: boolean }> {
-  const ask = (cols: string) => { let q = supabaseAdmin.from('pos_staffing_rules').select(cols).eq('business_id', businessId); if (outletId) q = q.eq('outlet_id', outletId); return q.limit(5000) }
+  const ask = (cols: string) => { let q = supabaseAdmin.from('pos_staffing_rules').select(cols).eq('business_id', businessId); if (outletId) q = q.eq('outlet_id', outletId); return allRows(q.order('id')) }
   const cols = 'id,outlet_id,day_of_week,hour_of_day,min_staff,required_role', first = await ask(cols + ',area_id')
   if (!first.error) return { rows: (first.data ?? []) as unknown as Stored[], by_area: true }
   if ((first.error as { code?: string }).code !== '42703' && !/area_id/.test(first.error.message)) throw new Error('pos_staffing_rules read failed: ' + first.error.message)
