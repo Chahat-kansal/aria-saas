@@ -92,6 +92,8 @@ jobs:
       # `services:` above). The token is a fixed word for a container only this job can reach.
       UPSTASH_REDIS_REST_URL: http://localhost:8079
       UPSTASH_REDIS_REST_TOKEN: ci-only-not-a-secret
+      # Test builds do not depend on Google Fonts answering. See the file.
+      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: ${{ github.workspace }}/scripts/ci/google-fonts.js
       # The shop the test account actually opens, same as e2e.yml. This said ...0101 while the screens
       # showed ...0001, so the database checks were reading a shop the test never touched. It is made
       # the active shop, with a live trial, by e2e/helpers/test-shop.ts.
