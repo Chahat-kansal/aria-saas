@@ -3,6 +3,7 @@ import { must, noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { runLater } from '@/lib/db/run-later'
 import { notifyReady } from '@/lib/notify-ready'
+import { senderName } from '@/lib/brand/brand'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { waitUntil } from '@vercel/functions'
@@ -142,7 +143,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
               method: 'POST',
               headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                from: 'Aria <orders@ariaos.site>',
+                from: senderName(bizName, 'Your order') + ' <orders@ariaos.site>',
                 to: [snap.customer_email],
                 subject: 'Order ' + orderNum + ' confirmed at ' + bizName,
                 html: '<p>Hi ' + firstName + ',</p><p>Your order <strong>' + orderNum + '</strong> at <strong>' + bizName + '</strong> has been accepted and is being prepared.</p><p><a href="' + trackingUrl + '">Track your order live &rarr;</a></p><p>We\'ll SMS you when it\'s ready.</p>',

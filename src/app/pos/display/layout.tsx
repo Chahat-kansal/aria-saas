@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Customer Display — AriaPOS',
+  title: 'Customer screen',
 };
 
 export default function DisplayLayout({ children }: { children: React.ReactNode }) {
