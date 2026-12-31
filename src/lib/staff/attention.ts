@@ -20,10 +20,10 @@ import { currentDocs, expiryState, loadStaffDocs, DOC_TYPES } from './staff-docs
 import { comingUp } from './people-store'
 import type { DueDate } from './people'
 import { loadCheckedDays } from './timesheet-check-load'
-import { loadSuperRuns } from './pay-super-load'
+import { loadSuperPays } from './super-due-load'
 import { loadUnmarked } from '@/lib/bookings/unmarked'
 import type { Unmarked } from '@/lib/bookings/no-show'
-import type { SuperRun } from './pay-super'
+import type { SuperPay } from './super-due'
 
 const CONFIRM_WITHIN_H = 48
 const LATE_AFTER_MIN = 10
@@ -58,10 +58,10 @@ export interface Attention {
 }
 export interface SuperDueRow { run_id: string; runs: number; cents: number; due: string; pay_day: string }
 /** One row for all the late runs and one for all that are nearly due, each opening the oldest. */
-export function superRows(runs: Array<Pick<SuperRun, 'run_id' | 'state' | 'unsent_cents' | 'due' | 'pay_day'>>): { late: SuperDueRow | null; soon: SuperDueRow | null } {
-  const row = (state: SuperRun['state']): SuperDueRow | null => {
-    const mine = runs.filter(r => r.state === state && r.due).sort((a, b) => a.due!.localeCompare(b.due!))
-    return mine.length ? { run_id: mine[0].run_id, runs: mine.length, cents: mine.reduce((t, r) => t + r.unsent_cents, 0), due: mine[0].due!, pay_day: mine[0].pay_day } : null
+export function superRows(runs: Array<Pick<SuperPay, 'run_id' | 'state' | 'unsent_cents' | 'due' | 'pay_day'>>): { late: SuperDueRow | null; soon: SuperDueRow | null } {
+  const row = (state: SuperPay['state']): SuperDueRow | null => {
+    const mine = runs.filter(r => r.state === state).sort((a, b) => a.due.localeCompare(b.due))
+    return mine.length ? { run_id: mine[0].run_id, runs: mine.length, cents: mine.reduce((t, r) => t + r.unsent_cents, 0), due: mine[0].due, pay_day: mine[0].pay_day } : null
   }
   return { late: row('late'), soon: row('soon') }
 }
@@ -130,7 +130,7 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
     getRevenueForRange(businessId, monday, today, tz),
     comingUp(businessId, today, 7).catch(e => { console.error('[attention] people dates failed:', e instanceof Error ? e.message : e); return null }),
     builtWaiting(businessId, today).catch(e => { console.error('[attention] built rosters failed:', e instanceof Error ? e.message : e); return [] as Attention['built'] }),
-    loadSuperRuns(businessId, now).then(x => superRows(x.runs)).catch(e => { console.error('[attention] super on pay runs failed:', e instanceof Error ? e.message : e); return null }),
+    loadSuperPays(businessId, now).then(x => superRows(x.pays)).catch(e => { console.error('[attention] super on pay runs failed:', e instanceof Error ? e.message : e); return null }),
     loadUnmarked(businessId, today).catch(e => { console.error('[attention] unmarked bookings failed:', e instanceof Error ? e.message : e); return null }),
   ])
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)

@@ -5,7 +5,7 @@ vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('@/l
 vi.mock('@/lib/auth/cron', () => ({ verifyCronAuth: () => null }))
 vi.mock('@/lib/decisions/createDecision', () => ({ createDecision: async (d: { title: string }) => { h.made.push(d); return 'x' } }))
 vi.mock('@/lib/agents/bas-agent', async () => ({ BasAgent: class { async generateBasDraft() { throw new Error('BAS down') } }, getCurrentQuarter: () => ({ period_start: new Date('2026-10-01'), period_end: new Date('2026-12-31'), due_date: new Date('2027-02-28') }) }))
-vi.mock('@/lib/staff/super-reminder', () => ({ remindSuper: async (id: string) => { h.asked.push(id); if (id === h.bad) throw new Error('down'); return 2 } }))
+vi.mock('@/lib/staff/super-remind', () => ({ remindSuper: async (id: string) => { h.asked.push(id); if (id === h.bad) throw new Error('down'); return 2 } }))
 import { reset, rowsOf, state } from '@/lib/staff/team3-fake-db'
 import { GET } from './route'
 

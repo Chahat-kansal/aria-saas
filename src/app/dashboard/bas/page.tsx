@@ -1,7 +1,7 @@
 'use client'
-import { saveFetch } from '@/lib/api/save-fetch'
-import Link from 'next/link'
+import { SuperDue } from '@/components/staff/SuperDue'
 import { PAYDAY_SUPER } from '@/lib/staff/pay-extras'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -82,7 +82,7 @@ export default function BasPage() {
       ])
       if (draftsRes.ok) { const d = await draftsRes.json() as { drafts: BasDraft[]; current_quarter?: { quarter: string; period_start: string; period_end: string; due_date: string } }; setDrafts(d.drafts ?? []); setCurrentQuarter(d.current_quarter ?? null) }
       if (classRes.ok) { const d = await classRes.json() as { classifications: Classification[] }; setClassifications(d.classifications ?? []) }
-      if (superRes.ok) { const d = await superRes.json() as { obligations: SuperObligation[] }; setSuperObligations(d.obligations ?? []) }
+      if (superRes.ok) { const d = await superRes.json() as { obligations: SuperObligation[] }; setSuperObligations((d.obligations ?? []).filter(o => o.period_start < PAYDAY_SUPER.from)) }
     } catch (e) { console.error('[non-fatal]', e) }
     setLoading(false)
   }, [bid])
@@ -137,9 +137,7 @@ export default function BasPage() {
     : classifications
 
   const totalSuperOwed = superObligations.filter(s => s.status !== 'paid').reduce((sum, s) => sum + Number(s.super_amount_owed), 0)
-  // M15 — super on pay from 1 July 2026 is due after each pay. A quarterly date on such a row (older rows still carry one) is not shown as a due date.
-  const eachPay = (s: SuperObligation) => String(s.period_start ?? '') >= PAYDAY_SUPER.from
-  const superDueSoon = superObligations.filter(s => s.status !== 'paid' && !eachPay(s) && s.payment_due_date && (new Date(s.payment_due_date).getTime() - now.getTime()) / 86400000 < 14)
+  const superDueSoon = superObligations.filter(s => s.status !== 'paid' && s.payment_due_date && (new Date(s.payment_due_date).getTime() - now.getTime()) / 86400000 < 14)
 
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#0D1F14 0%,#0a0a0a 60%,#111 100%)', padding: '24px 32px' }}>
@@ -375,9 +373,11 @@ export default function BasPage() {
           )}
 
           {/* ── Super ── */}
-          {tab === 'super' && (
-            <div>
-              <p style={{ fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,0.75)', margin: '0 0 16px' }}>Since 1 July 2026 super is due 7 business days after each pay, not each quarter. This tab adds up the quarter from timesheets. What to send, to whom and by which day is on <Link href="/dashboard/staff/payroll" style={{ color: '#7FB897', textDecoration: 'underline' }}>Payroll</Link>.</p>
+          {/* M15 — since 1 July 2026 super is owed pay by pay. The quarterly list stays for the quarters before that. */}
+          {tab === 'super' && <SuperDue />}
+          {tab === 'super' && superObligations.length > 0 && (
+            <div style={{ marginTop: 28 }}>
+              <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: '0 0 12px' }}>Quarters before July 2026</h3>
               {superDueSoon.length > 0 && (
                 <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '12px 16px', marginBottom: 16 }}>
                   <span style={{ fontSize: 13, color: '#EF4444' }}>⚠ {superDueSoon.length} super payment{superDueSoon.length > 1 ? 's' : ''} due within 14 days — total ${superDueSoon.reduce((s, o) => s + Number(o.super_amount_owed), 0).toFixed(0)}</span>
@@ -402,7 +402,7 @@ export default function BasPage() {
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{s.quarter}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>${Number(s.ordinary_time_earnings).toFixed(0)}</div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#7FB897' }}>${Number(s.super_amount_owed).toFixed(0)}</div>
-                    <div style={{ fontSize: 12, color: !eachPay(s) && s.payment_due_date && new Date(s.payment_due_date) < now ? '#EF4444' : 'rgba(255,255,255,0.5)' }}>{eachPay(s) ? 'After each pay' : s.payment_due_date ? auDate(s.payment_due_date) : '—'}</div>
+                    <div style={{ fontSize: 12, color: s.payment_due_date && new Date(s.payment_due_date) < now ? '#EF4444' : 'rgba(255,255,255,0.5)' }}>{s.payment_due_date ? auDate(s.payment_due_date) : '—'}</div>
                     <div>
                       {s.status === 'paid' ? (
                         <span style={{ fontSize: 11, color: '#7FB897', fontWeight: 700 }}>Paid ✓</span>

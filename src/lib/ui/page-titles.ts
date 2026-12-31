@@ -48,6 +48,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/locations': 'Locations',
   '/dashboard/loyalty': 'Loyalty',
   '/dashboard/customer-app': 'Customer app',
+  '/dashboard/try-outs': 'Try-outs',
   '/dashboard/marketing': 'Marketing',
   '/dashboard/marketplace': 'Marketplace',
   '/dashboard/missed-demand': 'Missed demand',

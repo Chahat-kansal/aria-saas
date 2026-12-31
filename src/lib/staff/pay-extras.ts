@@ -10,8 +10,7 @@
  * Paid leave is paid at the base rate (fairwork.gov.au/leave/annual-leave/payment-for-annual-leave); the extra payment an award adds on
  * annual leave (leave-loading.ts) is its own item beside it, never inside it.
  */
-import { addDaysYmd } from '@/lib/date-au'
-import { AU_STATES, isAuPublicHoliday } from '@/lib/au-public-holidays'
+import { addAtoBusinessDays } from '@/lib/au-public-holidays'
 import { withholdingCents } from './pay-tax'
 import type { LoadingItem } from './leave-loading'
 import type { PayItem } from './person-hr'
@@ -71,28 +70,14 @@ export function applyPayExtras(line: PayrollLineItem, x: PersonExtras): PayrollL
 }
 
 /**
- * PAYDAY SUPER, read again 26 Dec 2026 on ato.gov.au and legislation.gov.au (M15; addresses in docs/aria/RUN-M15.md).
- * From 1 July 2026 the FUND must have the money, with what it needs to credit it, by the end of the 7th business day after pay day
- * (pay day is day 0). A business day is not a Saturday, a Sunday, or a public holiday for the whole of ANY state, the ACT or the NT, so
- * a Victorian holiday moves the date for a shop in Perth. Part-day and part-state holidays do not. The first payment to a new
- * employee's fund has 20 business days, and a later pay's date is not earlier than that one (longerFor in pay-super.ts).
- * Where the holiday table cannot say, the day is counted as a business day: the date shown is then never later than the real one,
- * and `holidays_unknown` says so. NOT worked out: pay outside the usual cycle, and the ATO's exceptional circumstances.
+ * PAYDAY SUPER, read on ato.gov.au 27 Dec 2026 ("Payment deadlines for Payday Super"): from 1 July 2026 contributions must be received by the fund
+ * within 7 business days after pay day, at 12% of qualifying earnings. M15: the page now says what a business day is (not a weekend, not a public
+ * holiday for the whole of any state), so holidays are skipped. The longer time for a new employee is worked out in super-due.ts.
  */
-export const PAYDAY_SUPER = { from: '2026-07-01', business_days: 7, first_business_days: 20, source: 'https://www.ato.gov.au/businesses-and-organisations/super-for-employers/payday-super/payday-super-resources/paying-super-for-your-employees', late_source: 'https://www.ato.gov.au/businesses-and-organisations/super-for-employers/missed-or-late-payday-super-payments/what-happens-if-you-dont-pay-super-correctly', read_on: '2026-12-26' } as const
-/** true / false, or null when a state's holidays for that day are not known yet. */
-export function isSuperBusinessDay(ymd: string): boolean | null {
-  const day = new Date(ymd + 'T12:00:00Z').getUTCDay()
-  if (day === 0 || day === 6) return false
-  const states = AU_STATES.map(s => isAuPublicHoliday(ymd, s))
-  return states.includes(true) ? false : states.includes(null) ? null : true
-}
-export type SuperDue = { due: string; rule: 'payday_super'; holidays_unknown?: true } | { due: null; rule: 'quarterly'; note: string }
-export function superDueDate(payDay: string, days: number = PAYDAY_SUPER.business_days): SuperDue {
+export const PAYDAY_SUPER = { from: '2026-07-01', business_days: 7, new_employee_business_days: 20, source: 'https://www.ato.gov.au/businesses-and-organisations/super-for-employers/paying-super-on-payday/payment-deadlines-for-payday-super', read_on: '2026-12-27' } as const
+export function superDueDate(payDay: string): { due: string; rule: 'payday_super' } | { due: null; rule: 'quarterly'; note: string } {
   if (payDay < PAYDAY_SUPER.from) return { due: null, rule: 'quarterly', note: 'This pay day is before Payday Super began on 1 July 2026, when super was due quarterly. Ask your accountant for the date.' }
-  let d = payDay, left = days, unknown = false
-  while (left > 0) { d = addDaysYmd(d, 1); const b = isSuperBusinessDay(d); if (b === null) unknown = true; if (b !== false) left-- }
-  return { due: d, rule: 'payday_super', ...(unknown ? { holidays_unknown: true as const } : {}) }
+  return { due: addAtoBusinessDays(payDay, PAYDAY_SUPER.business_days), rule: 'payday_super' }
 }
 
 /**

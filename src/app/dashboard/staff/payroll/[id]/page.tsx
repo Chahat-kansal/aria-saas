@@ -2,8 +2,8 @@
 import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { formatAuDate } from '@/lib/date-au'
+import { notesToShow } from '@/lib/staff/pay-paid-notes'
 import { PayRunExtras } from '@/components/staff/PayRunExtras'
-import { withoutSuperSent } from '@/lib/staff/pay-super'
 import { leaveLines, loadingLines } from '@/lib/staff/payroll-lines'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
@@ -159,9 +159,9 @@ export default function PayrollRunPage() {
           This pay run was cancelled. Nobody is paid from it, and its hours can go in a new pay run.
         </p>
       )}
-      {withoutSuperSent(run.notes) && (
+      {notesToShow(run.notes) && (
         <p data-testid="pay-run-left-out" data-count={/^(\d+) timesheet/.exec(run.notes ?? '')?.[1] ?? 'unknown'} className="text-sm rounded-lg p-3" style={{ background: 'color-mix(in srgb, var(--team-warn, #f59e0b) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--team-warn, #f59e0b) 30%, transparent)' }}>
-          {withoutSuperSent(run.notes)}
+          {notesToShow(run.notes)}
         </p>
       )}
 

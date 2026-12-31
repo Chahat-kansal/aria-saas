@@ -11,7 +11,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
-import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
+import { sharedBusinessContext } from '@/lib/aria/shared-business-context'
+import { inSlowLane } from '@/lib/db/slow-lane'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { z } from 'zod'
@@ -297,7 +298,7 @@ async function _GET(req: Request) {
         2,
       );
 
-      const _bizCtx = await getBusinessContext(businessId)
+      const _bizCtx = await sharedBusinessContext(businessId)
   const _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail'
   const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
   const response = 
@@ -345,4 +346,4 @@ await trackAICall({ route: 'aria/activity-narrative', model: 'claude-sonnet-4-6'
   return NextResponse.json(fallbackPayload);
 }
 
-export const GET = withErrorCapture('aria/activity-narrative', _GET)
+export const GET = withErrorCapture('aria/activity-narrative', (req: any) => inSlowLane(async () => _GET(req)))

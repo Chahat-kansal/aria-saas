@@ -92,12 +92,12 @@ describe('what a pay run adds after the hours are priced', () => {
   })
 })
 
-// M15 (26 Dec 2026) — this asserted Monday to Friday with no holidays skipped, because the page read on 23 December did not say what a business day
-// is. The Act does (SGAA 1992 s 6(1)): a public holiday for the whole of any state or territory is not one. So both dates move later.
-describe('Payday Super (ato.gov.au and legislation.gov.au, read 26 Dec 2026)', () => {
-  it('is due 7 business days after pay day, public holidays not counted', () => {
-    expect(superDueDate('2026-12-18')).toEqual({ due: '2026-12-31', rule: 'payday_super' })   // 21, 22, 23, 24, 29, 30, 31 December
+describe('Payday Super (ato.gov.au, read 23 Dec 2026)', () => {
+  // M15 (27 Dec 2026) — these used to expect 29 and 30 December, counting Christmas Day and Boxing Day's Monday. The ATO now says public holidays do not count.
+  it('is due 7 business days after pay day; weekends and any whole-state public holiday do not count', () => {
+    expect(superDueDate('2026-12-18')).toEqual({ due: '2026-12-31', rule: 'payday_super' })
     expect(superDueDate('2026-12-21')).toEqual({ due: '2027-01-04', rule: 'payday_super' })
+    expect(superDueDate('2026-09-04')).toMatchObject({ due: '2026-09-15' })                    // the ATO's own example
     expect(superDueDate('2026-06-26')).toMatchObject({ due: null, rule: 'quarterly' })          // before 1 July 2026: not guessed
   })
 })
@@ -134,7 +134,7 @@ describe('files for other software', () => {
   it('the super file carries the date it must arrive by, and says what is missing per person', () => {
     const rows = superCsv(run, [line()], { name: 'Sip', abn: '123' }, people).split('\n')
     expect(rows[0]).toContain('"Must reach the fund by"')
-    expect(rows[1]).toContain('"2027-01-04"')   // M15: public holidays are not business days
+    expect(rows[1]).toContain('"2027-01-04"')
     expect(rows[1]).toContain('"No super fund recorded"')
     expect(summaryCsv('myob', run, [line()]).split('\n')[1]).toMatch(/^"Ortiz","Sam","2026-12-14","2026-12-20","10.00","35.00","400.00"/)
   })

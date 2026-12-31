@@ -1,10 +1,10 @@
 -- 30_super_sent.sql — M15 PAYDAY-SUPER. DRAFT ONLY. NOT APPLIED. For the founder to approve; Claude in chat applies it (RULE 10a).
 --
 -- IN PLAIN WORDS
---   A person can now mark super on a pay run as sent, person by person. Today that is a line in the run's notes
---   ("Super marked as sent on 2027-01-04: Mia Tran; Jay Lee"). This gives it a place of its own, with who said so and when.
---   It adds only. No row is changed and nothing Aria does today needs it: src/lib/staff/pay-super.ts reads the notes. Once applied, that file
---   and pay-super-load.ts are changed to write both.
+--   A person can mark super on a pay run as sent, for everybody or for some people. Today that is a line in the run's notes
+--   ("Super sent on 2027-01-04", or "Super sent on 2027-01-04 for: Mia Tran; Jay Lee"). This gives it a place of its own, with who said so and when.
+--   It adds only. No row is changed and nothing Aria does today needs it: src/lib/staff/super-due.ts reads the notes. Once applied, that file
+--   and super-due-load.ts are changed to write both.
 --
 -- NOT CHECKED against the live database. Run the first query before applying.
 -- Can be run twice without harm. Row security: the table's existing policies cover the new column; none is added or changed.

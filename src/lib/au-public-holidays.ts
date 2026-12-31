@@ -209,3 +209,27 @@ export function auPublicHolidaysFor(state: AuState): Array<{ date: string; name:
     .map(h => ({ date: h.date, name: h.name }))
     .sort((a, b) => a.date.localeCompare(b.date))
 }
+
+/**
+ * M15 — a business day as the ATO counts them for super: not a weekend, and not a public holiday for the WHOLE of ANY state or territory, wherever the
+ * shop is (ato.gov.au, "Payment deadlines for Payday Super", read 27 Dec 2026). A date nobody has fixed yet counts as a business day, so a due date can
+ * come out a day early, never a day late.
+ */
+export function isAtoBusinessDay(date: string): boolean {
+  const day = weekdayOf(date)
+  return day !== 0 && day !== 6 && !AU_STATES.some(s => isAuPublicHoliday(date, s) === true)
+}
+/** The nth business day after `date`. The day itself is day 0. */
+export function addAtoBusinessDays(date: string, n: number): string {
+  let d = new Date(ymd(date) + 'T12:00:00Z')
+  for (let left = n; left > 0;) { d = new Date(d.getTime() + 86_400_000); if (isAtoBusinessDay(d.toISOString().slice(0, 10))) left-- }
+  return d.toISOString().slice(0, 10)
+}
+/** M15B — true when a day after `from`, up to `to`, was counted only because some state has not published its holidays: the real date may then be later. */
+export function atoHolidaysUnknown(from: string, to: string): boolean {
+  for (let d = new Date(ymd(from) + 'T12:00:00Z').getTime() + 86_400_000; ; d += 86_400_000) {
+    const day = new Date(d).toISOString().slice(0, 10)
+    if (day > ymd(to)) return false
+    if (isAtoBusinessDay(day) && AU_STATES.some(s => isAuPublicHoliday(day, s) === null)) return true
+  }
+}

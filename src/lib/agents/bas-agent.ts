@@ -1,8 +1,8 @@
 import { allRows, orStop } from '@/lib/pos/read-all'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { payForSheets, type PaidSheet } from '@/lib/staff/rates-on-file'
-import { superRateFor } from '@/lib/staff/pay-tax'
 import { PAYDAY_SUPER } from '@/lib/staff/pay-extras'
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
@@ -230,10 +230,13 @@ export class BasAgent extends BaseAgent {
 
     // STEP 8: Super obligations (rate from config, default 12% — owner must confirm for current FY)
     const quarterLabel = q
+    // M15 — super stopped being quarterly on 1 July 2026: it is due 7 business days after each pay day. From then on the pay runs say what is owed and by
+    // when (staff/super-due.ts). A quarterly row here carried a date months after the real one, so none is written for those quarters.
+    const quarterlySuper = period_start.toISOString().slice(0, 10) < PAYDAY_SUPER.from
     const superDueDate = new Date(dueDate.getTime() + 28 * 86400000)
 
     const superUnsaved: string[] = []
-    for (const [staffId, staff] of Object.entries(staffEarnings)) {
+    for (const [staffId, staff] of Object.entries(quarterlySuper ? staffEarnings : {})) {
       if (noRate.has(staffId)) continue   // part of their pay is unknown, so what they are owed is too
       const superOwed = staff.earnings * superRate
       const { error: superErr } = await supabaseAdmin
@@ -248,8 +251,7 @@ export class BasAgent extends BaseAgent {
           ordinary_time_earnings: Math.round(staff.earnings * 100) / 100,
           super_rate_pct: superRatePct,
           super_amount_owed: Math.round(superOwed * 100) / 100,
-          // M15 — pay from 1 July 2026 has no quarterly date: super is due after each pay (the pay run says when).
-          payment_due_date: period_start.toISOString().slice(0, 10) >= PAYDAY_SUPER.from ? null : superDueDate.toISOString().slice(0, 10),
+          payment_due_date: superDueDate.toISOString().slice(0, 10),
           // status is left out on purpose: a new row starts as 'pending' (the column default; 'unpaid' is not
           // allowed) and a row the owner has marked paid stays paid when the figures are refreshed.
         }, { onConflict: 'business_id,staff_member_id,period_start' })
