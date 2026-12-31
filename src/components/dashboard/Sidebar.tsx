@@ -344,7 +344,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   async function handleSignOut() {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
-    await supabase.auth.signOut({ scope: 'local' });
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) console.error('[sign-out]', signOutError.message);
     window.location.href = '/login';
   }
 

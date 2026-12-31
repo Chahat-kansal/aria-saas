@@ -13,6 +13,8 @@ const TRIAL_DAYS = 14
  * Active shop: the screens open whatever user_active_business says, while the database checks read
  * TEST_BUSINESS_ID. Setting one from the other is what makes them the same shop.
  *
+ * Stock: every run sells something and nothing restocked it, so both products sat at 0 and could not be tapped.
+ *
  * Writes only to a seeded fixture that the test account owns; anything else throws.
  */
 export async function prepareTestShop(db: SupabaseClient, email: string): Promise<string> {
@@ -32,5 +34,9 @@ export async function prepareTestShop(db: SupabaseClient, email: string): Promis
   const { error: activeErr } = await db.from('user_active_business')
     .upsert({ user_id: user.id, business_id: id }, { onConflict: 'user_id' })
   if (activeErr) throw new Error('[test-shop] could not make it the active shop: ' + activeErr.message)
+
+  const { error: stockErr } = await db.from('pos_products')
+    .update({ stock_quantity: 100 }).eq('business_id', id).eq('is_active', true)
+  if (stockErr) throw new Error('[test-shop] could not restock the test shop: ' + stockErr.message)
   return id
 }

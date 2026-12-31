@@ -31,7 +31,8 @@ export default function SettingsClient() {
   }
 
   async function handleSignOut() {
-    await supabase.auth.signOut({ scope: 'local' });
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) console.error('[sign-out]', signOutError.message);
     window.location.href = '/login';
   }
 

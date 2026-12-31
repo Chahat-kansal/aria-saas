@@ -50,7 +50,7 @@ test.describe('POS terminal — UI smoke', () => {
     if (!await openPOSTerminal(page)) return
     const grid = page.locator('.pos-product-grid')
     await expect(grid).toBeVisible({ timeout: 10_000 })
-    const productTile = grid.locator('button, [role="button"]').first()
+    const productTile = grid.locator('[data-product-id]').first()
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     await productTile.click()
     // Price must appear — not just "any text"
@@ -82,7 +82,7 @@ test.describe('POS sale integrity — DB assertions', () => {
     // Get first product from the grid for the sale
     const grid = page.locator('.pos-product-grid')
     await expect(grid).toBeVisible({ timeout: 10_000 })
-    const productTile = grid.locator('button, [role="button"]').first()
+    const productTile = grid.locator('[data-product-id]').first()
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     const productName = await productTile.textContent()
     await productTile.click()
