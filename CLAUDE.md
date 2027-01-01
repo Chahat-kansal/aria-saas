@@ -96,7 +96,7 @@ surface**, gated or disclaimed or not. Structured owner fields only. Same for pr
 - Stage explicit paths. Never `git add -A`: it has swept junk and binaries into commits.
 - Mega-sprint: one commit per phase, ONE push when the run ends. Ad-hoc prompt: one commit, one push.
 - After a push, `git log origin/main..HEAD` MUST be empty. Never end a session with unpushed commits.
-- Vercel builds only `main` (about US$0.28 a build). A branch gets a preview only if its newest commit message contains `[preview]`: add it once, when someone will look at it. Batch pushes to `main` too.
+- **Vercel spend (Chahat, 1 Jan 2027):** every build costs about US$0.28 and he is over budget. Vercel builds only `main`. A branch builds only if its newest commit message contains `[preview]`: leave it OFF by default, and use it once per batch, when Chahat is about to look. Batch pushes to `main`.
 - `npm run check:live` is the last gate of every sprint. "It built" is not "it works".
 - Commits go via `git push` so the pre-push hook runs. Never `--no-verify`.
 - If the build fails and you cannot fix it: STOP, do not commit, report the exact error.
