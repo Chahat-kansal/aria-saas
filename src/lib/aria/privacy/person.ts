@@ -92,7 +92,7 @@ async function keysOf(bid: string, who: Who): Promise<Keys> {
     const r = must<Row | null>('the customer', await db().from(who.kind === 'customer' ? 'pos_customers' : 'customers').select(who.kind === 'customer' ? CUSTOMER : 'id, name, phone, email').eq('id', who.id).eq('business_id', bid).maybeSingle() as never)
     if (!r) throw new PersonError('This customer was not found.', 404)
     ;({ name, phone, email } = who.kind === 'customer' ? person(r, bid) : { name: String(r.name ?? ''), phone: (r.phone as string | null) ?? null, email: (r.email as string | null) ?? null })
-    if (who.kind === 'customer') records = [r, ...(must<Row[]>('joined records', await db().from('pos_customers').select(CUSTOMER).eq('business_id', bid).eq('merged_into', who.id)) ?? [])]
+    if (who.kind === 'customer') records = [r, ...(must<Row[]>('joined records', await allRows<Row>(db().from('pos_customers').select(CUSTOMER).eq('business_id', bid).eq('merged_into', who.id).order('id') as never)) ?? [])]
     else crm = [r]
   }
   let phoneKeys = [...new Set([phone, ...records.map(r => person(r, bid).phone)].flatMap(x => x ? waysToWrite(x) : []))], emailKeys = [...new Set([email, ...records.map(r => person(r, bid).email)].flatMap(x => x ? [x.trim(), x.trim().toLowerCase()] : []))]
@@ -108,7 +108,7 @@ async function keysOf(bid: string, who: Who): Promise<Keys> {
   const customer = records.map(r => String(r.id)), identity = [...new Set(records.map(r => r.loyalty_identity_id).filter(Boolean))] as string[]
   const links = customer.length ? must<Row[]>('community links', await allRowsFor<Row>(customer, some => db().from('community_member_loyalty_links').select('id, member_id').eq('business_id', bid).in('customer_id', some).order('id') as never)) ?? [] : []
   const full = name.trim().split(/\s+/).length > 1 && name.trim().length >= 5 ? name.trim() : null
-  const namesakes = full ? (must<Row[]>('names', await db().from('pos_customers').select('id, name, deleted_at').eq('business_id', bid).ilike('name', like(full))) ?? []).filter(r => !mine.has(r.id) && !r.deleted_at && String(r.name).toLowerCase() === full.toLowerCase()).length : 0
+  const namesakes = full ? (must<Row[]>('names', await allRows<Row>(db().from('pos_customers').select('id, name, deleted_at').eq('business_id', bid).ilike('name', like(full)).order('id') as never)) ?? []).filter(r => !mine.has(r.id) && !r.deleted_at && String(r.name).toLowerCase() === full.toLowerCase()).length : 0
   if (name && !full) notes.push(`“${name}” is one short name, so what Aria wrote is searched for the phone number and email only.`)
   if (namesakes) notes.push(`Another customer is also called ${full}, so what Aria wrote is searched for the phone number and email only.`)
   return { name, phone, email, customer, crm: crm.map(r => String(r.id)), phoneKeys, emailKeys, member: [...new Set(links.map(l => String(l.member_id)))], identity, records, notes, words: [...(full && !namesakes ? [full] : []), ...phoneKeys.filter(x => x.replace(/\D/g, '').length >= 8), ...emailKeys] }

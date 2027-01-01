@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useStepUp } from '@/components/security/useStepUp'
+import { saveFetch } from '@/lib/api/save-fetch'
 import type { Found, Look, Removed, Who } from '@/lib/aria/privacy/person'
 
 // M92 — one customer's data: find, see, give them a copy, remove. Nothing typed here is ever put in an address.
@@ -21,7 +22,8 @@ export default function OneCustomerPage() {
 
   const ask = useCallback(async (body: Record<string, unknown>, guarded = false) => {
     setErr(null)
-    const r = await (guarded ? stepUpFetch : fetch)('/api/customers/privacy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+    const send = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    const r = await (guarded ? stepUpFetch('/api/customers/privacy', send) : saveFetch('/api/customers/privacy', { ...send, inline: true, alone: true })).catch(() => null)
     const j = await r?.json().catch(() => null) as Record<string, unknown> | null
     if (r?.status === 428) return null // the sign-in was closed: nothing happened
     if (!r?.ok && !(j && 'result' in j)) { setErr(String(j?.error ?? 'No connection. Try again.')); return null }
@@ -77,7 +79,7 @@ export default function OneCustomerPage() {
         <section style={card} role="status">
           <h2 style={h2}>{done.done ? 'Removed' : 'It stopped part of the way'}</h2>
           <p style={sub}>{done.done ? `${done.removed} removed, ${done.cleaned} kept without the person. This cannot be undone.` : `It stopped at “${done.failed}”. ${done.removed} removed and ${done.cleaned} kept without the person so far. Nothing else was touched. Find them again and press Remove again to finish.`}</p>
-          {done.done && done.left.lines.length > 0 && <><p style={{ ...sub, marginTop: 10, color: 'var(--text-primary)' }}>What stays, and why. You can tell them this.</p><ul style={{ ...sub, paddingLeft: 18, margin: '4px 0 0' }}>{done.left.lines.map((l, i) => <li key={i}>{l.label}: {l.why}</li>)}</ul></>}
+          {done.done && done.left.lines.length > 0 && <><p style={{ ...sub, marginTop: 10, color: 'var(--text-primary)' }}>What stays, and why. You can tell them this.</p><ul style={{ ...sub, paddingLeft: 18, listStyle: 'disc', margin: '4px 0 0' }}>{done.left.lines.map((l, i) => <li key={i}>{l.label}: {l.why}</li>)}</ul></>}
         </section>
       )}
 
@@ -105,7 +107,7 @@ export default function OneCustomerPage() {
                 </div>))}
             </div>))}
           <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', margin: '18px 0 4px' }}>Not reached from here</h3>
-          <ul style={{ ...sub, paddingLeft: 18, margin: 0 }}>{list.not_reached.map(n => <li key={n}>{n}</li>)}</ul>
+          <ul style={{ ...sub, paddingLeft: 18, listStyle: 'disc', margin: 0 }}>{list.not_reached.map(n => <li key={n}>{n}</li>)}</ul>
         </section>
 
         {going && <section style={card}>
