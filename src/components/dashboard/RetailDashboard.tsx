@@ -18,6 +18,7 @@ import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 import { stockVerdict } from '@/lib/aria/all-clear-verdict';
 import { useLook } from '@/lib/ui/look';
 import NextHome from './next/NextHome';
+import { MadeTodayCard } from '@/components/money/MadeTodayCard';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; track_stock?: boolean | null; track_inventory?: boolean | null; }
@@ -265,6 +266,9 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
 
       {/* ─── Customer-facing surfaces + What's new ───────────── */}
       <CustomerSurfaces />
+
+      {/* MS-MONEY — one honest figure for the day, with its sums. */}
+      <MadeTodayCard businessId={business.id} />
 
       {/* ─── Section 2: Live Business Pulse ──────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
