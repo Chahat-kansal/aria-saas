@@ -23,7 +23,7 @@ const BANK_ON_FILE = 'Your bank details are already on file. To change them, tal
 const no = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: { 'cache-control': 'no-store' } })
 
 async function _GET(req: Request, { params }: Ctx) {
-  const rl = await rateLimit('join:' + clientIp(req), 120, 900)
+  const rl = await rateLimit('join:' + clientIp(req), 120, 900, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const a = await packFromToken((await params).token)
   if (!a) return no(GONE, 404)

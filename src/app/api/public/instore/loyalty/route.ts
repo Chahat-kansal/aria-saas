@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     // kiosk, not ownership of the typed email, so the lookup below must never surface whose email
     // it was matched against. Scope a lookup-specific limit on top of the endpoint itself, since a
     // kiosk session could otherwise be used to probe many emails in a row.
-    const rl = await rateLimit('instore-loyalty:' + clientIp(req) + ':' + business_id, 15, 60)
+    const rl = await rateLimit('instore-loyalty:' + clientIp(req) + ':' + business_id, 15, 60, { failClosed: false })
     if (!rl.allowed) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } })
     }

@@ -10,7 +10,7 @@ async function _GET(req: Request, { params }: { params: { tracking_number: strin
   const tn = params.tracking_number;
   if (!tn) return NextResponse.json({ error: 'tracking_number required' }, { status: 400 });
 
-  const rl = await rateLimit(`track:${clientIp(req)}`, 60, 60);
+  const rl = await rateLimit(`track:${clientIp(req)}`, 60, 60, { failClosed: false });
   if (!rl.allowed) return tooManyRequests(rl.retryAfter);
 
   // Public lookup — no auth, only return safe fields

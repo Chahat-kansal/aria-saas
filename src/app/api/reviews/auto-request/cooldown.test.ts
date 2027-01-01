@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
 
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, texts: 0 }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t) } }))
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t), rpc: async () => ({ data: [{ allowed: true, current_count: 1, retry_after: 0 }], error: null }) /* M82: with no limiter nothing is sent */ } }))
 vi.mock('@/lib/auth/cron', () => ({ verifyCronAuth: () => null }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: async () => { h.texts++; return { ok: true } } }))
 import { POST } from './route'

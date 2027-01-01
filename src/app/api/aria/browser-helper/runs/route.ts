@@ -47,7 +47,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId, userId }: Busine
   const draftId = parsed.data.draft_id
   const domain = normaliseSiteDomain(parsed.data.domain)
   if (!/^[0-9a-f-]{36}$/i.test(draftId) || !domain) return NextResponse.json({ error: 'draft_id and domain required' }, { status: 400, headers: NO_STORE })
-  const rl = await rateLimit('browser-helper:run:' + businessId, 6, 3600)
+  const rl = await rateLimit('browser-helper:run:' + businessId, 6, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const out = await runCartFill({ businessId, userId, draftId, domain })
   const status = out.status === 'stopped_before_checkout' ? 200 : out.status === 'refused' ? 409 : 502

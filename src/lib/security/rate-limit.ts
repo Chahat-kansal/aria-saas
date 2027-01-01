@@ -2,8 +2,8 @@
 // (The existing @upstash/ratelimit helper in @/lib/rate-limit fails OPEN when Upstash isn't configured,
 // so this Supabase-backed limiter is the always-on baseline for auth/abuse routes.)
 //
-// fail-OPEN by default (a limiter-store hiccup must not take down the app); pass { failClosed: true }
-// for auth/OTP/PIN where security outranks availability.
+// M82 — every caller says what happens when the store does not answer; there is no default. { failClosed: true } for signing in, codes and PINs,
+// for anything that sends to a customer by itself, and for anything that spends on a model; { failClosed: false } where a store hiccup must not take the page down.
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 
@@ -24,7 +24,7 @@ export async function rateLimit(
   key: string,
   limit: number,
   windowSec: number,
-  opts: { failClosed?: boolean } = {},
+  opts: { failClosed: boolean },
 ): Promise<RateLimitResult> {
   try {
     const { data, error } = await supabaseAdmin.rpc('rate_limit_hit', {

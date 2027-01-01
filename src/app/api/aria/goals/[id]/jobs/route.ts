@@ -45,7 +45,7 @@ async function _POST(req: Request, ctx: Ctx, { businessId: bid }: BusinessContex
   const { goal, failed } = await goalOf(bid, id)
   if (failed) return NextResponse.json({ error: 'That goal could not be read, so nothing was started.' }, { status: 500 })
   if (!goal || goal.status === 'archived') return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const rl = await limit('goal:jobs:' + bid, { requests: 5, window: '10 m' })
+  const rl = await limit('goal:jobs:' + bid, { requests: 5, window: '10 m', whenDown: 'refuse' })
   if (!rl.ok) return NextResponse.json({ error: 'Several jobs were started just now. Give them a few minutes.' }, { status: 429 })
   const now = new Date().toISOString()
   const { data, error } = await supabaseAdmin.from('aria_user_tasks').insert(jobs.list.map(j => ({
