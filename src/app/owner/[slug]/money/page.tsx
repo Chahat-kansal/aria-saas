@@ -27,10 +27,10 @@ export default function OwnerMoneyPage() {
       {top}
       <h1 style={{ fontSize: 28, fontWeight: 700, margin: '4px 0 0' }}>Money</h1>
 
-      <section style={box}><Head>Takings today</Head><div style={big}>{dollars(t.takings - t.refunds)}</div>
+      <section style={box}><Head>Takings today{d.day_words ? ` (${d.day_words})` : ''}</Head><div style={big}>{dollars(t.takings - t.refunds)}</div>
         <p style={small}>{t.transactions} {t.transactions === 1 ? 'sale' : 'sales'}{t.refunds > 0 ? `, less ${dollars(t.refunds)} refunded` : ''}. Includes GST.{d.day_note ? ' ' + d.day_note : ''}</p></section>
 
-      <section style={box}><Head>Made today, so far</Head><div style={{ ...big, fontSize: t.certain === 'not_known' ? 18 : 24 }}>{t.headline}</div>
+      <section style={box}><Head>Made today, so far{d.day_words ? ` (${d.day_words})` : ''}</Head><div style={{ ...big, fontSize: t.certain === 'not_known' ? 18 : 24 }}>{t.headline}</div>
         {t.missing.map(m => <div key={m.key + m.real_is} style={{ borderTop: '1px solid ' + BORDER, marginTop: 8, paddingTop: 8 }}><p style={{ ...small, margin: 0, color: INK }}>{m.says}</p>
           {m.key === 'fees' ? d.can_edit && <TypedFigure businessId={business.id} field="card_fee_pct" label={m.fix!.label} unit="% of each card sale" onSaved={load} accent={INK} /> : m.fix && <Link href={m.fix.href} style={link}>{m.fix.label}</Link>}</div>)}
         <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 600, minHeight: 44, display: 'list-item', paddingTop: 10 }}>Show the sums</summary><Sums made={t} minus="#b91c1c" soft={SUBTEXT} rule={'1px solid ' + BORDER} /></details>

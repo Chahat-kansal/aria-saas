@@ -47,7 +47,7 @@ const QUICK_ACTIONS = [
 
 // M23 — the pulse and the chart show the same 15 venue days, so they share one answer.
 const SALES_15 = '/api/pos/reports?days=15';
-type SalesSeries = { daily?: DayTotal[] | null; today?: string | null };
+type SalesSeries = { daily?: DayTotal[] | null; today?: string | null; /** Only for a shop that closes after midnight. */ trading_day?: string };
 
 function PulseSkeleton() {
   return (
@@ -279,7 +279,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
             {/* TODAY */}
             <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Revenue today</p>
+                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Revenue today{series.data?.trading_day ? ` (${series.data.trading_day})` : ''}</p>
                 <TruthBadge grounding="verified" />
               </div>
               <div className="flex items-end gap-3 mb-1">

@@ -22,7 +22,7 @@ export function MoneyCard({ businessId, slug }: { businessId: string; slug: stri
   return (
     <Link href={'/owner/' + slug + '/money'} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: '#fff', border: '1px solid ' + BORDER, borderRadius: 16, padding: 16, marginBottom: 20, textDecoration: 'none', color: INK, minHeight: 84 }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, color: SUBTEXT }}>Made today, so far</div>
+        <div style={{ fontSize: 13, color: SUBTEXT }}>Made today, so far{data && data !== 'failed' && data.day_words ? ` (${data.day_words})` : ''}</div>
         <div style={{ fontWeight: 700, fontSize: data && data !== 'failed' && data.today.certain !== 'not_known' ? 24 : 16, lineHeight: 1.25, marginTop: 2, overflowWrap: 'anywhere' }}>{data === null ? 'Adding up…' : data === 'failed' ? 'Couldn’t add it up just now' : data.today.headline}</div>
         {data && data !== 'failed' && data.today.certain !== 'not_known' && data.today.missing[0] && <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 2 }}>{data.today.missing.map(m => m.short).join(', ')}</div>}
       </div>

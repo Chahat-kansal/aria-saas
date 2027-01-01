@@ -36,7 +36,7 @@ export function MadeTodayCard({ businessId, open: startOpen = false, background 
   const t = d.today, before = [d.yesterday, d.last_week, d.week]
   return (
     <section ref={box} id="money" style={{ ...frame, scrollMarginTop: 80 }} aria-label="Made today">
-      <div style={{ fontSize: 13, color: dim }}>Made today, so far</div>
+      <div style={{ fontSize: 13, color: dim }}>Made today, so far{d.day_words ? ` (${d.day_words})` : ''}</div>
       <div style={{ fontSize: t.certain === 'not_known' ? 20 : 30, fontWeight: 700, lineHeight: 1.2, marginTop: 4, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{t.headline}</div>
       <p style={{ fontSize: 13, color: dim, margin: '6px 0 0' }}>From {dollars(t.takings - t.refunds)} in sales, less GST, what the goods cost, wages and today’s share of your monthly costs.{d.day_note ? ' ' + d.day_note : ''}</p>
       {t.missing.length > 0 && <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{t.missing.map(m => (

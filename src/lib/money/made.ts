@@ -132,6 +132,9 @@ export function madeIn(x: MoneyInput, key: string, label: string, from: string, 
   return { key, label, from, to, takings: r2(takings), refunds: r2(refunds), transactions, lines, costs, made, certain, headline, missing, notes }
 }
 
+/** 'trading day, to 2 am'. Empty for a shop whose day ends at midnight. */
+export const tradingDayWords = (over: number): string => over > 0 ? `trading day, to ${Math.floor(over / 60) % 12 || 12}${over % 60 ? ':' + String(over % 60).padStart(2, '0') : ''} am` : ''
+
 export interface Cash { balance: number; as_of: string | null; from: 'bank' | 'typed' }
 export interface CashDays { days: number | null; at_most: boolean; per_day: number | null; says: string }
 /** How long the cash would pay the bills if nothing came in, at what the last seven full days cost. */

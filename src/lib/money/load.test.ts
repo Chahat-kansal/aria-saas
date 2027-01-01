@@ -22,7 +22,9 @@ vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async 
 vi.mock('@/lib/staff/rostered', () => ({ loadTeamDays: async () => ({ shifts: h.t.roster ?? [], open: [], removed: [], publishedWeeks: new Set() }) }))
 vi.mock('@/lib/staff/cover', () => ({ payFor: async (_b: string, _s: string, list: Array<{ id: string }>) => new Map(list.map(s => [s.id, 8000])) }))
 vi.mock('@/lib/staff/super-due-load', () => ({ loadSuper: async () => ({ aside: { total_cents: 5000, unknown: [] }, next: null, coming: { building_wages_cents: 10000, unpriced_hours: 0 } }) }))
-import { salesToday } from './trading-day'
+import { salesToday, tradingWindow } from './trading-day'
+import { venueDailySeries } from '@/lib/pos/daily-series'
+import { toAESTEnd, toAESTStart } from '@/lib/date-au'
 import { loadMoney, loadPhoneMoney } from './load'
 import { getRevenueByDay } from '@/lib/aria/revenue-snapshot'
 
@@ -68,8 +70,18 @@ describe('the reads behind Made today', () => {
     expect(await t('2026-12-17T15:45:00Z')).toEqual(['2026-12-17', 55]) // 11.45 pm Thursday in Perth; Melbourne is already on Friday
     expect((await loadMoney(B, now)).today.takings).toBe((await salesToday(B, now)).revenue)
     h.t.business_hours = [0, 1, 2, 3, 4, 5, 6].map(d => ({ id: 'h' + d, business_id: B, day_of_week: d, open_time: '17:00:00', close_time: '02:00:00', is_closed: false }))
+    expect((await loadMoney(B, now)).day_words).toBe('trading day, to 2 am')
     h.t.pos_sales.push(sale('small', 11, '2026-12-17T17:00:00Z')) // 1 am Friday is still Thursday night
     expect(await t('2026-12-17T17:30:00Z')).toEqual(['2026-12-17', 66]); expect((await loadMoney(B, now)).yesterday.takings).toBe(66); expect((await t('2026-12-18T10:00:00Z'))[1]).toBe(330)
+  })
+  it('Home’s series goes by the same day, and an ordinary shop’s is untouched', () => {
+    const rows = [{ created_at: '2026-12-17T17:00:00Z', total_amount: 11 }], fill = { from: '2026-12-17', to: '2026-12-18' }
+    expect(venueDailySeries(rows, 'Australia/Perth', fill, 120).map(d => d.revenue)).toEqual([11, 0]); expect(venueDailySeries(rows, 'Australia/Perth', fill).map(d => d.revenue)).toEqual([0, 11])
+    expect(tradingWindow('2026-12-17', '2026-12-18', 'Australia/Perth', 0)).toEqual({ start: toAESTStart('2026-12-17', 'Australia/Perth'), end: toAESTEnd('2026-12-18', 'Australia/Perth') })
+    expect(tradingWindow('2026-12-17', '2026-12-17', 'Australia/Perth', 120)).toEqual({ start: '2026-12-16T18:00:00.000Z', end: expect.stringMatching(/^2026-12-17T17:59:59/) })
+    for (const f of ['reports', 'revenue-comparison']) expect(readFileSync(`src/app/api/pos/${f}/route.ts`, 'utf8')).toContain('dayRunsOver(')
+    for (const f of ['bas', 'finance', 'xero']) { expect(readFileSync(`src/app/dashboard/${f}/page.tsx`, 'utf8')).toContain('<CalendarDateNote />') }
+    for (const f of ['compliance/bas', 'finance/overview']) expect(readFileSync(`src/app/api/${f}/route.ts`, 'utf8')).not.toMatch(/dayRunsOver|tradingWindow/)
   })
   it('a read that fails is an error, not $0', async () => { h.fail = 'pos_timesheets'; await expect(loadMoney(B, now)).rejects.toThrow('pos_timesheets') })
   it('the chat, the cards and the phone use this one sum', () => {

@@ -16,7 +16,7 @@ import { shiftInstant } from '@/lib/staff/roster-shape'
 import { paidOn } from '@/lib/staff/pay-paid-notes'
 import { loadSuper } from '@/lib/staff/super-due-load'
 import { tradingDate } from './trading-day'
-import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
+import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
 
 /** Clocked in longer ago than this and never out: somebody forgot. */
 const STUCK_HOURS = 16
@@ -36,7 +36,7 @@ export async function saveTyped(businessId: string, change: { cash?: number | nu
 
 export interface ShopMoney { name: string; today: Made }
 export interface MoneyView {
-  day: string; weekday: string; /** Said when the day does not end at midnight. */ day_note: string | null; as_of: string
+  day: string; weekday: string; /** Said when the day does not end at midnight. */ day_note: string | null; /** 'trading day, to 2 am', or empty. */ day_words: string; as_of: string
   today: Made; yesterday: Made; week: Made; last_week: Made
   /** Two or more shops: each one before the shared monthly costs. */ shops: ShopMoney[]
   cash: (Cash & { accounts: number }) | null; cash_days: CashDays; card_fee_pct: number | null
@@ -113,12 +113,11 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
   const cash = cashAccounts.length ? { balance: cashAccounts.reduce((t, b) => t + Number(b.balance), 0), as_of: cashAccounts.map(b => b.last_synced_at).filter((d): d is string => !!d && Number.isFinite(Date.parse(d))).map(d => toAESTWallClock(d, tz).toISOString().slice(0, 10)).sort()[0] ?? null, from: 'bank' as const, accounts: cashAccounts.length }
     : typed.cash ? { balance: typed.cash.amount, as_of: typed.cash.on, from: 'typed' as const, accounts: 0 } : null
   return {
-    day, weekday, as_of: z, day_note: over ? `Your day runs to ${clock(over / 60_000)}, from your opening hours, so late sales count for the night they belong to.` : null,
+    day, weekday, as_of: z, day_note: over ? `Your day runs past midnight, from your opening hours, so late sales count for the night they belong to.` : null, day_words: tradingDayWords(over / 60_000),
     today: madeIn(x, 'today', 'Today so far', day, day), yesterday: madeIn(x, 'yesterday', 'Yesterday', yesterday, yesterday), week: madeIn(x, 'week', 'This week so far', mondayOf(day), day), last_week: madeIn(x, 'last_week', `Last ${weekday}, whole day`, first, first),
     shops, cash, cash_days: cashDays(cash, madeIn(x, 'seven', 'Last seven full days', first, yesterday)), card_fee_pct: typed.card_fee_pct,
   }
 }
-const clock = (m: number) => `${Math.floor(m / 60) % 12 || 12}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''} am`
 const cardPart = (s: MoneySaleRow) => s.payment_method === 'split' ? Number(s.split_card) || 0 : s.payment_method === 'card' || s.payment_method === 'eftpos' ? Number(s.total_amount) || 0 : 0
 
 /** A refund's own GST, else the same share as the sale it came from, else not known. */

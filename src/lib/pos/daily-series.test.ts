@@ -60,6 +60,8 @@ function chain(table: string) {
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) }, from: chain }),
 }))
+// MS-MONEY: the route also asks for opening hours now. None here = an ordinary day, midnight to midnight.
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: () => ({ select: () => ({ eq: async () => ({ data: [], error: null }) }) }) } }))
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 
