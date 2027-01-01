@@ -207,8 +207,8 @@ export default function MenuClient({
   const [checkoutError, setCheckoutError] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
   /** A card order placed but not paid: paying again opens the same payment, never a second order. */
-  const [unpaid, setUnpaid] = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number; basket: string } | null>(null)
-  const [stripeModal,   setStripeModal]   = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number } | null>(null)
+  const [unpaid, setUnpaid] = useState<{ clientSecret: string; publishableKey: string; account?: string; orderNumber: string; total: number; basket: string } | null>(null)
+  const [stripeModal,   setStripeModal]   = useState<{ clientSecret: string; publishableKey: string; account?: string; orderNumber: string; total: number } | null>(null)
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [modalMods, setModalMods] = useState<Record<string, string[]>>({})
   const [dietaryFilter, setDietaryFilter] = useState<Set<string>>(new Set())
@@ -234,7 +234,7 @@ export default function MenuClient({
       const form = sessionStorage.getItem(FORM_KEY)
       if (form) {
         sessionStorage.removeItem(FORM_KEY)
-        setCheckoutForm(f => ({ ...f, ...(JSON.parse(form) as Partial<typeof f>) }))
+        setCheckoutForm(f => { const was = { ...f, ...(JSON.parse(form) as Partial<typeof f>) }; return was.payment_method === 'pay_online' && !venue.cardPay ? { ...was, payment_method: 'pay_on_pickup' } : was })
         if (saved) setShowCheckout(true)
       }
     } catch { /* private mode — the cart simply does not survive, as before */ }
@@ -443,7 +443,7 @@ export default function MenuClient({
 
     // Card payment — show Stripe modal to collect card details
     if (res.stripe_client_secret) {
-      const due = { clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) }
+      const due = { clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, account: res.stripe_account, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) }
       setUnpaid({ ...due, basket }); setStripeModal(due)
       setOrdering(false)
       return
@@ -1136,7 +1136,7 @@ export default function MenuClient({
                   { value: 'pay_on_pickup', label: venue.delivery ? '💵 Pay on pickup / delivery' : '💵 Pay on pickup', sub: null },
                   { value: 'pay_online',    label: '💳 Pay now by card', sub: 'Secured by Stripe — your card details are encrypted' },
                   { value: 'pay_payid',     label: '🏦 PayID / bank transfer', sub: 'PayID shown after ordering · Staff confirm when payment arrives' },
-                ].filter(o => o.value !== 'pay_payid' || venue.payId).map(({ value, label, sub }) => (
+                ].filter(o => (o.value !== 'pay_payid' || venue.payId) && (o.value !== 'pay_online' || venue.cardPay)).map(({ value, label, sub }) => (
                   <button key={value} onClick={() => setCheckoutForm(f => ({ ...f, payment_method: value }))}
                     style={{ padding: '12px 16px', borderRadius: 14, border: '2px solid ' + (checkoutForm.payment_method === value ? LIME : BORDER), background: checkoutForm.payment_method === value ? LIME + '18' : WHITE, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: INK, textAlign: 'left' as const, fontFamily: SANS }}>
                     <span style={{ display: 'block' }}>{label}</span>
@@ -1200,6 +1200,7 @@ export default function MenuClient({
         <StripePaymentModal
           clientSecret={stripeModal.clientSecret}
           publishableKey={stripeModal.publishableKey}
+          account={stripeModal.account}
           orderNumber={stripeModal.orderNumber}
           total={stripeModal.total}
           onSuccess={handleStripeSuccess}

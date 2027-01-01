@@ -36,9 +36,10 @@ interface PlaceOrderResponse {
   total?: number
   stripe_client_secret?: string
   stripe_publishable_key?: string
+  stripe_account?: string
 }
 interface Form { how: 'pickup' | 'delivery'; address: string; note: string; name: string; pay: 'pay_on_pickup' | 'pay_online' | 'pay_payid' }
-interface Due { clientSecret: string; publishableKey: string; orderNumber: string; total: number; basket: string }
+interface Due { clientSecret: string; publishableKey: string; account?: string; orderNumber: string; total: number; basket: string }
 
 /** One of a few answers; the whole row is the button. */
 function Choice({ on, title, sub, onClick }: { on: boolean; title: string; sub?: string; onClick: () => void }) {
@@ -63,6 +64,8 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
   askName?: boolean
 }) {
   const { words } = useVenue()
+  // MS-MONEY (M93d) — card payment only where the shop's own Stripe is connected; otherwise the order is paid at the shop.
+  const cardPay = venue?.cardPay === true
   const [items, setItems] = useState<CartItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [placing, setPlacing] = useState(false)
@@ -82,10 +85,10 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
       if (raw) setItems(JSON.parse(raw) as CartItem[])
       // Back from signing in: what was typed is still here.
       const typed = sessionStorage.getItem('aria_checkout_' + slug)
-      if (typed) { sessionStorage.removeItem('aria_checkout_' + slug); setForm(f => ({ ...f, ...(JSON.parse(typed) as Partial<Form>) })) }
+      if (typed) { sessionStorage.removeItem('aria_checkout_' + slug); setForm(f => { const was = { ...f, ...(JSON.parse(typed) as Partial<Form>) }; return was.pay === 'pay_online' && !cardPay ? { ...was, pay: 'pay_on_pickup' as const } : was }) }
     } catch { /* ok */ }
     setLoaded(true)
-  }, [slug])
+  }, [slug, cardPay])
 
   const persist = (next: CartItem[]) => {
     try {
@@ -177,7 +180,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
       try { sessionStorage.setItem('aria_last_order:' + slug, orderNumber) } catch { /* private window */ }
       if (data.stripe_client_secret) {
         // The cart stays until it is paid, so closing the payment does not lose the order.
-        setDue({ clientSecret: data.stripe_client_secret, publishableKey: data.stripe_publishable_key ?? '', orderNumber, total: charged, basket })
+        setDue({ clientSecret: data.stripe_client_secret, publishableKey: data.stripe_publishable_key ?? '', account: data.stripe_account, orderNumber, total: charged, basket })
         setPaying(true); setPlacing(false)
         return
       }
@@ -292,7 +295,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
           <div role="radiogroup" aria-label="How you pay" style={{ display: 'grid', gap: 8 }}>
             <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>How you pay</h2>
             <Choice on={form.pay === 'pay_on_pickup'} title={form.how === 'delivery' ? 'Pay when it arrives' : 'Pay at pickup'} onClick={() => set({ pay: 'pay_on_pickup' })} />
-            <Choice on={form.pay === 'pay_online'} title="Pay now by card" sub="Your card details go straight to Stripe" onClick={() => set({ pay: 'pay_online' })} />
+            {cardPay && <Choice on={form.pay === 'pay_online'} title="Pay now by card" sub="Your card details go straight to Stripe" onClick={() => set({ pay: 'pay_online' })} />}
             {venue?.payId && <Choice on={form.pay === 'pay_payid'} title="PayID or bank transfer" sub="We show the details after you order" onClick={() => set({ pay: 'pay_payid' })} />}
           </div>
         </div>
@@ -327,7 +330,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
       </div>
 
       {paying && unpaid && (
-        <StripePaymentModal clientSecret={unpaid.clientSecret} publishableKey={unpaid.publishableKey} orderNumber={unpaid.orderNumber} total={unpaid.total}
+        <StripePaymentModal clientSecret={unpaid.clientSecret} publishableKey={unpaid.publishableKey} account={unpaid.account} orderNumber={unpaid.orderNumber} total={unpaid.total}
           onClose={() => setPaying(false)} onSuccess={() => { clearCart(); follow(unpaid.orderNumber) }} />
       )}
       <CxTabBar slug={slug} active="cart" />

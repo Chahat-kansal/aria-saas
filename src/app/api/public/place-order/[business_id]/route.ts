@@ -7,14 +7,13 @@ import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
-import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase-fresh'
 import { businessToday } from '@/lib/date-au'
 import { isAlcohol, outsideHours, readAlcoholHours } from '@/lib/licence/alcohol'
 import { is18, lines18 } from '@/lib/licence/age'
 import { recordRefusal } from '@/lib/licence/age-store'
 
-const stripeOrders = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
+import { shopAccount, stripe } from '@/lib/payments/shop-stripe'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { isUnnamed } from '@/lib/loyalty/unnamed'
 import { linkOrCreateMembership } from '@/lib/loyalty/membership'
@@ -77,6 +76,15 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const { data: biz } = await sb.from('businesses').select('id, timezone, enterprise_policies').eq('id', business_id).eq('is_active', true).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
+
+  // MS-MONEY (M93d) — the card payment goes to the shop's own Stripe account or it is not offered: never to Aria's. Nothing is written yet.
+  const isCardPayment = (body.payment_method ?? '').startsWith('pay_online')
+  let payTo: string | null = null
+  if (isCardPayment) {
+    const r = await shopAccount(business_id).catch((e: Error) => { console.error('[place-order] card payment not checked:', e.message); return null })
+    if (!r?.ok) return NextResponse.json({ error: r ? 'This shop does not take card payments online. Please choose to pay at the shop.' : 'We could not start a card payment just now. Nothing was placed. Please try again, or pay at the shop.', card_off: true }, { status: r ? 409 : 503 })
+    payTo = r.account
+  }
 
   // ── Derive identity from session (not body) ──
   const { data: sessionCust } = await sb
@@ -192,7 +200,6 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const orderId = (order as { id: string }).id
   const bid = business_id
-  const isCardPayment = (body.payment_method ?? '').startsWith('pay_online')
 
   let earnCustomerId: string | null = null
   let earnSaleId: string | null = null
@@ -322,9 +329,9 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   let stripeClientSecret: string | null = null
 
-  if (isCardPayment) {
+  if (payTo) {
     try {
-      const pi = await stripeOrders.paymentIntents.create({
+      const pi = await stripe().paymentIntents.create({
         amount: Math.round(total * 100),
         currency: 'aud',
         metadata: {
@@ -336,7 +343,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
           customer_id: earnCustomerId ?? '',
         },
         automatic_payment_methods: { enabled: true },
-      }, { idempotencyKey: orderNumber })
+      }, { idempotencyKey: orderNumber, stripeAccount: payTo })
       stripeClientSecret = pi.client_secret
       noted(await sb.from('pos_online_orders').update({
         stripe_payment_intent_id: pi.id,
@@ -364,6 +371,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     ...(stripeClientSecret ? {
       stripe_client_secret: stripeClientSecret,
       stripe_publishable_key: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? '',
+      stripe_account: payTo,
     } : {}),
   })
 }

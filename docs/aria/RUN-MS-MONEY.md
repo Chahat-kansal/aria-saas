@@ -85,3 +85,46 @@ order by b.name, e.created_at, e.label;
 **Proof:** the full suite passes and types are clean. Six more deliberate breaks each turned a test red. The invoices page was opened at 384 and 1280, with the texts shown; Receipt Scan at 384 with no bills waiting. Not proved: a real email, text, Stripe payment or model read, and the list with a real bill in it.
 
 Sources read: Resend "List Attachments"; the ACCC and ASIC debt collection guideline (April 2021).
+
+## Fourth round (1 Jan 2027)
+
+This replaces the third round's decision about how a shop connects its own Stripe.
+
+**Done**
+1. **M93d, each shop's own Stripe.** Settings, Payments has "Connect your Stripe", for the owner only. Stripe's own page does the set-up. The card says not connected, needs more details, connected, or not switched on in Aria. It can disconnect. The account id is made by Stripe, read back from Stripe, and saved to `pos_outlets.stripe_account_id` only once Stripe says it can take payments. An id written there any other way is ignored (`lib/payments/shop-stripe.ts`).
+2. **Customers' card payments go to the shop's account or are not taken.** Online orders, gift cards, balance top-ups, invoices and payment links all use that one helper and are direct charges, so the money never passes through Aria. Last round's invoice payments passed through Aria's balance on the way; that is gone. With no account, online orders are paid at the shop, and gift cards and top-ups say card payment is not set up.
+3. **Refunds.** There were none in the code. Settings, Payments now lists online orders, gift cards and top-ups from the last 90 days, with a refund. The money goes back from the account that took it, Aria's included. For a gift card or top-up, only what is unspent goes back, and it is taken off the card or balance first.
+4. **Messages from Stripe.** New address `/api/webhooks/stripe-connect`. The signature is checked, the account must be that shop's, practice payments are ignored on the live site, the amount must be exact, and each counts once. The two old addresses still confirm payments made on Aria's account.
+
+**Left alone:** Aria's own subscriptions, image credits and reels usage. The old overdue emails ("FINAL NOTICE", "may be escalated") wait for the founder.
+
+**Two faults fixed on the way**
+- A top-up that failed to save answered "fine" to Stripe, so it was never sent again and the customer's money could be lost. It now asks Stripe to send it again.
+- An online order was marked paid without comparing the amount.
+
+**No database change.** Progress and refunds are in an `agent_settings` document, `shop_stripe`.
+
+**To switch on (the founder, in Stripe).** Until this is done, no shop can take a card online, Sip included.
+1. Turn on Connect.
+2. Add `https://www.ariaos.site/api/webhooks/stripe-connect` as a webhook for **connected accounts**, with `payment_intent.succeeded`, `account.updated` and `account.application.deauthorized`. Save its secret as `STRIPE_CONNECT_WEBHOOK_SECRET`.
+3. Optional: `STRIPE_CONNECT_CLIENT_ID`, so Disconnect also removes Aria's access at Stripe. Without it the owner is told how.
+
+Keep `STRIPE_WEBHOOK_SECRET_ORDERS` and `STRIPE_WEBHOOK_SECRET_PRELOAD` for older payments.
+
+**What I relied on in Stripe's documentation** (read 1 Jan 2027, copies dated 28 to 31 Dec 2026)
+| Page | Used for |
+|---|---|
+| connect/standard-accounts | "Standard" is now a legacy name; new platforms are pointed to Accounts v2, or v1 with controller properties. Set-up links work once and end in minutes. Coming back does not mean finished: ask for `details_submitted` and `charges_enabled` |
+| connect/migrate-to-controller-properties | The four settings equal to Standard: the shop pays Stripe's fees, Stripe carries losses and ID checks, full Stripe login. Used because this repo's Stripe library (16.12) has no types for Accounts v2 |
+| connect/direct-charges | Payment, card form and refund are all made as the shop's account |
+| connect/webhooks | Connected accounts need their own endpoint and secret; `account` names the shop; a live address also gets practice events |
+| connect/oauth-reference | Removing access needs the client id, and Stripe can refuse it for some accounts |
+
+**Not done**
+- A refund made inside Stripe itself is not read back, so a gift card refunded there still works in Aria.
+- Invoices and payment links are refunded in the shop's own Stripe, not on this list.
+- A shop that already has Stripe goes through Stripe's set-up page; linking an existing account by OAuth is not built.
+- Rejecting a paid online order does not refund it by itself. It never did.
+- A phone with an old copy of the menu open cannot load the card form. The order is saved and says not paid.
+
+**Proof:** full suite 9,891 green, types clean. Ten deliberate breaks: nine turned a test red at once; the one for an id written by hand did not, so that test was made stronger and then it did. Opened in the pretend shop: the settings page at 384 and 1280 (not connected), the refund list at 384 with one made-up order, the gift page at 384 (gift cards off). Not proved: anything against real Stripe, the connected and needs-more-details cards on screen, and the cart or checkout on screen.

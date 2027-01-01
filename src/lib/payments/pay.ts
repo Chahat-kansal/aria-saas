@@ -4,38 +4,30 @@
  * signed Stripe webhook calls; coming back from Stripe's page marks nothing. Server only.
  */
 import { randomUUID } from 'node:crypto'
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { publicOrigin } from '@/lib/public/site-url'
 import { makeLink, readLink } from '@/lib/staff/private-link'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { dollars } from '@/lib/money/made'
+import { shopAccount, stripe, type Ready } from './shop-stripe'
 
 export const INVOICE_KIND = 'invoice_payment', LINK_KIND = 'payment_link'
 export const MIN_CENTS = 100, MAX_CENTS = 2_000_000
 const HALF_HOUR = 1800, KEEP_PAID = 1000
 export interface PayLink { id: string; what: string; cents: number; state: 'open' | 'paid' | 'off'; made_at: string; paid_at: string | null }
-interface Session { id: string; cents: number; until: number }
+interface Session { id: string; account: string; cents: number; until: number }
 interface Paid { ref: string; cents: number; at: string; state: 'started' | 'settled' | 'check' }
 interface PayDoc { links: PayLink[]; sessions: Record<string, Session>; paid: Record<string, Paid> }
 const obj = <T>(v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, T>) } : {})
 const normalise = (raw: unknown): PayDoc => { const r = (raw ?? {}) as { links?: unknown; sessions?: unknown; paid?: unknown }; return { links: Array.isArray(r.links) ? r.links as PayLink[] : [], sessions: obj<Session>(r.sessions), paid: obj<Paid>(r.paid) } }
 const change = <R>(bid: string, fn: (d: PayDoc) => { doc: PayDoc; result?: R }) => mutateDoc<PayDoc, R>(bid, 'payment_links', normalise, fn)
 const load = async (bid: string) => normalise((await loadDoc(bid, 'payment_links')).config)
-const stripe = () => new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
 
-export type Ready = { ok: true; account: string } | { ok: false; why: string }
+export type { Ready }
 /** Can this business be paid by card? Says what is missing, in the owner's words. */
-export async function payReady(bid: string): Promise<Ready> {
-  if (!process.env.STRIPE_SECRET_KEY) return { ok: false, why: 'Stripe is not connected to Aria yet, so nobody can pay by card.' }
-  // Without the signed message from Stripe a payment could be taken and never recorded.
-  if (!process.env.STRIPE_WEBHOOK_SECRET_ORDERS) return { ok: false, why: 'Stripe cannot tell Aria when a payment arrives yet, so card payment is off.' }
-  const { data, error } = await supabaseAdmin.from('pos_outlets').select('stripe_account_id, is_default').eq('business_id', bid).not('stripe_account_id', 'is', null).order('is_default', { ascending: false }).limit(1)
-  if (error) throw new Error('payout account read failed: ' + error.message)
-  const account = (data as Array<{ stripe_account_id: string | null }> | null)?.[0]?.stripe_account_id
-  return account ? { ok: true, account } : { ok: false, why: 'Your Stripe account is not connected, so customers cannot pay you by card. Bank transfer and cash still work.' }
-}
+export const payReady = (bid: string): Promise<Ready> => shopAccount(bid)
 
 export type Started = { url: string } | { error: string; status: number }
 interface Ask { bid: string; ref: string; cents: number; name: string; back: string; metadata: Record<string, string> }
@@ -43,13 +35,15 @@ interface Ask { bid: string; ref: string; cents: number; name: string; back: str
 async function start(a: Ask, now: Date): Promise<Started> {
   const ready = await payReady(a.bid); if (!ready.ok) return { error: 'This business does not take card payments online yet. Please pay by bank transfer or cash.', status: 409 }
   if (!Number.isInteger(a.cents) || a.cents < MIN_CENTS || a.cents > MAX_CENTS) return { error: 'This amount cannot be paid by card online. Please contact the business.', status: 409 }
+  // A direct charge: the payment is made on the shop's own account and never passes through Aria's.
+  const on = { stripeAccount: ready.account }
   const s = stripe(), secs = Math.floor(now.getTime() / 1000), had = (await load(a.bid)).sessions[a.ref]
   try {
-    if (had && had.until > secs) {
-      const page = await s.checkout.sessions.retrieve(had.id)
+    if (had && had.until > secs && had.account === ready.account) {
+      const page = await s.checkout.sessions.retrieve(had.id, {}, on)
       if (page.status === 'complete') return { error: 'This has just been paid. It will show as paid in a minute.', status: 409 }
       if (page.status === 'open' && had.cents === a.cents && page.url) return { url: page.url }
-      if (page.status === 'open') await s.checkout.sessions.expire(had.id)
+      if (page.status === 'open') await s.checkout.sessions.expire(had.id, {}, on)
     }
     // The same half hour asks Stripe for the same page, so two taps at once cannot make two.
     const slot = Math.floor(secs / HALF_HOUR), until = (slot + 2) * HALF_HOUR + 60
@@ -57,11 +51,11 @@ async function start(a: Ask, now: Date): Promise<Started> {
       mode: 'payment', payment_method_types: ['card'], client_reference_id: a.ref, expires_at: until,
       line_items: [{ quantity: 1, price_data: { currency: 'aud', unit_amount: a.cents, product_data: { name: a.name.slice(0, 200) } } }],
       // The page itself carries no metadata: the subscription webhook reads that and must see nothing of ours.
-      payment_intent_data: { metadata: a.metadata, on_behalf_of: ready.account, transfer_data: { destination: ready.account } },
+      payment_intent_data: { metadata: a.metadata },
       success_url: a.back + (a.back.includes('?') ? '&' : '?') + 'card=sent', cancel_url: a.back,
-    }, { idempotencyKey: `aria-pay:${a.ref}:${a.cents}:${slot}:${had?.id.slice(-8) ?? 'first'}` })
+    }, { idempotencyKey: `aria-pay:${a.ref}:${a.cents}:${slot}:${had?.id.slice(-8) ?? 'first'}`, ...on })
     if (!page.url) throw new Error('no page address')
-    await change(a.bid, d => ({ doc: { ...d, sessions: { ...Object.fromEntries(Object.entries(d.sessions).filter(([, x]) => x.until > secs)), [a.ref]: { id: page.id, cents: a.cents, until } } } }))
+    await change(a.bid, d => ({ doc: { ...d, sessions: { ...Object.fromEntries(Object.entries(d.sessions).filter(([, x]) => x.until > secs)), [a.ref]: { id: page.id, account: ready.account, cents: a.cents, until } } } }))
     return { url: page.url }
   } catch (e) { console.error('[pay] could not start:', (e as Error).message); return { error: 'The payment could not start. Nothing was charged. Please try again.', status: 502 } }
 }
@@ -91,8 +85,8 @@ export async function makePayLink(bid: string, what: string, amount: number): Pr
 export const payLinks = async (bid: string) => (await load(bid)).links
 /** Turned off: nobody can start paying, and a page somebody already has open is closed. */
 export async function turnOffLink(bid: string, id: string): Promise<boolean> {
-  const { result } = await change<{ found: boolean; page: string | null }>(bid, d => { const l = d.links.find(x => x.id === id && x.state === 'open'); return { doc: { ...d, links: d.links.map(x => (x === l ? { ...x, state: 'off' as const } : x)) }, result: { found: !!l, page: d.sessions['link:' + id]?.id ?? null } } })
-  if (result?.page) await stripe().checkout.sessions.expire(result.page).catch((e: Error) => console.error('[pay] open page not closed:', e.message))
+  const { result } = await change<{ found: boolean; page: Session | null }>(bid, d => { const l = d.links.find(x => x.id === id && x.state === 'open'); return { doc: { ...d, links: d.links.map(x => (x === l ? { ...x, state: 'off' as const } : x)) }, result: { found: !!l, page: d.sessions['link:' + id] ?? null } } })
+  if (result?.page) await stripe().checkout.sessions.expire(result.page.id, {}, { stripeAccount: result.page.account }).catch((e: Error) => console.error('[pay] open page not closed:', e.message))
   return !!result?.found
 }
 export async function readPayLink(token: string): Promise<{ bid: string; business: string; link: PayLink } | null> {

@@ -13,9 +13,10 @@ vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => {
 vi.mock('@/lib/inbox/store', () => ({ loadDoc: async (b: string, t: string) => ({ config: h.docs[b + t] ?? null, updatedAt: null }), mutateDoc: async (b: string, t: string, n: (r: unknown) => unknown, f: (d: unknown) => { doc: unknown; result?: unknown }) => { const r = f(n(h.docs[b + t] ?? null)); h.docs[b + t] = JSON.parse(JSON.stringify(r.doc)); return r } }))
 vi.mock('@/lib/decisions/createDecision', () => ({ createDecision: async (d: Row) => { h.cards.push(d); return 'card' } }))
 vi.mock('stripe', () => ({ default: class { checkout = { sessions: {
-  create: async (p: Row, o: { idempotencyKey: string }) => { h.stripe.push(['create', p, o.idempotencyKey]); const id = 'cs_' + String(++h.n).padStart(8, '0'); h.pages[id] = { status: 'open', url: 'https://checkout.stripe.com/' + id }; return { id, ...h.pages[id] } },
+  create: async (p: Row, o: { idempotencyKey: string; stripeAccount: string }) => { h.stripe.push(['create', p, o.stripeAccount]); const id = 'cs_' + String(++h.n).padStart(8, '0'); h.pages[id] = { status: 'open', url: 'https://checkout.stripe.com/' + id }; return { id, ...h.pages[id] } },
   retrieve: async (id: string) => h.pages[id], expire: async (id: string) => { h.stripe.push(['expire', id]); h.pages[id].status = 'expired' },
 } } } }))
+vi.mock('./shop-stripe', async o => ({ ...(await o<object>()), shopAccount: async () => (h.t.pos_outlets[0] ? { ok: true, account: 'acct_1' } : { ok: false, why: 'Your Stripe account is not connected, so customers cannot pay you by card.' }) }))
 import { makePayLink, payLinks, payReady, payUrl, settlePayment, startInvoicePayment, startLinkPayment, turnOffLink } from './pay'
 
 const B = '11111111-1111-4111-8111-111111111111', I = '22222222-2222-4222-8222-222222222222', now = new Date('2027-01-01T01:00:00Z')
@@ -30,7 +31,8 @@ describe('starting a payment', () => {
   it('sends the exact amount to the business’s own account, and marks nothing', async () => {
     expect(await startInvoicePayment(I, 'tok', now)).toEqual({ url: 'https://checkout.stripe.com/cs_00000001' })
     const p = h.stripe[0][1] as Record<string, never>
-    expect(p).toMatchObject({ mode: 'payment', line_items: [{ price_data: { currency: 'aud', unit_amount: 11050 } }], payment_intent_data: { transfer_data: { destination: 'acct_1' }, metadata: { invoice_id: I } } })
+    expect(p).toMatchObject({ mode: 'payment', line_items: [{ price_data: { currency: 'aud', unit_amount: 11050 } }], payment_intent_data: { metadata: { invoice_id: I } } })
+    expect(h.stripe[0][2]).toBe('acct_1'); expect(JSON.stringify(p)).not.toContain('transfer_data') // made on the shop's account, never through Aria's
     expect(p.metadata).toBeUndefined() // the subscription webhook reads page metadata
     expect(inv().status).toBe('overdue')
   })
@@ -46,7 +48,6 @@ describe('starting a payment', () => {
   it('says plainly when Stripe is not connected, and never uses Aria’s account instead', async () => {
     h.t.pos_outlets = []; const r = await payReady(B); expect(r.ok || r.why).toContain('Your Stripe account is not connected')
     expect(await startInvoicePayment(I, 'tok', now)).toMatchObject({ status: 409 }); expect(await makePayLink(B, 'Cake', 50)).toContain('not connected'); expect(h.stripe).toEqual([])
-    delete process.env.STRIPE_WEBHOOK_SECRET_ORDERS; expect((await payReady(B)).ok).toBe(false)
   })
 })
 describe('Stripe says it was paid', () => {
@@ -81,6 +82,6 @@ it('a payment link: made, paid once, and dead when turned off', async () => {
   expect(await makePayLink(B, 'Free', 0)).toContain('Type an amount'); expect(await makePayLink(B, ' ', 5)).toContain('what the payment is for')
 })
 it('only the signed webhook can settle, after the signature is checked', () => {
-  const s = readFileSync('src/app/api/webhooks/stripe-orders/route.ts', 'utf8'); expect(s.indexOf('constructEvent')).toBeLessThan(s.indexOf('settlePayment(pi)'))
+  for (const d of ['stripe-orders', 'stripe-connect']) { const s = readFileSync(`src/app/api/webhooks/${d}/route.ts`, 'utf8'); expect(s.indexOf('constructEvent(')).toBeGreaterThan(0); expect(s.indexOf('constructEvent(')).toBeLessThan(s.indexOf('paymentArrived(event)')) }
   for (const f of ['src/app/api/invoices/public/[id]/pay/route.ts', 'src/app/api/public/pay/route.ts', 'src/app/pay/[token]/page.tsx', 'src/app/api/payments/links/route.ts']) expect(readFileSync(f, 'utf8')).not.toContain('settlePayment')
 })
