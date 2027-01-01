@@ -161,6 +161,7 @@ export const ARIA_POS_TOOLS: Tool[] = [
       type: 'object',
       properties: {
         goal: { type: 'string', enum: ['clear-stock', 'boost-margin', 'attract-new', 'retain-loyal'] },
+        product_ids: { type: 'array', items: { type: 'string' }, description: 'The products it would cover, if known. They are checked for margin, stock and other offers.' },
         constraints: { type: 'string' },
       },
       required: ['goal'],
@@ -1634,7 +1635,12 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
     case 'generate_chart':
       return { chart_spec: inp };
     case 'suggest_promotion':
-      return suggestPromotion(inp as Parameters<typeof suggestPromotion>[0]);
+    {
+      const idea = suggestPromotion(inp as Parameters<typeof suggestPromotion>[0]) as Record<string, unknown>
+      const { checkPromoDraft } = await import('@/lib/promotions/promo-check-load')
+      const products = Array.isArray(inp.product_ids) ? inp.product_ids.map(String) : null, rule = idea.rule_jsonb as { discount_pct: number }
+      return { ...idea, check: await checkPromoDraft(businessId, { product_ids: products, percent_off: rule.discount_pct }), note: 'Show every line of check.says with the idea.' }
+    }
     case 'query_business_data':
       return queryBusinessData(inp, businessId);
     case 'build_spreadsheet':

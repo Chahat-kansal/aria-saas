@@ -1,3 +1,4 @@
+import { offerBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -835,6 +836,8 @@ Return ONLY valid JSON with no markdown.`;
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     if (!choice.product_ids?.length) return 0;
+    const blocked = await offerBlocked(business_id, { product_ids: choice.product_ids, percent_off: choice.discount_pct });
+    if (blocked) { interventionData.promotion_skipped = blocked; return 0; }
 
     const primaryProduct = choice.product_ids[0];
     const bundleProduct = choice.product_ids[1] ?? null;
@@ -923,6 +926,8 @@ Return ONLY valid JSON with no markdown.`;
         .eq('business_id', business_id), 'pos_products update');
     }
 
+    const blocked = choice.product_ids?.length ? await offerBlocked(business_id, { product_ids: choice.product_ids, percent_off: choice.discount_pct }) : null;
+    if (blocked) { interventionData.promotion_skipped = blocked; return 0; }
     const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
