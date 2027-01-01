@@ -8,12 +8,14 @@ import { loadJson } from '@/lib/ui/load-json'
 import { saveFetch } from '@/lib/api/save-fetch'
 import type { Aria } from './character'
 import { APRONS, CHARACTERS, isCast, createAria, DRESS_KEY, FURS, readDress, saveDress, type Dress, type Hat, type Who } from './character'
+import type { Find, Finds, Fix } from './find-types'
+import { addLater, draftFix, readLater, runFix } from './fix-run'
 import { SWITCHES } from './switches'
 import { afterDiscount, lastsFor, money, PRACTICE, PRACTICE_DAY, PRACTICE_MEMORY, startQty, type Day, type Memory, type Pack, type PickItem, type PickShift, type SwitchKey } from './pack'
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
-type View = 'pick' | 'home' | 'stock' | 'shift' | 'price' | 'day' | 'keep' | 'sws' | 'dress'
+type View = 'find' | 'pick' | 'home' | 'stock' | 'shift' | 'price' | 'day' | 'keep' | 'sws' | 'dress'
 type Job = 'stock' | 'shift' | 'price'
 const JOBS: Job[] = ['stock', 'shift', 'price'], BG: Record<Job, string> = { stock: '#ffdf9f', shift: '#ffc6b0', price: '#c5e5d2' }, ICON = { stock: 'milk', shift: 'clock', price: 'bread' } as const
 const FACES = ['#3b9a6b', '#4c7fc0', '#b0567f', '#c9803a', '#6b62b5', '#3f8f9a']
@@ -25,7 +27,7 @@ const send = async (url: string, method: string, body?: unknown): Promise<{ ok: 
 }
 const why = (j: Record<string, unknown>) => typeof j.error === 'string' && j.error.length < 160 ? j.error : 'That didn’t go through. Try again.'
 
-export interface TodayOptions { /** Leave the screen. */ onExit: () => void; practice?: boolean; start?: string; keepDetail?: boolean; onLost?: () => void; /** Shown inside another page: Ask is one of the tabs, and links open there. */ onAsk?: () => void; onOpen?: (route: string, name: string) => void }
+export interface TodayOptions { /** Leave the screen. */ onExit: () => void; practice?: boolean; start?: string; keepDetail?: boolean; onLost?: () => void; /** Go straight to one job. */ begin?: { job: Job; id?: string }; /** Shown inside another page: Ask is one of the tabs, and links open there. */ onAsk?: () => void; onOpen?: (route: string, name: string) => void }
 export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
   app.innerHTML = `<div class="al-head"><h1></h1><p></p></div>
  <button class="al-exit" aria-label="Back to the dashboard"><svg viewBox="0 0 20 20" fill="none" stroke="#17342a" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
@@ -41,6 +43,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
   // What the owner picked for themselves. It stands in for the urgent job until they are back on the first screen.
   let chosen: Partial<Pick<Pack, Job>> = {}, kind: Job = 'stock', items: PickItem[] | null = null, when: PickShift | null = null, slot = { date: '', start: '', end: '' }, lost = false, find = ''
   const J = { get stock() { return (chosen.stock ?? pack!.stock)! }, get shift() { return (chosen.shift ?? pack!.shift)! }, get price() { return (chosen.price ?? pack!.price)! } }
+  let finds: Find[] = [], one: Find | null = null, draft: string | null = null, later_ = readLater()
   let qty = 0, off = 0, supplier: string | null = null, waiting = ''
   const a: Aria = createAria({ stage: app, icons: true, keepDetail: opt.keepDetail, onLost: opt.onLost, home: () => sheet, size: () => (view === 'sws' ? 38 : view === 'dress' ? 74 : view === 'home' ? 47 : 42),
     ledges: () => [...app.querySelectorAll<HTMLElement>('[data-p]')].concat(pill.classList.contains('on') ? [pill] : []),
@@ -54,12 +57,15 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
   async function load() {
     failed = false; for (const k of JOBS) done[k] = null
     if (practice) { pack = PRACTICE; day = PRACTICE_DAY; mem = PRACTICE_MEMORY.slice(); on = Object.fromEntries(SWITCHES.map(s => [s.key, false])) as Record<SwitchKey, boolean>; settle(); return }
-    pack = null; day = null; mem = null; on = null
+    pack = null; day = null; mem = null; on = null; void readFinds()
     try { pack = await loadJson<Pack>('/api/aria-live', { what: 'today' }) } catch { failed = true }
     if (!gone) settle()
   }
   function settle() { S.forEach(s => { s.p = +(on?.[s.key] ?? false); s.to = !!s.p }); off = 0; supplier = pack?.stock?.supplier?.id ?? null; qty = pack?.stock ? startQty(pack.stock) : 0 }
 
+  async function readFinds() { try { finds = (await loadJson<Finds>('/api/aria-live/finds', { what: 'what needs you' })).finds; if (view === 'home' && !gone && pack) { const at = body.scrollTop; draw(); heading(); body.scrollTop = at } } catch { finds = [] } }
+  /** What the three cards above already say is not said twice. */
+  const extra = () => (practice ? [] : finds.filter(f => !later_.has(f.id) && !(f.id === 'low:' + pack?.stock?.product_id)))
   const calm: Record<Job, [string, string]> = { stock: ['Order something', 'Nothing is about to run out. Pick anything'], shift: ['Put someone on', 'No empty shifts this week. Add one'], price: ['Mark something down', 'Nothing is going out of date. Pick anything'] }
   function card(k: Job): string {
     const j = pack![k], d = done[k]
@@ -69,11 +75,12 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     return `<button class="job ${quiet ? 'ok' : ''}" data-p data-j="${k}" style="background:${quiet ? '#e6f2ea' : BG[k]}"><img src="${IC[ICON[k]]}" alt=""><span><b>${t}</b><small>${s}</small></span><em>${d ? tk : arrow}</em></button>`
   }
   const title = (): [string, string] => {
-    const today = new Date().toLocaleDateString('en-AU', { weekday: 'long' }), n = todo().length + (pack?.waiting ? 1 : 0)
+    const today = new Date().toLocaleDateString('en-AU', { weekday: 'long' }), n = todo().length + (pack?.waiting ? 1 : 0) + extra().length
     switch (view) {
       case 'home': return [practice ? 'Friday' : today, !pack ? failed ? 'I can’t reach the shop right now' : 'Having a look around the shop' : n ? `${n} ${n === 1 ? 'thing needs' : 'things need'} you` : pack.unread.length ? 'I couldn’t check everything' : 'All sorted. Go have a coffee.']
       case 'stock': return [name().stock, 'Slide it. I’ll do the lifting.']
       case 'shift': return ['Fill the shift', 'Pick someone and I’ll carry them over.']
+      case 'find': return [one?.title ?? '', '']
       case 'pick': return kind === 'stock' ? ['Order stock', 'Pick anything. I’ll write it up.'] : kind === 'price' ? ['Mark it down', 'What are we moving?'] : ['Put someone on', 'When do you need them?']
       case 'price': return [name().price, 'Pick a discount and I’ll stamp it.']
       case 'day': return [day ? '$' + Math.round(day.total).toLocaleString('en-AU') : '…', day ? (day.hours.length ? 'so far today. Tap any hour.' : 'so far today') : 'Adding it up']
@@ -93,6 +100,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     if (view === 'day') { const top = Math.max(1, ...(day?.hours ?? []).map(h => h.total)); return prac() + bar(day?.typical == null ? '' : day.total >= day.typical ? `${money(day.total - day.typical).replace('.00', '')} ahead of a usual ${day.weekday}` : `${money(day.typical - day.total).replace('.00', '')} behind a usual ${day.weekday}`) + (day?.hours.length ? `<div class="al-bars">${day.hours.map((h, i) => `<button data-p data-b="${i}" class="${h.total === top ? 'top' : ''}" style="--h:${Math.max(9, h.total / top * 92)};animation-delay:${i * 60}ms" aria-label="${money(h.total)} at ${hourName(h.h)}"><span>${h.h % 12 || 12}</span></button>`).join('')}</div>` : day ? '<p>No sales yet today. The bars build up as you sell.</p>' : '<p>One moment…</p>') }
     if (view === 'dress') { const d = dress(), dot = (c: number[]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; return prac() + bar() + `<div class="whos">${CHARACTERS.map(c => `<button data-dress="who" data-v="${c.id}" aria-pressed="${d.who === c.id}"><img src="/aria-live/${c.id}.webp" alt="" width="72" height="72"><b>${c.name}</b></button>`).join('')}</div><div class="worn"${isCast(d.who) ? ' hidden' : ''}><p class="dl">Colour</p><div class="dots">${(Object.keys(FURS) as Array<Dress['fur']>).map(k => `<button data-dress="fur" data-v="${k}" aria-label="${k}" aria-pressed="${d.fur === k}" style="--c:${dot(FURS[k][1])};--c2:${dot(FURS[k][0])}"></button>`).join('')}</div><p class="dl">Apron</p><div class="dots">${(Object.keys(APRONS) as Array<Dress['apron']>).map(k => `<button data-dress="apron" data-v="${k}" aria-label="${k} apron" aria-pressed="${d.apron === k}" style="--c:${APRONS[k][1]};--c2:${APRONS[k][0]}"></button>`).join('')}</div><p class="dl">Hat</p><div class="three four">${([['none', 'None'], ['cap', 'Cap'], ['beanie', 'Beanie'], ['straw', 'Straw']] as Array<[Hat, string]>).map(([k, n]) => `<button data-dress="hat" data-v="${k}" aria-pressed="${d.hat === k}">${n}</button>`).join('')}</div></div><p class="note">The same one everywhere on this device. You can also change it in Settings.</p>` }
     if (!pack) return failed ? '<p>I couldn’t reach your shop. Check the internet, then try again.</p><button class="big again">Try again</button>' : '<div class="job" data-p style="background:#eef5f0"></div>'.repeat(3)
+    if (view === 'find') return bar() + `<div class="floor" data-p="floor"><img class="al-it" data-p src="${IC[one!.icon]}" alt=""></div><p class="why">${esc(one!.why)}</p>${one!.fixes.map((f, i) => (f.type === 'ask' ? `<div class="al-times one"><label>${esc(f.ask)}<input class="al-a" type="${f.input === 'time' ? 'time' : 'text'}" ${f.input === 'money' ? 'inputmode="decimal" placeholder="0.00"' : ''} value="${esc(f.value)}"></label></div>` : f.type === 'write' && draft !== null ? `<textarea class="al-d" rows="6" aria-label="The reply">${esc(draft)}</textarea>` : '') + `<button class="${i ? 'lnk alt' : 'big'}" data-x="${i}">${f.type === 'write' && draft !== null ? 'Save the reply' : esc(f.label)}</button>`).join('')}${one!.fixes.map(f => (f.type === 'tap' && f.tells ? `<p class="note">${esc(f.tells)}</p>` : '')).join('')}<button class="lnk nope" style="margin-top:12px">Not today</button>`
     if (view === 'pick') return bar() + (lost ? '<p>I couldn’t read that just now.</p><button class="big retry">Try again</button>'
       : kind === 'shift' ? !when ? '<p>One moment…</p>' : !when.team ? '<p>There is nobody on your team yet. Add them and I can put them on.</p><a class="lnk" href="/dashboard/staff">Add your team</a>'
         : `<p class="dl">Which day?</p><div class="sup">${when.days.map(d => `<button data-day="${d.ymd}" aria-pressed="${d.ymd === slot.date}">${d.label}</button>`).join('')}</div><div class="al-times"><label>Start<input type="time" data-t="start" value="${slot.start}" step="900"></label><label>Finish<input type="time" data-t="end" value="${slot.end}" step="900"></label></div><button class="big free">See who’s free</button>`
@@ -103,12 +111,13 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     if (view === 'shift') return prac() + bar(J.shift.when) + `<div class="floor" data-p="floor"><div class="al-slot">Who’s<br>in?</div></div>${J.shift.people.length ? `<div class="ppl">${J.shift.people.map((p, i) => `<button data-h="${i}" data-p><div class="face" style="background:${FACES[i % FACES.length]}">${esc(p.first[0])}</div><b>${esc(p.first)}</b><small>${esc(p.note)}</small></button>`).join('')}</div>` : '<p>There is nobody else on your team yet.</p>'}<button class="big ask" disabled>Pick someone</button>${practice ? '' : '<p class="note"><a href="/dashboard/staff/roster">See the whole roster</a></p>'}${other('A different shift')}`
     if (view === 'price') return prac() + bar(J.price.cost != null ? `Costs you ${money(J.price.cost)} each` : '') + `<div class="floor" data-p="floor"><div class="al-tick" data-p>${esc(J.price.name).slice(0, 22)}<b class="pr">${money(J.price.price)}</b><s class="was"></s></div></div><div class="three">${[10, 20, 30].map(o => `<button data-o="${o}" aria-pressed="false">${o}% off</button>`).join('')}</div><button class="big put" disabled>Pick a discount</button><p class="note">It comes off at the till by itself and stops at midnight.</p>${other('Mark down something else')}`
     const none = !practice && !todo().length && !pack.waiting
-    return prac() + JOBS.map(card).join('') + (pack.waiting ? `<button class="job" data-p data-w style="background:#d9e2f7"><i class="q" style="font-style:normal">${pack.waiting > 99 ? '99+' : pack.waiting}</i><span><b>${pack.waiting === 1 ? 'One decision is' : 'Decisions are'} waiting</b><small>I need your yes or no</small></span><em>${arrow}</em></button>` : '')
+    const more = extra().map(f => `<button class="job" data-p data-fi="${esc(f.id)}" style="background:${f.weight >= 60 ? '#ffe3d6' : '#f3efe2'}"><img src="${IC[f.icon]}" alt=""><span><b>${esc(f.title)}</b><small>${esc(f.why)}</small></span><em>${arrow}</em></button>`).join('')
+    return prac() + JOBS.map(card).join('') + (pack.waiting ? `<button class="job" data-p data-w style="background:#d9e2f7"><i class="q" style="font-style:normal">${pack.waiting > 99 ? '99+' : pack.waiting}</i><span><b>${pack.waiting === 1 ? 'One decision is' : 'Decisions are'} waiting</b><small>I need your yes or no</small></span><em>${arrow}</em></button>` : '') + (more ? '<p class="dl" style="margin-top:16px">I also found</p>' + more : '')
       + `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="lnk day">How’s today going?</button>${practice ? (todo().length ? '' : '<button class="lnk redo">Start again</button>') : `<button class="lnk try">${none ? 'Show me what you do' : 'Practice day'}</button>`}<button class="lnk wear">Change my look</button></div>`
   }
 
   // ── Moving between screens ──
-  const TOP: Record<View, number> = { home: .43, stock: .27, shift: .27, price: .3, pick: .24, day: .3, keep: .4, sws: .3, dress: .46 }
+  const TOP: Record<View, number> = { home: .43, stock: .27, shift: .27, price: .3, pick: .24, find: .3, day: .3, keep: .4, sws: .3, dress: .46 }
   let tok = 0, crates: Array<{ y: number; v: number; s: number; k?: number; gone?: number }> = []
   const heading = () => { const k = ++tok; head.classList.add('sw'); later(() => { if (k !== tok) return; const [t, s] = title(); head.querySelector('h1')!.textContent = t; head.querySelector('p')!.textContent = s; head.classList.remove('sw') }, 200) }
   function draw() { body.innerHTML = page(); if (view === 'sws') { S.forEach((_, i) => paint(i)); count() } if (view === 'stock' && pack) stockUI() }
@@ -149,11 +158,27 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     chosen = { [k]: j } as typeof chosen; go(k)
   }
 
+  async function fix(i: number, b: HTMLButtonElement) {
+    const f: Fix = one!.fixes[i], was = b.textContent
+    if (f.type === 'scene') { kind = f.job; if (f.id) { view = 'pick'; await take('id=' + encodeURIComponent(f.id), b) } else if (pack![f.job]) go(f.job); else choose_(f.job); return }
+    if (f.type === 'open') { if (opt.onOpen) opt.onOpen(f.href, one!.title); else window.location.assign(f.href); return }
+    if (f.type === 'call') { window.location.href = 'tel:' + f.tel.replace(/[^\d+]/g, ''); return }
+    b.disabled = true; b.textContent = 'One moment'; act(async () => { a.hold('lens'); pose({ lean: .08 }, 'keen'); await jump(app.querySelector<HTMLElement>('.al-it') ?? fl(), .5); for (;;) { await wait(500); PV.sq += 2 } })
+    const first_ = f.type === 'write' && draft === null, r = first_ ? await draftFix(f as Extract<Fix, { type: 'write' }>) : await runFix(f, f.type === 'write' ? $<HTMLTextAreaElement>('.al-d').value : app.querySelector<HTMLInputElement>('.al-a')?.value ?? '')
+    if (gone || view !== 'find') return
+    if (!r.ok) { b.disabled = false; b.textContent = was; act(async () => { a.hold('box'); pose({ lean: .1 }, 'sad'); say(r.words, 5000); await jump(fl(), .22); await wait(2800); a.hold(null); pose({}, 'open') }); return }
+    if (first_) { draft = r.words; draw(); act(async () => { a.hold(null); await jump(fl(), .22); say('Have a read. Change anything.', 3000); await wait(600); pose({}, 'open') }); return }
+    b.textContent = 'Done'; finds = finds.filter(x => x !== one)
+    act(async () => { a.hold(null); const it = app.querySelector<HTMLElement>('.al-it'); if (it) { pose({ aL: 2.8, aR: 2.8 }, 'wow'); await jump(it, .5, { h: 130, flip: true }); it.classList.add('ok'); burst('#4bbf86', A.x, A.y, 10); beep(600, 1100, .14); await jump(fl(), .24) } pose({ aL: 2.8, aR: 2.8, mouth: 1 }, 'happy'); burst('coin', A.x, A.y - 80, 8); say(r.words, 2600); await wait(1700); const n = extra()[0]; if (n) openFind(n); else go('home') })
+  }
+  const openFind = (f: Find) => { one = f; draft = null; go('find') }
+
   const fl = () => app.querySelector<HTMLElement>('.floor') ?? sheet
   const hello: Record<View, () => Promise<void>> = {
     home: async () => {
       if (!pack) { if (failed) { a.hold('box'); pose({}, 'sad'); say('The line’s gone quiet.') } else { a.hold('lens'); say('One moment…') } return }
       const next = todo()[0]
+      const big = extra()[0]; if (!next && !pack.waiting && big) { const e = $(`[data-fi]`); e.scrollIntoView({ block: 'nearest' }); await jump(e, .8); pose({ aL: 1.2, mouth: .7 }); say('I found something.'); await wait(1400); pose({}, 'open'); return }
       if (next) { await jump($(`[data-j="${next}"]`), .8); pose({ aL: 1.2, mouth: .7 }); say({ stock: 'This one first. It’s urgent.', shift: 'Now, who covers this?', price: 'These won’t keep.' }[next]); await wait(1500); a.hold('clipboard'); pose({}, 'keen'); await wait(1600); pose({}, 'open'); return }
       if (pack.waiting) { const w = $('[data-w]'); w.scrollIntoView({ block: 'nearest' }); await jump(w, .8); a.hold('clipboard'); say('I need a yes or no from you.'); await wait(1400); return }
       if (pack.unread.length) { a.hold('box'); pose({}, 'sad'); say('Some of it I couldn’t check.'); return }
@@ -161,6 +186,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
       for (let i = 0; i < 3; i++) { pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); burst('coin', A.x, A.y - 80, 5); await jump(sheet, i % 2 ? .8 : .62, { flip: i === 1 }) }
       a.hold(hour >= 19 || hour < 5 ? 'lantern' : 'cup'); pose({ sit: 1 }, 'happy'); await wait(4000); pose({}, 'open')
     },
+    find: async () => { await jump(fl(), .22); pose({ aR: 1.3 }, 'keen'); say(one!.weight >= 60 ? 'This one won’t wait.' : 'I can sort this.'); await wait(1500); pose({}, 'open') },
     pick: async () => { await jump(sheet, .74); pose({ aR: 1.3 }); say(kind === 'shift' ? 'Pick a day and the hours.' : 'Which one?'); await wait(1300); pose({}) },
     stock: async () => { await jump(fl(), .2); const b = J.stock.basis; say(b === 'none' ? 'How many? I don’t know how fast it sells yet.' : b === 'week' ? `${startQty(J.stock)} would do about a week.` : `I’d get ${startQty(J.stock)}. Slide to change it.`, 3600) },
     shift: async () => { await jump(fl(), .22); const p = J.shift.people, best = p.find(x => !x.busy && !x.over); say(best ? `${best.first}’s the easy one.` : p.length ? 'Nobody’s an easy yes here.' : 'It’s just you and me.') },
@@ -294,6 +320,8 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     const b = (e.target as Element).closest<HTMLButtonElement>('button'); if (!b || b.disabled) return; const d = b.dataset, is = (c: string) => b.classList.contains(c); a.wake()
     if (d.j) { const k = d.j as Job; beep(400, 600, .08); if (pack!.unread.includes(k) && !done[k]) { restart(false); return } if (!practice && (done[k] || !pack![k])) { later(() => choose_(k), still ? 0 : 520); act(async () => { pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'happy'); await jump(b, .6, { h: 70 }) }); return } if (done[k] || !pack![k]) { act(async () => { await jump(b, .8, { h: 80 }); pose({ mouth: 1 }, 'happy'); say(done[k] ? 'Done and dusted.' : 'All good here.'); await wait(900); pose({}, 'open') }); return } later(() => go(k), still ? 0 : 520); act(async () => { pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'happy'); await jump(b, .6, { h: 70 }) }) }
     else if (d.w !== undefined) { if (opt.onAsk) opt.onAsk(); else window.location.assign('/dashboard/approvals') }
+    else if (d.fi) { const f = finds.find(x => x.id === d.fi); if (f) { later(() => openFind(f), still ? 0 : 480); act(async () => { pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'happy'); await jump(b, .6, { h: 70 }) }) } }
+    else if (d.x) void fix(+d.x, b); else if (is('nope')) { later_ = addLater(one!.id); go('home') }
     else if (d.pk) void take('id=' + encodeURIComponent(d.pk), b); else if (d.day) { slot.date = d.day; body.querySelectorAll<HTMLElement>('[data-day]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); act(async () => { await jump(b, .5, { h: 60 }); await jump(sheet, .74) }) }
     else if (is('free')) { if (!slot.start || !slot.end || slot.start === slot.end) say('I need a start and a finish.'); else void take(`date=${slot.date}&start=${slot.start}&end=${slot.end}`, b) }
     else if (is('other')) choose_(view as Job)
@@ -302,7 +330,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     else if (is('again')) restart(false); else if (is('retry')) { if (view === 'pick') { lost = false; draw(); void readPick() } else if (view === 'keep') { mem = null; draw(); void readMem() } else if (view === 'sws') { on = null; draw(); void readSw() } else { draw(); void readDay() } }
     else if (is('try') || is('redo')) restart(true); else if (d.real !== undefined) restart(false)
     else if (d.u) { supplier = d.u; draw() }
-    else if (d.h) choose(+d.h); else if (is('ask')) void roster(b); else if (d.o) stamp(+d.o); else if (is('put')) void discount(b)
+    else if (d.h) choose(+d.h); else if (is('ask') && view === 'shift') void roster(b); else if (d.o) stamp(+d.o); else if (is('put')) void discount(b)
     else if (d.b) act(async () => { const h = day!.hours[+d.b!]; await jump(b, .5, { h: 70, flip: Math.random() < .5 }); say(`${money(h.total).replace('.00', '')} at ${hourName(h.h)}`); burst('coin', A.x, A.y - 70, Math.round(3 + h.total / Math.max(1, ...day!.hours.map(x => x.total)) * 5)) })
     else if (d.m) { const c = b.parentElement!, open = c.classList.toggle('open'); b.setAttribute('aria-expanded', String(open)); act(async () => { await jump(c, .82, { h: 80 }); pose({ mouth: .7 }); await wait(500); pose({}) }) }
     else if (d.f) {
@@ -327,6 +355,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
   const first = load(); draw(); { const [t, s] = title(); head.querySelector('h1')!.textContent = t; head.querySelector('p')!.textContent = s }
   $('[data-v="home"]').setAttribute('aria-current', 'page'); pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'wow')
   void first.then(() => { if (gone) return; if (view === 'home') { draw(); heading() } act(async () => {
+    if (opt.begin && pack) { const g = opt.begin; kind = g.job; if (g.id) { const r = await saveFetch(`/api/aria-live/pick?of=${g.job}&id=${encodeURIComponent(g.id)}`, { inline: true }); if (gone) return; if (r.ok) { chosen = { [g.job]: await r.json() } as typeof chosen; go(g.job); return } } else if (pack[g.job]) { go(g.job); return } else { choose_(g.job); return } }
     await wait(1200); pose({ aR: 2.7, mouth: 1 }, 'happy'); let met = false; try { met = localStorage.getItem('aria_met') === '1'; localStorage.setItem('aria_met', '1') } catch { /* private window: she says hello again */ }
     say(met ? hour < 12 ? 'Morning!' : hour < 17 ? 'Good to see you.' : 'Evening!' : 'Hi, I’m Aria. Poke me, pick me up, throw me.', met ? 1800 : 4200)
     for (let i = 0; i < 6; i++) { Q.aR = i % 2 ? 1.7 : 2.3; await wait(180) } pose({}, 'open'); await wait(met ? 700 : 2600); await hello.home() }) })

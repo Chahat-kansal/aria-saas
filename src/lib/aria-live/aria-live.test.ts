@@ -5,6 +5,7 @@ import { companionOn, inShort, jobNews, lookAgainMs, openWish, stepOf } from './
 import { afterDiscount, crateOf, lastsFor, startQty } from './pack'
 import { SWITCHES } from './switches'
 import { SWITCH_KEYS } from './switch-store'
+import { answerBody, nextFind, type Find } from './find-types'
 import { readCast } from './cast'
 import { CHARACTERS, FURS, isCast, readDress } from './character'
 
@@ -58,4 +59,21 @@ describe('the assistant', () => {
     }
   })
   it('wears the usual when what was kept makes no sense', () => { expect(readDress('{"fur":"sky","apron":"tin","hat":"cap"}')).toEqual({ who: 'puppy', fur: 'sky', apron: 'green', hat: 'cap' }); expect(readDress('{oops')).toEqual({ who: 'puppy', fur: 'honey', apron: 'green', hat: 'none' }); expect(readDress('{"who":"owl"}')).toMatchObject({ who: 'owl', fur: 'teal' }) })
+})
+describe('what she finds', () => {
+  const find = (id: string, weight: number, pages: string[] = []): Find => ({ id, weight, pages, icon: 'note', title: id, why: '', spots: [], fixes: [] })
+  const all = [find('late', 95, ['/dashboard/staff']), find('bill', 74), find('hours', 40, ['/dashboard/staff']), find('cost', 34, ['/dashboard/inventory'])]
+  it('speaks about the page the owner is on first, and interrupts other pages only for what matters', () => {
+    expect(nextFind(all, '/dashboard/inventory', new Set(), false)?.id).toBe('cost'); expect(nextFind(all, '/dashboard/website', new Set(), false)?.id).toBe('late')
+    expect(nextFind(all, '/dashboard/website', new Set(['late', 'bill']), false)).toBeNull(); expect(nextFind(all, '/dashboard', new Set(['late', 'bill']), true)?.id).toBe('hours')
+    expect(nextFind(all, '/dashboard/inventory-old', new Set(['late', 'bill']), false)).toBeNull() // another page that only starts the same
+  })
+  it('goes quiet after three times "not today", except for what cannot wait', () => { const no = new Set(['x', 'y', 'z']); expect(nextFind(all.slice(1), '/dashboard', no, true)).toBeNull(); expect(nextFind(all, '/dashboard', no, true)?.id).toBe('late') })
+  const ask = { type: 'ask' as const, label: '', done: '', ask: '', field: 'clock_out', value: '', url: '', method: 'PATCH' as const, body: { reason: 'r' } }
+  it('a finish after midnight belongs to the next day, and nonsense is not sent', () => {
+    const t = { ...ask, input: 'time' as const, day: '2026-12-31', after: '18:00' }
+    expect(answerBody(t, '22:30')).toEqual({ body: { reason: 'r', clock_out: '2026-12-31T22:30' } }); expect(answerBody(t, '01:15')).toEqual({ body: { reason: 'r', clock_out: '2027-01-01T01:15' } })
+    for (const bad of ['', '25:00', 'noon']) expect(answerBody(t, bad)).toHaveProperty('error')
+  })
+  it('a cost is an amount above nothing', () => { const m = { ...ask, field: 'cost_price', input: 'money' as const, body: {} }; expect(answerBody(m, '$2.406')).toEqual({ body: { cost_price: 2.41 } }); for (const bad of ['', '0', '-3', 'abc']) expect(answerBody(m, bad)).toHaveProperty('error') })
 })

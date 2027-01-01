@@ -36,3 +36,15 @@ any stretch of the next seven days, mark anything down (`/api/aria-live/pick`). 
 her on the dashboard, in Canopy or on a phone opens that same screen (`DayBox`), with Ask as a tab. A new shift goes on the roster through the same
 two steps as the roster page; if the week is not published the card says so. Not carried over from practice: a supplier "saying yes", because nothing
 in Aria records a supplier's answer.
+
+**After his third look:** "it just gives a feeling of a cute character there, not much of use, we need both". She now notices, goes there and fixes.
+- `finds.ts` looks over the real rows (no model call): never clocked off, hours to approve, online orders waiting or never closed, late now, time off
+  asked for, expired papers, a roster built and waiting, running out, sells without a cost, bookings to answer or to close, unsent and overdue
+  invoices, supplier bills due, a till left open, unanswered messages and reviews. Each carries the address that already does that job.
+- On a page she finds the row by its words, rings it, stands on it and holds the fix beside it (`Assistant.tsx`, `FindTag.tsx`, `spotOn`). In Canopy
+  she does it inside the front window, and that window reads again (`SAVED_ELSEWHERE` in `changed.ts`).
+- Rules so she is not a pest: one thing at a time; never while the owner types; other pages only for weight 60 and up, as one line; "Not today" lasts
+  the day; after three of those only what cannot wait (85 and up). Whoever gets a message because of a tap is named on the card first.
+- New sale, order, booking, clock-on or clock-off: she reacts within about 25 seconds.
+- Left out on purpose: 65 old "stopped selling" flags from July. A review reply is saved in Aria, not posted to Google.
+- Checked by `scripts/phone-pass/aria-finds-flow.mjs` (dashboard, Canopy desk and window, phone). The review draft was not run there: no AI key.

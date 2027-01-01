@@ -2,10 +2,14 @@
 import './aria-live.css'
 import './assistant.css'
 import AriaFace from './AriaFace'
+import FindTag from './FindTag'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { Aria } from '@/lib/aria-live/character'
 import { companionOn, COMPANION_EVENT, COMPANION_KEY, inShort, jobNews, lookAgainMs, openWish, setCompanion, stepOf } from '@/lib/aria-live/desk'
+import { nextFind, type Find, type Finds, type Happened } from '@/lib/aria-live/find-types'
+import { addLater, readLater, spotOn } from '@/lib/aria-live/fix-run'
+import { onDataChanged, SAVED_ELSEWHERE } from '@/lib/query/changed'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 import { saveFetch } from '@/lib/api/save-fetch'
 import type { ChatAction } from '@/lib/owner-app/chat'
@@ -48,6 +52,8 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   const stage = useRef<HTMLDivElement>(null), ground = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null), box = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null), aria = useRef<Aria | null>(null), read = useReader()
   /** What opens first is the day itself: her three jobs, memory and switches. Asking is one tab over. */
   const [tab, setTab] = useState<'day' | 'ask'>('day'), day = open && tab === 'day'
+  const [finds, setFinds] = useState<Find[]>([]), [later, setLater] = useState<Set<string>>(new Set()), [cur, setCur] = useState<Find | null>(null), [spot, setSpot] = useState<'none' | 'seen' | 'off'>('none'), [fixed, setFixed] = useState(false), [grown, setGrown] = useState(''), [busyTalk, setBusyTalk] = useState(false)
+  const mark = useRef<HTMLDivElement>(null), tagAt = useRef<HTMLDivElement>(null), row = useRef<{ el: HTMLElement; frame: HTMLIFrameElement | null } | null>(null), begin = useRef<{ job: 'stock' | 'shift' | 'price'; id?: string } | null>(null)
   const setOpen = useCallback((v: boolean) => { setOwn(v); onOpenChange?.(v) }, [onOpenChange])
   const now = useRef({ open, setOpen, ledges, wait }); now.current = { open, setOpen, ledges, wait }
 
@@ -67,8 +73,8 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     const begin = () => void import('@/lib/aria-live/character').then(c => {
       if (off || !stage.current || !c.can3D()) return
       const g = ground.current!
-      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: where === 'dashboard', size: () => (now.current.open ? 40 : 34) * (window.innerWidth < 720 ? .8 : 1), home: () => (now.current.open && panel.current ? panel.current : g),
-        ledges: () => [g, ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (_, r, s) => r.t > 96 && r.t <= s.H + 2, start: { x: window.innerWidth - 190, y: -120 },
+      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: where === 'dashboard', size: () => (now.current.open ? 42 : 42) * (window.innerWidth < 720 ? .74 : 1), home: () => (now.current.open && panel.current ? panel.current : g),
+        ledges: () => [g, ...(row.current && mark.current ? [mark.current] : []), ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (_, r, s) => r.t > 96 && r.t <= s.H + 2, start: { x: window.innerWidth - 190, y: -120 },
         onPoke: () => { if (now.current.open) return false; now.current.setOpen(true); return true }, onLost: () => { a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) } })
       const made = a; seen = window.setInterval(() => { if (made.ready) { clearInterval(seen); setDrawn(true) } }, 80); a.hold(rest()); a.pose({ aL: 2.5, aR: 2.5, mouth: 1 }, 'wow'); const it = a
       it.act(async () => { await it.wait(1400); it.pose({ aR: 2.4, mouth: 1 }, 'happy'); await it.wait(900); it.pose({}, 'open') })
@@ -103,6 +109,100 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
 
   useEffect(() => { if (!open || day) return; setSaid(''); setSkip(0); box.current?.focus({ preventScroll: true }); play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); await a.jump(panel.current ?? ground.current!, .86, { flip: true }); a.pose({}, 'open') }) }, [open, day, play])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [turns, thinking])
+
+  // ── What she finds by herself. She brings one thing at a time, beside the row it is about, and never while the owner is typing. ──
+  const look = useCallback(async () => { try { setFinds((await read<Finds>('/api/aria-live/finds', { fresh: true, quiet: true })).finds) } catch { /* she says nothing rather than something old */ } }, [read])
+  useEffect(() => {
+    if (!here && !open) return
+    setLater(readLater()); const a = window.setTimeout(() => void look(), 2500), every = window.setInterval(() => { if (!document.hidden) void look() }, 5 * 60_000); let soon = 0
+    const off = onDataChanged(() => { clearTimeout(soon); soon = window.setTimeout(() => void look(), 2200) })
+    return () => { clearTimeout(a); clearTimeout(soon); clearInterval(every); off() }
+  }, [here, open, look])
+  const place = useCallback((): { path: string; doc: Document | null; frame: HTMLIFrameElement | null; home: boolean } => {
+    if (where === 'dashboard') return { path: window.location.pathname, doc: document, frame: null, home: window.location.pathname === '/dashboard' }
+    const frame = document.querySelector<HTMLIFrameElement>('.os-win.front:not(.away) iframe')
+    try { if (frame?.contentWindow && frame.contentDocument) return { path: frame.contentWindow.location.pathname, doc: frame.contentDocument, frame, home: false } } catch { /* not ours to read */ }
+    return { path: '/canopy', doc: null, frame: null, home: true }
+  }, [where])
+  const state = useRef({ finds, later, cur, here, open, fixed }); state.current = { finds, later, cur, here, open, fixed }
+  useEffect(() => {
+    let path = '', since = 0, went = ''
+    const typing = (d: Document | null) => { const e = d?.activeElement as HTMLElement | null; return !!e && !e.closest?.('.al-desk') && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || e.isContentEditable) }
+    const tick = () => {
+      const s = state.current; if (document.hidden || s.fixed) return
+      if (!s.here || s.open) { if (s.cur) { row.current = null; setSpot('none'); setCur(null) } return }
+      const p = place(); if (p.path !== path) { path = p.path; since = Date.now(); went = ''; row.current = null; setSpot('none'); if (s.cur && !document.querySelector('.al-tag :focus')) setCur(null); return }
+      if (document.querySelector('.al-tag :focus') || Date.now() - since < 2500 || typing(document) || typing(p.doc)) return
+      const next = nextFind(s.finds, path, s.later, p.home); if (next?.id !== s.cur?.id) { row.current = null; went = ''; setSpot('none'); setCur(next); return }
+      if (!next || !p.doc) return
+      if (!row.current?.el.isConnected || row.current.frame !== p.frame) { const el = spotOn(p.doc, next.spots); row.current = el ? { el, frame: p.frame } : null; setSpot(el ? 'seen' : 'none') }
+      if (row.current && went !== next.id) { went = next.id; window.setTimeout(() => play(async a => { if (!mark.current || !row.current) return; const r = mark.current.getBoundingClientRect(); if (r.top < 110 || r.top > window.innerHeight - 30) return; a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); await a.jump(mark.current, .84, { h: 120, flip: true }); a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.wait(1400); a.pose({}, 'keen') }), 60) }
+    }
+    const t = window.setInterval(tick, 700); return () => clearInterval(t)
+  }, [place, play])
+  // The ring round the row, and the card beside it, follow the page as it scrolls or a window is dragged.
+  useEffect(() => {
+    if (!cur) return
+    let id = 0
+    const draw = () => {
+      id = requestAnimationFrame(draw); const m = mark.current, t = tagAt.current?.firstElementChild as HTMLElement | null, k = row.current; if (!m || !t) return
+      const W = window.innerWidth, H = window.innerHeight, tw = t.offsetWidth, th = t.offsetHeight; let inView = false
+      if (k?.el.isConnected) {
+        const r = k.el.getBoundingClientRect(), f = k.frame?.getBoundingClientRect(), z = f && k.frame ? f.width / (k.frame.offsetWidth || 1) : 1, l = (f?.left ?? 0) + r.left * z, top = (f?.top ?? 0) + r.top * z, w = r.width * z, h = r.height * z, lo = (f?.top ?? 0) + 8, hi = Math.min(H - 20, f?.bottom ?? H)
+        inView = top + h > lo + 30 && top < hi - 10 && w > 0
+        if (inView) { m.style.cssText = `display:block;left:${l}px;top:${top}px;width:${w}px;height:${h}px`; const side = l + w + 18 + tw < W - 12, below = top + h + 12 + th < H - 12, y = side ? Math.max(10, Math.min(H - th - 12, top - 6)) : below ? top + h + 12 : Math.max(10, top - th - 96), x = side ? l + w + 18 : Math.max(10, l, Math.min(W - tw - 10, l + w - tw - 130)); t.style.cssText = `left:${x}px;top:${y}px;right:auto;bottom:auto` }
+      }
+      if (!inView) { m.style.display = 'none'; t.style.cssText = '' }
+      setSpot(s => { const n = !k ? 'none' : inView ? 'seen' : 'off'; return s === n ? s : n })
+    }
+    draw(); return () => cancelAnimationFrame(id)
+  }, [cur])
+  const putOff = () => { if (!cur) return; setLater(addLater(cur.id)); row.current = null; setCur(null); play(async a => { a.hold(rest()); a.pose({}, 'open'); a.say('Okay, not today.', 1400); await a.jump(ground.current!, .7) }) }
+  const settled = (ok: boolean, words: string) => {
+    if (!ok) { play(async a => { if (words) { a.hold('box'); a.pose({ lean: .1 }, 'sad'); await a.wait(2600) } a.hold('clipboard'); a.pose({}, 'open') }); return }
+    document.querySelectorAll<HTMLIFrameElement>('.os-win iframe').forEach(f => { try { f.contentWindow?.dispatchEvent(new Event(SAVED_ELSEWHERE)) } catch { /* not ours */ } })
+    const was = cur; setFixed(true); setFinds(l => l.filter(f => f.id !== was?.id))
+    play(async a => { const on = row.current && mark.current ? mark.current : ground.current!; a.hold(null); a.pose({ aL: 2.8, aR: 2.8, mouth: 1 }, 'happy'); await a.jump(on, .5, { h: 110, flip: true }); a.burst('coin', a.A.x, a.A.y - 70, 8); a.say(words, 2600); await a.jump(on, .8, { h: 60 }); await a.wait(500)
+      // The finished job goes with her: carried to her corner and thrown away.
+      const chip = document.createElement('i'); chip.className = 'al-chip'; chip.textContent = '✓'; stage.current?.append(chip)
+      try { a.carry = chip; a.pose({ aL: 3, aR: 3 }, 'happy'); await a.jump(ground.current!, .5, { h: 90 }); await a.walk(.72); a.carry = null; a.pose({ aL: 1, aR: 2.9, mouth: 1 }, 'wow'); await chip.animate([{ transform: chip.style.transform }, { transform: chip.style.transform + ' translate(70px,-90px) rotate(200deg) scale(.2)', opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.3,0,.6,1)', fill: 'forwards' }).finished; await a.wait(200); a.pose({}, 'open') } finally { if (a.carry === chip) a.carry = null; chip.remove() } })
+    window.setTimeout(() => { row.current = null; setFixed(false); setCur(null); setSpot('none'); void look() }, 5200)
+  }
+  // ── What is happening in the shop right now ──
+  useEffect(() => {
+    if (!here) return
+    let at = 'now'; const told = new Set<string>()
+    const ask = async () => {
+      if (document.hidden) return
+      let h: Happened; try { h = await read<Happened>('/api/aria-live/finds?since=' + encodeURIComponent(at), { fresh: true, quiet: true }) } catch { return }
+      at = h.at; const ev = h.events.filter(e => !told.has(e.id)); ev.forEach(e => told.add(e.id)); if (!ev.length || state.current.open) return
+      const sales = ev.filter(e => e.kind === 'sale'), e = ev.find(x => x.kind === 'order' || x.kind === 'booking') ?? sales[0] ?? ev[0]
+      if (e.kind === 'order' || e.kind === 'booking') void look()
+      if (!document.querySelector('.al-tag :focus')) { setBusyTalk(true); window.setTimeout(() => setBusyTalk(false), 4200) }
+      play(async a => {
+        const on = state.current.cur && row.current && mark.current ? mark.current : ground.current!
+        if (e.kind === 'sale') { a.pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); a.say(sales.length > 1 ? `${sales.length} sales! The last was ${e.words}.` : `Sold! ${e.words}.`, 3200); a.burst('coin', a.A.x, a.A.y - 80, 4 + sales.length * 2); await a.jump(on, .6, { h: 80, flip: true }) }
+        else if (e.kind === 'out') { a.pose({ aR: 2.4 }, 'open'); a.say(e.words, 2800); for (let i = 0; i < 4; i++) { a.Q.aR = i % 2 ? 1.7 : 2.4; await a.wait(200) } }
+        else { a.pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'wow'); a.say(e.words, 4200); if (e.kind !== 'in') a.hold('parcel'); await a.jump(on, .7, { h: 130, flip: true }); if (e.kind === 'in') for (let i = 0; i < 4; i++) { a.Q.aR = i % 2 ? 1.7 : 2.5; await a.wait(180) } }
+        await a.wait(1600); a.hold(state.current.cur ? 'clipboard' : rest()); a.pose({}, 'open')
+      })
+    }
+    void ask(); const t = window.setInterval(() => void ask(), 25_000); return () => clearInterval(t)
+  }, [here, read, look, play])
+  // ── Nothing to do: she keeps herself busy, now and then ──
+  useEffect(() => {
+    if (!here || cur || open) return
+    const bits: Array<(a: Aria) => Promise<void>> = [
+      async a => { a.hold('cup'); a.pose({ sit: 1 }, 'happy'); await a.wait(5200) },
+      async a => { a.pose({ aL: 2.8, aR: 2.8, mouth: .8, lean: .06 }, 'sleep'); await a.wait(900); a.pose({ aL: 1, aR: 1 }, 'open'); await a.wait(400) },
+      async a => { for (let i = 0; i < 6; i++) { a.pose({ aL: i % 2 ? 2.5 : .8, aR: i % 2 ? .8 : 2.5, lean: i % 2 ? .1 : -.1, mouth: .6 }, 'happy'); await a.jump(a.A.plat ?? ground.current!, i % 2 ? .62 : .7, { h: 26 }) } },
+      async a => { a.hold('lens'); a.pose({ lean: .1 }, 'keen'); await a.walk(.35); await a.wait(700); await a.walk(.85); await a.wait(500) },
+      async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); for (let i = 0; i < 3; i++) { a.burst('coin', a.A.x, a.A.y - 90, 1); await a.wait(420) } a.pose({ mouth: 1 }, 'happy'); await a.wait(500) }]
+    let n = Math.floor(Math.random() * bits.length); const t = window.setInterval(() => { const a = aria.current; if (!a || document.hidden || a.busy) return; const b = bits[n++ % bits.length]; a.act(async () => { await b(a); a.hold(rest()); a.pose({}, 'open') }) }, 26_000)
+    return () => clearInterval(t)
+  }, [here, cur, open])
+  const found = finds.filter(f => !later.has(f.id)).length
+  useEffect(() => { const e = document.documentElement; if (found) { e.style.setProperty('--aria-found', `"${found}"`); e.dataset.ariaFound = '' } else { delete e.dataset.ariaFound; e.style.removeProperty('--aria-found') } return () => { delete e.dataset.ariaFound } }, [found])
 
   // ── Asking ──
   async function ask(text: string) {
@@ -153,7 +253,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   if (!here && !open) return null
   const last = turns.length - 1, doneToday = jobs?.done_today ?? []
   return <div className={'al-desk al-' + where} data-drawn={drawn || undefined}>
-    {day && <DayBox onClose={() => setOpen(false)} onAsk={() => setTab('ask')} onOpen={(r, n) => { setOpen(false); onOpen(r, n) }} onPlain={() => setTab('ask')} />}
+    {day && <DayBox onClose={() => setOpen(false)} onAsk={() => setTab('ask')} onOpen={(r, n) => { setOpen(false); onOpen(r, n) }} onPlain={() => setTab('ask')} begin={begin.current} />}
     {open && !day && <section ref={panel} className="al-panel" data-p="panel" role="dialog" aria-label="Aria" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
       <header><h2>{thinking ? 'Having a look' : running ? `Working on ${running === 1 ? 'one thing' : running + ' things'}` : 'What can I take off your hands?'}</h2><button aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.500 5.500l-9 9" /></svg></button></header>
       <div className="al-scroll">
@@ -176,6 +276,9 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
       <footer><button className="link" onClick={() => setTab('day')}>Today with Aria</button><button className="link" onClick={() => onOpen(q.trim() ? '/dashboard/ask-aria?q=' + encodeURIComponent(q.trim()) : '/dashboard/ask-aria', 'Ask Aria')}>Open the full chat</button>
         {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !away && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
     </section>}
+    {cur && !open && <div ref={mark} className={'al-mark' + (fixed ? ' ok' : '')} data-p="mark" aria-hidden="true" />}
+    {cur && !open && <div ref={tagAt} className={fixed || busyTalk ? 'al-hush' : ''}><FindTag find={cur} small={spot === 'none' && grown !== cur.id && (place().home ? window.innerWidth < 768 : true) && !cur.pages.some(x => place().path.startsWith(x) && window.innerWidth >= 768)} onGrow={() => { setGrown(cur.id); play(async a => { a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.jump(ground.current!, .7, { h: 40 }); a.pose({}, 'keen') }) }} left={Math.max(0, found - 1)} away={spot === 'off'} onShow={() => row.current?.el.scrollIntoView({ block: 'center', behavior: 'smooth' })} onWork={() => play(async a => { a.hold('lens'); a.pose({ lean: .08 }, 'keen'); await a.wait(6000) })} onDone={settled} onLater={putOff}
+      onScene={(job, id) => { begin.current = { job, id }; setTab('day'); setOpen(true); window.setTimeout(() => { begin.current = null }, 1500) }} onOpen={(h, n) => { setLater(l => new Set(l).add(cur.id)); setCur(null); onOpen(h, n) }} /></div>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
     {here && !drawn && !day && <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>}
     <div ref={stage} className="al-stage" />
