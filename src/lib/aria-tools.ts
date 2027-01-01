@@ -1,3 +1,4 @@
+import { readHealth } from '@/lib/aria/health-read'
 import { isOvernight } from '@/lib/trading-hours'
 import { bookingStatus } from '@/lib/bookings/no-show'
 import { readAll, readAllFor, allRows, allRowsFor } from '@/lib/pos/read-all';
@@ -452,7 +453,7 @@ Read the real figures with your tools FIRST. Row 1 is the headers, so the first 
   },
   {
     name: 'get_summary',
-    description: 'Business performance summary for a period: total revenue, sale count, average ticket, unique customers. Use for overview or "how did we do" questions.',
+    description: 'Business performance summary for a period: total revenue, sale count, average ticket, unique customers. Also `business_health`: the health score out of 100 now and what it is made of; repeat its line, never work one out. Use for overview, "how did we do" or "how healthy is my business" questions.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1563,6 +1564,7 @@ async function getSummary(input: { period: string }, businessId: string): Promis
   const total_revenue = rows.reduce((s, r) => s + Number(r.total_amount ?? 0), 0);
   const sale_count = rows.length;
   const avg_ticket = sale_count > 0 ? total_revenue / sale_count : 0;
+  const health = await readHealth(supabaseAdmin, businessId).catch(() => null);
   const unique_customers = new Set(rows.filter(r => r.customer_id).map(r => r.customer_id)).size;
   return {
     period: input.period,
@@ -1571,6 +1573,7 @@ async function getSummary(input: { period: string }, businessId: string): Promis
     sale_count,
     avg_ticket: Math.round(avg_ticket * 100) / 100,
     unique_customers,
+    business_health: health && { score: health.score, line: health.line, parts: health.parts.map(p => ({ part: p.label, points_off: p.points_off, found: p.text })) },
   };
 }
 

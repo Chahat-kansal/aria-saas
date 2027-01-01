@@ -4,6 +4,8 @@ import { businessNow } from '@/lib/date-au'
 import { resolveBusinessTimezone } from './business-timezone'
 import { getBusinessLifecycle, type BusinessLifecycle, type LifecycleStage } from './business-lifecycle'
 import { normaliseAuState } from '@/lib/au-public-holidays'
+import { readHealth } from './health-read'
+import type { Health } from './health-score'
 import { venueClock, venueClockLine, formatVenueInstant, type VenueClock } from './venue-clock'
 
 // HEALTH-SIGNALS-1 — diagnostic FACTS so Aria reasons about system state instead of inferring
@@ -64,6 +66,8 @@ export interface HealthSignals {
   business_lifecycle?: LifecycleSignal | { unavailable: true; reason: string }
   /** BRAIN-QUALITY-3 — the venue's local date/time, zone label and days-until, computed in code. */
   venue_clock?: VenueClock & { summary: string }
+  /** M77 — the one health score (health-score.ts), with what it is made of. Absent when it could not be read. */
+  health_score?: Health
   pos_health: PosHealth
   day_of_week_context: DayOfWeekContext
   weather_context: { available: false; reason: string } | { available: true; conditions_today: string; temp_c?: number | null; rain_pct?: number | null; as_of?: string | null; historical_rainy_day_revenue_avg: number | null; historical_clear_day_revenue_avg: number | null; rain_factor: number | null; reasoning: string }
@@ -107,9 +111,10 @@ export function knownUnknownsFor(stage: LifecycleStage | null): string[] {
 }
 
 /** BRAIN-QUALITY-3 — the lifecycle + clock facts as prompt lines (council pointer + morning cron). */
-export function lifecycleClockFacts(h: { business_lifecycle?: unknown; venue_clock?: { summary?: string } }): string {
+export function lifecycleClockFacts(h: { health_score?: { line: string }; business_lifecycle?: unknown; venue_clock?: { summary?: string } }): string {
   const lines: string[] = []
   if (h.venue_clock?.summary) lines.push('VENUE_CLOCK: ' + h.venue_clock.summary)
+  if (h.health_score) lines.push('HEALTH_SCORE: ' + h.health_score.line + ' This is the only health score there is.')
   const lc = h.business_lifecycle as { stage?: string; stage_fact?: string; history_note?: string | null; next_steps?: Array<{ step: string; page: string }> } | undefined
   if (lc?.stage && lc.stage_fact) {
     lines.push('BUSINESS_STAGE: ' + lc.stage + ' — ' + lc.stage_fact)
@@ -162,6 +167,8 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     supabaseAdmin.from('businesses').select('lat, lng, business_state').eq('id', businessId).maybeSingle().then(r => r, () => ({ data: null })),
     supabaseAdmin.from('aria_signal_cache').select('payload, expires_at').eq('business_id', businessId).eq('signal_type', 'weather_today').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle().then(r => r, () => ({ data: null })),
   ])
+
+  const health_score = await readHealth(supabaseAdmin, businessId, { now, sales: (sales56Res.data ?? null) as never }).catch(() => undefined)
 
   // I1: latest wiring check per check_name (rows are newest-first)
   const wiringRows = (wiringRes.data ?? []) as Array<{ check_name: string; status: string | null; value: number | null; checked_at: string | null }>
@@ -337,7 +344,10 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
   }
   for (const u of clock.upcoming_dates) anchorNumbers.push(u.days_until)
 
+  if (health_score) anchorNumbers.push(...[health_score.score, ...health_score.parts.map(p => p.points_off)].filter((n): n is number => typeof n === 'number'))
+
   return {
+    health_score,
     business_lifecycle,
     venue_clock,
     pos_health,
