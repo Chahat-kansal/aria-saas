@@ -30,9 +30,9 @@ export type { Ready }
 export const payReady = (bid: string): Promise<Ready> => shopAccount(bid)
 
 export type Started = { url: string } | { error: string; status: number }
-interface Ask { bid: string; ref: string; cents: number; name: string; back: string; metadata: Record<string, string> }
+export interface Ask { bid: string; ref: string; cents: number; name: string; back: string; metadata: Record<string, string> }
 /** One open Stripe page for each thing being paid: a second tap gets the same page, and a changed amount closes the old one first. */
-async function start(a: Ask, now: Date): Promise<Started> {
+export async function start(a: Ask, now: Date): Promise<Started> {
   const ready = await payReady(a.bid); if (!ready.ok) return { error: 'This business does not take card payments online yet. Please pay by bank transfer or cash.', status: 409 }
   if (!Number.isInteger(a.cents) || a.cents < MIN_CENTS || a.cents > MAX_CENTS) return { error: 'This amount cannot be paid by card online. Please contact the business.', status: 409 }
   // A direct charge: the payment is made on the shop's own account and never passes through Aria's.

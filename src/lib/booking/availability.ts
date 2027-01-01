@@ -7,6 +7,7 @@
  */
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { holdEnded } from '@/lib/bookings/deposit-store'
 import { daySpan } from '@/lib/trading-hours'
 import { businessToday, toAESTWallClock } from '@/lib/date-au'
 
@@ -73,7 +74,7 @@ export async function dayAvailability(o: {
     o.serviceId
       ? supabaseAdmin.from('booking_services').select('duration_minutes').eq('id', o.serviceId).eq('business_id', businessId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    allRows(supabaseAdmin.from('bookings').select('id,booking_time,duration_minutes,table_id')
+    allRows(supabaseAdmin.from('bookings').select('id,booking_time,duration_minutes,table_id,status,source,deposit_amount,deposit_paid,created_at')
       .eq('business_id', businessId).gte('booking_date', date).lt('booking_date', nextDay(date)).neq('status', 'cancelled').order('id')),
     supabaseAdmin.from('businesses').select('booking_table_mode,timezone').eq('id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_tables')
@@ -97,8 +98,8 @@ export async function dayAvailability(o: {
   const duration = (svcRes.data as { duration_minutes: number } | null)?.duration_minutes ?? 60
   const buffer = (avail?.buffer_minutes as number | null) ?? 15
 
-  const booked: Booked[] = ((existRes.data ?? []) as Array<{ id: string; booking_time: string | null; duration_minutes: number | null; table_id: string | null }>)
-    .filter(b => b.id !== o.ignoreBookingId)
+  const booked: Booked[] = ((existRes.data ?? []) as Array<{ id: string; booking_time: string | null; duration_minutes: number | null; table_id: string | null } & Parameters<typeof holdEnded>[0]>)
+    .filter(b => b.id !== o.ignoreBookingId && !holdEnded(b, (o.at ?? new Date()).getTime())) // MS-BOOK: a deposit nobody paid holds no table
     .map(b => ({ start: toMin(b.booking_time), dur: b.duration_minutes ?? 60, table_id: b.table_id }))
     .filter((b): b is Booked => b.start !== null)
   const clash = (b: Booked, t: number) => !(t + duration <= b.start || t >= b.start + b.dur + buffer)
