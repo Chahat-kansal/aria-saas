@@ -7,6 +7,7 @@ import { computeSaleTax, type TaxableLine } from '@/lib/pos/tax-engine'
 import { logger } from '@/lib/observability/logger'
 import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { fractionsOn, takeIngredients } from '@/lib/inventory/recipe-stock'
 import { fireKdsTickets } from '@/lib/pos/kds-fire'
 import { isStockTracked } from '@/lib/products/availability'
 import { cannotPay, chargeGiftCard, cleanCode, findGiftCard, type GiftCardRow } from '@/lib/pos/gift-card'
@@ -770,6 +771,8 @@ export async function createSale(
         })
         if (kdsErr) logger.error('createSale kitchen order not written', { businessId, saleId: sale.id, error: kdsErr.message })
       }
+      // M123 — once stock holds fractions: in the recipe's own units, one read for the whole sale. Off = the step below, unchanged.
+      if (fractionsOn()) { await takeIngredients(businessId, String(sale.id), saleOutletId, items.filter(i => catalogueId(i.product_id))); return }
       for (const item of items) {
         if (!catalogueId(item.product_id)) continue
         const { data: recipe } = await supabase.from('recipes')

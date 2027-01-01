@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { RecipeGaps, StockSelect, UnitSelect, useCoverage } from '@/components/recipes/RecipeStock'
 
 interface Ingredient { id: string; ingredient_name: string; quantity: number; unit: string | null; cost_cents: number | null; product_id: string | null }
 interface Recipe { id: string; name: string; product_id: string | null; description: string | null; category: string | null; serves: number; prep_time_minutes: number | null; cost_cents: number | null; sell_price_cents: number | null; notes: string | null; recipe_ingredients: Ingredient[] }
@@ -12,7 +13,10 @@ export default function RecipesPage() {
   const [showForm, setShowForm] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', category: '', serves: '1', prep_time_minutes: '', cost_cents: '', sell_price_cents: '', notes: '' })
-  const [ingredients, setIngredients] = useState<Array<{ ingredient_name: string; quantity: string; unit: string; cost_cents: string }>>([])
+  const [ingredients, setIngredients] = useState<Array<{ ingredient_name: string; quantity: string; unit: string; cost_cents: string; product_id: string | null }>>([])
+  const coverage = useCoverage()
+  /** The menu item this recipe is for. */
+  const [madeItem, setMadeItem] = useState<{ id: string; name: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -25,7 +29,7 @@ export default function RecipesPage() {
   useEffect(() => { load() }, [])
 
   function addIngredient() {
-    setIngredients(i => [...i, { ingredient_name: '', quantity: '1', unit: 'g', cost_cents: '' }])
+    setIngredients(i => [...i, { ingredient_name: '', quantity: '1', unit: 'g', cost_cents: '', product_id: null }])
   }
 
   async function save() {
@@ -40,10 +44,12 @@ export default function RecipesPage() {
         cost_cents: form.cost_cents ? Math.round(parseFloat(form.cost_cents) * 100) : null,
         sell_price_cents: form.sell_price_cents ? Math.round(parseFloat(form.sell_price_cents) * 100) : null,
         notes: form.notes || null,
+        ...(madeItem ? { product_id: madeItem.id, linked_product_id: madeItem.id } : {}),
         ingredients: ingredients.filter(i => i.ingredient_name.trim()).map(i => ({
           ingredient_name: i.ingredient_name,
           quantity: parseFloat(i.quantity) || 1,
           unit: i.unit || null,
+          product_id: i.product_id,
           cost_cents: i.cost_cents ? Math.round(parseFloat(i.cost_cents) * 100) : null,
         })),
       }),
@@ -51,7 +57,8 @@ export default function RecipesPage() {
     if (res.error) { setError(res.error); setSaving(false); return }
     setShowForm(false)
     setForm({ name: '', category: '', serves: '1', prep_time_minutes: '', cost_cents: '', sell_price_cents: '', notes: '' })
-    setIngredients([])
+    setIngredients([]); setMadeItem(null)
+    void coverage.reload()
     load()
     setSaving(false)
   }
@@ -74,10 +81,13 @@ export default function RecipesPage() {
         </button>
       </div>
 
+      <RecipeGaps data={coverage.data} error={coverage.error} onAdd={item => { setMadeItem(item); setForm(f => ({ ...f, name: item.name })); setShowForm(true); window.scrollTo({ top: 0 }) }} />
+
       {/* Create form */}
       {showForm && (
         <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '20px', marginBottom: 20 }}>
           <h2 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 16px' }}>New Recipe</h2>
+          {madeItem && <p style={{ margin: '0 0 12px', fontSize: 14 }}>For the item {madeItem.name}. <button type="button" onClick={() => setMadeItem(null)} style={{ minHeight: 44, background: 'none', border: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14 }}>Not for an item</button></p>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <div>
               <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Name *</label>
@@ -115,9 +125,10 @@ export default function RecipesPage() {
               <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto', gap: 8, marginBottom: 6 }}>
                 <input style={inp} placeholder="Ingredient name" value={ing.ingredient_name} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, ingredient_name: e.target.value } : x))} />
                 <input style={inp} type="number" step="0.1" placeholder="Qty" value={ing.quantity} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, quantity: e.target.value } : x))} />
-                <input style={inp} placeholder="Unit" value={ing.unit} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))} />
+                <UnitSelect style={inp} value={ing.unit} onChange={u => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, unit: u } : x))} />
                 <input style={inp} type="number" step="0.01" placeholder="Cost $" value={ing.cost_cents} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, cost_cents: e.target.value } : x))} />
                 <button onClick={() => setIngredients(arr => arr.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', color: 'var(--destructive)', cursor: 'pointer', fontSize: 16 }}>×</button>
+                <div style={{ gridColumn: '1 / -1' }}><StockSelect items={coverage.data?.stock_items ?? []} productId={ing.product_id} quantity={parseFloat(ing.quantity)} unit={ing.unit} style={inp} onChange={(id, name) => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, product_id: id, ingredient_name: x.ingredient_name || name || '' } : x))} /></div>
               </div>
             ))}
           </div>
