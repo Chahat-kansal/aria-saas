@@ -76,13 +76,13 @@ export function POSUserLogin({ businessId, businessName, onLogin, onSkip }: Prop
   }
 
   if (loading) return (
-    <div data-mirror-private="" style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div data-mirror-private="" className="mirror-pad" style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid rgba(139,92,246,0.3)', borderTopColor: '#8B5CF6', animation: 'processing 0.7s linear infinite' }} />
     </div>
   );
 
   if (users.length === 0) return (
-    <div data-mirror-private="" style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, textAlign: 'center', fontFamily: "'Manrope',system-ui,sans-serif", position: 'relative', overflow: 'hidden' }}>
+    <div data-mirror-private="" className="mirror-pad" style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, textAlign: 'center', fontFamily: "'Manrope',system-ui,sans-serif", position: 'relative', overflow: 'hidden' }}>
       <Orb style={{ ...BAKED_GLOWS.posLoginViolet, top: '-100px', left: '-100px', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
       <div style={{ position: 'relative', zIndex: 1 }}>
         <p style={{ fontFamily: "'Instrument Serif',serif", fontStyle: 'italic', fontSize: 36, color: '#8B5CF6', marginBottom: 4 }}>AriaPOS</p>
@@ -102,7 +102,7 @@ export function POSUserLogin({ businessId, businessName, onLogin, onSkip }: Prop
   );
 
   return (
-    <div data-mirror-private="" style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, fontFamily: "'Manrope',system-ui,sans-serif", position: 'relative', overflow: 'hidden' }}>
+    <div data-mirror-private="" className="mirror-pad" style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, fontFamily: "'Manrope',system-ui,sans-serif", position: 'relative', overflow: 'hidden' }}>
       <Orb style={{ ...BAKED_GLOWS.posLoginViolet, top: '-100px', left: '-100px', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
       <Orb style={{ ...BAKED_GLOWS.posLoginIndigo, bottom: '-80px', right: '-80px', animation: 'orb-pulse-1 5s ease-in-out infinite 1s' }} />
 

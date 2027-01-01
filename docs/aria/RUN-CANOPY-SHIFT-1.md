@@ -28,3 +28,10 @@
 **Tested:** `scripts/phone-pass/mirror-flow.mjs` (two browsers; an item rung up showed in about 1 s). Real Supabase Realtime carried 12 of 12 made-up messages, four of them full size.
 **Not mirrored:** pictures drawn on a canvas (the Shop's 3D view). **Not tested:** a real shop and phone, a weak connection, a whole day of watching.
 **Before others use it:** some states ask for written notice to staff (NSW and ACT: 14 days). Check the rule for each shop's state.
+
+# CANOPY-MIRROR-2 — 2 Jan 2027 (founder tried it)
+**He found:** his taps worked only on the phone's copy, which then kept loading; the Shop's 3D view and other drawn pictures were missing.
+**Now:** the copy is under glass and never reacts by itself. "Use this computer" makes a tap, typing or scrolling happen on the shop's computer (`mirror-act.ts`): it names the thing tapped and the words on it, and the shop refuses if those words changed, if the message is a repeat, or if it is a secret box. Look → "Let the owner use it from there too" turns that off; the shop's bar says "Owner is using this computer". Canvases, picked photos and videos are photographed when they change (`mirror-pics.ts`).
+**Also fixed:** the picture ran on the shop's clock, so one slow moment made everything after it late: an item now shows in about 0.2 s in the test, not 1 s. A PIN pad hides only itself, not the whole screen.
+**Tested:** `mirror-flow.mjs`: 18 apps compared word for word, 3D view, tapping, typing, scrolling, refusals.
+**Can't be done from afar:** typing PINs, unlocking, dragging windows, turning the 3D view, and answering a browser's own yes/no box.

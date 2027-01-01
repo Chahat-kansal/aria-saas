@@ -120,7 +120,7 @@ export default function Desktop() {
 
     <header className="os-bar">
       <button onClick={() => launch(find('today')!)} disabled={staff}><b>{d.v?.business.name ?? 'Canopy'}</b>{d.v?.phase === 'running' && d.v.shift ? <span><i />Open {ago(d.v.shift.opened_at, now)}</span> : d.v && <span>Closed</span>}</button>
-      <div>{watched && <span className="os-eye" role="status"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" /><circle cx="10" cy="10" r="2.2" /></svg>Owner is watching</span>}{!online && <span className="os-warn">No internet</span>}{staff && <span>{who.name}</span>}
+      <div>{watched && <span className="os-eye" role="status"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" /><circle cx="10" cy="10" r="2.2" /></svg>{watched === 'using' ? 'Owner is using this computer' : 'Owner is watching'}</span>}{!online && <span className="os-warn">No internet</span>}{staff && <span>{who.name}</span>}
         <button onClick={() => act({ do: 'tile' })} aria-label="Arrange windows side by side" title="Side by side"><svg viewBox="0 0 20 20"><path d="M3 4h8v12H3zM13 4h4v5h-4zM13 11h4v5h-4z" /></svg></button>
         <button onClick={() => act({ do: 'hideAll' })} aria-label="Show the desktop" title="Desktop"><svg viewBox="0 0 20 20"><path d="M3 4h14v10H3zM7 17h6" /></svg></button>
         <button onClick={lock} aria-label="Lock" title="Lock"><svg viewBox="0 0 20 20"><path d="M5 9h10v7H5zM7 9V6.5a3 3 0 0 1 6 0V9" /></svg></button>
@@ -183,6 +183,7 @@ function LookApp({ look, change, light, mirror, onMirror }: { look: Look; change
     <div className="os-who"><AriaOnScreen /></div>
     <h3>Let the owner watch</h3><div className="os-pick" role="group">{([[true, 'On'], [false, 'Off']] as const).map(([v, n]) => <button key={n} aria-pressed={mirror.on === v} onClick={() => onMirror({ ...mirror, on: v })}>{n}</button>)}</div>
     <p>The owner can see this screen from anywhere on ariaos.site, under Watch the shop. This computer says so while they do. Tell your staff first: some states ask for written notice.</p>
+    {mirror.on && <><h3>Let the owner use it from there too</h3><div className="os-pick" role="group" aria-label="Let the owner use it">{([[true, 'Yes'], [false, 'No, only watch']] as const).map(([v, n]) => <button key={n} aria-pressed={mirror.use === v} onClick={() => onMirror({ ...mirror, use: v })}>{n}</button>)}</div></>}
     {mirror.on && <label className="os-called">This computer’s name<input defaultValue={mirror.name} maxLength={40} onBlur={e => onMirror({ ...mirror, name: e.target.value.trim() || MIRROR.name })} /></label>}
     {shell()?.earlierDesktop && <button className="os-link" onClick={() => void shell()?.earlierDesktop?.()}>Use the earlier desktop until Canopy restarts</button>}</div>
 }
