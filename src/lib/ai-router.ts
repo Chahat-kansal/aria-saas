@@ -5,6 +5,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk'
 import OpenAI from 'openai'
+import { aiFetch } from '@/lib/ai/outbound'
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy'
 import { computeCostCentsOrNull } from '@/lib/aria/cost'
 import {
@@ -199,7 +200,7 @@ async function callGemini(task: AiTask, userPrompt: string, maxTokens: number): 
 // previously broke the entire chat failover when Anthropic was down. (API-RESILIENCE-1 fix.)
 const OPENAI_TEXT_TASKS = new Set<AiTask>(['chat', 'review_reply'])
 async function callOpenAI(task: AiTask, userPrompt: string, maxTokens: number): Promise<string> {
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, fetch: aiFetch as never })
   const resp = await openai.chat.completions.create({
     model: 'gpt-4o-mini',
     max_tokens: maxTokens,

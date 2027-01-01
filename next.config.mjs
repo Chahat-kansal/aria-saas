@@ -59,6 +59,8 @@ const nextConfig = {
   },
   productionBrowserSourceMaps: false,
   experimental: {
+    // M29 — src/instrumentation.ts must run on every build, not only on one with a Sentry token: it hides personal details from AI requests.
+    instrumentationHook: true,
     workerThreads: false,
     cpus: 2,
     // BUILD-MEM-1 — compile in a worker that exits, so its memory is freed before the

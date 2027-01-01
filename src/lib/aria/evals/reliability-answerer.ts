@@ -29,9 +29,11 @@ import type { Answerer, AnswerOutcome } from './reliability'
  * them; this is the second lock.
  */
 
-const MAX_TOKENS = 2000   // main.ts:977 — haiku, needsTools false (asserted for every case)
-const MAX_ITERATIONS = 4  // main.ts:1035 — haiku
-const TIMEOUT_MS = 30_000 // main.ts:1037 — haiku
+// M29 — since MIND-2 every look-up in Ask is answered by the `mind` model; this was still marking Haiku 4.5, which no owner
+// was getting an answer from. Same model and limits as strategies/main.ts now. The prompt is still the short look-up one.
+const MAX_TOKENS = 8000
+const MAX_ITERATIONS = 8
+const TIMEOUT_MS = 90_000
 
 /** Every finite number in a tool result, so a figure the model read from real data is a valid anchor. */
 export function figuresIn(value: unknown, out: number[] = [], depth = 0): number[] {
@@ -90,7 +92,8 @@ export function liveAnswerer(businessId: string, night: NightContext): Answerer 
       businessId,
       agentKey: 'reliability_eval',
       role: 'chat',
-      model: 'haiku',
+      model: 'mind',
+      deep: true,
       systemPrompt,
       userPrompt: c.question,
       tools,
