@@ -4,6 +4,9 @@ export const dynamic = 'force-dynamic';
 import { lateForRegister } from '@/lib/pos/register-sync';
 import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
+import { checkSoldPrices } from '@/lib/pos/customer-price-server';
+import type { SoldLine } from '@/lib/pos/customer-price';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
@@ -207,6 +210,9 @@ async function _POST(req: Request) {
   const onGiftCard = addUp(tenders, t => t.method === byCode ? t.amount : 0)
   if (onGiftCard > 0 && !code) return NextResponse.json({ error: 'The gift card code is missing.' }, { status: 400 })
 
+  // M107 — a customer's price needs a customer. Anything else that differs is kept and flagged after the sale, never refused.
+  if (!queuedAt && !customer_id && (items as SoldLine[]).some(i => i.price_kind)) return NextResponse.json({ error: 'A customer price was charged, but no customer is on the sale.' }, { status: 400 });
+
   const result = await createSale(supabase, {
     businessId: business.id,
     userId: user.id,
@@ -253,6 +259,11 @@ async function _POST(req: Request) {
   }
 
   logger.info('pos/sale completed', { route: 'pos/sale', businessId: business.id, saleId: result.sale?.id, total: verifiedTotalAmount })
+  if (result.sale?.id) {
+    const saleId = String(result.sale.id)
+    waitUntil(checkSoldPrices(supabase, { businessId: business.id, userId: user.id, saleId, customerId: customer_id ?? null, items: items as SoldLine[], queuedAt, posUserId: pos_user_id ?? null })
+      .catch(e => logger.error('pos/sale prices not checked', { route: 'pos/sale', businessId: business.id, saleId, error: (e as Error).message })))
+  }
   // The receipt has to mark the taxable items on a mixed bill; only the server knows them.
   // M62 — it was made with no signal and its register is closed. The till shows a person what that does to the count.
   let late: Record<string, unknown> = {}

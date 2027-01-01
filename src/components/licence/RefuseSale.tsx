@@ -9,7 +9,7 @@ export function RefuseSale({ businessId, items, onDone }: { businessId: string |
   const [asking, setAsking] = useState(false)
   if (!businessId) return null
   return (
-    <div style={{ padding: '0 24px 20px' }}>
+    <div data-added="m222" style={{ padding: '0 24px 20px' }}>
       {!asking ? <button type="button" onClick={() => setAsking(true)} style={{ ...btn, width: '100%' }}>Refuse the sale</button> : (
         <div role="group" aria-label="Why is it refused?" style={{ display: 'grid', gap: 8 }}>
           <p style={{ margin: 0, fontSize: 15, color: 'var(--text-primary)' }}>Why is it refused? It goes on the refusal list.</p>

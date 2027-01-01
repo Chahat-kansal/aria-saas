@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import PriceOrder from '@/components/pos/PriceOrder';
 
 interface Group { id: string; name: string; description: string | null; discount_percent: number | null; customer_count: number; }
 
@@ -51,6 +52,7 @@ export default function CustomerGroupsPage() {
         <button onClick={() => { setShowAdd(true); setEditId(null); setForm({ name: '', description: '', discount_percent: '' }); }} className="px-4 py-2 rounded-xl text-sm font-semibold text-white" style={{ background: 'var(--violet)' }}>+ New Group</button>
       </div>
 
+      <PriceOrder />
       {loading ? (
         <div className="space-y-2">{[...Array(3)].map((_, i) => <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />)}</div>
       ) : groups.length === 0 ? (

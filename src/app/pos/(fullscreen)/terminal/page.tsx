@@ -84,6 +84,9 @@ import { businessType as toBusinessType, readFeatureChoices, tillServesFood } fr
 import TillOffline from '@/components/pos/TillOffline';
 import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
 import { useTillHardware } from '@/components/pos/useTillHardware';
+import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
+import { heardPolicies, sayBigDiscount } from '@/lib/pos/announce';
+import { sentPrice, type PriceKind } from '@/lib/pos/customer-price';
 import { createRegisterOutbox, type RegisterOutbox } from '@/lib/pos/register-outbox';
 import type { LateForRegister } from '@/lib/pos/register-sync';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
@@ -139,6 +142,8 @@ interface CartItem {
   product: Product; qty: number; discount_percent?: number;
   label?: string; variantLabel?: string; modifierDetails?: Modifier[]; unitPrice: number;
   variant_id?: string | null; variant_name?: string | null;
+  /** M107 — only on a line at a customer, group or member price (lib/pos/customer-price.ts). */
+  price_base?: number; price_why?: string; price_kind?: PriceKind; price_typed?: true;
   /** Special instructions, word for word. They go on the sale line and the kitchen ticket. */
   item_notes?: string;
   /** POS-2 — where it goes at the table, and which lines of an open bill it pays for. */
@@ -302,7 +307,7 @@ export default function TerminalPage() {
         const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
-        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
+        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod); pricesRef.current?.take(prod);
         if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
         const prods: Product[] = prod.products || [];
         setProducts(prods);
@@ -445,6 +450,10 @@ export default function TerminalPage() {
     sales: () => unsavedRef.current, currentBusiness: () => businessIdRef.current, staffId: () => posUserIdRef.current,
     changed: () => void loadRegisterRef.current(true), say: text => showToast(text, 'info'),
   });
+  // M107 — prices set for a customer, a group or members. Nothing at all in a shop that has none.
+  const pricesRef = useRef<ReturnType<typeof useCustomerPrices<CartItem>> | null>(null);
+  const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info') });
+  pricesRef.current = prices;
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const takenOffRef = useRef(new Set<string>()); // promotions staff took off this sale; they stay off until the cart is cleared
@@ -457,7 +466,7 @@ export default function TerminalPage() {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); } })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); heardPolicies(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -735,7 +744,7 @@ export default function TerminalPage() {
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
       if (prod.business_name) setBusinessName(prod.business_name);
-      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
+      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod); pricesRef.current?.take(prod);
       if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
 
       const prods: Product[] = prod.products || [];
@@ -1377,7 +1386,9 @@ export default function TerminalPage() {
       category_id: i.product.category_id,
       qty: i.qty,
       unit_price: i.unitPrice,
+      ...(prices.alone(i) ? { alone: true } : {}),
     })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [cart]
   );
 
@@ -1839,7 +1850,7 @@ export default function TerminalPage() {
   }
   /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
   function refreshProducts() {
-    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } }).catch(() => {});
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } pricesRef.current?.take(d); }).catch(() => {});
   }
   // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
   useEffect(() => {
@@ -2090,6 +2101,7 @@ export default function TerminalPage() {
         variant_id: i.variant_id ?? null,
         variant_name: i.variant_name ?? null,
         modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
+        ...sentPrice(i),
         ...(i.item_notes ? { item_notes: i.item_notes } : {}),
         ...(i.seat ? { seat_number: i.seat } : {}), ...(i.course ? { course: i.course } : {}),
       }))),
@@ -2181,6 +2193,7 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
+    sayBigDiscount(cartSnapshot, manualDiscountAmt);
     hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
       ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
       capturedPayMethod === 'cash' || (capturedPayMethod === 'split' && capturedSplitCash > 0));
@@ -3045,7 +3058,7 @@ export default function TerminalPage() {
                   setCart(c => c.map(i => ({
                     ...i,
                     // A markdown on one category took its discount off everything in the cart.
-                    discount_percent: !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
+                    discount_percent: prices.alone(i) ? i.discount_percent : !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
                   })));
                 }}
                 style={{ padding:'4px 12px', borderRadius:7, border:'none', background:'#F59E0B', color:'#000', fontSize:11, fontWeight:800, cursor:'pointer', fontFamily:'inherit', whiteSpace:'nowrap' }}>
@@ -3657,6 +3670,7 @@ export default function TerminalPage() {
                       </div>
                       <div className="cart-line-info">
                         <div className="cart-line-name">{item.label ?? item.product.name}</div>
+                        {item.price_why && <div data-added="ms-price" style={{ fontSize: 13, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>{item.price_why}, was A${(item.price_base ?? 0).toFixed(2)}{item.qty > 1 ? ' each' : ''}</div>}
                         {item.item_notes && <div data-added="pos-1" style={{ fontSize: 11, fontWeight: 600, color: 'var(--violet)', overflowWrap: 'anywhere' }}>📝 {item.item_notes}</div>}
                         {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
                         <div className="cart-line-meta">
@@ -3743,6 +3757,7 @@ export default function TerminalPage() {
                     outsideFood={!foodVenue}
                     takenOff={takenOffRef.current}
                     cart={cartForDiscount}
+                    customerId={customer?.id ?? null}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}
                     onRemove={pid => { if (pid.startsWith('loyalty-redeem-')) setPendingRedemption(null); setAppliedDiscounts(prev => prev.filter(x => x.promotion_id !== pid)); }}
@@ -4920,8 +4935,8 @@ export default function TerminalPage() {
               ...(notes.trim() ? { item_notes: notes.trim() } : {}),
             };
             // The same drink twice is one line of two: two lines with one key could not be changed apart.
-            setCart(c => c.some(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice)
-              ? c.map(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
+            setCart(c => c.some(i => cartKey(i) === cartKey(line) && (i.price_base ?? i.unitPrice) === unitPrice)
+              ? c.map(i => cartKey(i) === cartKey(line) && (i.price_base ?? i.unitPrice) === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
             setModifierPicker(null);
           }}
         />
@@ -4940,6 +4955,7 @@ export default function TerminalPage() {
             setCart(c => c.map((l, i) => i === idx ? {
               ...l,
               unitPrice: newPrice,
+              ...prices.typed(),
             } : l));
             terminalActions.recordPriceOverride({
                 product_id: priceOverride.line.product.id,

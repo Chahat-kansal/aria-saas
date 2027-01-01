@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useRef, useState } from 'react'
+import CustomerPriceChoice, { type PriceChoice } from '@/components/pos/CustomerPriceChoice'
 import { customerChange, saveProblem, type EditableCustomer } from '@/lib/pos/edit-customer'
 
 /**
@@ -16,15 +17,22 @@ export default function EditCustomer({ customer, onClose, onSaved }: { customer:
   const [f, setF] = useState({ name: customer.name ?? '', phone: customer.phone ?? '', email: customer.email ?? '' })
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [prices, setPrices] = useState<PriceChoice | null>(null) // null = not touched
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => { first.current?.focus() }, [])
 
   async function save() {
     const c = customerChange(customer, f)
     if ('error' in c) { setNote(c.error); return }
-    if (Object.keys(c.patch).length === 0) { onClose(); return }
+    if (Object.keys(c.patch).length === 0 && !prices) { onClose(); return }
     setBusy(true); setNote(null)
     try {
+      if (prices) {
+        const p = await saveFetch('/api/pos/customer-prices', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: customer.id, ...prices }) })
+        if (!p.ok) throw new Error(p.status === 503 ? 'No connection. Nothing was changed.' : String(((await p.json().catch(() => ({}))) as { error?: string }).error ?? 'The prices were not changed.'))
+        setPrices(null)
+        if (Object.keys(c.patch).length === 0) { onClose(); return }
+      }
       const r = await saveFetch('/api/pos/customers/' + encodeURIComponent(customer.id), { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.patch) })
       if (r.status === 503) throw new Error('No connection. Nothing was changed.')
       if (!r.ok) throw new Error(saveProblem(String(((await r.json().catch(() => ({}))) as { error?: string }).error ?? '')))
@@ -40,6 +48,7 @@ export default function EditCustomer({ customer, onClose, onSaved }: { customer:
         <label style={label}>Name<input ref={first} style={field} value={f.name} maxLength={120} autoComplete="off" onChange={e => setF({ ...f, name: e.target.value })} /></label>
         <label style={label}>Phone<input style={field} value={f.phone} inputMode="tel" maxLength={24} autoComplete="off" onChange={e => setF({ ...f, phone: e.target.value })} /></label>
         <label style={label}>Email<input style={field} value={f.email} type="email" maxLength={160} autoComplete="off" onChange={e => setF({ ...f, email: e.target.value })} /></label>
+        <CustomerPriceChoice customerId={customer.id} value={prices} onChange={setPrices} field={field} label={label} />
         {note && <p role="alert" style={{ margin: '0 0 12px', fontSize: 14, color: '#F87171' }}>{note}</p>}
         <div style={{ display: 'flex', gap: 10 }}>
           <button type="button" style={button(false)} onClick={onClose}>Cancel</button>

@@ -45,7 +45,7 @@ let rawFetches = 0;
  *  - redeemLoyalty also names the reward rule, so the server takes the rule's own price;
  *  - emailReceipt goes to the customer of the sale, not to the (already cleared) current customer.
  */
-const ADDED = ['setAvailability', 'recordShares', 'writeDown', 'loadRegisterAgain'];
+const ADDED = ['setAvailability', 'recordShares', 'writeDown', 'loadRegisterAgain', 'loadCustomerPrices'];
 {
   const at = (re: RegExp) => requestCalls.findIndex(c => re.test(c));
   const after = at(/^terminalActions\.loadSale\(/) + 1;
@@ -161,6 +161,8 @@ describe('M22 sale path — processSale never waits for the network', () => {
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
       businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
+      sayBigDiscount: () => {}, manualDiscountAmt: 0, // M95: says nothing unless the owner turned it on (announce.test.ts)
+      sentPrice: () => ({}), // M107: nothing for an ordinary line (customer-price.test.ts)
       hw: { sold: () => events.push('printer and drawer') }, // M66: after everything, and nothing waits for it
       alcoholStop, askAlcoholHours: () => { events.push('asked about the hours'); return new Promise(() => {}); }, // M224: no hours set, so nothing is asked and nothing waits
       dayCart: [], dayAmt: 0, // POS-2: no weekend or holiday surcharge today

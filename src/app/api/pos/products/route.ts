@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 60;
 
+import { readPriceRules } from '@/lib/pos/customer-price-server';
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { readAlcoholHours } from '@/lib/licence/alcohol'
@@ -181,6 +182,11 @@ allRows(supabase
     }
   } catch (e) { console.error('[pos/products] items_on_hand overlay failed (non-fatal):', (e as Error).message); }
 
+  // M107 — customer, group and member prices, for the till. A shop with none gets the answer it always got.
+  let priceRules: Record<string, unknown> = {};
+  try { const r = await readPriceRules(supabase, bid, (biz as any)?.enterprise_policies); if (r) priceRules = { price_rules: r }; }
+  catch (e) { console.error('[pos/products] customer prices not read:', (e as Error).message); priceRules = { price_rules_unread: true }; }
+
   if (onlineErr) console.error('[pos/products] online settings not read:', onlineErr.message);
   return NextResponse.json({
     business_id:       bid,
@@ -200,6 +206,7 @@ allRows(supabase
     products:          productList.map(p => ({ ...p, track_stock: isStockTracked(p as StockFlags) })),
     categories:        categories || [],
     sale_keys:         saleKeys   || [],
+    ...priceRules,
   });
 }
 

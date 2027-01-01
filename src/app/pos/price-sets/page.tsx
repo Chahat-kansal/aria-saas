@@ -1,4 +1,5 @@
 'use client'
+import PriceOrder from '@/components/pos/PriceOrder'
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -74,6 +75,7 @@ export default function PriceSetsPage() {
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '24px 28px', maxWidth: 720 }}>
       <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 4px' }}>Price Sets</h1>
       <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 24px' }}>Named price sets for different contexts (e.g. Happy Hour, Staff, Wholesale).</p>
+      <PriceOrder />
 
       {/* Create / edit form */}
       <div style={{ background: 'var(--bg-surface)', borderRadius: 12, padding: '18px 20px', marginBottom: 24, border: '1px solid var(--divider)' }}>
