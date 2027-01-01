@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { ForecastLines, useItemForecasts } from '@/components/forecast/ItemForecast'
 
 interface Plan {
   id: string; product_id: string; product_name: string
@@ -64,6 +65,7 @@ export default function ProductionPlanPage() {
     setEditing(null)
   }
 
+  const expected = useItemForecasts(date >= today ? plans.map(p => p.product_id).filter(Boolean) : [], 1, date)   // M140
   const total = plans.reduce((s,p) => s + p.planned_qty, 0)
   const done  = plans.filter(p => p.actual_qty != null).length
 
@@ -127,6 +129,7 @@ export default function ProductionPlanPage() {
                 <div>
                   <div style={{fontSize:14, fontWeight:600}}>{p.product_name}</div>
                   {p.notes && <div style={{fontSize:11, color:C.dim, marginTop:2}}>{p.notes}</div>}
+                  <ForecastLines read={expected} id={p.product_id} color={C.text} dim={C.muted} />
                 </div>
                 <div style={{textAlign:'center', fontSize:16, fontWeight:700}}>{p.planned_qty}</div>
                 <div style={{textAlign:'center'}}>

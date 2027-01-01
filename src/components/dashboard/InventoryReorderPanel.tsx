@@ -2,6 +2,7 @@
 import { useFill, useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState } from 'react'
+import { ForecastLines, useItemForecasts } from '@/components/forecast/ItemForecast'
 
 // INV-PAR-1 — the reorder surface (Linear/Stripe density, matching the staff-app "Aria suggests" +
 // reorder look). SETTINGS (lead time / buffer / review cycle, owner-tunable + recompute) · BELOW-REORDER
@@ -29,6 +30,7 @@ function Chip({ tier }: { tier: Abc }) {
 
 export default function InventoryReorderPanel() {
   const read = useRead<Data>('/api/pos/inventory/reorder', { what: 'what to reorder', quiet: true }), data = read.data ?? null, loading = read.loading, error = !!read.error && !read.data, load = read.reload
+  const expected = useItemForecasts((data?.rows ?? []).filter(r => r.below_reorder).map(r => r.product_id), 7)   // M140 — the week ahead, beside what is suggested
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState<Settings | null>(null)
   useFill<Settings | null>(data?.settings ?? null, draft, setDraft)
@@ -172,6 +174,7 @@ export default function InventoryReorderPanel() {
                     <span style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{r.name}</span><Chip tier={r.abc_tier} />
                   </div>
                   <div style={{ fontSize: 11, color: C.dim, marginTop: 2 }}>{r.on_hand} on hand · {r.units_per_day}/day · reorder at {r.reorder_point}</div>
+                  <ForecastLines read={expected} id={r.product_id} color={C.text} dim={C.dim} />
                 </div>
                 <div style={{ textAlign: 'right', maxWidth: 190 }}>
                   {/* MS9 PHASE 5 — a cover date from thin evidence SAYS SO instead of standing
