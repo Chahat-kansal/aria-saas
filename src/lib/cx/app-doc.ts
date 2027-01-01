@@ -12,10 +12,12 @@ export interface CxApp {
   /** One card per `every` visits. `rewards` are the shop's own points rewards, used in this order for everyone. */
   card: { on: boolean; every: number; rewards: string[]; since: string | null }
   gifts: { on: boolean; amounts: number[] }
+  /** M97f — show this shop in the apps of listed shops near it, and them in this one. */
+  nearby: { on: boolean }
 }
 export const SLIDE_COLOURS = ['#7a3a1d', '#2d5240', '#b3541e', '#8c2f39', '#c98a1b', '#3d4f7c', '#5b3a6e', '#1f1b16'] as const
 export const GIFT_AMOUNTS = [10, 25, 50, 100]
-export const EMPTY_APP: CxApp = { home: { on: false, season: '', slides: [] }, notes: {}, out: {}, card: { on: false, every: 5, rewards: [], since: null }, gifts: { on: false, amounts: GIFT_AMOUNTS } }
+export const EMPTY_APP: CxApp = { home: { on: false, season: '', slides: [] }, notes: {}, out: {}, card: { on: false, every: 5, rewards: [], since: null }, gifts: { on: false, amounts: GIFT_AMOUNTS }, nearby: { on: false } }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {})
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -48,5 +50,6 @@ export function normaliseApp(raw: unknown): CxApp {
     home: { on: home.on === true && slides.length > 0, season: words(home.season, 30), slides }, notes, out,
     card: { on: card.on === true && rewards.length > 0, every: every >= 2 && every <= 20 ? every : 5, rewards, since: typeof card.since === 'string' && !Number.isNaN(Date.parse(card.since)) ? card.since : null },
     gifts: { on: gifts.on === true, amounts: amounts.length ? Array.from(new Set(amounts)).sort((a, b) => a - b).slice(0, 6) : GIFT_AMOUNTS },
+    nearby: { on: obj(r.nearby).on === true },
   }
 }

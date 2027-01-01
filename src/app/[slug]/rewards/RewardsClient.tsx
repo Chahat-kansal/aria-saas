@@ -1,6 +1,9 @@
 'use client'
 import { VisitCard } from '@/components/cx/VisitCard'
 import type { CardView } from '@/lib/cx/visit-card-store'
+import { BringAFriend, WeekChallenges } from '@/components/cx/ShopExtras'
+import type { WeekChallenge } from '@/lib/cx/extras'
+import type { Invite } from '@/lib/cx/shop-extras'
 import { CxTabBar } from '../CxTabBar'
 
 const BG = '#f3efe4'
@@ -37,17 +40,6 @@ export interface RewardRule {
   reward_type: string | null
   image_url: string | null
   is_active: boolean
-}
-
-interface Challenge {
-  id: string
-  title: string
-  description: string | null
-  target_count: number
-  progress: number
-  reward_points: number
-  status: string
-  expires_at: string | null
 }
 
 function PadlockIcon() {
@@ -170,52 +162,7 @@ function RewardCard({ rule, pts, slug, index }: {
   )
 }
 
-function ChallengeCard({ ch }: { ch: Challenge }) {
-  const pct = ch.target_count > 0 ? Math.min(1, ch.progress / ch.target_count) : 0
-  const done = ch.progress >= ch.target_count
-  return (
-    <div style={{
-      background: 'rgba(255,255,255,0.72)',
-      backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
-      borderRadius: 18,
-      border: '1px solid rgba(255,255,255,0.60)',
-      boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
-      padding: '14px 16px',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
-        <p style={{ fontFamily: FB, fontSize: 15, fontWeight: 700, color: INK, margin: 0, flex: 1, lineHeight: 1.3 }}>
-          {ch.title + ' — ' + ch.progress + '/' + ch.target_count}
-        </p>
-        <div style={{
-          display: 'inline-flex', alignItems: 'center', gap: 4,
-          background: ACCENT, color: ACCENT_TEXT,
-          borderRadius: 100, padding: '4px 10px',
-          flexShrink: 0,
-          boxShadow: done ? '0 0 10px rgba(217,245,78,0.5)' : 'none',
-        }}>
-          <svg width="11" height="9" viewBox="0 0 11 9" fill="none" aria-hidden="true">
-            <polyline points="1 4.5 3.9 7.5 10 1"
-              stroke={ACCENT_TEXT} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span style={{ fontFamily: FB, fontSize: 12, fontWeight: 700, color: ACCENT_TEXT }}>
-            {ch.progress + '/' + ch.target_count}
-          </span>
-        </div>
-      </div>
-      <div style={{ height: 7, background: 'rgba(10,10,10,0.08)', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{
-          height: '100%', borderRadius: 4,
-          background: ACCENT,
-          width: (pct * 100).toFixed(1) + '%',
-          transition: 'width 0.5s ease',
-          boxShadow: done ? '0 0 8px rgba(217,245,78,0.6)' : 'none',
-        }} />
-      </div>
-    </div>
-  )
-}
-
-export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tier: rawTierProp, challenges, programEnabled = true, card = null }: {
+export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tier: rawTierProp, challenges, customerId, invite = null, programEnabled = true, card = null }: {
   slug: string
   bizName: string
   logoUrl: string | null
@@ -224,7 +171,8 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
   pts: number
   tier: string | null
   customerId: string | null
-  challenges: Challenge[]
+  challenges: WeekChallenge[]
+  invite?: Invite | null
   programEnabled?: boolean
   card?: CardView | null
 }) {
@@ -239,8 +187,6 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
   const tierLabel = /gold/i.test(rawTier) ? 'Gold'
     : /silver/i.test(rawTier) ? 'Silver'
     : rawTier ?? 'Member'
-
-  const activeChallenges = challenges.filter(c => c.status === 'active')
 
   // Ring math — r=90 in 200×200 SVG, center 100,100
   const R = 90
@@ -413,14 +359,11 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
           )}
         </div>
 
-        {/* ══ 3. CHALLENGE CARDS ═══════════════════════════════════════════ */}
-        {activeChallenges.length > 0 && (
-          <div style={{ marginTop: 14, padding: '0 12px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {activeChallenges.map(ch => (
-              <ChallengeCard key={ch.id} ch={ch} />
-            ))}
-          </div>
-        )}
+        {/* ══ 3. CHALLENGES, BRING A FRIEND ═══════════════════════════════════════════ */}
+        {isSignedIn && <div style={{ marginTop: 28, padding: '0 12px', display: 'flex', flexDirection: 'column', gap: 28 }}>
+          <WeekChallenges slug={slug} initial={challenges} refresh={!!customerId} />
+          <BringAFriend invite={invite} shop={bizName} />
+        </div>}
 
         {/* ══ 4. BOTTOM SPACER = nav + safe-area + 24px ═══════════════════ */}
         <div style={{ height: 'calc(96px + env(safe-area-inset-bottom) + 24px)' }} />

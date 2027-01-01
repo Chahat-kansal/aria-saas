@@ -57,6 +57,26 @@
   ],
   "estimatedComponents": [
     {
+      "key": "ms_guest_caption",
+      "label": "MS-GUEST — words for a post about one item, on a press by the owner or a staff member (haiku)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0005,
+      "usdPerBusinessPerDayHigh": 0.027,
+      "basis": "~420 in / 90 out at Haiku 4.5 $1/$5 = $0.0009. Mid: four presses a week. High: the cap of 30 a day for the whole business. No call without a press."
+    },
+    {
+      "key": "ms_guest_week_challenge",
+      "label": "MS-GUEST — the existing loyalty challenge call, now also reached from the shop's own app (haiku). Only when the owner has challenges on",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0026,
+      "usdPerBusinessPerDayHigh": 0.026,
+      "basis": "~500 in / 80 out (400 is the ceiling) at Haiku 4.5 $1/$5 = $0.0009, at most once a week for each member who opens Rewards. Mid: 20 members a week. High: 200."
+    },
+    {
       "key": "team3_roster_edit",
       "label": "TEAM-3 — a roster change typed in words, on a button press (haiku). Proposes only",
       "source": "estimate",
