@@ -1,4 +1,5 @@
 'use client'
+import UnusedMoney from '@/components/loyalty/UnusedMoney'
 import PaidByPicker from '@/components/pos/PaidByPicker'
 import type { PaidBy } from '@/lib/pos/gift-card-money'
 import { saveFetch } from '@/lib/api/save-fetch'
@@ -48,7 +49,7 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
 
 export default function GiftCardsPage() {
   const { business } = useBusinessContext()
-  const [tab, setTab] = useState<'overview' | 'issue' | 'lookup' | 'settings'>('overview')
+  const [tab, setTab] = useState<'overview' | 'unused' | 'issue' | 'lookup' | 'settings'>('overview')
 
   /* Overview state */
   const [cards, setCards] = useState<GiftCard[]>([])
@@ -232,13 +233,15 @@ export default function GiftCardsPage() {
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: '4px 0 0' }}>Issue, redeem, and manage gift cards for {business?.name}</p>
         </div>
 
-        <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: 'rgba(255,255,255,0.04)', padding: 4, borderRadius: 10, width: 'fit-content' }}>
-          {(['overview', 'issue', 'lookup', 'settings'] as const).map(t => (
+        <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: 'rgba(255,255,255,0.04)', padding: 4, borderRadius: 10, width: 'fit-content', maxWidth: '100%', flexWrap: 'wrap' }}>
+          {(['overview', 'unused', 'issue', 'lookup', 'settings'] as const).map(t => (
             <button key={t} style={TAB_STYLE(tab === t)} onClick={() => setTab(t)}>
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              {t === 'unused' ? 'Not spent yet' : t.charAt(0).toUpperCase() + t.slice(1)}
             </button>
           ))}
         </div>
+
+        {tab === 'unused' && <UnusedMoney />}
 
         {/* OVERVIEW TAB */}
         {tab === 'overview' && (
