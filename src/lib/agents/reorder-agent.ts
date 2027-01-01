@@ -30,7 +30,7 @@ function sampleStdDev(values: number[]): number {
 
 interface ProductRow {
   id: string; name: string; sku: string | null; case_quantity: number | null;
-  stock_quantity: number; cost_price: number; supplier_id: string | null;
+  stock_quantity: number; supplier_id: string | null;
 }
 interface SupplierRow {
   id: string; name: string; email: string | null; lead_time_days: number | null;
@@ -64,7 +64,7 @@ export class ReorderAgent extends BaseAgent {
     try {
       // Fetch active products with stock tracking
       const { data: products, error: prodErr } = await allRows(this.supabase.from('pos_products')
-        .select('id,name,sku,case_quantity,stock_quantity,cost_price,supplier_id')
+        .select('id,name,sku,case_quantity,stock_quantity,supplier_id')
         .eq('business_id', business_id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'));
 
       if (prodErr) throw new Error('product read failed: ' + prodErr.message);

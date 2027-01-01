@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 30
 
+import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import * as Sentry from '@sentry/nextjs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { parseLLMJsonOr } from '@/lib/ai-json'
@@ -47,13 +48,14 @@ async function _POST(req: Request) {
 
     // Own product price
     const { data: ownProduct } = await supabase.from('pos_products')
-      .select('name,price,cost_price,category_id')
+      .select('id,name,price,category_id')
       .eq('business_id', business_id).eq('is_active', true)
       .ilike('name', `%${product_name}%`).maybeSingle()
 
     const ownPriceCents = Math.round((ownProduct?.price || 0) * 100)
-    const ownCostCents = Math.round((ownProduct?.cost_price || 0) * 100)
-    const ownMarginPct = ownPriceCents > 0 ? ((ownPriceCents - ownCostCents) / ownPriceCents * 100) : 0
+    // M112 — no cost on file is an unknown margin. It was worked out from $0 and read as 100%.
+    const ownCost = ownProduct ? (await resolveCostFor(supabase, business_id, ownProduct.id as string, null)).cost : null
+    const ownMarginPct = ownPriceCents > 0 && ownCost != null ? ((ownPriceCents - Math.round(ownCost * 100)) / ownPriceCents * 100) : null
 
     // 24-hour cache check
     const { data: cached } = await supabase.from('competitor_price_cache')
@@ -175,7 +177,7 @@ await trackAICall({ route: 'aria/competitor-prices', model: 'claude-sonnet-4-6',
 function buildResponse(
   product_name: string,
   ownPriceCents: number,
-  ownMarginPct: number,
+  ownMarginPct: number | null,
   prices: any[],
   from_cache: boolean,
 ) {
@@ -192,7 +194,7 @@ function buildResponse(
   return NextResponse.json({
     product_name,
     own_price_cents: ownPriceCents,
-    own_margin_pct: Math.round(ownMarginPct * 10) / 10,
+    own_margin_pct: ownMarginPct === null ? null : Math.round(ownMarginPct * 10) / 10,
     competitors: sorted,
     avg_competitor_price_cents: avgCents,
     positioning,

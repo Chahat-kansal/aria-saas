@@ -15,3 +15,11 @@ Branch ms-net, not pushed. No database change, no model call, nothing sent, char
 - Fewer than two parts to measure: "Not enough data yet". A part that could not be read: no score, and it says which. Before, a failed read counted as nothing wrong.
 - **Whose numbers change.** Home: every shop, because the model made that number up from a sample; it now equals the menu's. The menu: shops with Google reviews waiting for an answer go down (the old sum read an older, separate reviews table); shops with a list of customers who were never recorded as in go up (they were called lapsed); shops with a product whose count was never entered go up (it was called out of stock); shops with one thing to measure lose their grade.
 - Left alone, because they measure other things: the website's SEO score and the stock room's score.
+
+**M112, one answer to what an item costs**
+- The list of files allowed to read the catalogue cost themselves went from 38 to 8. Moved to the one resolver: competitor prices and price changes, delivery check, bill scan, supplier reorder, weekly order, expiring stock, the till's below-cost hint, supplier compare, Ask Aria's stock look-up, its planner and its product file, the weekly report, the staff stock app's offline list. Six more read the column and never used it; five were already clean.
+- Eight others read the cost saved on a sale or in a supplier's price history. That is the right figure there, so they have a list of their own.
+- **Figures that change, all for the better:** a cost with an order or delivery behind it now wins over the typed one; a made-up cost (exactly 40% of the price) and a missing one say "no cost on file" and not $0 or a 100% margin. The product file leaves the cost blank where it said 0.00.
+- The till's hint said "discount puts item below cost" on items with no discount. Fixed.
+- **Left for the founder, because they set what is charged:** a wholesale order line with no price typed is charged at the catalogue COST, before the customer's tier is looked at, so made-up costs are being charged as prices there; and an approved price change is silently lifted to the catalogue cost when it is lower.
+- Till replay against live: 73 of 73 as expected, and 73 of 73 for the new look.

@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -76,15 +77,16 @@ export async function GET(req: Request) {
   if (productNames.length > 0) {
     const { data: ownProducts } = await allRows(supabaseAdmin
       .from('pos_products')
-      .select('name,price,cost_price,barcode')
+      .select('id,name')
       .eq('business_id', business_id)
       .eq('is_active', true).order('id'))
 
+    const costs = await resolveCostBatch(supabaseAdmin, business_id, null)
     const ownMap = new Map((ownProducts ?? []).map(p => [p.name.toLowerCase(), p]))
 
     for (const [, row] of grouped) {
       const own = ownMap.get(row.product_name.toLowerCase())
-      row.your_price = own?.cost_price ?? null  // compare against your COST
+      row.your_price = own ? costs.get(own.id)?.cost ?? null : null  // compare against your COST
 
       // Find best supplier prices
       const unitPrices = row.suppliers.filter(s => s.unit_price != null && s.in_stock).map(s => s.unit_price!)

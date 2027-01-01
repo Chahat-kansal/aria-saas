@@ -6,7 +6,7 @@ import { localWallClock } from '@/lib/staff/award-pay';
 import type { Tool } from '@anthropic-ai/sdk/resources/messages';
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
+import { looksBackCalculatedCost, resolveCostBatch } from '@/lib/inventory/resolve-cost';
 
 // SUBSTRATE move 1 — a pos_products row whose cost_price is exactly price × 0.4 (73 of Sip's 95
 // products, live 19 Dec 2026) carries a back-calculated figure, not a recorded cost. Ask Aria's tools
@@ -647,7 +647,7 @@ async function queryInventory(
   const supabase = supabaseAdmin;
   const query = supabase
     .from('pos_products')
-    .select('id, name, sku, stock_quantity, reorder_point, cost_price, price, category')
+    .select('id, name, sku, stock_quantity, reorder_point, price, category')
     .eq('business_id', businessId)
     .eq('is_active', true)
     .eq('track_stock', true).not('track_inventory', 'is', false);
@@ -678,7 +678,9 @@ async function queryInventory(
     }
   }
 
-  const limited = (input.limit ? filtered.slice(0, input.limit) : filtered).map(withholdFabricatedCost);
+  const shown = input.limit ? filtered.slice(0, input.limit) : filtered;
+  const costs = await resolveCostBatch(supabase, businessId, null, shown.map(p => p.id as string)); // M112 — null is "no cost on file"
+  const limited = shown.map(p => ({ ...p, cost_price: costs.get(p.id as string)?.cost ?? null }));
   return { products: limited, count: limited.length };
 }
 

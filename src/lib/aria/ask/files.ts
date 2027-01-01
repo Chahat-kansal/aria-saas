@@ -1,3 +1,4 @@
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
@@ -81,13 +82,14 @@ async function fetchCustomers(businessId: string) {
 async function fetchProducts(businessId: string) {
   const { data } = await allRows(supabaseAdmin
     .from('pos_products')
-    .select('name,sku,price,cost_price,stock_quantity,category_id,brand_id')
+    .select('id,name,sku,price,stock_quantity,category_id,brand_id')
     .eq('business_id', businessId).order('id'))
+  const costs = await resolveCostBatch(supabaseAdmin, businessId, null)
   return (data ?? []).map((r: Record<string, unknown>) => ({
     name: String(r.name ?? ''),
     sku: String(r.sku ?? ''),
     price: (Number(r.price) || 0).toFixed(2),
-    cost: (Number(r.cost_price) || 0).toFixed(2),
+    cost: costs.get(String(r.id))?.cost?.toFixed(2) ?? '', // blank = no cost on file; it was 0.00,
     stock: String(Number(r.stock_quantity) || 0),
   }))
 }
