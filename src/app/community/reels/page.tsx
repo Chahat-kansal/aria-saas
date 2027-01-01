@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { Heart, MessageCircle, Bookmark, Share2, X, Play, BadgeCheck } from 'lucide-react'
@@ -277,15 +278,7 @@ function ReelItem({ reel, videoRef, onLike, onSave, onShare }: {
         color: '#fff', zIndex: 5,
       }}>
         <Link href={`/community/businesses/${reel.business_id}`} prefetch={false} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff', textDecoration: 'none', marginBottom: 8 }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: '50%',
-            background: reel.business?.logo_url ? `url(${reel.business.logo_url}) center/cover` : C.accentDeep,
-            color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontWeight: 700, fontSize: 13, border: '2px solid rgba(255,255,255,0.25)', flexShrink: 0,
-            boxShadow: '0 2px 12px rgba(0,0,0,0.5)',
-          }}>
-            {!reel.business?.logo_url && (reel.business?.name?.[0] ?? '?')}
-          </div>
+          <ShopLogo src={reel.business?.logo_url} name={reel.business?.name} size={36} round on="#000000" style={{ border: '2px solid rgba(255,255,255,0.25)', boxShadow: '0 2px 12px rgba(0,0,0,0.5)' }} />
           <span style={{ fontSize: 14, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, textShadow: '0 1px 6px rgba(0,0,0,0.7)' }}>
             {reel.business?.name}
             {reel.business?.community_verified && <BadgeCheck size={14} style={{ color: C.accent }} />}

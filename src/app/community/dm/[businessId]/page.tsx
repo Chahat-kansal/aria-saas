@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Send } from 'lucide-react'
@@ -122,15 +123,7 @@ export default function DmPage() {
         <button onClick={() => router.back()} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex' }}>
           <ArrowLeft size={20} color={C.ink} />
         </button>
-        <div style={{
-          width: 36, height: 36, borderRadius: RADIUS.pill, flexShrink: 0,
-          background: business.logo_url ? `url(${business.logo_url}) center/cover` : C.accent,
-          border: BORDER,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          color: C.ink, fontWeight: 700, fontSize: 14,
-        }}>
-          {!business.logo_url && business.name[0]}
-        </div>
+        <ShopLogo src={business.logo_url} name={business.name} size={36} round style={{ border: BORDER }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontSize: 15, fontWeight: 700, margin: 0, color: C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{business.name}</p>
           {business.city && <p style={{ fontSize: 11, color: C.inkSoft, margin: '1px 0 0' }}>{business.city}</p>}

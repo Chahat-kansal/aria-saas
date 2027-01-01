@@ -54,7 +54,7 @@ export default function MorePage() {
   const row = (l: (typeof LINKS)[number]) => <Row key={l.href} href={l.href} title={w(l.label)} sub={w(l.note)} />
   return (
     <div>
-      {data?.shop?.name && <div data-shop style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}><ShopLogo src={data.shop.logo_url} size={44} /><span style={{ fontFamily: T.display, fontSize: fs(18), fontWeight: 700, color: T.ink, overflowWrap: 'anywhere' }}>{data.shop.name}</span></div>}
+      {data?.shop?.name && <div data-shop style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}><ShopLogo name={data.shop.name} src={data.shop.logo_url} size={44} /><span style={{ fontFamily: T.display, fontSize: fs(18), fontWeight: 700, color: T.ink, overflowWrap: 'anywhere' }}>{data.shop.name}</span></div>}
       <PageTop title={w('More')} />
       {state === 'failed' && <div style={{ marginBottom: 12 }}><Failed what={w('Which of these you use')} onTry={() => void reload()}>{w('All of them are shown for now.')}</Failed></div>}
       {jobs.state === 'failed' && <div style={{ marginBottom: 12 }}><Failed what={w('What the owner asked you to manage')} onTry={() => void jobs.reload()} /></div>}

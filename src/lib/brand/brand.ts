@@ -21,6 +21,23 @@ export function fullLogoUrl(logo: string | null | undefined): string | null {
   return logo.startsWith('/') && !logo.startsWith('//') ? publicOrigin() + logo : null
 }
 
+const SMALL_WORDS = /^(the|a|an|and|of|at|by|in|on|for|pty|ltd|co)$/i
+/** M84-2 — one or two letters for a shop with no logo: "The Corner Store" is CS. Empty when the name has no letter or number in it. */
+export function initials(name: string | null | undefined): string {
+  const words = String(name ?? '').normalize('NFC').split(/[\s&+/,.\-–—|]+/).map(w => w.replace(/[^\p{L}\p{M}\p{N}]/gu, '')).filter(Boolean)
+  const main = words.filter(w => !SMALL_WORDS.test(w)), use = main.length ? main : words
+  return use.slice(0, 2).map(w => [...w][0].toUpperCase()).join('')
+}
+
+/** Black or white, whichever reads better on a colour. One of the two is always at least 4.5 to 1. A colour we cannot read counts as dark. */
+export function readableOn(colour: string | null | undefined): '#000000' | '#ffffff' {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(colour ?? '').trim())
+  if (!m) return '#ffffff'
+  const h = m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff'
+}
+
 const OUR_NAMES = /^aria\s*(pos|os)?$/i
 /** The first name that is really the shop's. The till starts out calling itself "AriaPOS" until the shop's details arrive. */
 export function shopName(...names: Array<string | null | undefined>): string {

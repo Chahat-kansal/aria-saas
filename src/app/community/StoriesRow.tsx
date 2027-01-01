@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState } from 'react'
 import { BadgeCheck } from 'lucide-react'
 import { PALETTE, RADIUS, FONT } from './theme'
@@ -64,16 +65,7 @@ export function StoriesRow({ bubbles, loading }: { bubbles: StoryBubble[]; loadi
                 padding: 2.5,
                 margin: '0 auto 6px',
               }}>
-                <div style={{
-                  width: '100%', height: '100%', borderRadius: '50%',
-                  border: `2px solid ${PALETTE.surface}`,  // white inner border
-                  boxSizing: 'border-box',
-                  background: b.business?.logo_url ? `url(${b.business.logo_url}) center/cover` : PALETTE.ink,
-                  color: PALETTE.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontWeight: 700, fontSize: 17,
-                }}>
-                  {!b.business?.logo_url && (b.business?.name?.[0]?.toLowerCase() ?? '?')}
-                </div>
+                <ShopLogo src={b.business?.logo_url} name={b.business?.name} size={49} round style={{ width: '100%', height: '100%', border: `2px solid ${PALETTE.surface}`, boxSizing: 'border-box' }} />
                 {live && (
                   <span style={{
                     position: 'absolute', bottom: -2, right: -2,

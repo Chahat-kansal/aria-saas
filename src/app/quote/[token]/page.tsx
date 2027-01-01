@@ -70,7 +70,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
         <div style={{ background: '#fff', borderRadius: 16, padding: '32px', marginBottom: 16, borderBottom: '4px solid #2D5240' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
             <div>
-              <ShopLogo src={biz?.logo_url} size={56} style={{ marginBottom: 10 }} />
+              <ShopLogo name={biz?.name} src={biz?.logo_url} size={56} style={{ marginBottom: 10 }} />
               <h1 style={{ fontSize: 26, fontWeight: 700, color: '#2D5240', fontFamily: 'var(--font-fraunces, Fraunces),Georgia,serif', fontStyle: 'italic', margin: '0 0 6px' }}>
                 {biz?.name ?? 'Quote'}
               </h1>

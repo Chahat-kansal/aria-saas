@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic'
  * advert. Only a real shop's saved name is ever drawn, never words from the address.
  */
 import { ImageResponse } from 'next/og'
+import { initials } from '@/lib/brand/brand'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 
@@ -18,7 +19,7 @@ export async function GET(req: Request, { params }: { params: { shop: string } }
   const name = String(biz?.name ?? '').trim().slice(0, 80)
   if (!name) return new Response('Not found', { status: 404 })
   if (new URL(req.url).searchParams.get('as') === 'icon') return new ImageResponse(
-    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0a0a0a', color: '#ffffff', fontSize: 300 }}>{[...name][0].toUpperCase()}</div>,
+    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0a0a0a', color: '#ffffff', fontSize: 230 }}>{initials(name) || [...name][0]}</div>,
     { width: 512, height: 512, headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400' } },
   )
   const place = String(biz?.suburb || biz?.city || '').trim()

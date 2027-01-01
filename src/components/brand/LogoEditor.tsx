@@ -159,7 +159,7 @@ export default function LogoEditor() {
         <p role="alert" style={small}>{read.error} <button type="button" onClick={() => void read.reload()} style={{ ...btn(), marginLeft: 8 }}>Try again</button></p>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
-          <ShopLogo src={logo} size={72} style={{ border: '1px solid var(--divider)' }} fallback={<span style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, lineHeight: 1.15, overflowWrap: 'anywhere' }}>{name}</span>} />
+          <ShopLogo src={logo} size={72} name={name} style={{ border: '1px solid var(--divider)' }} />
           {can ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <button type="button" onClick={() => pick.current?.click()} style={btn(!logo)}>{logo ? 'Change logo' : 'Add your logo'}</button>
             {logo && !asking && <button type="button" onClick={() => setAsking(true)} style={btn()}>Remove</button>}
