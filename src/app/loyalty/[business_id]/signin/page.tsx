@@ -30,7 +30,7 @@ interface ChallengeItem { id: string; title: string; description: string | null;
 interface InviteRow { status: string; date: string; points: number }
 interface InviteData { enabled: boolean; code: string | null; share_url: string | null; referrer_bonus: number; referee_bonus: number; summary?: { total: number; rewarded: number; pending: number }; referrals: InviteRow[] }
 interface PreloadLedger { entry_type: string; amount: number; balance_after: number; note: string | null; created_at: string }
-interface PreloadData { enabled: boolean; balance: number; amounts: number[]; bonus_threshold: number; bonus_amount: number; ledger: PreloadLedger[] }
+interface PreloadData { enabled: boolean; can_top_up?: boolean; balance: number; amounts: number[]; bonus_threshold: number; bonus_amount: number; ledger: PreloadLedger[] }
 
 export default function LoyaltySignInPage() {
   const params = useParams()
@@ -324,9 +324,10 @@ export default function LoyaltySignInPage() {
             <p style={{ fontSize: 13, color: INK_SOFT, margin: '6px 0 0' }}>available to spend in store</p>
           </div>
           <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>Top up</p>
-          {bonusNote && <p style={{ fontSize: 12, color: INK_SOFT, margin: '0 0 10px' }}>🎁 {bonusNote}</p>}
+          {preload.can_top_up === false && <p style={{ fontSize: 14, color: INK_SOFT, margin: '0 0 16px', lineHeight: 1.5 }}>Card payment is not set up for this shop yet, so you cannot top up here. Please ask at the counter.</p>}
+          {preload.can_top_up !== false && bonusNote && <p style={{ fontSize: 12, color: INK_SOFT, margin: '0 0 10px' }}>🎁 {bonusNote}</p>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-            {preload.amounts.map(a => (
+            {preload.can_top_up !== false && preload.amounts.map(a => (
               <button key={a} onClick={() => startLoad(a)} disabled={loadingAmt != null}
                 style={{ ...btn, flex: '1 0 28%', minWidth: 90, opacity: loadingAmt != null && loadingAmt !== a ? 0.5 : 1 }}>
                 {loadingAmt === a ? '…' : `$${a}`}

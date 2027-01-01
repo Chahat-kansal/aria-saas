@@ -106,6 +106,17 @@ describe('B4 — replace-all cannot wipe the list by accident', () => {
     expect(labels()).toEqual(['Wages'])
   })
 
+  it('MS-MONEY: receipts and dated bills are not on the list, and saving neither deletes nor copies them', async () => {
+    const keep = [{ id: 'r1', label: 'Officeworks', created_at: '2026-12-01T00:00:00+00:00' }, { id: 'r2', label: 'Plumber', expense_date: '2026-12-02' }, { id: 'r3', label: 'Milk Co', supplier_invoice_id: 'inv' }]
+    h.state.table.push(...keep.map(k => ({ business_id: 'b1', amount: 88, sort_order: 0, ...k })))
+    const shown = await ((await (await import('./route')).GET(new Request('http://aria.test/api/business-expenses'))) as Response).json() as { expenses: Array<{ label: string; amount: number }> }
+    expect(shown.expenses.map(e => e.label)).toEqual(['Rent', 'Power'])
+    expect((await put(shown)).status).toBe(200)
+    expect(labels()).toEqual(['Milk Co', 'Officeworks', 'Plumber', 'Power', 'Rent'])
+    expect(h.state.table.filter(r => r.id.startsWith('r'))).toHaveLength(3)
+    await put({ expenses: [] }); expect(labels()).toEqual(['Milk Co', 'Officeworks', 'Plumber'])
+  })
+
   it('a failed insert is a 500 and the old list is still there', async () => {
     h.state.insertError = { message: 'insert failed' }
     const res = await put({ expenses: [{ label: 'Wages', amount: 1 }] })

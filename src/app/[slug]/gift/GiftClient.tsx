@@ -12,11 +12,11 @@ const { cream: BG, ink: INK, lime: ACCENT, muted: MUTED, white: WHITE, danger: D
 const field = { width: '100%', minHeight: 50, borderRadius: 14, border: '1.5px solid rgba(10,10,10,0.16)', background: WHITE, padding: '12px 14px', fontFamily: FB, fontSize: 16, color: INK } as const
 const big = { width: '100%', minHeight: 54, borderRadius: 27, border: 'none', background: INK, color: WHITE, fontFamily: FB, fontSize: 16, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, textDecoration: 'none' } as const
 
-export function GiftClient({ slug, shop, on, amounts, signedIn }: { slug: string; shop: string; on: boolean; amounts: number[]; signedIn: boolean }) {
+export function GiftClient({ slug, shop, on, cards, amounts, signedIn }: { slug: string; shop: string; on: boolean; cards: boolean; amounts: number[]; signedIn: boolean }) {
   const [amount, setAmount] = useState(amounts[Math.min(1, amounts.length - 1)] ?? 0)
   const [to, setTo] = useState(''), [from, setFrom] = useState(''), [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
-  const [pay, setPay] = useState<{ client_secret: string; publishable_key: string; payment_intent: string } | null>(null)
+  const [pay, setPay] = useState<{ client_secret: string; publishable_key: string; stripe_account?: string; payment_intent: string } | null>(null)
   const [paid, setPaid] = useState<string | null>(null), [link, setLink] = useState<string | null>(null), [copied, setCopied] = useState(false)
 
   const start = async () => {
@@ -52,7 +52,7 @@ export function GiftClient({ slug, shop, on, amounts, signedIn }: { slug: string
       <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
       <a href={'/' + slug} aria-label="Back" className="cx-f" style={{ width: 44, height: 44, borderRadius: 22, background: WHITE, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: INK }}><ArrowLeft size={19} /></a>
       <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontWeight: 500, fontSize: 40, lineHeight: 1, margin: '16px 0 18px' }}>{link ? 'It’s ready to give' : 'Send a gift card'}</h1>
-      {!on ? <p style={{ fontSize: 16, lineHeight: 1.5 }}>{shop} is not selling gift cards here just now. Ask at the counter next time you visit.</p> : <>
+      {!on ? <p style={{ fontSize: 16, lineHeight: 1.5 }}>{shop} is not selling gift cards here just now. Ask at the counter next time you visit.</p> : !cards && !paid ? <p style={{ fontSize: 16, lineHeight: 1.5 }}>Card payment is not set up for {shop} yet, so gift cards cannot be bought here. Ask at the counter next time you visit.</p> : <>
         <GiftFace shop={shop} amount={amount} to={to} from={from} message={message} />
         {link ? (
           <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
@@ -83,7 +83,7 @@ export function GiftClient({ slug, shop, on, amounts, signedIn }: { slug: string
           </form>
         )}
       </>}
-      {pay && <StripePaymentModal clientSecret={pay.client_secret} publishableKey={pay.publishable_key} orderNumber="Gift card" total={amount} onSuccess={() => void finish(pay.payment_intent)} onClose={() => setPay(null)} />}
+      {pay && <StripePaymentModal clientSecret={pay.client_secret} publishableKey={pay.publishable_key} account={pay.stripe_account} orderNumber="Gift card" total={amount} onSuccess={() => void finish(pay.payment_intent)} onClose={() => setPay(null)} />}
       <CxTabBar slug={slug} active="wallet" />
     </main>
   )

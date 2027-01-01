@@ -4,7 +4,7 @@
  * customer's phone clock. No rows = 'unknown': a page says nothing rather than guess.
  */
 import { toAESTWallClock } from '@/lib/date-au'
-import { DAY_NAMES, formatAuTime, normaliseTime, type HoursRow } from '@/lib/trading-hours'
+import { DAY_NAMES, daySpan, formatAuTime, lastNight, normaliseTime, type HoursRow } from '@/lib/trading-hours'
 
 export type OpeningStatus = {
   state: 'open' | 'closed' | 'unknown'
@@ -25,13 +25,16 @@ export function openingStatus(rows: HoursRow[] | null | undefined, timezone?: st
     const r = (rows ?? []).find(x => Number(x.day_of_week) === dow)
     if (!r || r.is_closed) return null
     const open = normaliseTime(r.open_time), close = normaliseTime(r.close_time)
-    return open && close ? { open, close } : null
+    return open && close ? { open, close, ends: daySpan(r)!.close } : null
   }
   if (!(rows ?? []).some(r => r.is_closed || (normaliseTime(r.open_time) && normaliseTime(r.close_time)))) {
     return { state: 'unknown', label: '', closesAt: null, today }
   }
+  // A bar at 1 am is still in last night's hours.
+  const late = lastNight(rows ?? [], today, now)
+  if (late) { const close = normaliseTime(late.row.close_time)!; return { state: 'open', label: 'Open until ' + formatAuTime(close), closesAt: close, today } }
   const t = hours(today)
-  if (t && now >= mins(t.open) && now < mins(t.close)) {
+  if (t && now >= mins(t.open) && now < t.ends) {
     return { state: 'open', label: 'Open until ' + formatAuTime(t.close), closesAt: t.close, today }
   }
   if (t && now < mins(t.open)) return { state: 'closed', label: 'Closed now, opens ' + formatAuTime(t.open), closesAt: null, today }

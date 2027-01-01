@@ -2,13 +2,13 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import Stripe from 'stripe'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSession } from '@/lib/cx/get-cx-session'
 import { loadApp } from '@/lib/cx/app-settings'
 import { GIFT_KIND } from '@/lib/cx/gifts'
+import { shopAccount, stripe } from '@/lib/payments/shop-stripe'
 import { validateBody } from '@/lib/api/validate'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -27,13 +27,15 @@ async function _POST(req: Request, { params }: { params: { slug: string } }) {
   if (!app.gifts.on) return NextResponse.json({ error: 'This shop is not selling gift cards online just now.' }, { status: 409 })
   // Only the owner's own amounts, so a changed page cannot buy a one cent card.
   if (!app.gifts.amounts.includes(b.amount)) return NextResponse.json({ error: 'Please choose one of the amounts shown.' }, { status: 400 })
-  if (!process.env.STRIPE_SECRET_KEY || !process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) return NextResponse.json({ error: 'Card payments are not set up for this shop yet.' }, { status: 503 })
+  // MS-MONEY (M93d) — into the shop's own Stripe account, or not at all. Aria never holds gift card money.
+  const to = await shopAccount(bid)
+  if (!to.ok) return NextResponse.json({ error: 'Card payments are not set up for this shop yet.' }, { status: 503 })
   try {
-    const pi = await new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' }).paymentIntents.create({
+    const pi = await stripe().paymentIntents.create({
       amount: b.amount * 100, currency: 'aud', automatic_payment_methods: { enabled: true },
-      metadata: { kind: GIFT_KIND, business_id: bid, identity_id: session.identity_id, recipient: clean(b.recipient), message: clean(b.message), from: clean(b.from) },
-    })
-    return NextResponse.json({ client_secret: pi.client_secret, payment_intent: pi.id, publishable_key: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY })
+      metadata: { kind: GIFT_KIND, business_id: bid, identity_id: session.identity_id, recipient: clean(b.recipient), message: clean(b.message), from: clean(b.from), cents: String(b.amount * 100) },
+    }, { stripeAccount: to.account })
+    return NextResponse.json({ client_secret: pi.client_secret, payment_intent: pi.id, publishable_key: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY, stripe_account: to.account })
   } catch (e) {
     console.error('[cx/gifts] payment could not start:', (e as Error).message)
     return NextResponse.json({ error: 'The payment could not start. Nothing was charged. Please try again.' }, { status: 502 })

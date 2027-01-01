@@ -6,6 +6,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useShopView } from '@/components/pos/shop/use-shop-view'
 import { HandOver, saveHandOver } from '@/components/licence/HandOver'
 import { lines18, mayComplete, type HandOver as Hand } from '@/lib/licence/age'
+import { useBusiness } from '@/components/providers/BusinessProvider'
+import { CallOff, OrderRefund, type CardMoney } from '@/components/payments/OrderMoney'
 import OrderBags from '@/components/pos/shop/OrderBags'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -44,6 +46,8 @@ interface OnlineOrder {
   estimated_ready_at: string | null
   /** M222 — ID checked, or refused, for an order with 18+ goods. */
   hand_over?: Hand | null
+  /** MS-MONEY (M93d) — set when it was paid by card online. */
+  card?: CardMoney | null
 }
 
 // ── Status config ─────────────────────────────────────────────────────────────
@@ -142,8 +146,8 @@ function RiderLink({ orderId }: { orderId: string }) {
   )
 }
 
-function OrderCard({ order, onAdvance, onHand }: { order: OnlineOrder; onAdvance: (id: string, status: string) => Promise<void>; onHand: (id: string, h: Hand) => void }) {
-  const [busy, setBusy] = useState('')
+function OrderCard({ order, onAdvance, onHand, onMoney }: { order: OnlineOrder; onAdvance: (id: string, status: string, refund?: boolean) => Promise<string>; onHand: (id: string, h: Hand) => void; onMoney: () => Promise<void> }) {
+  const [busy, setBusy] = useState(''), [said, setSaid] = useState(''), businessId = useBusiness()?.id
   const sm = STATUS_META[order.status] ?? STATUS_META.pending
   // M222 — with 18+ goods the last step waits for the ID; after a refusal the order is cancelled, or the rest is handed over.
   const refused = order.hand_over?.result === 'refused', wait = mayComplete(order.items, order.hand_over)
@@ -154,9 +158,9 @@ function OrderCard({ order, onAdvance, onHand }: { order: OnlineOrder; onAdvance
   ]
   const items = order.items ?? []
 
-  async function advance(newStatus: string) {
+  async function advance(newStatus: string, refund?: boolean) {
     setBusy(newStatus)
-    await onAdvance(order.id, newStatus)
+    setSaid(await onAdvance(order.id, newStatus, refund))
     setBusy('')
   }
 
@@ -222,10 +226,13 @@ function OrderCard({ order, onAdvance, onHand }: { order: OnlineOrder; onAdvance
         </div>
       )}
 
+      <OrderRefund orderId={order.id} businessId={businessId} card={order.card} onDone={onMoney} />
+      {said && <p role="status" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{said}</p>}
+
       {/* Action buttons */}
       {actions.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, borderTop: '1px solid var(--divider)', paddingTop: 10 }}>
-          {actions.map(a => (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, borderTop: '1px solid var(--divider)', paddingTop: 10 }}>
+          {actions.map(a => a.danger ? <CallOff key={a.status} word={a.label} card={order.card} disabled={busy !== ''} go={o => advance(a.status, o.refund)} /> : (
             <button
               key={a.status}
               onClick={() => advance(a.status)}
@@ -266,7 +273,7 @@ export default function OnlineOrdersPage() {
       const res = await fetch('/api/pos/online-orders?limit=100')
       if (!res.ok) return
       const d = await res.json() as { orders?: OnlineOrder[] }
-      const all = (d.orders ?? []).filter(o => isToday(o.created_at))
+      const all = (d.orders ?? []).filter(o => isToday(o.created_at) || (o.card?.owed ?? 0) > 0)
       setOrders(all)
       setLoading(false)
       const pendingCount = all.filter(o => o.status === 'pending').length
@@ -286,16 +293,19 @@ export default function OnlineOrdersPage() {
     return () => clearInterval(id)
   }, [fetchOrders])
 
-  async function handleAdvance(id: string, status: string) {
+  /** Answers with what to say under the order, if anything. */
+  async function handleAdvance(id: string, status: string, refund?: boolean): Promise<string> {
     try {
       const res = await fetch('/api/pos/online-orders/' + id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...(refund ? { refund: true } : {}) }),
       })
       // The card used to move on even when the save was refused; now it stays where it is.
       if (!res.ok) throw new Error('HTTP ' + res.status)
       setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o))
+      const d = await res.json().catch(() => null) as { refund?: { says: string } | null } | null
+      if (d?.refund) { await fetchOrders(); return d.refund.says }
       if (status === 'accepted' || status === 'confirmed') {
         prevCountRef.current = Math.max(0, prevCountRef.current - 1)
       }
@@ -303,11 +313,12 @@ export default function OnlineOrdersPage() {
     // order's status in LOCAL state optimistically; if the write failed, the screen shows the order
     // as accepted when the kitchen has no such record. Logging does not undo the optimistic update
     // — that is a product decision, named in RUN-M13.md — but the failure is no longer invisible.
-    } catch (e) { console.error('[online-orders] status update failed:', id, status, (e as Error).message) }
+    } catch (e) { console.error('[online-orders] status update failed:', id, status, (e as Error).message); return 'That was not saved. Please try again.' }
+    return ''
   }
 
   const filtered = orders.filter(o => {
-    if (activeTab === 'active')    return ACTIVE_STATUSES.includes(o.status)
+    if (activeTab === 'active')    return ACTIVE_STATUSES.includes(o.status) || (o.card?.owed ?? 0) > 0
     if (activeTab === 'completed') return o.status === 'completed' || o.status === 'rejected' || o.status === 'cancelled'
     return true
   })
@@ -368,7 +379,7 @@ export default function OnlineOrdersPage() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {filtered.map(o => (
-              <div key={o.id} id={'order-' + o.id} tabIndex={-1} className="sp-order"><OrderCard order={o} onAdvance={handleAdvance} onHand={(id, h) => setOrders(prev => prev.map(x => (x.id === id ? { ...x, hand_over: h } : x)))} /></div>
+              <div key={o.id} id={'order-' + o.id} tabIndex={-1} className="sp-order"><OrderCard order={o} onAdvance={handleAdvance} onMoney={fetchOrders} onHand={(id, h) => setOrders(prev => prev.map(x => (x.id === id ? { ...x, hand_over: h } : x)))} /></div>
             ))}
           </div>
         )}

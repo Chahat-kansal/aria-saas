@@ -3,21 +3,13 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { creditLoad } from '@/lib/loyalty/preload'
+import { topUpArrived } from '@/lib/payments/paid-event'
 
 // LOY-PRELOAD webhook — credits a stored-value load only after Stripe confirms payment. Idempotent: the
 // credit RPC is keyed on the payment_intent, so a webhook retry/replay can never double-credit. Requires
 // STRIPE_WEBHOOK_SECRET_PRELOAD (founder-console TODO: add this signing secret for the preload endpoint).
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
-
-async function handle(meta: Record<string, string>, paymentIntentId: string | null) {
-  if (meta.kind !== 'loyalty_preload') return
-  const businessId = meta.business_id, customerId = meta.customer_id
-  const amount = Number(meta.amount), bonus = Number(meta.bonus || '0')
-  if (!businessId || !customerId || !(amount > 0) || !paymentIntentId) return
-  await creditLoad(businessId, customerId, amount, bonus, paymentIntentId)
-}
 
 export async function POST(req: Request) {
   const body = await req.text()
@@ -32,21 +24,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'bad signature' }, { status: 400 })
   }
 
+  // MS-MONEY (M93d) — new top-ups are on the shop's own account and arrive at webhooks/stripe-connect. This address still credits
+  // the ones paid on Aria's account before that, so a message about any other account is not for it.
+  if (event.account) return NextResponse.json({ ok: true })
   try {
     if (event.type === 'checkout.session.completed') {
       const s = event.data.object as Stripe.Checkout.Session
-      if (s.payment_status === 'paid') {
-        const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
-        await handle((s.metadata ?? {}) as Record<string, string>, pi)
-      }
+      const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
+      if (s.payment_status === 'paid' && pi) await topUpArrived({ id: pi, status: 'succeeded', currency: s.currency ?? '', amount_received: s.amount_total ?? 0, metadata: s.metadata })
     } else if (event.type === 'payment_intent.succeeded') {
-      const pi = event.data.object as Stripe.PaymentIntent
-      await handle((pi.metadata ?? {}) as Record<string, string>, pi.id)
+      await topUpArrived(event.data.object as Stripe.PaymentIntent)
     }
   } catch (e) {
-    console.error('[preload webhook] handler failed:', (e as Error).message)
-    // Return 200 so Stripe doesn't hammer retries on a transient handler error; the credit RPC is
-    // idempotent, so a later retry that does succeed will not double-credit.
+    // This used to answer 200, so Stripe never sent it again and a paid top-up could be lost. The credit is keyed on the payment: sending again is harmless.
+    console.error('[preload webhook] not saved, Stripe will send it again:', (e as Error).message)
+    return NextResponse.json({ error: 'top-up not saved' }, { status: 500 })
   }
   return NextResponse.json({ ok: true })
 }

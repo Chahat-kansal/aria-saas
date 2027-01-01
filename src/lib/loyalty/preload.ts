@@ -62,3 +62,13 @@ export async function refundPreload(businessId: string, customerId: string, amou
   if (error) throw new Error(error.message)
   return Number(data)
 }
+
+export const TOPUP_KIND = 'loyalty_preload'
+/** MS-MONEY (M93d) — a paid top-up, credited once, and only when exactly the amount asked for arrived. Throws when it is not saved, so Stripe sends it again. */
+export async function creditTopUp(pi: { id: string; status: string; currency: string; amount_received: number; metadata: Record<string, string> | null }): Promise<'credited' | 'ignored' | 'check'> {
+  const m = pi.metadata ?? {}, amount = Number(m.amount), bonus = Number(m.bonus || '0')
+  if (m.kind !== TOPUP_KIND || !m.business_id || !m.customer_id || !(amount > 0) || pi.status !== 'succeeded') return 'ignored'
+  if (pi.currency !== 'aud' || pi.amount_received !== Math.round(amount * 100)) { console.error('[preload] paid amount does not match, nothing credited:', pi.id); return 'check' }
+  if ((await creditLoad(m.business_id, m.customer_id, amount, bonus, pi.id)) === null) throw new Error('top-up not saved for ' + pi.id)
+  return 'credited'
+}

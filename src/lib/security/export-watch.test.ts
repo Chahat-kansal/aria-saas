@@ -26,7 +26,8 @@ describe('isOutsideTradingHours', () => {
     expect(isOutsideTradingHours(satAt('23:30'), TZ, [])).toBeNull()
   })
   it('overnight trading (bar 18:00–02:00): 01:00 is inside', () => {
-    const bar: HoursRow[] = [{ day_of_week: 6, open_time: '18:00', close_time: '02:00', is_closed: false }]
+    // MS-MONEY: 1 am Saturday belongs to Friday night, so the fixture has both nights.
+    const bar: HoursRow[] = [5, 6].map(d => ({ day_of_week: d, open_time: '18:00', close_time: '02:00', is_closed: false }))
     expect(isOutsideTradingHours(satAt('01:00'), TZ, bar)).toBe(false)
     expect(isOutsideTradingHours(satAt('10:00'), TZ, bar)).toBe(true)
   })
