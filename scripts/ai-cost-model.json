@@ -449,6 +449,17 @@
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     },
     {
+      "key": "ms_stock_how_to",
+      "label": "MS-STOCK (M217) — staff \"how do we do this?\": points at the shop's own page when plain matching cannot tell which (Haiku 4.5 via the gateway, agent_key intent_classifier, summary staff_how_to)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0048,
+      "usdPerBusinessPerDayHigh": 0.072,
+      "basis": "Plain matching answers first at $0; the model only returns a page number and line numbers. Per call ~2,200 tokens in (up to 6 pages of 40 lines), ~40 out at Haiku 4.5 $1/$5 per M = ~$0.0024. Mid ~2 unplaced questions/business/day, high ~30. Shares the 15 a day per person with staff_ask_me. Allergen, price and stock questions are refused before any call.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
       "key": "team2_ask_me",
       "label": "TEAM-2 — staff \"Ask about me\": sorts a question the rules could not place (Haiku 4.5 via the gateway, agent_key intent_classifier, summary staff_ask_me)",
       "source": "estimate",

@@ -1,4 +1,5 @@
 'use client';
+import { ForecastLines, ForecastNote, useItemForecasts } from '@/components/forecast/ItemForecast'
 import { formatAuDate } from '@/lib/date-au'
 import { useCallback, useEffect, useState } from 'react';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
@@ -114,6 +115,7 @@ export default function ReorderPage() {
   useEffect(() => { load(); }, [load]);
 
   const visibleItems = (forecast?.items ?? []).filter(i => !removed.has(i.item_id));
+  const expected = useItemForecasts((forecast?.items ?? []).map(i => i.item_id).filter(id => /^[0-9a-f-]{36}$/i.test(id)), 7); // M140 — the week ahead, tested on the shop's own past
   const totalQty = visibleItems.reduce((s, i) => s + (qtyOverrides[i.item_id] ?? i.suggested_order), 0)
     + manualItems.reduce((s, i) => s + i.qty, 0);
 
@@ -282,6 +284,7 @@ export default function ReorderPage() {
               </div>
 
               <div className="rounded-xl overflow-hidden mb-4" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
+                <ForecastNote read={expected} dim="#9CA3AF" />
                 <div className="m-table-scroll"><table className="w-full text-sm">
                   <thead>
                     <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
@@ -296,7 +299,7 @@ export default function ReorderPage() {
                       const qty = qtyOverrides[item.item_id] ?? item.suggested_order;
                       return (
                         <tr key={item.item_id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                          <td className="px-3 py-3 text-white font-medium max-w-[160px] truncate">{item.item_name}</td>
+                          <td className="px-3 py-3 text-white font-medium" style={{ minWidth: 220, maxWidth: 300 }}>{item.item_name}<ForecastLines read={expected} id={item.item_id} color="#E8EDE7" dim="#9CA3AF" /></td>
                           <td className="px-3 py-3" style={{ color: '#9ca3af' }}>{item.current_stock} {item.unit}</td>
                           <td className="px-3 py-3" style={{ color: '#9ca3af' }}>{item.velocity_per_day.toFixed(1)}/day</td>
                           <td className="px-3 py-3" style={{ color: item.adjusted_days_remaining <= 3 ? '#ef4444' : item.adjusted_days_remaining <= 7 ? '#f59e0b' : '#9ca3af' }}>

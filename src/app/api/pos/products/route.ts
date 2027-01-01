@@ -15,6 +15,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { autoFetchProductImage } from '@/lib/pos/auto-fetch-image'
 import { z } from 'zod'
+import { beforeChange, keepUndo } from '@/lib/undo/store'
 import { validateBody, parseBody, validateQuery } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
@@ -444,6 +445,8 @@ async function _PATCH(req: Request) {
     return NextResponse.json({ error: 'image_url must point to a .jpg, .jpeg, .png, or .webp image' }, { status: 400 })
   }
 
+  const shown = ['is_active', 'show_online', 'status'].some(k => k in updates) // M90 — whether it is on the menu can be undone
+  const before = shown ? await beforeChange('pos_products', bid, [id], Object.keys(updates).filter(k => k !== 'updated_at')) : null
   const { error } = await supabase
     .from('pos_products')
     .update(updates)
@@ -451,7 +454,7 @@ async function _PATCH(req: Request) {
     .eq('business_id', bid);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'menu_availability', before: [before] })) });
 }
 
 async function _DELETE(req: Request) {
@@ -469,6 +472,7 @@ async function _DELETE(req: Request) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
   // POS-1 — see products/[id]: the database refuses a real delete, so the product is hidden and its sales keep it.
+  const before = await beforeChange('pos_products', bid, [id], ['is_active', 'show_online', 'deleted_at'])
   const { data: gone, error } = await supabase
     .from('pos_products')
     .update({ is_active: false, show_online: false, deleted_at: new Date().toISOString() })
@@ -478,7 +482,7 @@ async function _DELETE(req: Request) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!gone?.length) return NextResponse.json({ error: 'That product was not found.' }, { status: 404 });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'product_deleted', before: [before] })) });
 }
 
 export const GET = withErrorCapture('pos/products', _GET)

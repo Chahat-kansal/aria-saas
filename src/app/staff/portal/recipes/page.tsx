@@ -29,7 +29,7 @@ function One({ r, onDone }: { r: RecipeView; onDone: () => Promise<void> }) {
 export default function RecipesPage() {
   const [d, setD] = useState<{ on: boolean; recipes: RecipeView[] } | null>(null), [failed, setFailed] = useState(false), [q, setQ] = useState('')
   const load = useCallback(async () => { try { const r = await fetch(URL); if (!r.ok) throw new Error(); setD(await r.json() as typeof d); setFailed(false) } catch { setFailed(true) } }, [])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(); const want = new URLSearchParams(window.location.search).get('q'); if (want) setQ(want) }, [load])
   const list = (d?.recipes ?? []).filter(r => r.name.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <div>

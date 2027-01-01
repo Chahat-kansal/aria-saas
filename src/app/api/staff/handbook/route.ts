@@ -12,6 +12,7 @@ import { DOC_TYPES } from '@/lib/staff/doc-types'
 import { askLabel, editPage, hasGap, hasRead, isBrought, MOST_PAGES, MOST_WORDS, readEarlier } from '@/lib/staff/handbook'
 import { changeHandbook, loadHandbook, print } from '@/lib/staff/handbook-store'
 import { loadOnboarding } from '@/lib/staff/onboarding-store'
+import { questionDone, waitingQuestions } from '@/lib/staff/how-to-store'
 import { loadTeam } from '@/lib/staff/people-store'
 import { syncNotices } from '@/lib/staff/notices-store'
 import { loadStaffDocs } from '@/lib/staff/staff-docs'
@@ -29,6 +30,8 @@ async function _GET() {
   if ('denied' in g) return g.denied
   const bid = g.actor.businessId, [h, team, docs, readers, starters] = await Promise.all([loadHandbook(bid), loadTeam(bid), loadStaffDocs(bid), readersOf(bid, g.actor.userId), loadOnboarding(bid)]), now = team.filter(p => p.status === 'active'), ask = now.filter(p => readers.has(p.id))
   return NextResponse.json({
+    // M217 — what staff asked and nobody has written down.
+    questions: (await waitingQuestions(bid)).map(x => ({ id: x.id, q: x.q, name: x.name, at: x.at })),
     types: DOC_TYPES, people: now.map(p => ({ id: p.id, name: p.name })),
     pages: h.pages.map(p => ({ ...p, read: ask.filter(x => hasRead(h, p, x.id)).map(x => ({ name: x.name, at: h.read[p.id][x.id].at, earlier: readEarlier(h, p, x.id) })), waiting: ask.filter(x => !hasRead(h, p, x.id)).map(x => x.name), no_login: ask.filter(x => !hasRead(h, p, x.id) && !readers.get(x.id)!.login).map(x => x.name) })),
     // House rules already written for new starters, to start a page from.
@@ -40,6 +43,7 @@ const Action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('page'), id: z.string().nullable(), title: z.string().trim().min(2).max(120), body: z.string().trim().min(2).max(MOST_WORDS), must_read: z.boolean(), on: z.boolean(), again: z.boolean() }),
   z.object({ action: z.literal('ask'), staff_ids: z.array(z.string()).min(1).max(100), type: z.string(), name: z.string().trim().max(120) }),
   z.object({ action: z.literal('cancel_ask'), id: z.string() }),
+  z.object({ action: z.literal('question_done'), id: z.string() }),
 ])
 async function _POST(req: Request) {
   const g = await teamGate(null)
@@ -47,6 +51,7 @@ async function _POST(req: Request) {
   const parsed = await validateBody(req, Action)
   if ('error' in parsed) return parsed.error
   const b = parsed.data, bid = g.actor.businessId, now = new Date().toISOString()
+  if (b.action === 'question_done') { await questionDone(bid, b.id); return NextResponse.json({ ok: true }) }
   if (b.action === 'page' && (hasGap(b.title) || hasGap(b.body))) return no('There is a gap to fill in, shown in double brackets. Write the real words there.')
   let pageId: string | null = b.action === 'page' ? b.id : null
   if (b.action === 'ask') {

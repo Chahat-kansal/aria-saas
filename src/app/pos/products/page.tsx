@@ -1,4 +1,5 @@
 'use client';
+import { onDataChanged } from '@/lib/query/changed'
 import Mark from '@/components/pos/shop/Mark'
 import { Image as ImageIcon, Plus } from 'lucide-react'
 import { saveFetch } from '@/lib/api/save-fetch'
@@ -71,6 +72,8 @@ export default function ProductsPage() {
   const [variantForm, setVariantForm] = useState({ name: '', price: '', barcode: '', stock_quantity: '' });
   const [variantSaving, setVariantSaving] = useState(false);
 
+  // M90 — an Undo puts items back from outside this page, so the list is read again after any save.
+  useEffect(() => onDataChanged(() => { void fetch('/api/pos/products').then(r => r.ok ? r.json() : null).then(d => { if (Array.isArray(d?.products)) setProducts(d.products); }).catch(() => {}); }), []);
   useEffect(() => {
     fetch('/api/pos/products')
       .then(r => r.json())
@@ -93,7 +96,7 @@ export default function ProductsPage() {
     const show = (status: string) => setProducts(ps => ps.map(x => x.id === p.id ? { ...x, status } : x));
     const before = p.status ?? 'active';
     setSoldOutErr(''); show(soldOut ? 'sold_out' : 'active');
-    const r = await fetch('/api/pos/products/availability', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: p.id, sold_out: soldOut }) }).catch(() => null);
+    const r = await saveFetch('/api/pos/products/availability', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: p.id, sold_out: soldOut }) }).catch(() => null);
     if (r?.ok) return;
     const d = await r?.json().catch(() => null);
     show(before); setSoldOutErr(d?.error ?? 'Not changed. Check the connection and try again.');
@@ -197,17 +200,24 @@ export default function ProductsPage() {
   const allSelected = filtered.length > 0 && filtered.every(p => selected.has(p.id));
   function toggleAll() { allSelected ? setSelected(new Set()) : setSelected(new Set(filtered.map(p => p.id))); }
 
+  // M90 — one request for the lot, so one Undo takes the lot back. null = nothing was changed, and the reason is on screen.
+  async function bulk(ids: string[]): Promise<string[] | null> {
+    const r = await saveFetch('/api/pos/products/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, action: bulkAction }) });
+    return r.ok ? ((await r.json().catch(() => null)) as { done?: string[] } | null)?.done ?? [] : null;
+  }
   async function applyBulk() {
     if (!bulkAction || selected.size === 0) return;
     const ids = [...selected];
     if (bulkAction === 'delete') {
-      if (!confirm(`Delete ${ids.length} product(s)?`)) return;
-      const done = await Promise.all(ids.map(async id => (await saveFetch(`/api/pos/products?id=${id}`, { method: 'DELETE' })).ok ? id : null));
+      if (!confirm(`Delete ${ids.length} product(s)? You can undo this for an hour.`)) return;
+      const done = await bulk(ids);
+      if (!done) return;
       setProducts(ps => ps.filter(p => !done.includes(p.id)));
     } else {
       const patch = bulkAction === 'activate' ? { is_active: true } : { is_active: false };
-      await Promise.all(ids.map(id => fetch(`/api/pos/products?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })));
-      setProducts(ps => ps.map(p => ids.includes(p.id) ? { ...p, ...patch } : p));
+      const done = await bulk(ids);
+      if (!done) return;
+      setProducts(ps => ps.map(p => done.includes(p.id) ? { ...p, ...patch } : p));
     }
     setSelected(new Set()); setBulkAction('');
   }

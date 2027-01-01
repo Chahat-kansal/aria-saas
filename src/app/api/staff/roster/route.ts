@@ -120,7 +120,7 @@ async function _POST(req: Request) {
   // and is told in plain words what was kept and what could not be saved. Otherwise the answer is exactly as before.
   const m = saved.merged, out = m ? usableShifts(saved.roster.shifts, timezone).shifts : shifts
   const notice = m ? [...m.clashes.map(c => c.text), m.others ? `${m.others} ${m.others === 1 ? 'change' : 'changes'} someone else made while this page was open ${m.others === 1 ? 'was' : 'were'} kept.` : ''].filter(Boolean).join(' ') : null
-  return NextResponse.json(hidePay(actor, { roster: may(actor, 'see_pay_rates') ? saved.roster : { ...saved.roster, shifts: hideWhy(false, usableShifts(saved.roster.shifts, timezone).shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), out), summary: m ? summariseRoster(out, { timezone }) : summary, waiting: saved.waiting === true, merged: !!m, clashes: m?.clashes ?? [], kept: m?.others ?? 0, notice, ...(m?.clashes.length ? { not_saved: m.clashes.map(c => c.text) } : {}) }))
+  return NextResponse.json(hidePay(actor, { roster: may(actor, 'see_pay_rates') ? saved.roster : { ...saved.roster, shifts: hideWhy(false, usableShifts(saved.roster.shifts, timezone).shifts) }, shifts: hideWhy(may(actor, 'see_pay_rates'), out), summary: m ? summariseRoster(out, { timezone }) : summary, waiting: saved.waiting === true, ...(saved.undo_id ? { undo_id: saved.undo_id, undo_what: saved.undo_what, undo_for: 'roster' } : {}), merged: !!m, clashes: m?.clashes ?? [], kept: m?.others ?? 0, notice, ...(m?.clashes.length ? { not_saved: m.clashes.map(c => c.text) } : {}) }))
 }
 
 /** TEAM-5 — drop the changes waiting on a published week. What staff see does not change. */

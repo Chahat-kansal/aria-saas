@@ -675,7 +675,7 @@ export default function RosterPage() {
 
       {asking && <OwnerSheet title={seen.published ? 'Publish the changes?' : `Publish ${shifts.length} ${shifts.length === 1 ? 'shift' : 'shifts'}?`} onClose={() => setAsking(false)}>
         {breaches.length > 0 && <><p style={{ fontSize: 15, fontWeight: 600, margin: '8px 0 4px' }}>{breaches.length} {breaches.length === 1 ? 'thing' : 'things'} to look at first</p>{breaches.slice(0, 6).map((b, i) => <p key={i} style={{ fontSize: 14.5, lineHeight: 1.45, margin: '6px 0', paddingLeft: 10, borderLeft: '3px solid var(--team-warn, #D9822B)' }}>{b.text}</p>)}{breaches.length > 6 && <p style={{ fontSize: 14.5, margin: '6px 0' }}>And {breaches.length - 6} more, in Problems.</p>}</>}
-        <p style={{ fontSize: 15, lineHeight: 1.5 }}>Anyone whose shift is new or changed is told by email and SMS.</p>
+        <p style={{ fontSize: 15, lineHeight: 1.5 }}>Anyone whose shift is new or changed is told by email and SMS. That cannot be undone; you can only publish a newer version.</p>
         <div style={{ display: 'flex', gap: 8 }}><button type="button" onClick={() => setAsking(false)} style={{ ...btn(), flex: 1, minHeight: 48 }}>Not yet</button><button type="button" data-testid="publish-confirm" onClick={() => void handlePublish()} style={{ ...btn(true), flex: 1, minHeight: 48 }}>{breaches.length ? 'Publish anyway' : 'Publish'}</button></div>
       </OwnerSheet>}
       {history && <HistorySheet week={weekStart} site={site} onClose={() => setHistory(false)} />}

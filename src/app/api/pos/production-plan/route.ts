@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 55
 import { allRows } from '@/lib/pos/read-all'
+import { loadItemForecasts } from '@/lib/forecast/item-forecast-load'
 import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
@@ -158,13 +159,22 @@ If NO items are producible (e.g. a liquor store selling only packaged goods), re
       })
     }
 
+    // M140 — the model only says which items are made in-house. How many is a sum over the shop's own sales; without enough of them, the plain
+    // average of a trading day; and when nothing is on record at all, its guess stays and is called one.
+    const { items: expected } = await loadItemForecasts(bid, result.producible.map(p => p.id), { from: date, days: 1 })
+    const plain = (id: string) => { const sold = (expected[id]?.last_four ?? []).filter(x => x.qty !== null); return sold.length ? sold.reduce((t, x) => t + x.qty!, 0) / sold.length : null }
+    const howMany = (p: { id: string; planned_qty: number }): { qty: number; note: string | null } => {
+      const f = expected[p.id], avg = plain(p.id)
+      if (f?.ok) return { qty: f.qty, note: null }
+      return avg ? { qty: avg, note: `Not enough sales yet for a forecast: this is the average of the last ${dayOfWeek}s.` } : { qty: p.planned_qty, note: 'No sales on record to go by: this number is a guess.' }
+    }
     const plans = result.producible.map(p => ({
       business_id: bid,
       plan_date: date,
       product_id: p.id,
       product_name: p.name,
-      planned_qty: Math.max(1, Math.round(p.planned_qty)),
-      notes: p.reason ?? `AI estimate for ${dayOfWeek}`,
+      planned_qty: Math.max(1, Math.ceil(howMany(p).qty)),
+      notes: howMany(p).note ?? p.reason ?? `For ${dayOfWeek}`,
     }))
 
     const { error: planErr } = await upsertByKey(supabaseAdmin, 'pos_production_plans', plans, { key: ['business_id', 'plan_date', 'product_id'] })
