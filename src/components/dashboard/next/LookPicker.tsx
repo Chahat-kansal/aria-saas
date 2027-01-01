@@ -1,6 +1,7 @@
 'use client'
 /** Dashboard look: the current one or the new one, on this device. Looks only (src/lib/ui/look.ts). */
 import { setLook, useLook, type Look } from '@/lib/ui/look'
+import AriaOnScreen from '@/components/aria-live/AriaOnScreen'
 
 const LOOKS: { id: Look; name: string; about: string }[] = [
   { id: 'now', name: 'Simple', about: 'Every page in one long menu, always open.' },
@@ -31,6 +32,7 @@ export default function LookPicker() {
           </button>
         ))}
       </div>
+      <AriaOnScreen />
     </section>
   )
 }

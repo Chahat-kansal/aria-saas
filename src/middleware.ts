@@ -12,6 +12,10 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 }
 
+// CANOPY-OS-1 — same rule as next.config.mjs: a frame asked for by one of our own pages (a Canopy window) may show the page.
+// Browsers set both headers themselves and no page can write them.
+const ownFrame = (req: NextRequest) => req.headers.get('sec-fetch-dest') === 'iframe' && req.headers.get('sec-fetch-site') === 'same-origin'
+
 function applySecurityHeaders(res: NextResponse): NextResponse {
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     res.headers.set(key, value)
@@ -20,6 +24,12 @@ function applySecurityHeaders(res: NextResponse): NextResponse {
 }
 
 export async function middleware(request: NextRequest) {
+  const res = await guard(request)
+  if (ownFrame(request)) res.headers.set('X-Frame-Options', 'SAMEORIGIN')
+  return res
+}
+
+async function guard(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl
 
   // CI-E2E-1 diagnostic (CI-RED-2) — proves in the server log whether

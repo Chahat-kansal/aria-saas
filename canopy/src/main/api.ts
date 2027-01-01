@@ -71,6 +71,10 @@ export interface TodaySales {
 /** Today's sales total, computed here from the existing /api/pos/sales listing (no new backend
  * aggregation route — reads the same data the sales-history page already reads, just sums it). */
 export async function fetchTodaySales(): Promise<TodaySales> {
+  // CANOPY-SHIFT-1 — the same figure as the Today screen. The sum below stops at 200 sales, counts unfinished ones, and
+  // uses this computer's midnight, so it is only what is shown if the day cannot be read.
+  const day = await apiFetch<{ sales?: { total: number; count: number } | null }>('/api/canopy/shift')
+  if (day?.sales) return { totalCents: Math.round(day.sales.total * 100), count: day.sales.count }
   const data = await apiFetch<{ sales?: SaleRow[] }>('/api/pos/sales?limit=200')
   const sales = data?.sales ?? []
   const todayStart = new Date()

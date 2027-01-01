@@ -15,8 +15,17 @@ function loadCanopyRenderer(win: BrowserWindow): void {
 function denyPopupsOpenExternally(webContents: WebContents): void {
   // SHELL-1 — shortcuts to third-party tools open in the system browser only, never a new
   // in-app window (no webview panes, no arbitrary window.open() surface this sprint).
+  // CANOPY-SHIFT-1: a link to Aria's own page that asks for a new window gets its own Canopy pane, so the page it came
+  // from stays where it was. Anything else goes to the system browser, and only a web address may (never file: or an app link).
   webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
+    try {
+      const u = new URL(url)
+      if (u.origin === new URL(PRODUCTION_URL).origin) {
+        const at = u.pathname + u.search
+        const known = Object.keys(APP_PATH).find((k) => APP_PATH[k] === at)
+        openAppWindow(known ?? `page:${at}`, known ? undefined : { route: at, title: titleOf(u.pathname) })
+      } else if (u.protocol === 'https:' || u.protocol === 'http:') void shell.openExternal(url)
+    } catch { /* not an address: open nothing */ }
     return { action: 'deny' }
   })
 }
@@ -43,7 +52,7 @@ export function createCanopyWindow(): BrowserWindow {
       preload: join(__dirname, '../preload/canopy.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // CANOPY-SHIFT-1: both preloads use only contextBridge and ipcRenderer, which work sandboxed
     },
   })
   canopyWindow = win
@@ -60,12 +69,17 @@ export function createCanopyWindow(): BrowserWindow {
   })
 
   let swapped = false
+  // CANOPY-OS-1 — the desktop is Aria's own /canopy page, so it is always up to date. If it can't be reached, the desktop
+  // built into this app opens instead, exactly as before.
+  win.webContents.on('did-fail-load', (_e, code, _d, url, isMainFrame) => {
+    if (isMainFrame && code !== -3 && url.startsWith(`${PRODUCTION_URL}/`)) loadCanopyRenderer(win)
+  })
   const maybeSwap = (): void => {
     if (swapped) return
     const url = win.webContents.getURL()
     if (url && !url.includes('/login')) {
       swapped = true
-      loadCanopyRenderer(win)
+      void win.loadURL(`${PRODUCTION_URL}/canopy`).catch(() => { /* did-fail-load above has it */ })
     }
   }
   // Catch both a server-side redirect away from /login (middleware.ts's existing guard) and a
@@ -79,6 +93,24 @@ export function createCanopyWindow(): BrowserWindow {
 
   win.on('closed', () => { canopyWindow = null })
   return win
+}
+
+/** CANOPY-SHIFT-1: Canopy's own screen is the only page that may use Canopy's controls. The same window shows the web login
+ * first, with the same preload, so each call is checked by where it came from. */
+export function isCanopyScreen(url: string | undefined): boolean {
+  if (!url) return false
+  try { const u = new URL(url); if (u.origin === new URL(PRODUCTION_URL).origin && u.pathname === '/canopy') return true } catch { return false }
+  return (isDev ? url.startsWith(process.env['ELECTRON_RENDERER_URL']!) : url.startsWith('file://') && url.includes('/renderer/index.html'))
+}
+
+/** Locking has to cover what is open: a pane sits above Canopy's own screen, so it would stay in view over the lock. */
+export function showPanes(visible: boolean): void {
+  for (const view of Object.values(appPanes)) view?.setVisible(visible)
+}
+
+/** The desktop built into the app, for anyone who prefers it. Starting Canopy again brings the new one back. */
+export function openEarlierDesktop(): void {
+  if (canopyWindow && !canopyWindow.isDestroyed()) loadCanopyRenderer(canopyWindow)
 }
 
 export function getCanopyWindow(): BrowserWindow | null {
@@ -108,7 +140,14 @@ function paneBounds(win: BrowserWindow): Rectangle {
   return { x: 0, y: 0, width, height }
 }
 
+/** "/dashboard/shift-reports" → "Shift reports" */
+const titleOf = (path: string): string => {
+  const last = path.split('/').filter(Boolean).pop() ?? 'Aria'
+  return last.charAt(0).toUpperCase() + last.slice(1).replace(/-/g, ' ')
+}
+
 const APP_PATH: Record<string, string> = {
+  today: '/canopy',
   ariaos: '/dashboard',
   pos: '/pos/terminal',
 }
@@ -157,7 +196,7 @@ export function openAppWindow(kind: AppWindowKind, opts?: { route?: string; titl
       preload: join(__dirname, `../preload/chrome.js`),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // CANOPY-SHIFT-1: both preloads use only contextBridge and ipcRenderer, which work sandboxed
       additionalArguments: preloadArgs,
     },
   })
@@ -201,8 +240,7 @@ export function registerChromeIpc(): void {
  * returns the Canopy window to the real login page. Distinct from the PIN lock, which never touches
  * this session. */
 export async function signOutOfMachine(): Promise<void> {
-  closeAppWindow('ariaos')
-  closeAppWindow('pos')
+  for (const kind of Object.keys(appPanes)) closeAppWindow(kind) // every pane, not only the first two
   await session.defaultSession.clearStorageData({ storages: ['cookies'] })
   returnToLogin()
 }

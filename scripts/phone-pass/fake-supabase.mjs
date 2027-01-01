@@ -196,6 +196,7 @@ let ended = new Set()
 const sessionOf = req => { try { return JSON.parse(Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '').split('.')[1], 'base64url').toString()).session_id ?? null } catch { return null } }
 const isEnded = id => !!id && ended.has(id)
 
+let live = [], dropNext = 0
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
   const chunks = []; for await (const c of req) chunks.push(c)
@@ -211,6 +212,7 @@ const server = http.createServer(async (req, res) => {
   if (path.startsWith('/__redis')) { const one = c => ({ result: /^eval/i.test(String(c?.[0])) ? [99, 100] : /^(script|ping|set)$/i.test(String(c?.[0])) ? 'OK' : null }); return send(200, Array.isArray(body?.[0]) ? body.map(one) : one(body)) }
   if (path === '/__reads') { const r = reads; reads = []; return send(200, r) } // SPEED-2: every read since it was last asked
   if (path.startsWith('/rest/v1/') && /^(GET|HEAD)$/.test(req.method)) reads.push(path.slice(9) + '?' + (url.searchParams.get('select') ?? '').slice(0, 60))
+  if (path === '/__live') { const l = live; live = []; dropNext = Number(url.searchParams.get('drop')) || 0; return send(200, l) }
   if (path === '/__log') return send(200, log)
   if (path === '/__session') return send(200, url.searchParams.get('as') === 'manager' ? managerSession() : session(Number(url.searchParams.get('n')) || 0))
   if (path === '/__columns') return send(200, { ddl: DDL, columns: Object.keys(typeOf[url.searchParams.get('table')] ?? {}) })
@@ -259,4 +261,17 @@ const server = http.createServer(async (req, res) => {
   }
 })
 if (BIG) { const bad = BIG.checkShape(); if (bad.length) { console.log('BIG SHOP does not fit the tables:\n' + bad.join('\n')); process.exit(1) } const k = BIG.bigShop().key; console.log(`big shop: ${k.people} people, ${k.shifts_this_week} shifts and ${k.open_shifts} open in the week of ${k.week_start}, ${k.timesheets} clock records, ${k.sales_rows} sales`) }
+// CANOPY-MIRROR-1 — live messages between browsers: joins (a JSON list) and broadcasts (supabase-js 2.0.0's binary frames). /__live counts them.
+{ const { WebSocketServer } = await import('ws'), rooms = new Map(), hub = new WebSocketServer({ server, maxPayload: 256 * 1024 })
+  hub.on('connection', ws => { ws.on('message', (raw, binary) => {
+    if (binary) { // kind 3, five lengths, how the payload is written; then join ref, ref, topic, event, extras, payload
+      const [, jl, rl, tl, el, ml, enc] = raw; let at = 7 + jl + rl; const topic = raw.subarray(at, at += tl), event = raw.subarray(at, at += el), body = raw.subarray(at + ml)
+      live.push({ event: event.toString(), size: body.length, body: body.toString().slice(0, 300) }); if (dropNext > 0 && event.toString() === 'shop') { dropNext--; return }
+      const out = Buffer.concat([Buffer.from([4, tl, el, 0, enc]), topic, event, body]); for (const o of rooms.get(topic.toString()) ?? []) if (o !== ws) o.send(out); return
+    }
+    let v; try { v = JSON.parse(raw.toString()) } catch { return }
+    const [join, ref, topic, event] = v, ok = () => ws.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response: { postgres_changes: [] } }]))
+    if (event === 'phx_join') { if (!rooms.has(topic)) rooms.set(topic, new Set()); rooms.get(topic).add(ws) } else if (event === 'phx_leave') rooms.get(topic)?.delete(ws)
+    ok()
+  }); ws.on('close', () => { for (const r of rooms.values()) r.delete(ws) }) }) }
 server.listen(PORT, '127.0.0.1', () => console.log('fake supabase on ' + PORT))
