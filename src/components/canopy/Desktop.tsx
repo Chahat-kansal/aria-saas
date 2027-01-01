@@ -55,6 +55,8 @@ export default function Desktop() {
     return () => { clearInterval(t); window.removeEventListener('online', net); window.removeEventListener('offline', net) }
   }, [])
   useEffect(() => { const e = desk.current; if (!e) return; const o = new ResizeObserver(() => { const was = areaNow.current, is = { w: e.clientWidth, h: e.clientHeight }; if (!is.w || (was.w === is.w && was.h === is.h)) return; areaNow.current = is; setArea(is); if (was.w >= NARROW && is.w >= NARROW) act({ do: 'refit', was }) }); o.observe(e); return () => o.disconnect() }, [])
+  const [slim, setSlim] = useState(false) // a phone: whatever is open has the whole screen, so Aria waits behind her button
+  useEffect(() => { const m = matchMedia('(max-width:719px)'), f = () => setSlim(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   useEffect(() => { const m = matchMedia('(max-height:720px)'), f = () => setLow(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   useEffect(() => { if (booted && !staff) keep.set('windows', JSON.stringify(wins)) }, [wins, booted, staff])
   useEffect(() => { read<People>('/api/canopy/people').then(setPeople, () => setPeople(null)) }, [read])
@@ -188,7 +190,7 @@ export default function Desktop() {
     </div>}
 
     {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her, and she keeps to her button while the Till is in front: nothing stands between a hand and a sale. */}
-    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={look.effects === 'light'} away={active?.app === 'till'} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
+    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={look.effects === 'light'} away={active?.app === 'till' || (slim && (showing > 0 || all))} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
       : aria && !gate && <Aria businessId={null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
 
     {tall && <button className="os-edge" aria-label="Show the dock" onPointerEnter={e => { if (e.pointerType === 'mouse') setPeek(true) }} onClick={() => setPeek(true)}><i /></button>}

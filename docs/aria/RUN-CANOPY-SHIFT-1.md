@@ -58,3 +58,7 @@ Founder: "yes for the light pages", then with two pictures of his laptop: the sc
 - Not checked: real shop data signed in, a real phone.
 
 **On the new design (2 Jan):** joined with CANOPY-AIR-1/2. Aria's character draws only on some frames, so a drawn picture that comes out empty is tried again on the next.
+
+# CANOPY-FRAME-1 — 2 Jan 2027 (founder's screenshot: a grey sad page where the Till should be)
+**Cause:** the Till's offline helper (`public/till-sw.js`) gave Canopy's window an answer marked X-Frame-Options DENY, so the browser refused it from the second visit on. Every Canopy test blocked service workers, so none saw it. The helper now marks it SAMEORIGIN for windows only; other sites are still kept out.
+**Also:** home on a phone piled its columns on each other; Aria's character covered open pages on a phone; thick scroll bars. All fixed. Test: `scripts/phone-pass/canopy-phone.mjs` (phone size, helper on, offline too).

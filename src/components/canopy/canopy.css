@@ -160,3 +160,9 @@
 /* her cards, in the look's colours */
 .os[data-air] .al-tag { background:rgba(255,255,255,.97); color:var(--c-ink); box-shadow:0 18px 46px rgba(84,62,150,.3); } .os[data-air] .al-tag p { color:var(--c-soft); } .os[data-air] .al-tag p.t { color:var(--c-ink); } .os[data-air] .al-tag p.no { color:#a8232f; } .os[data-air] .al-tag :is(input,textarea) { background:var(--tint); color:var(--c-ink); } .os[data-air] .al-tag button { background:var(--tint); } .os[data-air] .al-tag button.hot { background:var(--c-hot); color:#fff; } .os[data-air] .al-tag .ft { color:var(--c-soft); } .os[data-air] .al-tag :is(button.link,.link) { background:none; } .os[data-air] button.al-tag.small { background:rgba(255,255,255,.97); }
 .os[data-air] .al-tag.small span { background:var(--c-hot); color:#fff; }
+
+/* Scroll bars (founder, 2 Jan 2027: "I don't like those"): none on a touch screen, a thin quiet line with a mouse, and never on the dock. */
+.os, .os * { scrollbar-width:thin; scrollbar-color:rgba(140,150,190,.45) transparent; } .os .os-dock, .os .os-home { scrollbar-width:none; } @media (pointer:coarse) { .os, .os * { scrollbar-width:none; } }
+/* A phone: one column where nothing lies on anything else, the count inside the dock, one line at the top. */
+@media (max-width:900px) { .os .air-home { display:flex !important; flex-direction:column; align-items:stretch; gap:14px; } .os .air-home > div { flex:none; } }
+@media (max-width:719px) { .os .air-home { padding-bottom:104px !important; } .os .os-dock { overflow:auto hidden; } html[data-aria-found] .os .os-orb-btn::after { top:1px; right:0; } .os .os-bar > button { min-width:0; flex:0 1 auto; white-space:nowrap; overflow:hidden; } .os .os-bar > button b { overflow:hidden; text-overflow:ellipsis; } .os .os-bar > button span { flex:none; white-space:nowrap; } }

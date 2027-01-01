@@ -5,7 +5,7 @@ import { relight, type Ink } from '@/lib/canopy/relight'
 
 /** CANOPY-OS-1 — one of Aria's pages inside a window. Its own menus are folded away (the window's menu button brings them back), because the dock and search do that job here. */
 const FOLD = `html[data-canopy="1"] :is(.pos-sidebar-wrapper, .pos-mobile-topbar, .aria-skip, .aria-shell > .flex-shrink-0:first-of-type, .aria-shell > div:has(> aside), .aria-shell > div:has(> nav), .aria-shell header.md\\:hidden, .aria-shell > .flex-1 > .md\\:hidden, [data-canopy-hide], .aria-fab-talk, .aria-fab-brain, .ask-aria-fab, .pos-mobile-banner) { display:none !important; }
-html[data-canopy] { scrollbar-width:thin; scrollbar-color:rgba(140,150,190,.5) transparent; }`
+html[data-canopy], html[data-canopy] * { scrollbar-width:thin; scrollbar-color:rgba(140,150,190,.45) transparent; } @media (pointer:coarse) { html[data-canopy], html[data-canopy] * { scrollbar-width:none; } }`
 
 const pick = (v: string | null, none: 'light' | 'dark') => (v === 'light' || v === 'dark' ? v : none)
 /** The Till's few colours that are written straight into it. Plain rules, because nothing may run beside a sale. */
