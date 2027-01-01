@@ -17,6 +17,6 @@ final class Aria {
 
   static SharedPreferences prefs(Context c) { return c.getSharedPreferences("aria", Context.MODE_PRIVATE); }
 
-  /** /owner works out the venue and asks for sign-in when there is no session. */
-  static String home() { return BASE + "/owner?to=phone"; }
+  /** /login sends a signed-in person straight on, and keeps the whole address for one who is not. /owner then finds the venue. */
+  static String home() { return BASE + "/login?redirectTo=%2Fowner%3Fto%3Dphone"; }
 }
