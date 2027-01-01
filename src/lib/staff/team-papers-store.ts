@@ -1,4 +1,5 @@
 /** TEAM-2 — first days and recipe sign-off, stored. One document per business ('team_papers', the shared compare-and-swap writer). Server only. */
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { toRead } from './handbook'
@@ -57,7 +58,7 @@ interface TrainRow { staff_member_id: string | null; recipe_id: string; status: 
 async function training(bid: string, staffId?: string): Promise<TrainRow[]> {
   let q = supabaseAdmin.from('staff_recipe_training').select('staff_member_id,recipe_id,status,completed_at,notes,updated_at').eq('business_id', bid)
   if (staffId) q = q.eq('staff_member_id', staffId)
-  const { data, error } = await q.order('updated_at', { ascending: false }).limit(2000)
+  const { data, error } = await allRows(q.order('updated_at', { ascending: false }).order('id'))
   if (error) throw new Error('staff_recipe_training read failed: ' + error.message)
   return (data ?? []) as TrainRow[]
 }
@@ -68,7 +69,7 @@ export async function recipesFor(bid: string, staffId: string): Promise<RecipeVi
   if (recipeQ.error) throw new Error('recipes read failed: ' + recipeQ.error.message)
   const list = (recipeQ.data ?? []) as Array<{ id: string; name: string; category: string | null; serves: number | null; prep_time_minutes: number | null; notes: string | null }>
   if (!list.length) return []
-  const { data, error } = await supabaseAdmin.from('recipe_ingredients').select('recipe_id,ingredient_name,quantity,unit,notes').eq('business_id', bid).in('recipe_id', list.map(r => r.id)).limit(5000)
+  const { data, error } = await allRows(supabaseAdmin.from('recipe_ingredients').select('recipe_id,ingredient_name,quantity,unit,notes').eq('business_id', bid).in('recipe_id', list.map(r => r.id)).order('id'))
   if (error) throw new Error('recipe_ingredients read failed: ' + error.message)
   const parts = (data ?? []) as Array<{ recipe_id: string; ingredient_name: string; quantity: number | string; unit: string; notes: string | null }>
   return list.map(r => { const t = mine.find(x => x.recipe_id === r.id); return { id: r.id, name: r.name, category: r.category, serves: r.serves, minutes: r.prep_time_minutes, notes: r.notes, ingredients: parts.filter(p => p.recipe_id === r.id).map(p => ({ name: p.ingredient_name, amount: `${Number(p.quantity) || 0} ${p.unit}`.trim(), notes: p.notes })), status: t?.status ?? 'not_started', signed_on: t?.status === 'completed' ? t.completed_at : null, said: t?.status === 'in_progress' ? t.notes : null } })

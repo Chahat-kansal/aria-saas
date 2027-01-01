@@ -58,8 +58,17 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       lte: (c: string, v: unknown) => { tests.push(r => (typeof v === 'number' ? Number(r[c] ?? 0) <= v : String(r[c] ?? '') <= String(v))); return q },
       like: (c: string, v: string) => { const t = v.replace(/%$/, ''); tests.push(r => String(r[c] ?? '').startsWith(t)); return q },
       ilike: (c: string, v: string) => { const t = v.replace(/%/g, '').toLowerCase(); tests.push(r => String(r[c] ?? '').toLowerCase().includes(t)); return q },
-      // a.eq.1,b.is.null — the simple form only
-      or: (expr: string) => { const parts = expr.split(',').map(x => x.split('.')); tests.push(r => parts.some(([c, o, v]) => o === 'is' ? r[c] == null : String(r[c]) === v)); return q },
+      // a.eq.1,b.is.null and and(a.is.null,b.lte.x) — a value may hold dots (a time does)
+      or: (expr: string) => {
+        const parts: string[] = []; let depth = 0, at = 0
+        for (let i = 0; i <= expr.length; i++) { const ch = expr[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (i === expr.length || (ch === ',' && !depth)) { parts.push(expr.slice(at, i)); at = i + 1 } }
+        const one = (r: Row, p: string): boolean => {
+          if (p.startsWith('and(')) return p.slice(4, -1).split(',').every(x => one(r, x))
+          const [c, o, ...rest] = p.split('.'), v = rest.join('.')
+          return o === 'is' ? r[c] == null : o === 'lte' ? String(r[c] ?? '') <= v : o === 'in' ? v.slice(1, -1).split(',').includes(String(r[c])) : String(r[c]) === v
+        }
+        tests.push(r => parts.some(p => one(r, p))); return q
+      },
       range: (a: number, b: number) => { max = b - a + 1; return a === 0 ? q : { ...q, then: (f: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(f) } },
       order: (c: string, o?: { ascending?: boolean }) => { by ??= { c, up: o?.ascending !== false }; return q }, limit: (k: number) => { max = k; return q },
       maybeSingle: async () => { const r = run(); return { data: r.data[0] ?? null, error: r.error } },

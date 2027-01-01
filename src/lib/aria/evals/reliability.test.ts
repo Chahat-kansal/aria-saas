@@ -235,7 +235,7 @@ describe('the live answerer is read-only by construction', () => {
     }
   })
 
-  it('sends the lookup lane\'s prompt and tools on haiku under its own ledger key, and grounds on tool results', async () => {
+  it('sends the lookup lane\'s prompt and tools on the model that answers owners under its own ledger key, and grounds on tool results', async () => {
     loadAnchorSet.mockResolvedValue({
       figures: [{ value: 1830.4, label: 'x' }],
       queries: [
@@ -254,7 +254,7 @@ describe('the live answerer is read-only by construction', () => {
     })
     const o = await liveAnswerer('biz', night)(CASE('avg-ticket-7d'), new AbortController().signal)
     const req = callModel.mock.calls[0][0]
-    expect(req).toMatchObject({ businessId: 'biz', agentKey: 'reliability_eval', model: 'haiku', maxTokens: 2000, maxIterations: 4 })
+    expect(req).toMatchObject({ businessId: 'biz', agentKey: 'reliability_eval', model: 'mind', deep: true, maxTokens: 8000, maxIterations: 8 })
     expect(req.systemPrompt).toContain('DIRECT DATA LOOKUP')
     expect(req.systemPrompt).toContain('Sip Café')
     expect((req.tools as Array<{ name: string }>).every(t => READ_TOOL_NAMES.has(t.name))).toBe(true)

@@ -9,6 +9,7 @@
  *    with no address, no delivery fee and no minimum;
  *  · the menu could show one price and the card be charged another.
  */
+import { is18Plus, type LicenceItem } from '@/lib/licence/alcohol'
 import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 
 export type OrderLineInput = {
@@ -16,7 +17,7 @@ export type OrderLineInput = {
   modifiers?: Array<{ id?: string | null; name?: string | null; price_cents?: number | null }> | null
   config?: unknown
 }
-export type OrderProduct = {
+export type OrderProduct = LicenceItem & {
   id: string; name: string; price: number | string | null; is_active?: boolean | null; deleted_at?: string | null
   track_stock?: boolean | null; track_inventory?: boolean | null; status?: string | null; stock_quantity?: number | null
 }
@@ -29,6 +30,8 @@ export type VerifiedLine = {
   product_id: string; product_name: string; quantity: number; unit_price: number
   modifiers: Array<{ id: string; name: string; price_cents: number }>
   config?: unknown; note?: string
+  /** M222 — 18+ to buy. Marked here, from the shop's own item, for whoever hands it over. */
+  age_restricted?: true
 }
 export type Verified =
   | { ok: true; items: VerifiedLine[]; subtotal: number; deliveryFee: number; total: number; fulfillment: 'pickup' | 'delivery'; address: string | null; readyMinutes: number }
@@ -88,7 +91,7 @@ export function verifyOrder(input: {
     }
     wanted.set(p.id, (wanted.get(p.id) ?? 0) + l.quantity)
     const note = (l.note ?? '').trim().slice(0, 200)
-    items.push({ product_id: p.id, product_name: p.name, quantity: l.quantity, unit_price: unit, modifiers: chosen, ...(l.config ? { config: l.config } : {}), ...(note ? { note } : {}) })
+    items.push({ product_id: p.id, product_name: p.name, quantity: l.quantity, unit_price: unit, modifiers: chosen, ...(l.config ? { config: l.config } : {}), ...(note ? { note } : {}), ...(is18Plus(p) ? { age_restricted: true as const } : {}) })
   }
   // The same rule createSale refuses on. Refused here, before the order exists and before a card is charged.
   for (const [id, qty] of Array.from(wanted)) {

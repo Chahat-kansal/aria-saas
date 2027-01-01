@@ -74,8 +74,8 @@ export async function generateInsight(opts: InsightOpts): Promise<InsightResult>
 
   if (!realtime) {
     try {
-      const { createServerSupabaseClient } = await import('@/lib/supabase-server');
-      const supabase = createServerSupabaseClient();
+      // ERRORS-1 — the service client: a scheduled job has no login, so its reads and writes here were refused and the same remark was paid for again.
+      const { supabaseAdmin: supabase } = await import('@/lib/supabase-admin');
       const { data: cached } = await supabase
         .from('aria_insights_cache')
         .select('bullets, created_at')
@@ -122,15 +122,15 @@ export async function generateInsight(opts: InsightOpts): Promise<InsightResult>
     }
 
     try {
-      const { createServerSupabaseClient } = await import('@/lib/supabase-server');
-      const supabase = createServerSupabaseClient();
+      const { supabaseAdmin: supabase } = await import('@/lib/supabase-admin');
       const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-      await supabase.from('aria_insights_cache').upsert({
+      const { error: saveErr } = await supabase.from('aria_insights_cache').upsert({
         business_id,
         context_hash: hash,
         bullets: result.bullets,
         expires_at: expires,
       }, { onConflict: 'business_id,context_hash' });
+      if (saveErr) console.error('[aria-insights] cache write refused:', saveErr.message)
     } catch (e) { console.error('[aria-insights] cache write failed:', e) }
 
     return result;

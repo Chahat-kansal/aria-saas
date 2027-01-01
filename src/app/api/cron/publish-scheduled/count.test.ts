@@ -21,6 +21,8 @@ const ROWS = [
 ]
 const writes: string[] = []
 
+let switched = true
+vi.mock('@/lib/agents/switch', () => ({ agentOn: async () => switched }))
 vi.mock('@/lib/auth/cron', () => ({ verifyCronAuth: () => null }))
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -28,12 +30,15 @@ vi.mock('@supabase/supabase-js', () => ({
       const preds: Array<(r: { scheduled_for: string }) => boolean> = []
       const chain: Record<string, unknown> = {}
       chain.select = () => chain
-      chain.eq = () => chain
+      let status: string | null = null
+      chain.eq = (c: string, v: string) => { if (c === 'status') status = v; return chain }
+      chain.is = () => chain
+      chain.order = () => chain
       for (const op of ['update', 'delete', 'insert', 'upsert']) chain[op] = () => { writes.push(op); return chain }
       chain.lte = (_c: string, v: string) => { preds.push((r) => r.scheduled_for <= v); return chain }
       chain.gte = (_c: string, v: string) => { preds.push((r) => r.scheduled_for >= v); return chain }
       chain.lt = (_c: string, v: string) => { preds.push((r) => r.scheduled_for < v); return chain }
-      chain.limit = async () => ({ data: ROWS.filter((r) => preds.every((p) => p(r))), error: null })
+      chain.limit = async () => ({ data: (status === 'scheduled' ? ROWS : []).filter((r) => preds.every((p) => p(r))) /* M180: posts cut off part way ('generating') are looked for too; none here */, error: null })
       return chain
     },
   }),
@@ -41,7 +46,7 @@ vi.mock('@supabase/supabase-js', () => ({
 
 const realFetch = globalThis.fetch
 const fetched: string[] = []
-beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); fetched.length = 0; writes.length = 0 })
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); fetched.length = 0; writes.length = 0; switched = true })
 afterEach(() => { globalThis.fetch = realFetch; vi.useRealTimers() })
 
 async function run() {
@@ -62,6 +67,13 @@ describe('cron/publish-scheduled', () => {
     expect(out).toMatchObject({ ok: true, published: 1, failed: 2, total: 3 })
   })
 
+  it('switched off: nothing is sent and nothing is written', async () => {
+    switched = false
+    globalThis.fetch = vi.fn(async (url: string) => { fetched.push(url); return new Response('{}') }) as unknown as typeof fetch
+    expect(await run()).toMatchObject({ published: 0 })
+    expect([fetched, writes]).toEqual([[], []])
+  })
+
   it('never publishes a post more than 24h overdue; counts it stale and writes nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     globalThis.fetch = vi.fn(async (url: string) => { fetched.push(url); return new Response('{}', { status: 200 }) }) as unknown as typeof fetch
@@ -69,7 +81,12 @@ describe('cron/publish-scheduled', () => {
     expect(fetched.some((u) => u.includes('may-post') || u.includes('just-stale'))).toBe(false)
     expect(out).toMatchObject({ published: 3, stale: 2, total: 3 })
     expect(writes).toEqual([])
-    expect(warn.mock.calls.filter((c) => String(c[0]).includes('stale'))).toHaveLength(2)
+    // MS-FOOD — was one line per stale post, every 5 minutes. Now one line with the count; the ids only in the 09:00 UTC run.
+    const said = () => warn.mock.calls.map((c) => String(c[0])).filter((c) => c.includes('stale'))
+    expect(said()).toHaveLength(1)
+    expect(said()[0]).toContain('2 stale posts'); expect(said()[0]).not.toContain('may-post')
+    vi.setSystemTime(new Date('2026-12-19T09:00:20Z')); warn.mockClear(); await run()
+    expect(said()).toHaveLength(1); expect(said()[0]).toContain('may-post')
     warn.mockRestore()
   })
 })

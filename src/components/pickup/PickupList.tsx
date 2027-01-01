@@ -1,12 +1,13 @@
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import type { PickupProps } from './FlipBoard'
 
 /** The two plain lists. This was the pickup screen before the flip board, and any screen can go back to it. */
-export default function PickupList({ bizName, now, problem, preparing, ready, change }: PickupProps) {
+export default function PickupList({ bizName, logo, now, problem, preparing, ready, change }: PickupProps) {
   return (
     <div style={{ minHeight: '100vh', background: '#0f1a26', fontFamily: "'Manrope',system-ui,sans-serif", padding: 0, userSelect: 'none' }}>
       {/* Header */}
       <div style={{ background: '#162030', padding: '18px clamp(14px, 3vw, 32px)', gap: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid rgba(127,184,151,0.2)' }}>
-        <span style={{ fontSize: 28, fontWeight: 900, color: '#7FB897' }}>{bizName}</span>
+        <span style={{ fontSize: 28, fontWeight: 900, color: '#7FB897', display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo src={logo} size={48} />{bizName}</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 16 }}>{change}<span style={{ fontSize: 22, fontWeight: 700, color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>{now}</span></span>
       </div>
 

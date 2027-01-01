@@ -219,6 +219,7 @@ export default function SalesDashboardPage() {
             columns={prodCols}
             rows={topProducts}
             loading={loading}
+            ask={{ report: 'sales report, ' + presetToISO(range).from + ' to ' + presetToISO(range).to }}
             totalsRow={prodTotals}
             emptyIcon="📦"
             emptyMessage="No sales data for this period."

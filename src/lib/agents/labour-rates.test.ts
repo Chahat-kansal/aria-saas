@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({ sms: [] as string[], prompts: [] as string[], day: null as null | object }))
 vi.mock('@/lib/supabase-admin', async () => ({ supabaseAdmin: (await import('@/lib/staff/team3-fake-db')).fakeDb }))
 vi.mock('@/lib/supabase-server', async () => { const { fakeDb } = await import('@/lib/staff/team3-fake-db'); return { createServerSupabaseClient: () => fakeDb } })
+vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, f: unknown) => f, withBusinessContext: (_n: string, f: unknown) => f }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 vi.mock('@/lib/clicksend', () => ({ sendSMS: async (to: string, m: string) => { h.sms.push(to + '|' + m); return { ok: true } } }))
 vi.mock('@/lib/staff/attention', async o => ({ ...(await o<typeof import('@/lib/staff/attention')>()), labourToday: async () => h.day ?? { wages_cents: 0, unknown_pay: 0, on_now: 0, sales: 0, pct: null } }))
@@ -14,6 +15,8 @@ vi.mock('@/lib/staff/attention', async o => ({ ...(await o<typeof import('@/lib/
 import { fakeDb, reset, rowsOf, state } from '@/lib/staff/team3-fake-db'
 import { LabourOptimisationAgent, peopleNeeded } from './labour-optimisation-agent'
 import { GET } from '@/app/api/agents/labour/forecast/route'
+import { PATCH as settings } from '@/app/api/agents/council/settings/route'
+import { POST as autonomy } from '@/app/api/aria/autonomy/route'
 
 const NOW = new Date('2026-12-21T20:00:00Z')   // Tuesday 22 December, 7 am in Melbourne
 const person = (id: string, first: string, cents: number | null, extra = {}) => ({ id, business_id: 'b1', first_name: first, last_name: 'T', preferred_name: null, mobile: '+6140000000' + id, status: 'active', employment_type: 'casual', pay_rate_cents: cents, ...extra })
@@ -93,7 +96,19 @@ describe('texts stay off', () => {
   it('sends none in auto mode alone, only when texting is switched on as well', async () => {
     seed(TEAM, { mode: 'auto' }); await run(); expect(h.sms).toEqual([])
     seed(TEAM, { send_texts: true }); await run(); expect(h.sms).toEqual([])
-    seed(TEAM, { mode: 'auto', send_texts: true }); await run(); expect(h.sms).toHaveLength(2)
+    // MS-OFF-SWITCH: and only when the shop-wide setting says so too. The agent's own 'auto' used to be enough.
+    seed(TEAM, { mode: 'auto', send_texts: true }); await run(); expect(h.sms).toEqual([])
+    Object.assign(rowsOf('agent_settings')[0], { mode: 'auto' }); rowsOf('labour_optimisation_actions').length = 0; await run(); expect(h.sms).toHaveLength(2)
+  })
+})
+
+describe('MS-OFF-SWITCH: the agent’s button and the shop-wide setting', () => {
+  const send = async (f: unknown, method: string, b: object) => (await (f as (r: Request, c?: unknown, x?: unknown) => Promise<Response>)(new Request('http://t', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), {}, { businessId: 'b1' })).status
+  it('texts go in Auto with texting on; shop-wide Suggest stops the texts, off stops everything', async () => {
+    const again = async () => { h.sms.length = 0; rowsOf('labour_optimisation_actions').length = 0; rowsOf('labour_demand_forecast').length = 0; await run() }
+    seed(TEAM, { mode: 'auto', send_texts: true }); Object.assign(rowsOf('agent_settings')[0], { mode: 'auto' }); await again(); expect(h.sms).toHaveLength(2)
+    expect(await send(autonomy, 'POST', { mode: 'suggest' })).toBe(200); await again(); expect(h.sms).toEqual([]); expect(said('early_finish_offer')).toHaveLength(1)
+    Object.assign(rowsOf('agent_settings')[0], { mode: 'auto' }); expect(await send(settings, 'PATCH', { agent_type: 'labour_optimisation', config: { enabled: false } })).toBe(200); await again(); expect(h.sms).toEqual([]); expect(rowsOf('labour_optimisation_actions')).toEqual([]); expect(rowsOf('labour_demand_forecast')).toEqual([])
   })
 })
 

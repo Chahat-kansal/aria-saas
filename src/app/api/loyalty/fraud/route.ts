@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { holdOn } from '@/lib/loyalty/hold';
 import { detectFraud } from '@/lib/loyalty/fraud';
 
 // LOY-FRAUD — owner review surface for loyalty_fraud_flags. GET lists persisted flags (getBid-scoped);
@@ -43,7 +44,9 @@ async function _GET() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ flags: [] });
-  return NextResponse.json({ flags: await listFlags(bid) });
+  // null = could not be read, and the screen says so rather than showing it as off.
+  const hold_on = await holdOn(bid).catch(e => { console.error('[loyalty/fraud]', e instanceof Error ? e.message : e); return null; });
+  return NextResponse.json({ flags: await listFlags(bid), hold_on });
 }
 
 async function _POST(req: Request) {
@@ -53,7 +56,12 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const body = await req.json().catch(() => ({})) as { action?: string; id?: string };
+  const body = await req.json().catch(() => ({})) as { action?: string; id?: string; on?: boolean };
+
+  if (body.action === 'hold' && typeof body.on === 'boolean') {
+    must(await supabaseAdmin.from('pos_loyalty_config').upsert({ business_id: bid, fraud_auto_hold: body.on, updated_at: new Date().toISOString() }, { onConflict: 'business_id' }), 'pos_loyalty_config upsert');
+    return NextResponse.json({ ok: true, hold_on: body.on });
+  }
 
   if (body.action === 'resolve' && body.id) {
     // Scope the update to this owner's business (no cross-business resolve).

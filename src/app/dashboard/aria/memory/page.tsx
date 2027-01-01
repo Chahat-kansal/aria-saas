@@ -246,7 +246,7 @@ export default function AriaMemoryPage() {
                     {m.embedding_model && <span>recalled by meaning</span>}
                     {m.source_conversation_id && <Link href={'/dashboard/ask-aria?c=' + encodeURIComponent(m.source_conversation_id)} style={{ color: '#7FB897' }}>from a chat</Link>}
                   </div>
-                  <div className="mt-1.5 flex gap-3 text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
+                  <div className="mt-1.5 flex flex-wrap gap-3 text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
                     <span>importance {m.importance}/10</span>
                     <span>·</span>
                     <span>confidence {Math.round(m.confidence * 100)}%</span>

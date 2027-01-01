@@ -1,6 +1,10 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
+import { HandOver, saveHandOver } from '@/components/licence/HandOver'
+import { lines18, mayComplete, type HandOver as Hand } from '@/lib/licence/age'
+import { CallOff, OrderRefund, type CardMoney } from '@/components/payments/OrderMoney'
+import { useReader } from '@/lib/query/use-read'
 import QRCode from 'qrcode'
 import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 import { publicMenuUrl } from '@/lib/ui/public-menu-url'
@@ -9,7 +13,7 @@ import { useVerticalCopy } from '@/lib/industry/use-industry'
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 
 interface Outlet { id: string; name: string; accepts_online_orders: boolean; delivery_enabled: boolean; delivery_fee: number; min_order_amount: number; prep_time_minutes: number; pickup_ready_estimate_minutes: number | null; online_ordering_note: string | null }
-interface OnlineOrder { id: string; order_number: string; customer_name: string; customer_phone: string | null; customer_email: string | null; fulfillment_type: string; status: string; total: number; subtotal: number; delivery_fee: number; delivery_address?: string | null; items: Array<{ product_name?: string; quantity?: number; unit_price?: number; note?: string; modifiers?: Array<{ name: string; price_cents?: number }> }>; notes: string | null; special_instructions: string | null; aria_upsell: string | null; created_at: string; accepted_at: string | null; estimated_ready_at: string | null }
+interface OnlineOrder { id: string; order_number: string; customer_name: string; customer_phone: string | null; customer_email: string | null; fulfillment_type: string; status: string; total: number; subtotal: number; delivery_fee: number; delivery_address?: string | null; items: Array<{ product_name?: string; quantity?: number; unit_price?: number; note?: string; modifiers?: Array<{ name: string; price_cents?: number }> }>; notes: string | null; special_instructions: string | null; aria_upsell: string | null; created_at: string; accepted_at: string | null; estimated_ready_at: string | null; hand_over?: Hand | null; card?: CardMoney | null }
 
 const STATUS_COLOR: Record<string, string> = { pending: C.amber, accepted: '#60a5fa', preparing: '#a78bfa', ready: C.green, completed: C.muted, rejected: C.red }
 
@@ -37,6 +41,7 @@ export default function OnlineOrderingPage() {
   const activeBiz = useBusiness() as ({ id: string; slug?: string | null } | null)
   const [copied, setCopied]     = useState(false)
   const [saveErr, setSaveErr]   = useState('')
+  const [said, setSaid]         = useState(''), read = useReader()
 
   const loadAll = useCallback(async (bid: string) => {
     const [outRes, ordRes, setRes] = await Promise.all([
@@ -80,8 +85,18 @@ export default function OnlineOrderingPage() {
     const res = await fetch('/api/pos/online-orders/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...extra }) }).catch(() => null)
     if (!res?.ok) { setSaveErr('That order was not updated. Please try again.'); return }
     setSaveErr('')
+    const d = await res.json().catch(() => null) as { refund?: { says: string } | null } | null
+    setSaid(d?.refund?.says ?? '')
     setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o))
     if (selected?.id === id) setSelected(s => s ? { ...s, status } : s)
+    if (d?.refund) await readOrders()
+  }
+  /** MS-MONEY (M93d) — after money moved: read the list again, and the order that is open. */
+  async function readOrders() {
+    const d = await read<{ orders?: OnlineOrder[] }>('/api/pos/online-orders', { fresh: true, quiet: true }).catch(() => null)
+    if (!d?.orders) return
+    const list = d.orders
+    setOrders(list); setSelected(s => (s ? list.find(o => o.id === s.id) ?? s : s))
   }
 
   async function saveSettings() {
@@ -103,7 +118,8 @@ export default function OnlineOrderingPage() {
 
   const pending = orders.filter(o => o.status === 'pending')
   const active  = orders.filter(o => ['accepted','preparing','ready'].includes(o.status))
-  const done    = orders.filter(o => ['completed','rejected'].includes(o.status))
+  const done    = orders.filter(o => ['completed','rejected'].includes(o.status) && !(o.card?.owed ?? 0))
+  const owed    = orders.filter(o => (o.card?.owed ?? 0) > 0)
   // FIX-ROUND-3B — public link by slug (canonical /menu/<slug>), id only as a fallback; was always the raw id.
   const menuUrl = publicMenuUrl(PUBLIC_ORIGIN, activeBiz && activeBiz.id === bizId ? activeBiz.slug : null, bizId) ?? ''
   // Drawn here; it was fetched from someone else's website, so it could disappear or change under the owner.
@@ -135,6 +151,12 @@ export default function OnlineOrderingPage() {
         {saveErr && <p role="alert" style={{ color: C.red, fontSize: 13, margin: '0 0 12px' }}>{saveErr}</p>}
         {tab === 'queue' && (
           <>
+            {owed.length > 0 && (
+              <div style={{ marginBottom: 20 }}>
+                <p style={{ fontSize: 13, fontWeight: 700, color: C.red, marginBottom: 8 }}>Refund still owed ({owed.length})</p>
+                {owed.map(o => <OrderCard key={o.id} order={o} selected={selected?.id === o.id} onClick={() => setSelected(o)} elapsedStr={elapsed(o.created_at)} />)}
+              </div>
+            )}
             {pending.length > 0 && (
               <div style={{ marginBottom: 20 }}>
                 <p style={{ fontSize: 12, fontWeight: 700, color: C.amber, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 1 }}>⚡ Needs action ({pending.length})</p>
@@ -252,21 +274,32 @@ export default function OnlineOrderingPage() {
               <span style={{ color: C.green, fontWeight: 600 }}>✦ Aria · </span>{selected.aria_upsell}
             </div>
           )}
+          {said && <p role="status" style={{ fontSize: 14, lineHeight: 1.5, margin: '0 0 12px' }}>{said}</p>}
+          <div style={{ marginBottom: 12 }}><OrderRefund orderId={selected.id} businessId={bizId || undefined} card={selected.card} onDone={readOrders} /></div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {selected.status === 'pending' && (
               <>
                 <button onClick={() => updateOrder(selected.id, 'accepted')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, fontSize: 15, cursor: 'pointer' }}>✓ Accept order</button>
-                <button onClick={() => { const r = prompt('Rejection reason (optional):'); updateOrder(selected.id, 'rejected', { rejection_reason: r || 'Unable to fulfil' }) }} style={{ background: 'rgba(239,68,68,0.1)', color: C.red, border: `1px solid rgba(239,68,68,0.3)`, borderRadius: 10, padding: '10px 0', fontWeight: 600, cursor: 'pointer' }}>✕ Reject</button>
+                <CallOff key={selected.id} word="Reject" askReason card={selected.card} go={o => updateOrder(selected.id, 'rejected', { rejection_reason: o.reason || 'Unable to fulfil', ...(o.refund ? { refund: true } : {}) })} />
               </>
             )}
+            {/* A card order is accepted by itself when it is paid, so it must be possible to reject it here too. */}
+            {['accepted', 'confirmed'].includes(selected.status) && <CallOff key={selected.id + 'a'} word="Reject" askReason card={selected.card} go={o => updateOrder(selected.id, 'rejected', { rejection_reason: o.reason || 'Unable to fulfil', ...(o.refund ? { refund: true } : {}) })} />}
             {selected.status === 'accepted' && (
               <button onClick={() => updateOrder(selected.id, 'preparing')} style={{ background: 'rgba(167,139,250,0.15)', color: '#a78bfa', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Start preparing</button>
             )}
             {selected.status === 'preparing' && (
               <button onClick={() => updateOrder(selected.id, 'ready')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Mark ready for {selected.fulfillment_type === 'delivery' ? 'pickup' : 'collection'}</button>
             )}
-            {selected.status === 'ready' && (
-              <button onClick={() => updateOrder(selected.id, 'completed')} style={{ background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Complete order</button>
+            {lines18(selected.items).length > 0 && !['completed', 'rejected', 'cancelled'].includes(selected.status) && (
+              <HandOver items={selected.items} hand={selected.hand_over} delivery={selected.fulfillment_type === 'delivery'} save={saveHandOver(selected.id)}
+                onSaved={h => { setOrders(prev => prev.map(o => (o.id === selected.id ? { ...o, hand_over: h } : o))); setSelected(s => (s ? { ...s, hand_over: h } : s)) }} />
+            )}
+            {selected.hand_over?.result === 'refused' && !['completed', 'rejected', 'cancelled'].includes(selected.status) && (
+              <CallOff key={selected.id + 'c'} word="Cancel order" card={selected.card} go={o => updateOrder(selected.id, 'cancelled', o.refund ? { refund: true } : undefined)} />
+            )}
+            {selected.status === 'ready' && !mayComplete(selected.items, selected.hand_over) && (
+              <button onClick={() => updateOrder(selected.id, 'completed')} style={{ background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>{selected.hand_over?.result === 'refused' ? 'Hand over the rest' : 'Complete order'}</button>
             )}
           </div>
         </div>

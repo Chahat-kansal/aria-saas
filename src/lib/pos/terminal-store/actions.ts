@@ -97,8 +97,11 @@ export const terminalActions = {
 
   /* ─── Register and staff ───────────────────────────────────────── */
   loadRegister: () => remembered('/api/pos/sessions'),
-  openRegister: (body: { opening_float: number; outlet_id: Id | null }) => send('/api/pos/sessions', 'POST', body),
-  closeRegister: (body: { session_id: Id; closing_float: number }) => send('/api/pos/sessions', 'PATCH', body),
+  loadRegisterAgain: () => remembered('/api/pos/sessions?back=1', '/api/pos/sessions'),
+  openRegister: (body: { opening_float: number; outlet_id: Id | null; id: Id; opened_at: string }) => send('/api/pos/sessions', 'POST', body),
+  closeRegister: (body: { session_id: Id; closing_float: number; closed_at: string } | { session_id: Id; settle: 'use_this_count' | 'count_again'; seen_closed_at: string | null; manager_token?: string }) => send('/api/pos/sessions', 'PATCH', body),
+  /** What the till answers for later: the drawer opened without a sale, a cash count not used. See register-outbox.ts. */
+  writeDown: (body: Record<string, unknown>) => send('/api/pos/audit-log', 'POST', body),
   switchCashier: (body: { session_id: Id; cashier_name: string }) => send('/api/pos/sessions', 'PATCH', body),
   clock: (mode: 'in' | 'out', body: { pin: string }) =>
     send(mode === 'in' ? '/api/staff/timesheets/clock-in' : '/api/staff/timesheets/clock-out', 'POST', body),
@@ -119,6 +122,9 @@ export const terminalActions = {
   recordMissedDemand: (body: MissedDemandRequest) => send('/api/pos/missed-demand', 'POST', body),
 
   /* ─── Customers and the customer display ───────────────────────── */
+  /** M103 — who may buy on account, their limit and what they owe. Asked only in a shop that has accounts. */
+  loadAccounts: () => remembered('/api/pos/accounts?till=1'),
+  loadCustomerPrices: (customerId: Id) => remembered(`/api/pos/customer-prices?customer_id=${customerId}`),
   searchCustomers: (q: string, businessId: Id | null) =>
     fetch(`/api/pos/customers?q=${encodeURIComponent(q)}${businessId ? '&business_id=' + businessId : ''}`),
   lookupLoyaltyCode: (body: { code: string }) => send('/api/pos/loyalty/scan-lookup', 'POST', body),

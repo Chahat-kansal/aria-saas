@@ -302,6 +302,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
 
   sections['Overview'] = [
     ALL_ITEMS['dashboard'],
+    // ARIA-LIVE-1 — the day's jobs, done with Aria.
+    { href: '/today', label: 'Today with Aria', icon: SparklesIcon, badge: 'New', section: 'Overview' },
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
@@ -348,7 +350,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   async function handleSignOut() {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
-    await supabase.auth.signOut();
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) console.error('[sign-out]', signOutError.message);
     window.location.href = '/login';
   }
 

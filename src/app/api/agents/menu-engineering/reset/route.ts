@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { agentOn } from '@/lib/agents/switch';
 import { z } from 'zod';
 import { validateOptionalBody } from '@/lib/api/validate';
 
@@ -35,6 +36,8 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Business not found or unauthorized' }, { status: 403 });
 
   const bid = biz.id;
+  // MS-OFF-SWITCH — a reset clears what was learned. It must not switch a stopped agent back on.
+  const keepOff = !(await agentOn(bid, 'menu_engineering'));
 
   // Reset agent state: clear grid positions, agent overrides, learned weights
   const [productsResult, scoresResult, actionsResult, settingsResult] = await Promise.all([
@@ -60,7 +63,7 @@ async function _POST(req: Request) {
       .eq('business_id', bid),
     supabaseAdmin
       .from('agent_settings')
-      .update({ config: {} })
+      .update({ config: keepOff ? { enabled: false } : {} })
       .eq('business_id', bid)
       .eq('agent_type', 'menu_engineering'),
   ]);

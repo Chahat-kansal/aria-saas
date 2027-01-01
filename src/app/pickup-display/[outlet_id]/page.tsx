@@ -15,6 +15,7 @@ export default function PickupDisplayPage() {
   const [preparing, setPreparing] = useState<Order[]>([])
   const [ready,     setReady]     = useState<Order[]>([])
   const [bizName,   setBizName]   = useState('')
+  const [logo,      setLogo]      = useState<string | null>(null)
 
   const [problem,   setProblem]   = useState('')
   const [tz,        setTz]        = useState('Australia/Melbourne')
@@ -29,11 +30,12 @@ export default function PickupDisplayPage() {
     async function fetchOrders() {
       try {
         const res = await fetch(`/api/public/pickup-display/${outlet_id}`, { cache: 'no-store' })
-        const d = await res.json() as { bizName?: string; timezone?: string; orders?: Order[]; error?: string }
+        const d = await res.json() as { bizName?: string; logo_url?: string | null; timezone?: string; orders?: Order[]; error?: string }
         if (!live) return
         if (!res.ok) { setProblem(d.error ?? 'The screen could not load. It will try again.'); return }
         setProblem('')
         if (d.bizName) setBizName(d.bizName)
+        setLogo(d.logo_url ?? null)
         if (d.timezone) setTz(d.timezone)
         setPreparing((d.orders ?? []).filter(o => o.status !== 'ready'))
         setReady((d.orders ?? []).filter(o => o.status === 'ready'))
@@ -52,6 +54,6 @@ export default function PickupDisplayPage() {
   }, [tz])
 
   const change = <button type="button" onClick={() => setView(plain ? 'board' : 'list')} style={{ minHeight: 44, padding: '0 16px', borderRadius: 99, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: 'rgba(255,255,255,.75)', fontSize: 15, fontFamily: 'inherit', cursor: 'pointer' }}>{plain ? 'Flip board' : 'Plain list'}</button>
-  const screen = { bizName, now, problem, preparing, ready, change }
+  const screen = { bizName, logo, now, problem, preparing, ready, change }
   return plain ? <PickupList {...screen} /> : <FlipBoard {...screen} />
 }

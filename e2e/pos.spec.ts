@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { login, hasCredentials, EMAIL } from './helpers/auth'
 import { dbAdmin, hasDbAccess, waitFor } from './helpers/supabase'
 import { resolveTestBusinessId, getUserIdByEmail } from './helpers/test-business'
-import { openRegisterIfNeeded } from './helpers/session'
+import { appears, openRegisterIfNeeded, payInCash } from './helpers/session'
 
 /** Navigate to POS terminal, bypass the "Who's working today?" staff login screen, and open the
  * register if it's closed (see session.ts's openRegisterIfNeeded — a fresh business's terminal
@@ -13,7 +13,7 @@ async function openPOSTerminal(page: import('@playwright/test').Page): Promise<b
   if (!page.url().includes('/pos/terminal')) return false
 
   const bypassBtn = page.getByRole('button', { name: /continue as owner/i })
-  if (await bypassBtn.isVisible({ timeout: 8_000 })) {
+  if (await appears(bypassBtn, 8_000)) {
     await bypassBtn.click()
     await page.waitForTimeout(800)
   }
@@ -42,7 +42,7 @@ test.describe('POS terminal — UI smoke', () => {
   test('search bar present in terminal', async ({ page }) => {
     if (!await openPOSTerminal(page)) return
     await expect(
-      page.locator('input[placeholder*="Search"]').or(page.locator('input[placeholder*="scan"]'))
+      page.getByPlaceholder(/search or scan barcode/i)
     ).toBeVisible({ timeout: 10_000 })
   })
 
@@ -50,12 +50,11 @@ test.describe('POS terminal — UI smoke', () => {
     if (!await openPOSTerminal(page)) return
     const grid = page.locator('.pos-product-grid')
     await expect(grid).toBeVisible({ timeout: 10_000 })
-    const productTile = grid.locator('button, [role="button"]').first()
+    const productTile = grid.locator('[data-product-id]').first()
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     await productTile.click()
     // Price must appear — not just "any text"
-    await expect(page.getByText(/A\$\s*[\d.,]+/)).toBeVisible({ timeout: 5_000 })
-    await expect(page.locator('.charge-btn')).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.charge-btn')).toContainText(/Charge A\$\s*[\d.,]+/, { timeout: 5_000 })
   })
 })
 
@@ -80,33 +79,16 @@ test.describe('POS sale integrity — DB assertions', () => {
     await login(page)
     if (!await openPOSTerminal(page)) return
 
+    const startedAt = new Date().toISOString()
     // Get first product from the grid for the sale
     const grid = page.locator('.pos-product-grid')
     await expect(grid).toBeVisible({ timeout: 10_000 })
-    const productTile = grid.locator('button, [role="button"]').first()
+    const productTile = grid.locator('[data-product-id]').first()
     await expect(productTile).toBeVisible({ timeout: 8_000 })
     const productName = await productTile.textContent()
     await productTile.click()
 
-    // Proceed to charge
-    await page.locator('.charge-btn').click({ timeout: 8_000 })
-
-    // Select cash payment (look for Cash button in payment modal)
-    const cashBtn = page.getByRole('button', { name: /cash/i })
-    await expect(cashBtn).toBeVisible({ timeout: 10_000 })
-    await cashBtn.click()
-
-    // Confirm sale
-    const confirmBtn = page.getByRole('button', { name: /confirm|complete|finish|charge/i })
-    await expect(confirmBtn).toBeVisible({ timeout: 5_000 })
-
-    const idempotencyKey = 'test-sale-' + Date.now()
-    await confirmBtn.click()
-
-    // Wait for success indicator
-    await expect(page.getByText(/success|receipt|thank you|sale complete/i)).toBeVisible({
-      timeout: 20_000,
-    })
+    await payInCash(page)
 
     // DB assertion: pos_sales row was created
     if (!dbAdmin) return
@@ -117,6 +99,7 @@ test.describe('POS sale integrity — DB assertions', () => {
         .select('id, total_amount, status')
         .eq('business_id', businessId)
         .neq('status', 'voided')
+        .gte('created_at', startedAt) // its own sale: the seeded ones satisfied this without the till saving anything
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()

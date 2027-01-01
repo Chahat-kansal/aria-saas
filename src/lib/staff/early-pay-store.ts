@@ -121,7 +121,7 @@ export async function staffView(businessId: string, staffId: string, now = new D
   const { doc, p, earned, tax, recovered } = s, a = availability(s.input(doc)), name = `${p.first_name} ${p.last_name}`.trim()
   let tips: { cents: number | null; note: string } = { cents: null, note: 'Tips are not part of early pay.' }
   if (doc.settings.on) {
-    const { data, error } = await supabaseAdmin.from('pos_sale_splits').select('tip_amount').eq('business_id', businessId).gt('tip_amount', 0).gte('created_at', earned.from + 'T00:00:00Z').limit(5000)
+    const { data, error } = await allRows(supabaseAdmin.from('pos_sale_splits').select('tip_amount').eq('business_id', businessId).gt('tip_amount', 0).gte('created_at', earned.from + 'T00:00:00Z').order('id'))
     tips = tipShare(doc.settings, error ? null : Math.round(((data ?? []) as Array<{ tip_amount: number | string }>).reduce((t, r) => t + (Number(r.tip_amount) || 0), 0) * 100), earned.hours, earned.all_hours)
   }
   const amount = amountCents && amountCents > 0 ? Math.round(amountCents) : a.available_cents ?? 0

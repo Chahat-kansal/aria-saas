@@ -1,3 +1,4 @@
+import { isOvernight } from '@/lib/trading-hours'
 import { bookingStatus } from '@/lib/bookings/no-show'
 import { readAll, readAllFor, allRows, allRowsFor } from '@/lib/pos/read-all';
 import { localWallClock } from '@/lib/staff/award-pay';
@@ -161,6 +162,7 @@ export const ARIA_POS_TOOLS: Tool[] = [
       type: 'object',
       properties: {
         goal: { type: 'string', enum: ['clear-stock', 'boost-margin', 'attract-new', 'retain-loyal'] },
+        product_ids: { type: 'array', items: { type: 'string' }, description: 'The products it would cover, if known. They are checked for margin, stock and other offers.' },
         constraints: { type: 'string' },
       },
       required: ['goal'],
@@ -442,6 +444,12 @@ Read the real figures with your tools FIRST. Row 1 is the headers, so the first 
       required: [],
     },
   },
+  // MS-MONEY — the Made today card's own figure. The same function, so the chat and the card cannot disagree.
+  {
+    name: 'get_money_made',
+    description: 'What the business MADE (profit): sales less GST, cost of goods, wages, super, the day\'s share of monthly costs and card fees. Gives today so far, yesterday, this week so far and the same weekday last week, each with its lines and sources, how many days the cash lasts, bills due, super to keep aside and what is safe to spend. Use for "how much did I make", "did we make money today", "profit today/yesterday/this week", "can I afford", "safe to spend", "how long will my cash last". Repeat `headline` exactly, including "at most", "at least" or "not known yet", and name what is missing. NEVER work out a profit yourself from other tools.',
+    input_schema: { type: 'object', properties: {}, required: [] },
+  },
   {
     name: 'get_summary',
     description: 'Business performance summary for a period: total revenue, sale count, average ticket, unique customers. Use for overview or "how did we do" questions.',
@@ -643,7 +651,9 @@ async function queryInventory(
     .eq('is_active', true)
     .eq('track_stock', true).not('track_inventory', 'is', false);
 
-  const { data: products } = await query.order('stock_quantity').limit(input.limit ?? 200);
+  // ROWS-1 — "what is low?" looked only at the 200 products with the least stock, so a fast seller with 300 left and a
+  // reorder point of 400 was never named, and dead stock, which sits in the products with the most left, was looked for in the wrong end of the list.
+  const { data: products } = input.low_stock_only || input.dead_stock_only ? await allRows(query.order('stock_quantity').order('id')) : await query.order('stock_quantity').limit(input.limit ?? 200);
   const rows = products ?? [];
 
   let filtered = rows;
@@ -1037,7 +1047,7 @@ async function saveExtractedReceipt(input: Record<string, unknown>, businessId: 
     label: vendor,
     amount: total,
     sort_order: 0,
-    created_at: new Date(date).toISOString(),
+    created_at: new Date(new Date(date).setUTCHours(0, 0, 0, 0)).toISOString(), // midnight on its own day is how a receipt is told from a monthly cost (isMonthly)
   }).select('id').single();
 
   if (error) return { error: error.message };
@@ -1626,7 +1636,12 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
     case 'generate_chart':
       return { chart_spec: inp };
     case 'suggest_promotion':
-      return suggestPromotion(inp as Parameters<typeof suggestPromotion>[0]);
+    {
+      const idea = suggestPromotion(inp as Parameters<typeof suggestPromotion>[0]) as Record<string, unknown>
+      const { checkPromoDraft } = await import('@/lib/promotions/promo-check-load')
+      const products = Array.isArray(inp.product_ids) ? inp.product_ids.map(String) : null, rule = idea.rule_jsonb as { discount_pct: number }
+      return { ...idea, check: await checkPromoDraft(businessId, { product_ids: products, percent_off: rule.discount_pct }), note: 'Show every line of check.says with the idea.' }
+    }
     case 'query_business_data':
       return queryBusinessData(inp, businessId);
     case 'build_spreadsheet':
@@ -1652,6 +1667,11 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return runCalculation(inp);
     case 'generate_pdf':
       return generatePdf(inp, businessId);
+    case 'get_money_made': {
+      const { loadPhoneMoney } = await import('@/lib/money/load')
+      const m = await loadPhoneMoney(businessId), say = (p: typeof m.today) => ({ when: p.label, from: p.from, to: p.to, headline: p.headline, made: p.made, certain: p.certain, lines: p.lines, missing: p.missing.map(x => ({ says: x.says, fix: x.fix })), notes: p.notes })
+      return { today: say(m.today), yesterday: say(m.yesterday), this_week: say(m.week), same_day_last_week: say(m.last_week), day_note: m.day_note, shops: m.shops.map(s => ({ shop: s.name, before_monthly_costs: s.today.headline })), cash: m.cash, cash_lasts: m.cash_days, bills_due_14_days: m.parts.bills_due, bills: m.bills.slice(0, 10), super_to_keep_aside: m.super_aside, super_next: m.super_next, safe_to_spend: m.safe, page: '/dashboard/cash-flow' }
+    }
     case 'query_bank_balance':
       return queryBankBalance(inp as { metric?: string }, businessId);
     case 'query_bookings': {
@@ -1688,7 +1708,7 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       ])
       const trading_hours = (hoursRes.data ?? []).map(h => {
         const hr = h as Record<string, unknown>
-        return { day: DOW[Number(hr.day_of_week) % 7] ?? String(hr.day_of_week), closed: !!hr.is_closed, open: hr.is_closed ? null : hr.open_time, close: hr.is_closed ? null : hr.close_time }
+        return { day: DOW[Number(hr.day_of_week) % 7] ?? String(hr.day_of_week), closed: !!hr.is_closed, open: hr.is_closed ? null : hr.open_time, close: hr.is_closed ? null : hr.close_time, ...(isOvernight(hr as { open_time: string | null; close_time: string | null; is_closed: boolean | null }) ? { closes_next_morning: true } : {}) }
       })
       const upcoming_bookings = (bookingsRes.data ?? []).map(b => {
         const br = b as Record<string, unknown>

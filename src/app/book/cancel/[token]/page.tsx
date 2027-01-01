@@ -21,11 +21,13 @@ export default function CancelPage() {
   const [cancelling, setCancelling] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  // MS-BOOK — what cancelling means for a deposit, said before they press, and what happened to it after.
+  const [means, setMeans] = useState<string | null>(null), [after, setAfter] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/bookings/public?token=' + token)
       .then(r => { if (r.status >= 500) throw new Error('server'); return r.json() })
-      .then(d => { if (d.booking) setBooking(d.booking); setLoading(false) })
+      .then(d => { if (d.booking) setBooking(d.booking); setMeans(d.deposit?.if_cancelled ?? null); setLoading(false) })
       .catch(() => { setFailed(true); setLoading(false) })
   }, [token])
 
@@ -37,7 +39,7 @@ export default function CancelPage() {
       body: JSON.stringify({ action: 'cancel', cancellation_reason: 'Customer cancelled online' }),
     }).catch(() => null)
     const d = await res?.json().catch(() => null) ?? { error: 'We could not reach the server. Please try again.' }
-    if (d.booking) { setBooking(d.booking); setDone(true) }
+    if (d.booking) { setBooking(d.booking); setAfter(d.deposit_says ?? null); setDone(true) }
     else setError(d.error || 'Could not cancel booking. Please try again.')
     setCancelling(false)
   }
@@ -73,6 +75,7 @@ export default function CancelPage() {
             <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(217,245,78,0.20)', border: '2px solid ' + ACCENT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, marginBottom: 16, color: ACCENT_TEXT }}>✓</div>
             <h2 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: INK, margin: '0 0 8px' }}>Booking cancelled</h2>
             <p style={{ color: INK_MUTED, fontSize: 14, marginBottom: 20 }}>Your booking has been cancelled. We hope to see you another time!</p>
+            {after && <p style={{ color: INK, fontSize: 14, marginBottom: 20, lineHeight: 1.5 }}>{after}</p>}
             {slug && (
               <a href={'/book/' + slug} style={{ color: INK, fontWeight: 700, fontSize: 14 }}>Book again</a>
             )}
@@ -94,6 +97,7 @@ export default function CancelPage() {
             <p style={{ fontSize: 13, color: INK_MUTED, marginBottom: 16, textAlign: 'center' }}>
               Are you sure you want to cancel this booking?
             </p>
+            {means && <p style={{ ...glassCard, padding: '12px 16px', fontSize: 14, color: INK, marginBottom: 16, lineHeight: 1.5 }}>{means}</p>}
             {error && <p style={{ color: RED, fontSize: 13, marginBottom: 12, textAlign: 'center' }}>{error}</p>}
             <button
               onClick={cancel}

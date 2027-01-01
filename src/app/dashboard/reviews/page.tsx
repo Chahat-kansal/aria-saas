@@ -1,4 +1,5 @@
 'use client'
+import { TextPeople, type TextJob } from '@/components/marketing/TextPeople'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -50,7 +51,7 @@ export default function ReviewsPage() {
   const [compData, setCompData] = useState<CompResult|null>(null)
   const [analyzing, setAnalyzing] = useState(false)
   const [npsData, setNpsData] = useState<NpsStats|null>(null)
-  const [sendingNps, setSendingNps] = useState(false)
+  const [npsJob, setNpsJob] = useState<TextJob | null>(null)
   const [bizSettings, setBizSettings] = useState<BizSettings>({ facebook_page_id: '', yelp_url: '', google_review_link: '', review_auto_request_enabled: false })
   const [savingSettings, setSavingSettings] = useState(false)
 
@@ -108,12 +109,14 @@ export default function ReviewsPage() {
     setAnalyzing(false)
   }
 
-  async function sendNps() {
+  function sendNps() {
     if (!business?.id) return
-    setSendingNps(true)
-    const res = await saveFetch('/api/aria/nps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => null)
-    if (res) setSyncMsg(`✅ NPS sent: ${res.sent} customers`)
-    setSendingNps(false)
+    setNpsJob({ url: '/api/aria/nps', body: { business_id: business.id }, title: 'Send the survey' })
+  }
+  function npsDone(sent: number) {
+    setNpsJob(null)
+    if (!business?.id) return
+    if (sent) setSyncMsg(`✅ Survey sent to ${sent} ${sent === 1 ? 'customer' : 'customers'}`)
     fetch('/api/aria/nps?business_id=' + business.id).then(r => r.json()).then(setNpsData).catch(() => {})
   }
 
@@ -365,9 +368,10 @@ export default function ReviewsPage() {
               <p style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>NPS Survey</p>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Net Promoter Score — how likely are customers to recommend you?</p>
             </div>
-            <button onClick={sendNps} disabled={sendingNps}
-              style={{ padding: '9px 18px', borderRadius: 10, border: 'none', background: sendingNps ? 'var(--bg-elevated)' : '#22C55E', color: '#fff', fontSize: 13, fontWeight: 700, cursor: sendingNps ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: sendingNps ? 0.7 : 1 }}>
-              {sendingNps ? 'Sending...' : '📱 Send NPS Survey via SMS'}
+            {npsJob && <TextPeople job={npsJob} onClose={npsDone} />}
+            <button onClick={sendNps} disabled={!!npsJob}
+              style={{ padding: '9px 18px', borderRadius: 10, border: 'none', background: '#22C55E', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+              {'📱 Send NPS Survey via SMS'}
             </button>
           </div>
 

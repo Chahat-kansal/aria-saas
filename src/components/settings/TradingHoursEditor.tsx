@@ -120,7 +120,7 @@ export function TradingHoursEditor() {
                   <select aria-label={`${DAY_NAMES[d.day_of_week]} closing time`} style={rowSel} value={d.close} onChange={e => patch(d.day_of_week, { close: e.target.value })}>
                     {!d.close && <option value="">Closes…</option>}
                     {d.close && !TIMES.some(t => t.value === d.close) && <option value={d.close}>{d.close}</option>}
-                    {TIMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    {TIMES.map(t => <option key={t.value} value={t.value}>{t.label}{d.open && t.value < d.open && t.value <= '06:00' ? ', next morning' : ''}</option>)}
                   </select>
                 </>
               )}

@@ -1,4 +1,6 @@
 'use client'
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import DictateInto from '@/components/voice/DictateInto'
 import { useState, useEffect, useCallback } from 'react'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
@@ -140,6 +142,8 @@ export default function SaleDetailDrawer({ saleId, onClose, onVoided }: Props) {
               ))}
             </div>
 
+            <AskAboutLink type="sale" id={data.sale.id} label={'Sale ' + (data.sale.sale_number || data.sale.id.slice(-6))} />
+
             {/* Aria sale insight */}
             <div className="rounded-xl p-4" style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)' }}>
               <div className="flex items-center justify-between mb-2">
@@ -223,6 +227,7 @@ export default function SaleDetailDrawer({ saleId, onClose, onVoided }: Props) {
           <div className="rounded-2xl p-6 w-full max-w-sm" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid rgba(255,107,107,0.3)' }} onClick={e => e.stopPropagation()}>
             <h2 className="text-base font-semibold mb-3" style={{ color: 'var(--text-primary, #E8EDE7)' }}>Void sale</h2>
             <textarea rows={3} value={voidReason} onChange={e => setVoidReason(e.target.value)} placeholder="Reason for void (required)" className="w-full rounded-xl px-3 py-2 text-sm mb-3" style={{ background: 'var(--bg-input, #0F1612)', border: '1px solid rgba(255,107,107,0.2)', color: 'var(--text-primary, #E8EDE7)' }} />
+            <MadeFoodNote color="var(--text-secondary, #A8B5A8)" />
             <div className="flex gap-2 justify-end">
               <DictateInto value={voidReason} onChange={setVoidReason} label="Say the reason" />
               <button onClick={() => setVoidOpen(false)} className="px-4 py-2 rounded-xl text-sm" style={{ border: '1px solid var(--divider)', color: 'var(--text-secondary, #A8B5A8)' }}>Cancel</button>

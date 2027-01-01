@@ -243,6 +243,12 @@ describe('the whole path, against the fake database', () => {
     expect((await turnOn()).json).toMatchObject({ ok: true, settings: { on: true, share_pct: 50 } })
     expect(rowsOf('audit_logs')[0]).toMatchObject({ action: 'team.early_pay_settings', user_id: 'u-owner' })
   })
+  it('MS-OFF-SWITCH: approving by itself, and early pay altogether, stop when the owner switches them off', async () => {
+    const put = async (x: Record<string, unknown>) => { as('u-owner'); expect((await call(earlyOwnerPut, 'PUT', x)).status).toBe(200) }
+    await put({ on: true, auto_approve: true }); expect((await samAsks(1000)).json).toMatchObject({ status: 'approved' })
+    await put({ auto_approve: false }); expect((await samAsks(1000)).json).toMatchObject({ status: 'waiting' })
+    await put({ on: false }); const was = JSON.stringify(rowsOf('agent_settings')); expect((await samAsks(1000)).status).toBe(409); expect(JSON.stringify(rowsOf('agent_settings'))).toBe(was)
+  })
   it('shows what is earned and available from real hours, with the wording to be signed', async () => {
     await turnOn(); as('u-sam')
     const v = (await call(earlyMeGet, 'GET')).json as { authorisation: { text: string } } & Record<string, unknown>

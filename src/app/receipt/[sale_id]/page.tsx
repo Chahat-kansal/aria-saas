@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { SaveCopy } from '@/components/public/SaveCopy'
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
@@ -11,7 +12,7 @@ interface SaleData {
   }
   items: Array<{ product_name: string; quantity: number; unit_price: number; discount_percent: number; line_total: number; modifiers?: Array<{ name?: string }> | null }>
   payments: Array<{ payment_method: string; amount: number; reference: string | null }>
-  business: { name: string; abn: string | null; phone: string | null; email: string | null; address: string | null; timezone?: string | null } | null
+  business: { name: string; abn: string | null; phone: string | null; email: string | null; address: string | null; timezone?: string | null; logo_url?: string | null } | null
   invoice?: { title: string; abn: string | null; gst: number; gst_label: string | null; mixed: boolean; taxable: boolean[]; note: string; buyer: string | null } | null
 }
 
@@ -62,6 +63,7 @@ export default function ReceiptPortalPage() {
       <div style={{ width: '100%', maxWidth: 420, background: '#FFFFFF', borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{ background: '#1A1A1A', padding: '24px 24px 20px', textAlign: 'center' }}>
+          <ShopLogo src={business?.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
           <div style={{ fontSize: 24, fontWeight: 800, color: '#FFFFFF', marginBottom: 4 }}>{business?.name ?? 'Receipt'}</div>
           {(invoice?.abn ?? business?.abn) && <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>ABN {invoice?.abn ?? business?.abn}</div>}
           {business?.address && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{business.address}</div>}

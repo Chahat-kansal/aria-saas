@@ -16,6 +16,7 @@ import VoiceInput from '@/components/aria/VoiceInput'
 import ChatSuggestions from '@/components/aria/ChatSuggestions'
 import { SkillPicker } from '@/components/aria/SkillPicker'
 import { ComposerAssist, type MentionPick } from './ComposerAssist'
+import { readAbout, turnRecords } from '@/lib/aria/ask/about-link'
 import ShiftOpener from './ShiftOpener'
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import AuditLogCard from '@/components/aria/AuditLogCard'
@@ -506,7 +507,7 @@ export default function AskAriaTransition() {
       // PARITY-RESEARCH P2 — additive and only when on; an older server ignores it.
       ...(webMode ? { web_search: true } : {}),
       // PARITY-10 P3 — additive; an older server ignores it.
-      ...(sentMentions.length ? { mentions: sentMentions.map(m => ({ type: m.type, id: m.id })) } : {}),
+      ...turnRecords(sentMentions),
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       // PARITY-FEAT-1 P4 — a NEW chat started in a goal; an existing thread carries its own.
       ...(!threadId && goalId && !privateMode ? { goal_id: goalId } : {}),
@@ -1115,12 +1116,10 @@ export default function AskAriaTransition() {
   useEffect(() => {
     if (aboutAppliedRef.current || typeof window === 'undefined') return
     aboutAppliedRef.current = true
-    const params = new URLSearchParams(window.location.search)
-    const about = /^(product|staff|supplier|customer):([0-9a-f-]{36})$/i.exec(params.get('about') ?? '')
-    if (!about || readThreadId(window.location.search) || (params.get('q') ?? '').trim()) return
-    const label = (params.get('label') ?? '').trim().slice(0, 60) || 'this'
-    setMentions([{ type: about[1].toLowerCase() as MentionPick['type'], id: about[2], label }])
-    setInput('Tell me about @' + label + ' ')
+    const about = readAbout(window.location.search)
+    if (!about || readThreadId(window.location.search) || (new URLSearchParams(window.location.search).get('q') ?? '').trim()) return
+    if (about.pick) setMentions([about.pick])
+    setInput(about.text)
   }, [])
 
   /**

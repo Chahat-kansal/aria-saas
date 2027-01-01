@@ -2,8 +2,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { saveFetch } from '@/lib/api/save-fetch'
 import BankTab from './BankTab'
 import { cashVerdict } from './verdict'
+import { MadeTodayCard } from '@/components/money/MadeTodayCard'
 import { toAESTWallClock, todayAEST, addDaysYmd } from '@/lib/date-au'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 
@@ -60,6 +62,14 @@ export default function CashFlowPage() {
   // forecast from: the page used to call a $0 business "healthy". null = not loaded yet.
   const [salesCount, setSalesCount] = useState<number | null>(null)
 
+  // MS-MONEY — "Add monthly costs" on the Made today card lands on the list, open.
+  useEffect(() => {
+    const go = () => { if (window.location.hash === '#monthly-costs') setShowExpensePanel(true) }
+    go(); window.addEventListener('hashchange', go)
+    return () => window.removeEventListener('hashchange', go)
+  }, [])
+  useEffect(() => { if (showExpensePanel && window.location.hash === '#monthly-costs') document.getElementById('monthly-costs')?.scrollIntoView({ block: 'center' }) }, [showExpensePanel])
+
   // Load persisted expenses on mount
   useEffect(() => {
     if (!business?.id) return
@@ -73,7 +83,7 @@ export default function CashFlowPage() {
   async function saveExpenses(rows: ManualExpense[]) {
     if (!business?.id) return
     setExpensesSaving(true)
-    const r = await fetch('/api/business-expenses', {
+    const r = await saveFetch('/api/business-expenses', { inline: true,
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ expenses: rows }),
     }).then(r => r.json()).catch(() => ({ error: 'Network error' }))
@@ -287,6 +297,8 @@ export default function CashFlowPage() {
         ))}
       </div>
 
+      {activeTab === 'forecast' && business?.id && <div style={{ marginBottom: 20 }}><MadeTodayCard businessId={business.id} open background={C.card} /></div>}
+
       {activeTab === 'bank' && (
         <BankTab businessId={business?.id ?? null} connected={bank?.connected ?? false} />
       )}
@@ -354,7 +366,7 @@ export default function CashFlowPage() {
 
       {/* Manual expense panel */}
       {showExpensePanel && (
-        <div style={{ background: C.card, border: '1px solid rgba(34,197,94,0.2)', borderRadius: 12, padding: '18px 20px', marginBottom: 20 }}>
+        <div id="monthly-costs" style={{ background: C.card, border: '1px solid rgba(34,197,94,0.2)', borderRadius: 12, padding: '18px 20px', marginBottom: 20 }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 4 }}>Monthly fixed expenses</p>
           <p style={{ fontSize: 11, color: C.muted, marginBottom: 14 }}>Enter your real monthly costs to get an accurate cash flow forecast instead of the 68% estimate.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>

@@ -8,7 +8,7 @@ vi.mock('@/lib/inventory/resolve-cost', () => ({ captureReceiptCost: async () =>
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => {
   const eqs: Record<string, unknown> = {}; let upd = false
   const q: Record<string, unknown> = {
-    select: () => q, eq: (k: string, v: unknown) => { eqs[k] = v; return q }, insert: () => q,
+    select: () => q, eq: (k: string, v: unknown) => { eqs[k] = v; return q }, insert: () => q, in: () => q, order: () => q, limit: () => q, range: () => q, // M116: the order page's lines are looked at too
     update: () => { upd = true; return q },
     maybeSingle: async () => ({ error: null, data: t === 'pos_purchase_orders' ? { id: 'po', order_number: 'PO-1' }
       : t === 'pos_purchase_order_items' ? (eqs.id === 'mine' && eqs.order_id === '00000000-0000-4000-8000-000000000001' && eqs.product_id === 'coffee-beans' ? { unit_cost: 2, quantity_ordered: 5 } : null) : { id: 'b' } }),

@@ -6,6 +6,9 @@ import { APPS, ARIA, DOCK, appsFor, pageApp, search, type CanopyApp } from '@/li
 import { drawn, edgeFill, front, isPage, NARROW, readSaved, step, type Act, type Area, type Fill, type Win } from '@/lib/canopy/windows'
 import { LOOK, readLook, THEMES, themeOf, tooSlow, type Look } from '@/lib/canopy/themes'
 import { useReader } from '@/lib/query/use-read'
+import AriaFace from '@/components/aria-live/AriaFace'
+import AriaOnScreen from '@/components/aria-live/AriaOnScreen'
+import Assistant from '@/components/aria-live/Assistant'
 import Aria from './Aria'
 import Frame from './Frame'
 import Lock, { type Entry, type People } from './Lock'
@@ -109,6 +112,8 @@ export default function Desktop() {
   }
 
   const shown = search(q, apps, staff), groups = (['Sell', 'Run', 'You', 'Yours'] as const).map(g => ({ g, l: shown.filter(a => a.group === g) })).filter(x => x.l.length)
+  const findApp = (name: string) => { const a = search(name, apps, staff)[0]; return a ? { name: a.name, at: root.current?.querySelector<HTMLElement>(`.os-dock [data-app="${CSS.escape(a.id)}"]`) ?? null, run: () => launch(a) } : null }
+  const ledges = () => [...(root.current?.querySelectorAll<HTMLElement>('.os-dock, .os-win:not(.away):not(.whole)') ?? [])]
   const vines = aria ? wins.filter(w => !w.hidden).sort((a, b) => b.z - a.z).slice(0, 3).map(w => drawn(w, area)) : []
   return <div ref={root} className="os" data-dock={dockAt} data-light={light || undefined} data-big={look.big || undefined} data-gate={gate ?? undefined} data-awake={awake || undefined} data-drag={drag ? '' : undefined} style={{ ...theme.vars, '--soft': `url(${theme.soft})` } as React.CSSProperties}>
     <div className="os-art" style={{ backgroundImage: `url(${theme.art})` }} aria-hidden="true">{!light && theme.id === 'forest' && [...Array(14)].map((_, i) => <i key={i} style={{ left: `${(i * 37 + 11) % 97}%`, top: `${(i * 53 + 17) % 91}%`, animationDelay: `${-i * 1.7}s`, animationDuration: `${7 + (i % 5) * 2}s` }} />)}</div>
@@ -155,10 +160,12 @@ export default function Desktop() {
       {shell()?.exitApp && !staff && !q && <button className="os-link os-exit" onClick={() => { if (window.confirm('Leave Canopy? The shop stays as it is.')) void shell()?.exitApp?.() }}>Leave Canopy</button>}
     </div>}
 
-    {aria && !gate && <Aria businessId={d.v?.business.id ?? null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
+    {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her, and she keeps to her button while the Till is in front: nothing stands between a hand and a sale. */}
+    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={look.effects === 'light'} away={active?.app === 'till'} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
+      : aria && !gate && <Aria businessId={null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
 
     <nav className="os-dock" aria-label="Dock">{docked.slice(0, half).map(dockButton)}
-      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}><i className="os-orb" /><span>Aria</span></button>}
+      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}><i className="os-orb" /><AriaFace className="os-face" /><span>Aria</span></button>}
       {docked.slice(half).map(dockButton)}
       <button aria-label="All apps" aria-expanded={all} onClick={() => { setAria(false); setAll(x => !x); setQ('') }}><svg className="os-grid" viewBox="0 0 24 24">{[5, 12, 19].flatMap(y => [5, 12, 19].map(x => <circle key={`${x}${y}`} cx={x} cy={y} r="2.1" />))}</svg><span>All apps</span></button>
     </nav>
@@ -173,6 +180,7 @@ function LookApp({ look, change, light, mirror, onMirror }: { look: Look; change
     <h3>Dock</h3>{pick('dock', [['theme', 'As the theme has it'], ['bottom', 'Bottom'], ['left', 'Left']])}
     <h3>Size</h3>{pick('big', [[false, 'Normal'], [true, 'Bigger, for touch']])}
     <h3>Movement and glow</h3>{pick('effects', [['auto', 'Let Canopy choose'], ['full', 'Everything'], ['light', 'Less, for a slower computer']])}{look.effects === 'auto' && <p>{light ? 'This computer runs smoother with less, so some of it is off.' : 'Everything is on.'}</p>}
+    <div className="os-who"><AriaOnScreen /></div>
     <h3>Let the owner watch</h3><div className="os-pick" role="group">{([[true, 'On'], [false, 'Off']] as const).map(([v, n]) => <button key={n} aria-pressed={mirror.on === v} onClick={() => onMirror({ ...mirror, on: v })}>{n}</button>)}</div>
     <p>The owner can see this screen from anywhere on ariaos.site, under Watch the shop. This computer says so while they do. Tell your staff first: some states ask for written notice.</p>
     {mirror.on && <label className="os-called">This computer’s name<input defaultValue={mirror.name} maxLength={40} onBlur={e => onMirror({ ...mirror, name: e.target.value.trim() || MIRROR.name })} /></label>}

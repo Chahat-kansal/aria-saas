@@ -2,12 +2,13 @@ export const dynamic = 'force-dynamic'
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { privateLinkMetadata } from '@/lib/public/metadata'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { SaveCopy } from '@/components/public/SaveCopy'
 import AcceptSection from './AcceptSection'
 
 export const metadata = privateLinkMetadata('Your quote', 'See your quote and accept it online.')
 
-interface Biz { name: string; phone: string | null; address: string | null; abn: string | null; timezone: string | null }
+interface Biz { name: string; phone: string | null; address: string | null; abn: string | null; timezone: string | null; logo_url: string | null }
 
 function daysDiff(from: string, to: string) {
   return Math.ceil((new Date(to).getTime() - new Date(from).getTime()) / 86400000)
@@ -35,7 +36,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')
-    .select('name,phone,address,abn,timezone')
+    .select('name,phone,address,abn,timezone,logo_url')
     .eq('id', quote.business_id as string)
     .maybeSingle() as { data: Biz | null }
 
@@ -69,6 +70,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
         <div style={{ background: '#fff', borderRadius: 16, padding: '32px', marginBottom: 16, borderBottom: '4px solid #2D5240' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
             <div>
+              <ShopLogo src={biz?.logo_url} size={56} style={{ marginBottom: 10 }} />
               <h1 style={{ fontSize: 26, fontWeight: 700, color: '#2D5240', fontFamily: 'var(--font-fraunces, Fraunces),Georgia,serif', fontStyle: 'italic', margin: '0 0 6px' }}>
                 {biz?.name ?? 'Quote'}
               </h1>

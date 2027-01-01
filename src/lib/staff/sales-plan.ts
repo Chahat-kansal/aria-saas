@@ -58,7 +58,7 @@ const mins = (hm: string) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5)
 /** People needed in each opening hour, added up into hours of work. A part hour at opening or closing counts as the part it is. */
 export function hoursNeeded(d: Pick<ScheduledDay, 'status' | 'open' | 'close' | 'needs'>): number | null {
   if (d.status !== 'open' || !d.needs?.length) return null
-  const a = d.open ? mins(d.open) : 0, z0 = d.close ? mins(d.close) : 1440, z = z0 <= a ? 1440 : z0
+  const a = d.open ? mins(d.open) : 0, z0 = d.close ? mins(d.close) : 1440, z = z0 <= a ? z0 + 1440 : z0
   return +d.needs.reduce((t, n) => t + n.people * (n.why === 'work' ? 1 : Math.max(0, Math.min(z, n.hour * 60 + 60) - Math.max(a, n.hour * 60)) / 60), 0).toFixed(2)
 }
 export function wageTarget(forecast: number | null, pct: number | null, needed: number | null, avgHourCents: number | null): { cents: number | null; from: PlanDay['target_from'] } {

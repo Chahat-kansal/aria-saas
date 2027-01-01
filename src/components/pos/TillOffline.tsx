@@ -20,7 +20,7 @@ export default function TillOffline() {
           ...performance.getEntriesByType('resource').map(r => r.name),
           ...Array.from(document.querySelectorAll('script[src],link[rel=stylesheet]')).map(el => (el as HTMLScriptElement).src || (el as HTMLLinkElement).href),
         ].map(u => { try { const x = new URL(u); return x.origin === location.origin ? x.pathname + x.search : '' } catch { return '' } }).filter(u => u.startsWith('/_next/static/'))))
-        reg.active?.postMessage({ type: 'keep-till', urls })
+        reg.active?.postMessage({ type: 'keep-till', urls, page: location.pathname })
       } catch (e) { console.warn('[till] not ready for offline yet:', (e as Error).message) }
     })() }, 4_000)
     return () => clearTimeout(t)

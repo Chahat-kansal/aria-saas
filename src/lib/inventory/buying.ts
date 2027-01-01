@@ -21,7 +21,7 @@ export interface BuyGroup { supplier_id: string | null; supplier_name: string; n
 
 /** Resolve a product→supplier map: pos_products.supplier_id first, else the supplier of the product's most
  *  recent purchase order line (history fallback). Returns Map<product_id, {supplier_id, supplier_name}>. */
-async function productSupplierMap(sb: SupabaseClient, businessId: string, productIds: string[], supplierNames: Map<string, string>): Promise<Map<string, { id: string; name: string }>> {
+export async function productSupplierMap(sb: SupabaseClient, businessId: string, productIds: string[], supplierNames: Map<string, string>): Promise<Map<string, { id: string; name: string }>> {
   const map = new Map<string, { id: string; name: string }>()
   if (!productIds.length) return map
   const { data: prods } = await allRowsFor(productIds, some => sb.from('pos_products').select('id, supplier_id').in('id', some).eq('business_id', businessId).order('id'))
@@ -43,7 +43,7 @@ async function productSupplierMap(sb: SupabaseClient, businessId: string, produc
 }
 
 /** Supplier-specific cost for a product (supplier_product_prices), newest first. null if none. */
-async function supplierCost(sb: SupabaseClient, businessId: string, supplierId: string | null, productId: string): Promise<number | null> {
+export async function supplierCost(sb: SupabaseClient, businessId: string, supplierId: string | null, productId: string): Promise<number | null> {
   if (!supplierId) return null
   const { data } = await sb.from('supplier_product_prices').select('cost_price')
     .eq('business_id', businessId).eq('supplier_id', supplierId).eq('product_id', productId)
@@ -236,9 +236,9 @@ export async function deliveryAccuracyGroundTruth(
 /** PART 3 — a supplier's price list (supplier_product_prices), matched to catalogue cost → auto-fill + a grounded
  *  cost-CHANGE signal when the list cost differs from the captured catalogue cost (never auto-applied). */
 export async function supplierPriceList(sb: SupabaseClient, businessId: string, supplierId: string): Promise<Array<{ product_id: string; product_name: string; list_cost: number; captured_cost: number | null; changed: boolean; delta_pct: number | null }>> {
-  const { data: prices } = await sb.from('supplier_product_prices')
+  const { data: prices } = await allRows(sb.from('supplier_product_prices')
     .select('product_id, product_name, cost_price, recorded_at').eq('business_id', businessId).eq('supplier_id', supplierId)
-    .order('recorded_at', { ascending: false }).limit(2000)
+    .order('recorded_at', { ascending: false }).order('id'))
   const seen = new Set<string>()
   const out: Array<{ product_id: string; product_name: string; list_cost: number; captured_cost: number | null; changed: boolean; delta_pct: number | null }> = []
   for (const p of prices ?? []) {

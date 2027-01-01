@@ -12,6 +12,7 @@ import { StripePaymentModal } from '@/components/order/StripePaymentModal'
 import type { PublicOrdering } from '@/lib/ordering/public-ordering'
 import type { OpeningStatus } from '@/lib/public/opening-status'
 import type { ShopWords } from '@/lib/public/shop-words'
+import { AgeAsk, ageNeeded, type AgeNeeded } from '@/components/licence/AgeAsk'
 import { ItemLetter } from '@/components/public/ItemPicture'
 import { useBackCloses } from '@/components/public/useBackCloses'
 
@@ -206,8 +207,8 @@ export default function MenuClient({
   const [checkoutError, setCheckoutError] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
   /** A card order placed but not paid: paying again opens the same payment, never a second order. */
-  const [unpaid, setUnpaid] = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number; basket: string } | null>(null)
-  const [stripeModal,   setStripeModal]   = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number } | null>(null)
+  const [unpaid, setUnpaid] = useState<{ clientSecret: string; publishableKey: string; account?: string; orderNumber: string; total: number; basket: string } | null>(null)
+  const [stripeModal,   setStripeModal]   = useState<{ clientSecret: string; publishableKey: string; account?: string; orderNumber: string; total: number } | null>(null)
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [modalMods, setModalMods] = useState<Record<string, string[]>>({})
   const [dietaryFilter, setDietaryFilter] = useState<Set<string>>(new Set())
@@ -233,7 +234,7 @@ export default function MenuClient({
       const form = sessionStorage.getItem(FORM_KEY)
       if (form) {
         sessionStorage.removeItem(FORM_KEY)
-        setCheckoutForm(f => ({ ...f, ...(JSON.parse(form) as Partial<typeof f>) }))
+        setCheckoutForm(f => { const was = { ...f, ...(JSON.parse(form) as Partial<typeof f>) }; return was.payment_method === 'pay_online' && !venue.cardPay ? { ...was, payment_method: 'pay_on_pickup' } : was })
         if (saved) setShowCheckout(true)
       }
     } catch { /* private mode — the cart simply does not survive, as before */ }
@@ -366,6 +367,9 @@ export default function MenuClient({
     }
   }
 
+  // M222 — 18+ goods: asked when the shop says so; kept in this page only.
+  const [age, setAge] = useState<AgeNeeded | null>(null), [birth, setBirth] = useState('')
+  useEffect(() => setAge(null), [cart])
   async function placeOrder() {
     if (!checkoutForm.name.trim() || !checkoutForm.phone.trim()) {
       setCheckoutError('Please enter your name and phone number'); return
@@ -388,6 +392,7 @@ export default function MenuClient({
         delivery_address: checkoutForm.fulfillment_type === 'delivery' ? checkoutForm.address.trim() : undefined,
         menu_key: menuKey ?? undefined,
         source: 'web',
+        ...(age && birth ? { date_of_birth: birth } : {}),
         items: cart.map(i => ({
           product_id: i.product.id, product_name: i.product.name,
           quantity: i.qty, unit_price: i.unit_price,
@@ -426,6 +431,8 @@ export default function MenuClient({
       setOrdering(false)
       return
     }
+    const need = ageNeeded(res)
+    if (need) { setAge(need); setCheckoutError(birth ? res.error : ''); setOrdering(false); return }
     if (res.error) { setCheckoutError(res.error); setOrdering(false); return }
 
     // Persist the moment it is known, before anything else can throw. If the customer closes the
@@ -436,13 +443,13 @@ export default function MenuClient({
 
     // Card payment — show Stripe modal to collect card details
     if (res.stripe_client_secret) {
-      const due = { clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) }
+      const due = { clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, account: res.stripe_account, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) }
       setUnpaid({ ...due, basket }); setStripeModal(due)
       setOrdering(false)
       return
     }
 
-    setOrderDone({ order_number: res.order_number, estimated_ready_minutes: res.estimated_ready_minutes, total: Number(res.total ?? orderTotal), payment_method: checkoutForm.payment_method })
+    setOrderDone({ order_number: res.order_number, estimated_ready_minutes: res.estimated_ready_minutes, total: Number(res.total ?? orderTotal), payment_method: res.pay_at_shop ? 'pay_at_shop' : checkoutForm.payment_method })
     setCart([]); setShowCart(false); setShowCheckout(false); setOrdering(false)
   }
 
@@ -521,6 +528,7 @@ export default function MenuClient({
           </div>
         </div>
       </div>
+      {orderDone.payment_method === 'pay_at_shop' && <p style={{ fontSize: 15, color: INK, lineHeight: 1.5, margin: '0 0 12px', maxWidth: 320 }}><strong>{checkoutForm.fulfillment_type === 'delivery' ? 'Pay when it arrives' : 'Pay at the shop'}.</strong> Nothing was taken from your card.</p>}
       {orderDone.payment_method === 'pay_payid' && venue.payId && (
         <div style={{ background: WHITE, borderRadius: 24, padding: '16px 20px', marginBottom: 12, boxShadow: CARD_SHADOW, maxWidth: 320, width: '100%', textAlign: 'left', fontSize: 14, color: INK, lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 6px', fontWeight: 800 }}>Pay by PayID</p>
@@ -1126,10 +1134,10 @@ export default function MenuClient({
               <p style={{ fontSize: 11, fontWeight: 700, color: MUTED, marginBottom: 8, textTransform: 'uppercase' as const, letterSpacing: '0.07em' }}>Payment</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {[
-                  { value: 'pay_on_pickup', label: venue.delivery ? '💵 Pay on pickup / delivery' : '💵 Pay on pickup', sub: null },
+                  { value: 'pay_on_pickup', label: !venue.cardPay && checkoutForm.fulfillment_type !== 'delivery' ? '💵 Pay at the shop' : venue.delivery ? '💵 Pay on pickup / delivery' : '💵 Pay on pickup', sub: null },
                   { value: 'pay_online',    label: '💳 Pay now by card', sub: 'Secured by Stripe — your card details are encrypted' },
                   { value: 'pay_payid',     label: '🏦 PayID / bank transfer', sub: 'PayID shown after ordering · Staff confirm when payment arrives' },
-                ].filter(o => o.value !== 'pay_payid' || venue.payId).map(({ value, label, sub }) => (
+                ].filter(o => (o.value !== 'pay_payid' || venue.payId) && (o.value !== 'pay_online' || venue.cardPay)).map(({ value, label, sub }) => (
                   <button key={value} onClick={() => setCheckoutForm(f => ({ ...f, payment_method: value }))}
                     style={{ padding: '12px 16px', borderRadius: 14, border: '2px solid ' + (checkoutForm.payment_method === value ? LIME : BORDER), background: checkoutForm.payment_method === value ? LIME + '18' : WHITE, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: INK, textAlign: 'left' as const, fontFamily: SANS }}>
                     <span style={{ display: 'block' }}>{label}</span>
@@ -1148,6 +1156,7 @@ export default function MenuClient({
             {opening?.state === 'closed' && <p style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px' }}>{opening.label + '. The venue will see your order when it opens.'}</p>}
 
             {unpaid && !stripeModal && <p role="status" style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px', lineHeight: 1.45 }}>{'Order ' + unpaid.orderNumber + ' is not paid yet. Press the button below to pay for it.'}</p>}
+            {age && <AgeAsk need={age} value={birth} onChange={v => { setBirth(v); setCheckoutError('') }} delivery={checkoutForm.fulfillment_type === 'delivery'} />}
             {checkoutError && <p role="alert" style={{ color: '#ef4444', fontSize: 13, marginBottom: 12 }}>{checkoutError}</p>}
 
             {/* ARIA-LOYALTY-AUDIT-1 §3 — the way out of the dead end. Sends the customer into the
@@ -1178,7 +1187,7 @@ export default function MenuClient({
 
             <button
               onClick={placeOrder}
-              disabled={ordering || cartTotal < venue.minOrder}
+              disabled={ordering || cartTotal < venue.minOrder || (age !== null && !birth)}
               style={{ width: '100%', padding: '16px 0', borderRadius: 9999, border: 'none', background: ordering ? BORDER : LIME, color: INK, fontSize: 16, fontWeight: 800, cursor: ordering ? 'not-allowed' : 'pointer', fontFamily: SANS }}
             >
               {ordering ? 'Placing order…' : (unpaid && unpaid.basket === JSON.stringify([cart, checkoutForm.fulfillment_type, checkoutForm.address, checkoutForm.payment_method]) ? 'Pay ' + fmtPrice(unpaid.total) + ' now' : 'Place order · ' + fmtPrice(orderTotal))}
@@ -1192,6 +1201,7 @@ export default function MenuClient({
         <StripePaymentModal
           clientSecret={stripeModal.clientSecret}
           publishableKey={stripeModal.publishableKey}
+          account={stripeModal.account}
           orderNumber={stripeModal.orderNumber}
           total={stripeModal.total}
           onSuccess={handleStripeSuccess}

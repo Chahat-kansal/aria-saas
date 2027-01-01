@@ -124,6 +124,13 @@ describe('the day it runs', () => {
   })
   it('jobs and contracted hours the owner typed reach the draft', async () => { set({ works: [{ id: 'w', name: 'Cleaning', days: [1], from: '15:00', to: '16:00', people: 1 }], contract: { [uid(4)]: 20 } }); await runAutoRosters(TUE); const s = week()!.shifts as J[]; expect(s.some(x => x.end_time === WEEK + 'T16:00:00')).toBe(true); expect(s.filter(x => x.staff_member_id === uid(4)).reduce((t, x) => t + x.hours, 0)).toBeGreaterThanOrEqual(17) })
 })
+describe('MS-OFF-SWITCH: on and then off through the owner’s own route', () => {
+  const put = async (x: J) => expect((await call(POST, '', { action: 'settings', ...x })).status).toBe(200)
+  it('off builds nothing; publish off leaves the built week a draft', async () => {
+    await put({ on: true, build_dow: 2, publish: true }); await put({ on: false }); await at(TUE.toISOString()); expect(rowsOf('pos_rosters')).toHaveLength(0)
+    await put({ on: true, publish: false }); await at(TUE.toISOString()); expect(week()).toMatchObject({ published: false }); await at('2027-01-26T22:00:00Z'); expect(week()!.published).toBe(false); expect(sms).not.toHaveBeenCalled()
+  })
+})
 describe('publishing by itself', () => {
   const WED9 = '2027-01-26T22:30:00Z'
   it('is a second switch: without it the week waits', async () => { set({}); await at(TUE.toISOString()); await at(WED9); expect(week()!.published).toBe(false); expect(sms).not.toHaveBeenCalled() })

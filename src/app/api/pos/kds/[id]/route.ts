@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic';
+import { handOvers } from '@/lib/licence/age-store'
+import { mayComplete } from '@/lib/licence/age'
 import { runLater } from '@/lib/db/run-later'
 import { must, noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -142,10 +144,13 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
         waitUntil((async () => {
           try {
             const { data: onlineOrd } = await supabaseAdmin
-              .from('pos_online_orders').select('id, status, customer_id, total')
+              .from('pos_online_orders').select('id, status, customer_id, total, created_at, items')
               .eq('sale_id', salId).eq('business_id', businessId).maybeSingle()
             const ord = onlineOrd as { id: string; status: string | null; customer_id: string | null; total: string | null } | null
             if (!ord || ord.status === 'completed') return
+            // M222 — the kitchen is done with it, but 18+ goods are handed over by someone who has checked ID: it stays on their list.
+            const hand = await handOvers(businessId, [onlineOrd as { id: string; created_at: string; items: unknown }])
+            if (hand.error || mayComplete((onlineOrd as { items: unknown }).items, hand.by.get(ord.id))) return
             const dNow = new Date().toISOString()
             noted(await supabaseAdmin.from('pos_online_orders')
               .update({ status: 'completed', picked_up_at: dNow, updated_at: dNow }).eq('id', ord.id), 'pos_online_orders update')

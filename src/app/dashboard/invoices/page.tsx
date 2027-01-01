@@ -9,6 +9,8 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { useReadOnly } from '@/contexts/ReadOnlyContext'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
+import { InvoiceChase } from '@/components/invoices/InvoiceChase'
+import { PaymentLinks } from '@/components/invoices/PaymentLinks'
 import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 
 interface Service { id: string; name: string; description: string | null; unit_price: number; gst_applicable: boolean; recurring: boolean; active: boolean }
@@ -338,6 +340,8 @@ export default function InvoicesPage() {
           ))}
         </div>
       )}
+
+      {tab === 'invoices' && bid && !isReadOnly && <div style={{ display: 'grid', gap: 12, marginBottom: 20 }}><InvoiceChase businessId={bid} /><PaymentLinks businessId={bid} /></div>}
 
       {tab === 'invoices' && (
         <div style={{ display: 'flex', gap: 20 }}>

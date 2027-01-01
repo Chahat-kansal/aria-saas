@@ -87,7 +87,7 @@ export default function CommissionReportPage() {
           ))}
         </div>
 
-        <ReportTable columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="💰" emptyMessage={failed ?? 'No commission data for this period.'} />
+        <ReportTable ask={{ report: 'commission report, ' + rangeYmd(range.from) + ' to ' + rangeYmd(range.to) }} columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="💰" emptyMessage={failed ?? 'No commission data for this period.'} />
 
         {/* Rules list */}
         {rules.length > 0 && (

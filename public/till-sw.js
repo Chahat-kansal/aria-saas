@@ -1,10 +1,11 @@
-// POS-1 — opens the till when there is no internet. Scope: /pos/terminal only.
+// POS-1 — opens the till when there is no internet. Scope: /pos/terminal, which takes in /pos/terminal-next.
+// MS-TILL — the till in its other designs (Docket, Counter, Tiles) is a page of its own. It was never kept, so it did not open with no signal.
 //
 // The page is ALWAYS asked from the network first, so a new version is never hidden by an old copy (that is
 // what took the whole site down once). The saved copy is used only when the network gives no answer.
 // Nothing under /api/ is touched here: sales go through lib/pos/unsaved-sales.ts, lists through till-memory.ts.
 const CACHE = 'aria-till-shell-v1'
-const PAGE = '/pos/terminal'
+const PAGES = ['/pos/terminal', '/pos/terminal-next']
 const PAGE_WAIT_MS = 6000
 const KEEP_MS = 30 * 24 * 3600 * 1000
 
@@ -12,16 +13,16 @@ self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
 
 // A signed-out till is sent to the login page. That answer is not the till, and the saved till must go.
-async function keepPage(res) {
+async function keepPage(res, PAGE) {
   const c = await caches.open(CACHE)
   if (res.redirected || res.type === 'opaqueredirect') { await c.delete(PAGE); return }
   if (res.ok) await c.put(PAGE, res)
 }
 
-async function page(req) {
+async function page(req, PAGE) {
   const c = await caches.open(CACHE)
   const saved = await c.match(PAGE)
-  const live = fetch(req).then(async res => { await keepPage(res.clone()).catch(() => {}); return res })
+  const live = fetch(req).then(async res => { await keepPage(res.clone(), PAGE).catch(() => {}); return res })
   if (!saved) return live
   let t
   const slow = new Promise(ok => { t = setTimeout(() => ok(saved.clone()), PAGE_WAIT_MS) })
@@ -47,7 +48,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
-  if (req.mode === 'navigate' && url.pathname === PAGE) e.respondWith(page(req))
+  if (req.mode === 'navigate' && PAGES.includes(url.pathname)) e.respondWith(page(req, url.pathname))
   else if (url.pathname.startsWith('/_next/static/')) e.respondWith(asset(req))
 })
 
@@ -56,6 +57,7 @@ self.addEventListener('message', e => {
   if (!e.data || e.data.type !== 'keep-till') return
   e.waitUntil((async () => {
     const c = await caches.open(CACHE)
+    const PAGE = PAGES.includes(e.data.page) ? e.data.page : PAGES[0]
     const urls = (e.data.urls || []).filter(u => typeof u === 'string' && u.startsWith('/_next/static/'))
     let missing = 0
     for (const u of urls) {
@@ -63,11 +65,11 @@ self.addEventListener('message', e => {
       try { const r = await fetch(u); if (r.ok) await c.put(u, r); else missing++ } catch { missing++ }
     }
     // The page goes in last: a saved page whose code is missing would open blank.
-    if (missing === 0) { try { await keepPage(await fetch(PAGE, { credentials: 'same-origin' })) } catch { /* next time */ } }
+    if (missing === 0) { try { await keepPage(await fetch(PAGE, { credentials: 'same-origin' }), PAGE) } catch { /* next time */ } }
     const now = Date.now()
     for (const k of await c.keys()) {
       const p = new URL(k.url).pathname
-      if (p === PAGE || urls.includes(p)) continue
+      if (PAGES.includes(p) || urls.includes(p)) continue
       const at = Date.parse((await c.match(k))?.headers.get('date') || '')
       if (at && now - at > KEEP_MS) await c.delete(k)
     }

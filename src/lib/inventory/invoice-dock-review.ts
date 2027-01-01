@@ -67,9 +67,9 @@ async function loadCountsAfter(sb: SupabaseClient, businessId: string, productId
   if (error) throw new Error('[invoice-dock] stocktake read failed: ' + error.message)
   if (!takes || takes.length === 0) return []
   const when = new Map(takes.map(t => [t.id as string, t.completed_at as string]))
-  const { data: rows, error: rErr } = await sb.from('pos_stocktake_items')
+  const { data: rows, error: rErr } = await allRows(sb.from('pos_stocktake_items')
     .select('stocktake_id, product_id, expected_qty, counted_qty')
-    .in('stocktake_id', Array.from(when.keys())).in('product_id', productIds).limit(5000)
+    .in('stocktake_id', Array.from(when.keys())).in('product_id', productIds).order('id'))
   if (rErr) throw new Error('[invoice-dock] stocktake items read failed: ' + rErr.message)
   return (rows ?? []).filter(r => r.product_id).map(r => ({
     productId: r.product_id as string,

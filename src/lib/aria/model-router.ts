@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
+import { aiFetch } from '@/lib/ai/outbound';
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy';
 import { computeCostCentsOrNull } from './cost';
 import { modelForTask, modelForTaskOnProvider, isJudgementTask } from './jobs';
@@ -208,7 +209,7 @@ async function callAnthropic(input: RunInput): Promise<ProviderCallResult> {
 
 async function callOpenAI(input: RunInput): Promise<ProviderCallResult> {
   const model = modelForTaskOnProvider(input.task, 'openai'); // MS15 phase 2 — same choice, one file
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, fetch: aiFetch as never });
   const response = await client.chat.completions.create({
     model,
     temperature: input.temperature ?? 0.2,

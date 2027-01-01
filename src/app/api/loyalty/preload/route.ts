@@ -8,6 +8,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getLoyaltyMembership } from '@/lib/loyalty/auth'
 import { readPreloadConfig, getPreloadState } from '@/lib/loyalty/preload'
+import { takesCards } from '@/lib/payments/shop-stripe'
 
 // LOY-PRELOAD — customer GET (own balance + history, identity-scoped) and owner GET/POST (config, getBid).
 
@@ -39,9 +40,9 @@ async function _GET(req: Request) {
   const cfg = await readPreloadConfig(realId)
   const m = await getLoyaltyMembership(realId)
   if (!cfg.enabled || !m) return NextResponse.json({ enabled: cfg.enabled, balance: 0, ledger: [], amounts: cfg.amounts, bonus_threshold: cfg.bonusThreshold, bonus_amount: cfg.bonusAmount })
-  const state = await getPreloadState(realId, m.customer_id)
+  const [state, cards] = await Promise.all([getPreloadState(realId, m.customer_id), takesCards(realId)])
   return NextResponse.json({
-    enabled: true, balance: state.balance, ledger: state.ledger,
+    enabled: true, can_top_up: cards, balance: state.balance, ledger: state.ledger,
     amounts: cfg.amounts, bonus_threshold: cfg.bonusThreshold, bonus_amount: cfg.bonusAmount,
   })
 }

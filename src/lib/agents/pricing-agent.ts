@@ -73,11 +73,10 @@ export class PricingAgent extends BaseAgent {
       );
 
       // Fetch competitor cache — one row per competitor per product
-      const { data: compRows } = await this.supabase.from('competitor_price_cache')
+      const { data: compRows } = await allRows(this.supabase.from('competitor_price_cache')
         .select('product_name,competitor_name,competitor_price_cents')
         .eq('business_id', business_id)
-        .gt('expires_at', new Date().toISOString())
-        .limit(2000);
+        .gt('expires_at', new Date().toISOString()).order('id'));
 
       if (!compRows?.length) {
         // Fallback: internal margin+velocity pricing when competitor cache is empty

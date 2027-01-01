@@ -1,8 +1,12 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
+import Link from 'next/link'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { Licences } from '@/components/licence/Licences'
+import { AlcoholHoursCard } from '@/components/licence/AlcoholHoursCard'
+import { kindOf } from '@/lib/licence/papers'
 import { buildSurchargeBanCard } from '@/lib/aria/compute/surcharge-card'
 
 interface BasDraft {
@@ -105,10 +109,10 @@ export default function CompliancePage() {
       const res = await fetch('/api/compliance?business_id=' + business.id)
       const d = await res.json()
       let loaded: CheckItem[] = d.items ?? []
-      if (loaded.length === 0 && business.industry) {
+      if (!loaded.some(i => !kindOf(i.category)) && business.industry) {
         const sr = await fetch(`/api/compliance?business_id=${business.id}&action=seed&industry=${encodeURIComponent(business.industry)}`)
         const sd = await sr.json()
-        loaded = sd.items ?? []
+        loaded = [...loaded, ...(sd.items ?? [])]
       }
       const now = new Date()
       const processed = loaded.map(item =>
@@ -192,12 +196,14 @@ export default function CompliancePage() {
     await patch(id, { reminder_enabled: enabled })
   }
 
-  const done = items.filter(i => i.status === 'done').length
-  const overdue = items.filter(i => i.status === 'overdue').length
-  const pending = items.filter(i => i.status === 'pending').length
-  const progress = items.length > 0 ? Math.round((done / items.length) * 100) : 0
+  // M277 — licences, insurance and the lease have their own list above; the checklist and its score are the rest.
+  const papers = items.filter(i => kindOf(i.category)), checks = items.filter(i => !kindOf(i.category))
+  const done = checks.filter(i => i.status === 'done').length
+  const overdue = checks.filter(i => i.status === 'overdue').length
+  const pending = checks.filter(i => i.status === 'pending').length
+  const progress = checks.length > 0 ? Math.round((done / checks.length) * 100) : 0
   const attention = pending + overdue
-  const filtered = items.filter(i => filter === 'all' || i.status === filter)
+  const filtered = checks.filter(i => filter === 'all' || i.status === filter)
   const byCategory = filtered.reduce((acc: Record<string, CheckItem[]>, item) => {
     const cat = item.category ?? 'general'
     if (!acc[cat]) acc[cat] = []
@@ -229,6 +235,7 @@ export default function CompliancePage() {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Compliance</h1>
           <p style={{ fontSize: 13, color: C.muted }}>Stay on top of licenses, certifications, and legal obligations.</p>
+          <a href="/dashboard/compliance/decisions" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 15, color: C.text, textUnderlineOffset: 3 }}>What Aria decides about people</a>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {([
@@ -244,7 +251,11 @@ export default function CompliancePage() {
         </div>
       </div>
 
-      {items.length > 0 && (
+      {business?.id && !loading && <Licences businessId={business.id} timezone={business.timezone} rows={papers} onChanged={load} />}
+      {business?.id && <p style={{ margin: '0 0 16px' }}><Link href="/dashboard/compliance/food" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: C.text, fontSize: 15, fontWeight: 600, textDecoration: 'underline' }}>Food safety record: temperatures, cooling, cleaning and deliveries</Link></p>}
+      {business?.id && <AlcoholHoursCard />}
+
+      {checks.length > 0 && (
         <div style={{ display: 'flex', gap: 16, marginBottom: 24, alignItems: 'center' }}>
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 16, padding: '16px 24px' }}>
             <CircleScore pct={progress} attention={attention} />
@@ -318,13 +329,13 @@ export default function CompliancePage() {
             {(['all', 'pending', 'overdue', 'done'] as const).map(f => (
               <button key={f} onClick={() => setFilter(f)}
                 style={{ ...BTN, border: '1px solid ' + (filter === f ? 'rgba(127,184,151,0.4)' : C.border), background: filter === f ? 'rgba(127,184,151,0.12)' : 'transparent', color: filter === f ? '#7FB897' : C.muted, textTransform: 'capitalize' }}>
-                {f} {f !== 'all' && `(${items.filter(i => i.status === f).length})`}
+                {f} {f !== 'all' && `(${checks.filter(i => i.status === f).length})`}
               </button>
             ))}
           </div>
           {loading ? (
             <div style={{ color: C.muted, textAlign: 'center', padding: '40px 0' }}>Loading checklist...</div>
-          ) : items.length === 0 ? (
+          ) : checks.length === 0 ? (
             <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 40, textAlign: 'center' }}>
               <p style={{ fontSize: 32, marginBottom: 12 }}>✅</p>
               <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No compliance items</p>

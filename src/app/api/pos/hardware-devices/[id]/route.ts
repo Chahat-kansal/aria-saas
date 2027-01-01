@@ -23,6 +23,8 @@ const HardwareDevicePatchBody = z.object({
 // M21 — a test event for one device (test_print, test_drawer, ...). Optional body.
 const HardwareDeviceTestBody = z.object({
   action: z.string().nullish(),
+  success: z.boolean().nullish(),
+  error: z.string().max(500).nullish(),
   payload: z.unknown(),
 }).passthrough()
 
@@ -43,13 +45,15 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   const update: Record<string, unknown> = {}
+  // The table knows fewer names than the form (route.ts). Sent as they were, every edit of a network device was refused.
+  const CONNECTION_STORED: Record<string, string> = { network_tcp: 'network', network_udp: 'network', hid: 'webhid', cloud: 'websocket' }
   const DEVICE_TYPES = ['receipt_printer', 'kitchen_printer', 'label_printer', 'cash_drawer', 'barcode_scanner', 'card_reader', 'customer_display', 'scale']
   const CONNECTION_TYPES = ['usb', 'bluetooth', 'network_tcp', 'network_udp', 'serial', 'hid', 'cloud']
   if (body.device_type      !== undefined && DEVICE_TYPES.includes(body.device_type as string))      update.device_type      = body.device_type
-  if (body.connection_type  !== undefined && CONNECTION_TYPES.includes(body.connection_type as string)) update.connection_type = body.connection_type
+  if (body.connection_type  !== undefined && CONNECTION_TYPES.includes(body.connection_type as string)) { update.connection_type = CONNECTION_STORED[body.connection_type as string] ?? body.connection_type; update.config = { ...((body.config as Record<string, unknown> | null) ?? {}), connection: body.connection_type } }
   if (body.network_address  !== undefined) update.network_address = body.network_address
   if (body.port             !== undefined) update.port = Math.min(65535, Math.max(1, Number(body.port)))
-  if (body.config           !== undefined) update.config = body.config
+  if (body.config           !== undefined && update.config === undefined) update.config = body.config
   if (body.is_active        !== undefined) update.is_active = Boolean(body.is_active)
   if (body.outlet_id        !== undefined) update.outlet_id = body.outlet_id
   if (body.register_id      !== undefined) update.register_id = body.register_id
@@ -89,12 +93,13 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     device_id: params.id,
     event_type: action === 'test_print' ? 'test_fire' : action, // 'test_print' is not an allowed event type
     payload: body.payload ?? {},
-    success: true,
+    success: body.success ?? true,
+    error_message: body.success === false ? body.error ?? null : null,
     triggered_by: user.id,
   })
   if (evtErr?.code !== '42P01' && evtErr) return NextResponse.json({ error: evtErr.message }, { status: 500 })
-  // Mark last_seen_at
-  must(await supabase.from('pos_hardware_devices').update({ last_seen_at: new Date().toISOString() }).eq('id', params.id).eq('business_id', bid), 'pos_hardware_devices update')
+  // Seen only when it answered; the failure is kept otherwise.
+  must(await supabase.from('pos_hardware_devices').update(body.success === false ? { last_error: body.error ?? 'It did not answer' } : { last_seen_at: new Date().toISOString(), last_error: null }).eq('id', params.id).eq('business_id', bid), 'pos_hardware_devices update')
   return NextResponse.json({ ok: true, action })
 }
 

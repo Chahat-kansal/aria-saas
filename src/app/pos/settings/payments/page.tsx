@@ -1,5 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { OnlineRefunds } from '@/components/payments/OnlineRefunds';
+import { ShopStripe } from '@/components/payments/ShopStripe';
 import SettingsWait from '@/components/pos/SettingsWait';
 import { loadPosSettings, savePosSettings } from '@/lib/pos/settings-form';
 
@@ -26,6 +28,8 @@ export default function PaymentMethodsPage() {
   return (
     <div className="p-6 max-w-2xl mx-auto">
       <div className="mb-6"><h1 className="text-xl font-semibold text-[#1a1a16]">Payment Methods</h1><p className="text-xs text-[rgba(26,26,22,.45)] mt-0.5">Configure accepted payment types and defaults</p></div>
+      <ShopStripe />
+      <OnlineRefunds />
       <div className="space-y-4">
         <Section title="Accepted Types">
           {([['accept_cash','Accept Cash'],['accept_card','Accept Card / EFTPOS'],['accept_split','Accept Split Payment']] as [keyof S,string][]).map(([k,l])=>(

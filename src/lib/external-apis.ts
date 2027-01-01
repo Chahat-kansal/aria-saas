@@ -3,6 +3,7 @@
  * All third-party data sources with graceful fallbacks.
  * Works without any API keys — keys only unlock additional data.
  */
+import { senderName, shopName } from '@/lib/brand/brand'
 import { signUnsubToken } from '@/lib/unsubscribe-token'
 
 // ─── 2A: Open Food Facts (barcode lookup) ────────────────────────────────────
@@ -376,6 +377,15 @@ export async function sendEmail(
     }
   }
 
+  // MS-BRAND — a shop's own offers used to arrive from "Aria" whenever the caller did not name the shop.
+  let from = params.from_name ?? 'Aria'
+  if (!params.from_name && category === 'marketing' && businessId) {
+    const { supabaseAdmin } = await import('@/lib/supabase-admin')
+    const { data: shop, error: shopErr } = await supabaseAdmin.from('businesses').select('name').eq('id', businessId).maybeSingle()
+    if (shopErr) console.error('[email] shop name unread:', shopErr.message)
+    from = shopName(shop?.name as string | null) || from
+  }
+
   if (suppressed || consentOk === false) {
     await logEmailSend({
       business_id: businessId, to_email: toNorm, subject: params.subject, category,
@@ -396,7 +406,7 @@ export async function sendEmail(
       method: 'POST',
       headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: `${params.from_name ?? 'Aria'} <aria@${domain}>`,
+        from: `${senderName(from, 'Aria')} <aria@${domain}>`,
         to: params.to, subject: params.subject, html,
         ...(params.reply_to ? { reply_to: params.reply_to } : {}),
         ...(Object.keys(headers).length ? { headers } : {}),

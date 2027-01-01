@@ -1,5 +1,6 @@
 import { createSign } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { readProgram } from '@/lib/loyalty/program-name'
 import { getTierConfig, tierForBalance } from '@/lib/loyalty/tiers'
 import { getPreloadState, readPreloadConfig } from '@/lib/loyalty/preload'
 
@@ -12,6 +13,7 @@ export interface PassData {
   identity_id: string
   business_id: string
   business_name: string
+  program_name: string
   member_name: string | null
   barcode: string            // stable membership barcode = identity id
   points: number
@@ -43,6 +45,7 @@ export async function buildPassData(identityId: string, businessId: string, cust
 
   return {
     identity_id: identityId, business_id: businessId, business_name: (bizRes.data?.name as string) ?? 'Rewards',
+    program_name: (await readProgram(supabaseAdmin, businessId))?.program ?? 'Rewards',
     member_name: memberName, barcode, points, dollar_value: Math.round(points * centsPer) / 100,
     tier, preload_balance: preloadBalance,
   }
@@ -102,7 +105,7 @@ export function buildApplePassJson(p: PassData): Record<string, unknown> {
     passTypeIdentifier: process.env.APPLE_PASS_TYPE_ID ?? 'pass.com.aria.loyalty',
     teamIdentifier: process.env.APPLE_TEAM_ID ?? '',
     organizationName: p.business_name,
-    description: `${p.business_name} Rewards`,
+    description: p.program_name,
     serialNumber: p.identity_id,
     backgroundColor: 'rgb(250,250,250)', foregroundColor: 'rgb(10,10,10)', labelColor: 'rgb(136,136,136)',
     barcodes: [{ format: 'PKBarcodeFormatQR', message: p.barcode, messageEncoding: 'iso-8859-1', altText: p.barcode }],

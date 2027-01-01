@@ -7,7 +7,7 @@ import { SLOW_DAY_NOT_ENOUGH_DATA, SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ScatterChart, Scatter, CartesianGrid } from 'recharts';
 
 interface ChurnCustomer { id: string; name: string; last_visit: string | null; total_spend: number | null; visit_count: number | null; churn_risk: string | null; rfm_recency_score: number | null; rfm_frequency_score: number | null; segment: string | null; days_since_visit: number | null; }
-interface Promotion { promotion_name: string; offer_text: string; sms_message: string; recommended_time_to_send: string; rationale: string; }
+interface Promotion { promotion_name: string; offer_text: string; sms_message: string; recommended_time_to_send: string; rationale: string; check?: { says: string[] } }
 interface CohortPoint { month: string; total: number; pct30: number; pct60: number; pct90: number }
 interface PastPromo { id: string; created_at: string; promotion_name: string; offer_text: string; sms_message: string; target_day: string | null; was_successful: boolean | null }
 
@@ -205,6 +205,7 @@ export default function ChurnPage() {
                 <div className="rounded-lg p-3" style={{ background: 'rgba(29,158,117,0.08)', border: '1px solid rgba(29,158,117,0.2)' }}>
                   <p className="text-xs font-semibold mb-1" style={{ color: '#1D9E75' }}>✦ Promo action — {promotion.promotion_name}</p>
                   <p className="text-xs mb-2" style={{ color: '#d1d5db' }}>{promotion.offer_text}</p>
+                  {(promotion.check?.says ?? []).map(x => <p key={x} className="text-xs mb-1" style={{ color: x.startsWith('Problem') ? '#F87171' : '#d1d5db' }}>{x}</p>)}
                   <div className="text-xs px-3 py-2 rounded mb-2" style={{ background: 'rgba(255,255,255,0.04)', color: '#d1d5db' }}>{promotion.sms_message}</div>
                   <div className="flex gap-2">
                     <button onClick={() => navigator.clipboard.writeText(promotion.sms_message)} className="text-xs" style={{ color: '#1D9E75' }}>Copy SMS</button>

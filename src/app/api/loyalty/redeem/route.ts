@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { whyHeld } from '@/lib/loyalty/hold'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 
 async function _POST(req: Request) {
@@ -19,6 +20,8 @@ async function _POST(req: Request) {
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  if (!sale_id) { const held = await whyHeld(business_id, customer_id); if (held) return NextResponse.json({ error: held.error }, { status: held.status }) }
 
   const [{ data: customer }, { data: config }] = await Promise.all([
     supabaseAdmin.from('pos_customers').select('id, points_balance, loyalty_points, stamps_count').eq('id', customer_id).eq('business_id', business_id).maybeSingle(),

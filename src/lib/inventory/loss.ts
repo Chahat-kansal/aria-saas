@@ -151,7 +151,7 @@ export async function shrinkageReport(sb: SupabaseClient, businessId: string, ou
     add(c, (w.product_name as string) ?? 'Item', d)
   }
   // accepted negative count-variances (real shrinkage owner accepted) → loss $ from evidence.variance_cents
-  const { data: revs } = await sb.from('inventory_review_queue').select('product_id, variance, evidence').eq('business_id', businessId).eq('flag_type', 'count_variance').eq('resolution', 'accepted').lt('variance', 0).gte('created_at', since).limit(5000)
+  const { data: revs } = await allRows(sb.from('inventory_review_queue').select('product_id, variance, evidence').eq('business_id', businessId).eq('flag_type', 'count_variance').eq('resolution', 'accepted').lt('variance', 0).gte('created_at', since).order('id'))
   const negIds = [...new Set((revs ?? []).map(r => r.product_id as string).filter(Boolean))]
   const { data: negProds } = negIds.length ? await allRowsFor(negIds, some => sb.from('pos_products').select('id, name').in('id', some).order('id')) : { data: [] }
   const nameMap = new Map((negProds ?? []).map((p: { id: string; name: string }) => [p.id, p.name]))

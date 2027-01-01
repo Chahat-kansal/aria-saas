@@ -181,7 +181,7 @@ function checkRow(t, r, insert) {
   }
   for (const k of SHAPE[t]?.req ?? []) if (k !== 'id' && ((insert || k in r)) && r[k] == null) throw new PgError(400, '23502', `null value in column "${k}" of relation "${t}" violates not-null constraint`)
 }
-const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
+const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated|fired)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
 
 let reads = []
 const user = { id: USER, aud: 'authenticated', role: 'authenticated', email: 'owner@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Sam Owner' }, factors: [], identities: [] }
@@ -196,6 +196,7 @@ let ended = new Set()
 const sessionOf = req => { try { return JSON.parse(Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '').split('.')[1], 'base64url').toString()).session_id ?? null } catch { return null } }
 const isEnded = id => !!id && ended.has(id)
 
+const files = new Map()
 let live = [], dropNext = 0
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
@@ -205,6 +206,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(204)
   let body = null; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null } catch { /* a file upload */ }
   if (path === '/__mode') { mode = body.mode; db = {}; log = []; return send(200, { mode }) }
+  // The rate limiter's store: always room left. The built app refuses everyone when it has none.
+  if (path.startsWith('/__limiter')) { const one = { result: [99, 100] }; return send(200, Array.isArray(body?.[0]) ? body.map(() => one) : one) }
   if (path === '/__reset') { db = {}; log = []; ended = new Set(); issued.clear(); return send(200, {}) }
   // TEAM-8 — a pretend counter store for the app's rate limiter, which in a production build refuses every public address when it has none. It always says "allowed".
   if (path.startsWith('/__redis')) { const one = c => ({ result: /^eval/i.test(String(c?.[0])) ? [99, 100] : /^(script|ping|set)$/i.test(String(c?.[0])) ? 'OK' : null }); return send(200, Array.isArray(body?.[0]) ? body.map(one) : one(body)) }
@@ -220,6 +223,10 @@ const server = http.createServer(async (req, res) => {
   if (path.startsWith('/auth/v1/token')) return ended.has(uuid('session', Number(/^stub-(\d+)$/.exec(body?.refresh_token ?? '')?.[1]) || 0)) && body?.refresh_token !== 'stub-manager' ? send(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }) : send(200, body?.refresh_token === 'stub-manager' ? managerSession() : session())
   if (path.startsWith('/auth/v1/admin/users')) return send(200, path.split('/').length > 5 ? user : { users: [user] })
   if (path.startsWith('/auth/v1')) return send(200, {})
+  // MS-BRAND — a public file that was stored can be opened again; anything else answers as before.
+  const kept = path.startsWith('/storage/v1/object/') ? path.replace(/^\/storage\/v1\/object\/(public\/)?/, '') : ''
+  if (kept && req.method === 'POST' && !path.includes('/sign/')) { const raw = Buffer.concat(chunks), at = raw.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47])); files.set(kept, at >= 0 ? raw.subarray(at) : raw); return send(200, { Key: kept, Id: kept }) }
+  if (kept && req.method === 'GET' && files.has(kept)) { res.writeHead(200, { 'content-type': 'image/png', ...cors }); return res.end(files.get(kept)) }
   if (path.startsWith('/storage/v1')) return send(200, req.method === 'GET' ? [] : { signedURL: '/none', Key: 'none' })
   if (!path.startsWith('/rest/v1/')) return send(404, {})
   const t = path.slice(9), q = url.searchParams, one = (req.headers.accept ?? '').includes('pgrst.object')

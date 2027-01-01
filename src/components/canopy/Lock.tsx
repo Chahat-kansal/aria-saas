@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import AriaStand from '@/components/aria-live/AriaStand'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { digits, type ShiftDesk } from './use-shift'
 
@@ -36,6 +37,7 @@ export default function Lock({ mode, d, people, now, onIn }: { mode: 'welcome' |
   }
   const ready = !!d.v?.ready, phase = d.v?.phase
   return <section data-mirror-private="" className="os-lock" aria-label={mode === 'locked' ? 'Locked' : 'Welcome'}>
+    {!who && !clockIn && <AriaStand height={170} line={mode === 'locked' ? 'Who’s there?' : 'Good to see you.'} />}
     <p className="os-lock-date">{now.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     <p className="os-lock-time">{now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m/i, '')}</p>
     {clockIn ? <div className="os-lock-act"><p>Hi {clockIn.name}. Start your shift?</p>{bad && <p className="os-lock-bad" role="alert">{bad}</p>}<div className="cn-row"><button className="os-btn os-hot" disabled={checking} onClick={() => void doClockIn(true)}>Clock in</button><button className="os-btn" disabled={checking} onClick={() => void doClockIn(false)}>Not now</button></div></div>

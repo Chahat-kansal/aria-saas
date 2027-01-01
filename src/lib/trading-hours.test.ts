@@ -46,6 +46,12 @@ describe('trading-hours pure helpers', () => {
     const backwards = validateHoursPayload(WEEK.map(d => d.day_of_week === 5 ? { ...d, open: '17:00', close: '17:00' } : d))
     expect(backwards).toEqual({ ok: false, error: expect.stringMatching(/^Friday: closing time must be after/) })
   })
+  it('MS-MONEY: a late night can be saved; a slip for pm, and a night that runs into the next day, cannot', () => {
+    const fri = (open: string, close: string) => validateHoursPayload(WEEK.map(d => d.day_of_week === 5 ? { ...d, is_closed: false, open, close } : d))
+    expect(fri('17:00', '02:00').ok).toBe(true); expect(fri('17:00', '00:00').ok).toBe(true); expect(fri('12:00', '06:00').ok).toBe(true)
+    for (const [o, c] of [['09:00', '05:00'], ['17:00', '07:00'], ['17:00', '17:00']]) expect(fri(o, c).ok).toBe(false)
+    expect(validateHoursPayload(WEEK.map(d => ({ ...d, is_closed: false, open: '04:00', close: '20:00', ...(d.day_of_week === 5 ? { open: '17:00', close: '05:00' } : {}) })))).toEqual({ ok: false, error: expect.stringMatching(/^Friday closes after Saturday opens/) })
+  })
   it('time zones: Australian list, or the one the business already has', () => {
     expect(isAllowedTimezone('Australia/Brisbane', null)).toBe(true)
     expect(isAllowedTimezone('Pacific/Auckland', null)).toBe(false)

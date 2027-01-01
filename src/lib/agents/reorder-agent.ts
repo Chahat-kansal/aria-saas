@@ -137,12 +137,11 @@ export class ReorderAgent extends BaseAgent {
 
       // Fetch price history for price-change detection (last 60 days)
       const cutoff60 = new Date(Date.now() - 60 * 86400000).toISOString();
-      const { data: recentPrices, error: priceErr } = await this.supabase.from('supplier_product_prices')
+      const { data: recentPrices, error: priceErr } = await allRows(this.supabase.from('supplier_product_prices')
         .select('product_id,cost_price,recorded_at')
         .in('supplier_id', supplierIds)
         .gte('recorded_at', cutoff60)
-        .order('recorded_at', { ascending: true })
-        .limit(5000);
+        .order('recorded_at', { ascending: true }).order('id'));
       if (priceErr) { console.error('[reorder-agent] price history read failed:', priceErr.message); errors.push(new Error('price history read failed: ' + priceErr.message)); }
       const priceChangeMap = new Map<string, number>();
       const priceByProduct = new Map<string, { old: number; current: number }>();

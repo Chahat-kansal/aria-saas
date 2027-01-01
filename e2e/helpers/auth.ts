@@ -17,7 +17,12 @@ export async function login(page: Page): Promise<void> {
   // CI-E2E-1 follow-up — reuse global-setup's cached session (see session.ts) instead of
   // submitting the login form again; a real login only happens if that cache is missing/stale.
   if (await restoreCachedSession(page)) return
+  await loginFresh(page)
+}
 
+/** A login of its own, not the one the rest of the suite shares. For the test that signs out: signing out
+ *  of the shared one left every later test to log in again, until the login limit refused them. */
+export async function loginFresh(page: Page): Promise<void> {
   await page.goto('/login')
   await page.locator('input[type="email"]').fill(EMAIL)
   await page.locator('input[type="password"]').fill(PASSWORD)

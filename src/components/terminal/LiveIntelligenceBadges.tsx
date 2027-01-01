@@ -5,7 +5,7 @@ interface CartItem { product: { id: string; name: string; stock_quantity?: numbe
 interface Customer { id: string; name?: string; last_visit_at?: string | null }
 
 interface StaffingPayload { status: 'overstaffed' | 'understaffed' | 'ok'; message: string }
-interface PromoSuggestion { suggestion: string }
+interface PromoSuggestion { suggestion: string; check?: { says: string[] } }
 
 const C = {
   amber: '#f59e0b', red: '#ef4444', green: '#7FB897', violet: '#A78BFA',
@@ -87,7 +87,7 @@ export function LiveIntelligenceBadges({
     const r = await fetch('/api/pos/quick-promo-suggest', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
     }).then(r => r.json()).catch(() => null) as PromoSuggestion | null
-    setPromo(r?.suggestion ?? 'Try a flash A$2-off coffee for the next 30 minutes.')
+    setPromo(r?.suggestion ? [r.suggestion, ...(r.check?.says ?? [])].join(' ') : 'Could not get an idea just now.')
     setPromoLoading(false)
   }
 

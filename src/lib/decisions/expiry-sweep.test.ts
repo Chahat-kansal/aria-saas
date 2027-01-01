@@ -92,7 +92,8 @@ describe('TS-1 phase 2 · the expiry sweep', () => {
     // The glob that already covers it, so the tracked function count does not move.
     expect(vercel).toContain('src/app/api/cron/**/*.ts')
     const cfg = JSON.parse(vercel) as { functions?: Record<string, unknown> }
-    expect(Object.keys(cfg.functions ?? {}).length, 'function entries moved').toBe(9)
+    // 13 since SCHEDULED-SEND-1: the four marketing senders are named with 300 seconds, because the general 60-second line also matches them.
+    expect(Object.keys(cfg.functions ?? {}).length, 'function entries moved').toBe(13)
   })
 
   it('MUTATION PROBE — reordering after decision-notify-sweep goes red', () => {

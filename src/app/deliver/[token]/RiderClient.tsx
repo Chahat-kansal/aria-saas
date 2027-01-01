@@ -1,6 +1,9 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MapPin, Navigation } from 'lucide-react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { HandOver } from '@/components/licence/HandOver'
+import type { HandOver as Hand } from '@/lib/licence/age'
 import { CX } from '@/components/cx/tokens'
 import '@/components/cx/cx.css'
 import { supabase } from '@/lib/supabase'
@@ -9,7 +12,8 @@ const SANS = "'Outfit', system-ui, sans-serif"
 const big = { width: '100%', minHeight: 58, borderRadius: 29, border: 'none', fontFamily: SANS, fontSize: 17, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, textDecoration: 'none' } as const
 
 /** The position goes straight to the customer's open page and is not saved anywhere. Closing this page stops it. */
-export function RiderClient({ channel, order, shop, customer, address }: { channel: string; order: string; shop: string; customer: string; address: string | null }) {
+export function RiderClient({ channel, order, shop, customer, address, token, items, hand: first }: { token: string; /** M222 — 18+ goods are checked at the door. */ items: unknown; hand: Hand | null; channel: string; order: string; shop: string; customer: string; address: string | null }) {
+  const [hand, setHand] = useState<Hand | null>(first)
   const [sharing, setSharing] = useState(false), [arrived, setArrived] = useState(false), [problem, setProblem] = useState<string | null>(null)
   const ch = useRef<ReturnType<typeof supabase.channel> | null>(null), watch = useRef<number | null>(null), sent = useRef(0), spot = useRef<{ lat: number; lng: number } | null>(null)
   const say = useCallback((state: 'moving' | 'here' | 'stopped') => { void ch.current?.send({ type: 'broadcast', event: 'at', payload: { ...(state === 'stopped' ? {} : spot.current ?? {}), state, t: Date.now() } }) }, [])
@@ -33,6 +37,10 @@ export function RiderClient({ channel, order, shop, customer, address }: { chann
       <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.12, fontWeight: 700 }}>{'Deliver to ' + (customer || 'the customer')}</h1>
       <p style={{ margin: 0, fontSize: 19, lineHeight: 1.4 }}>{address || 'No address was given. Call the shop.'}</p>
       {address && <a className="cx-f" style={{ ...big, background: CX.white, color: CX.ink, border: '1.5px solid #d1d5db' }} href={'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address)} target="_blank" rel="noreferrer noopener"><Navigation size={19} aria-hidden /> Directions</a>}
+      <HandOver light delivery items={items} hand={hand} onSaved={setHand} save={async body => {
+        const r = await saveFetch('/api/public/rider-age', { method: 'POST', inline: true, alone: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) })
+        return r.json().catch(() => ({ error: 'That was not saved. Please try again.' }))
+      }} />
       <div style={{ marginTop: 'auto', display: 'grid', gap: 12 }}>
         <p role="status" style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>{problem ?? (arrived ? (customer || 'The customer') + ' has been told you are at the door. Ask the shop to mark it delivered.' : sharing ? (customer || 'The customer') + ' can see you on the map. Keep this page open.' : 'The customer sees where you are only while this page is open and sharing. Nothing is saved.')}</p>
         {!sharing && !arrived && <button className="cx-f" style={{ ...big, background: CX.lime, color: CX.ink }} onClick={start}><MapPin size={19} aria-hidden /> Start and share my location</button>}

@@ -1,3 +1,4 @@
+import { spanAt } from '@/lib/trading-hours'
 import { allRows } from '@/lib/pos/read-all'
 import { redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -78,19 +79,9 @@ export default async function MenuBuilderPage() {
   // FIX-ROUND-6 P2 — the VENUE's wall clock (businesses.timezone; Melbourne fallback via date-au), not
   // hard-coded Sydney, which was 30 min-3 h wrong for SA, NT, QLD (summer) and WA venues.
   const venueWall = toAESTWallClock(new Date().toISOString(), biz.timezone as string | null | undefined)
-  const dow = venueWall.getUTCDay()
-  const nowMin = venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes()
-  const todayHours = hoursRows.find(h => h.day_of_week === dow && !h.is_closed && h.open_time && h.close_time)
-  let isOpenNow = false
-  let closesAt: string | null = null
-  if (todayHours && todayHours.open_time && todayHours.close_time) {
-    const [oh, om] = todayHours.open_time.split(':').map(Number)
-    const [ch, cm] = todayHours.close_time.split(':').map(Number)
-    if (nowMin >= oh * 60 + om && nowMin < ch * 60 + cm) {
-      isOpenNow = true
-      closesAt = todayHours.close_time
-    }
-  }
+  const openSpan = spanAt(hoursRows, venueWall.getUTCDay(), venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes())
+  const isOpenNow = !!openSpan
+  const closesAt: string | null = openSpan ? hoursRows.find(h => h.day_of_week === openSpan.dow)?.close_time ?? null : null
 
   const slug = (biz.slug as string | null) ?? bid
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site'

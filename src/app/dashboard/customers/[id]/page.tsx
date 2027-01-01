@@ -1,4 +1,5 @@
 'use client'
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -146,6 +147,7 @@ export default function CustomerProfilePage() {
           </div>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
+          <AskAboutLink compact type="crm_customer" id={String(id)} label={name} />
           {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? '#7FB897' : '#ef4444' }}>{saveMsg}</span>}
           {showWinbackButton && (
             <button onClick={() => setShowWinback(true)} className="px-4 py-1.5 text-sm rounded-lg font-medium"
@@ -194,12 +196,19 @@ export default function CustomerProfilePage() {
                 <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Points</span>
                 <span className="text-xs font-medium">{pts}</span>
               </div>
-              {coalesce(customer.account_balance as number, customer.current_balance_cents as number) > 0 && (
+              {coalesce(customer.account_balance as number) > 0 && (
                 <div className="flex justify-between mt-1">
                   <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Store credit</span>
                   <span className="text-xs font-medium" style={{ color: '#7FB897' }}>
-                    ${(coalesce(customer.account_balance as number) || coalesce(customer.current_balance_cents as number) / 100).toFixed(2)}
+                    ${coalesce(customer.account_balance as number).toFixed(2)}
                   </span>
+                </div>
+              )}
+              {/* MS-BOOK (M103) — this is what they owe the shop. It was shown as their store credit. */}
+              {coalesce(customer.current_balance_cents as number) > 0 && (
+                <div className="flex justify-between mt-1">
+                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Owes on account</span>
+                  <span className="text-xs font-medium">${(coalesce(customer.current_balance_cents as number) / 100).toFixed(2)}</span>
                 </div>
               )}
             </div>

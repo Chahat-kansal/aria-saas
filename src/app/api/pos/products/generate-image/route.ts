@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 import { noted } from '@/lib/db/saved'
+import { aiFetch } from '@/lib/ai/outbound'
 import sharp from 'sharp'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-fresh'
@@ -143,7 +144,7 @@ async function _POST(req: Request) {
   let openAiImageUrl: string
   try {
     const { default: OpenAI } = await import('openai')
-    const openai = new OpenAI({ apiKey: openaiKey })
+    const openai = new OpenAI({ apiKey: openaiKey, fetch: aiFetch as never })
     const categoryCtx = body.categoryName ? ' Category: ' + body.categoryName + '.' : ''
     const descCtx = body.description?.trim() ? ' ' + body.description.trim().slice(0, 120) + '.' : ''
     const prompt =

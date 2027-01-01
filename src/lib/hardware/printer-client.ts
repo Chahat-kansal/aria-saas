@@ -4,15 +4,21 @@
 declare global {
   interface USBDevice {
     productName: string | null
+    vendorId: number
+    productId: number
+    serialNumber?: string | null
     configuration: { interfaces: USBInterface[] } | null
     open(): Promise<void>
     close(): Promise<void>
     selectConfiguration(n: number): Promise<void>
     claimInterface(n: number): Promise<void>
+    releaseInterface(n: number): Promise<void>
     transferOut(endpoint: number, data: Uint8Array): Promise<{ status: 'ok' | 'stall' | 'babble' }>
+    transferIn(endpoint: number, length: number): Promise<{ status?: 'ok' | 'stall' | 'babble'; data?: DataView }>
   }
   interface USBInterface {
-    alternates: Array<{ endpoints: Array<{ direction: 'in' | 'out'; endpointNumber: number }> }>
+    interfaceNumber: number
+    alternates: Array<{ interfaceClass: number; endpoints: Array<{ direction: 'in' | 'out'; type: 'bulk' | 'interrupt' | 'isochronous'; endpointNumber: number }> }>
   }
   interface HIDDevice {
     productName: string
@@ -20,10 +26,19 @@ declare global {
     close(): Promise<void>
     sendReport(reportId: number, data: BufferSource): Promise<void>
   }
+  interface SerialPortLike {
+    getInfo(): { usbVendorId?: number; usbProductId?: number }
+    open(opt: { baudRate: number }): Promise<void>
+    close(): Promise<void>
+    readable: ReadableStream<Uint8Array> | null
+    writable: WritableStream<Uint8Array> | null
+  }
   interface Navigator {
     usb?: {
       requestDevice(opt: { filters: unknown[] }): Promise<USBDevice>
+      getDevices(): Promise<USBDevice[]>
     }
+    serial?: { requestPort(): Promise<SerialPortLike>; getPorts(): Promise<SerialPortLike[]> }
     hid?: {
       requestDevice(opt: { filters: unknown[] }): Promise<HIDDevice[]>
     }
@@ -40,6 +55,8 @@ export interface PrinterDevice {
   networkAddress?: string
   networkPort?: number
 }
+
+export const NO_NETWORK_PRINTING = 'A web page cannot send to a printer on the network by itself. Plug the printer into this till by USB, or add it to this device and use the print window.'
 
 let _activePrinter: PrinterDevice | null = null
 
@@ -93,15 +110,9 @@ export async function sendBytesToPrinter(printer: PrinterDevice, data: Uint8Arra
     return
   }
 
-  if (printer.connectionType === 'network' && printer.networkAddress) {
-    const resp = await fetch('/api/pos/hardware-proxy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream', 'x-printer-host': printer.networkAddress, 'x-printer-port': String(printer.networkPort ?? 9100) },
-      body: data.buffer as BodyInit,
-    })
-    if (!resp.ok) throw new Error(`Network print failed: ${resp.status}`)
-    return
-  }
+  // M66 — this posted to /api/pos/hardware-proxy, a route that never existed; and a server on the internet cannot reach a
+  // printer inside the shop anyway. A web page cannot open a plain network connection. So it says so.
+  if (printer.connectionType === 'network') throw new Error(NO_NETWORK_PRINTING)
 
   throw new Error('No active printer connection')
 }

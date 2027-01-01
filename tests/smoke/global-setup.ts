@@ -12,6 +12,8 @@
 import { chromium, type FullConfig } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { dbAdmin } from '../../e2e/helpers/supabase'
+import { prepareTestShop } from '../../e2e/helpers/test-shop'
 
 const AUTH_DIR = join(__dirname, '.auth')
 export const OWNER_STATE = join(AUTH_DIR, 'owner.json')
@@ -70,6 +72,7 @@ export default async function globalSetup(config: FullConfig) {
   if (!ownerEmail || !ownerPassword) {
     throw new Error('[smoke/global-setup] TEST_USER_EMAIL and TEST_USER_PASSWORD are required to run the smoke suite.')
   }
+  if (dbAdmin) await prepareTestShop(dbAdmin, ownerEmail)
   await loginAndSave(baseURL, ownerEmail, ownerPassword, OWNER_STATE)
 
   const adminEmail = process.env.TEST_ADMIN_EMAIL

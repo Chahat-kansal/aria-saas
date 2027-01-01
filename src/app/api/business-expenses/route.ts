@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { z } from 'zod';
+import { isMonthly } from '@/lib/money/made';
 import { validateOptionalBody } from '@/lib/api/validate';
 
 // M21 — the owner's full list of manual expenses (replace-all). The handler keeps its own row filtering.
@@ -31,11 +32,12 @@ async function _GET() {
   if (!bid) return NextResponse.json({ expenses: [] });
 
   const { data } = await allRows(supabase.from('business_expenses')
-    .select('id, label, amount, sort_order')
+    .select('id, label, amount, sort_order, expense_date, date, supplier_invoice_id, created_at')
     .eq('business_id', bid)
     .order('sort_order', { ascending: true }).order('id'));
 
-  return NextResponse.json({ expenses: data ?? [] });
+  // MS-MONEY — this list is the monthly costs. Receipts and dated bills live in the same table and are not monthly.
+  return NextResponse.json({ expenses: (data ?? []).filter(isMonthly).map(({ id, label, amount, sort_order }) => ({ id, label, amount, sort_order })) });
 }
 
 async function _PUT(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
@@ -53,9 +55,10 @@ async function _PUT(req: Request, _context: unknown, { businessId: bid }: Busine
   // then delete the old rows by id. A failed insert leaves the old list in place (it used to delete
   // first, unchecked, so a failed insert left zero rows).
   const { data: existing, error: existingErr } = await allRows(supabaseAdmin.from('business_expenses')
-    .select('id').eq('business_id', bid).order('id'));
+    .select('id, expense_date, date, supplier_invoice_id, created_at').eq('business_id', bid).order('id'));
   if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 });
-  const oldIds = (existing ?? []).map(r => r.id as string);
+  // Only the rows this list shows are replaced. Saving used to delete every receipt too, and write it back as a monthly cost.
+  const oldIds = (existing ?? []).filter(isMonthly).map(r => r.id as string);
 
   async function deleteOld(): Promise<NextResponse | null> {
     if (oldIds.length === 0) return null;

@@ -1,6 +1,6 @@
 'use client'
 import DictateInto from '@/components/voice/DictateInto'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import type { ModifierGroup, ModifierSelection } from '@/lib/pos/modifier-engine'
 import { validateSelections, computeLineUnitPrice, defaultSelections } from '@/lib/pos/modifier-engine'
 
@@ -15,28 +15,37 @@ interface Props {
   // renders with real data on the same tick it opens. Undefined (not just an
   // empty array) means "no prefetch available, fetch for yourself."
   initialGroups?: ModifierGroup[]
+  /** The product turned out to have no options (only asked when nothing was prefetched). The till carries on as if
+   *  it had known: sizes are still checked, and the item goes in the cart without a pop-up that has nothing in it. */
+  onNoOptions?: () => void
 }
 
-export default function ModifierPickerModal({ productId, productName, basePrice, onConfirm, onCancel, initialGroups }: Props) {
+export default function ModifierPickerModal({ productId, productName, basePrice, onConfirm, onCancel, initialGroups, onNoOptions }: Props) {
   const [groups, setGroups] = useState<ModifierGroup[]>(initialGroups ?? [])
   const [selections, setSelections] = useState<ModifierSelection[]>(initialGroups ? defaultSelections(initialGroups) : [])
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(initialGroups === undefined)
 
-  const load = useCallback(async () => {
-    const r = await fetch(`/api/pos/product-modifier-groups?product_id=${productId}`)
-    const d = await r.json()
-    const g: ModifierGroup[] = d.groups ?? []
-    setGroups(g)
-    setSelections(defaultSelections(g))
-    setLoading(false)
-  }, [productId])
   useEffect(() => {
     // POS-MODIFIER-SPEED-1 — only the fallback (cache-miss) path fetches; the
     // prefetched path already has real data and must never refetch on open.
-    if (initialGroups === undefined) load()
+    if (initialGroups !== undefined) return
+    let live = true
+    const load = async () => {
+      const r = await fetch(`/api/pos/product-modifier-groups?product_id=${productId}`)
+      const d = await r.json()
+      if (!live) return
+      // Only a real answer of "none" may skip the sheet: a failed read must not sell an item without its options.
+      if (r.ok && Array.isArray(d.groups) && d.groups.length === 0 && onNoOptions) { onNoOptions(); return }
+      const g: ModifierGroup[] = d.groups ?? []
+      setGroups(g)
+      setSelections(defaultSelections(g))
+      setLoading(false)
+    }
+    void load()
+    return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load])
+  }, [productId])
 
   function toggleModifier(group: ModifierGroup, modifier: ModifierGroup['modifiers'][number]) {
     setSelections(prev => {

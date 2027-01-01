@@ -34,6 +34,8 @@ Sources folded in: ARIA-MASTER-ORDER (13 phases, 8 Aug) · ARIA-NCR-BUILD-ORDER 
 
 **Standing rules that apply to every sprint below** — do not restate them per sprint, they are in CLAUDE.md: RULE 0 extend-never-remove · nothing is ever cut, deferred means later · Claude Code writes NO DDL (propose, founder applies via MCP, then commit byte-identical) · preflight before every sprint, report what already exists · one commit per phase · tsc 0 + build 0 + BUILD_EXIT read from the log · every rail carries an anti-vacuity assertion · mutation checks must be proven able to fail · money/sending/authorisation/personal-data = PARK · observed output beats static analysis.
 
+**Before starting any row read `INDEX-TRUTH.md`: what is really built, and which chat has taken which row.**
+
 **Status key:** ✅ done · ▶ next · ⏸ blocked on a founder action · ○ not started
 
 ---
@@ -68,7 +70,7 @@ Sources folded in: ARIA-MASTER-ORDER (13 phases, 8 Aug) · ARIA-NCR-BUILD-ORDER 
 |---|---|---|---|---|
 | M14 | **SURCHARGE-BAN-1** | model the margin hit per menu item net of the new interchange caps (8c/0.16% debit, 0.3% credit, 1.0% foreign from Apr 2027) · propose new prices, owner approves · push to menu boards/ESL · receipts + checkout copy compliant · least-cost routing awareness | **1 Oct 2026** | ✅ done — was: after M13 |
 | M15 | **PAYDAY-SUPER-1** | ⚠️ **already in force since 1 Jul 2026** — super due within 7 business days of wages; the ~13-week float is gone. Model the daily liability from rostered hours; surface the cash-flow shift; pre-fund view | **passed** | ✅ 27 Dec 2026 — `RUN-M15.md` |
-| M16 | **ADM-DISCLOSURE-1** | APP 1.7–1.9 automated-decision transparency statement; meaningful human review designed in — the propose-then-approve loop IS the artefact; penalties to $50m | **10 Dec 2026** | ▶ next, taken by the FINISH/TRY-OUT chat 27 Dec 2026 |
+| M16 | **ADM-DISCLOSURE-1** | APP 1.7–1.9 automated-decision transparency statement; meaningful human review designed in — the propose-then-approve loop IS the artefact; penalties to $50m | **10 Dec 2026** | ✅ 1 Jan 2027 — `RUN-M16.md`, `RUN-M16B.md`; two longer notices are drafts for an adviser |
 
 
 ### THE BRAIN — after the dated block, before any Aria Works or feature sprint

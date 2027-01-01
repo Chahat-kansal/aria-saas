@@ -9,6 +9,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 import { sendSMS } from '@/lib/clicksend'
+import { payReady } from '@/lib/payments/pay'
+import { publicOrigin } from '@/lib/public/site-url'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -116,7 +118,11 @@ async function _POST(req: Request) {
   const { data: lineRows } = await supabaseAdmin
     .from('invoice_line_items').select('*').eq('invoice_id', invoiceId).order('position')
 
-  const rawHtml = buildInvoiceHtml(biz, inv, lineRows ?? [])
+  // MS-MONEY (M100) — the private link is made before the invoice is written, so the email can carry it. Only said when the business can be paid by card.
+  const viewToken = (inv.signature_token as string | null) ?? crypto.randomUUID()
+  const cardReady = await payReady(inv.business_id).then(r => r.ok).catch(() => false)
+  const payLine = cardReady ? '<p style="margin-top:24px;text-align:center;"><a href="' + publicOrigin() + '/invoice/' + invoiceId + '?t=' + viewToken + '" style="display:inline-block;padding:14px 28px;background:#2D5240;color:#fff;border-radius:8px;font-size:15px;font-weight:700;text-decoration:none;">See this invoice and pay by card</a></p>' : ''
+  const rawHtml = buildInvoiceHtml(biz, inv, lineRows ?? []).replace('<p style="margin-top:32px;font-size:11px', () => payLine + '<p style="margin-top:32px;font-size:11px')
   const pixelUrl = (process.env.NEXT_PUBLIC_APP_URL ?? '') + '/api/invoices/track/' + invoiceId
   const html = rawHtml.replace('</body>', '<img src="' + pixelUrl + '" width="1" height="1" style="display:none;"><br></body>')
 
@@ -214,7 +220,7 @@ async function _POST(req: Request) {
     updated_at: new Date().toISOString(),
   }
   if (!inv.signature_token) {
-    sendUpdate.signature_token = crypto.randomUUID()
+    sendUpdate.signature_token = viewToken
   }
   const { data: updated, error: updateErr } = await supabaseAdmin.from('invoices').update(sendUpdate).eq('id', invoiceId).select('*').single()
 

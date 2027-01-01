@@ -151,3 +151,21 @@ describe('the rules page', () => {
     const d = await (await (GET as () => Promise<Response>)()).json() as J; expect(d.areas.map((a: J) => a.name)).toEqual(['Bar']); expect(d.jobs).toEqual(['Barista'])
   })
 })
+
+describe('MS-OFF-SWITCH: on and then off through the owner’s own route', () => {
+  const set = async (x: J) => expect((await post(POST, { action: 'settings', ...x })).status).toBe(200), ID = '44444444-4444-4444-8444-444444444444'
+  const swap = async () => {
+    rowsOf('pos_rosters').length = 0; rowsOf('shift_swaps').length = 0; roster([shift('a', SAM, '2026-12-16', '08:00', '12:00', { role: 'Barista' })])
+    rowsOf('shift_swaps').push({ id: ID, business_id: 'b1', requester_id: SAM, target_id: MIA, shift_date: '2026-12-16', status: 'pending', created_at: '2026-12-13T00:00:00Z', notes: JSON.stringify({ v: 1, kind: 'offer', peer: 'waiting', message: null, shift: { shift_id: 'a', break_minutes: 0, week_start: WEEK, start: '2026-12-16T08:00:00', end: '2026-12-16T12:00:00', role: 'Barista' } }) })
+    const r = await answerRequest('b1', MIA, ID, 'yes'); return { r, who: ((rowsOf('pos_rosters')[0].shifts as J[])[0]).staff_member_id }
+  }
+  it('swaps', async () => {
+    await set({ swap_auto: true, swap_auto_max_cents: 0 }); const on = await swap(); expect(on, JSON.stringify(on)).toMatchObject({ r: { ok: true, went_through: true }, who: MIA })
+    await set({ swap_auto: false }); const off = await swap(); expect(off).toEqual({ r: { ok: true }, who: SAM }); expect(rowsOf('shift_swaps')[0].status).toBe('pending')
+  })
+  it('the stops', async () => {
+    rowsOf('staff_documents').push({ id: 'd1', business_id: 'b1', staff_id: SAM, document_type: 'food_safety', document_name: 'Food safety', expiry_date: '2026-12-10', uploaded_at: '2025-01-01' })
+    const week = { week_start: WEEK, shifts: [shift('a', SAM, '2026-12-16', '08:00', '12:00')] }
+    await set({ block_lapsed: true }); expect((await post(publish, week)).status).toBe(409); await set({ block_lapsed: false }); expect((await post(publish, week)).status).toBe(200)
+  })
+})

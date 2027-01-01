@@ -232,6 +232,8 @@ export const BUSINESS_INTENT_RE = new RegExp([
   // match none):
   //   the owner's own money/compliance ("my BAS", "my super", "our wages")
   String.raw`\b(my|our)\s+(bas|gst|super|tax|wages|payroll|award|margins?|profit|numbers|figures|takings|rates?)\b`,
+  //   MS-MONEY — what the business made ("how much did I make today", "are we making money")
+  String.raw`\b(did|have|are|am)\s+(i|we)\s+(make|made|making)\b[^?.!]{0,20}\b(today|yesterday|this week|last week|so far|money|a profit|a loss)\b|\bsafe to spend\b|\bhow long (will|does|can) (my|our|the) cash\b`,
   //   the venue's own hours ("are we open", "what time do we close")
   String.raw`\b(we|i)\s+(open|opening|closed|close|closing|trading)\b`,
   //   holidays and countdowns that depend on the venue's state and clock

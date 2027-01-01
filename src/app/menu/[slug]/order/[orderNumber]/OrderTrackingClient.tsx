@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import type { ShopWords } from '@/lib/public/shop-words'
 import { drinkLook } from '@/lib/cx/drink-look'
 import { foodPicture } from '@/lib/cx/food-picture'
@@ -92,6 +93,7 @@ interface Props {
   fulfillmentType: string
   notes: string | null
   businessName: string
+  logoUrl?: string | null
   slug: string
   initialPickedUpAt: string | null
   /** S-ORD-CONFIRM — stripe_payment_status from the order ROW, so the first paint is already truthful. */
@@ -132,7 +134,7 @@ function itemEmoji(name?: string): string | null {
 
 export default function OrderTrackingClient({
   orderId, initialStatus, orderNumber, customerName, total,
-  estimatedReadyAt: initialEta, items, fulfillmentType, notes, businessName, slug, initialPickedUpAt,
+  estimatedReadyAt: initialEta, items, fulfillmentType, notes, businessName, logoUrl = null, slug, initialPickedUpAt,
   initialPaymentStatus, readyMinutes, points: loyaltyPoints, createdAt, timeZone, receiptUrl, words, deliveryFee = 0, firstItem = null, riderChannel = null,
 }: Props) {
   const delivery = fulfillmentType === 'delivery'
@@ -314,6 +316,7 @@ export default function OrderTrackingClient({
 
       {/* Header */}
       <div style={{ padding: '32px 20px 0', textAlign: 'center' }}>
+        <ShopLogo src={logoUrl} size={48} style={{ margin: '0 auto 10px' }} />
         <div style={{ fontSize: 13, color: MUTED, fontWeight: 500, marginBottom: 8 }}>
           {'Order ' + orderNumber + ' · ' + businessName}
         </div>

@@ -1,6 +1,8 @@
 'use client'
 /** CX-APP-2 — the food as ordered. Each layer is a real cut-out; "apart" lifts them off each other and names them. */
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
+// Ours, not framer's: framer's answers at once, so a phone set to reduce motion drew something else than the server and React threw the page away.
+import { useReducedMotion } from '@/lib/motion'
 import type { FoodLayer, FoodPicture } from '@/lib/cx/food-picture'
 
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"

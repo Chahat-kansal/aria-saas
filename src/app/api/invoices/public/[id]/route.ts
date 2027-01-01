@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { payReady } from '@/lib/payments/pay'
 import { getBusinessAddress } from '@/lib/business-address'
 
 async function _GET(req: Request, { params }: { params: { id: string } }) {
@@ -46,7 +47,9 @@ async function _GET(req: Request, { params }: { params: { id: string } }) {
     runLater(supabaseAdmin.from('invoices').update({ viewed_at: new Date().toISOString() }).eq('id', params.id), 'invoice view')
   }
 
-  return NextResponse.json({ invoice: inv, business: bizWithFullAddress, lines: lines ?? [] })
+  // MS-MONEY (M100) — can this business be paid by card? A failed look shows no button, never a broken one.
+  const card_pay = inv.status === 'paid' ? false : await payReady(inv.business_id).then(r => r.ok).catch((e: Error) => { console.error('[invoice] card payment unknown:', e.message); return false })
+  return NextResponse.json({ invoice: inv, business: bizWithFullAddress, lines: lines ?? [], card_pay })
 }
 
 export const GET = withErrorCapture('invoices/public/[id]', _GET)

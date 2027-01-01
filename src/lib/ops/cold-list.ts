@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import {
   WRITER_REGISTRY, classifyWriter, classifyCron, sortColdest,
@@ -35,7 +36,7 @@ const TARGET_QUERIES: Record<string, { table: string; timeColumn: string; filter
   'aria_skills (kind=agent)': { table: 'aria_skills', timeColumn: 'created_at', filter: q => q.eq('kind', 'agent') },
   'stripe_events': { table: 'stripe_events', timeColumn: 'received_at' },
   'aria_conversation_summaries': { table: 'aria_conversation_summaries', timeColumn: 'created_at' },
-  'aria_advice_weights': { table: 'aria_advice_weights', timeColumn: 'updated_at' },
+  'aria_advice_weights': { table: 'aria_advice_weights', timeColumn: 'last_updated_at' },
   'aria_action_log': { table: 'aria_action_log', timeColumn: 'executed_at' },
   'aria_task_outputs': { table: 'aria_task_outputs', timeColumn: 'created_at' },
 }
@@ -79,11 +80,10 @@ export async function buildColdList(now: Date = new Date()): Promise<ColdListRep
   // CRONS — registered jobs vs what has actually logged a run.
   const crons: CronVerdict[] = []
   try {
-    const { data: rows } = await supabaseAdmin
+    const { data: rows } = await allRows(supabaseAdmin
       .from('cron_logs')
       .select('job_name, started_at, status')
-      .order('started_at', { ascending: false })
-      .limit(5000)
+      .order('started_at', { ascending: false }).order('id'))
 
     const byJob = new Map<string, { runs: number; lastRunAt: string | null; failures: number }>()
     for (const r of (rows ?? []) as Array<{ job_name: string; started_at: string; status: string }>) {

@@ -31,6 +31,12 @@ export function breakMinutes(raw: unknown, until: string): number {
   // TEAM-3 — an unpaid break is counted in whole minutes, rounded DOWN: 29 min 40 s off the floor is 29 unpaid minutes, not 30.
   return Math.floor(breaksOf(raw).reduce((m, b) => m + Math.max(0, Date.parse(b.end ?? until) - Date.parse(b.start)), 0) / 60_000 + 1e-6)
 }
+/**
+ * BREAK-KEEP-1 — break minutes on the row that no tap accounts for: a manager typed them on a shift still running. The next break tap, or the
+ * clock-out, counted taps only and wiped them, which paid the person for the break.
+ */
+export const typedMinutes = (row: Pick<ClockRow, 'break_minutes' | 'allowances'>): number =>
+  Math.max(0, (Number(row.break_minutes) || 0) - breakMinutes(entriesOf(row.allowances).filter(e => e.type !== 'break' || !!(e as BreakEntry).end), new Date().toISOString()))
 export function clockState(row: Pick<ClockRow, 'clock_in' | 'clock_out' | 'allowances'> | null, now: string): 'out' | 'working' | 'on_break' | 'missed_out' {
   if (!row || row.clock_out) return 'out'
   if (Date.parse(now) - Date.parse(row.clock_in) > LONGEST_SHIFT_HOURS * 3600_000) return 'missed_out'
@@ -105,7 +111,7 @@ export async function runClock(who: Who, a: ClockAction, now = new Date(), opts:
   if (a.action === 'break_end') {
     if (state !== 'on_break') return no('You are not on a break.')
     const next = closed(at)
-    return save({ allowances: [...next, ...extra], break_minutes: breakMinutes(next, at) })
+    return save({ allowances: [...next, ...extra], break_minutes: breakMinutes(next, at) + typedMinutes(open) })
   }
   let out = at
   if (a.action === 'missed_out') {
@@ -118,7 +124,7 @@ export async function runClock(who: Who, a: ClockAction, now = new Date(), opts:
   let next = closed(out).filter(e => e.type !== 'break' || (e as BreakEntry).start < out)
   const typedBreak = Math.round(Number(a.break_minutes) || 0)
   if (typedBreak < 0 || typedBreak > 180) return no('Enter a break between 0 and 180 minutes.', 400)
-  const mins = breaksOf(next).length ? breakMinutes(next, out) : typedBreak
+  const byManager = typedMinutes(open), mins = breaksOf(next).length ? breakMinutes(next, out) + byManager : Math.max(typedBreak, byManager)
   if (a.action === 'missed_out') next = [...next, { type: 'finish_entered_later', at }]
   const hours = computeHours(open.clock_in, out, mins)
   // Hours × the rate on file, the same contract every other clock-out has: payroll applies the award to it once.

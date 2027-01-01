@@ -6,7 +6,7 @@ test.describe('Orders (Smart Order Builder)', () => {
     await expect(
       page.getByRole('heading', { name: /orders|purchase orders/i })
     ).toBeVisible()
-    await expect(page.locator('text=/Application error|500/i')).toHaveCount(0)
+    await expect(page.locator('text=/Application error|internal server error|POS error/i')).toHaveCount(0)
   })
 
   test('new order page loads with product search', async ({ authedPage: page }) => {

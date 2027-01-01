@@ -1,4 +1,6 @@
 import { allRows } from '@/lib/pos/read-all'
+import { nextShopHour } from '@/lib/social/post-time'
+import { venueDayTime } from '@/lib/ui/venue-time'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -42,7 +44,7 @@ async function _POST(req: NextRequest) {
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses')
-    .select('id,name,industry,suburb,state:business_state')
+    .select('id,name,industry,suburb,state:business_state,timezone')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
@@ -140,22 +142,11 @@ Respond with JSON only, no markdown:
 
   // Schedule for next optimal posting time
   // Cafe: 8am next weekday; Liquor/retail: 5pm Thursday-Friday; others: 10am
-  const now = new Date()
-  const scheduled = new Date(now)
-  scheduled.setDate(scheduled.getDate() + 1)
-  scheduled.setMinutes(0); scheduled.setSeconds(0)
-  if (['cafe', 'bakery'].includes(biz.industry ?? '')) {
-    scheduled.setHours(8)
-  } else if (['liquor', 'retail', 'convenience'].includes(biz.industry ?? '')) {
-    scheduled.setHours(17)
-    // Push to Thursday if weekend
-    if ([0,1,2].includes(scheduled.getDay())) {
-      const daysToThursday = (4 - scheduled.getDay() + 7) % 7 || 7
-      scheduled.setDate(scheduled.getDate() + daysToThursday)
-    }
-  } else {
-    scheduled.setHours(10)
-  }
+  // M180 — on the shop's clock (it was the server's, UTC). Shops: the next Wednesday to Saturday, as before.
+  const tz = (biz as { timezone?: string | null }).timezone
+  const scheduled = ['cafe', 'bakery'].includes(biz.industry ?? '') ? nextShopHour(8, tz)
+    : ['liquor', 'retail', 'convenience'].includes(biz.industry ?? '') ? nextShopHour(17, tz, [3, 4, 5, 6])
+    : nextShopHour(10, tz)
 
   if (bodyParsed.data.save === false) return NextResponse.json({ ok: true, caption, hashtags })
 
@@ -171,7 +162,7 @@ Respond with JSON only, no markdown:
       image_prompt,
       status: 'draft',
       approval_status: 'pending',
-      scheduled_for: scheduled.toISOString(),
+      scheduled_for: scheduled,
       aria_reasoning: reasoning,
       industry_context: `Auto-generated growth post. Angle: ${angle}. Week revenue: $${weekRevenue.toFixed(0)}.`,
     })
@@ -183,8 +174,8 @@ Respond with JSON only, no markdown:
     ok: true,
     post: inserted,
     angle,
-    scheduled_for: scheduled.toISOString(),
-    message: `Growth post created for ${targetPlatform}. Tap Approve to schedule it for ${scheduled.toLocaleDateString('en-AU', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.`,
+    scheduled_for: scheduled,
+    message: `Growth post created for ${targetPlatform}. Tap Approve to schedule it for ${venueDayTime(scheduled, tz)}.`,
   })
 }
 

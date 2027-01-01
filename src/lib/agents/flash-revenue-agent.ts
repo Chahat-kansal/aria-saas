@@ -1,3 +1,5 @@
+import { isOvernight, spanAt, type HoursRow } from '@/lib/trading-hours'
+import { offerBlocked, wholeShopOfferBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -96,10 +98,18 @@ export class FlashRevenueAgent extends BaseAgent {
     };
 
     // STEP 1 — Trading hours check, on the shop's own clock
-    const aestHour = nowAEST(await resolveBusinessTimezone(business_id)).getUTCHours();
+    const wall = nowAEST(await resolveBusinessTimezone(business_id)), aestHour = wall.getUTCHours();
     const tradingStart = config.trading_hours_start ?? 7;
     const tradingEnd = config.trading_hours_end ?? 22;
-    if (aestHour < tradingStart || aestHour >= tradingEnd) {
+    let trading = tradingEnd > tradingStart ? aestHour >= tradingStart && aestHour < tradingEnd : aestHour >= tradingStart || aestHour < tradingEnd;
+    if (config.trading_hours_start == null && config.trading_hours_end == null) {
+      // A shop that closes after midnight goes by its own hours. Every other shop keeps 7 to 22.
+      const { data: hours, error: hoursErr } = await supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', business_id);
+      if (hoursErr) console.error('[flash-revenue] opening hours unread, 7 to 22 used:', hoursErr.message);
+      const rows = (Array.isArray(hours) ? hours : []) as HoursRow[];
+      if (rows.some(isOvernight)) trading = !!spanAt(rows, wall.getUTCDay(), aestHour * 60 + wall.getUTCMinutes());
+    }
+    if (!trading) {
       return { decisions: [], errors: [], duration_ms: Date.now() - t0 };
     }
 
@@ -252,7 +262,7 @@ Return ONLY valid JSON with no markdown.`;
 
     // STEP 7 — Execute intervention
     const expiresAt = new Date(Date.now() + (intervention.expires_minutes ?? 60) * 60000);
-    const mode = config.mode ?? 'suggest';
+    const mode = settings.mayAct ? 'auto' : 'suggest'; // the shop-wide setting counts too (switch.ts)
     let targetCount = 0;
     const interventionData: Record<string, unknown> = { reasoning: intervention.reasoning };
 
@@ -803,6 +813,8 @@ Return ONLY valid JSON with no markdown.`;
     interventionData: Record<string, unknown>,
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
+    const wholeShop = await wholeShopOfferBlocked(business_id, { product_ids: null, percent_off: choice.discount_pct });
+    if (wholeShop) { interventionData.promotion_skipped = wholeShop; return 0; }
     const { data: promo, error } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
@@ -835,6 +847,8 @@ Return ONLY valid JSON with no markdown.`;
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     if (!choice.product_ids?.length) return 0;
+    const blocked = await offerBlocked(business_id, { product_ids: choice.product_ids, percent_off: choice.discount_pct });
+    if (blocked) { interventionData.promotion_skipped = blocked; return 0; }
 
     const primaryProduct = choice.product_ids[0];
     const bundleProduct = choice.product_ids[1] ?? null;
@@ -923,6 +937,8 @@ Return ONLY valid JSON with no markdown.`;
         .eq('business_id', business_id), 'pos_products update');
     }
 
+    const blocked = choice.product_ids?.length ? await offerBlocked(business_id, { product_ids: choice.product_ids, percent_off: choice.discount_pct }) : await wholeShopOfferBlocked(business_id, { product_ids: null, percent_off: choice.discount_pct });
+    if (blocked) { interventionData.promotion_skipped = blocked; return 0; }
     const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
@@ -956,6 +972,8 @@ Return ONLY valid JSON with no markdown.`;
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     // Loyalty-member-only promotion
+    const wholeShop = await wholeShopOfferBlocked(business_id, { product_ids: null, percent_off: choice.discount_pct });
+    if (wholeShop) { interventionData.promotion_skipped = wholeShop; return 0; }
     const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({

@@ -94,6 +94,7 @@ export default function PromotionsPage() {
   const { products } = usePickables(showAdd);
   const [aiSuggestion, setAiSuggestion] = useState<Record<string, unknown> | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiReason, setAiReason] = useState<string | null>(null);
 
   async function getAiSuggestion() {
     setAiLoading(true);
@@ -101,6 +102,7 @@ export default function PromotionsPage() {
       const res = await fetch('/api/aria/promo-suggest', { method: 'POST' });
       const d = await res.json();
       setAiSuggestion(d.suggestion ?? null);
+      setAiReason(d.suggestion ? null : typeof d.reason === 'string' ? d.reason : null);
     } catch { /* silent */ }
     setAiLoading(false);
   }
@@ -231,6 +233,8 @@ export default function PromotionsPage() {
           ))}
         </div>
 
+        {aiReason && <p role="status" style={{ fontSize: 13, color: C.muted, margin: '0 0 16px' }}>{aiReason}</p>}
+
         {/* AI suggestion card — Sprint Intel v2 field names */}
         {(() => {
           const s = aiSuggestion
@@ -251,6 +255,7 @@ export default function PromotionsPage() {
                     {impact > 0 ? ` · Est. +A$${impact.toFixed(0)} revenue` : ''}
                     {s!.confidence ? ` · ${String(s!.confidence)} confidence` : ''}
                   </p>
+                  {((s!.check as { says?: string[] } | null)?.says ?? []).map(x => <p key={x} style={{ fontSize: 13, color: x.startsWith('Problem') ? '#B91C1C' : C.text, margin: '6px 0 0' }}>{x}</p>)}
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                   <button onClick={() => { sessionStorage.setItem('aria_promo_suggestion', JSON.stringify(s)); window.location.href = '/pos/promotions/new'; }}

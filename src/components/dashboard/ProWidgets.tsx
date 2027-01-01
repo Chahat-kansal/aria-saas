@@ -20,7 +20,7 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
 
   // FIX-SWEEP-A P12 — `days=1` is the venue's today, worked out by the server on every poll (it was the browser's UTC date,
   // fixed at mount, so the ticker also never rolled over at midnight).
-  const today = useRead<{ summary?: { total_revenue?: number; transaction_count?: number } | null }>('/api/pos/reports?days=1', { what: 'today’s sales', every: 60_000 })
+  const today = useRead<{ summary?: { total_revenue?: number; transaction_count?: number } | null; trading_day?: string }>('/api/pos/reports?days=1', { what: 'today’s sales', every: 60_000 })
   useEffect(() => {
     if (!today.data) return
     const rev = today.data.summary?.total_revenue ?? 0
@@ -63,7 +63,7 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
   return (
     <div style={{ ...CARD, border: `1px solid ${flash ? G : 'rgba(255,255,255,0.07)'}`, background: flash ? 'rgba(29,158,117,0.1)' : '#13131a', transition: 'all 0.4s ease' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-        <span style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.55)' }}>Live revenue today</span>
+        <span style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.55)' }}>Live revenue today{today.data?.trading_day ? ` (${today.data.trading_day})` : ''}</span>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: G, display: 'inline-block', animation: 'pulse 2s infinite' }} />
       </div>
       <div style={{ fontSize: 28, fontWeight: 700, color: flash ? G : '#fff', transition: 'color 0.4s', lineHeight: 1 }}>

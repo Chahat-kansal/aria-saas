@@ -1,14 +1,15 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   const since = new Date(Date.now() - 7 * 86400000).toISOString()
-  const { data } = await supabaseAdmin.from('customer_hub_clicks')
-    .select('target').eq('business_id', bid).gte('created_at', since).limit(5000)
+  const { data } = await allRows(supabaseAdmin.from('customer_hub_clicks')
+    .select('target').eq('business_id', bid).gte('created_at', since).order('id'))
 
   const rows = data ?? []
   const visits = rows.filter(r => r.target === 'hub_view').length

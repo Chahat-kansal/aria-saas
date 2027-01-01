@@ -1,8 +1,10 @@
 'use client'
-import { fromTypedTime, venueYmd } from '@/lib/ui/venue-time'
+import { fromTypedTime, venueTime, venueYmd } from '@/lib/ui/venue-time'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { useRead } from '@/lib/query/use-read'
+import { platformName } from '@/lib/social/can-post'
 import { scheduleCalendarPost, normaliseCalendarPost } from './schedule-post'
 
 interface ScheduledPost {
@@ -47,6 +49,9 @@ export default function SocialCalendarPage() {
   const [newPostPlatform, setNewPostPlatform] = useState('instagram')
   const [newPostDate, setNewPostDate] = useState('')
   const [showScheduler, setShowScheduler] = useState(false)
+  // M180 — which platforms are connected, so a post that cannot go out says so before it is written. null = not known yet.
+  const connected = useRead<{ platforms?: string[] }>(business?.id && showScheduler ? '/api/social/connections?business_id=' + business.id : null, { what: 'your connections' }).data?.platforms ?? null
+  const notConnected = connected !== null && !connected.includes(newPostPlatform)
 
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -159,12 +164,17 @@ export default function SocialCalendarPage() {
               {generating ? '✨ Writing...' : '✨ AI Generate'}
             </button>
           </div>
+          {notConnected && (
+            <p role="status" style={{ fontSize: 13, lineHeight: 1.5, color: '#F59E0B', margin: '0 0 10px' }}>
+              {platformName(newPostPlatform)} is not connected, so a post cannot go out there. <a href="/dashboard/social/connect" style={{ color: 'inherit', fontWeight: 700 }}>Connect it</a> first.
+            </p>
+          )}
           <textarea value={newPostContent} onChange={e => setNewPostContent(e.target.value)} rows={4}
             placeholder="Write your post content or use AI Generate..."
             style={{ width: '100%', padding: '10px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid ' + C.border, borderRadius: 8, color: C.text, fontSize: 13, fontFamily: 'inherit', resize: 'vertical', outline: 'none', boxSizing: 'border-box', marginBottom: 10 }} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={schedulePost} disabled={!newPostContent.trim() || !newPostDate}
-              style={{ padding: '9px 20px', borderRadius: 8, border: 'none', background: newPostContent.trim() && newPostDate ? C.green : 'rgba(255,255,255,0.06)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <button onClick={schedulePost} disabled={!newPostContent.trim() || !newPostDate || notConnected}
+              style={{ padding: '9px 20px', borderRadius: 8, border: 'none', background: newPostContent.trim() && newPostDate && !notConnected ? C.green : 'rgba(255,255,255,0.06)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
               Schedule Post
             </button>
             <button onClick={() => setShowScheduler(false)}
@@ -254,7 +264,7 @@ export default function SocialCalendarPage() {
                           {p.status}
                         </span>
                         <span style={{ fontSize: 10, color: C.dim, marginLeft: 'auto' }}>
-                          {new Date(p.scheduled_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
+                          {venueTime(p.scheduled_at, business?.timezone)}
                         </span>
                       </div>
                       <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>{p.content.slice(0, 140)}{p.content.length > 140 ? '...' : ''}</p>
@@ -286,7 +296,7 @@ export default function SocialCalendarPage() {
                 <p style={{ fontSize: 13, color: C.text, lineHeight: 1.5, marginBottom: 4 }}>{p.content.slice(0, 200)}{p.content.length > 200 ? '...' : ''}</p>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <span style={{ fontSize: 11, color: C.dim }}>
-                    {new Date(p.scheduled_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })} at {new Date(p.scheduled_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(p.scheduled_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })} at {venueTime(p.scheduled_at, business?.timezone)}
                   </span>
                   <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 99, background: STATUS_COLORS[p.status] + '20', color: STATUS_COLORS[p.status] }}>
                     {p.status}

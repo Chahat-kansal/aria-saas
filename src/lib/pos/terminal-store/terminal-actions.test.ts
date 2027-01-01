@@ -12,6 +12,7 @@
  * The full old-page/new-page replay (real components, real clicks) is
  * `node scripts/pos/terminal-replay.mjs --base=<ref>`.
  */
+import { alcoholStop, rememberAlcoholHours } from '@/lib/licence/alcohol';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { paysFor } from '@/lib/loyalty/point-rewards';
 import { readFileSync } from 'fs';
@@ -42,15 +43,23 @@ let rawFetches = 0;
  *  - setAvailability is a request the old till did not have;
  *  - setProductPrice used to be sent without the product's id in the URL and was always refused (400);
  *  - redeemLoyalty also names the reward rule, so the server takes the rule's own price;
+ *  - loadAccounts (MS-BOOK) is asked only in a shop with trade accounts;
  *  - emailReceipt goes to the customer of the sale, not to the (already cleared) current customer.
  */
-const ADDED = ['setAvailability', 'recordShares'];
+const ADDED = ['setAvailability', 'recordShares', 'writeDown', 'loadRegisterAgain', 'loadCustomerPrices', 'loadAccounts'];
 {
   const at = (re: RegExp) => requestCalls.findIndex(c => re.test(c));
   const after = at(/^terminalActions\.loadSale\(/) + 1;
   if (requestCalls[after] === 'terminalActions.loadProducts()') requestCalls.splice(after, 1); // POS-1: stock is read again after a refund
   for (const name of ADDED) requestCalls.splice(at(new RegExp(`^terminalActions\\.${name}\\(`)), 1);
   const [sale] = requestCalls.splice(at(/^terminalActions\.sendSale\(/), 1);
+  // M62: the register is opened and closed through register-outbox.ts, which adds the id and the moment (register-offline.test.ts).
+  // What the PAGE hands it is compared with what it used to send.
+  requestCalls.splice(at(/^terminalActions\.openRegister\(/), 1); requestCalls.splice(at(/^terminalActions\.closeRegister\(/), 1);
+  const handed = (what: 'open' | 'close') => { const m = new RegExp(`registerRef\\.current!\\.${what}\\((\\{.*\\})\\);`).exec(PAGE); if (!m) throw new Error('the page no longer hands over: ' + what); return m[1]; };
+  const slot = (re: RegExp) => baseline.calls.findIndex(c => re.test(c));
+  requestCalls.splice(slot(/'\/api\/pos\/sessions', \{ method: 'POST'/), 0, `terminalActions.openRegister(${handed('open')})`);
+  requestCalls.splice(slot(/closing_float/), 0, `terminalActions.closeRegister(${handed('close')})`);
   requestCalls.splice(baseline.calls.findIndex(c => c.includes("'/api/pos/sale'") && c.includes('body: saleBody')), 0, sale);
 }
 /**
@@ -152,7 +161,11 @@ describe('M22 sale path — processSale never waits for the network', () => {
       unsavedRef: { current: createUnsavedSales({ send: b => terminalActions.sendSale(b), afterSave: async () => {}, currentBusiness: () => 'b1' }) },
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
-      businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
+      businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, accountTokenRef: { current: null }, onAccountCents: () => 0, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
+      sayBigDiscount: () => {}, manualDiscountAmt: 0, // M95: says nothing unless the owner turned it on (announce.test.ts)
+      sentPrice: () => ({}), // M107: nothing for an ordinary line (customer-price.test.ts)
+      hw: { sold: () => events.push('printer and drawer') }, // M66: after everything, and nothing waits for it
+      alcoholStop, askAlcoholHours: () => { events.push('asked about the hours'); return new Promise(() => {}); }, // M224: no hours set, so nothing is asked and nothing waits
       dayCart: [], dayAmt: 0, // POS-2: no weekend or holiday surcharge today
       billOf, alreadyPaid, withBillLines, // POS-2: an ordinary order goes through them untouched
       paysFor, addUp: () => 0, splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
@@ -176,9 +189,17 @@ describe('M22 sale path — processSale never waits for the network', () => {
   it('in ONE synchronous run: lock, receipt, confirm screen, clear cart, unlock — then the request goes out', async () => {
     const { events, done } = sell();
     // No await yet: everything below already happened inside the tap.
-    expect(events).toEqual(['setProcessing(true)', 'setProducts(updater)', 'setShowReceipt(object)', 'setTerminalView(confirm)', 'clearSale', 'setProcessing(false)', 'ching', 'kept on device', 'send /api/pos/sale']);
+    expect(events).toEqual(['setProcessing(true)', 'setProducts(updater)', 'setShowReceipt(object)', 'setTerminalView(confirm)', 'clearSale', 'setProcessing(false)', 'ching', 'kept on device', 'send /api/pos/sale', 'printer and drawer']);
     await done; // resolves although the server never answers
-    expect(events.length).toBe(9);
+    expect(events.length).toBe(10);
+  });
+
+  it('M224 — outside the licence hours it stops before anything is taken; with no hours set nothing is asked', () => {
+    const cart = [{ product: { id: 'p1', name: 'Shiraz', price: 5, alcohol_percentage: 14 }, qty: 1, unitPrice: 5 }];
+    rememberAlcoholHours({ alcohol_hours: { mode: 'stop', days: [0, 1, 2, 3, 4, 5, 6].map(d => (d === (new Date().getUTCDay() + 3) % 7 ? { open: '10:00', close: '10:01' } : null)) }, business_timezone: 'UTC' });
+    expect(sell({ cart }).events).toEqual(['asked about the hours']);
+    rememberAlcoholHours(null);
+    expect(sell({ cart }).events).toContain('send /api/pos/sale');
   });
 
   it('a training sale and a $0 sale send nothing', () => {

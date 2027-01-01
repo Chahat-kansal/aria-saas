@@ -43,6 +43,8 @@ export interface AgentSettings {
   enabled: boolean;
   auto_approve_below_cents: number;
   config: Record<string, unknown>;
+  /** The owner has let it act without asking (switch.ts actsAlone). */
+  mayAct: boolean;
 }
 
 export interface AgentCouncilSession {

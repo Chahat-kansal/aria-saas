@@ -1,4 +1,5 @@
 'use client'
+import PriceOrder from '@/components/pos/PriceOrder'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -291,12 +292,18 @@ export function RewardRulesTab() {
 
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState('')
+  // undefined = not read yet, null = could not be read.
+  const [holdOn, setHoldOn] = useState<boolean | null | undefined>(undefined)
 
   async function load() {
     const r = await fetch('/api/loyalty/reward-rules').then(r => r.json()).catch(() => ({ rules: [] }))
     setRules(r.rules ?? [])
     const f = await fetch('/api/loyalty/fraud').then(r => r.json()).catch(() => ({ flags: [] }))
     setFlags(f.flags ?? [])
+    setHoldOn(typeof f.hold_on === 'boolean' ? f.hold_on : null)
+  }
+  async function changeHold(on: boolean) {
+    if ((await saveFetch('/api/loyalty/fraud', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'hold', on }) })).ok) setHoldOn(on)
   }
   useEffect(() => { load() }, [])
 
@@ -420,13 +427,16 @@ export function RewardRulesTab() {
             <button onClick={runScan} disabled={scanning} style={{ padding: '5px 12px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 11, fontWeight: 700, cursor: 'pointer', opacity: scanning ? 0.5 : 1 }}>{scanning ? 'Scanning…' : 'Run scan'}</button>
           </div>
         </div>
-        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>Advisory only — flags are for your review and never block a member automatically.</p>
+        {holdOn !== undefined && <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14 }}>
+          <input type="checkbox" checked={holdOn === true} disabled={holdOn === null} onChange={e => void changeHold(e.target.checked)} style={{ width: 22, height: 22 }} />Hold a flagged member’s points until I resolve the flag
+        </label>}
+        <p style={{ fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,0.75)', marginBottom: 8 }}>{holdOn === null ? 'This setting could not be read. Reload the page to see it.' : holdOn ? 'While a flag is open, that member still earns but cannot spend points or stamps. Resolve the flag to release them. A till that is already open picks this up when it is reloaded.' : 'Flags are for you to look at. They do not stop a member earning or spending points.'}</p>
         {flags.filter(f => !f.resolved).length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No open flags.</p> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {flags.filter(f => !f.resolved).map((f, i) => (
               <div key={f.id ?? i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', fontSize: 12 }}>
                 <div>
-                  <div><strong style={{ color: '#F87171' }}>{f.customer_name}</strong> · {FLAG_LABELS[f.flag_type] ?? f.flag_type}{f.details?.auto_held ? ' · auto-held' : ''}</div>
+                  <div><strong style={{ color: '#F87171' }}>{f.customer_name}</strong> · {FLAG_LABELS[f.flag_type] ?? f.flag_type}{holdOn ? ' · points on hold' : ''}</div>
                   <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>{Object.entries(f.details ?? {}).filter(([k]) => k !== 'auto_held' && k !== 'membership_ids').map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(' · ')}</div>
                 </div>
                 <button onClick={() => resolveFlag(f.id)} style={{ fontSize: 11, color: '#7FB897', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0, whiteSpace: 'nowrap' }}>Resolve</button>
@@ -476,11 +486,12 @@ export function RevenueForecastCard() {
 }
 
 export function BrandingSection() {
-  const [branding, setBranding] = useState({ loyalty_program_name: 'Aria Rewards', loyalty_points_name: 'points', loyalty_points_expiry_months: 12 })
+  const [branding, setBranding] = useState({ loyalty_program_name: '', loyalty_points_name: 'points', loyalty_points_expiry_months: 12 })
+  const [shownAs, setShownAs] = useState('')
   const [savedMsg, setSavedMsg] = useState('')
 
   useEffect(() => {
-    fetch('/api/loyalty/branding').then(r => r.json()).then(d => { if (d.branding) setBranding(d.branding) }).catch(() => {})
+    fetch('/api/loyalty/branding').then(r => r.json()).then(d => { if (d.branding) setBranding(d.branding); setShownAs(d.shown_as ?? '') }).catch(() => {})
   }, [])
 
   async function save() {
@@ -500,7 +511,7 @@ export function BrandingSection() {
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,0.7fr)', gap: 8 }}>
         <div>
           <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 4 }}>Program name</label>
-          <input style={inp} value={branding.loyalty_program_name} onChange={e => setBranding(b => ({ ...b, loyalty_program_name: e.target.value }))} placeholder="Aria Rewards" />
+          <input style={inp} value={branding.loyalty_program_name} onChange={e => setBranding(b => ({ ...b, loyalty_program_name: e.target.value }))} placeholder={shownAs || 'Your shop’s name and Rewards'} />
         </div>
         <div>
           <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 4 }}>Points name</label>
@@ -559,7 +570,7 @@ export function MemberPricingSection() {
           style={{ width: 120, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 13, fontFamily: 'inherit' }} />
         <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>% off every sale</span>
       </div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 8 }}>Won&apos;t stack with another promotion — the customer gets whichever is set, never both.</p>
+      <PriceOrder />
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
     </div>
   )

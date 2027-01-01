@@ -1,4 +1,5 @@
 'use client'
+import { PayByCard } from '@/components/invoices/PayByCard'
 import { SaveCopy } from '@/components/public/SaveCopy'
 
 import { useEffect, useState } from 'react'
@@ -50,6 +51,7 @@ export default function PublicInvoicePage() {
   const [invoice, setInvoice] = useState<Invoice | null>(null)
   const [business, setBusiness] = useState<Business | null>(null)
   const [lines, setLines] = useState<LineItem[]>([])
+  const [cardPay, setCardPay] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [paidLoading, setPaidLoading] = useState(false)
@@ -71,6 +73,7 @@ export default function PublicInvoicePage() {
         setInvoice(d.invoice)
         setBusiness(d.business)
         setLines(d.lines ?? [])
+        setCardPay(!!d.card_pay)
       })
       .catch(() => setError('Failed to load invoice'))
       .finally(() => setLoading(false))
@@ -136,7 +139,9 @@ export default function PublicInvoicePage() {
   // "Paid" is the owner's word. A customer saying so is "waiting for the business to confirm".
   const isPaid = invoice.status === 'paid'
   const waiting = !isPaid && (markedPaid || invoice.status === 'pending_payment_confirm')
-  const isVoid = invoice.status === 'voided'
+  const isVoid = invoice.status === 'voided' || invoice.status === 'void'
+  // Back from Stripe's page. Only Stripe's own message to the server marks it paid.
+  const cardSent = searchParams.get('card') === 'sent' && !isPaid
 
   const statusColor = isPaid ? '#1d7a45' : invoice.status === 'overdue' ? '#b3261e' : '#a04f0b'
   const statusLabel = isPaid ? 'PAID' : waiting ? 'WAITING FOR CONFIRMATION' : invoice.status === 'overdue' ? 'OVERDUE' : invoice.status === 'sent' ? 'TO PAY' : invoice.status.toUpperCase() // "SENT" is the shop's word, not the customer's
@@ -223,9 +228,18 @@ export default function PublicInvoicePage() {
           </div>
         )}
 
+        {/* MS-MONEY (M100) — pay by card */}
+        {cardSent && <p role="status" style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', marginBottom: '24px', fontSize: '15px', lineHeight: 1.6 }}>Thank you. Your bank is confirming the payment. This invoice will show as paid in a minute or two.</p>}
+        {!isPaid && !waiting && !isVoid && !cardSent && invoice.status !== 'draft' && (
+          <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', marginBottom: '24px' }}>
+            {cardPay && invoice.signature_token ? <PayByCard url={'/api/invoices/public/' + id + '/pay'} body={{ signature_token: invoice.signature_token }} amount={'$' + (Number(invoice.total) || 0).toFixed(2)} />
+              : <p style={{ fontSize: '14px', color: '#56645c', margin: 0, lineHeight: 1.5 }}>{business.name} does not take card payments online. Please pay by bank transfer or cash.</p>}
+          </div>
+        )}
+
         {/* Mark as paid */}
         {isVoid && <p style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', fontSize: '14px', color: '#c0392b' }}>This invoice was cancelled. Please do not pay it.</p>}
-        {!isPaid && !waiting && !isVoid && (
+        {!isPaid && !waiting && !isVoid && !cardSent && (
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px' }}>
             {paidError && <p role="alert" style={{ fontSize: '13px', color: '#c0392b', margin: '0 0 12px' }}>{paidError}</p>}
             <p style={{ fontSize: '14px', fontWeight: 600, marginBottom: '12px', color: '#1a1a1a' }}>Mark as paid</p>

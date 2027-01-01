@@ -66,9 +66,9 @@ async function _GET(req: NextRequest) {
               product_id: r.product_id,
               product_name: r.product_name ?? r.name ?? '',
               product_sku: r.sku ?? null,
-              quantity_cases: r.quantity_cases ?? r.recommended_qty ?? 1,
-              quantity_items: 0,
-              unit: 'case',
+              // M116 — a recommended quantity is single units; it was saved as that many cases.
+              ...(r.quantity_cases != null ? { quantity_cases: r.quantity_cases, quantity_items: 0, unit: 'case' }
+                : { quantity_cases: 0, quantity_items: Math.max(1, Math.round(Number(r.recommended_qty) || 1)), quantity: Math.max(1, Math.round(Number(r.recommended_qty) || 1)), unit: 'item' }),
               suggested_price: r.unit_cost ?? null,
               sort_order: i,
             }))

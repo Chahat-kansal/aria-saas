@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { runCostFell } from '@/lib/pos/cost-fell-run'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -33,6 +34,8 @@ export async function GET(req: Request) {
   // SCAM-1 — till fraud watch: watch-and-warn only, one owner card per business per day.
   // SCAM-2 — daily money check: till vs bank vs Xero; unknown sources said as unknown, never $0.
   const moneyCheck: Array<{ business_id: string; gaps: number; lines: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
+  // M108c — a cheaper delivery and a price that stayed the same. One card, nothing changed by it.
+  const costFell: Array<{ business_id: string; items: number; decision_id: string | null; error?: string }> = []
   const tillWatch: Array<{ business_id: string; flags: number; cannot_check: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
 
   for (const biz of businesses ?? []) {
@@ -67,6 +70,9 @@ export async function GET(req: Request) {
       tillWatch.push({ business_id: biz.id, flags: 0, cannot_check: ['all'], decision_id: null, error: (e as Error).message })
     }
 
+    try { const run = await runCostFell(supabaseAdmin, biz.id); costFell.push({ business_id: biz.id, items: run.items, decision_id: run.decisionId }) }
+    catch (e) { costFell.push({ business_id: biz.id, items: 0, decision_id: null, error: (e as Error).message }) }
+
     // SCAM-2 — after the agent above, so yesterday's daily_reconciliations row (tender split) exists.
     try {
       const tz = await resolveBusinessTimezone(biz.id)
@@ -78,6 +84,7 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
+    cost_fell: costFell,
     ok: true, processed, errors,
     businesses: businesses?.length ?? 0,
     date: yesterday.toISOString().slice(0, 10),

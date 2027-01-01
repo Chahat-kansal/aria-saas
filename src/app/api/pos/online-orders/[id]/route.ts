@@ -3,9 +3,14 @@ import { must, noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { runLater } from '@/lib/db/run-later'
 import { notifyReady } from '@/lib/notify-ready'
+import { senderName } from '@/lib/brand/brand'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { handOvers } from '@/lib/licence/age-store'
+import { mayComplete } from '@/lib/licence/age'
 import { waitUntil } from '@vercel/functions'
+import { moneyAfterReject, type RejectMoney } from '@/lib/payments/refund'
+import { isOver } from '@/lib/payments/owed'
 import { fireKdsForOrder } from '@/lib/online-orders/fireKdsForOrder'
 import { earnOnSale } from '@/lib/loyalty/earnOnSale'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -13,7 +18,7 @@ import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/reco
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
-async function _PATCH(req: Request, { params }: Params, { supabase, businessId: bid }: BusinessContext) {
+async function _PATCH(req: Request, { params }: Params, { supabase, businessId: bid, userId }: BusinessContext) {
   const { id } = 'then' in params ? await params : params
   const body = await req.json()
   const now = new Date().toISOString()
@@ -21,8 +26,16 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
   // Read current state BEFORE update — for dedup guard and notification payload.
   const { data: currentOrder } = await supabaseAdmin
     .from('pos_online_orders')
-    .select('status, customer_name, customer_phone, customer_email, order_number, customer_id, sale_id, total')
+    .select('status, customer_name, customer_phone, customer_email, order_number, customer_id, sale_id, total, created_at, items')
     .eq('id', id).eq('business_id', bid).maybeSingle()
+
+  // M222 — an order with 18+ goods is not handed over until ID was checked (or those items were refused and the rest is given).
+  if (body.status === 'completed' && currentOrder && currentOrder.status !== 'completed') {
+    const h = await handOvers(bid, [{ id, created_at: currentOrder.created_at as string, items: currentOrder.items }])
+    if (h.error) return NextResponse.json({ error: 'Aria could not see whether ID was checked. Please try again.' }, { status: 500 })
+    const why = mayComplete(currentOrder.items, h.by.get(id))
+    if (why) return NextResponse.json({ error: why, check_id: true }, { status: 409 })
+  }
 
   const allowed: Record<string, unknown> = { updated_at: now }
   if (body.status !== undefined) {
@@ -85,6 +98,13 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
   const { error } = await supabase.from('pos_online_orders').update(allowed).eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // MS-MONEY (M93d) — the order is off; if it was paid by card, the same press sends the money back. What is not sent is owed, and says so.
+  let refund: RejectMoney | null = null
+  if (isOver(body.status)) {
+    refund = await moneyAfterReject(bid, id, userId, { refund: body.refund === true, managerToken: typeof body.manager_token === 'string' ? body.manager_token : null })
+      .catch((e: Error) => { console.error('[online-orders] refund not settled:', id, e.message); return { state: 'owed' as const, cents: 0, says: 'The order is off. Aria could not check the refund. Open the order and press refund.' } })
+  }
+
   // ── Notifications — non-blocking, one per status transition ──
   const prevStatus = currentOrder?.status
   const newStatus = body.status as string | undefined
@@ -142,7 +162,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
               method: 'POST',
               headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                from: 'Aria <orders@ariaos.site>',
+                from: senderName(bizName, 'Your order') + ' <orders@ariaos.site>',
                 to: [snap.customer_email],
                 subject: 'Order ' + orderNum + ' confirmed at ' + bizName,
                 html: '<p>Hi ' + firstName + ',</p><p>Your order <strong>' + orderNum + '</strong> at <strong>' + bizName + '</strong> has been accepted and is being prepared.</p><p><a href="' + trackingUrl + '">Track your order live &rarr;</a></p><p>We\'ll SMS you when it\'s ready.</p>',
@@ -266,7 +286,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
     }
   }
 
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(refund ? { refund } : {}) })
 }
 
 export const PATCH = withBusinessContext('pos/online-orders/[id]', _PATCH)

@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { TextPeople, type TextJob } from '@/components/marketing/TextPeople'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
 import { SEGMENT_COLORS, SEGMENT_ORDER } from '@/lib/customer-segments'
@@ -18,6 +19,7 @@ export default function WinbackNewPage() {
   const [launching, setLaunching] = useState(false)
   const [result, setResult] = useState<{ sent_count: number; recipients_count: number } | null>(null)
   const [error, setError] = useState('')
+  const [job, setJob] = useState<TextJob | null>(null)
 
   const handleSegmentChange = (seg: string) => {
     setSegment(seg)
@@ -33,6 +35,10 @@ export default function WinbackNewPage() {
 
   const launch = async () => {
     if (!business?.id) return
+    if (sendNow && channel === 'sms') {
+      setJob({ url: '/api/customers/winback/launch', body: { business_id: business.id, target_segment: segment, channel, message_template: message, send_now: true }, title: 'Send this win-back text' })
+      return
+    }
     setLaunching(true); setError('')
     const r = await fetch('/api/customers/winback/launch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -48,9 +54,9 @@ export default function WinbackNewPage() {
     return (
       <div className="p-6 max-w-xl mx-auto text-center space-y-4" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
         <div className="text-4xl">✓</div>
-        <h2 className="text-xl font-medium">Campaign launched</h2>
+        <h2 className="text-xl font-medium">{result.sent_count ? 'Sent' : 'Saved, nothing sent'}</h2>
         <p style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
-          Sent to {result.sent_count} of {result.recipients_count} eligible customers.
+          {result.sent_count ? `It went to ${result.sent_count} ${result.sent_count === 1 ? 'person' : 'people'}.` : `The list of ${result.recipients_count} is saved. Aria can only send a win-back as a text, sent now.`}
         </p>
         <button onClick={() => router.push('/dashboard/customers')} className="px-4 py-2 rounded-lg text-sm"
           style={{ background: '#2D5240', color: '#9AD0B2' }}>Back to customers</button>
@@ -131,11 +137,12 @@ export default function WinbackNewPage() {
             <input type="checkbox" checked={sendNow} onChange={e => setSendNow(e.target.checked)} className="w-4 h-4" />
             <span className="text-sm">Send immediately</span>
           </label>
+          {job && <TextPeople job={job} onClose={sent => { setJob(null); if (sent) setResult({ sent_count: sent, recipients_count: sent }) }} />}
           {error && <p className="text-xs" style={{ color: '#ef4444' }}>{error}</p>}
           <div className="flex gap-4">
             <button onClick={() => setStep(1)} className="px-4 py-2 rounded-lg text-sm" style={{ border: '1px solid var(--divider)', color: 'var(--text-secondary)' }}>← Back</button>
             <button onClick={launch} disabled={launching} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2' }}>
-              {launching ? 'Launching…' : sendNow ? 'Send now' : 'Schedule'}
+              {launching ? 'Saving…' : sendNow && channel === 'sms' ? 'Check the number and send' : 'Save without sending'}
             </button>
           </div>
         </div>

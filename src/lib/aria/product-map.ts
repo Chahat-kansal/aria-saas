@@ -124,6 +124,7 @@ export const PRODUCT_MAP: ProductEntry[] = [
   { feature: 'Your files', route: '/dashboard/aria/files', aliases: ['my files', 'file library', 'uploaded files', 'attachments'], blurb: 'Every file you attached in Ask Aria — open, download, or attach to a new chat' },
   { feature: 'AI Agents', route: '/dashboard/agents', aliases: ['agents', 'ai workers', 'background agents'], blurb: 'Manage autonomous AI agents running background tasks' },
   { feature: 'Compliance', route: '/dashboard/compliance', aliases: ['compliance hub', 'licensing', 'regulations', 'visa compliance'], blurb: 'Track liquor licences, Fair Work, visa right-to-work compliance' },
+  { feature: 'What Aria decides', route: '/dashboard/compliance/decisions', aliases: ['automated decisions', 'automatic decisions', 'ai decisions', 'privacy policy words'], blurb: 'See which decisions about staff and customers happen by themselves, switch them off, and copy words for your privacy policy' },
   { feature: 'In-Store Display', route: '/dashboard/in-store', aliases: ['in-store', 'digital signage', 'display screen'], blurb: 'Manage customer-facing in-store digital displays' },
   { feature: 'Locations', route: '/dashboard/locations', aliases: ['outlets', 'branches', 'locations', 'stores'], blurb: 'Manage multiple business locations and outlets' },
   { feature: 'Inbox', route: '/dashboard/inbox', aliases: ['inbox', 'messages', 'notifications'], blurb: 'Unified inbox for customer messages and Aria alerts' },

@@ -3,6 +3,8 @@ import React from 'react';
 import { buildInvoice, cartLines, mark, TAXABLE_NOTE, type Seller } from '@/lib/pos/invoice';
 import { tenderLabel, tenderOf } from '@/lib/pos/tenders';
 import { ClosestRewardLine } from '@/components/loyalty/ClosestRewardLine';
+import { ReceiptLogo } from '@/components/brand/ShopLogo';
+import { receiptLogo, shopName } from '@/lib/brand/brand';
 
 /* ─── Shared type definitions ────────────────────────────────── */
 export interface ReceiptElement {
@@ -86,7 +88,12 @@ export interface ReceiptSettings {
   business_website?: string;
   /** The business profile, for what receipt settings leave empty. */
   seller?: Seller | null;
+  /** MS-BOOK — what this shop has switched on, for the till. */
+  till?: { accounts?: boolean; deposits?: boolean };
 }
+
+/** The picture the owner typed in for receipts, else the shop's own logo in black and white. */
+const logoFor = (s: ReceiptSettings) => s.receipt_logo_url || receiptLogo(s.seller?.logo);
 
 interface Props {
   sale: ReceiptSale;
@@ -204,10 +211,11 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
         );
 
       case 'image':
-        return el.imageUrl ? (
+        // A picture left empty in the design is the shop's logo (the design's own first box is called "logo").
+        return el.imageUrl || logoFor(settings) ? (
           <div key={el.id} style={{ ...base, overflow: 'hidden' }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={el.imageUrl} alt="Logo"
+            <img src={el.imageUrl || logoFor(settings)!} alt="" onError={e => { e.currentTarget.style.display = 'none'; }}
               style={{ width: '100%', height: '100%', objectFit: (el.objectFit || 'contain') as React.CSSProperties['objectFit'] }} />
           </div>
         ) : null;
@@ -427,7 +435,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
       setTimeout(() => { setEmailMode(false); setEmailDone(false); }, 2000);
     } catch { alert('The receipt was not sent: no connection.'); } finally { setEmailSending(false); }
   }
-  const bName       = businessName ?? sale.businessName ?? 'AriaPOS';
+  const bName       = shopName(businessName, sale.businessName, settings.seller?.name);
   const total       = sale.total_amount ?? 0;
   const date        = new Date(sale.created_at || Date.now());
   const showGst     = settings.receipt_show_gst !== false && (settings.seller?.gst_registered !== false);
@@ -496,12 +504,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
             )}
             <div className="receipt-print-root" style={{ padding: '20px 24px', fontFamily: "'Courier New', monospace", fontSize: 12, color: '#111', background: '#fff', lineHeight: 1.5 }}>
 
-              {settings.receipt_logo_url && (
-                <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={settings.receipt_logo_url} alt="Logo" style={{ maxWidth: 96, maxHeight: 48 }} />
-                </div>
-              )}
+              <ReceiptLogo src={logoFor(settings)} />
 
               <div style={{ textAlign: 'center', marginBottom: 12 }}>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 2 }}>{bName}</div>
@@ -639,7 +642,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
 
 /* ─── Main export — picks template or settings receipt ────────── */
 export default function Receipt({ sale, settings = {}, businessName, ariaMessage, onClose, template, watermark }: Props) {
-  const bName = businessName ?? sale.businessName ?? 'AriaPOS';
+  const bName = shopName(businessName, sale.businessName, settings.seller?.name);
 
   // Use the custom template if it exists and has elements
   if (template?.elements && template.elements.length > 0) {

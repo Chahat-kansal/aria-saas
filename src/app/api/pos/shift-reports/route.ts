@@ -80,9 +80,11 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   const shiftStart = String(session.opened_at)
   const shiftEnd = String(session.closed_at ?? new Date().toISOString())
 
-  const { data: sales } = await supabaseAdmin.from('pos_sales')
+  // ROWS-1 — a till left open for weeks can pass 1,000 sales, and the report totalled the first 1,000.
+  const { data: sales, error: salesErr } = await allRows(supabaseAdmin.from('pos_sales')
     .select('id,total_amount,payment_method,payment_subtype,split_cash,split_card,gift_card_amount,gift_card_code,status,created_at,served_by,pos_sale_items(quantity,unit_price,pos_products(name))')
-    .eq('business_id', bid).eq('session_id', body.session_id)
+    .eq('business_id', bid).eq('session_id', body.session_id).order('id'))
+  if (salesErr) return NextResponse.json({ error: 'The sales could not be read: ' + salesErr.message }, { status: 500 })
 
   // INTEL-COMPUTE-4 — validSales (`status !== 'voided'`) still admitted draft/refunded rows. The
   // Math.max(0, ...) clamps zeroed a refund's contribution to the NUMERATOR but validSales.length

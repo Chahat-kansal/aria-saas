@@ -1,7 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-import { readAll } from '@/lib/pos/read-all'
+import { allRows, readAll } from '@/lib/pos/read-all'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -51,14 +51,13 @@ async function _GET(req: Request) {
   } catch (e) { return NextResponse.json({ error: 'The sales could not be read: ' + (e as Error).message }, { status: 500 }); }
 
   // Also load action log for voids / no-sale-opens
-  const { data: actionLogRaw } = await supabase
+  const { data: actionLogRaw } = await allRows(supabase
     .from('pos_action_log')
     .select('action_type, user_id')
     .eq('business_id', bid)
     .gte('created_at', toAESTStart(from))
     .lte('created_at', toAESTEnd(to))
-    .in('action_type', ['void', 'refund', 'no_sale_open', 'discount_apply'])
-    .limit(2000);
+    .in('action_type', ['void', 'refund', 'no_sale_open', 'discount_apply']).order('id'));
   const actionLog = actionLogRaw ?? [];
 
   const cashierMap = new Map<string, {

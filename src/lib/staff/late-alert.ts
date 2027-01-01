@@ -2,6 +2,7 @@
  * TEAM-3 — "Sam has not clocked in", on the owner's phone while it can still be fixed. OFF until the owner switches it on. Uses the
  * one owner push (notifyOwner), so it keeps its quiet hours and tells the owner once for each shift, ever. Server only.
  */
+import { allRows } from '@/lib/pos/read-all'
 import { notifyOwner } from '@/lib/push/notifyOwner'
 import { runKey } from '@/lib/aria/proactive/run-key'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -16,7 +17,7 @@ import { loadCheckedDays } from './timesheet-check-load'
 const NEWS_MIN = 120
 
 export async function venuesWantingLateAlerts(): Promise<string[]> {
-  const { data, error } = await supabaseAdmin.from('agent_settings').select('business_id').eq('agent_type', 'team_rules').eq('config->>tell_owner_late', 'true').limit(5000)
+  const { data, error } = await allRows(supabaseAdmin.from('agent_settings').select('business_id').eq('agent_type', 'team_rules').eq('config->>tell_owner_late', 'true').order('business_id'))
   if (error) throw new Error('agent_settings read failed: ' + error.message)
   return [...new Set(((data ?? []) as Array<{ business_id: string }>).map(r => r.business_id))]
 }

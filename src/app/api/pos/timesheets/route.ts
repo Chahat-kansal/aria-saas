@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server'
 import { getBid } from '@/lib/auth/get-bid'
 import { ownerRoute } from '@/lib/staff/team-actor';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { deviceTime } from '@/lib/pos/register-sync'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveHourlyRateCents } from '@/lib/staff/pay-rates'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -28,6 +29,8 @@ const TimesheetPatchBody = z.object({
   session_id: zId.nullish(),
   break_minutes: zNumeric.nullish(),
   approve: zFlag.nullish(),
+  // M34 — clocked out on a till with no signal: when it happened, not when it arrived.
+  clock_out_at: z.string().nullish(),
 }).passthrough()
 
 
@@ -197,7 +200,8 @@ async function _PATCH(req: Request) {
 
   if (fetchError || !session) return NextResponse.json({ error: 'Open session not found' }, { status: 404 });
 
-  const now = new Date();
+  const said = new Date(deviceTime(body.clock_out_at));
+  const now = body.clock_out_at && said.getTime() >= new Date(String(session.clock_in)).getTime() ? said : new Date();
   const breakMins = break_minutes !== undefined ? Number(break_minutes) : 0;
   const clockOutTime = now.toISOString();
   const hoursWorked = computeHours(String(session.clock_in), clockOutTime, breakMins);

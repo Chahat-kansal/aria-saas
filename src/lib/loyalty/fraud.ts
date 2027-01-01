@@ -5,8 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 // referrals, reward-rules, tier-perks, lifecycle — all land in pos_loyalty_transactions). Every signal is
 // computed from REAL ledger / referral / customer data. Detections only WRITE a flag for owner review
 // (resolved=false) — they NEVER silently block. De-dupe: an unresolved flag of the same (customer,type)
-// is never re-created, so re-running a scan is idempotent. Optional auto-hold (owner-enabled) only
-// annotates details.auto_held — it does not block redemption here.
+// is never re-created, so re-running a scan is idempotent. Optional auto-hold (owner-enabled)
+// annotates details.auto_held here; hold.ts is what stops the points being spent while a flag is open.
 
 interface Candidate { customer_id: string; flag_type: string; details: Record<string, unknown> }
 
@@ -54,8 +54,8 @@ async function detectLedgerSignals(businessId: string): Promise<Candidate[]> {
 
 async function detectReferralRings(businessId: string): Promise<Candidate[]> {
   const dayAgo = new Date(Date.now() - 86400000).toISOString()
-  const { data: refs } = await supabaseAdmin.from('loyalty_referrals')
-    .select('referrer_customer_id, referral_date').eq('business_id', businessId).gte('referral_date', dayAgo).limit(5000)
+  const { data: refs } = await allRows(supabaseAdmin.from('loyalty_referrals')
+    .select('referrer_customer_id, referral_date').eq('business_id', businessId).gte('referral_date', dayAgo).order('id'))
   const counts: Record<string, number> = {}
   for (const r of refs ?? []) {
     const rid = r.referrer_customer_id as string | null
@@ -100,8 +100,8 @@ export async function detectFraud(businessId: string): Promise<{ created: number
   const autoHold = !!cfg?.fraud_auto_hold
 
   // De-dup: skip a candidate if an UNRESOLVED flag of the same (customer, type) already exists.
-  const { data: open } = await supabaseAdmin.from('loyalty_fraud_flags')
-    .select('customer_id, flag_type').eq('business_id', businessId).eq('resolved', false).limit(5000)
+  const { data: open } = await allRows(supabaseAdmin.from('loyalty_fraud_flags')
+    .select('customer_id, flag_type').eq('business_id', businessId).eq('resolved', false).order('id'))
   const openSet = new Set((open ?? []).map(f => `${f.customer_id}|${f.flag_type}`))
 
   const toInsert = candidates

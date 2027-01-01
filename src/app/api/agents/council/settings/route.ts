@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { mergeSwitch, switchedOn } from '@/lib/agents/switch'
 import { z } from 'zod'
 import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
 
@@ -14,6 +15,7 @@ const CouncilSettingsBody = z.object({
   mode: z.string().nullish(),
   agent_type: z.string().nullish(),
   config: zJsonObject.nullish(),
+  enabled: z.boolean().nullish(),
 }).passthrough()
 
 async function _PATCH(req: Request) {
@@ -31,23 +33,22 @@ async function _PATCH(req: Request) {
   const { owner_priority, mode, agent_type, config } = body
   const targetAgentType = agent_type ?? 'council'
 
-  const { data: existing } = await supabaseAdmin
+  const { data: existing, error: readErr } = await supabaseAdmin
     .from('agent_settings')
     .select('config')
     .eq('business_id', biz.id)
     .eq('agent_type', targetAgentType)
     .maybeSingle()
+  // Unread, the save below would replace what is there, an off switch included.
+  if (readErr) return NextResponse.json({ error: 'Your settings could not be read, so nothing was saved. Try again.' }, { status: 500 })
 
-  const mergedConfig = {
-    ...((existing?.config as Record<string, unknown>) ?? {}),
-    ...(config ?? {}),
-    ...(owner_priority ? { priority: owner_priority } : {}),
-  }
+  // MS-OFF-SWITCH — on or off goes in both places (switch.ts). The button sent only `config.enabled`, which no agent read.
+  const merged = mergeSwitch(existing, { enabled: body.enabled, config: { ...(config ?? {}), ...(owner_priority ? { priority: owner_priority } : {}) } })
 
   const updates: Record<string, unknown> = {
     business_id: biz.id,
     agent_type: targetAgentType,
-    config: mergedConfig,
+    ...merged,
     updated_at: new Date().toISOString(),
   }
   if (mode) updates.mode = mode
@@ -78,15 +79,16 @@ async function _GET(_req: Request) {
   if (bizErr) console.error('[agents/council/settings] business read failed', bizErr.message)
   if (!biz) return NextResponse.json({ settings: null })
 
-  const { data, error } = await supabaseAdmin
+  const { data: rows, error } = await supabaseAdmin
     .from('agent_settings')
-    .select('agent_type, mode, council_priority, config, updated_at')
+    .select('agent_type, mode, council_priority, config, updated_at, enabled')
     .eq('business_id', biz.id)
-    .eq('agent_type', 'council')
-    .limit(1)
-    .maybeSingle()
+    .limit(500)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ settings: data ?? null })
+  const all = (rows ?? []) as Array<{ agent_type: string; mode: string | null; council_priority: string | null; config: unknown; updated_at: string | null; enabled: boolean | null }>
+  const c = all.find(r => r.agent_type === 'council')
+  // `off` — the agents that are switched off, in either place. The page showed every agent as Active, whatever was saved.
+  return NextResponse.json({ settings: c ? { agent_type: c.agent_type, mode: c.mode, council_priority: c.council_priority, config: c.config, updated_at: c.updated_at } : null, off: all.filter(r => !switchedOn(r)).map(r => r.agent_type) })
 }
 
 export const GET = withErrorCapture('agents/council/settings', _GET)

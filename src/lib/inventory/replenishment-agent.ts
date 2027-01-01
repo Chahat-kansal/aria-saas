@@ -148,7 +148,7 @@ export async function generateReplenishmentDrafts(
   const histFallback = new Map<string, string>()
   if (noSupplierPids.length) {
     const { data: poLines } = await allRowsFor(noSupplierPids.slice(0, 200), some => sb.from('pos_purchase_order_items')
-      .select('product_id, pos_purchase_orders!inner(supplier_id, business_id)')
+      .select('product_id, pos_purchase_orders!inner(supplier_id, business_id, created_at)')
       .in('product_id', some)
       .eq('pos_purchase_orders.business_id', businessId)
       .order('pos_purchase_orders(created_at)', { ascending: false }).order('id'))

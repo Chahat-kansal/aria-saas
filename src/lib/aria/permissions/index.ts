@@ -45,6 +45,7 @@ export const TOOL_CATALOGUE: readonly ToolSpec[] = [
   T('query_sales', 'Read your sales', 'read', 'can_view_reports'),
   T('get_sales_list', 'Open single sales and their items', 'read', 'can_view_reports'),
   T('get_summary', 'Read a sales summary', 'read', 'can_view_reports'),
+  T('get_money_made', 'Work out what you made', 'read', 'can_view_reports'),
   T('get_top', 'Rank products, customers and staff', 'read', 'can_view_reports'),
   T('compare_periods', 'Compare two periods', 'read', 'can_view_reports'),
   T('get_hourly_sales', 'Read sales by hour', 'read', 'can_view_reports'),

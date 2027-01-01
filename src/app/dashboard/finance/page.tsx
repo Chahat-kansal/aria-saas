@@ -1,4 +1,5 @@
 'use client'
+import { CalendarDateNote } from '@/components/money/CalendarDateNote'
 import React, { useState, useEffect, useCallback } from 'react'
 import { todayAEST, formatAuDate } from '@/lib/date-au'
 import { AuDateInput } from '@/components/ui/AuDateInput'
@@ -53,6 +54,7 @@ export default function FinancePage() {
         <div>
           <h1 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0 }}>Finance</h1>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>P&amp;L, cash-flow forecast, reconciliation and expense anomalies — from your real POS data.</p>
+        <CalendarDateNote />
         </div>
         <button onClick={refresh} disabled={busy} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: G, color: '#0c130f', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Refreshing…' : '↻ Refresh forecast & recon'}</button>
       </div>

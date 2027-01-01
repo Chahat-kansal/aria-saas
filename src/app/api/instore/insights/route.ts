@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -14,12 +15,12 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
   const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString()
 
   const [signalsRes, convRes] = await Promise.all([
-    supabaseAdmin.from('instore_demand_signals')
+    allRows(supabaseAdmin.from('instore_demand_signals')
       .select('query_text, product_asked, in_stock, matched_product_id, signal_type, created_at')
-      .eq('business_id', bid).gte('created_at', sevenDaysAgo).limit(2000),
-    supabaseAdmin.from('instore_conversations')
+      .eq('business_id', bid).gte('created_at', sevenDaysAgo).order('id')),
+    allRows(supabaseAdmin.from('instore_conversations')
       .select('id, email_captured, customer_id, started_at')
-      .eq('business_id', bid).gte('started_at', sevenDaysAgo).limit(2000),
+      .eq('business_id', bid).gte('started_at', sevenDaysAgo).order('id')),
   ])
 
   type Sig = { query_text: string | null; product_asked: string | null; in_stock: boolean | null; matched_product_id: string | null; signal_type: string | null; created_at: string }

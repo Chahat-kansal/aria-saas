@@ -74,6 +74,7 @@ export default function ClosuresReportPage() {
       <div style={{ padding: '0 24px 24px' }}>
         <AriaInsightCard bullets={insight ?? undefined} loading={loading} />
         <ReportTable
+          ask={{ report: 'till closures, ' + rangeYmd(range.from) + ' to ' + rangeYmd(range.to), line: r => (r.opened_at ? 'Till closed for ' + fmtDateShort(String(r.opened_at)) + (r.outlet_name ? ', ' + String(r.outlet_name) : '') : '') }}
           columns={columns}
           rows={rows}
           loading={loading}

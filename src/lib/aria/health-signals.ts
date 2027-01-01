@@ -247,11 +247,11 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
   // I1: cache the 56-day DOW baselines (24h TTL) under a DEDICATED signal_type so we don't clobber
   // signal-engine's existing 'day_of_week_pattern' payload (which caches this-week anomalies, not baselines).
   if (dowAvgs.length > 0) {
-    void supabaseAdmin.from('aria_signal_cache').insert({
-      business_id: businessId, signal_type: 'dow_baseline_health', cache_key: 'dow_baseline_health',
+    void supabaseAdmin.from('aria_signal_cache').upsert({
+      business_id: businessId, signal_type: 'dow_baseline_health', cache_key: `${businessId}:dow_baseline_health`,
       payload: { by_dow: dowAvgs.map(d => ({ dow: DOW_NAMES[d.dow], avg: +d.avg.toFixed(2) })), computed_at: new Date().toISOString() },
       expires_at: new Date(now + 24 * 3600000).toISOString(),
-    }).then(undefined, () => {})
+    }, { onConflict: 'cache_key' }).then(undefined, () => {})
   }
 
   // ── weather_context (I1): cache-first (aria_signal_cache 'weather_today', 2h TTL) → open-meteo ──
@@ -292,11 +292,11 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
           reasoning: `Today: ${conditions} (as of ${formatVenueInstant(weatherAsOf, tz, new Date(now))}).`,
         }
         // I3-FIX: cache 2h (fire-and-forget) so subsequent chats reuse it but stale weather refreshes sooner
-        void supabaseAdmin.from('aria_signal_cache').insert({
-          business_id: businessId, signal_type: 'weather_today', cache_key: 'weather_today',
+        void supabaseAdmin.from('aria_signal_cache').upsert({
+          business_id: businessId, signal_type: 'weather_today', cache_key: `${businessId}:weather_today`,
           payload: { conditions_today: conditions, temp_c: tempC, rain_pct: rainPct, as_of: weatherAsOf },
           expires_at: new Date(now + 2 * 3600000).toISOString(),
-        }).then(undefined, () => {})
+        }, { onConflict: 'cache_key' }).then(undefined, () => {})
       }
     } catch { /* open-meteo unreachable — stays unavailable */ }
   }

@@ -72,9 +72,9 @@ export async function getStocktake(sb: SupabaseClient, businessId: string, sessi
     .select('id, outlet_id, count_type, status, started_by, started_at, completed_at, items_counted, items_with_variance, total_variance_cents')
     .eq('business_id', businessId).eq('id', sessionId).maybeSingle()
   if (!s) return null
-  const { data: rows } = await sb.from('pos_stock_take_items')
+  const { data: rows } = await allRows(sb.from('pos_stock_take_items')
     .select('product_id, product_name, system_qty, counted_qty, variance_qty, variance_cents, counted_by, counted_at')
-    .eq('stock_take_id', sessionId).order('counted_at', { ascending: false }).limit(2000)
+    .eq('stock_take_id', sessionId).order('counted_at', { ascending: false }).order('id'))
   const lines: StocktakeLine[] = (rows ?? []).map(r => ({
     product_id: r.product_id as string, product_name: (r.product_name as string | null) ?? null,
     expected_qty: Number(r.system_qty) || 0, counted_qty: r.counted_qty != null ? Number(r.counted_qty) : null,
@@ -235,9 +235,15 @@ export async function submitStocktake(
   const sessionStartedAt = (claimed.started_at as string | null) ?? null
 
   // INV-DEPTH-COUNTING: include recount_count so the evidence and threshold gate have the live value.
-  const { data: lines } = await sb.from('pos_stock_take_items')
+  const { data: lines, error: linesErr } = await allRows(sb.from('pos_stock_take_items')
     .select('product_id, product_name, system_qty, counted_qty, variance_qty, variance_cents, counted_by, recount_count')
-    .eq('stock_take_id', sessionId).limit(5000)
+    .eq('stock_take_id', sessionId).order('id'))
+  if (linesErr) {
+    // ROWS-1 — a count whose lines cannot be read was closed as "committed, nothing changed". Open it again so it can be handed in.
+    const { error: undoErr } = await sb.from('pos_stock_takes').update({ status: 'in_progress', completed_at: null }).eq('business_id', businessId).eq('id', sessionId)
+    if (undoErr) console.error('[stocktake] could not reopen the count:', sessionId, undoErr.message)
+    throw new Error('The count could not be read, so nothing was changed: ' + linesErr.message)
+  }
   const counted = (lines ?? []).filter(l => l.counted_qty != null)
   const varianceLines = counted.filter(l => (Number(l.variance_qty) || 0) !== 0)
   let totalCents = 0

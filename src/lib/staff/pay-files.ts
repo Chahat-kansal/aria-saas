@@ -10,6 +10,7 @@
  */
 import type { PayrollLineItem } from './payroll'
 import { superDueDate } from './pay-extras'
+import { superKeys, type SuperWho } from './super-due'
 
 export interface FilePerson { staff_member_id: string; employment_type: string | null; date_of_birth: string | null; start_date: string | null; tfn_on_file: boolean; fund: { name: string; usi: string | null; member_number: string | null } | null }
 export interface FileRun { id: string; period_start: string; period_end: string; paid_on: string | null; /** The day somebody marked it as paid; super counts from it. */ marked_paid_on?: string | null }
@@ -50,12 +51,13 @@ export function stpData(run: FileRun, lines: PayrollLineItem[], employer: { name
 }
 
 /** What a super clearing house or fund needs for each contribution, with the Payday Super date it has to arrive by. */
-export function superCsv(run: FileRun, lines: PayrollLineItem[], employer: { name: string | null; abn: string | null }, people: Record<string, FilePerson>): string {
-  const day = run.marked_paid_on ?? run.paid_on, due = day ? superDueDate(day) : null
-  const rows: Array<Array<string | number | null>> = [['Employer ABN', 'Employer name', 'Employee name', 'Date of birth', 'Fund name', 'Fund USI', 'Member number', 'Period start', 'Period end', 'Pay day', 'Super guarantee amount', 'Must reach the fund by', 'Problem']]
-  for (const l of lines) {
+export function superCsv(run: FileRun, lines: PayrollLineItem[], employer: { name: string | null; abn: string | null }, people: Record<string, FilePerson>, /** M15B — this pay from loadSuperPays: each person's own last day, and the day their super was marked as sent. */ who: SuperWho[] = []): string {
+  const keys = superKeys(lines), day = run.marked_paid_on ?? run.paid_on, due = day ? superDueDate(day) : null
+  const rows: Array<Array<string | number | null>> = [['Employer ABN', 'Employer name', 'Employee name', 'Date of birth', 'Fund name', 'Fund USI', 'Member number', 'Period start', 'Period end', 'Pay day', 'Super guarantee amount', 'Must reach the fund by', 'Problem', 'Marked as sent on']]
+  for (const [i, l] of lines.entries()) {
+    const w = who.find(x => x.key === keys[i])
     const p = l.staff_member_id ? people[l.staff_member_id] : undefined
-    rows.push([employer.abn, employer.name, l.staff_name, p?.date_of_birth ?? '', p?.fund?.name ?? '', p?.fund?.usi ?? '', p?.fund?.member_number ?? '', run.period_start, run.period_end, day ?? '', d(l.super_cents), due?.due ?? '', !p?.fund ? 'No super fund recorded' : !p.fund.usi ? 'Fund USI not recorded' : !p.fund.member_number ? 'Member number not recorded' : ''])
+    rows.push([employer.abn, employer.name, l.staff_name, p?.date_of_birth ?? '', p?.fund?.name ?? '', p?.fund?.usi ?? '', p?.fund?.member_number ?? '', run.period_start, run.period_end, day ?? '', d(l.super_cents), w?.due ?? due?.due ?? '', !p?.fund ? 'No super fund recorded' : !p.fund.usi ? 'Fund USI not recorded' : !p.fund.member_number ? 'Member number not recorded' : '', w?.sent_on ?? ''])
   }
   return csv(rows)
 }

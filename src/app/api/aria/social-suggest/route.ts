@@ -10,6 +10,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { createClient } from '@/lib/supabase-fresh';
 import { getWeatherForecast, getUpcomingHolidays } from '@/lib/external-apis';
 import { trackUsage } from '@/lib/track-usage';
+import { nextShopHour } from '@/lib/social/post-time'
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getRelevantImage } from '@/lib/images/pixabay'
@@ -27,9 +28,9 @@ const SocialSuggestBody = z.object({
   count: z.number().nullish(),
 }).passthrough()
 
-function getNextPostTime(timeStr: string, _platform: string, _prefs: any): string {
+// M180 — 'Thursday 5pm' is the shop's 5pm. It was set on the server's clock (UTC).
+function getNextPostTime(timeStr: string, tz: string | null | undefined): string {
   const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const now = new Date();
   let targetDay = -1;
   let targetHour = 17;
   for (let i = 0; i < days.length; i++) {
@@ -41,15 +42,7 @@ function getNextPostTime(timeStr: string, _platform: string, _prefs: any): strin
     if (hourMatch[2].toLowerCase() === 'pm' && targetHour !== 12) targetHour += 12;
     if (hourMatch[2].toLowerCase() === 'am' && targetHour === 12) targetHour = 0;
   }
-  const result = new Date(now);
-  if (targetDay >= 0) {
-    const daysUntil = (targetDay - now.getDay() + 7) % 7 || 7;
-    result.setDate(result.getDate() + daysUntil);
-  } else {
-    result.setDate(result.getDate() + 1);
-  }
-  result.setHours(targetHour, 0, 0, 0);
-  return result.toISOString();
+  return nextShopHour(targetHour % 24, tz, targetDay >= 0 ? [targetDay] : undefined);
 }
 
 const INDUSTRY_STRATEGIES: Record<string, string> = {
@@ -110,7 +103,7 @@ async function _POST(req: Request) {
     { data: prefs },
     { data: promotions },
   ] = await Promise.all([
-    supabase.from('businesses').select('id,name,industry,city').eq('id', business_id).eq('user_id', user.id).maybeSingle(),
+    supabase.from('businesses').select('id,name,industry,city,timezone').eq('id', business_id).eq('user_id', user.id).maybeSingle(),
     // Registry: pos_sale_items.line_total is canonical item revenue (RULE 6 — no total_price)
     allRows(supabaseAdmin.from('pos_sale_items').select('product_name,quantity,line_total').eq('business_id', business_id).gte('created_at', sevenDaysAgo).order('id')),
     supabaseAdmin.from('social_preferences').select('*').eq('business_id', business_id).maybeSingle(),
@@ -344,7 +337,7 @@ Return ONLY a valid JSON array. Each post: platform, caption, hashtags (array, n
         ? `${groundedRationale} | Post angle: ${s.topic || 'general'} | ${s.why}`
         : s.why,
       industry_context: `${new Date().toISOString().split('T')[0]} | Signals: ${signalLines.length > 0 ? `slowest_day=${slowestDaySignal?.name ?? 'n/a'}, top_product=${topProductsForSignal[0]?.name ?? 'n/a'}` : 'none'} | ${s.industry_tip}`,
-      scheduled_for: getNextPostTime(s.best_time || '', s.platform, prefs),
+      scheduled_for: getNextPostTime(s.best_time || '', (biz as { timezone?: string | null }).timezone),
     }).select().single();
     if (post) saved.push({ ...post, topic: s.topic });
   }

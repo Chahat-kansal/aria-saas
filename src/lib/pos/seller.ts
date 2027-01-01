@@ -4,7 +4,7 @@ import type { Seller } from '@/lib/pos/invoice'
 /** The seller on a receipt: what the owner typed in receipt settings, else what the business profile says. */
 export async function readSeller(db: SupabaseClient, businessId: string): Promise<Seller | null> {
   const [biz, set] = await Promise.all([
-    db.from('businesses').select('name, abn, gst_registered, address, formatted_address, phone').eq('id', businessId).maybeSingle(),
+    db.from('businesses').select('name, abn, gst_registered, address, formatted_address, phone, logo_url').eq('id', businessId).maybeSingle(),
     db.from('pos_settings').select('receipt_business_name, business_abn, receipt_abn, abn, business_address, business_phone').eq('business_id', businessId).maybeSingle(),
   ])
   if (biz.error) { console.error('[seller]', biz.error.message); return null }
@@ -15,5 +15,6 @@ export async function readSeller(db: SupabaseClient, businessId: string): Promis
   return {
     name: pick(s?.receipt_business_name, b.name) ?? '', abn: pick(s?.business_abn, s?.receipt_abn, s?.abn, b.abn), gst_registered: (b.gst_registered as boolean | null) ?? null,
     address: pick(s?.business_address, b.formatted_address, b.address), phone: pick(s?.business_phone, b.phone),
+    logo: (b.logo_url as string | null) ?? null,
   }
 }

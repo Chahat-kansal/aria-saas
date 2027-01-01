@@ -1,0 +1,46 @@
+// ARIA-LIVE-1 — does Aria notice things by herself, go to the row they are about, and really fix them there? Dashboard, Canopy and phone.
+//   CHROME=<chrome> node scripts/phone-pass/aria-finds-flow.mjs --out <dir>   (the app on 3199 and the pretend database must be running)
+import { mkdirSync } from 'node:fs'
+import chromiumPack from '@sparticuz/chromium'
+import { chromium } from 'playwright-core'
+const i = process.argv.indexOf('--out'), out = i < 0 ? '/tmp/aria-finds' : process.argv[i + 1], BASE = 'http://127.0.0.1:3199', FAKE = 'http://127.0.0.1:54399'
+mkdirSync(out, { recursive: true }); await fetch(FAKE + '/__reset', { method: 'POST', body: '{}' })
+const H = { 'Content-Type': 'application/json', Prefer: 'return=representation', apikey: 'stub', Authorization: 'Bearer stub' }
+const api = async (m, path, body) => { const r = await fetch(`${FAKE}/rest/v1/${path}`, { method: m, headers: H, body: body && JSON.stringify(body) }), t = await r.text(); if (!r.ok) throw new Error(m + ' ' + path + ': ' + t); return t ? JSON.parse(t) : null }
+const s = await (await fetch(FAKE + '/__session')).json(); s.expires_at = Math.round(Date.now() / 1000) + 30 * 86400
+const biz = (await api('GET', 'businesses?select=id&limit=1'))[0].id, staff = (await api('GET', 'staff_members?select=id,first_name,last_name&limit=1'))[0], who = `${staff.first_name} ${staff.last_name}`
+const uid = n => `00000000-0000-4000-8000-0000000fa0${n}`, ago = h => new Date(Date.now() - h * 36e5).toISOString()
+// The shop's own pretend rows make noise of their own; these are the ones the steps below are about.
+for (const t of ['pos_timesheets', 'pos_online_orders', 'reviews', 'aria_conversations']) { const r = await api('GET', `${t}?select=id&limit=500`).catch(() => []); for (const x of r) await api('DELETE', `${t}?id=eq.${x.id}`).catch(() => {}) }
+await api('POST', 'pos_timesheets', { id: uid('01'), business_id: biz, staff_member_id: staff.id, staff_name: who, clock_in: ago(40), clock_out: null, status: 'active', approved: false })
+await api('POST', 'pos_online_orders', { id: uid('02'), business_id: biz, order_number: 'ONL-TEST1', customer_name: 'Priya Shah', status: 'confirmed', total: 23.5, subtotal: 23.5, fulfillment_type: 'pickup', created_at: ago(.1), items: [] })
+await api('POST', 'reviews', { id: uid('03'), business_id: biz, rating: 2, content: 'Waited twenty minutes for a flat white.', customer_name: 'Sam', created_at: ago(70), response: null })
+const b = await chromium.launch({ executablePath: process.env.CHROME || await chromiumPack.executablePath(), args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], headless: true })
+let bad = 0, p; const errs = []
+const step = async (n, f) => { try { await f(); console.log('ok  ', n) } catch (e) { bad++; console.log('FAIL', n, '::', String(e.message ?? e).slice(0, 300)) } await p.screenshot({ path: `${out}/${n.replace(/\W+/g, '-')}.png` }) }
+const open = async (w, h) => {
+  const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 600, isMobile: w < 600, timezoneId: 'Australia/Melbourne', locale: 'en-AU', bypassCSP: true, serviceWorkers: 'block' })
+  await c.route('**/*', r => (/^(data|blob):/.test(r.request().url()) || r.request().url().startsWith(BASE) || r.request().url().startsWith(FAKE) ? r.continue() : r.abort()))
+  await c.addCookies([{ name: 'sb-127-auth-token', value: 'base64-' + Buffer.from(JSON.stringify(s)).toString('base64url'), url: BASE }])
+  await c.addInitScript(day => { try { localStorage.setItem('aria_dress', JSON.stringify({ who: 'wizard' })); for (const k of ['aria_tour_done', 'aria_tour_completed', 'aria-tour-seen', 'pwa-install-dismissed', 'aria_install_dismissed']) localStorage.setItem(k, '1'); localStorage.setItem('aria_briefing_dismissed_' + day, '1') } catch { /* no storage */ } }, new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }))
+  p = await c.newPage(); p.setDefaultTimeout(60000); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); return c
+}
+const tag = () => p.locator('.al-tag'), until = async (f, what) => { for (let n = 0; n < 40; n++) { if (await f()) return; await p.waitForTimeout(500) } throw new Error('never happened: ' + what) }
+let c = await open(1440, 900)
+await step('1 home: she brings the order first', async () => { await p.goto(BASE + '/dashboard', { timeout: 180000 }); await tag().getByText('Priya’s order is waiting').waitFor({ timeout: 90000 }); await p.waitForTimeout(2500) })
+await step('2 one tap moves the order on', async () => { await tag().getByRole('button', { name: 'We’re making it' }).click(); await until(async () => (await api('GET', `pos_online_orders?id=eq.${uid('02')}&select=status`))[0].status === 'preparing', 'the order is being made'); await p.waitForTimeout(900) })
+await step('3 team page: she stands on the row of who forgot to clock off', async () => { await p.goto(BASE + '/dashboard/staff', { timeout: 180000 }); await tag().getByText('never clocked off').waitFor({ timeout: 90000 }); await until(async () => p.locator('.al-mark').evaluate(e => getComputedStyle(e).display === 'block'), 'the ring is round the row'); await p.waitForTimeout(2500) })
+await step('4 she leaves the owner alone while they type', async () => { const t = tag().locator('input'); await t.focus(); await t.fill('17:30'); await p.waitForTimeout(2500); if (await t.inputValue() !== '17:30') throw new Error('the answer was lost') })
+await step('5 the finish time is saved', async () => { await tag().getByRole('button', { name: 'Save the finish time' }).click(); await until(async () => !!(await api('GET', `pos_timesheets?id=eq.${uid('01')}&select=clock_out`))[0].clock_out, 'the clock-off is saved'); await p.waitForTimeout(900) })
+await step('6 reviews: on the review itself', async () => { await p.goto(BASE + '/dashboard/reviews', { timeout: 180000 }); await tag().getByText('2-star review has no reply').waitFor({ timeout: 90000 }); await p.waitForTimeout(3000) })
+await step('7 not today is remembered', async () => { await tag().getByRole('button', { name: 'Not today' }).click(); await p.waitForTimeout(1500); await p.reload(); await p.waitForTimeout(12000); if (await tag().getByText('2-star').count()) throw new Error('she brought it up again') })
+await step('8 a sale: she reacts', async () => { await p.goto(BASE + '/dashboard'); await p.waitForTimeout(9000); await api('POST', 'pos_sales', { id: uid('09'), business_id: biz, status: 'completed', total_amount: 14.5, subtotal: 13, tax_amount: 1.3, created_at: new Date().toISOString() }); await p.getByText(/Sold!/).first().waitFor({ state: 'attached', timeout: 40000 }); await p.waitForTimeout(500) })
+await c.close(); await api('PATCH', `pos_online_orders?id=eq.${uid('02')}`, { status: 'confirmed', created_at: ago(.2) })
+c = await open(1440, 900)
+await step('9 canopy: she brings it on the desk', async () => { await p.goto(BASE + '/canopy', { timeout: 180000 }); await tag().getByText('Priya’s order is waiting').waitFor({ timeout: 90000 }); await p.waitForTimeout(2500) })
+await step('9b canopy: inside the Team window, on the row', async () => { await api('PATCH', `pos_timesheets?id=eq.${uid('01')}`, { clock_out: null, status: 'active' }); await p.reload(); await p.locator('.os-dock').getByRole('button', { name: /^Team/ }).click(); await tag().getByText('never clocked off').waitFor({ timeout: 90000 }); await until(async () => p.locator('.al-mark').evaluate(e => getComputedStyle(e).display === 'block'), 'the ring is round the row'); await p.waitForTimeout(2500) })
+await step('9c canopy: fixed from the desk', async () => { await tag().locator('input').fill('16:00'); await tag().getByRole('button', { name: 'Save the finish time' }).click(); await until(async () => !!(await api('GET', `pos_timesheets?id=eq.${uid('01')}&select=clock_out`))[0].clock_out, 'the clock-off is saved'); await p.waitForTimeout(3300) })
+await c.close(); c = await open(390, 800)
+await step('10 phone: same find, and it fits', async () => { await p.goto(BASE + '/dashboard'); await p.locator('.al-tag.small').getByText('Priya’s order is waiting').waitFor({ timeout: 90000 }); await p.waitForTimeout(1200); await p.screenshot({ path: out + '/10a.png' }); await p.locator('.al-tag.small').click(); await tag().getByRole('button', { name: 'We’re making it' }).waitFor(); await p.waitForTimeout(1500); const r = await tag().boundingBox(); if (r.x < 0 || r.x + r.width > 391 || r.y + r.height > 800) throw new Error('off the screen') })
+await step('11 phone: the day box lists it and fixes it', async () => { await p.goto(BASE + '/today'); await p.locator('[data-fi^="order:"]').click({ timeout: 90000 }); await p.locator('[data-x="0"]').waitFor(); await p.waitForTimeout(1800); await p.screenshot({ path: out + '/11a.png' }); await p.locator('[data-x="0"]').click(); await until(async () => (await api('GET', `pos_online_orders?id=eq.${uid('02')}&select=status`))[0].status === 'preparing', 'the order is being made'); await p.waitForTimeout(700) })
+console.log('page errors:', errs.length ? [...new Set(errs)] : 'none'); await b.close(); console.log(bad ? bad + ' failed' : 'all steps passed'); process.exit(bad ? 1 : 0)

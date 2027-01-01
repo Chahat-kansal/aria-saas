@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { OWNER_STATE_PATH } from './session'
 import { dbAdmin, hasDbAccess } from './supabase'
+import { prepareTestShop } from './test-shop'
 
 // CI-E2E-1 follow-up — see session.ts's own comment for the full incident (48 of 52 failures in
 // the first real full-suite run were a single rate-limited-login cascade). This does two things,
@@ -26,52 +27,23 @@ export default async function globalSetup(config: FullConfig) {
   // ── Resolve the test business + seed what it needs BEFORE capturing the browser session ──────
   let businessId: string | null = null
   if (hasDbAccess && dbAdmin) {
-    const { data: usersPage } = await dbAdmin.auth.admin.listUsers()
-    const user = usersPage?.users.find(u => u.email === email)
-    if (!user) {
-      console.warn(`[e2e/global-setup] No auth user found for TEST_USER_EMAIL="${email}" — skipping seeding.`)
-    } else {
-      const { data: biz } = await dbAdmin.from('businesses')
-        .select('id, onboarding_complete').eq('user_id', user.id)
-        .order('created_at', { ascending: false }).limit(1).maybeSingle()
-      if (!biz) {
-        console.warn('[e2e/global-setup] No business found for the test user — skipping seeding.')
-      } else {
-        businessId = biz.id as string
+    // This used to seed the NEWEST shop the account owns, which is not the one the specs open.
+    businessId = await prepareTestShop(dbAdmin, email)
 
-        // CI-E2E-1 follow-up (3rd re-run finding) — this was previously a conditional "set true only
-        // if not already true" idempotency check. Between the 2nd and 3rd re-runs, the flag reverted
-        // to false with NO explanation found after real investigation: grepped every write site in
-        // src/ (only 3 exist, all setting it TRUE — onboarding/connect/page.tsx, onboarding/provision/
-        // route.ts, settings/locations/route.ts — none set false), checked every trigger on
-        // `businesses` (only a DELETE guard and an INSERT-time loyalty-config default, neither
-        // touches this column or fires on UPDATE), and confirmed business_onboarding has no row for
-        // this user (so it isn't an autosave from revisiting the wizard either). Left unresolved and
-        // disclosed rather than papered over — but forcing this UNCONDITIONALLY every run (not just
-        // when it's already false) means the test fixture stays correct regardless of whatever the
-        // actual mechanism turns out to be, since login()'s waitForURL(/dashboard|onboarding/)
-        // accepting BOTH is exactly what let this failure mode hide as a "logout button not found"
-        // symptom instead of surfacing directly.
-        const { error } = await dbAdmin.from('businesses').update({ onboarding_complete: true }).eq('id', businessId)
-        if (error) console.error('[e2e/global-setup] Failed to set onboarding_complete:', error.message)
-        else console.log('[e2e/global-setup] onboarding_complete forced true for', businessId)
-
-        // CI-E2E-1 follow-up (re-run finding) — the re-run's 4 POS terminal failures (.pos-product-
-        // grid, .aria-pulse-rail, the search bar — everything downstream of POSShell's staff-bypass
-        // gate) all trace to smoke-test-cafe having ZERO pos_outlets rows, despite onboarding_complete
-        // now being true. That combination — "onboarded" but no outlet — isn't a realistic state for
-        // a real business (every real onboarding flow creates at least one outlet), so seeding one
-        // here is fixing the fixture to match reality, not routing around a real bug. Flagged
-        // separately in the audit report as worth a defensive check: whether any real onboarding path
-        // can currently leave a business in this same inconsistent state.
-        const { count: outletCount } = await dbAdmin.from('pos_outlets')
-          .select('id', { count: 'exact', head: true }).eq('business_id', businessId)
-        if (!outletCount) {
-          const { error } = await dbAdmin.from('pos_outlets').insert({ business_id: businessId, name: 'Main' })
-          if (error) console.error('[e2e/global-setup] Failed to seed pos_outlets:', error.message)
-          else console.log('[e2e/global-setup] Seeded 1 pos_outlets row for', businessId)
-        }
-      }
+    // CI-E2E-1 follow-up (re-run finding) — the re-run's 4 POS terminal failures (.pos-product-
+    // grid, .aria-pulse-rail, the search bar — everything downstream of POSShell's staff-bypass
+    // gate) all trace to smoke-test-cafe having ZERO pos_outlets rows, despite onboarding_complete
+    // now being true. That combination — "onboarded" but no outlet — isn't a realistic state for
+    // a real business (every real onboarding flow creates at least one outlet), so seeding one
+    // here is fixing the fixture to match reality, not routing around a real bug. Flagged
+    // separately in the audit report as worth a defensive check: whether any real onboarding path
+    // can currently leave a business in this same inconsistent state.
+    const { count: outletCount } = await dbAdmin.from('pos_outlets')
+      .select('id', { count: 'exact', head: true }).eq('business_id', businessId)
+    if (!outletCount) {
+      const { error } = await dbAdmin.from('pos_outlets').insert({ business_id: businessId, name: 'Main' })
+      if (error) console.error('[e2e/global-setup] Failed to seed pos_outlets:', error.message)
+      else console.log('[e2e/global-setup] Seeded 1 pos_outlets row for', businessId)
     }
   } else {
     console.warn('[e2e/global-setup] SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY not set — skipping onboarding/outlet/sales seeding (DB-dependent specs will fail or skip on their own gates).')

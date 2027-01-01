@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { chasingBusinesses } from '@/lib/invoices/chase-store';
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action';
 
 async function sendReminderEmail(
@@ -51,10 +52,15 @@ async function _GET(req: Request) {
   const fromDomain = process.env.RESEND_FROM_DOMAIN ?? ''
   let remindersSent = 0, overdueNoticesSent = 0, finalNoticesSent = 0
 
+  // MS-MONEY (M109) — where the owner's own chase is on, it does the overdue texts, so a customer never gets both. If that cannot be read, no overdue email goes today.
+  let chasing: Set<string> | null = null
+  try { chasing = new Set(await chasingBusinesses()) } catch (e) { console.error('[mark-overdue] chase settings unread, overdue emails skipped:', (e as Error).message) }
+  const leaveToChase = (bid: string) => !chasing || chasing.has(bid)
+
   if (resendKey) {
     // Send overdue notices for newly-flipped invoices with auto_reminders=true
     for (const inv of flippedInvs ?? []) {
-      if (!inv.auto_reminders || !inv.bill_to_email) continue
+      if (!inv.auto_reminders || !inv.bill_to_email || leaveToChase(inv.business_id)) continue
       const { data: biz } = await supabaseAdmin.from('businesses').select('name').eq('id', inv.business_id).maybeSingle()
       const bizName = biz?.name ?? 'Your supplier'
       const from = fromDomain ? bizName + ' <invoices@' + fromDomain + '>' : bizName + ' <onboarding@resend.dev>'
@@ -101,7 +107,7 @@ async function _GET(req: Request) {
       .lte('due_date', sevenDaysAgo).order('id'))
 
     for (const inv of sevenDayOverdue ?? []) {
-      if (!inv.bill_to_email) continue
+      if (!inv.bill_to_email || leaveToChase(inv.business_id)) continue
       const { data: existing } = await supabaseAdmin
         .from('invoice_reminders')
         .select('id')

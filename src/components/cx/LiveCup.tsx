@@ -1,6 +1,8 @@
 'use client'
 /** CX-APP-2 — the drink as ordered: the cup grows with the size, fills with the milk chosen, darkens with a shot. */
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
+// Ours, not framer's: framer's answers at once, so a phone set to reduce motion drew something else than the server and React threw the page away.
+import { useReducedMotion } from '@/lib/motion'
 import { useId } from 'react'
 import type { DrinkLook } from '@/lib/cx/drink-look'
 

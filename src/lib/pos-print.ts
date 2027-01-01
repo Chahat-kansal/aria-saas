@@ -3,6 +3,7 @@
 // Fetches the business's default receipt template and renders a print window.
 // Returns true if a template was found and printed; false to fall back to Receipt modal.
 
+import { fullLogoUrl, receiptLogo, shopName } from '@/lib/brand/brand'
 import { buildInvoice, cartLines, esc, mark, TAXABLE_NOTE, type Invoice, type Seller } from '@/lib/pos/invoice'
 
 interface SaleData {
@@ -37,7 +38,7 @@ interface SaleData {
 
 interface Comp { type: string; config: Record<string, unknown> }
 
-function compToHTML(comp: Comp, sale: SaleData, businessName: string, inv: Invoice): string {
+function compToHTML(comp: Comp, sale: SaleData, businessName: string, inv: Invoice, ownPicture = false): string {
   const total  = sale.total_amount ?? 0
   const items  = sale.cartSnapshot ?? []
   // INTEL-COMPUTE-3 — prefer the real persisted tax_amount (reflects the sale's actual tax-code
@@ -54,12 +55,15 @@ function compToHTML(comp: Comp, sale: SaleData, businessName: string, inv: Invoi
   const row    = (l: string, r: string) => `<div style="display:flex;justify-content:space-between"><span>${l}</span><span>${r}</span></div>`
   const line   = `<div style="border-top:1px dashed #000;margin:5px 0"></div>`
 
-  const bizName = esc((comp.config.business_name as string) || inv.seller.name || businessName || 'Your Business')
+  const bizName = esc((comp.config.business_name as string) || shopName(inv.seller.name, businessName) || 'Your Business')
+  // The shop's logo, unless the design has a picture of its own.
+  const mono = ownPicture ? null : fullLogoUrl(receiptLogo(inv.seller.logo))
+  const logo = mono ? `<div style="text-align:center;margin-bottom:6px"><img src="${esc(mono)}" alt="" onerror="this.remove()" style="max-width:160px;max-height:64px"></div>` : ''
   const footer  = (comp.config.footer as string) || ''
 
   switch (comp.type) {
     case 'header':
-      return `<div style="text-align:center"><strong style="font-size:13px">${bizName}</strong></div>${line}<div style="text-align:center"><strong>${inv.title.toUpperCase()}</strong></div>${inv.abn ? `<div style="text-align:center">ABN ${esc(inv.abn)}</div>` : ''}${inv.buyer ? `<div style="text-align:center">Sold to: ${esc(inv.buyer)}</div>` : ''}<div style="text-align:center">${ds}</div><div style="text-align:center">${ref}</div>${footer ? `<div style="text-align:center;font-size:10px;color:#444;margin-top:4px">${footer}</div>` : ''}`
+      return `${logo}<div style="text-align:center"><strong style="font-size:13px">${bizName}</strong></div>${line}<div style="text-align:center"><strong>${inv.title.toUpperCase()}</strong></div>${inv.abn ? `<div style="text-align:center">ABN ${esc(inv.abn)}</div>` : ''}${inv.buyer ? `<div style="text-align:center">Sold to: ${esc(inv.buyer)}</div>` : ''}<div style="text-align:center">${ds}</div><div style="text-align:center">${ref}</div>${footer ? `<div style="text-align:center;font-size:10px;color:#444;margin-top:4px">${footer}</div>` : ''}`
 
     case 'products': {
       const rows = items.map((i, n) => {
@@ -136,8 +140,9 @@ export async function printReceiptWithTemplate(
     const inv = buildInvoice({ seller: seller ?? { name: businessName, abn: null, gst_registered: null }, sale, lines: cartLines(sale.cartSnapshot, sale.tax_free_lines), buyer: sale.customerSnapshot?.name })
     // The words and the ABN are the law, not a design choice: a template without a header still says them.
     const legal = template.components.some(c => c.type === 'header') ? '' : `<div style="text-align:center"><strong>${inv.title.toUpperCase()}</strong>${inv.abn ? `<br>ABN ${esc(inv.abn)}` : ''}</div>`
+    const ownPicture = template.components.some(c => c.type === 'image' && !!c.config?.url)
     const body = legal + template.components
-      .map(c => compToHTML(c, sale, businessName, inv))
+      .map(c => compToHTML(c, sale, businessName, inv, ownPicture))
       .filter(Boolean)
       .join('\n')
 
@@ -150,7 +155,7 @@ export async function printReceiptWithTemplate(
     w.document.write(html)
     w.document.close()
     w.focus()
-    setTimeout(() => { w.print(); w.close() }, 500)
+    setTimeout(() => { w.print(); w.close() }, body.includes('<img') ? 1200 : 500) // a moment longer when there is a logo to fetch
     return true
   } catch {
     return false

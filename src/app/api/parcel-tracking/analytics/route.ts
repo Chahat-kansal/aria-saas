@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -22,11 +23,10 @@ async function _GET() {
   if (!bid) return NextResponse.json({ summary: null });
 
   const since = new Date(Date.now() - 90 * 86400_000).toISOString();
-  const { data } = await supabase.from('pos_parcel_tracking')
+  const { data } = await allRows(supabase.from('pos_parcel_tracking')
     .select('carrier, carrier_name, status, created_at, delivered_at, estimated_delivery')
     .eq('business_id', bid)
-    .gte('created_at', since)
-    .limit(2000);
+    .gte('created_at', since).order('id'));
 
   const rows = (data ?? []) as ParcelRow[];
   const carriers: Record<string, { name: string; total: number; delivered: number; exceptions: number; days_to_deliver: number[] }> = {};

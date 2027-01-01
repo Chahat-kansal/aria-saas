@@ -1,4 +1,5 @@
 'use client'
+import { CalendarDateNote } from '@/components/money/CalendarDateNote'
 import { formatAuDate, addDaysYmd, businessToday } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
@@ -136,6 +137,7 @@ export default function XeroPage() {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Xero Sync</h1>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Sync your Aria POS daily sales to Xero as manual journal entries.</p>
+        <CalendarDateNote />
       </div>
 
       {/* Connection status card */}

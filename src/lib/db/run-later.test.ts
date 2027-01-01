@@ -17,7 +17,7 @@ it('sends the write that `void` never sent, and logs a refusal', async () => {
 })
 
 it('no customer-facing route goes back to the line that does nothing', () => {
-  for (const f of ['app/api/public/place-order/[business_id]/route.ts', 'app/api/invoices/public/[id]/route.ts', 'app/api/pos/online-orders/[id]/route.ts', 'app/api/webhooks/stripe-orders/route.ts', 'lib/notify-ready.ts', 'app/quote/[token]/page.tsx', 'app/[slug]/page.tsx']) {
+  for (const f of ['app/api/public/place-order/[business_id]/route.ts', 'app/api/invoices/public/[id]/route.ts', 'app/api/pos/online-orders/[id]/route.ts', 'app/api/webhooks/stripe-orders/route.ts', 'lib/payments/paid-event.ts', 'lib/notify-ready.ts', 'app/quote/[token]/page.tsx', 'app/[slug]/page.tsx']) {
     expect(readFileSync('src/' + f, 'utf8'), f).not.toMatch(/void (supabaseAdmin|sb)\s*\.from/)
   }
 })

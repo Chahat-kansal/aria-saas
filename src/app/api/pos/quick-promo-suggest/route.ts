@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
+import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -62,7 +63,8 @@ async function _POST() {
     } catch (e) { console.error('[non-fatal]', e) }
   })());
 
-  return NextResponse.json({ suggestion: suggestion || 'Try 20% off your slowest seller for the next 30 minutes.' });
+  const idea = suggestion || 'Try 20% off your slowest seller for the next 30 minutes.'
+  return NextResponse.json({ suggestion: idea, check: await checkPromoDraft(bid, { text: idea }) });
 }
 
 export const POST = withErrorCapture('pos/quick-promo-suggest', _POST);

@@ -77,3 +77,8 @@
 @media (prefers-reduced-motion:reduce) { .os *, .os *::before { animation-duration:.01s !important; animation-iteration-count:1 !important; transition-duration:.01s !important; } .os-hold.on::before { transition-duration:.9s !important; } }
 .cn-odd { display:flex; gap:12px; margin:14px 0 6px; padding:14px 16px; border-radius:16px; border:1px solid var(--c-edge); } .cn-odd svg { flex:none; margin-top:1px; } .cn-odd h3, .cn-next h3 { font-size:15px; font-weight:600; margin:0 0 4px; } .cn-odd p { margin:0; color:var(--c-soft); } .cn-next { margin-top:20px; } .cn-next h3 { margin-bottom:10px; }
 .os-bar .os-eye { display:inline-flex; align-items:center; gap:7px; padding:3px 11px; border-radius:99px; background:#ffd9a0; color:#3a2608; font-weight:600; } .os-bar .os-eye svg { width:16px; height:16px; } .os-called { display:grid; gap:7px; margin-top:12px; } .os-called input { height:44px; padding:0 13px; border-radius:12px; border:1px solid var(--c-edge); background:transparent; color:inherit; font:inherit; max-width:320px; }
+
+/* ARIA-LIVE-1 — the character picker, in Canopy's own colours */
+.os-who { --text-primary:var(--c-ink); --text-secondary:var(--c-soft); --bg-elevated:color-mix(in srgb, var(--c-ink) 9%, transparent); --violet:var(--c-hot); } .os-who h3 { font-size:inherit !important; }
+.os-orb-btn { position:relative; } .os-orb-btn .os-face { position:absolute; left:50%; top:50%; width:calc(var(--ic) + 14px); height:calc(var(--ic) + 14px); transform:translate(-50%,-56%); object-fit:contain; pointer-events:none; transition:transform .35s cubic-bezier(.3,1.7,.5,1); } .os-orb-btn:hover .os-face, .os-orb-btn.on .os-face { transform:translate(-50%,-68%) scale(1.14); }
+@media (max-height:700px) { .os-lock .al-stand { display:none; } }

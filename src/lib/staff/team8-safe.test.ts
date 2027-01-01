@@ -235,7 +235,7 @@ describe('S3 — a lost phone', () => {
   })
   it('signing out empties what this phone kept, before and after, so an answer on its way is not left behind', async () => {
     let wiped = 0; const k = await shell('/staff/portal/more', () => ({ body: { state: 'ok' } })); vi.stubGlobal('caches', { keys: async () => ['staff-v1-data', 'other'], delete: async (n: string) => { expect(n).toBe('staff-v1-data'); wiped++; return true } })
-    await k.press('Sign out'); expect(wiped).toBe(2); expect(k.kit.out).toEqual(['this login']); await k.close()
+    await k.press('Sign out'); expect(wiped).toBe(2); expect(k.kit.out).toEqual(['local']); await k.close()
   })
   it('the agreed addresses do the same, and Home and Shifts say whose answer they are', async () => {
     as('u-owner'); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'off' })).body).toEqual({ ok: true, portal_enabled: false }); expect(of(SAM).portal_enabled).toBe(false); expect((await call(LOGINS, 'POST', { staff_id: SAM, do: 'on' })).status).toBe(200); expect(of(SAM).portal_enabled).toBe(true)

@@ -22,6 +22,8 @@ export interface ScannedBill {
   /** Only prices known to be before GST are compared; otherwise a price is unknown, not 10% "too high". */
   pricesExGst: boolean
   payment: PaymentDetails | null
+  /** MS-MONEY (V6) — who emailed it, when it came by email. Feeds the look-alike and reply-to checks. */
+  sender?: { email: string; replyTo: string | null } | null
 }
 export interface BillCheck {
   dock: 'raised' | 'matched' | 'no_delivery' | 'unknown_supplier' | 'failed'
@@ -99,7 +101,7 @@ async function checkBank(sb: SupabaseClient, bid: string, bill: ScannedBill, sup
       await rememberSeen(bid, supplierId, now, billKey).catch((e: Error) => console.error('[bill-checks] confirmed details not saved:', e.message))
       return 'unchanged'
     }
-    await reviewSupplierPaymentDetails(sb, bid, { billKey, supplierId, supplierName: bill.supplierName ?? 'This supplier', invoiceNumber: bill.invoiceNumber }, bill.payment, null, { amount: bill.total, receivedAt: new Date() }, { ...change, key })
+    await reviewSupplierPaymentDetails(sb, bid, { billKey, supplierId, supplierName: bill.supplierName ?? 'This supplier', invoiceNumber: bill.invoiceNumber }, bill.payment, null, { amount: bill.total, receivedAt: new Date(), ...(bill.sender ? { senderEmail: bill.sender.email, replyToEmail: bill.sender.replyTo } : {}) }, { ...change, key })
     return 'changed'
   }
   try { await rememberSeen(bid, supplierId, now, billKey) } catch (e) { console.error('[bill-checks] last-seen not saved:', (e as Error).message); return change.status === 'no_baseline' ? 'cannot_compare' : 'unchanged' }

@@ -8,10 +8,12 @@ import { publicOrigin } from './site-url'
 
 export function customerPageMetadata(o: {
   title: string; description: string; path?: string; image?: string | null; siteName?: string | null; noindex?: boolean
+  /** MS-BRAND — the shop's address name. With no logo, the preview is the shop's name in type (api/public/share-card), not our advert. */
+  shop?: string | null
 }): Metadata {
   const url = o.path ? publicOrigin() + o.path : undefined
   // A logo is stored either as a full address or as a path on this site (Sip's is '/cx/sip-logo.png').
-  const image = o.image && /^https?:\/\//.test(o.image) ? o.image : publicOrigin() + (o.image?.startsWith('/') && !o.image.startsWith('//') ? o.image : '/og-default.png')
+  const image = o.image && /^https?:\/\//.test(o.image) ? o.image : publicOrigin() + (o.image?.startsWith('/') && !o.image.startsWith('//') ? o.image : o.shop ? '/api/public/share-card/' + encodeURIComponent(o.shop) : '/og-default.png')
   return {
     title: { absolute: o.title },
     description: o.description,

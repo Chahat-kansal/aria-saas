@@ -6,7 +6,7 @@ test.describe('Community feed — public access', () => {
     await page.goto('/community')
     await expect(page.locator('body')).toBeVisible()
     await expect(page).not.toHaveURL(/login/, { timeout: 10_000 })
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 
   test('community page renders at least one content element', async ({ page }) => {
@@ -32,7 +32,7 @@ test.describe('Community feed — authenticated actions', () => {
   test('community feed loads after login without error', async ({ page }) => {
     await page.goto('/community')
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 
   test('create post button or input is visible when authenticated', async ({ page }) => {

@@ -27,9 +27,12 @@ export default async function (t) {
   await t.shot(w, 'late-shift-week'); card = p.locator(sel('timecard', { 'staff-id': kit.id })).first()
   await must(card, 'pay-line')
   const need = { 3: 'evening', 4: 'evening', 5: 'evening', 6: 'saturday', 0: 'sunday' }; let typed = 0, summed = 0, good = 0, total = 0; const wrong = []
+  // A public holiday in that week is paid as one, whatever day it is (Christmas 2026 turned this red on right pay).
+  const isHol = d => (key.public_holidays_in_clock_weeks ?? []).some(h => h.date === d)
   for (const s of kitWeek) {
     const d = dayOf(s), dow = new Date(d + 'T12:00:00Z').getUTCDay(), lines = await linesOf(card, d), hours = +lines.filter(l => !['missed_meal', 'minimum_shift', 'leave'].includes(l.type)).reduce((n, l) => n + l.hours, 0).toFixed(2)
-    if (lines.some(l => l.type === need[dow])) typed++; else if (wrong.length < 3) wrong.push(`${d}: no ${need[dow]} line (has ${lines.map(l => l.type).join(', ') || 'none'})`)
+    const want = isHol(d) ? 'public_holiday' : need[dow]
+    if (lines.some(l => l.type === want)) typed++; else if (wrong.length < 3) wrong.push(`${d}: no ${want} line (has ${lines.map(l => l.type).join(', ') || 'none'})`)
     if (Math.abs(hours - paid(s)) <= 0.03) summed++; else if (wrong.length < 3) wrong.push(`${d}: lines add to ${hours} h, worked ${paid(s)} h`)
     total += lines.length; good += lines.filter(sound).length
   }

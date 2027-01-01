@@ -93,7 +93,7 @@ async function logSend(row: {
 // AUD is ClickSend's billing currency for AU numbers; USD_PER_AUD is a fixed, deliberately simple
 // conversion (not a live FX rate) — both the AUD and USD figures are recorded in metadata so a more
 // precise rate can be back-applied later without re-deriving from nothing.
-const CLICKSEND_RATE_AUD_CENTS = 8 // AUD $0.08/SMS — ClickSend's standard AU alphanumeric-sender rate as of this sprint; update if the account's actual negotiated rate differs.
+export const CLICKSEND_RATE_AUD_CENTS = 8 // AUD $0.08/SMS — ClickSend's standard AU alphanumeric-sender rate as of this sprint; update if the account's actual negotiated rate differs.
 
 async function logSmsCostEvent(businessId: string | null, messageId: string | null): Promise<void> {
   try {

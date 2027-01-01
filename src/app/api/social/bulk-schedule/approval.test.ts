@@ -49,7 +49,8 @@ vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, 
 
 beforeEach(() => {
   inserted.length = 0
-  resolve = (t, ops) => t === 'user_active_business' ? { data: { business_id: 'b1' }, error: null }
+  // M180 — a row is scheduled only for a platform that is connected, and Instagram needs a picture.
+  resolve = (t, ops) => t === 'social_connections' ? { data: [{ platform: 'instagram', is_active: true, instagram_account_id: 'ig' }, { platform: 'facebook', is_active: true, platform_page_id: 'pg' }], error: null } : t === 'user_active_business' ? { data: { business_id: 'b1' }, error: null }
     : writeOp(ops) ? { data: null, error: null, count: 1 } as R : { data: null, error: null }
 })
 
@@ -58,7 +59,7 @@ describe('POST /api/social/bulk-schedule', () => {
     const { POST } = await import('./route')
     const res = await (POST as unknown as (r: Request) => Promise<Response>)(new Request('http://aria.test/api/social/bulk-schedule', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ rows: [{ date: '2026-12-22', time: '09:00', platform: 'Instagram', caption: 'Hi' }] }),
+      body: JSON.stringify({ rows: [{ date: '2026-12-22', time: '09:00', platform: 'Instagram', caption: 'Hi', image_url: 'https://x/a.jpg' }] }),
     }))
     expect(res.status).toBe(200)
     expect(inserted[0]).toMatchObject({ status: 'scheduled', approval_status: 'approved', platform: 'instagram' })
@@ -72,7 +73,7 @@ describe('POST /api/social/bulk-schedule', () => {
     const res = await (POST as unknown as (r: Request) => Promise<Response>)(new Request('http://aria.test/api/social/bulk-schedule', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ rows: [
-        { date: '2026-12-22', time: '09:00', platform: 'instagram', caption: 'summer' },
+        { date: '2026-12-22', time: '09:00', platform: 'instagram', caption: 'summer', image_url: 'https://x/a.jpg' },
         { date: '2026-07-21', time: '17:30', platform: 'facebook', caption: 'winter' },
         { date: '2026-07-21', time: '', platform: 'facebook', caption: 'default time' },
       ] }),
@@ -83,5 +84,20 @@ describe('POST /api/social/bulk-schedule', () => {
       '2026-07-21T07:30:00.000Z', // 17:30 AEST (+10)
       '2026-07-20T23:00:00.000Z', // default 09:00 AEST
     ])
+  })
+
+  it('M180 — says which rows cannot go, and why, and schedules none of them', async () => {
+    const { POST } = await import('./route')
+    const res = await (POST as unknown as (r: Request) => Promise<Response>)(new Request('http://aria.test/api/social/bulk-schedule', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ rows: [
+        { date: '2026-12-22', time: '09:00', platform: 'facebook', caption: 'fine' },
+        { date: '2026-12-22', time: '09:00', platform: 'instagram', caption: 'no picture' },
+        { date: '2026-12-22', time: '09:00', platform: 'tiktok', caption: 'not connected' },
+      ] }),
+    }))
+    const d = await res.json()
+    expect(inserted.map(r => r.caption)).toEqual(['fine'])
+    expect(d.left_out).toEqual(['1 post not scheduled. Instagram needs a picture. Add one, then pick a time.', '1 post not scheduled. TikTok is not connected. Connect it under Social first, then pick a time.'])
   })
 })

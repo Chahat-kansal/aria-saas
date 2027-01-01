@@ -9,6 +9,7 @@ import { shownStatus } from '@/lib/products/availability'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { inMenuOrder, loadActiveMenu, onMenu } from '@/lib/ordering/app-menu'
 import { openingStatus } from '@/lib/public/opening-status'
+import { LICENCE_COLUMNS, onOfferNow } from '@/lib/licence/online'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import type { HoursRow } from '@/lib/trading-hours'
 import { CxMenuClient, type CxCategory, type CxProduct } from './CxMenuClient'
@@ -46,7 +47,7 @@ export default async function CxMenuPage({ params, searchParams }: { params: { s
       .limit(100),
     allRows(supabaseAdmin
       .from('pos_products')
-      .select('id, name, description, price, image_url, category_id, featured, sort_order, status, track_stock, track_inventory, stock_quantity, is_gluten_free, is_vegan, is_vegetarian')
+      .select('id, name, description, price, image_url, category_id, featured, sort_order, status, track_stock, track_inventory, stock_quantity, is_gluten_free, is_vegan, is_vegetarian, category, ' + LICENCE_COLUMNS)
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -58,7 +59,9 @@ export default async function CxMenuPage({ params, searchParams }: { params: { s
     readMenuNotice(bid),
   ])
 
-  const products = (prodsRes.data ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, venue.enabled) })) as CxProduct[]
+  // M224 — outside the licence hours alcohol is not listed, and the notice says why.
+  const now = await onOfferNow(bid, (prodsRes.data ?? []) as unknown as Array<CxProduct & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, venue.enabled)
+  const products = now.rows.map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, venue.enabled) })) as CxProduct[]
   const url = 'https://www.ariaos.site/' + slug + '/menu'
   const jsonLd = { '@context': 'https://schema.org', name: biz.name, ...(shopWords(biz.industry as string | null, biz.industry_subtype as string | null).food ? { '@type': 'FoodEstablishment', hasMenu: url } : { '@type': 'Store', url }) }
 
@@ -73,7 +76,7 @@ export default async function CxMenuPage({ params, searchParams }: { params: { s
         products={onMenu(products, menu)}
         orderingEnabled={venue.enabled}
         opening={openingStatus((hours.data ?? []) as HoursRow[], tz)}
-        dayNotice={dayNotice}
+        dayNotice={[now.note, dayNotice].filter(Boolean).join(' ') || null}
         menuKey={key && menu?.menu_key === key ? key : null}
       />
     </>

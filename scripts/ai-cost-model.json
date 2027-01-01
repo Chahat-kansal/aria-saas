@@ -215,13 +215,13 @@
     },
     {
       "key": "reliability_eval_nightly",
-      "label": "SUBSTRATE move 5 - nightly pass^k reliability run (8 lookup questions x k=5 = 40 haiku tool-loop runs, agent_key reliability_eval, dispatch h17)",
+      "label": "SUBSTRATE move 5 - nightly pass^k reliability run (8 lookup questions x k=5 = 40 tool-loop runs on the mind model, agent_key reliability_eval, dispatch h17)",
       "source": "estimate",
       "includeInProjection": true,
-      "usdPerBusinessPerDayLow": 0.4,
-      "usdPerBusinessPerDayMid": 0.56,
+      "usdPerBusinessPerDayLow": 0.04,
+      "usdPerBusinessPerDayMid": 0.06,
       "usdPerBusinessPerDayHigh": 1.5,
-      "basis": "Mid = 40 runs x ~1.4c, the measured ask_aria_haiku per-call shape (1,599 in / 166 out / 7,948 cache-write / 11,492 cache-read) at Haiku 4.5 rates read 19 Dec 2026 from https://platform.claude.com/docs/en/about-claude/pricing ($1/$5 per MTok, $1.25 cache write, $0.10 cache read). High = the hard ceiling in src/lib/aria/evals/reliability.ts NIGHTLY_OPTS (150c/night, enforced by worst-case reservation). It runs for ONE business (Sip) regardless of venue count, so it is a fixed platform cost: per-business/day is exact at 1 venue and overstated by a factor of N at N venues. Not yet measured - replace with aria_ai_calls where agent_key='reliability_eval' after a week of runs."
+      "basis": "M29 (1 Jan 2027): moved from Haiku 4.5 to the model Ask really uses (Haiku 5.5, a tenth of the price); Low and Mid divided by about ten, High kept. Before that: Mid = 40 runs x ~1.4c, the measured ask_aria_haiku per-call shape (1,599 in / 166 out / 7,948 cache-write / 11,492 cache-read) at Haiku 4.5 rates read 19 Dec 2026 from https://platform.claude.com/docs/en/about-claude/pricing ($1/$5 per MTok, $1.25 cache write, $0.10 cache read). High = the hard ceiling in src/lib/aria/evals/reliability.ts NIGHTLY_OPTS (150c/night, enforced by worst-case reservation). It runs for ONE business (Sip) regardless of venue count, so it is a fixed platform cost: per-business/day is exact at 1 venue and overstated by a factor of N at N venues. Not yet measured - replace with aria_ai_calls where agent_key='reliability_eval' after a week of runs."
     },
     {
       "key": "scam_check_pause_before_pay",
@@ -504,7 +504,8 @@
       "usdPerBusinessPerDayHigh": 0.01,
       "basis": "~700 input + ~250 output on the cheap 'haiku' tier at the Haiku 4.5 fallback $1/$5 per M = $0.002 a press. Mid = about 3 presses a month; high = 5 in a day. Every sum on the screen is code.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
-    }
+    },
+    {"key": "email_bill_read", "label": "MS-MONEY V6: a supplier bill that came by email, read once (gemini-2.5-flash, the receipt scan's own call)", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.0006, "usdPerBusinessPerDayHigh": 0.012, "basis": "~2,000 input (a one or two page PDF and the prompt) + ~1,000 output on gemini-2.5-flash = $0.0006 a bill. Mid = one a day; high = the cap of 20 a day. The same file is never read twice. An unreadable photo also tries the Claude fallback the receipt scan already had.", "rateCaveat": "gemini-2.5-flash at this file's pricing table ($0.10/$0.40 per M); check it against Google's current price."}
   ],
   "nonAiCosts": [
     {

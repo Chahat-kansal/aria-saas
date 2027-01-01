@@ -87,6 +87,16 @@ export function isAnthropicUnreachable(msg: string | null | undefined): boolean 
 }
 
 /**
+ * KEYLESS-1 (1 Jan 2027) — NO KEY ON THIS MACHINE IS NOT CLAUDE BEING DOWN.
+ *
+ * The library says this before anything is sent: whoever is running has no key. The browser tests on GitHub run against
+ * the real database without one, so every push opened a HARD incident for everybody, and live Aria answered from the
+ * backup for the next hour (11 such failures in the 17 hours before this, all from the "Sip (E2E Test)" shop). The call itself still fails
+ * over as before; it just stops telling the rest of the world. An invalid key is different: Claude did answer that one.
+ */
+const noKeyHere = (msg: string | null | undefined) => /could not resolve authentication/i.test(msg ?? '')
+
+/**
  * Is the Anthropic circuit currently OPEN? Returns the open incident id when so.
  *
  * ⚠️ M18B PHASE 1 — TWO WINDOWS, CHOSEN BY WHAT OPENED THE INCIDENT.
@@ -116,6 +126,7 @@ export async function isAnthropicCircuitOpen(): Promise<{ open: boolean; inciden
 
     const now = Date.now()
     for (const row of (data ?? []) as Array<{ id: string; started_at: string; trigger_error: string | null }>) {
+      if (noKeyHere(row.trigger_error)) continue
       const ageSec = (now - new Date(row.started_at).getTime()) / 1000
       const hard = isHardProviderError(row.trigger_error)
       const ttl = hard ? HARD_OPEN_SEC : OPEN_SEC
@@ -139,6 +150,7 @@ export async function isAnthropicCircuitOpen(): Promise<{ open: boolean; inciden
  * `console.warn` per transition, carrying the reason. Not a silent variable.
  */
 export async function recordAnthropicHardDown(triggerError: string): Promise<{ tripped: boolean; incidentId?: string }> {
+  if (noKeyHere(triggerError)) return { tripped: false }
   try {
     const existing = await isAnthropicCircuitOpen()
     // Already open on a hard fault — nothing to transition, and no second log line for one outage.
@@ -169,6 +181,7 @@ export async function recordAnthropicHardDown(triggerError: string): Promise<{ t
 /** Record a transient Anthropic failure. If it crosses the threshold within the window, open the
  *  circuit (insert an incident) — unless one is already open. Returns the open incident id if tripped. */
 export async function recordAnthropicFailure(triggerError: string): Promise<{ tripped: boolean; incidentId?: string }> {
+  if (noKeyHere(triggerError)) return { tripped: false }
   try {
     // Count failures in the rolling window via the atomic RPC.
     const r = await rateLimit(`circuit-fail:${PROVIDER}`, FAIL_THRESHOLD, FAIL_WINDOW_SEC)
@@ -222,6 +235,8 @@ export async function recordAnthropicFallbackProvider(incidentId: string, provid
  *  mark it 'none_all_down' so total outages are distinguishable from ordinary single-provider failovers.
  *  Reuses an already-open incident if present; otherwise inserts one. Best-effort. */
 export async function recordTotalOutage(triggerError: string): Promise<void> {
+  // Ask reports this one as "all providers returned empty", so the words alone do not give a keyless machine away.
+  if (noKeyHere(triggerError) || !(process.env.ANTHROPIC_API_KEY ?? '').trim()) return
   try {
     const open = await isAnthropicCircuitOpen()
     if (open.open && open.incidentId) {

@@ -26,3 +26,6 @@ export const geminiVision: GenerativeModel = new Proxy({} as GenerativeModel, {
     return getClient().getGenerativeModel({ model: 'gemini-2.5-flash' })[prop as keyof GenerativeModel]
   },
 })
+
+/** One document or photo, read once. The caller writes the cost row from `usageMetadata`. */
+export const readWithGemini = (parts: Parameters<GenerativeModel['generateContent']>[0]) => geminiVision.generateContent(parts)

@@ -1,4 +1,5 @@
 'use client'
+import { CalendarDateNote } from '@/components/money/CalendarDateNote'
 import { SuperDue } from '@/components/staff/SuperDue'
 import { PAYDAY_SUPER } from '@/lib/staff/pay-extras'
 import { saveFetch } from '@/lib/api/save-fetch'
@@ -145,6 +146,7 @@ export default function BasPage() {
       <div style={{ marginBottom: 28 }}>
         <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 700, margin: 0 }}>Tax &amp; BAS Compliance</h1>
         <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, margin: '6px 0 0' }}>Business Activity Statement · Super obligations · Product GST classification</p>
+        <CalendarDateNote />
       </div>
 
       {/* Tabs */}

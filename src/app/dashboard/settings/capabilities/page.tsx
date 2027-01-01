@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useStepUp } from '@/components/security/useStepUp'
 import { ToggleSquash } from '@/components/motion/ToggleSquash'
 import { ProgressButton } from '@/components/motion/ProgressButton'
@@ -83,6 +84,11 @@ export default function CapabilitiesSettingsPage() {
       <p style={{ ...sub, marginBottom: 16 }}>What Aria may do for this business, how long it keeps things, and a copy of everything.</p>
       {err && <div role="alert" style={{ ...card, color: '#b91c1c' }}>{err}</div>}
       {note && <div role="status" style={{ ...card, color: 'var(--text-primary)' }}>{note}</div>}
+
+      {/* M16 — the plain list of what Aria decides about people. */}
+      <Link href="/dashboard/compliance/decisions" style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, textDecoration: 'none', color: 'var(--text-primary)' }}>
+        <span><span style={{ fontWeight: 700, fontSize: 15 }}>What Aria decides and what you decide</span><br /><span style={{ ...sub, fontSize: 14 }}>Every decision about your staff, applicants and customers, and who makes it.</span></span><span aria-hidden="true">›</span>
+      </Link>
 
       {caps && (
         <section style={card} aria-labelledby="caps-h">

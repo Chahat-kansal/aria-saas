@@ -11,7 +11,7 @@ test.describe('Invoices', () => {
   test('invoice list page loads without errors', async ({ page }) => {
     await page.goto('/dashboard/invoices')
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/application error|500/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|internal server error|POS error/i)).not.toBeVisible()
   })
 
   // CI-E2E-1 follow-up (3rd re-run finding) — this assumed an HTML <table>, which never existed;
@@ -24,7 +24,7 @@ test.describe('Invoices', () => {
   test('invoice page shows table or empty state', async ({ page }) => {
     await page.goto('/dashboard/invoices')
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/error|crashed|internal server error|POS error/i)).not.toBeVisible()
     await expect(page.getByText(/outstanding/i).first()).toBeVisible({ timeout: 10_000 })
   })
 

@@ -38,7 +38,7 @@ export interface AfterSaleContext {
   /** A bill split between people: recorded after the sale, for the group's history. */
   /** POS-2 — the open table or tab this sale paid. */
   bill_id?: string | null
-  shares?: Array<{ label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null }>
+  shares?: Array<{ label: string; amount: number; tip: number; method: 'cash' | 'card' | 'account'; group_member_id?: string | null; group_id?: string | null }>
 }
 
 export interface SavedSale { id: string; sale_number?: string | null; [k: string]: unknown }
@@ -56,6 +56,8 @@ export interface UnsavedSale {
   reason: string | null
   sale: SavedSale | null
   after: AfterSaleContext
+  /** M62 — kept back until its register is on the server. Not sent yet, so it still says when it was made. */
+  held?: boolean
 }
 
 export type Outcome =
@@ -75,8 +77,8 @@ export function readAnswer(status: number, data: unknown): Outcome {
 }
 
 /** The first send is the body as rung up; a later one also says when the sale really happened. */
-export function bodyFor(s: Pick<UnsavedSale, 'body' | 'attempts' | 'sold_at'>): string {
-  if (s.attempts === 0) return s.body
+export function bodyFor(s: Pick<UnsavedSale, 'body' | 'attempts' | 'sold_at' | 'held'>): string {
+  if (s.attempts === 0 && !s.held) return s.body
   try { return JSON.stringify({ ...(JSON.parse(s.body) as Record<string, unknown>), queued_at: s.sold_at }) } catch { return s.body }
 }
 
@@ -86,6 +88,8 @@ export interface UnsavedSalesDeps {
   afterSave: (sale: SavedSale, after: AfterSaleContext) => Promise<void>
   /** Sales rung up under another business stay put until the till is back on it. */
   currentBusiness: () => string | null
+  /** M62 — a reason to wait: its register was opened with no signal and is not on the server yet. */
+  holdBack?: (body: string) => string | null
 }
 
 export function createUnsavedSales(deps: UnsavedSalesDeps) {
@@ -162,6 +166,8 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   function attempt(ref: string): void {
     const s = read(ref)
     if (!s || s.state === 'saved' || live.has(ref)) return
+    const wait = deps.holdBack?.(s.body) ?? null
+    if (wait) { if (s.reason !== wait || s.state !== 'waiting') write({ ...s, state: 'waiting', reason: wait, held: true }); return }
     live.add(ref)
     const body = bodyFor(s)
     const tried = { ...s, state: 'sending' as const, attempts: s.attempts + 1, last_try: Date.now() }
@@ -231,9 +237,19 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   /** POS-2 — a bill two tills took money for. The money went back to the customer, so there is no sale to keep. */
   function givenBack(ref: string) { const s = read(ref); if (s?.state === 'refused' && s.after.bill_id) drop(ref) }
 
+  const registerOf = (s: UnsavedSale): string | null => { try { return (JSON.parse(s.body) as { session_id?: string | null }).session_id ?? null } catch { return null } }
+  /** M62 — sales of one register the server does not have yet. It is not closed before they are in. */
+  const notInYet = (sessionId: string) => readAll().filter(s => s.state !== 'saved' && registerOf(s) === sessionId).length
+  /** M62 — this till's register turned out to be the one already open. Only sales that were never sent are moved. */
+  function moveRegister(from: string, to: string) {
+    for (const s of readAll()) if (s.state !== 'saved' && s.attempts === 0 && registerOf(s) === from) write({ ...s, body: JSON.stringify({ ...(JSON.parse(s.body) as Record<string, unknown>), session_id: to }) })
+  }
+
   return {
     payAnotherWay,
     givenBack,
+    notInYet,
+    moveRegister,
     /** Called by the sale after the receipt is up. Stores, then sends, in the same tick. */
     add(ref: string, body: string, after: AfterSaleContext) {
       write({ ref, body, sold_at: new Date().toISOString(), state: 'waiting', attempts: 0, last_try: 0, reason: null, sale: null, after })

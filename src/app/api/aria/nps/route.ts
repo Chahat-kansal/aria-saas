@@ -1,15 +1,16 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300
 
-import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sendSMS } from '@/lib/clicksend'
+import { firstName, notConfirmed, previewOf, smsAudience, stopsAll, textMany, SEND_MS, type Person } from '@/lib/marketing/reach'
 import { z } from 'zod'
-import { validateBody, validateQuery } from '@/lib/api/validate'
+import { validateBody, validateQuery, zFlag, zNumeric } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
@@ -17,7 +18,12 @@ const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough(
 // M21 — which business to run the NPS survey for. The handler keeps its own 'business_id required'.
 const SendNpsBody = z.object({
   business_id: z.string().nullish(),
+  // REACH-1 — show the number first, send it back with the send, and carry on a long list.
+  preview: zFlag.nullish(), confirm_count: zNumeric.nullish(), carry_on: zFlag.nullish(), after: z.string().nullish(),
 }).passthrough()
+
+/** The words that mark a survey text in the send log. */
+const ASK = 'How likely are you to recommend'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -107,31 +113,41 @@ async function _POST(req: Request) {
   const ninetyDaysAgo = new Date(Date.now() - 90 * 86400_000).toISOString()
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400_000).toISOString()
 
-  const { data: recentSales } = await supabaseAdmin.from('pos_sales')
+  const { data: recentSales, error: salesErr } = await allRows(supabaseAdmin.from('pos_sales')
     .select('customer_id').eq('business_id', business_id)
     // revenue-rail: parked — NPS survey SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
     .gte('created_at', thirtyDaysAgo).neq('status', 'voided').not('customer_id', 'is', null)
+    .order('id'))
+  if (salesErr) return NextResponse.json({ error: 'The sales could not be read, so nothing was sent' }, { status: 500 })
 
   const customerIds = [...new Set((recentSales ?? []).map(s => s.customer_id as string))]
-  if (!customerIds.length) return NextResponse.json({ sent: 0, skipped: 0 })
+  if (!customerIds.length) return NextResponse.json(parsed.data.preview ? { preview: true, count: 0 } : { sent: 0, skipped: 0 })
 
-  const { data: customers } = await allRowsFor(customerIds, some => supabaseAdmin.from('pos_customers')
-    .select('id, name, phone').in('id', some).not('phone', 'is', null).order('id'))
-
-  const { data: recentResponses } = await allRows(supabaseAdmin.from('nps_responses')
-    .select('customer_id').eq('business_id', business_id).gte('created_at', ninetyDaysAgo).order('id'))
-  const recentSet = new Set((recentResponses ?? []).map(r => r.customer_id as string))
-
-  let sent = 0, skipped = 0
-  for (const c of customers ?? []) {
-    if (recentSet.has(c.id)) { skipped++; continue }
-    const phone = (c.phone as string).replace(/\s/g, '').replace(/^0/, '+61')
-    const body = `Hi ${(c.name as string).split(' ')[0]}! How likely are you to recommend ${biz.name} to a friend? Reply 0-10 (10 = extremely likely) 🙏`
-    const r = await sendSMS(phone, body, { category: 'marketing', businessId: business_id, customerId: c.id })
-    if (r.ok) sent++; else skipped++
+  // Not again within 90 days: not those who answered, and not those who were asked. Pressing the button twice used to ask everyone twice.
+  const [{ people: agreed, left_out }, answered, asked] = await Promise.all([
+    smsAudience(business_id, { ids: customerIds }),
+    allRows(supabaseAdmin.from('nps_responses').select('customer_id').eq('business_id', business_id).gte('created_at', ninetyDaysAgo).order('id')),
+    allRows(supabaseAdmin.from('sms_send_log').select('to_number').eq('business_id', business_id).eq('status', 'sent').gte('created_at', ninetyDaysAgo).like('body', `%${ASK}%`).order('id')),
+  ])
+  if (answered.error || asked.error) return NextResponse.json({ error: 'Who was asked lately could not be read, so nothing was sent' }, { status: 500 })
+  const lately = new Set([...(answered.data ?? []).map(r => String(r.customer_id)), ...(asked.data ?? []).map(r => String(r.to_number))])
+  let people = agreed.filter(p => !lately.has(p.id) && !lately.has(p.phone))
+  left_out.asked_lately = agreed.length - people.length
+  const say = (p: Person) => `Hi ${firstName(p.name, 'there')}! ${ASK} ${biz.name} to a friend? Reply 0-10 (10 = extremely likely) 🙏`
+  if (parsed.data.preview) return previewOf(people, left_out, say)
+  if (parsed.data.carry_on) {
+    // Never more than the number that was agreed to.
+    const after = parsed.data.after ?? ''
+    people = people.filter(p => p.id > after).slice(0, Math.max(0, Number(parsed.data.confirm_count ?? 0)))
+  } else {
+    const no = notConfirmed(parsed.data.confirm_count, people.length)
+    if (no) return no
   }
-
-  return NextResponse.json({ sent, skipped })
+  const run = await textMany(people, async p => {
+    const r = await sendSMS(p.phone, say(p), { category: 'marketing', businessId: business_id, customerId: p.id })
+    return r.ok ? 'sent' : stopsAll(r.error) ? 'stop' : 'failed'
+  }, Date.now() + SEND_MS)
+  return NextResponse.json({ ok: true, sent: run.sent, skipped: run.failed, failed: run.failed, left: run.left, more: run.left > 0 && !run.stopped, stopped: run.stopped, after: run.reached ? people[run.reached - 1].id : parsed.data.after ?? null })
 }
 
 export const GET  = withErrorCapture('aria/nps', _GET)

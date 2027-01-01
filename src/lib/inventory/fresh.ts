@@ -5,6 +5,8 @@ import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { fractionsOn, STOCK_ITEM_COLUMNS } from '@/lib/inventory/recipe-stock'
+import { toStockUnits, type StockItem } from '@/lib/inventory/recipe-units'
 import { resolveCostBatch, resolveCostFor } from '@/lib/inventory/resolve-cost'
 
 // INV-7 — fresh / production. The "sale is the sensor": selling (or prepping) a recipe-linked made-item depletes
@@ -59,13 +61,26 @@ async function depleteRecipe(sb: SupabaseClient, businessId: string, outletId: s
 
   const lines: DepleteLine[] = []
   let totalValue = 0
+  // M123 — in the recipe's own units once stock holds fractions (recipe-stock.ts). Until then, as it was.
+  const units = new Map<string, StockItem>()
+  if (fractionsOn()) {
+    const { data, error } = await allRowsFor(linked.map(i => i.product_id as string), some => sb.from('pos_products').select(STOCK_ITEM_COLUMNS).eq('business_id', businessId).in('id', some).order('id'))
+    if (error) throw new Error(error.message)
+    for (const p of (data ?? []) as unknown as Array<StockItem & { id: string }>) units.set(p.id, p)
+  }
   const nowIso = new Date().toISOString()
   for (const ing of linked) {
     const pid = ing.product_id as string
     const wastage = 1 + (Number(ing.wastage_pct) || 0) / 100
-    const amount = round2((Number(ing.quantity) || 0) * multiplier * wastage)
+    let amount = round2((Number(ing.quantity) || 0) * multiplier * wastage)
+    if (fractionsOn()) {
+      const t = toStockUnits((Number(ing.quantity) || 0) * multiplier * wastage, ing.unit as string | null, units.get(pid) ?? {})
+      if (!t.ok) { console.warn('[fresh] prep line not taken off stock:', { businessId, recipeId, why: t.why }); continue }
+      amount = t.amount
+    }
     if (amount <= 0) continue
-    const fefo = await fefoConsume(sb, businessId, outletId, pid, amount)
+    // Batches are counted in whole units: part of one is not taken off a batch.
+    const fefo = await fefoConsume(sb, businessId, outletId, pid, fractionsOn() ? Math.floor(amount) : amount)
     const newOnHand = outletId ? await adjustOutletStock(sb, { businessId, outletId, productId: pid, delta: -amount }) : null
     if (outletId) noted(await sb.from('pos_stock_adjustments').insert({ business_id: businessId, product_id: pid, outlet_id: outletId, adjustment_qty: -amount, reason: `recipe_depletion:${source}`, adjusted_by: staffName }), 'pos_stock_adjustments insert')
     const unitCost = await ingredientUnitCost(sb, businessId, { cost_cents: ing.cost_cents as number | null, cost_per_unit: ing.cost_per_unit as number | null, product_id: pid }, outletId)
@@ -150,12 +165,15 @@ export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, o
 }
 
 // ── temp / compliance ─────────────────────────────────────────────────────────────────────────────────────
-export async function logTemp(sb: SupabaseClient, businessId: string, outletIdIn: string | null, location: string, readingC: number, thresholdC: number | null, staffId: string, staffName: string): Promise<{ ok: boolean; passed: boolean; id: string | null }> {
+export async function logTemp(sb: SupabaseClient, businessId: string, outletIdIn: string | null, location: string, readingC: number, thresholdC: number | null, staffId: string, staffName: string, kept?: { id: string; at: string }): Promise<{ ok: boolean; passed: boolean; id: string | null }> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn)
   const passed = thresholdC == null ? true : readingC <= thresholdC
   const { data, error } = await sb.from('pos_temperature_logs').insert({
     business_id: businessId, outlet_id: outletId, location: location.trim() || 'Fridge', reading_c: readingC, threshold_c: thresholdC, passed, logged_by: staffId, logged_by_name: staffName,
+    // M34 — kept on a till with no signal first: the same id twice is the same reading, and it has the time it was taken.
+    ...(kept ? { id: kept.id, logged_at: kept.at } : {}),
   }).select('id').maybeSingle()
+  if (kept && error?.code === '23505') return { ok: true, passed, id: kept.id }
   return { ok: !error, passed, id: (data?.id as string | null) ?? null }
 }
 

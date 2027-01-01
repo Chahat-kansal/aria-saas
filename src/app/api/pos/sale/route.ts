@@ -1,13 +1,18 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { lateForRegister } from '@/lib/pos/register-sync';
 import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
+import { checkSoldPrices } from '@/lib/pos/customer-price-server';
+import { FOR_EVERYONE, type SoldLine } from '@/lib/pos/customer-price';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines'
-import { isCreditNoteCode } from '@/lib/pos/tenders'
+import { codeTender } from '@/lib/pos/tenders'
+import { verifyManagerToken } from '@/lib/pos/manager-token'
 import { MAX_TIP } from '@/lib/pos/tips'
 import { isUuid } from '@/lib/pos/open-bills'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
@@ -187,12 +192,12 @@ async function _POST(req: Request) {
   type Tender = { method: string; amount: number; tip?: number; reference?: string | null; prior?: boolean }
   const code = typeof gift_card_code === 'string' ? gift_card_code.trim() : ''
   // A credit note (SC-…) is typed into the gift-card box and spent the same way.
-  const byCode = isCreditNoteCode(code) ? 'store_credit' : 'gift_card'
+  const byCode = codeTender(code)
   let tenders: Tender[] = Array.isArray(split_payments)
     ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, tip: Math.max(0, Number(t?.tip) || 0), reference: t?.method === 'gift_card' ? code : typeof t?.reference === 'string' ? t.reference.slice(0, 60) : null, ...(t?.prior === true ? { prior: true } : {}) })).filter(t => t.amount > 0 || (t.tip ?? 0) > 0)
     : []
   if (tenders.length > 0) {
-    const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit'])
+    const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit', 'booking_deposit', 'account'])
     if (tenders.some(t => !allowed.has(t.method))) return NextResponse.json({ error: 'Unknown way of paying on this bill.' }, { status: 400 })
     let paid = addUp(tenders, t => t.amount)
     // The reward check above may have put money back on the bill: the part not on the gift card carries it.
@@ -205,6 +210,9 @@ async function _POST(req: Request) {
   }
   const onGiftCard = addUp(tenders, t => t.method === byCode ? t.amount : 0)
   if (onGiftCard > 0 && !code) return NextResponse.json({ error: 'The gift card code is missing.' }, { status: 400 })
+
+  // M107 — a customer's price needs a customer. Anything else that differs is kept and flagged after the sale, never refused.
+  if (!queuedAt && !customer_id && (items as SoldLine[]).some(i => i.price_kind && !FOR_EVERYONE.includes(i.price_kind))) return NextResponse.json({ error: 'A customer price was charged, but no customer is on the sale.' }, { status: 400 });
 
   const result = await createSale(supabase, {
     businessId: business.id,
@@ -240,6 +248,8 @@ async function _POST(req: Request) {
     // A tip on a bill paid one way. On a shared bill each person's own tip is on their payment.
     tipAmount: tenders.length === 0 && ['cash', 'card', 'eftpos'].includes(payment_method) ? Math.min(MAX_TIP, Math.max(0, Number(body.tip_amount) || 0)) : 0,
     sessionHint: session_id ?? null,
+    // M103 — who said yes to a sale over the account limit. Not there, or too old, is written down for the owner; the sale is never refused for it.
+    accountApprovedBy: typeof body.account_manager_token === 'string' ? verifyManagerToken(body.account_manager_token) : null,
     openBill: isUuid(body.open_bill?.id) ? { id: body.open_bill.id } : null,
     customerName: typeof customer_name === 'string' ? customer_name.trim().slice(0, 120) || null : null,
     customerPhone: typeof customer_phone === 'string' ? customer_phone.trim().slice(0, 40) || null : null,
@@ -252,8 +262,19 @@ async function _POST(req: Request) {
   }
 
   logger.info('pos/sale completed', { route: 'pos/sale', businessId: business.id, saleId: result.sale?.id, total: verifiedTotalAmount })
+  if (result.sale?.id) {
+    const saleId = String(result.sale.id)
+    waitUntil(checkSoldPrices(supabase, { businessId: business.id, userId: user.id, saleId, customerId: customer_id ?? null, items: items as SoldLine[], queuedAt, posUserId: pos_user_id ?? null, outletId: outlet_id ?? null })
+      .catch(e => logger.error('pos/sale prices not checked', { route: 'pos/sale', businessId: business.id, saleId, error: (e as Error).message })))
+  }
   // The receipt has to mark the taxable items on a mixed bill; only the server knows them.
-  return NextResponse.json({ sale: result.taxFreeLines && result.sale ? { ...result.sale, tax_free_lines: result.taxFreeLines } : result.sale });
+  // M62 — it was made with no signal and its register is closed. The till shows a person what that does to the count.
+  let late: Record<string, unknown> = {}
+  if (queuedAt && result.sale?.session_id) {
+    try { const l = await lateForRegister(supabase, business.id, String(result.sale.session_id)); if (l) late = { register_closed: l } }
+    catch (e) { logger.error('pos/sale late sale not checked against its register', { route: 'pos/sale', businessId: business.id, saleId: result.sale.id, error: (e as Error).message }) }
+  }
+  return NextResponse.json({ sale: result.sale && (result.taxFreeLines || late.register_closed) ? { ...result.sale, ...(result.taxFreeLines ? { tax_free_lines: result.taxFreeLines } : {}), ...late } : result.sale });
 }
 
 export const POST = withErrorCapture('pos/sale', _POST)

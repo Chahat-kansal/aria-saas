@@ -9,6 +9,8 @@ interface Props {
   customerName?: string
   total: number
   pointsEarned?: number
+  /** Whose shop it is: the name on the can and the bottle. */
+  shop?: string
   onComplete?: () => void
 }
 
@@ -33,7 +35,16 @@ function SageParticleBurst() {
   )
 }
 
-function BeerCanAnim() {
+/** As many whole words of the shop's name as a small label holds, and the size they fit at. */
+export function labelFor(shop: string, width: number, big: number): { text: string; size: number } {
+  let text = ''
+  for (const w of shop.trim().split(/\s+/)) { const next = text ? text + ' ' + w : w; if (text && next.length > 12) break; text = next }
+  text = text.slice(0, 16)
+  return { text, size: Math.min(big, Math.round(width / Math.max(1, text.length * 0.56) * 10) / 10) }
+}
+
+function BeerCanAnim({ shop }: { shop: string }) {
+  const label = labelFor(shop, 26, 9)
   return (
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 220, height: 180 }}>
       {/* Left hand grips */}
@@ -59,8 +70,8 @@ function BeerCanAnim() {
           <rect x="14" y="9" width="32" height="96" fill="var(--violet)" rx="3"/>
           <ellipse cx="30" cy="105" rx="16" ry="3" fill="var(--violet-700)"/>
           <rect x="16" y="36" width="28" height="42" fill="white" opacity="0.92" rx="2"/>
-          <text x="30" y="56" fontFamily="Georgia, serif" fontSize="9" fill="var(--violet-700)"
-                textAnchor="middle" fontStyle="italic" fontWeight="bold">Aria</text>
+          <text x="30" y="56" fontFamily="Georgia, serif" fontSize={label.size} fill="var(--violet-700)"
+                textAnchor="middle" fontStyle="italic" fontWeight="bold">{label.text}</text>
           <text x="30" y="67" fontFamily="Georgia, serif" fontSize="3.5" fill="var(--violet-700)"
                 textAnchor="middle">AU BREW</text>
           <ellipse cx="20" cy="62" rx="1.5" ry="14" fill="white" opacity="0.35"/>
@@ -92,7 +103,8 @@ function BeerCanAnim() {
   )
 }
 
-function WineBottleAnim() {
+function WineBottleAnim({ shop }: { shop: string }) {
+  const label = labelFor(shop, 48, 13)
   return (
     <div style={{ opacity: 0, animation: 'fade-up 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards' }}>
       <svg width="80" height="200" viewBox="0 0 80 200">
@@ -100,8 +112,8 @@ function WineBottleAnim() {
         <rect x="30" y="22" width="20" height="10" fill="var(--violet-700)"/>
         <path d="M30 32 L30 56 Q10 64 10 88 L10 192 Q10 200 20 200 L60 200 Q70 200 70 192 L70 88 Q70 64 50 56 L50 32 Z" fill="var(--violet)"/>
         <rect x="14" y="110" width="52" height="64" fill="white" opacity="0.95" rx="2"/>
-        <text x="40" y="138" fontFamily="Georgia, serif" fontSize="13" fill="var(--violet-700)"
-              textAnchor="middle" fontStyle="italic" fontWeight="bold">Aria</text>
+        <text x="40" y="138" fontFamily="Georgia, serif" fontSize={label.size} fill="var(--violet-700)"
+              textAnchor="middle" fontStyle="italic" fontWeight="bold">{label.text}</text>
         <text x="40" y="152" fontFamily="Georgia, serif" fontSize="5" fill="var(--violet-700)"
               textAnchor="middle">PREMIUM · 2024</text>
         <ellipse cx="18" cy="130" rx="2" ry="28" fill="white" opacity="0.35"/>
@@ -186,7 +198,7 @@ function GenericCelebration() {
   )
 }
 
-export function SaleCelebration({ visible, animationType, customerName, total, pointsEarned, onComplete }: Props) {
+export function SaleCelebration({ visible, animationType, customerName, total, pointsEarned, shop = '', onComplete }: Props) {
   const [stage, setStage] = useState<'enter' | 'play' | 'thanks' | 'exit'>('enter')
 
   useEffect(() => {
@@ -213,8 +225,8 @@ export function SaleCelebration({ visible, animationType, customerName, total, p
       <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: 'var(--bg-aurora)' }} />
 
       <div style={{ position: 'relative', zIndex: 2 }}>
-        {animationType === 'beer-can' && <BeerCanAnim />}
-        {animationType === 'wine-bottle' && <WineBottleAnim />}
+        {animationType === 'beer-can' && <BeerCanAnim shop={shop} />}
+        {animationType === 'wine-bottle' && <WineBottleAnim shop={shop} />}
         {animationType === 'snacks-spill' && <SnacksSpillAnim />}
         {animationType === 'coffee-steam' && <CoffeeSteamAnim />}
         {animationType === 'cake-cut' && <CakeCutAnim />}

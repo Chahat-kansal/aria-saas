@@ -1,3 +1,5 @@
+import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
+import { isPromoKind } from '@/lib/promotions/promo-check'
 import { callModel } from '@/lib/ai/gateway'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -207,6 +209,12 @@ ${ctx.recentTurns.slice(-10).join('\n')}` : ''}`
         p.starts_at = todayISO
       }
     }
+  }
+
+  // MB6 — a promotion is checked before the card is shown: margin, stock, sold out, another offer. Turning one off needs no check.
+  if (isPromoKind(planned.type) && planned.payload && (planned.payload as Record<string, unknown>).active !== false) {
+    const check = await checkPromoDraft(businessId, { payload: planned.payload as Record<string, unknown> })
+    planned.preview = [...(Array.isArray(planned.preview) ? planned.preview : []), ...check.says]
   }
 
   return { ...(planned as PlannedAction), requires_confirmation: true }

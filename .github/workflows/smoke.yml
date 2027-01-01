@@ -62,7 +62,24 @@ on:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # CI-REDIS-1 — the login limiter counts in a throwaway Redis that lives and dies with this job.
+    # It used to share one hosted Upstash database through two GitHub secrets; that database went
+    # away on 18 Dec 2026, Vercel was moved to a new one, these secrets were not, and every login in
+    # CI answered "Too many attempts". Nothing here can go stale, and CI never touches the live limiter.
+    # The add-on speaks Upstash's HTTP protocol in front of plain Redis; pinned by digest. It is given
+    # no secrets (service containers do not inherit the job's env).
+    services:
+      redis:
+        image: redis:7-alpine
+      limiter-http:
+        image: hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
+        ports:
+          - 8079:80
+        env:
+          SRH_MODE: env
+          SRH_TOKEN: ci-only-not-a-secret
+          SRH_CONNECTION_STRING: redis://redis:6379
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -70,22 +87,17 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
       TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
-      # ── S10 PHASE 1 — THE LIMITER'S BACKING STORE MUST REACH THE CI WEB SERVER ──────────────
-      # `next start` sets NODE_ENV=production, so src/lib/rate-limit.ts takes its PRODUCTION
-      # branch — and that branch FAILS CLOSED when Upstash is unreachable, by design
-      # (SECURITY-P1 M-01: a missing env var must never silently strip rate limiting). Both
-      # variables are set in Vercel, but CI's web server runs outside Vercel and nothing passed
-      # them in, so every limited route returned 429 on its FIRST call. That is what
-      # "Too many attempts" was: not a count, a limiter with nowhere to count.
-      #
-      # Job-level, so the webServer step inherits them — the same reason NODE_OPTIONS moved here
-      # in CI-FIX-1. Values are never echoed; the check step below asserts presence only.
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
-      # MS8 phase 5 — explicit fixture. The SMOKE suite keeps its own business (…0101); the e2e
-      # suite pins …0001. Keeping them separate is the fix for the root cause: one suite's fixture
-      # silently became the other's when resolution was "newest owned business".
-      TEST_BUSINESS_ID: 00000000-0000-4000-a000-000000000101
+      # S10 PHASE 1 — `next start` is NODE_ENV=production, where src/lib/rate-limit.ts FAILS CLOSED
+      # without a store (SECURITY-P1 M-01). CI-REDIS-1 — the store is this job's own Redis (see
+      # `services:` above). The token is a fixed word for a container only this job can reach.
+      UPSTASH_REDIS_REST_URL: http://localhost:8079
+      UPSTASH_REDIS_REST_TOKEN: ci-only-not-a-secret
+      # Test builds do not depend on Google Fonts answering. See the file.
+      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: ${{ github.workspace }}/scripts/ci/google-fonts.js
+      # The shop the test account actually opens, same as e2e.yml. This said ...0101 while the screens
+      # showed ...0001, so the database checks were reading a shop the test never touched. It is made
+      # the active shop, with a live trial, by e2e/helpers/test-shop.ts.
+      TEST_BUSINESS_ID: 00000000-0000-4000-a000-000000000001
       TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL }}
       TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
       # Cloudflare official always-pass test keys — public, not secret.
@@ -106,6 +118,15 @@ jobs:
 
       - run: npm ci
 
+      - name: Verify the limiter store answers
+        run: |
+          for i in $(seq 1 20); do
+            REPLY=$(curl -s -m 5 -w ' (HTTP %{http_code})' -H "Authorization: Bearer ci-only-not-a-secret" -H "Content-Type: application/json" -d '["PING"]' http://localhost:8079 || true)
+            case "$REPLY" in *PONG*) echo "limiter store is up"; exit 0;; esac
+            sleep 1
+          done
+          echo "::error::the CI limiter store did not answer, so every login would be refused. Last reply: $REPLY"; exit 1
+
       - name: Verify required secrets are present
         run: |
           check() {
@@ -124,11 +145,6 @@ jobs:
           check SUPABASE_SERVICE_ROLE_KEY
           check TEST_USER_EMAIL
           check TEST_USER_PASSWORD
-          # S10 PHASE 1 — presence only. `check` prints a character COUNT, never a value or a
-          # fragment of one; that is the existing convention here and it is what makes a missing
-          # secret loud instead of surfacing 40 minutes later as "Too many attempts".
-          check UPSTASH_REDIS_REST_URL
-          check UPSTASH_REDIS_REST_TOKEN
           if [ "$MISSING" = "1" ]; then exit 1; fi
 
       - name: Cache Playwright browsers

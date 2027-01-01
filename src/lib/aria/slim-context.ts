@@ -20,7 +20,7 @@ import { assembleAriaPrompt } from '@/lib/aria/prompt/assemble'
 export const READ_TOOL_NAMES: ReadonlySet<string> = new Set([
   'query_sales', 'query_customers', 'query_inventory', 'compare_periods', 'query_bookings',
   'query_online_orders', 'query_business_data', 'get_hourly_sales', 'get_product_sales_detail',
-  'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary',
+  'get_cashier_performance', 'query_bank_balance', 'get_business_profile', 'get_top', 'get_summary', 'get_money_made',
   'get_reviews', 'get_profit_leaks', 'run_calculation',
 ])
 

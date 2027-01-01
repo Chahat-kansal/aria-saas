@@ -1,5 +1,7 @@
 'use client';
 import React, { useState, useMemo, useRef, useCallback } from 'react';
+import Link from 'next/link';
+import { askAboutHref, askAboutLineHref, type AskAboutType } from '@/components/aria/AskAboutLink';
 
 export interface Column {
   key: string;
@@ -23,6 +25,8 @@ interface ReportTableProps {
   sortField?: string | null;
   sortDir?: 'asc' | 'desc';
   onSort?: (field: string, dir: 'asc' | 'desc') => void;
+  /** MS-BRAND (M55) — puts "Ask Aria" on every row. `report` names the report and its dates; `record` gives the row's own record when it has one. */
+  ask?: { report: string; /** What the row is called, when its first column is not how a person would say it. */ line?: (row: Record<string, unknown>) => string; record?: (row: Record<string, unknown>) => { type: AskAboutType; id: string } | null };
 }
 
 const hdr: React.CSSProperties = {
@@ -70,10 +74,16 @@ const VIRTUAL_PADDING = 5;
 const VIRTUAL_CONTAINER_H = 560;
 
 export default function ReportTable({
-  columns, rows, groupBy, totalsRow, onRowClick, loading,
+  columns: given, rows, groupBy, totalsRow, onRowClick, loading,
   emptyIcon = '📋', emptyMessage = 'No data found.',
-  sortField: extSortField, sortDir: extSortDir, onSort,
+  sortField: extSortField, sortDir: extSortDir, onSort, ask,
 }: ReportTableProps) {
+  const columns = useMemo<Column[]>(() => !ask ? given : [...given, { key: '__ask', label: 'ASK', align: 'right', width: 60, format: (_v, row) => {
+    const named = (ask.line ? ask.line(row) : given[0] ? String(row[given[0].key] ?? '') : '').trim(), rec = ask.record?.(row) ?? null;
+    if (!named) return null;
+    return <Link href={rec ? askAboutHref(rec.type, rec.id, named) : askAboutLineHref(ask.report, named)} onClick={e => e.stopPropagation()} title="Ask Aria about this" aria-label={'Ask Aria about ' + named} data-ask-line=""
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, margin: '-12px -8px -12px 0', color: 'var(--violet)', fontSize: 16, textDecoration: 'none' }}>✦</Link>;
+  } }], [given, ask]);
   const [intSortKey, setIntSortKey] = useState<string | null>(null);
   const [intSortAsc, setIntSortAsc] = useState(true);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -234,7 +244,7 @@ export default function ReportTable({
                 <tr>
                   {columns.map((col, i) => (
                     <td key={col.key} className="rpt-cell" style={{ ...totalsCell, textAlign: col.align ?? 'left', ...(i === 0 ? { position: 'sticky', left: 0, background: 'rgba(41,182,246,0.18)', zIndex: 1 } : {}) }}>
-                      {i === 0 ? 'Total' : (totalsRow[col.key] != null ? (col.format ? col.format(totalsRow[col.key], totalsRow) : String(totalsRow[col.key])) : '')}
+                      {i === 0 ? 'Total' : col.key === '__ask' ? '' : (totalsRow[col.key] != null ? (col.format ? col.format(totalsRow[col.key], totalsRow) : String(totalsRow[col.key])) : '')}
                     </td>
                   ))}
                 </tr>

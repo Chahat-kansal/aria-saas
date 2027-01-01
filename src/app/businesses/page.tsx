@@ -94,7 +94,8 @@ export default function BusinessesPage() {
   async function signOut() {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
-    await supabase.auth.signOut();
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) console.error('[sign-out]', signOutError.message);
     router.push('/login');
   }
 

@@ -15,13 +15,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { activeMention, activeSlash } from './composer-tokens'
 import { originPop } from '@/components/motion/enhancers'
 
-export type MentionKind = 'product' | 'staff' | 'supplier' | 'customer'
+/** The last two come only from a record's own page (AskAboutLink): the `@` list never offers them. */
+export type MentionKind = 'product' | 'staff' | 'supplier' | 'customer' | 'crm_customer' | 'sale'
 export interface MentionPick { type: MentionKind; id: string; label: string }
 interface Hit { type: MentionKind; id: string; label: string; sub: string | null }
 interface SlashItem { slash: string; name: string; icon: string; description: string }
 
-const KIND_ICON: Record<MentionKind, string> = { product: '📦', staff: '👤', supplier: '🚚', customer: '🙂' }
-const KIND_LABEL: Record<MentionKind, string> = { product: 'Product', staff: 'Staff', supplier: 'Supplier', customer: 'Customer' }
+const KIND_ICON: Record<MentionKind, string> = { product: '📦', staff: '👤', supplier: '🚚', customer: '🙂', crm_customer: '🙂', sale: '🧾' }
+const KIND_LABEL: Record<MentionKind, string> = { product: 'Product', staff: 'Staff', supplier: 'Supplier', customer: 'Customer', crm_customer: 'Customer', sale: 'Sale' }
 
 const S = {
   list: { position: 'absolute' as const, left: 0, right: 0, bottom: 'calc(100% + 6px)', maxHeight: 300, overflowY: 'auto' as const, background: 'var(--bg-surface, #fff)', border: '1px solid rgba(45,82,64,0.18)', borderRadius: 12, boxShadow: '0 8px 28px rgba(0,0,0,0.16)', zIndex: 40, padding: 4 },

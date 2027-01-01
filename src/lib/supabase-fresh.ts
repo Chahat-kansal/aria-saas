@@ -17,9 +17,11 @@ export const freshFetch: typeof fetch = async (input, init) => {
   const res = await fetch(input, { ...init, cache: 'no-store' }).finally(() => release?.())
   if (!res.ok) await logRefused(input, init, res)
   // MIND-3 — a full first page of 1,000 with no page asked for is a list cut short, and nothing else says so.
-  if (res.headers?.get?.('content-range')?.startsWith('0-999/')) {
+  // ROWS-1 — a HEAD read only counts, so nothing is cut (the onboarding tour raised this on every visit). A read that asks for MORE than 1,000 is cut the same.
+  if (init?.method !== 'HEAD' && res.headers?.get?.('content-range')?.startsWith('0-999/')) {
     const url = String(typeof input === 'object' && 'url' in input ? input.url : input)
-    if (!/[?&](limit|offset)=/.test(url)) console.error('[db] a read stopped at 1,000 rows and the rest was not read:', url.split('/rest/v1/')[1]?.split('?')[0] ?? '')
+    const asked = Number(/[?&]limit=(\d+)/.exec(url)?.[1] ?? 0)
+    if (asked > 1000 || !/[?&](limit|offset)=/.test(url)) console.error('[db] a read stopped at 1,000 rows and the rest was not read:', url.split('/rest/v1/')[1]?.split('?')[0] ?? '')
   }
   return res
 }

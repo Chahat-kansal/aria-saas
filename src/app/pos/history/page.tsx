@@ -1,10 +1,12 @@
 'use client';
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
 import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect, useCallback } from 'react';
 import { useShopView } from '@/components/pos/shop/use-shop-view';
 import ViewButton from '@/components/pos/shop/ViewButton';
 import SalesRoll from '@/components/pos/shop/SalesRoll';
 import Receipt from '@/components/pos/Receipt';
+import { printSale } from '@/lib/pos/thermal-receipt';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import ReturnModal from '@/components/pos/ReturnModal';
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal';
@@ -200,6 +202,8 @@ export default function HistoryPage() {
 
   const inp: React.CSSProperties = { width: '100%', background: C.card, border: `1px solid ${C.border}`, color: C.text, borderRadius: 8, padding: '7px 10px', fontSize: 12, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' };
 
+  const receiptSale = selected ? { ...selected, customer_name: (detail as { customer_name?: string | null } | null)?.customer_name ?? selected.pos_customers?.name ?? null, served_by: selected.served_by ?? undefined, cartSnapshot: (detail?.pos_sale_items ?? []).map(i => ({ product: { name: i.product_name }, qty: i.quantity, unitPrice: i.unit_price, label: i.product_name, discount_percent: i.discount_percent, tax_rate: (i as { tax_rate?: number | null }).tax_rate })) } : null;
+
   return (
     <div style={{ display: 'flex', height: '100%', overflow: 'hidden', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
       {/* Left: list */}
@@ -366,6 +370,7 @@ export default function HistoryPage() {
               {/* Return confirm */}
               {returnMode && Object.values(returnItems).some(Boolean) && (
                 <div style={{ marginBottom: 12 }}>
+                  <MadeFoodNote color={C.muted} />
                   <button onClick={() => processReturn()} disabled={processing} style={{ width: '100%', padding: '10px', borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: processing ? 0.5 : 1 }}>
                     {processing ? 'Processing…' : `Return ${Object.values(returnItems).filter(Boolean).length} item(s)`}
                   </button>
@@ -418,6 +423,7 @@ export default function HistoryPage() {
           <div style={{ padding: '12px 18px', borderTop: `1px solid ${C.border}`, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button onClick={() => setShowReceipt(true)} style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${C.border}`, background: '#FAFAFA', color: C.text, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>🖨️ Reprint</button>
+              <button type="button" onClick={async () => { const r = await printSale(receiptSale, posSettings?.seller, posSettings?.seller?.name); alert(r.ok ? 'Sent to the receipt printer.' : 'The receipt did not print. ' + (r.error ?? '')) }} style={{ minHeight: 44, padding: '8px 12px', borderRadius: 8, border: `1px solid ${C.border}`, background: '#FAFAFA', color: C.text, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Print on receipt printer</button>
               <button onClick={() => { setEditMode(e => !e); setReturnMode(false); }} style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${C.border}`, background: '#FAFAFA', color: C.text, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>✏️ Modify</button>
             </div>
             <button onClick={() => { if (selected) setShowReturnModal(true) }} style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid rgba(239,68,68,0.3)`, background: 'rgba(239,68,68,0.07)', color: '#EF4444', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -427,9 +433,9 @@ export default function HistoryPage() {
         </div>
       )}
 
-      {showReceipt && selected && (
+      {showReceipt && receiptSale && (
         <Receipt
-          sale={{ ...selected, customer_name: (detail as { customer_name?: string | null } | null)?.customer_name ?? selected.pos_customers?.name ?? null, served_by: selected.served_by ?? undefined, cartSnapshot: (detail?.pos_sale_items ?? []).map(i => ({ product: { name: i.product_name }, qty: i.quantity, unitPrice: i.unit_price, label: i.product_name, discount_percent: i.discount_percent, tax_rate: (i as { tax_rate?: number | null }).tax_rate })) }}
+          sale={receiptSale}
           settings={posSettings}
           template={receiptTemplate}
           onClose={() => setShowReceipt(false)}

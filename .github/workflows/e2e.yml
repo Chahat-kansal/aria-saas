@@ -53,7 +53,7 @@ on:
 jobs:
   typecheck:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       NODE_OPTIONS: "--max-old-space-size=9000"
     steps:
@@ -82,7 +82,24 @@ jobs:
 
   e2e-local:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # CI-REDIS-1 — the login limiter counts in a throwaway Redis that lives and dies with this job.
+    # It used to share one hosted Upstash database through two GitHub secrets; that database went
+    # away on 18 Dec 2026, Vercel was moved to a new one, these secrets were not, and every login in
+    # CI answered "Too many attempts". Nothing here can go stale, and CI never touches the live limiter.
+    # The add-on speaks Upstash's HTTP protocol in front of plain Redis; pinned by digest. It is given
+    # no secrets (service containers do not inherit the job's env).
+    services:
+      redis:
+        image: redis:7-alpine
+      limiter-http:
+        image: hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
+        ports:
+          - 8079:80
+        env:
+          SRH_MODE: env
+          SRH_TOKEN: ci-only-not-a-secret
+          SRH_CONNECTION_STRING: redis://redis:6379
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -95,18 +112,13 @@ jobs:
       # A literal, not a secret: it is the fixed seed UUID from e2e/helpers/seed.ts, public in-repo.
       TEST_BUSINESS_ID: 00000000-0000-4000-a000-000000000001
       BASE_URL: http://localhost:3000
-      # ── S10 PHASE 1 — THE LIMITER'S BACKING STORE MUST REACH THE CI WEB SERVER ──────────────
-      # `next start` sets NODE_ENV=production, so src/lib/rate-limit.ts takes its PRODUCTION
-      # branch — and that branch FAILS CLOSED when Upstash is unreachable, by design
-      # (SECURITY-P1 M-01: a missing env var must never silently strip rate limiting). Both
-      # variables are set in Vercel, but CI's web server runs outside Vercel and nothing passed
-      # them in, so every limited route returned 429 on its FIRST call. That is what
-      # "Too many attempts" was: not a count, a limiter with nowhere to count.
-      #
-      # Job-level, so the webServer step inherits them — the same reason NODE_OPTIONS moved here
-      # in CI-FIX-1. Values are never echoed; the check step below asserts presence only.
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+      # S10 PHASE 1 — `next start` is NODE_ENV=production, where src/lib/rate-limit.ts FAILS CLOSED
+      # without a store (SECURITY-P1 M-01). CI-REDIS-1 — the store is this job's own Redis (see
+      # `services:` above). The token is a fixed word for a container only this job can reach.
+      UPSTASH_REDIS_REST_URL: http://localhost:8079
+      UPSTASH_REDIS_REST_TOKEN: ci-only-not-a-secret
+      # Test builds do not depend on Google Fonts answering. See the file.
+      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: ${{ github.workspace }}/scripts/ci/google-fonts.js
       # CI-FIX-1 — job-level so the "Build (TEST env)" step's `npm run build` inherits it too
       # (GitHub merges job-level env into every step; a step's own env: only overrides the keys
       # it redeclares). Same 6GB heap the typecheck job already uses.
@@ -120,6 +132,15 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Verify the limiter store answers
+        run: |
+          for i in $(seq 1 20); do
+            REPLY=$(curl -s -m 5 -w ' (HTTP %{http_code})' -H "Authorization: Bearer ci-only-not-a-secret" -H "Content-Type: application/json" -d '["PING"]' http://localhost:8079 || true)
+            case "$REPLY" in *PONG*) echo "limiter store is up"; exit 0;; esac
+            sleep 1
+          done
+          echo "::error::the CI limiter store did not answer, so every login would be refused. Last reply: $REPLY"; exit 1
 
       # Proves which of the 4 Supabase secrets are actually present BEFORE
       # spending a build on it — seed.ts succeeding later is NOT evidence
@@ -190,7 +211,7 @@ jobs:
   # ── Pre-existing prod smoke test — unchanged, kept as-is per RULE0 ─────────
   test:
     if: github.event.client_payload.environment == 'production'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 

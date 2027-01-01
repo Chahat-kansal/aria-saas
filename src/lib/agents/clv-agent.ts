@@ -110,7 +110,7 @@ export class CLVAgent extends BaseAgent {
       min_purchases_for_scoring?: number;
       sms_gap_days?: number;
     };
-    const mode = config.mode ?? 'suggest';
+    const mode = settings.mayAct ? 'auto' : 'suggest'; // the shop-wide setting counts too (switch.ts)
     const minPurchases = config.min_purchases_for_scoring ?? 2;
     const smsGapDays = config.sms_gap_days ?? 7;
 

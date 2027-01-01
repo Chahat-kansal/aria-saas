@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { login, hasCredentials } from './helpers/auth'
+import { login, loginFresh, hasCredentials } from './helpers/auth'
 
 test.describe('Authentication', () => {
   test.skip(!hasCredentials, 'Set TEST_EMAIL and TEST_PASSWORD to run auth tests')
@@ -22,7 +22,7 @@ test.describe('Authentication', () => {
   })
 
   test('logout redirects to login page', async ({ page }) => {
-    await login(page)
+    await loginFresh(page)
     // CI-E2E-1 follow-up (re-run finding) — the old "try to open a user menu first" fallback
     // assumed a hidden dropdown that this app doesn't have: src/components/dashboard/Sidebar.tsx
     // puts sign-out directly in the sidebar as a standalone icon button, always visible, no menu to
@@ -54,6 +54,6 @@ test.describe('Authentication', () => {
     await expect(page).not.toHaveURL(/login/, { timeout: 10_000 })
     // Should show some content — header, feed, or empty state
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 })

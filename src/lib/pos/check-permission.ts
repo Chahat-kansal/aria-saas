@@ -47,6 +47,8 @@ export interface PosPermissions {
   can_create_transfer?: boolean
   can_approve_transfer?: boolean
   can_receive_transfer?: boolean
+  /** M66 — every role may, unless the owner turned it off for the person (pos-permissions.ts). */
+  can_open_cash_drawer?: boolean
 }
 
 export interface PosUserRow {

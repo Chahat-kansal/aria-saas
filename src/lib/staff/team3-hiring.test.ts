@@ -106,6 +106,8 @@ describe('the summary', () => {
     const a = (await view()).applications[0]
     expect(a.summary).toMatchObject({ left_out: true, rows: [{ quote: 'two years at a busy cafe' }, { quote: null, said: null }] })
     expect(a.stage).toBe('new')
+    // MS-OFF-SWITCH: off again, and nothing is sent.
+    await put({ ai_on: false }); model.calls.length = 0; expect((await own({ action: 'summarise', app_id: id })).status).toBe(400); expect(model.calls).toHaveLength(0)
   })
   it('drops an invented quote, a personal remark and anything off the list', () => {
     expect(checkSummary({ rows: [{ n: 1, quote: 'ten years', said: 'x' }, { n: 2, quote: 'a busy cafe', said: 'Seems too old' }, { n: 9, quote: 'a busy cafe', said: 'y' }], score: 9 }, ['A', 'B'], 'I worked at a busy cafe')).toEqual([{ criterion: 'A', said: null, quote: null }, { criterion: 'B', said: null, quote: null }])

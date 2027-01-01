@@ -106,15 +106,17 @@ function PayForm({ onSuccess, onClose, orderNumber, total }: {
   )
 }
 
-export function StripePaymentModal({ clientSecret, publishableKey, orderNumber, total, onSuccess, onClose }: {
+export function StripePaymentModal({ clientSecret, publishableKey, account, orderNumber, total, onSuccess, onClose }: {
   clientSecret: string
   publishableKey: string
+  /** MS-MONEY (M93d) — the shop's own Stripe account, which the payment was made on. Stripe's card form only opens for that account. */
+  account?: string | null
   orderNumber: string
   total: number
   onSuccess: () => void
   onClose: () => void
 }) {
-  const [stripePromise] = useState(() => loadStripe(publishableKey))
+  const [stripePromise] = useState(() => loadStripe(publishableKey, account ? { stripeAccount: account } : undefined))
 
   return (
     <div

@@ -15,7 +15,7 @@ export class ReputationDefenceAgent extends BaseAgent {
     const errors: Error[] = []
 
     try {
-      const settings = await this.getSettings(business_id)
+      const settings = await this.getSettings(business_id, 'response_mode')
       if (!settings.enabled) return { decisions: [], errors: [], duration_ms: Date.now() - start }
 
       const { data: biz } = await supabaseAdmin
@@ -32,7 +32,7 @@ export class ReputationDefenceAgent extends BaseAgent {
       await this.analyseNewReviews(business_id)
 
       // STEP 3: Draft responses
-      const drafted = await this.draftResponses(business_id, biz.name, biz.industry, settings.config)
+      const drafted = await this.draftResponses(business_id, biz.name, biz.industry, settings.mayAct)
 
       // STEP 4: Review velocity monitoring
       const velocityDecisions = await this.checkReviewVelocity(business_id, biz.name)
@@ -131,9 +131,8 @@ export class ReputationDefenceAgent extends BaseAgent {
     business_id: string,
     bizName: string,
     industry: string,
-    config: Record<string, unknown>,
+    autoMode: boolean,
   ): Promise<number> {
-    const autoMode = String(config.response_mode ?? 'suggest') === 'auto'
 
     // Fetch past posted review+response pairs to teach tone and avoid repetition
     const { data: posted } = await supabaseAdmin

@@ -113,13 +113,15 @@ export async function getOrRefreshSignalPattern<T>(
     const result = await compute(businessId)
     await supabaseAdmin.from('aria_signal_cache')
       .delete().eq('business_id', businessId).eq('signal_type', signalType)
-    await supabaseAdmin.from('aria_signal_cache').insert({
+    // ERRORS-1 — cache_key is unique across the whole table. It was the signal's name alone, so only one shop's pattern could ever be stored.
+    const { error: saveErr } = await supabaseAdmin.from('aria_signal_cache').upsert({
       business_id: businessId,
       signal_type: signalType,
-      cache_key: signalType,
+      cache_key: `${businessId}:${signalType}`,
       payload: result as unknown as Record<string, unknown>,
       expires_at: new Date(Date.now() + ttlMs).toISOString(),
-    })
+    }, { onConflict: 'cache_key' })
+    if (saveErr) console.error('[signal-pattern] not kept:', signalType, saveErr.message)
     return result
   } catch {
     return null

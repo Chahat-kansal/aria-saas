@@ -45,12 +45,12 @@ vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => fake
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeClient }))
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, fn: unknown) => fn }))
 
-let existing: string | null = null
+let existing: string | null = null, connected = true
 beforeEach(() => {
-  rows.length = 0; calls.length = 0; existing = null
-  resolve = (t, ops) => t === 'businesses' ? { data: { id: 'b1' }, error: null }
+  rows.length = 0; calls.length = 0; existing = null; connected = true
+  resolve = (t, ops) => t === 'social_connections' ? { data: connected ? [{ platform: 'facebook', is_active: true, platform_page_id: 'pg' }] : [], error: null } : t === 'businesses' ? { data: { id: 'b1' }, error: null }
     : writeOp(ops) ? { data: { id: 'p1' }, error: null }
-    : { data: { scheduled_for: existing }, error: null }
+    : { data: { scheduled_for: existing, platform: 'facebook' }, error: null }
 })
 async function approve(body: Record<string, unknown>) {
   const { POST } = await import('./route')
@@ -69,6 +69,13 @@ describe('POST /api/social/approve — lifecycle', () => {
     existing = '2026-12-20T08:00:00Z'
     await approve({})
     expect(rows[0]).toMatchObject({ status: 'scheduled', approval_status: 'approved' })
+  })
+  it('M180 — the platform is not connected → says so, and the post is not touched', async () => {
+    connected = false; existing = '2026-12-20T08:00:00Z'
+    const res = await approve({})
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('Facebook is not connected. Connect it under Social first, then pick a time.')
+    expect(rows).toEqual([])
   })
   it('no time anywhere → stays approved', async () => {
     await approve({})

@@ -370,7 +370,7 @@ export default function SocialPage() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows }),
     }).then(r => r.json()).catch(() => ({ error: 'Network error' }))
     if (res.error) setBulkResult(`Error: ${res.error}`)
-    else setBulkResult(`✓ ${res.scheduled} posts scheduled across ${(res.platforms ?? []).length} platform${(res.platforms ?? []).length === 1 ? '' : 's'}`)
+    else setBulkResult(`✓ ${res.scheduled} posts scheduled across ${(res.platforms ?? []).length} platform${(res.platforms ?? []).length === 1 ? '' : 's'}${(res.left_out ?? []).length ? '. ' + res.left_out.join(' ') : ''}`)
   }
 
   async function uploadMedia(files: FileList | null) {

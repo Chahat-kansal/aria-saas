@@ -199,6 +199,21 @@ describe('the clock', () => {
     expect(h.t.pos_timesheets[0]).toMatchObject({ break_minutes: 35, hours_worked: 7.42, status: 'pending', pay_rate_cents: 3500, clock_out: '2026-12-23T06:00:00.000Z' })
     expect(h.t.pos_timesheets[0].approved).toBeUndefined() // the owner approves, never the clock
   })
+  it('BREAK-KEEP-1: a break a manager typed on a running shift is kept, and a tapped one is added to it', async () => {
+    await runClock(me, { action: 'in' }, at('2026-12-22T22:00:00Z'))
+    h.t.pos_timesheets[0].break_minutes = 30
+    await runClock(me, { action: 'break_start' }, at('2026-12-23T02:00:00Z')); await runClock(me, { action: 'break_end' }, at('2026-12-23T02:10:00Z'))
+    expect(h.t.pos_timesheets[0].break_minutes).toBe(40)
+    await runClock(me, { action: 'break_start' }, at('2026-12-23T03:00:00Z')); await runClock(me, { action: 'break_end' }, at('2026-12-23T03:05:00Z'))
+    await runClock(me, { action: 'out' }, at('2026-12-23T06:00:00Z'))
+    expect(h.t.pos_timesheets[0]).toMatchObject({ break_minutes: 45, hours_worked: 7.25 })
+  })
+  it('BREAK-KEEP-1: and with no tapped break at all it still counts at clock-out', async () => {
+    await runClock(me, { action: 'in' }, at('2026-12-22T22:00:00Z'))
+    h.t.pos_timesheets[0].break_minutes = 30
+    await runClock(me, { action: 'out' }, at('2026-12-23T06:00:00Z'))
+    expect(h.t.pos_timesheets[0]).toMatchObject({ break_minutes: 30, hours_worked: 7.5 })
+  })
   it('a forgotten clock-out is asked for, not counted as 26 hours', async () => {
     await runClock(me, { action: 'in' }, at('2026-12-21T22:00:00Z'))
     const now = at('2026-12-23T00:00:00Z')

@@ -93,12 +93,14 @@ export async function GET(req: Request) {
 async function updateSuccessRates(business_id: string, interventionType: string, liftPct: number | null) {
   if (liftPct === null) return;
 
-  const { data: settings } = await supabaseAdmin
+  const { data: settings, error: readErr } = await supabaseAdmin
     .from('agent_settings')
     .select('config')
     .eq('business_id', business_id)
     .eq('agent_type', 'flash_revenue')
     .maybeSingle();
+  // Unread, the write below would replace the owner's settings, their off switch included, with an empty set.
+  if (readErr) { console.error('[flash-outcomes] settings not read, nothing learned:', readErr.message); return; }
 
   const config = (settings?.config as Record<string, unknown>) ?? {};
   const rates = (config.intervention_success_rates as Record<string, number>) ?? {};

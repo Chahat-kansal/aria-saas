@@ -1,7 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-import { allRows } from '@/lib/pos/read-all'
+import { allRows, orStop } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getAdminClient, isAdminEmail } from '@/lib/admin'
@@ -66,8 +66,8 @@ async function _GET(req: Request) {
     { data: nonAiThisMonth }, { data: nonAiLastMonth },
     { data: businesses }, { data: activeSubs }, { data: renewals }, { data: anthropicTopups },
   ] = await Promise.all([
-    db.from('v_ai_costs').select('business_id, reference_id, provider, amount_usd_cents, created_at, metadata').gte('created_at', monthStart.toISOString()).limit(50_000),
-    db.from('v_ai_costs').select('amount_usd_cents').gte('created_at', lastMonthStart.toISOString()).lt('created_at', monthStart.toISOString()).limit(50_000),
+    orStop(allRows(db.from('v_ai_costs').select('business_id, reference_id, provider, amount_usd_cents, created_at, metadata').gte('created_at', monthStart.toISOString()).order('id'))),
+    orStop(allRows(db.from('v_ai_costs').select('amount_usd_cents').gte('created_at', lastMonthStart.toISOString()).lt('created_at', monthStart.toISOString()).order('id'))),
     allRows(db.from('cost_events').select('business_id, category, provider, amount_usd_cents, created_at').neq('category', 'ai').gte('created_at', monthStart.toISOString()).order('id')),
     allRows(db.from('cost_events').select('category, amount_usd_cents').neq('category', 'ai').gte('created_at', lastMonthStart.toISOString()).lt('created_at', monthStart.toISOString()).order('id')),
     db.from('businesses').select('id, name, plan').eq('is_active', true),
@@ -113,7 +113,7 @@ async function _GET(req: Request) {
   // ── Anthropic prepaid credits remaining (reconciled against ALL-TIME metered AI spend, since a
   // top-up isn't scoped to a calendar month) ──
   const anthropicPurchasedCents = ((anthropicTopups ?? []) as Array<{ amount_usd_cents: number }>).reduce((s, r) => s + r.amount_usd_cents, 0)
-  const { data: allTimeAiSpendRows } = await db.from('v_ai_costs').select('amount_usd_cents').eq('provider', 'anthropic').limit(50_000)
+  const { data: allTimeAiSpendRows } = await orStop(allRows(db.from('v_ai_costs').select('amount_usd_cents').eq('provider', 'anthropic').order('id')))
   const anthropicUsedCents = ((allTimeAiSpendRows ?? []) as Array<{ amount_usd_cents: number }>).reduce((s, r) => s + r.amount_usd_cents, 0)
   const anthropicRemainingCents = anthropicPurchasedCents - anthropicUsedCents
 
@@ -171,7 +171,7 @@ async function _GET(req: Request) {
   // Budget ceiling status (AI-COST-2's businesses.ai_daily_budget_cents)
   const { data: budgetBiz } = await db.from('businesses').select('id, name, ai_daily_budget_cents').eq('is_active', true).not('ai_daily_budget_cents', 'is', null)
   const todayStart = todayKey + 'T00:00:00.000Z'
-  const { data: todayAiCalls } = await db.from('v_ai_costs').select('business_id, amount_usd_cents').gte('created_at', todayStart).limit(50_000)
+  const { data: todayAiCalls } = await orStop(allRows(db.from('v_ai_costs').select('business_id, amount_usd_cents').gte('created_at', todayStart).order('id')))
   const todaySpendByBiz = new Map<string, number>()
   for (const r of (todayAiCalls ?? []) as Array<{ business_id: string | null; amount_usd_cents: number }>) {
     if (r.business_id) todaySpendByBiz.set(r.business_id, (todaySpendByBiz.get(r.business_id) ?? 0) + r.amount_usd_cents)

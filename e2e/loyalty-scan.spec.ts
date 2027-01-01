@@ -46,7 +46,7 @@ test.describe('Scan path a — 10-digit code + Enter (imager/type)', () => {
     if (res) expect(res.status()).toBeLessThan(500)
 
     // Must degrade gracefully — no crash, a clear "not recognised" message, never a silent wrong attach.
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 })
 
@@ -66,7 +66,7 @@ test.describe('Scan path c — phone lookup', () => {
     await input.fill('0400000000')
     const res = await responsePromise
     if (res) expect(res.status()).toBeLessThan(500)
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 })
 
@@ -81,7 +81,7 @@ test.describe('Scan path b — counter-QR check-in polling ("Here now")', () => 
     if (!await openPOSTerminal(page)) return
     const res = await page.waitForResponse(r => r.url().includes('/api/pos/loyalty/checkins'), { timeout: 25_000 }).catch(() => null)
     if (res) expect(res.status()).toBeLessThan(500)
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 })
 
@@ -106,7 +106,7 @@ test.describe('Scan path d — wallet QR via imager (CX app, unauthenticated vis
     // "not a crash" outcome — this test's actual point is no crash either way.
     await page.goto('/sip-e2e-test/wallet')
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
     await expect(
       page.getByText(/sign in|loyalty card|page not found/i).first()
     ).toBeVisible({ timeout: 10_000 })

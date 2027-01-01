@@ -104,7 +104,8 @@ describe('slim path — the cached prefix', () => {
     // Both pinned, so either term moving is surfaced deliberately.
     // SUBSTRATE move 1 (19 Dec 2026): 2268 → 2290. +22 tokens from query_business_data's sales column
     // list now naming tax_amount (the GST column writers fill) and marking tax_total as never populated.
-    expect(toolTokens).toBe(2290)
+    // MS-MONEY (1 Jan 2027): + get_money_made, so "what did I make today" gets the card's own figure.
+    expect(toolTokens).toBe(2480)
     expect(sysTokens).toBe(1413)
     expect(estimateTokens(prefix())).toBeLessThan(MIN_CACHEABLE_TOKENS['claude-haiku-4-5-20251001'])
   })
@@ -199,7 +200,7 @@ describe('slim path — the cached prefix', () => {
     'query_sales', 'query_inventory', 'query_customers', 'compare_periods', 'query_bookings',
     'query_online_orders', 'query_business_data', 'run_calculation', 'get_hourly_sales',
     'get_product_sales_detail', 'get_cashier_performance', 'query_bank_balance',
-    'get_business_profile', 'get_top', 'get_summary', 'get_reviews', 'get_profit_leaks',
+    'get_business_profile', 'get_top', 'get_money_made', 'get_summary', 'get_reviews', 'get_profit_leaks',
   ]
 
   it('(c) the tool array is byte-stable in a PINNED order', () => {

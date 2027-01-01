@@ -74,10 +74,12 @@ export function shortStretches(cells: HourCell[]): Stretch[] {
 /** The hours drawn: opening hours and every shift, with an hour either side. */
 export function hoursShown(days: string[], shifts: LineShift[], needs: DayNeed[]): { from: number; to: number } {
   const lo: number[] = [], hi: number[] = []
+  // A shop that closes after midnight is drawn to its closing time.
+  const late = Math.max(0, ...needs.filter(n => days.includes(n.date)).map(n => ((n.hours?.[n.hours.length - 1]?.hour ?? 0) + 1) * 60))
   for (const n of needs) if (n.hours?.length && days.includes(n.date)) { lo.push(n.hours[0].hour * 60); hi.push(n.hours[n.hours.length - 1].hour * 60 + 60) }
   for (const s of shifts) { const d = s.start_time.slice(0, 10); if (days.includes(d)) { lo.push(minuteOf(d, s.start_time)); hi.push(Math.min(1440, minuteOf(d, s.end_time))) } }
   if (!lo.length) return { from: 7, to: 19 }
-  return { from: Math.max(0, Math.floor(Math.min(...lo) / 60) - 1), to: Math.min(24, Math.ceil(Math.max(...hi) / 60) + 1) }
+  return { from: Math.max(0, Math.floor(Math.min(...lo) / 60) - 1), to: Math.min(Math.max(24, Math.ceil(late / 60)), Math.ceil(Math.max(...hi) / 60) + 1) }
 }
 /** A shift for a short stretch: at least the shortest the award pays for, kept inside opening hours, later first. */
 export function shiftFor(from: number, to: number, shortestHours: number | null, open: number, close: number): { from: number; to: number } {

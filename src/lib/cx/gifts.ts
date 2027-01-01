@@ -34,6 +34,8 @@ export async function issueGift(pi: Paid): Promise<Issued> {
   const m = (pi.metadata ?? {}) as Record<string, string>
   if (m.kind !== GIFT_KIND || !m.business_id) return { ok: false, error: 'This is not a gift card payment.', retry: false }
   if (pi.status !== 'succeeded' || pi.currency !== 'aud' || !(pi.amount_received > 0)) return { ok: false, error: 'The payment has not gone through yet.', retry: false }
+  // MS-MONEY (M93d) — exactly the amount asked for. Payments started before this do not say it.
+  if (m.cents && Number(m.cents) !== pi.amount_received) { console.error('[gifts] paid amount does not match, no card made:', pi.id); return { ok: false, error: 'The amount paid does not match. Please ask the shop.', retry: false } }
   const id = idFrom('gift:' + pi.id), amount = pi.amount_received / 100
   const [biz, set] = await Promise.all([
     supabaseAdmin.from('businesses').select('timezone').eq('id', m.business_id).maybeSingle(),
