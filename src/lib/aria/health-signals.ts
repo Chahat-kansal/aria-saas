@@ -149,6 +149,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     lc => lc,
     (e: Error) => { console.error('[health-signals] lifecycle read failed:', e.message); return e },
   )
+  const healthP = readHealth(supabaseAdmin, businessId, now).catch(() => undefined)
   const since7d = new Date(now - 7 * 86400000).toISOString()
   const since56d = new Date(now - 56 * 86400000).toISOString()
   const todayKey = businessNow(tz, new Date(now)).date
@@ -168,7 +169,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     supabaseAdmin.from('aria_signal_cache').select('payload, expires_at').eq('business_id', businessId).eq('signal_type', 'weather_today').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle().then(r => r, () => ({ data: null })),
   ])
 
-  const health_score = await readHealth(supabaseAdmin, businessId, { now, sales: (sales56Res.data ?? null) as never }).catch(() => undefined)
+  const health_score = await healthP
 
   // I1: latest wiring check per check_name (rows are newest-first)
   const wiringRows = (wiringRes.data ?? []) as Array<{ check_name: string; status: string | null; value: number | null; checked_at: string | null }>

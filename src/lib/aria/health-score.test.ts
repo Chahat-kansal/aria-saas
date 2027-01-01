@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { execSync } from 'child_process'
 import { readFileSync } from 'fs'
+
+vi.mock('./revenue-snapshot', () => ({ getRevenueForWindow: async () => ({ revenue: 100, transaction_count: 1 }) }))
 import { healthScore, type HealthInputs } from './health-score'
 import { readHealth } from './health-read'
 

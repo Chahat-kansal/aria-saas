@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { verifyBusinessAccess } from '@/lib/auth/verify-business-access';
 import { readHealth } from '@/lib/aria/health-read';
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
@@ -50,6 +51,9 @@ export const GET = withErrorCapture('aria/business-health-quick', async (req: Re
   if (!businessId) {
     return NextResponse.json({ error: 'No active business found' }, { status: 404 });
   }
+
+  const denied = await verifyBusinessAccess(user.id, businessId);
+  if (denied) return denied;
 
   // M77 — one calculation for every screen: src/lib/aria/health-score.ts. This route only reads and passes it on.
   const health = await readHealth(supabase, businessId);
