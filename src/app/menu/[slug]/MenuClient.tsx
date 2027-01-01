@@ -449,7 +449,7 @@ export default function MenuClient({
       return
     }
 
-    setOrderDone({ order_number: res.order_number, estimated_ready_minutes: res.estimated_ready_minutes, total: Number(res.total ?? orderTotal), payment_method: checkoutForm.payment_method })
+    setOrderDone({ order_number: res.order_number, estimated_ready_minutes: res.estimated_ready_minutes, total: Number(res.total ?? orderTotal), payment_method: res.pay_at_shop ? 'pay_at_shop' : checkoutForm.payment_method })
     setCart([]); setShowCart(false); setShowCheckout(false); setOrdering(false)
   }
 
@@ -528,6 +528,7 @@ export default function MenuClient({
           </div>
         </div>
       </div>
+      {orderDone.payment_method === 'pay_at_shop' && <p style={{ fontSize: 15, color: INK, lineHeight: 1.5, margin: '0 0 12px', maxWidth: 320 }}><strong>{checkoutForm.fulfillment_type === 'delivery' ? 'Pay when it arrives' : 'Pay at the shop'}.</strong> Nothing was taken from your card.</p>}
       {orderDone.payment_method === 'pay_payid' && venue.payId && (
         <div style={{ background: WHITE, borderRadius: 24, padding: '16px 20px', marginBottom: 12, boxShadow: CARD_SHADOW, maxWidth: 320, width: '100%', textAlign: 'left', fontSize: 14, color: INK, lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 6px', fontWeight: 800 }}>Pay by PayID</p>
@@ -1133,7 +1134,7 @@ export default function MenuClient({
               <p style={{ fontSize: 11, fontWeight: 700, color: MUTED, marginBottom: 8, textTransform: 'uppercase' as const, letterSpacing: '0.07em' }}>Payment</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {[
-                  { value: 'pay_on_pickup', label: venue.delivery ? '💵 Pay on pickup / delivery' : '💵 Pay on pickup', sub: null },
+                  { value: 'pay_on_pickup', label: !venue.cardPay && checkoutForm.fulfillment_type !== 'delivery' ? '💵 Pay at the shop' : venue.delivery ? '💵 Pay on pickup / delivery' : '💵 Pay on pickup', sub: null },
                   { value: 'pay_online',    label: '💳 Pay now by card', sub: 'Secured by Stripe — your card details are encrypted' },
                   { value: 'pay_payid',     label: '🏦 PayID / bank transfer', sub: 'PayID shown after ordering · Staff confirm when payment arrives' },
                 ].filter(o => (o.value !== 'pay_payid' || venue.payId) && (o.value !== 'pay_online' || venue.cardPay)).map(({ value, label, sub }) => (

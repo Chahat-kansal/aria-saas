@@ -47,10 +47,10 @@ it('a delivery order keeps its address, its outlet and its fee, and the card is 
 })
 
 // MS-MONEY (M93d) — the shop's own Stripe account, or no card payment at all.
-it('no Stripe account: a card order is refused before anything is written, and paying at the shop still works', async () => {
+it('no Stripe account: a card order is still taken, to be paid at the shop, and no card is asked for', async () => {
   h.pay = null; const items = [{ product_id: 'p', product_name: 'x', quantity: 1 }]
-  expect(await send({ payment_method: 'pay_online', items })).toMatchObject({ status: 409, body: { card_off: true, error: expect.stringContaining('pay at the shop') } })
-  expect([h.writes, h.intents, h.sale.mock.calls]).toEqual([[], [], []])
+  const r = await send({ payment_method: 'pay_online', items }); expect(r).toMatchObject({ status: 200, body: { ok: true, pay_at_shop: true } }); expect(r.body).not.toHaveProperty('stripe_client_secret')
+  expect(h.intents).toEqual([]); expect(h.sale.mock.calls[0][1]).toMatchObject({ paymentMethod: 'other', status: 'completed' })
   expect((await send({ payment_method: 'pay_on_pickup', items })).status).toBe(200); expect(h.intents).toEqual([])
 })
 it('with one, the card is charged on that account and the page is told which', async () => {

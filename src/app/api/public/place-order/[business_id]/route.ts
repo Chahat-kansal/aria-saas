@@ -78,13 +78,14 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   // MS-MONEY (M93d) — the card payment goes to the shop's own Stripe account or it is not offered: never to Aria's. Nothing is written yet.
-  const isCardPayment = (body.payment_method ?? '').startsWith('pay_online')
+  // MS-MONEY — with no account, or if that cannot be checked, the order is taken all the same and paid at the shop. The answer says so.
+  const wantsCard = (body.payment_method ?? '').startsWith('pay_online')
   let payTo: string | null = null
-  if (isCardPayment) {
+  if (wantsCard) {
     const r = await shopAccount(business_id).catch((e: Error) => { console.error('[place-order] card payment not checked:', e.message); return null })
-    if (!r?.ok) return NextResponse.json({ error: r ? 'This shop does not take card payments online. Please choose to pay at the shop.' : 'We could not start a card payment just now. Nothing was placed. Please try again, or pay at the shop.', card_off: true }, { status: r ? 409 : 503 })
-    payTo = r.account
+    if (r?.ok) payTo = r.account
   }
+  const isCardPayment = payTo !== null
 
   // ── Derive identity from session (not body) ──
   const { data: sessionCust } = await sb
@@ -368,6 +369,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     order_number: (order as { order_number: string }).order_number,
     total,
     estimated_ready_minutes: checked.readyMinutes,
+    ...(wantsCard && !payTo ? { pay_at_shop: true } : {}),
     ...(stripeClientSecret ? {
       stripe_client_secret: stripeClientSecret,
       stripe_publishable_key: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? '',

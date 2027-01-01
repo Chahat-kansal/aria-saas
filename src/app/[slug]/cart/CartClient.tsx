@@ -37,6 +37,8 @@ interface PlaceOrderResponse {
   stripe_client_secret?: string
   stripe_publishable_key?: string
   stripe_account?: string
+  /** The card option was still on this page, and the shop is not set up for it: the order is placed, to be paid at the shop. */
+  pay_at_shop?: boolean
 }
 interface Form { how: 'pickup' | 'delivery'; address: string; note: string; name: string; pay: 'pay_on_pickup' | 'pay_online' | 'pay_payid' }
 interface Due { clientSecret: string; publishableKey: string; account?: string; orderNumber: string; total: number; basket: string }
@@ -77,6 +79,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
   const [paying, setPaying] = useState(false)
   // M222 — 18+ goods: asked when the shop says so. Kept in this page only, and not with what is saved for coming back from sign-in.
   const [age, setAge] = useState<AgeNeeded | null>(null), [birth, setBirth] = useState('')
+  const [atShop, setAtShop] = useState<{ orderNumber: string; total: number } | null>(null)
   const [byPayId, setByPayId] = useState<{ orderNumber: string; total: number } | null>(null)
 
   useEffect(() => {
@@ -185,6 +188,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
         return
       }
       clearCart()
+      if (data.pay_at_shop) { setAtShop({ orderNumber, total: charged }); setPlacing(false); return }
       if (form.pay === 'pay_payid' && venue?.payId) { setByPayId({ orderNumber, total: charged }); setPlacing(false); return }
       follow(orderNumber)
     } catch {
@@ -203,6 +207,15 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
       </div>
     )
   }
+
+  if (atShop) return (
+    <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, maxWidth: '28rem', margin: '0 auto', padding: '64px 20px 120px' }}>
+      <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontWeight: 500, fontSize: 40, lineHeight: 1, margin: '0 0 8px' }}>Order placed</h1>
+      <p style={{ fontSize: 16, lineHeight: 1.5, margin: '0 0 18px' }}><b>{form.how === 'delivery' ? 'Pay when it arrives' : 'Pay at the shop'}:</b> {money(atShop.total)}. Nothing was taken from your card.</p>
+      <button className="cx-focus" onClick={() => follow(atShop.orderNumber)} style={{ ...big, background: INK, color: WHITE }}>Follow your order</button>
+      <CxTabBar slug={slug} active="cart" />
+    </div>
+  )
 
   if (byPayId && venue?.payId) {
     const rows: Array<[string, string]> = [['PayID', venue.payId.id], ...(venue.payId.name ? [['Name', venue.payId.name] as [string, string]] : []), ['Amount', money(byPayId.total)], ['Reference', byPayId.orderNumber]]
@@ -294,7 +307,7 @@ export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedL
           <label style={label}>{words.orderNoteHint}<textarea className="cx-focus" style={{ ...field, minHeight: 72, resize: 'vertical' }} value={form.note} onChange={e => set({ note: e.target.value })} maxLength={300} /></label>
           <div role="radiogroup" aria-label="How you pay" style={{ display: 'grid', gap: 8 }}>
             <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>How you pay</h2>
-            <Choice on={form.pay === 'pay_on_pickup'} title={form.how === 'delivery' ? 'Pay when it arrives' : 'Pay at pickup'} onClick={() => set({ pay: 'pay_on_pickup' })} />
+            <Choice on={form.pay === 'pay_on_pickup'} title={form.how === 'delivery' ? 'Pay when it arrives' : cardPay ? 'Pay at pickup' : 'Pay at the shop'} onClick={() => set({ pay: 'pay_on_pickup' })} />
             {cardPay && <Choice on={form.pay === 'pay_online'} title="Pay now by card" sub="Your card details go straight to Stripe" onClick={() => set({ pay: 'pay_online' })} />}
             {venue?.payId && <Choice on={form.pay === 'pay_payid'} title="PayID or bank transfer" sub="We show the details after you order" onClick={() => set({ pay: 'pay_payid' })} />}
           </div>
