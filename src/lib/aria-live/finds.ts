@@ -14,7 +14,7 @@ import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { loadAttention } from '@/lib/staff/attention'
 import { localWallClock } from '@/lib/staff/award-pay'
 import { loadPicture } from '@/lib/staff/shift-requests-store'
-import { pickStock } from './load'
+import { loadPack, pickStock } from './load'
 import { DAYS, money } from './pack'
 import type { Find, Finds, Happened } from './find-types'
 
@@ -48,7 +48,7 @@ async function orders(bid: string, tz: string, today: string, now: Date): Promis
   const rows = read('pos_online_orders', await supabaseAdmin.from('pos_online_orders').select('id, order_number, customer_name, customer_phone, customer_email, status, total, fulfillment_type, created_at, paid_at').eq('business_id', bid).in('status', ['pending', 'confirmed', 'accepted', 'preparing', 'ready']).order('created_at', { ascending: false }).limit(30))
   return rows.slice(0, 8).map(o => {
     const age = (now.getTime() - Date.parse(String(o.created_at))) / H, who = first(o.customer_name), to = '/api/pos/online-orders/' + o.id, send = (status: string) => ({ url: to, method: 'PATCH' as const, body: { status } }), when = dayWords(localWallClock(String(o.created_at), tz).slice(0, 10), today)
-    const base = { id: 'order:' + o.id + ':' + o.status, icon: 'bag' as const, pages: ['/pos/orders', '/dashboard/orders'], spots: [String(o.order_number ?? '')].filter(Boolean) }
+    const base = { id: 'order:' + o.id + ':' + o.status, icon: 'bag' as const, pages: ['/pos/online-orders', '/dashboard/pos/online'], spots: [String(o.order_number ?? '')].filter(Boolean) }
     if (age < 18 && o.status !== 'ready') return { ...base, weight: 92, title: `${who}’s order is waiting`, why: `${money(Number(o.total))} ${o.fulfillment_type ?? 'pickup'}, came in ${Math.max(1, Math.round(age * 60))} min ago.${o.paid_at ? '' : ' Not paid online.'}`,
       fixes: [...(o.status === 'preparing' ? [] : [{ type: 'tap' as const, label: 'We’re making it', ...send('preparing'), done: 'It’s on its way through the kitchen.' }]), { type: 'tap' as const, label: 'It’s ready', ...send('ready'), done: `${who} knows it’s ready.`, tells: o.customer_phone || o.customer_email ? `${who} gets a message that it’s ready.` : undefined }] }
     return { ...base, weight: o.status === 'ready' && age < 18 ? 55 : 46, title: o.status === 'ready' ? `Did ${who} pick this up?` : `${who}’s order was never finished off`, why: `${o.order_number}, ${money(Number(o.total))}, came in ${when}. It still counts as open.`,
@@ -119,6 +119,16 @@ async function moneyOwed(bid: string, today: string, now: Date): Promise<Find[]>
   return out.slice(0, 7)
 }
 
+/** The three jobs of the day and the decisions, so that one list holds everything and one number counts it. */
+async function theDay(bid: string): Promise<{ finds: Find[]; unread: string[] }> {
+  const p = await loadPack(bid), out: Find[] = []
+  if (p.stock) out.push({ id: 'low:' + p.stock.product_id, icon: 'milk', weight: p.stock.on_hand <= 0 ? 72 : 58, title: p.stock.on_hand <= 0 ? `${p.stock.name} has run out` : `${p.stock.name} is nearly gone`, why: `${Math.max(0, +p.stock.on_hand.toFixed(1))} left, about ${+p.stock.per_day.toFixed(1)} go each day.`, pages: ['/dashboard/inventory', '/dashboard/reorder', '/dashboard/stocktake'], spots: [p.stock.name], fixes: [{ type: 'scene', label: 'Order it', job: 'stock' }] })
+  if (p.shift) out.push({ id: 'shift:' + p.shift.id, icon: 'clock', weight: 59, title: p.shift.title, why: p.shift.when, pages: ['/dashboard/staff/roster', '/dashboard/staff'], spots: [], fixes: [{ type: 'scene', label: 'Find someone', job: 'shift' }] })
+  if (p.price) out.push({ id: 'price:' + p.price.product_id, icon: 'bread', weight: 57, title: `${p.price.name} won’t sell in time`, why: p.price.why, pages: ['/dashboard/inventory', '/dashboard/promotions'], spots: [p.price.name], fixes: [{ type: 'scene', label: 'Mark it down', job: 'price' }] })
+  if (p.waiting) out.push({ id: 'decisions', icon: 'note', weight: 45, title: p.waiting === 1 ? 'One decision is waiting' : `${p.waiting} decisions are waiting`, why: 'I need your yes or no.', pages: [], spots: [], fixes: [{ type: 'open', label: 'Decide', href: '/dashboard/approvals' }] })
+  return { finds: out, unread: p.unread.filter(u => u !== 'stock').map(u => ({ shift: 'empty shifts', price: 'going out of date', waiting: 'decisions' })[u as 'shift' | 'price' | 'waiting']) }
+}
+
 async function messages(bid: string): Promise<Find[]> {
   const [rows, doc] = await Promise.all([listThreads(bid, 60), loadStateDoc(bid)]), by = new Map(rows.map(r => [r.id, r]))
   return applyFilter(summarise(rows, doc), 'waiting', by).slice(0, 2).map(t => { const x = t as unknown as { id: string; name?: string | null; preview?: string | null }; return { id: 'msg:' + x.id, icon: 'mail', weight: 78, title: `${x.name ? first(x.name) : 'A customer'} is waiting for a reply`, why: x.preview ? `“${x.preview.slice(0, 90)}”` : 'They wrote and nobody has answered.', pages: ['/dashboard/inbox'], spots: [x.name ?? ''].filter(Boolean), fixes: [{ type: 'open', label: 'Answer them', href: '/dashboard/inbox' }] } })
@@ -128,8 +138,9 @@ export async function loadFinds(bid: string, now = new Date()): Promise<Finds> {
   const tz = await resolveBusinessTimezone(bid), today = businessToday(tz), unread: string[] = []
   const part = async (name: string, f: () => Promise<Find[]>) => { try { return await f() } catch (e) { console.error(`[aria-live/finds] ${name}:`, e instanceof Error ? e.message : String(e)); unread.push(name); return [] } }
   const all = await Promise.all([part('timesheets', () => clocks(bid, tz, today, now)), part('online orders', () => orders(bid, tz, today, now)), part('reviews', () => reviews(bid, tz, today, now)), part('stock', () => stock(bid)), part('costs', () => costs(bid, now)),
-    part('the team', () => team(bid, now)), part('bookings', () => bookings(bid, today)), part('money', () => moneyOwed(bid, today, now)), part('messages', () => messages(bid))])
-  return { finds: all.flat().sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id)), unread }
+    part('the team', () => team(bid, now)), part('bookings', () => bookings(bid, today)), part('money', () => moneyOwed(bid, today, now)), part('messages', () => messages(bid)), part('today’s jobs', async () => { const d = await theDay(bid); unread.push(...d.unread); return d.finds })])
+  const once = new Map<string, Find>(); for (const f of all.flat()) if (!once.has(f.id)) once.set(f.id, f)
+  return { finds: [...once.values()].sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id)), unread }
 }
 
 /** What has just happened, so she can react to it. Looks back two minutes at most: old news is not news. */
@@ -140,7 +151,7 @@ export async function loadHappened(bid: string, since: string | null, now = new 
   const get = (r: typeof s, n: string) => { if (r.error) { console.error(`[aria-live/happened] ${n}:`, r.error.message); return [] } return (r.data ?? []) as unknown as Array<Record<string, unknown>> }
   return { at, events: [
     ...get(s, 'sales').filter(x => x.status === 'completed' && Number(x.total_amount) > 0).map(x => { const items = (x.pos_sale_items as Array<{ product_name: string | null }> | null) ?? []; return { id: 's' + x.id, kind: 'sale' as const, words: `${money(Number(x.total_amount))}${items[0]?.product_name ? `, ${items[0].product_name}${items.length > 1 ? ` and ${items.length - 1} more` : ''}` : ''}`, href: '/pos/reports' } }),
-    ...get(o, 'orders').map(x => ({ id: 'o' + x.id, kind: 'order' as const, words: `Online order from ${first(x.customer_name)}, ${money(Number(x.total))}!`, href: '/pos/orders' })),
+    ...get(o, 'orders').map(x => ({ id: 'o' + x.id, kind: 'order' as const, words: `Online order from ${first(x.customer_name)}, ${money(Number(x.total))}!`, href: '/pos/online-orders' })),
     ...get(b, 'bookings').map(x => ({ id: 'b' + x.id, kind: 'booking' as const, words: `${first(x.customer_name ?? x.visitor_name)} just booked${x.party_size ? ` a table for ${x.party_size}` : ''}.`, href: '/dashboard/bookings' })),
     ...get(i, 'clock on').map(x => ({ id: 'i' + x.id, kind: 'in' as const, words: `${first(x.staff_name)} is here.`, href: '/dashboard/staff' })),
     ...get(u, 'clock off').map(x => ({ id: 'u' + x.id, kind: 'out' as const, words: `${first(x.staff_name)} has finished.`, href: '/dashboard/staff' }))] }

@@ -9,6 +9,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import type { Aria } from './character'
 import { APRONS, CHARACTERS, isCast, createAria, DRESS_KEY, FURS, readDress, saveDress, type Dress, type Hat, type Who } from './character'
 import type { Find, Finds, Fix } from './find-types'
+import { setNeeds } from './needs'
 import { addLater, draftFix, readLater, runFix } from './fix-run'
 import { SWITCHES } from './switches'
 import { afterDiscount, lastsFor, money, PRACTICE, PRACTICE_DAY, PRACTICE_MEMORY, startQty, type Day, type Memory, type Pack, type PickItem, type PickShift, type SwitchKey } from './pack'
@@ -43,7 +44,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
   // What the owner picked for themselves. It stands in for the urgent job until they are back on the first screen.
   let chosen: Partial<Pick<Pack, Job>> = {}, kind: Job = 'stock', items: PickItem[] | null = null, when: PickShift | null = null, slot = { date: '', start: '', end: '' }, lost = false, find = ''
   const J = { get stock() { return (chosen.stock ?? pack!.stock)! }, get shift() { return (chosen.shift ?? pack!.shift)! }, get price() { return (chosen.price ?? pack!.price)! } }
-  let finds: Find[] = [], one: Find | null = null, draft: string | null = null, later_ = readLater()
+  let finds: Find[] = [], read_ = false, one: Find | null = null, draft: string | null = null, later_ = readLater()
   let qty = 0, off = 0, supplier: string | null = null, waiting = ''
   const a: Aria = createAria({ stage: app, icons: true, keepDetail: opt.keepDetail, onLost: opt.onLost, home: () => sheet, size: () => (view === 'sws' ? 38 : view === 'dress' ? 74 : view === 'home' ? 47 : 42),
     ledges: () => [...app.querySelectorAll<HTMLElement>('[data-p]')].concat(pill.classList.contains('on') ? [pill] : []),
@@ -63,9 +64,13 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
   }
   function settle() { S.forEach(s => { s.p = +(on?.[s.key] ?? false); s.to = !!s.p }); off = 0; supplier = pack?.stock?.supplier?.id ?? null; qty = pack?.stock ? startQty(pack.stock) : 0 }
 
-  async function readFinds() { try { finds = (await loadJson<Finds>('/api/aria-live/finds', { what: 'what needs you' })).finds; if (view === 'home' && !gone && pack) { const at = body.scrollTop; draw(); heading(); body.scrollTop = at } } catch { finds = [] } }
+  async function readFinds() { try { finds = (await loadJson<Finds>('/api/aria-live/finds', { what: 'what needs you' })).finds; read_ = true; setNeeds(finds, later_); if (view === 'home' && !gone && pack) { const at = body.scrollTop; draw(); heading(); body.scrollTop = at } } catch { finds = [] } }
   /** What the three cards above already say is not said twice. */
-  const extra = () => (practice ? [] : finds.filter(f => !later_.has(f.id) && !(f.id === 'low:' + pack?.stock?.product_id)))
+  const extra = () => (practice ? [] : finds.filter(f => !later_.has(f.id) && !onCards().includes(f.id)))
+  /** What a card above already shows. */
+  const onCards = () => ['low:' + pack?.stock?.product_id, 'shift:' + pack?.shift?.id, 'price:' + pack?.price?.product_id, 'decisions']
+  /** The same number as everywhere else, less what was just done here. */
+  const needCount = () => { const did = [done.stock && 'low:' + pack?.stock?.product_id, done.shift && 'shift:' + pack?.shift?.id, done.price && 'price:' + pack?.price?.product_id]; return !practice && read_ ? finds.filter(f => !later_.has(f.id) && !did.includes(f.id)).length : todo().length + (pack?.waiting ? 1 : 0) + extra().length }
   const calm: Record<Job, [string, string]> = { stock: ['Order something', 'Nothing is about to run out. Pick anything'], shift: ['Put someone on', 'No empty shifts this week. Add one'], price: ['Mark something down', 'Nothing is going out of date. Pick anything'] }
   function card(k: Job): string {
     const j = pack![k], d = done[k]
@@ -75,7 +80,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     return `<button class="job ${quiet ? 'ok' : ''}" data-p data-j="${k}" style="background:${quiet ? '#e6f2ea' : BG[k]}"><img src="${IC[ICON[k]]}" alt=""><span><b>${t}</b><small>${s}</small></span><em>${d ? tk : arrow}</em></button>`
   }
   const title = (): [string, string] => {
-    const today = new Date().toLocaleDateString('en-AU', { weekday: 'long' }), n = todo().length + (pack?.waiting ? 1 : 0) + extra().length
+    const today = new Date().toLocaleDateString('en-AU', { weekday: 'long' }), n = needCount()
     switch (view) {
       case 'home': return [practice ? 'Friday' : today, !pack ? failed ? 'I can’t reach the shop right now' : 'Having a look around the shop' : n ? `${n} ${n === 1 ? 'thing needs' : 'things need'} you` : pack.unread.length ? 'I couldn’t check everything' : 'All sorted. Go have a coffee.']
       case 'stock': return [name().stock, 'Slide it. I’ll do the lifting.']
@@ -168,7 +173,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     if (gone || view !== 'find') return
     if (!r.ok) { b.disabled = false; b.textContent = was; act(async () => { a.hold('box'); pose({ lean: .1 }, 'sad'); say(r.words, 5000); await jump(fl(), .22); await wait(2800); a.hold(null); pose({}, 'open') }); return }
     if (first_) { draft = r.words; draw(); act(async () => { a.hold(null); await jump(fl(), .22); say('Have a read. Change anything.', 3000); await wait(600); pose({}, 'open') }); return }
-    b.textContent = 'Done'; finds = finds.filter(x => x !== one)
+    b.textContent = 'Done'; finds = finds.filter(x => x !== one); setNeeds(finds, later_)
     act(async () => { a.hold(null); const it = app.querySelector<HTMLElement>('.al-it'); if (it) { pose({ aL: 2.8, aR: 2.8 }, 'wow'); await jump(it, .5, { h: 130, flip: true }); it.classList.add('ok'); burst('#4bbf86', A.x, A.y, 10); beep(600, 1100, .14); await jump(fl(), .24) } pose({ aL: 2.8, aR: 2.8, mouth: 1 }, 'happy'); burst('coin', A.x, A.y - 80, 8); say(r.words, 2600); await wait(1700); const n = extra()[0]; if (n) openFind(n); else go('home') })
   }
   const openFind = (f: Find) => { one = f; draft = null; go('find') }
@@ -321,7 +326,7 @@ export function mountToday(app: HTMLElement, opt: TodayOptions): () => void {
     if (d.j) { const k = d.j as Job; beep(400, 600, .08); if (pack!.unread.includes(k) && !done[k]) { restart(false); return } if (!practice && (done[k] || !pack![k])) { later(() => choose_(k), still ? 0 : 520); act(async () => { pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'happy'); await jump(b, .6, { h: 70 }) }); return } if (done[k] || !pack![k]) { act(async () => { await jump(b, .8, { h: 80 }); pose({ mouth: 1 }, 'happy'); say(done[k] ? 'Done and dusted.' : 'All good here.'); await wait(900); pose({}, 'open') }); return } later(() => go(k), still ? 0 : 520); act(async () => { pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'happy'); await jump(b, .6, { h: 70 }) }) }
     else if (d.w !== undefined) { if (opt.onAsk) opt.onAsk(); else window.location.assign('/dashboard/approvals') }
     else if (d.fi) { const f = finds.find(x => x.id === d.fi); if (f) { later(() => openFind(f), still ? 0 : 480); act(async () => { pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'happy'); await jump(b, .6, { h: 70 }) }) } }
-    else if (d.x) void fix(+d.x, b); else if (is('nope')) { later_ = addLater(one!.id); go('home') }
+    else if (d.x) void fix(+d.x, b); else if (is('nope')) { later_ = addLater(one!.id); setNeeds(finds, later_); go('home') }
     else if (d.pk) void take('id=' + encodeURIComponent(d.pk), b); else if (d.day) { slot.date = d.day; body.querySelectorAll<HTMLElement>('[data-day]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); act(async () => { await jump(b, .5, { h: 60 }); await jump(sheet, .74) }) }
     else if (is('free')) { if (!slot.start || !slot.end || slot.start === slot.end) say('I need a start and a finish.'); else void take(`date=${slot.date}&start=${slot.start}&end=${slot.end}`, b) }
     else if (is('other')) choose_(view as Job)

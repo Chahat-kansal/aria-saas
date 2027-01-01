@@ -28,3 +28,13 @@
 **Tested:** `scripts/phone-pass/mirror-flow.mjs` (two browsers; an item rung up showed in about 1 s). Real Supabase Realtime carried 12 of 12 made-up messages, four of them full size.
 **Not mirrored:** pictures drawn on a canvas (the Shop's 3D view). **Not tested:** a real shop and phone, a weak connection, a whole day of watching.
 **Before others use it:** some states ask for written notice to staff (NSW and ACT: 14 days). Check the rule for each shop's state.
+
+## CANOPY-WAYS-1 (1 Jan 2027) — fit to run a shop on
+**Why:** looked at as an owner would: side by side the Till folded into a phone layout with no products; three screens gave three counts of what needs the owner; the desktop was empty; windows piled up; dock icons had no names; Aria stood on window buttons; "Orders" opened purchase orders.
+**Built:** an app can say how narrow it still works (`min`, the Till 800) and every move of a window keeps to it, or gives it the whole desktop. Ways of working (`lib/canopy/ways.ts`): Selling, Ordering, Roster, Closing, and the owner's own ("Keep this layout", kept per computer); other windows wait in the dock, nothing is closed. The bare desktop (`Home.tsx`): sales against a usual day up to now (from 2 such days), people, bookings, the top three things with their fix, and the ways. One count (`lib/aria-live/needs.ts`) for badge, desktop, Today and Aria's list; the finds list now also holds the empty shift, what goes out of date and the decisions. Names under dock icons. Aria's corner is beside the dock; on a page she points, then steps back; in Canopy only what belongs to the page or cannot wait (85+) is brought up by itself. Orders opens customer orders; purchase orders are an app of their own.
+**Left as it is:** pages and the Till keep their own colours (founder). A calmer look is to be shown as a picture first.
+
+## CANOPY-AIR-1 (1 Jan 2027) — the founder's final design
+From his two pictures: "the new canopy design final, not changing any feature or functionality, just design". Two looks, Lilac (the start) and Mint: light glass, side menu, greeting, ask bar, drawn icons, round windows, Aria's mark (`air.tsx`, `themes.ts` `air`, the last part of `canopy.css`). Forest and Ribbons stay as they were. Every computer starts on Lilac once (`Look.v`).
+**Not copied from the pictures, because Canopy does not do them:** weather, music, focus timer, CPU and memory. The shop's own sales, people, bookings, kitchen and stock stand in those places.
+**Asked, not done:** pages inside windows are still dark when Aria is set to dark (founder, 26 Dec: Canopy does not change their colours).
