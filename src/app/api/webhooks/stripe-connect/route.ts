@@ -4,11 +4,12 @@ export const dynamic = 'force-dynamic'
  * MS-MONEY (M93d) — Stripe's messages about shops' own accounts: a payment arrived, an account changed, a shop left. A separate address with its own signing secret,
  * because Stripe sends these only to an endpoint set to "Connected accounts". Nothing is read before the signature is checked.
  * TO SWITCH ON: in Stripe, turn on Connect, add https://<domain>/api/webhooks/stripe-connect for connected accounts with the events payment_intent.succeeded,
- * account.updated and account.application.deauthorized, and save its secret as STRIPE_CONNECT_WEBHOOK_SECRET.
+ * account.updated, account.application.deauthorized, refund.created, refund.updated and refund.failed, and save its secret as STRIPE_CONNECT_WEBHOOK_SECRET.
  */
 import { NextResponse } from 'next/server'
 import type Stripe from 'stripe'
 import { paymentArrived } from '@/lib/payments/paid-event'
+import { REFUND_EVENTS, refundChanged } from '@/lib/payments/read-back'
 import { accountEnded, isShopsAccount, refreshConnection, stripe } from '@/lib/payments/shop-stripe'
 
 export async function POST(req: Request) {
@@ -20,6 +21,7 @@ export async function POST(req: Request) {
   if (!event.account) return NextResponse.json({ ok: true })
   try {
     if (event.type === 'payment_intent.succeeded') return await paymentArrived(event)
+    if (REFUND_EVENTS.includes(event.type)) return await refundChanged(event)
     if (event.type === 'account.application.deauthorized') await accountEnded(event.account)
     if (event.type === 'account.updated') {
       // The message only says "look again": the answer comes from Stripe itself.

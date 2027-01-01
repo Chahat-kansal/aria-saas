@@ -10,7 +10,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { publicOrigin } from '@/lib/public/site-url'
 
-export interface Refunded { state: 'started' | 'done'; cents: number; take: number; n: number; at: string }
+export interface Refunded { state: 'started' | 'done'; cents: number; take: number; n: number; at: string; /** Sent back from inside Stripe, not by Aria. */ outside?: number }
 export interface ShopStripeDoc {
   /** The account Stripe made for this shop. It stays here while its set-up is unfinished; only a finished one reaches the outlet. */
   account: string | null
@@ -137,8 +137,17 @@ export async function findPayment(bid: string, id: string): Promise<Found | null
   }
   return null
 }
+/** A shop's account also sends its practice payments to the live address. Those must never count as money. */
+export const wrongMode = (live: boolean) => live === /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '')
+/** Every refund Stripe holds for a payment. `live` is false for one that failed or was called off. */
+export async function refundsOf(f: Found): Promise<Array<{ id: string; cents: number; live: boolean; aria: boolean }>> {
+  const list = { payment_intent: f.pi.id, limit: 100 }, l = f.account ? await stripe().refunds.list(list, { stripeAccount: f.account }) : await stripe().refunds.list(list)
+  return l.data.map(r => ({ id: r.id, cents: r.amount, live: !['failed', 'canceled'].includes(r.status ?? ''), aria: r.metadata?.sent_by === 'aria' }))
+}
 /** Money back to the card, on the account that took it. The same key again is the same refund. */
 export async function sendBack(f: Found, cents: number, key: string): Promise<void> {
-  try { await stripe().refunds.create({ payment_intent: f.pi.id, amount: cents }, { idempotencyKey: 'aria-refund:' + key, ...(f.account ? { stripeAccount: f.account } : {}) }) }
-  catch (e) { if (code(e) !== 'charge_already_refunded') throw e }
+  try {
+    const r = await stripe().refunds.create({ payment_intent: f.pi.id, amount: cents, metadata: { sent_by: 'aria' } }, { idempotencyKey: 'aria-refund:' + key, ...(f.account ? { stripeAccount: f.account } : {}) })
+    if (r.status === 'failed' || r.status === 'canceled') throw Object.assign(new Error('the refund failed at once'), { type: 'StripeInvalidRequestError' })
+  } catch (e) { if (code(e) !== 'charge_already_refunded') throw e }
 }

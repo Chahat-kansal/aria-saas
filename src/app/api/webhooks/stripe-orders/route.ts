@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { paymentArrived } from '@/lib/payments/paid-event'
+import { REFUND_EVENTS, refundChanged } from '@/lib/payments/read-back'
 
 // ORD-PAYMENT webhook — on payment_intent.succeeded:
 //   1. Mark order paid (stripe_payment_status='succeeded', paid_at)
@@ -45,5 +46,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'bad signature' }, { status: 400 })
   }
 
+  if (REFUND_EVENTS.includes(event.type)) return refundChanged(event)
   return paymentArrived(event)
 }

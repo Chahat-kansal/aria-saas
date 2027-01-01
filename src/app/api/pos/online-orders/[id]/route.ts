@@ -9,6 +9,8 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { handOvers } from '@/lib/licence/age-store'
 import { mayComplete } from '@/lib/licence/age'
 import { waitUntil } from '@vercel/functions'
+import { moneyAfterReject, type RejectMoney } from '@/lib/payments/refund'
+import { isOver } from '@/lib/payments/owed'
 import { fireKdsForOrder } from '@/lib/online-orders/fireKdsForOrder'
 import { earnOnSale } from '@/lib/loyalty/earnOnSale'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -16,7 +18,7 @@ import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/reco
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
-async function _PATCH(req: Request, { params }: Params, { supabase, businessId: bid }: BusinessContext) {
+async function _PATCH(req: Request, { params }: Params, { supabase, businessId: bid, userId }: BusinessContext) {
   const { id } = 'then' in params ? await params : params
   const body = await req.json()
   const now = new Date().toISOString()
@@ -95,6 +97,13 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
 
   const { error } = await supabase.from('pos_online_orders').update(allowed).eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // MS-MONEY (M93d) — the order is off; if it was paid by card, the same press sends the money back. What is not sent is owed, and says so.
+  let refund: RejectMoney | null = null
+  if (isOver(body.status)) {
+    refund = await moneyAfterReject(bid, id, userId, { refund: body.refund === true, managerToken: typeof body.manager_token === 'string' ? body.manager_token : null })
+      .catch((e: Error) => { console.error('[online-orders] refund not settled:', id, e.message); return { state: 'owed' as const, cents: 0, says: 'The order is off. Aria could not check the refund. Open the order and press refund.' } })
+  }
 
   // ── Notifications — non-blocking, one per status transition ──
   const prevStatus = currentOrder?.status
@@ -277,7 +286,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
     }
   }
 
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(refund ? { refund } : {}) })
 }
 
 export const PATCH = withBusinessContext('pos/online-orders/[id]', _PATCH)

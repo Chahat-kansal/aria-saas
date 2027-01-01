@@ -20,11 +20,10 @@ import { createDecision } from '@/lib/decisions/createDecision'
 import { dollars } from '@/lib/money/made'
 import { promoteOnlineSaleToCompleted } from '@/lib/pos/promote-online-sale'
 import { INVOICE_KIND, LINK_KIND, settlePayment } from './pay'
-import { isShopsAccount, stripe } from './shop-stripe'
+import { isOver, raiseOwed } from './owed'
+import { isShopsAccount, stripe, wrongMode } from './shop-stripe'
 
 const KINDS = ['online_order', GIFT_KIND, TOPUP_KIND, INVOICE_KIND, LINK_KIND]
-/** A shop's account also sends its practice payments to the live address. Those must never count as money. */
-const wrongMode = (live: boolean) => live === /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '')
 
 /** Also called by webhooks/stripe-preload, for top-ups paid on Aria's account. Throws when it is not saved. */
 export async function topUpArrived(pi: Parameters<typeof creditTopUp>[0]): Promise<string> {
@@ -76,12 +75,12 @@ export async function paymentArrived(event: Stripe.Event): Promise<NextResponse>
   // Idempotency guard — skip if this order is already marked paid
   const { data: current, error: readErr } = await supabaseAdmin
     .from('pos_online_orders')
-    .select('paid_at, total, order_number, stripe_payment_intent_id')
+    .select('paid_at, status, total, order_number, stripe_payment_intent_id')
     .eq('id', orderId)
     .eq('business_id', businessId)
     .maybeSingle()
   if (readErr) return NextResponse.json({ error: 'order not read' }, { status: 500 })
-  const order = current as { paid_at: string | null; total: number; order_number: string; stripe_payment_intent_id: string | null } | null
+  const order = current as { paid_at: string | null; status: string | null; total: number; order_number: string; stripe_payment_intent_id: string | null } | null
   if (order?.paid_at && order.stripe_payment_intent_id === pi.id) {
     return NextResponse.json({ ok: true, status: 'already_paid' })
   }
@@ -93,6 +92,15 @@ export async function paymentArrived(event: Stripe.Event): Promise<NextResponse>
   if (wrong) {
     const told = await createDecision({ business_id: businessId, domain: 'money', kind: 'card_payment_check', title: order ? `Online order ${order.order_number}: the card payment does not match` : 'A card payment has no order', subtitle: wrong, amount_cents: pi.amount_received, payload: { ref: 'order:' + orderId, payment: pi.id }, aria_reason: wrong, priority: 'urgent', category: 'payments' })
     return told ? NextResponse.json({ ok: true, status: 'check' }) : NextResponse.json({ error: 'owner not told' }, { status: 500 })
+  }
+
+  // Called off while the customer was paying. It stays off, the kitchen hears nothing, and the money is owed back: a person sends it.
+  if (isOver(order!.status)) {
+    const { error: offErr } = await supabaseAdmin.from('pos_online_orders').update({ stripe_payment_intent_id: pi.id, stripe_payment_status: 'succeeded', paid_at: now, updated_at: now }).eq('id', orderId).eq('business_id', businessId).is('paid_at', null)
+    if (offErr) return NextResponse.json({ error: 'DB update failed' }, { status: 500 })
+    await promoteOnlineSaleToCompleted(orderId, businessId)
+    await raiseOwed(businessId, { id: orderId, order_number: order!.order_number }, pi.amount_received, 'The customer paid after the order was called off. Send the money back.').catch((e: Error) => console.error('[paid]', e.message)) // the order itself still shows it
+    return NextResponse.json({ ok: true, status: 'refund_owed' })
   }
 
   // Mark payment confirmed + auto-accept — critical path; return non-200 on failure so Stripe retries

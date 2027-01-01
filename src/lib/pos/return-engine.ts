@@ -52,7 +52,8 @@ export interface ReturnLineInput {
 export interface ProcessReturnInput {
   business_id: string
   original_sale_id: string
-  performed_by_user_id: string
+  /** Null when no person did it here: a refund made inside Stripe. */
+  performed_by_user_id: string | null
   pos_user_id: string | null
   manager_approved_by: string | null
   reason_code: ReasonCode

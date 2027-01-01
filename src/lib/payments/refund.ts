@@ -7,9 +7,12 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRows } from '@/lib/pos/read-all'
 import { idFrom, ONLINE_NOTE } from '@/lib/cx/gifts'
 import { refundPreload, spendPreload } from '@/lib/loyalty/preload'
-import { processReturn } from '@/lib/pos/return-engine'
+import { enforceRefundLimit } from '@/lib/pos/refund-limits'
+import { resolveMembership } from '@/lib/access/membership'
 import { dollars } from '@/lib/money/made'
-import { changeShop, findPayment, loadShop, sendBack, type Found, type Refunded } from './shop-stripe'
+import { cardMoney, closeOwed, isOver, PAID_COLUMNS, raiseOwed, type PaidOrder } from './owed'
+import { readBack, returnOrder } from './read-back'
+import { changeShop, findPayment, loadShop, refundsOf, sendBack, type Found, type Refunded } from './shop-stripe'
 
 export type RefundKind = 'order' | 'gift' | 'topup'
 export interface OnlinePayment { kind: RefundKind; id: string; what: string; amount: number; at: string; refunded: number | null }
@@ -29,7 +32,7 @@ export async function onlinePayments(bid: string, now = new Date()): Promise<Onl
     loadShop(bid),
   ])
   for (const r of [orders, gifts, loads]) if (r.error) throw new Error('online payments not read: ' + r.error.message)
-  const back = (pi: string | null) => { const r = pi ? shop.refunds[pi] : undefined; return r?.state === 'done' ? r.cents / 100 : null }
+  const back = (pi: string | null) => { const r = pi ? shop.refunds[pi] : undefined; return r?.state === 'done' ? (r.cents + (r.outside ?? 0)) / 100 : null }
   return [
     ...(orders.data ?? []).map(o => ({ kind: 'order' as const, id: o.id, what: `Order ${o.order_number}${o.customer_name ? ', ' + o.customer_name : ''}`, amount: Number(o.total), at: o.paid_at, refunded: back(o.stripe_payment_intent_id) })),
     ...(gifts.data ?? []).filter(g => piIn(g.note)).map(g => ({ kind: 'gift' as const, id: g.id, what: 'Gift card', amount: Number(g.amount), at: g.created_at, refunded: back(piIn(g.note)) })),
@@ -40,7 +43,7 @@ export async function onlinePayments(bid: string, now = new Date()): Promise<Onl
 /** The first press writes down what will be sent and taken; any later press carries on with exactly that. */
 const begin = async (bid: string, pi: string, plan: { cents: number; take: number }, now: Date) => (await changeShop<Refunded>(bid, d => {
   const had = d.refunds[pi]; if (had && (had.state === 'done' || had.cents > 0)) return { doc: d, result: had }
-  const r: Refunded = { state: 'started', ...plan, n: (had?.n ?? 0) + 1, at: now.toISOString() }
+  const r: Refunded = { ...had, state: 'started', ...plan, n: (had?.n ?? 0) + 1, at: now.toISOString() }
   return { doc: { ...d, refunds: { ...Object.fromEntries(Object.entries(d.refunds).slice(-1000)), [pi]: r } }, result: r }
 })).result!
 const set = (bid: string, pi: string, patch: Partial<Refunded>) => changeShop(bid, d => ({ doc: { ...d, refunds: { ...d.refunds, [pi]: { ...d.refunds[pi]!, ...patch } } } }))
@@ -69,36 +72,56 @@ async function paidAt(bid: string, pi: string): Promise<Found | RefundResult> {
 }
 
 async function refundOrder(bid: string, id: string, userId: string, now: Date): Promise<RefundResult> {
-  const { data, error } = await supabaseAdmin.from('pos_online_orders').select('id, status, sale_id, stripe_payment_intent_id, stripe_payment_status').eq('id', id).eq('business_id', bid).maybeSingle()
+  const { data, error } = await supabaseAdmin.from('pos_online_orders').select(PAID_COLUMNS + ', business_id, sale_id, ready_at').eq('id', id).eq('business_id', bid).maybeSingle()
   if (error) throw new Error('order read failed: ' + error.message)
-  const o = data as { status: string; sale_id: string | null; stripe_payment_intent_id: string | null; stripe_payment_status: string | null } | null
+  const o = data as unknown as Parameters<typeof readBack>[0] | null
   if (!o) return no('Not found', 404)
   if (!o.stripe_payment_intent_id || o.stripe_payment_status !== 'succeeded') return no('This order was not paid by card online.')
-  const pi = o.stripe_payment_intent_id, was = (await loadShop(bid)).refunds[pi]; if (was?.state === 'done') return DONE
+  const pi = o.stripe_payment_intent_id, was = (await loadShop(bid)).refunds[pi]; if (was?.state === 'done') { await closeOwed(bid, id); return DONE }
   const f = await paidAt(bid, pi); if ('ok' in f) return f
-  const { data: items, error: itemsErr } = o.sale_id ? await supabaseAdmin.from('pos_sale_items').select('id, product_id, product_name, quantity, returned_quantity, unit_price').eq('sale_id', o.sale_id) : { data: [], error: null }
-  if (itemsErr) throw new Error('order items read failed: ' + itemsErr.message)
-  const sold = (items ?? []) as Array<{ id: string; product_id: string | null; product_name: string | null; quantity: number; returned_quantity: number | null; unit_price: number }>
-  if (!was && sold.some(i => Number(i.returned_quantity) > 0)) return no('Part of this order was already refunded at the till. Refund the rest in your own Stripe account.')
-  const r = await begin(bid, pi, { cents: f.pi.amount_received, take: 0 }, now); if (r.state === 'done') return DONE
+  let left = was?.cents ?? 0
+  if (!left) {
+    const { data: items, error: itemsErr } = o.sale_id ? await supabaseAdmin.from('pos_sale_items').select('returned_quantity').eq('sale_id', o.sale_id) : { data: [], error: null }
+    if (itemsErr) throw new Error('order items read failed: ' + itemsErr.message)
+    if ((items ?? []).some(i => Number(i.returned_quantity) > 0)) return no('Part of this order was already refunded at the till. Refund the rest in your own Stripe account.')
+    // Stripe says what has already gone back, so only the rest is sent.
+    left = f.pi.amount_received - (await refundsOf(f)).filter(r => r.live).reduce((n, r) => n + r.cents, 0)
+    if (left <= 0) { await readBack(o); return DONE }
+  }
+  const r = await begin(bid, pi, { cents: left, take: 0 }, now); if (r.state === 'done') return DONE
   const bad = await money(bid, f, r, async () => {}); if (bad) return bad
   // The money is back with the customer. The books follow, the same way the till writes a refund, and once only.
-  let note: string | null = null
-  if (o.sale_id && sold.length) {
-    const cooked = ['ready', 'completed'].includes(o.status)
-    const book = await processReturn(supabaseAdmin, {
-      business_id: bid, original_sale_id: o.sale_id, performed_by_user_id: userId, pos_user_id: null, manager_approved_by: null, reason_code: 'other', reason_note: 'Online card payment refunded', refund_method: 'original_payment', customer_id: null, idempotency_key: 'stripe-' + pi,
-      lines: sold.map(i => ({ original_item_id: i.id, product_id: i.product_id, product_name: i.product_name ?? 'Item', quantity: Number(i.quantity) || 0, unit_price: Number(i.unit_price) || 0, condition: cooked ? 'dispose' as const : 'good' as const, restock: !cooked })).filter(l => l.quantity > 0),
-    })
-    if (!book.ok) { console.error('[refund] money is back, sale not changed:', o.sale_id, book.error); note = 'The money went back, but your sales still count this order. Refund the sale in Sales history too, without giving cash.' }
-    else if (book.result.warnings?.length) note = book.result.warnings.join(' ')
-  } else note = 'The money went back. This order had no sale in Aria to take it off.'
-  if (!['completed', 'cancelled', 'rejected'].includes(o.status)) {
+  let note: string | null = 'The money went back. This order had no sale in Aria to take it off.'
+  if (o.sale_id) {
+    const book = await returnOrder(o, userId, 'Online card payment refunded')
+    if (!book.ok) console.error('[refund] money is back, sale not changed:', o.sale_id, book.error)
+    note = book.ok ? book.note : 'The money went back, but your sales still count this order. Refund the sale in Sales history too, without giving cash.'
+  }
+  if (o.status !== 'completed' && !isOver(o.status)) {
     const { error: e } = await supabaseAdmin.from('pos_online_orders').update({ status: 'cancelled', updated_at: now.toISOString() }).eq('id', id).eq('business_id', bid)
     if (e) { console.error('[refund] order not cancelled:', e.message); note = 'The money went back, but the order is still open. Cancel it in Online orders.' }
   }
-  await set(bid, pi, { state: 'done' })
+  await set(bid, pi, { state: 'done' }); await closeOwed(bid, id)
   return { ok: true, amount: r.cents / 100, note }
+}
+
+export interface RejectMoney { state: 'refunded' | 'owed'; cents: number; says: string }
+/**
+ * After an order is rejected or cancelled. `refund` is true only when a person pressed "Reject and refund". Any other way of calling an order off, a refund that
+ * fails, or one over the shop's own refund limit, leaves it as owed, in front of the owner. Null: no card money was in it.
+ */
+export async function moneyAfterReject(bid: string, id: string, userId: string, o: { refund: boolean; managerToken?: string | null }): Promise<RejectMoney | null> {
+  const { data, error } = await supabaseAdmin.from('pos_online_orders').select(PAID_COLUMNS).eq('id', id).eq('business_id', bid).maybeSingle()
+  if (error) throw new Error('order read failed: ' + error.message)
+  const order = data as unknown as PaidOrder | null, m = order && cardMoney(order, await loadShop(bid)); if (!order || !m?.owed) return null
+  const owe = async (why: string): Promise<RejectMoney> => { await raiseOwed(bid, order, m.owed, why); return { state: 'owed', cents: m.owed, says: `The order is off. The refund is still owed: ${why}` } }
+  if (!o.refund) return owe('Nobody has sent the money back yet.')
+  if (!(await resolveMembership(userId, bid))?.is_owner) return owe('The owner has to send it.')
+  const gate = await enforceRefundLimit(supabaseAdmin, { businessId: bid, amount: m.owed / 100, managerToken: o.managerToken })
+  if (!gate.ok) return owe('It is over your shop’s refund limit, so the owner has to send it.')
+  const r = await refundOrder(bid, id, userId, new Date()).catch((e: Error): RefundResult => { console.error('[refund] after reject:', e.message); return no('Aria could not finish it. Press refund again: it can never be sent twice.', 500) })
+  if (!r.ok && r !== DONE) return owe(r.error)
+  return { state: 'refunded', cents: r.ok ? cents(r.amount) : m.owed, says: `The order is off and ${dollars(r.ok ? r.amount : m.owed / 100)} is on its way back to their card.${r.ok && r.note ? ' ' + r.note : ''}` }
 }
 
 async function refundGift(bid: string, ledgerId: string, now: Date): Promise<RefundResult> {

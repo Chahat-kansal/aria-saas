@@ -128,3 +128,24 @@ Keep `STRIPE_WEBHOOK_SECRET_ORDERS` and `STRIPE_WEBHOOK_SECRET_PRELOAD` for olde
 - A phone with an old copy of the menu open cannot load the card form. The order is saved and says not paid.
 
 **Proof:** full suite 9,891 green, types clean. Ten deliberate breaks: nine turned a test red at once; the one for an id written by hand did not, so that test was made stronger and then it did. Opened in the pretend shop: the settings page at 384 and 1280 (not connected), the refund list at 384 with one made-up order, the gift page at 384 (gift cards off). Not proved: anything against real Stripe, the connected and needs-more-details cards on screen, and the cart or checkout on screen.
+
+## Fifth round (1 Jan 2027)
+
+This replaces the fourth round's "Rejecting a paid online order does not refund it" and, for orders, "A refund made inside Stripe itself is not read back".
+
+**Done**
+1. **Rejecting or cancelling a paid order.** On both order screens the confirm step says "Reject and refund $X" and does both, once. Nothing is ever refunded without a person pressing. If the refund fails, is over the shop's refund limit, or was not asked for, the order says "Refund still owed: $X" with a button. It also shows in Needs you on the Team page and in Waiting on you, where Approve sends the money. Not now cannot clear it. It goes only when the money has gone back.
+2. **Paid after it was called off.** The order used to come back to life as accepted. It now stays off, the kitchen hears nothing, and the money is owed.
+3. **Refunds made inside Stripe.** The signed message makes Aria read that payment's refunds from Stripe and match them to the order. Each is taken off sales once, by Stripe's own refund id. Part refunds count, and Aria then sends only the rest. A refund that later fails is owed again.
+4. **No Stripe account.** Checkout says "Pay at the shop". If an older page still asks for a card, the order is placed anyway and says "Pay at the shop. Nothing was taken from your card."
+
+**For the founder, in Stripe:** add `refund.created`, `refund.updated` and `refund.failed` to both webhooks, the connected-accounts one and the older orders one.
+
+**No database change.** Stripe page read: docs.stripe.com/refunds (copy dated 31 Dec 2026).
+
+**Not done**
+- A gift card or top-up refunded inside Stripe is not read back.
+- An order already part refunded at the till cannot be refunded from Aria. It stays as owed, with a note to use Stripe.
+- A refund owed for more than 90 days leaves Needs you. It stays in Waiting on you or Decisions.
+
+**Proof:** full suite green, types clean. Nine deliberate breaks: seven turned a test red at once; two did not, so those tests were made stronger and then did. The confirm step was opened in the pretend shop on the till's order screen at 384 and the dashboard's at 1280. Not proved: real Stripe, and on screen the owed line, the Needs you row and the "Pay at the shop" page.
