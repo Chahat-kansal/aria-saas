@@ -13,6 +13,7 @@ import {
   sendCardLinkedNotice, logCardLinkEvent,
 } from '@/lib/loyalty/card-link'
 import { GIFT_KIND, issueGift } from '@/lib/cx/gifts'
+import { INVOICE_KIND, LINK_KIND, settlePayment } from '@/lib/payments/pay'
 import { promoteOnlineSaleToCompleted } from '@/lib/pos/promote-online-sale'
 
 // ORD-PAYMENT webhook — on payment_intent.succeeded:
@@ -62,6 +63,13 @@ export async function POST(req: Request) {
   if (meta.kind === GIFT_KIND) {
     const made = await issueGift(pi)
     return made.ok || !made.retry ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'gift card not saved' }, { status: 500 })
+  }
+  // MS-MONEY (M100) — an invoice or a payment link, paid by card. This signed message is the only thing that marks either one paid.
+  if (meta.kind === INVOICE_KIND || meta.kind === LINK_KIND) {
+    try { return NextResponse.json({ ok: true, result: await settlePayment(pi) }) } catch (e) {
+      console.error('[stripe-orders] payment not recorded, Stripe will send it again:', (e as Error).message)
+      return NextResponse.json({ error: 'payment not recorded' }, { status: 500 })
+    }
   }
   if (meta.kind !== 'online_order') return NextResponse.json({ ok: true })
 
