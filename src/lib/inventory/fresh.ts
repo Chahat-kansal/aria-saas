@@ -44,8 +44,8 @@ async function fefoConsume(sb: SupabaseClient, businessId: string, outletId: str
 }
 
 async function ingredientUnitCost(sb: SupabaseClient, businessId: string, ing: { cost_cents: number | null; cost_per_unit: number | null; product_id: string }, outletId: string | null): Promise<number | null> {
-  if (ing.cost_cents != null) return round2(Number(ing.cost_cents) / 100)  // CENTS → dollars
-  if (ing.cost_per_unit != null) return round2(Number(ing.cost_per_unit)) // already dollars
+  if (ing.cost_cents != null) return Number(ing.cost_cents) / 100  // not rounded: $0.0018 a gram was $0.00 // CENTS → dollars
+  if (ing.cost_per_unit != null) return Number(ing.cost_per_unit) // already dollars
   try { const rc = await resolveCostFor(sb, businessId, ing.product_id, outletId); return rc.cost } catch { return null }
 }
 
@@ -84,7 +84,9 @@ async function depleteRecipe(sb: SupabaseClient, businessId: string, outletId: s
     const newOnHand = outletId ? await adjustOutletStock(sb, { businessId, outletId, productId: pid, delta: -amount }) : null
     if (outletId) noted(await sb.from('pos_stock_adjustments').insert({ business_id: businessId, product_id: pid, outlet_id: outletId, adjustment_qty: -amount, reason: `recipe_depletion:${source}`, adjusted_by: staffName }), 'pos_stock_adjustments insert')
     const unitCost = await ingredientUnitCost(sb, businessId, { cost_cents: ing.cost_cents as number | null, cost_per_unit: ing.cost_per_unit as number | null, product_id: pid }, outletId)
-    const value = unitCost != null ? round2(unitCost * amount) : null
+    // A cost on the recipe line is per recipe unit; one from the product is per stock unit.
+    const perRecipeUnit = ing.cost_cents != null || ing.cost_per_unit != null
+    const value = unitCost != null ? round2(unitCost * (perRecipeUnit ? (Number(ing.quantity) || 0) * multiplier * wastage : amount)) : null
     if (value != null) totalValue = round2(totalValue + value)
     lines.push({ product_id: pid, name: (ing.ingredient_name as string) ?? 'Ingredient', depleted: amount, new_on_hand: newOnHand, unit_cost: unitCost, value, fefo_batch: fefo.ref, fefo_expiry: fefo.expiry })
     void nowIso
