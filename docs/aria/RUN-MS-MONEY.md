@@ -59,3 +59,29 @@ order by b.name, e.created_at, e.label;
 ```
 
 **Proof:** full suite 9,832 green, types clean. Putting the old save back turns the receipts test red; five other deliberate breaks each turned a test red. Two older tests had only one day's hours in them and now hold both nights.
+
+## Third round (1 Jan 2027)
+
+**Done**
+1. **One day for late shops.** Home's tiles, live ticker and comparison use the trading day, like Made today, and say "trading day, to 2 am". Only "the last N days" moved: a report asked for by date stays on the calendar. Tax & BAS, Finance and Xero stay on the calendar date and tell a late shop so. This replaces "Not done" above. Ordinary shops ask for the same times as before.
+2. **V6, supplier bills by email.** PDF, JPEG, PNG and WebP up to 10 MB, five files an email, go to the private `aria-files` bucket. The type is read from the file, not its name. A bill is read by the same code as a photographed one (`read-bill.ts`, moved out of the route) and waits on Receipt Scan. Opening it uses today's stock. The same file is never read twice; the same supplier and number is flagged, for photographed bills too. Flags: unknown sender, a sender that cannot be proved, look-alike address, other reply-to, changed bank details, a bill from a different supplier. The words of the email are never given to a model.
+3. **M109, invoice chase.** Off until the owner has seen each text filled in. Days and words are theirs; threatening words are refused. 9 am to 6 pm, Monday to Saturday, not on public holidays, three days apart for one customer. Re-checked just before sending, so a paid invoice gets nothing. A stop for each customer. The old overdue emails step aside where it is on.
+4. **M100, pay by card.** A button on the invoice page and in the invoice email, and payment links for anything else. Stripe's page takes the card. Only the signed `stripe-orders` webhook marks anything paid, and only for the exact amount. A wrong amount or a second payment marks nothing and puts an urgent card in front of the owner.
+
+**No database change.** Lists and settings are `agent_settings` documents: `email_bills`, `invoice_chase`, `payment_links`.
+
+**Decisions for the founder**
+- **How a shop connects its own Stripe.** Card payment stays off until `pos_outlets.stripe_account_id` is set, and no screen sets it. I did not fall back to Aria's own Stripe account: every shop's money would land there. Online orders and gift cards already do that today.
+- **The older overdue emails still go to customers** of shops with the chase off. One says "FINAL NOTICE" and "may be escalated", and sending an invoice switches them on. I left the wording alone.
+
+**To switch on:** `RESEND_INBOX_WEBHOOK_SECRET` for email, `STRIPE_WEBHOOK_SECRET_ORDERS` for card payment.
+
+**Not done**
+- Invoices hold no phone number, so a text needs a linked customer with a mobile. The others get an email.
+- HEIC photos sent by email are not kept. A PDF the first reader cannot read asks for a photo.
+
+**Cost:** about $0.0006 a bill on this repo's price table, at most $0.012 a day (20 bills). Ask Aria's look-up is unchanged.
+
+**Proof:** the full suite passes and types are clean. Six more deliberate breaks each turned a test red. The invoices page was opened at 384 and 1280, with the texts shown; Receipt Scan at 384 with no bills waiting. Not proved: a real email, text, Stripe payment or model read, and the list with a real bill in it.
+
+Sources read: Resend "List Attachments"; the ACCC and ASIC debt collection guideline (April 2021).
