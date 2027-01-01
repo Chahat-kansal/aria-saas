@@ -6,6 +6,7 @@ import { useOwnerBusiness } from './OwnerBusinessContext'
 import { DecisionCard } from '@/components/owner-app/DecisionCard'
 import { DecisionSheet } from '@/components/owner-app/DecisionSheet'
 import { PushOptIn } from '@/components/owner-app/PushOptIn'
+import { MoneyCard } from '@/components/owner-app/MoneyCard'
 import { PhoneActions } from '@/components/owner-app/PhoneActions'
 import { INK, SUBTEXT, BORDER, FONT_MONO, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
@@ -41,6 +42,7 @@ export default function OwnerTodayPage() {
 
   return (
     <div style={{ padding: '20px 20px 24px' }}>
+      <MoneyCard businessId={business.id} slug={business.slug} />
       <div style={{ fontFamily: FONT_MONO, fontSize: 11, color: SUBTEXT, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
         {data.waiting_count} decision{data.waiting_count === 1 ? '' : 's'}
       </div>
