@@ -26,18 +26,10 @@ const STATUS_COLORS: Record<string, string> = {
   closed: 'rgba(255,255,255,0.5)',
 }
 
-const PRIORITY_COLORS: Record<string, string> = {
-  critical: '#ef4444',
-  high: '#f97316',
-  normal: '#6b7280',
-  low: 'rgba(255,255,255,0.5)',
-}
-
 export default function SupportPage() {
   const [tickets, setTickets] = useState<Ticket[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Ticket | null>(null)
-  const [reply, setReply] = useState('')
   const [saving, setSaving] = useState(false)
   const [filterStatus, setFilterStatus] = useState<string>('open')
 
@@ -64,15 +56,6 @@ export default function SupportPage() {
     if (error) { console.error('[support] not saved:', error.message); alert('That was not saved. Please try again.'); return }
     load()
     if (selected?.id === id) setSelected(prev => prev ? { ...prev, ...updates } : null)
-  }
-
-  async function sendReply() {
-    if (!selected || !reply.trim()) return
-    await updateTicket(selected.id, {
-      admin_reply: reply.trim(),
-      status: 'in_progress',
-    })
-    setReply('')
   }
 
   const statusOptions = ['all', 'open', 'in_progress', 'resolved', 'closed']
@@ -114,7 +97,7 @@ export default function SupportPage() {
           ) : tickets.map(t => (
             <button
               key={t.id}
-              onClick={() => { setSelected(t); setReply(t.admin_reply ?? '') }}
+              onClick={() => { setSelected(t) }}
               className="w-full text-left px-5 py-3.5 border-b transition-colors"
               style={{
                 borderColor: 'rgba(255,255,255,0.04)',
@@ -150,29 +133,21 @@ export default function SupportPage() {
                 {selected.category && ` · ${selected.category}`}
               </p>
             </div>
-            <div className="flex gap-2">
-              {(['open','in_progress','resolved','closed'] as const).map(s => (
-                <button
-                  key={s}
-                  onClick={() => updateTicket(selected.id, { status: s, resolved_at: s === 'resolved' ? new Date().toISOString() : undefined })}
-                  disabled={saving || selected.status === s}
-                  className="px-3 py-1.5 rounded-lg text-xs capitalize transition-opacity disabled:opacity-40"
-                  style={{
-                    background: selected.status === s ? `${STATUS_COLORS[s]}22` : 'rgba(255,255,255,0.05)',
-                    color: selected.status === s ? STATUS_COLORS[s] : 'rgba(255,255,255,0.5)',
-                    border: `1px solid ${selected.status === s ? `${STATUS_COLORS[s]}44` : 'rgba(255,255,255,0.08)'}`,
-                  }}
-                >
-                  {s.replace('_',' ')}
+            <div className="flex gap-2 items-center">
+              <span className="px-3 py-1.5 rounded-lg text-xs capitalize" style={{ background: `${STATUS_COLORS[selected.status] ?? '#6b7280'}22`, color: STATUS_COLORS[selected.status] ?? '#9ca3af' }}>{selected.status.replace('_',' ')}</span>
+              {(selected.status === 'open' || selected.status === 'in_progress') && (
+                <button type="button" onClick={() => updateTicket(selected.id, { status: 'resolved', resolved_at: new Date().toISOString() })} disabled={saving}
+                  className="px-4 rounded-lg text-xs transition-opacity disabled:opacity-40" style={{ minHeight: 44, background: '#2D5240', color: '#fff' }}>
+                  {saving ? 'Saving…' : 'This is solved'}
                 </button>
-              ))}
+              )}
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
             {/* User message */}
             <div>
-              <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Customer message</p>
+              <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Your question</p>
               <div className="rounded-xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
                 {selected.message}
               </div>
@@ -181,60 +156,25 @@ export default function SupportPage() {
             {/* Aria diagnosis */}
             {selected.aria_diagnosis && (
               <div>
-                <p className="text-xs font-medium mb-1.5 text-[#7FB897]">Aria diagnosis</p>
+                <p className="text-xs font-medium mb-1.5 text-[#7FB897]">What Aria found</p>
                 <div className="rounded-xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed" style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
                   {selected.aria_diagnosis}
                 </div>
               </div>
             )}
 
-            {/* Priority */}
-            <div className="flex gap-3 items-center">
-              <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>Priority:</p>
-              {(['critical','high','normal','low'] as const).map(p => (
-                <button
-                  key={p}
-                  onClick={() => updateTicket(selected.id, { priority: p })}
-                  disabled={saving}
-                  className="px-3 py-1 rounded-lg text-xs capitalize transition-opacity disabled:opacity-40"
-                  style={{
-                    background: selected.priority === p ? `${PRIORITY_COLORS[p]}22` : 'rgba(255,255,255,0.04)',
-                    color: selected.priority === p ? PRIORITY_COLORS[p] : 'rgba(255,255,255,0.55)',
-                    border: `1px solid ${selected.priority === p ? `${PRIORITY_COLORS[p]}44` : 'rgba(255,255,255,0.08)'}`,
-                  }}
-                >
-                  {p === 'critical' ? 'urgent' : p /* the table's word is critical */}
-                </button>
-              ))}
+            <div>
+              <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Reply from support</p>
+              <div className="rounded-xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                {selected.admin_reply || 'No reply yet.'}
+              </div>
             </div>
           </div>
 
-          {/* Reply box */}
-          <div className="px-6 py-4 border-t flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
-            <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Admin reply (internal note)</p>
-            <textarea
-              value={reply}
-              onChange={e => setReply(e.target.value)}
-              rows={3}
-              placeholder="Write a note or reply…"
-              className="w-full px-4 py-3 rounded-xl text-sm outline-none resize-none"
-              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff' }}
-            />
-            <div className="flex justify-end mt-2">
-              <button
-                onClick={sendReply}
-                disabled={saving || !reply.trim()}
-                className="px-5 py-2 rounded-xl text-sm font-medium transition-opacity disabled:opacity-40"
-                style={{ background: '#2D5240', color: '#fff' }}
-              >
-                {saving ? 'Saving…' : 'Save note'}
-              </button>
-            </div>
-          </div>
         </div>
       ) : (
         <div className="hidden md:flex flex-1 items-center justify-center">
-          <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>Select a ticket</p>
+          <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>Choose a question</p>
         </div>
       )}
     </div>

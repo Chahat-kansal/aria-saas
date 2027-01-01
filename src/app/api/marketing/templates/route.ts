@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { managerBid } from '@/lib/access/manager-bid'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -29,8 +30,7 @@ async function _GET() {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { data: uab } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bid = uab?.business_id
+  const bid = await managerBid(user.id)
 
   let q = supabaseAdmin.from('campaign_templates').select('*').eq('is_global', true)
   if (bid) q = supabaseAdmin.from('campaign_templates').select('*').or(`business_id.eq.${bid},is_global.eq.true`)
@@ -43,8 +43,7 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { data: uab } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bid = uab?.business_id
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
   const parsed = await validateBody(req, CampaignTemplateBody)
