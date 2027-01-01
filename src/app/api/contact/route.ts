@@ -18,7 +18,7 @@ const ContactBody = z.object({
 
 export async function POST(req: Request) {
   // SEC-H1: per-IP throttle on the public contact form (spam guard).
-  const rl = await rateLimit(`contact:${clientIp(req)}`, 5, 60)
+  const rl = await rateLimit(`contact:${clientIp(req)}`, 5, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const bodyParsed = await parseBody(req, ContactBody)

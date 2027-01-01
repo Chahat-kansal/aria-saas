@@ -310,6 +310,9 @@ export default function CustomerProfilePage() {
         )}
       </div>
 
+      {/* M92 */}
+      <Link href={`/dashboard/customers/privacy?list=${id}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--text-secondary)', fontSize: 14, textDecoration: 'underline' }}>What we keep about them: see it, copy it, remove it</Link>
+
       {/* Winback modal */}
       {showWinback && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">

@@ -86,7 +86,7 @@ export async function handleOwnerMessage(args: { channel: InboundChannel; from: 
   if (owner === null) return { reply: null, handled: 'ignored' }
   if (owner === 'ambiguous') return { reply: null, handled: 'ambiguous' }
 
-  const rl = await limit('owner:inbound:' + owner.businessId, { requests: 30, window: '1 h' })
+  const rl = await limit('owner:inbound:' + owner.businessId, { requests: 30, window: '1 h', whenDown: 'refuse' })
   if (!rl.ok) return { reply: 'You have sent a lot of messages — give me a few minutes, or open Aria.', businessId: owner.businessId, handled: 'rate_limited' }
 
   const code = text.match(CODE_REPLY_RE)

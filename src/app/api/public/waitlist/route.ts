@@ -19,7 +19,7 @@ async function _GET(req: Request) {
 }
 async function _POST(req: Request) {
   const parsed = await validateBody(req, Join); if ('error' in parsed) return parsed.error
-  const b = parsed.data, ip = clientIp(req), rl = await rateLimit(`waitlist:${ip}:${b.business_id}`, 5, 900); if (!rl.allowed) return tooManyRequests(rl.retryAfter)
+  const b = parsed.data, ip = clientIp(req), rl = await rateLimit(`waitlist:${ip}:${b.business_id}`, 5, 900, { failClosed: false }); if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const denied = await requireTurnstile(b.turnstile_token ?? undefined, ip); if (denied) return denied
   const { data, error } = await supabaseAdmin.from('businesses').select('id').eq('id', b.business_id).eq('is_active', true).eq('bookings_enabled', true).maybeSingle()
   if (error) return NextResponse.json({ error: 'We could not reach the waitlist. Please try again.' }, { status: 500 })
@@ -29,7 +29,7 @@ async function _POST(req: Request) {
 }
 async function _PATCH(req: Request) {
   const parsed = await validateBody(req, Answer); if ('error' in parsed) return parsed.error
-  const rl = await rateLimit(`waitlist-answer:${clientIp(req)}`, 30, 900); if (!rl.allowed) return tooManyRequests(rl.retryAfter)
+  const rl = await rateLimit(`waitlist-answer:${clientIp(req)}`, 30, 900, { failClosed: false }); if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const r = await answer(parsed.data.token, parsed.data.answer, parsed.data.deposit_cents ?? null); return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 export const GET = withErrorCapture('public/waitlist', _GET)

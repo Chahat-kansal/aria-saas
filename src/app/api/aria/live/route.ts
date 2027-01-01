@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const request = typeof body.request === 'string' ? body.request.trim().slice(0, 500) : ''
   const tiles = cleanTileKeys(body.tiles)
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : ''
-  const rl = await rateLimit('artifact:live:' + c.bid, 30, 3600)
+  const rl = await rateLimit('artifact:live:' + c.bid, 30, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     const id = await startArtifact({ businessId: c.bid, userId: c.userId, conversationId: null, request: request || title || 'Live numbers', kind: 'chart', layout: 'live_numbers', title: title || 'Live numbers' })

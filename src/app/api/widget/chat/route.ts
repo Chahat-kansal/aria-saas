@@ -160,8 +160,8 @@ async function _POST(req: Request) {
     // Rate limits (Upstash sliding window — shared across all instances, fail-closed in prod)
     const sessionKey = visitor_id ? String(visitor_id) : apiKey
     const [sessionRl, bizRl] = await Promise.all([
-      limit('widget:session:' + sessionKey, { requests: 10, window: '1 m' }),
-      limit('widget:business:' + businessId, { requests: 100, window: '1 d' }),
+      limit('widget:session:' + sessionKey, { requests: 10, window: '1 m', whenDown: 'refuse' }),
+      limit('widget:business:' + businessId, { requests: 100, window: '1 d', whenDown: 'refuse' }),
     ])
     if (!sessionRl.ok || !bizRl.ok) {
       const retryAfter = String(Math.max(sessionRl.retryAfter, bizRl.retryAfter))

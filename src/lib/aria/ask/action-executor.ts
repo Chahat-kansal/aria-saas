@@ -447,6 +447,7 @@ export async function runAction(
         entityIds = targets.map((p: Record<string,unknown>) => String(p.id))
         beforeState = { threshold_set: threshold, products: targets.map((p: Record<string,unknown>) => p.name) }
 
+        undoBefore = [await beforeChange('pos_products', businessId, entityIds, ['low_stock_threshold'])] // M89: the list said this could be undone; now it can
         const { error: thrErr } = await supabase.from('pos_products')
           .update({ low_stock_threshold: Number(threshold), updated_at: new Date().toISOString() })
           .in('id', entityIds).eq('business_id', businessId)

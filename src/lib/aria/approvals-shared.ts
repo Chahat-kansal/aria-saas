@@ -13,6 +13,8 @@ export interface Approval {
   needs_stepup: boolean
   /** What a yes does, in words: only a connected-app request is carried out by Aria. */
   on_yes: string
+  /** M89 — a yes does something at once that cannot be taken back. Said before the press. */
+  cannot_undo?: boolean
   urgent: boolean
   created_at: string
 }

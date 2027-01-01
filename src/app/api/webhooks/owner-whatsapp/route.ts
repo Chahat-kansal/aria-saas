@@ -38,7 +38,7 @@ async function readBody(req: Request): Promise<{ from: string; text: string }> {
 }
 
 async function _POST(req: Request) {
-  const rl = await rateLimit('wh:owner-wa:' + clientIp(req), 60, 60)
+  const rl = await rateLimit('wh:owner-wa:' + clientIp(req), 60, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const secret = process.env.WHATSAPP_INBOUND_SECRET
   if (!secret || !process.env.WHATSAPP_PROVIDER) return NextResponse.json({ error: 'not_configured' }, { status: 404 })

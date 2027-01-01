@@ -19,7 +19,7 @@ async function _POST(req: Request) {
   let bid: string
   if (parsed.data.as === 'staff') { const me = await resolvePortalIdentity(); if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); bid = me.business_id }
   else { const o = await requireOwner(); if (!o.ok) return NextResponse.json({ error: o.error }, { status: o.status }); bid = o.business_id }
-  if (!(await rateLimit('caption:' + bid, 30, 86400)).allowed) return NextResponse.json({ error: 'That is a lot of suggestions for one day. Write your own words, or try again tomorrow.' }, { status: 429 })
+  if (!(await rateLimit('caption:' + bid, 30, 86400, { failClosed: true })).allowed) return NextResponse.json({ error: 'That is a lot of suggestions for one day. Write your own words, or try again tomorrow.' }, { status: 429 })
   const r = await suggestCaption(bid, String(parsed.data.product_id))
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ caption: r.caption, dropped: r.dropped, ...(parsed.data.as === 'owner' ? { facts: r.facts } : {}) })

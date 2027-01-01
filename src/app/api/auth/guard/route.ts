@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
   const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
 
-  const rl = await limit(`auth-guard:${action}:${ip}`, rateLimitSpec)
+  const rl = await limit(`auth-guard:${action}:${ip}`, { ...rateLimitSpec, whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json(
       { error: 'Too many attempts. Please wait before trying again.' },

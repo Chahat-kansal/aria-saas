@@ -15,7 +15,7 @@ const Query = z.object({ business_id: z.string().uuid(), time: z.string().regex(
 export async function GET(req: Request) {
   const q = validateQuery(req, Query)
   if ('error' in q) return NextResponse.json({ extra: null }, { status: 400 })
-  const rl = await rateLimit('booking-extra:' + clientIp(req) + ':' + q.data.business_id, 30, 60)
+  const rl = await rateLimit('booking-extra:' + clientIp(req) + ':' + q.data.business_id, 30, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     const { data: biz, error } = await supabaseAdmin.from('businesses').select('id').eq('id', q.data.business_id)

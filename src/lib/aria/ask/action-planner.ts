@@ -1,3 +1,4 @@
+import { canUndoAction } from '@/lib/undo/can-undo'
 import { bulkCostLines } from '@/lib/pricing/cost-words'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
@@ -226,5 +227,6 @@ ${ctx.recentTurns.slice(-10).join('\n')}` : ''}`
     planned.preview = [...(Array.isArray(planned.preview) ? planned.preview : []), ...await bulkCostLines(supabaseAdmin, businessId, planned.payload as Record<string, unknown>)]
   }
 
-  return { ...(planned as PlannedAction), requires_confirmation: true }
+  // M89 — whether it can be undone is a fact from the list, never what the model wrote.
+  return { ...(planned as PlannedAction), reversible: canUndoAction(planned.type), requires_confirmation: true }
 }

@@ -1,4 +1,5 @@
 'use client'
+import { cannotUndoDecision, CANNOT_UNDO } from '@/lib/undo/can-undo'
 import { useState } from 'react'
 import { INK, SUBTEXT, BORDER, FONT_MONO, DOMAIN_LABELS, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
@@ -125,6 +126,8 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
             Not me — sign out every other device
           </button>
         )}
+
+        {cannotUndoDecision(decision.kind) && <p style={{ margin: '20px 0 -8px', fontSize: 14, fontWeight: 600, color: INK }}>{CANNOT_UNDO}</p>}
 
         <div style={{ display: 'flex', gap: 10, marginTop: isSignInAlert ? 12 : 24 }}>
           <button

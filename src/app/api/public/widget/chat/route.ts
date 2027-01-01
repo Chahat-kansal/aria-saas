@@ -88,8 +88,8 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
     // ── Per-session + per-business-day rate limits (Upstash, fail-closed in prod) ─
     const sessionKey = (visitor_id ?? 'anon') + ':' + businessId
     const [sessionRl, bizRl] = await Promise.all([
-      limit('widget:session:' + sessionKey, { requests: 10, window: '1 m' }),
-      limit('widget:business:' + businessId, { requests: 100, window: '1 d' }),
+      limit('widget:session:' + sessionKey, { requests: 10, window: '1 m', whenDown: 'refuse' }),
+      limit('widget:business:' + businessId, { requests: 100, window: '1 d', whenDown: 'refuse' }),
     ])
     if (!sessionRl.ok) {
       return NextResponse.json({

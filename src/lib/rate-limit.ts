@@ -50,10 +50,18 @@ function getLimiter(requests: number, window: string): Ratelimit | null {
  * Fail-open  (ok: true)  when Redis not configured — dev / CI only.
  * Fail-CLOSED (ok: false) in production when Redis not configured — forces 429
  * so a missing env var can never silently strip rate limiting from prod.
+ *
+ * M82 — `whenDown`: what this limiter does when the store is set up and does not answer. Every caller says it. It used to throw, so the
+ * page behind it answered 500 and nobody had decided that.
+ *   refuse — anything that signs in, sends, spends, saves, or could be guessed at
+ *   allow  — reading something public, where a closed door does more harm than a busy one
  */
+export type WhenDown = 'refuse' | 'allow'
+const down = (what: string, e: unknown, when: WhenDown) => { console.error(`[rate-limit] the store did not answer for ${what}: ${when}.`, e instanceof Error ? e.message : String(e)); return when === 'allow' }
+
 export async function limit(
   key: string,
-  opts: { requests: number; window: string },
+  opts: { requests: number; window: string; whenDown: WhenDown },
 ): Promise<{ ok: boolean; remaining: number; reset: number; retryAfter: number }> {
   const rl = getLimiter(opts.requests, opts.window)
   if (!rl) {
@@ -63,7 +71,10 @@ export async function limit(
     }
     return { ok: true, remaining: 999, reset: 0, retryAfter: 0 }
   }
-  const { success, remaining, reset } = await rl.limit(key)
+  let answer: Awaited<ReturnType<typeof rl.limit>>
+  // The scope only: the rest of a key can be a phone number or an address.
+  try { answer = await rl.limit(key) } catch (e) { const ok = down(key.split(':')[0], e, opts.whenDown); return { ok, remaining: 0, reset: Date.now() + 60_000, retryAfter: ok ? 0 : 60 } }
+  const { success, remaining, reset } = answer
   return {
     ok: success,
     remaining,
@@ -86,6 +97,8 @@ export const limiters = {
 } as const
 
 export type RateLimitTier = keyof typeof limiters
+/** M82 — see WhenDown. `standard` is reading public pages (a shop's menu, a pickup screen): it stays open. `public` is sending and saving from outside. */
+export const TIER_WHEN_DOWN: Record<RateLimitTier, WhenDown> = { ai: 'refuse', messaging: 'refuse', standard: 'allow', public: 'refuse' }
 
 export async function checkRateLimit(
   tier: RateLimitTier,
@@ -103,6 +116,8 @@ export async function checkRateLimit(
     }
     return { ok: true, remaining: 999, reset: 0 }
   }
-  const { success, remaining, reset } = await limiter.limit(identifier)
+  let answer: Awaited<ReturnType<typeof limiter.limit>>
+  try { answer = await limiter.limit(identifier) } catch (e) { return { ok: down(tier, e, TIER_WHEN_DOWN[tier]), remaining: 0, reset: Date.now() + 60_000 } }
+  const { success, remaining, reset } = answer
   return { ok: success, remaining, reset }
 }
