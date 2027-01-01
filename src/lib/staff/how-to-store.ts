@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { callModel } from '@/lib/ai/gateway'
 import { hasAllergenContent } from '@/lib/aria/language/staff-translate'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
-import { allRowsFor } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { limit } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { pagesFor } from './handbook'
@@ -81,9 +81,9 @@ export const questionDone = (bid: string, id: string, now = new Date()) => mutat
 /** The item a question names, on the shop's own page: its allergens, price and whether it is sold out are the owner's fields there. */
 export async function itemPage(bid: string, q: string): Promise<{ href: string; label: string } | null> {
   try {
-    const [biz, items] = await Promise.all([supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle(), supabaseAdmin.from('pos_products').select('id,name').eq('business_id', bid).eq('is_active', true).eq('show_online', true).is('deleted_at', null).order('name').limit(1000)])
+    const [biz, items] = await Promise.all([supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle(), allRows<{ id: string; name: string }>(supabaseAdmin.from('pos_products').select('id,name').eq('business_id', bid).eq('is_active', true).eq('show_online', true).is('deleted_at', null).order('id') as never)])
     const slug = (biz.data as { slug?: string | null } | null)?.slug, s = ` ${q.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
-    const hit = ((items.data ?? []) as Array<{ id: string; name: string }>).filter(p => { const n = p.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return n.length > 2 && (s.includes(` ${n} `) || s.includes(` ${n}s `)) }).sort((a, b) => b.name.length - a.name.length)[0]
+    const hit = (items.data ?? []).filter(p => { const n = p.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return n.length > 2 && (s.includes(` ${n} `) || s.includes(` ${n}s `)) }).sort((a, b) => b.name.length - a.name.length)[0]
     return slug && hit ? { href: `/${slug}/item/${hit.id}`, label: `${hit.name}: what the shop has on record` } : null
   } catch { return null }
 }

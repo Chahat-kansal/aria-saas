@@ -55,6 +55,8 @@ export async function mutateDoc<C, R = void>(
   for (let i = 0; i < attempts; i++) {
     const cur = await loadDoc(businessId, agentType)
     const { doc, result } = mutate(normalise(cur.config))
+    // Nothing to change (a refusal, a claim somebody else has): nothing is written.
+    if (cur.config !== null && JSON.stringify(doc) === JSON.stringify(cur.config)) return { doc, result }
     // Always later than what was read: two writes in one millisecond would carry the same stamp, and the check below would let both through.
     const now = new Date(Math.max(Date.now(), (Date.parse(cur.updatedAt ?? '') || 0) + 1)).toISOString()
     if (cur.updatedAt === null && cur.config === null) {

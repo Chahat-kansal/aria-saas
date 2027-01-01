@@ -11,7 +11,8 @@ describe('M90 undo keeps only what changed', () => {
     expect(inWords([p])).toEqual(['Latte: price A$5.00 → A$6.00'])
   })
   it('nothing changed, nothing kept', () => expect(differences('pos_products', [was], [{ ...was, updated_at: 'b' }]).rows).toEqual([]))
-  it('a day of hours is called by its name', () => expect(inWords([differences('business_hours', [{ day_of_week: 1, open_time: '07:00:00', is_closed: false }], [{ day_of_week: 1, open_time: '08:00:00', is_closed: false }])])).toEqual(['Monday: opens 07:00 → 08:00']))
+  it('a day of hours is called by its name', () => expect(inWords([differences('business_hours', [{ day_of_week: 1, open_time: '07:00:00', is_closed: false }], [{ day_of_week: 1, open_time: '08:00:00', is_closed: false }])])).toEqual(['Monday: opens 07:00 → opens 08:00']))
+  it('a day shut is said as that', () => expect(inWords([differences('business_hours', [{ day_of_week: 0, open_time: '07:00:00', close_time: '16:00:00', is_closed: false }], [{ day_of_week: 0, open_time: null, close_time: null, is_closed: true }])])).toEqual(['Sunday: 07:00 to 16:00 → closed']))
   it('refuses when that column moved again, and only then', () => {
     const r = { key: 'p1', name: 'Latte', was: { price: 5 }, now: { price: 6 } }
     expect(changedSince(r, { ...was, price: 6, name: 'Flat white' })).toBeNull()

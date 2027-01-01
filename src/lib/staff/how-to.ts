@@ -19,7 +19,7 @@ export const isHowTo = (q: string): boolean => ASKS.test(q)
 export const ASKS_PRICE = /\b(price|prices|cost of|how much (is|are|does|for)|in stock|stock (of|left)|sold out|any .* left|how many .* left|discount|refund amount|takings|revenue|profit|margin)\b/i
 
 const SMALL = new Set('a an the of to for in on at is are be do does did i we you they it our my your us me how what when where who which should can could would must make made making get and or with if this that there need have has up out please show tell steps step recipe use go way put'.split(' '))
-const stem = (w: string) => w.replace(/(ings?|ed|es|s)$/, m => (w.length - m.length >= 3 ? '' : m)).replace(/(.)\1$/, '$1')
+const stem = (w: string) => w.replace(/(ings?|ed|es|s)$/, m => (w.length - m.length >= 3 ? '' : m)).replace(/(.)\1$/, '$1').replace(/(..)e$/, '$1')
 export const wordsOf = (s: string) => [...new Set((s.toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]+/g) ?? []).filter(w => !SMALL.has(w) && w.length > 1).map(stem))]
 
 export interface Scored { s: Source; score: number; /** Every word of the question is in its name. */ named: boolean }

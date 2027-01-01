@@ -51,6 +51,7 @@ export function changedSince(r: UndoRow, now: Row | null): string | null {
 
 const WORDS: Record<string, string> = { is_active: 'on sale', active: 'on', show_online: 'shown online', age_restricted: '18 or over', is_closed: 'closed', price: 'price', status: 'status', deleted_at: 'deleted', open_time: 'opens', close_time: 'closes', is_published: 'shown to customers', days_of_week: 'days', active_from: 'from', active_to: 'until', is_default: 'the main menu' }
 const say = (c: string, v: unknown): string => (v === null || v === undefined || v === '' ? 'nothing' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : c === 'price' || /_(amount|price)$/.test(c) ? 'A$' + (Number(v) || 0).toFixed(2) : c === 'deleted_at' ? 'yes' : /_time$/.test(c) ? String(v).slice(0, 5) : c === 'status' ? String(v).replace('_', ' ') : typeof v === 'object' ? 'changed' : String(v).slice(0, 40))
+const hoursSaid = (v: Row, else_: string) => (v.is_closed === true ? 'closed' : v.open_time && v.close_time ? `${say('open_time', v.open_time)} to ${say('close_time', v.close_time)}` : v.open_time ? `opens ${say('open_time', v.open_time)}` : v.close_time ? `closes ${say('close_time', v.close_time)}` : v.is_closed === false ? 'open' : else_)
 const QUIET = /(_id|_ids|_config|brand_kit|section_order|item_overrides|_source)$/
 /** The change in words for the list of what was done. Every value is one that was read. */
 export function inWords(parts: UndoPart[], most = 12): string[] {
@@ -58,6 +59,7 @@ export function inWords(parts: UndoPart[], most = 12): string[] {
     if (!r.was) return `Added ${r.name}`
     if (!r.now) return `Deleted ${r.name}`
     if (r.now.deleted_at && !r.was.deleted_at) return `Deleted ${r.name}`
+    if (p.table === 'business_hours') return `${r.name}: ${hoursSaid(r.was, 'no hours')} → ${hoursSaid(r.now, 'no hours')}`
     const cols = Object.keys(r.now), loud = cols.filter(c => !QUIET.test(c)).slice(0, 4)
     return `${r.name}: ` + (loud.length ? loud.map(c => `${WORDS[c] ?? c.replace(/_/g, ' ')} ${say(c, r.was![c])} → ${say(c, r.now![c])}`).join(', ') : 'changed')
   }))

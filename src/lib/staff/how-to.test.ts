@@ -21,6 +21,7 @@ describe('M217 finding the page, with no model', () => {
     for (const q of ['What am I paid on Sunday?', 'When do I work next?', 'how much is a latte', 'who am I on with']) expect(isHowTo(q), q).toBe(false)
   })
   it('the iced latte and the closing list are plain', () => { expect(certain(rank('How do we make the iced latte?', ALL), 'How do we make the iced latte?')).toBe(latte); expect(certain(rank('what do I do at close', ALL), 'what do I do at close')).toBe(close) })
+  it('close and Closing are one word', () => { const c = src('Closing the shop', ['Mop']); expect(certain(rank('How do we close the shop?', [c, phones]), 'How do we close the shop?')).toBe(c) })
   it('two that fit, or none, are not guessed at', () => {
     const q = 'how do I make a latte'; expect(certain(rank(q, [latte, src('Hot latte', ['x'])]), q)).toBeNull(); expect(rank('how do I fix the dishwasher', ALL)).toEqual([])
   })

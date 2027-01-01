@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { UNDO_EVENT } from '@/lib/api/save-fetch'
-import { dataChanged } from '@/lib/query/changed'
+import { saveFetch, UNDO_EVENT } from '@/lib/api/save-fetch'
 
 interface Offer { id: string; what: string; for?: string }
 /**
@@ -20,11 +19,10 @@ export default function UndoBar() {
   const undo = async () => {
     if (!offer || busy) return
     clearTimeout(timer.current); setBusy(true)
-    const r = await fetch(offer.for === 'roster' ? '/api/staff/roster/undo' : '/api/aria/ask/rollback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ log_id: offer.id }) }).catch(() => null)
-    const d = await r?.json().catch(() => null) as { ok?: boolean; error?: string } | null
+    const r = await saveFetch(offer.for === 'roster' ? '/api/staff/roster/undo' : '/api/aria/ask/rollback', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ log_id: offer.id }) })   // and every screen reads again
+    const d = await r.json().catch(() => null) as { ok?: boolean; error?: string } | null
     setBusy(false); setOffer(null)
     setSaid(d?.ok ? 'Undone. It is back as it was.' : d?.error ?? 'Not undone: the connection dropped. Try again from Ask Aria.')
-    if (d?.ok) await dataChanged()
     until(d?.ok ? 5000 : 12_000)
   }
   if (!offer && !said) return null

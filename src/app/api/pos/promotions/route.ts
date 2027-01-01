@@ -113,6 +113,8 @@ async function _PATCH(req: Request) {
     const raw = await req.json();
     const body = normPromoPayload(raw as Record<string, unknown>)
     delete body.business_id
+    // M90 — pausing a promotion sends only { active }. The kind was then filled in as "percent off", so a two-for-one came back from a pause as something else.
+    if (!('promotion_type' in raw) && !('discount_type' in raw) && !('type' in raw)) delete body.promotion_type
     const before = await beforeChange('pos_promotions', bid, [id])
     const { error } = await supabase.from('pos_promotions').update(body).eq('id', id).eq('business_id', bid);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

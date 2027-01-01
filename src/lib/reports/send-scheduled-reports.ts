@@ -50,7 +50,7 @@ function esc(s: string) {
 function buildReportHtml(biz: { name: string | null; trading_name: string | null; city: string | null }, report: { label: string; pages_allowed: string[]; frequency: string }, metrics: { yesterday_revenue: number; monthly_revenue: number; yesterday_count: number }, on: Date = new Date()): string {
   const bizName = esc(biz.trading_name ?? biz.name ?? 'Your Business')
   const label = esc(report.label)
-  const today = on.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const today = on.toLocaleDateString('en-AU', { timeZone: 'Australia/Melbourne', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const freqLabel = report.frequency === 'daily' ? 'Daily' : report.frequency === 'weekly' ? 'Weekly' : 'Monthly'
 
   const pagesHtml = report.pages_allowed.map(p =>
@@ -71,6 +71,7 @@ function buildReportHtml(biz: { name: string | null; trading_name: string | null
   h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
   .subtitle { font-size: 13px; color: #9ca3af; }
   .card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 28px; }
+  @media screen and (max-width: 600px) { .card-grid { grid-template-columns: 1fr; } }
   .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 16px; }
   .card-label { font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
   .card-val { font-size: 24px; font-weight: 800; color: #7FB897; line-height: 1; }

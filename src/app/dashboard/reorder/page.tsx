@@ -1,5 +1,5 @@
 'use client';
-import { ForecastLines, useItemForecasts } from '@/components/forecast/ItemForecast'
+import { ForecastLines, ForecastNote, useItemForecasts } from '@/components/forecast/ItemForecast'
 import { formatAuDate } from '@/lib/date-au'
 import { useCallback, useEffect, useState } from 'react';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
@@ -284,6 +284,7 @@ export default function ReorderPage() {
               </div>
 
               <div className="rounded-xl overflow-hidden mb-4" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
+                <ForecastNote read={expected} dim="#9CA3AF" />
                 <div className="m-table-scroll"><table className="w-full text-sm">
                   <thead>
                     <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>

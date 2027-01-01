@@ -121,6 +121,9 @@ const nextConfig = {
       '/api/wholesale/orders/[id]/generate-invoice': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/pos/timesheets/export': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/pos/menu-pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+      // M267 — "Send again" makes the PDF once more; the page a text opens shares its file with the printer.
+      '/api/scheduled-reports/sent': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/public/report/[token]': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/inventory/reports': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/inventory/app/[slug]/report': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/canopy/reports': ['./node_modules/@sparticuz/chromium/bin/**'],

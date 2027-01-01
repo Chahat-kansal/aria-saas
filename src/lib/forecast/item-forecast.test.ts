@@ -23,6 +23,12 @@ describe('M140 a forecast for one item', () => {
     expect(a.days).toBeGreaterThanOrEqual(23); expect(a.off_by).toBeGreaterThan(1.5)
     expect(forecastDay(i, '2026-12-10', '2026-12-10')!.qty).toBeLessThan(11.5)
   })
+  it('cut the later days out of the books and every tested day comes out the same', () => {
+    const i = shop({}, d => (d >= addDaysYmd(today, -12) ? 25 : 10 + (Number(d.slice(8)) % 4))), cut = (d: string): ForecastInput => ({ ...i, units: new Map([...i.units].filter(([x]) => x < d)), shop: new Map([...i.shop].filter(([x]) => x < d)) })
+    for (const d of ['2026-12-05', '2026-12-10', '2026-12-14']) for (const ahead of [0, 21]) expect(forecastDay(i, addDaysYmd(d, ahead), d)).toEqual(forecastDay(cut(d), addDaysYmd(d, ahead), d))
+    const days = [...i.shop.keys()].filter(d => d < today).sort().slice(-28), off = days.reduce((t, d) => t + Math.abs(forecastDay(cut(d), d, d)!.qty - i.units.get(d)!), 0) / 28
+    expect(accuracyOf(i)!.off_by).toBe(Math.round(off * 10) / 10)
+  })
   it('a steady item is never out', () => expect(accuracyOf(shop())).toMatchObject({ off_by: 0, last_week_off_by: 0 }))
   it('new, or hardly ever sold: not enough sales yet, never a number', () => {
     expect(forecastItem(shop({}, undefined, 20), '2026-12-17', 1)).toMatchObject({ ok: false, why: 'Not enough sales yet' })

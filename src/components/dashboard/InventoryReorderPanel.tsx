@@ -2,7 +2,7 @@
 import { useFill, useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState } from 'react'
-import { ForecastLines, useItemForecasts } from '@/components/forecast/ItemForecast'
+import { ForecastLines, ForecastNote, useItemForecasts } from '@/components/forecast/ItemForecast'
 
 // INV-PAR-1 — the reorder surface (Linear/Stripe density, matching the staff-app "Aria suggests" +
 // reorder look). SETTINGS (lead time / buffer / review cycle, owner-tunable + recompute) · BELOW-REORDER
@@ -167,6 +167,7 @@ export default function InventoryReorderPanel() {
           <div style={{ padding: 20, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border, fontSize: 13, color: C.dim, textAlign: 'center' }}>✓ Everything is above its reorder point — nothing to order right now.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <ForecastNote read={expected} dim={C.dim} />
             {below.map(r => (
               <div key={r.product_id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 12, background: C.surface, border: '1px solid ' + C.border, borderLeft: `3px solid ${coverColor(r.days_of_cover)}` }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
