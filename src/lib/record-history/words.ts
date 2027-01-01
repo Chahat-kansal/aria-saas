@@ -109,7 +109,7 @@ export function saleLine(r: Row, what = 'Bought'): Line | null {
   if (r.is_training || r.status === 'draft') return null
   const n = s(r.sale_number), total = num(r.total_amount) ?? 0, no = n ? `, sale ${n}` : ''
   const said = total < 0 || r.original_sale_id ? `Given back ${aud(Math.abs(total))}${no}` : r.status === 'voided' ? `Sale cancelled, ${aud(total)}${no}` : `${what} ${aud(total)}${no}`
-  return { id: String(r.id), at: String(r.created_at), kind: 'sale', what: said, who: s(r.served_by) || null, needs: ['sales'] }
+  return { id: String(r.id), at: String(r.created_at), kind: 'sale', what: said, ...(s(r.served_by) ? { who: s(r.served_by) } : {}), needs: ['sales'] }
 }
 
 const ORDER_BY: Record<string, string> = { agent: 'Aria', aria: 'Aria', auto: 'Aria', 'Aria Agent': 'Aria' }
@@ -124,8 +124,8 @@ export function purchaseLines(o: Row, who: Who, line?: Row): Line[] {
   if (!line && total) out.push({ id: o.id + ':total', at: String(o.created_at), kind: 'money', what: `${name} came to ${aud(total)}`, who: by, needs: ['cost'] })
   return out
 }
-export const billLine = (r: Row): Line => ({ id: String(r.id), at: String(r.created_at), kind: 'money', what: `Bill ${s(r.invoice_number) || 'with no number'}${num(r.total ?? r.amount) === null ? '' : ', ' + aud(r.total ?? r.amount)}${s(r.status) ? ', ' + s(r.status).replace(/_/g, ' ') : ''}`, who: null, needs: ['cost'] })
-export const dearerLine = (r: Row): Line => ({ id: String(r.id), at: String(r.detected_at ?? r.created_at), kind: 'cost', what: `${s(r.product_name) || 'An item'} charged ${aud(r.charged_price)}${num(r.expected_price) === null ? '' : `, expected ${aud(r.expected_price)}`}`, who: null, needs: ['cost'] })
+export const billLine = (r: Row): Line => ({ id: String(r.id), at: String(r.created_at), kind: 'money', what: `Bill ${s(r.invoice_number) || 'with no number'}${num(r.total ?? r.amount) === null ? '' : ', ' + aud(r.total ?? r.amount)}${s(r.status) ? ', ' + s(r.status).replace(/_/g, ' ') : ''}`, needs: ['cost'] })
+export const dearerLine = (r: Row): Line => ({ id: String(r.id), at: String(r.detected_at ?? r.created_at), kind: 'cost', what: `${s(r.product_name) || 'An item'} charged ${aud(r.charged_price)}${num(r.expected_price) === null ? '' : `, expected ${aud(r.expected_price)}`}`, needs: ['cost'] })
 
 const STEPS: Array<[string, string]> = [['created_at', 'Order placed'], ['paid_at', 'Paid'], ['accepted_at', 'Accepted'], ['rejected_at', 'Turned down'], ['ready_at', 'Ready'], ['picked_up_at', 'Handed over']]
 export const onlineLines = (o: Row): Line[] => STEPS.filter(([c]) => o[c]).map(([c, w]) => ({ id: o.id + ':' + c, at: String(o[c]), kind: 'order', what: c === 'created_at' ? `${w}, ${aud(o.total)}` : c === 'rejected_at' && s(o.rejection_reason) ? `${w}: ${s(o.rejection_reason).slice(0, 120)}` : w, who: c === 'created_at' || c === 'paid_at' ? s(o.customer_name) || 'The customer' : null }))

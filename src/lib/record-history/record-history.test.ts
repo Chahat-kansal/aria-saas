@@ -14,7 +14,7 @@ const fake = await vi.hoisted(async () => {
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fake.client }))
 import { readHistory, settle } from './read'
 import { both, forViewer, mayOpen, OWNER, viewerFrom } from './access'
-import { changeLines, notCampaign, oncePerMove, purchaseLines, soldByDay, suggestionLine, whoFrom, type Line } from './words'
+import { changeLines, notCampaign, oncePerMove, purchaseLines, saleLine, soldByDay, suggestionLine, whoFrom, type Line } from './words'
 
 const ID = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222', BOSS = '33333333-3333-4333-8333-333333333333', NOW = Date.parse('2026-12-20T03:00:00Z')
 const who = whoFrom(new Map([[BOSS, 'You'], [OTHER, 'Mia Chen']]))
@@ -46,6 +46,7 @@ describe('the other lines', () => {
     const l = soldByDay([{ sale_id: 'a', quantity: 2, line_total: 10 }, { sale_id: 'a', quantity: 1, line_total: 5 }, { sale_id: 'b', quantity: 9, line_total: 90 }, { sale_id: 'c', quantity: 9, line_total: 90 }], new Map([['a', sale()], ['b', sale({ status: 'draft' })], ['c', sale({ is_training: true })]]), d => d.slice(0, 10))
     expect(l.map(x => x.what)).toEqual(['Sold 3 in 1 sale, A$15.00'])
   })
+  it('a sale or a bill with no name on it just has no name', () => expect(saleLine({ id: 's', created_at: '2026-12-19T01:00:00Z', status: 'completed', total_amount: 5 })).not.toHaveProperty('who'))
   it('the same stock movement in two tables is told once, by the one that names a person', () => {
     const a: Line = { id: '1', at: '2026-12-19T01:00:00Z', kind: 'stock', what: 'Stock +5: delivery received', who: 'Mia Chen' }
     expect(oncePerMove([a], [{ ...a, id: '2', at: '2026-12-19T01:00:03Z', who: null }, { ...a, id: '3', at: '2026-12-19T02:00:00Z' }]).map(l => l.id)).toEqual(['1', '3'])
