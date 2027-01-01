@@ -137,6 +137,10 @@ async function _PATCH(req: NextRequest, { params }: Params) {
       await supabase.from('pos_product_prices').delete().in('id', deleted).eq('business_id', bid)
     }
     if (prices.length) {
+      // MS-PRICE — a price typed here for a set that is on starts and stops with the rest of that set.
+      const { data: dated, error: datedErr } = await supabase.from('pos_product_prices').select('price_set_id, valid_from, valid_until').eq('business_id', bid).in('price_set_id', [...new Set(prices.map((p: any) => p.price_set_id).filter(Boolean))]).not('valid_from', 'is', null)
+      if (datedErr) return NextResponse.json({ error: datedErr.message }, { status: 500 })
+      const dates = new Map((dated ?? []).map(d => [d.price_set_id as string, d]))
       const rows = prices.map((p: any) => {
         const row: Record<string, unknown> = {
           product_id: id,
@@ -149,6 +153,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
         }
         if (p.cost != null) row.cost = p.cost
         if (p.margin_pct != null) row.margin_pct = p.margin_pct
+        if (dates.size > 0) { row.valid_from = dates.get(p.price_set_id)?.valid_from ?? null; row.valid_until = dates.get(p.price_set_id)?.valid_until ?? null }
         // Only include id if it's a real UUID (not a client-side 'new-xxx' placeholder)
         if (p.id && !String(p.id).startsWith('new-')) row.id = p.id
         return row

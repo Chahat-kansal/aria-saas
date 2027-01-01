@@ -96,3 +96,39 @@ describe('the server’s look at a sale', () => {
     expect(priceDifferences([sold(5, { price_kind: undefined, line_id: 'x' })], RULES, who(['m']), new Map([['z', { price: 5 }]]))).toEqual([])
   })
 })
+describe('prices for everyone: a set between two dates, and buying several', () => {
+  const at = Date.parse('2027-01-10T00:00:00Z'), set = { product_id: 'z', price: 4, kind: 'set' as const, why: 'Summer', min: 1, from: at, until: at + 1000 }, six = { product_id: 'z', price: 3.5, kind: 'several' as const, why: '6 or more', min: 6 }
+  const open = (o: PriceRules['open'], more: Partial<PriceRules> = {}): PriceRules => ({ stack: false, member: null, groups: [], lists: [], normal: {}, open: o, ...more }), Z = { product_id: 'z', base: 5, item: 5 }
+  it('the set is charged from its start to its end, by the clock of the till, with nobody on the sale', () => {
+    const r = open([set]); expect(priceFor(Z, r, null, { now: at })).toEqual({ price: 4, kind: 'set', why: 'Summer' })
+    for (const now of [at - 1, at + 1000]) expect(priceFor(Z, r, null, { now })).toBeNull()
+    expect(priceFor({ ...Z, base: 5.9 }, r, null, { now: at })!.price).toBe(4.9); expect(priceFor({ ...Z, base: 3, item: 3 }, r, null, { now: at })).toBeNull(); expect(priceFor({ ...Z, noList: true }, r, null, { now: at })).toBeNull()
+  })
+  it('one outlet only; a till that does not say where it is counts as the main one', () => {
+    const r = open([{ ...set, outlet: 'o1' }], { home_outlet: 'o1' }); expect(priceFor(Z, r, null, { now: at, outlet: 'o2' })).toBeNull(); expect(priceFor(Z, r, null, { now: at, outlet: 'o1' })).not.toBeNull(); expect(priceFor(Z, r, null, { now: at })).not.toBeNull()
+  })
+  it('the customer’s own price only when it is cheaper, never both, unless the owner said so', () => {
+    const more = { member: { group_id: 'm', percent: 10 } }, now = at
+    expect(priceFor(Z, open([set], more), who(['m']), { now })).toMatchObject({ price: 4, kind: 'set' }) // 4.50 would be dearer than what anybody pays
+    expect(priceFor(Z, open([{ ...set, price: 4.8 }], more), who(['m']), { now })).toMatchObject({ price: 4.5, kind: 'member' })
+    expect(priceFor(Z, open([set], { ...more, stack: true }), who(['m']), { now })).toMatchObject({ price: 3.6, kind: 'member' })
+  })
+  it('six on the order, over two lines: all six get it, and lose it again at five', () => {
+    const r = open([six]), cart = [L({ qty: 4 }), L({ qty: 2, product: { id: 'z', price: 5 } })], on = reprice(cart, r, null)
+    expect(on.map(l => [l.unitPrice, l.price_why])).toEqual([[3.5, '6 or more'], [3.5, '6 or more']]); expect(reprice([{ ...on[0], qty: 3 }, on[1]], r, null).map(l => l.unitPrice)).toEqual([5, 5])
+  })
+  it('read: a set needs a start date and must not be the normal one; one item is not "several"; another shop’s are not read', async () => {
+    T().pos_promotions = []; T().pos_customer_groups = []; Object.assign(T(), { pos_outlets: [], pos_price_sets: [{ id: 's', business_id: 'b1', name: 'Summer', is_default: false }, { id: 'd', business_id: 'b1', name: 'Normal', is_default: true }],
+      pos_product_prices: [{ id: '1', business_id: 'b1', price_set_id: 's', product_id: 'z', quantity: 1, price: 4, valid_from: null }, { id: '2', business_id: 'b1', price_set_id: 'd', product_id: 'z', quantity: 1, price: 4, valid_from: '2020-01-01T00:00:00Z' }],
+      pos_price_points: [{ id: 'a', product_id: 'z', quantity: 1, price: 1 }, { id: 'b', product_id: 'theirs', quantity: 6, price: 1 }] })
+    expect(await readPriceRules(db(), 'b1', {})).toBeNull()
+    T().pos_product_prices[0].valid_from = '2020-01-01T00:00:00Z'; T().pos_price_points.push({ id: 'c', product_id: 'z', quantity: 6, price: 3 })
+    expect((await readPriceRules(db(), 'b1', {}))!.open).toMatchObject([{ kind: 'set', price: 4, why: 'Summer', min: 1 }, { kind: 'several', price: 3, why: '6 or more', min: 6 }])
+    T().pos_product_prices[0].valid_until = '2020-02-01T00:00:00Z'; expect((await readPriceRules(db(), 'b1', {}))!.open).toHaveLength(1)
+  })
+  it('the server: sold with no signal while the set was on is right, whenever it arrives', () => {
+    const sale = [{ product_id: 'z', product_name: 'Latte', quantity: 1, unit_price: 4, price_kind: 'set' }], items = new Map([['z', { price: 5 }]])
+    expect(priceDifferences(sale, open([set]), null, items, { now: at })).toEqual([]); expect(priceDifferences(sale, open([set]), null, items, { now: at + 5000 })).toHaveLength(1)
+    expect(priceDifferences([{ ...sale[0], unit_price: 3.5, price_kind: 'several', quantity: 6 }], open([six]), null, items)).toEqual([])
+  })
+})

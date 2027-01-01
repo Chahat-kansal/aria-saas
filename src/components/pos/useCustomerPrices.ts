@@ -1,13 +1,13 @@
 'use client'
 /**
- * M107 — the till charges the prices the owner set for a customer, a group or members. In a shop with none this does nothing:
+ * M107 — the till charges the prices the owner set for a customer, a group, members, or for everyone for a while. In a shop with none this does nothing:
  * no request, no state, no field on a line. The rules come with the item list, so they are kept for a till with no signal too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reprice, repriceWords, type CartPrice, type PriceRules, type Standing } from '@/lib/pos/customer-price'
 
 interface Who { id: string; name: string }
-export function useCustomerPrices<T extends CartPrice>(o: { cart: T[]; setCart: (c: T[]) => void; customer: Who | null; load: (customerId: string) => Promise<Response>; say: (text: string) => void }) {
+export function useCustomerPrices<T extends CartPrice>(o: { cart: T[]; setCart: (c: T[]) => void; customer: Who | null; load: (customerId: string) => Promise<Response>; say: (text: string) => void; /** Where this till is, for a price at one outlet only. */ outlet?: string | null }) {
   const [rules, setRules] = useState<PriceRules | null>(null)
   const [standing, setStanding] = useState<(Standing & { id: string }) | null>(null)
   const had = useRef(false), last = useRef<string | null>(null), now = useRef(o)
@@ -28,16 +28,18 @@ export function useCustomerPrices<T extends CartPrice>(o: { cart: T[]; setCart: 
     return () => { gone = true }
   }, [on, id])
   const who = standing && standing.id === id ? standing : null
-  const { cart } = o
+  const { cart, outlet } = o
   useEffect(() => {
     if (!rules && !cart.some(l => l.price_base !== undefined)) return
-    const next = reprice(cart, rules, who), key = who?.id ?? null
+    const next = reprice(cart, rules, who, { outlet }), key = who?.id ?? null
     // Words only when the customer changed; an item rung up afterwards just has its price.
     if (key !== last.current && (key || !id)) { const words = repriceWords(cart, next, key ? now.current.customer?.name ?? null : null); last.current = key; if (words) now.current.say(words) }
     if (next !== cart) now.current.setCart(next)
-  }, [cart, rules, who, id])
+  }, [cart, rules, who, id, outlet])
   return {
     take,
+    /** Some price depends on who is buying, so the till has to be able to say who it is. */
+    forSomebody: !!rules && (!!rules.member || rules.groups.length > 0 || rules.lists.length > 0),
     /** A promotion does not come off an item at a special price, unless the owner allowed it. */
     alone: (l: T): boolean => l.price_base !== undefined && !rules?.stack,
     /** What a price typed by staff leaves on the line. */

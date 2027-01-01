@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { allRowsFor } from '@/lib/pos/read-all'
-import { priceDifferences, type PriceRules, type SoldLine, type Standing } from '@/lib/pos/customer-price'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { resolveOutletId } from '@/lib/inventory/outlet-stock'
+import { priceDifferences, type OpenPrice, type PriceRules, type SoldLine, type Standing } from '@/lib/pos/customer-price'
 
 /** Loyalty › Member pricing keeps its switch on this promotion and its percentage on this group (api/loyalty/member-pricing). */
 export const MEMBER_GROUP = 'Members', MEMBER_PROMO = 'Member pricing'
@@ -28,7 +29,8 @@ export async function readPriceRules(db: SupabaseClient, businessId: string, pol
     for (const i of (data ?? []) as Row[]) { const p = Number(i.price); if (!(p > 0)) continue; const k = String(i.price_list_id); prices.set(k, { ...prices.get(k), [String(i.product_id)]: p }) }
   }
   const lists = ((l.data ?? []) as Row[]).filter(x => prices.has(String(x.id))).map(x => ({ id: String(x.id), name: String(x.name), group_ids: ((x.customer_group_ids as string[] | null) ?? []).map(String), prices: prices.get(String(x.id))! }))
-  if (!member && percents.length === 0 && lists.length === 0) return null
+  const open = await readOpenPrices(db, businessId)
+  if (!member && percents.length === 0 && lists.length === 0 && open.length === 0) return null
 
   // What a timed price is hiding (due-prices.ts puts the timed price ON the item and the normal one here).
   const [timed, once] = await Promise.all([
@@ -44,7 +46,33 @@ export async function readPriceRules(db: SupabaseClient, businessId: string, pol
     const now = new Map(((data ?? []) as Row[]).map(p => [String(p.id), p.price]))
     for (const t of maybe) if (cents(now.get(t.id)) === cents(t.now)) normal[t.id] = Number(t.was)
   }
-  return { stack: (policies as { price_stack?: { on?: boolean } } | null)?.price_stack?.on === true, member, groups: percents, lists, normal }
+  return { stack: (policies as { price_stack?: { on?: boolean } } | null)?.price_stack?.on === true, member, groups: percents, lists, normal, ...(open.length ? { open } : {}), ...(open.some(o => o.outlet) ? { home_outlet: await resolveOutletId(db, businessId) } : {}) }
+}
+
+/** Price sets that have a start date, and prices for buying several. A price that does not say when it applies is left out. */
+async function readOpenPrices(db: SupabaseClient, businessId: string): Promise<OpenPrice[]> {
+  const [sets, rows, points] = await Promise.all([
+    db.from('pos_price_sets').select('id, name, is_default').eq('business_id', businessId),
+    allRows(db.from('pos_product_prices').select('id, price_set_id, product_id, outlet_id, quantity, price, valid_from, valid_until').eq('business_id', businessId).not('valid_from', 'is', null).order('id')),
+    // No business on this table: only what belongs to one of this shop's items is used, below.
+    allRows(db.from('pos_price_points').select('id, product_id, outlet_id, quantity, price').gte('quantity', 2).order('id')),
+  ])
+  const bad = sets.error ?? rows.error ?? points.error
+  if (bad) throw new Error(bad.message)
+  const names = new Map(((sets.data ?? []) as Row[]).filter(s => !s.is_default).map(s => [String(s.id), String(s.name)])), now = Date.now()
+  const where = (r: Row) => (r.outlet_id ? { outlet: String(r.outlet_id) } : {}), many = (n: number) => `${n} or more`
+  const out: OpenPrice[] = ((rows.data ?? []) as Row[]).filter(r => names.has(String(r.price_set_id)) && Number(r.price) > 0 && !(r.valid_until && Date.parse(String(r.valid_until)) <= now)).map(r => {
+    const min = Math.max(1, Number(r.quantity) || 1), name = names.get(String(r.price_set_id))!
+    return { product_id: String(r.product_id), price: Number(r.price), kind: 'set', why: min > 1 ? `${name}, ${many(min)}` : name, min, from: Date.parse(String(r.valid_from)), ...(r.valid_until ? { until: Date.parse(String(r.valid_until)) } : {}), ...where(r) }
+  })
+  const several = ((points.data ?? []) as Row[]).filter(r => r.product_id && Number(r.price) > 0)
+  if (several.length > 0) {
+    const { data, error } = await allRowsFor([...new Set(several.map(r => String(r.product_id)))], some => db.from('pos_products').select('id').eq('business_id', businessId).in('id', some).order('id'))
+    if (error) throw new Error(error.message)
+    const mine = new Set(((data ?? []) as Row[]).map(p => String(p.id)))
+    for (const r of several) if (mine.has(String(r.product_id))) out.push({ product_id: String(r.product_id), price: Number(r.price), kind: 'several', why: many(Number(r.quantity)), min: Number(r.quantity), ...where(r) })
+  }
+  return out
 }
 
 /** Two columns name a customer's group; both are in use. Null = no such customer here. */
@@ -55,7 +83,7 @@ export async function readStanding(db: SupabaseClient, businessId: string, custo
 }
 
 /** After the sale is saved: the same sum with today's prices. What differs is written in the audit log, not put right. */
-export async function checkSoldPrices(db: SupabaseClient, o: { businessId: string; userId: string; saleId: string; customerId: string | null; items: SoldLine[]; queuedAt: string | null; posUserId: string | null }): Promise<number> {
+export async function checkSoldPrices(db: SupabaseClient, o: { businessId: string; userId: string; saleId: string; customerId: string | null; items: SoldLine[]; queuedAt: string | null; posUserId: string | null; outletId?: string | null }): Promise<number> {
   const claimed = o.items.some(i => i.price_kind)
   if (!claimed && !o.customerId) return 0
   const { data: biz, error } = await db.from('businesses').select('enterprise_policies').eq('id', o.businessId).maybeSingle()
@@ -66,7 +94,7 @@ export async function checkSoldPrices(db: SupabaseClient, o: { businessId: strin
   const ids = [...new Set(o.items.map(i => i.product_id).filter((x): x is string => !!x && !x.startsWith('custom')))]
   const { data, error: pErr } = ids.length ? await allRowsFor(ids, some => db.from('pos_products').select('id, price, is_weight_based, builder_type').eq('business_id', o.businessId).in('id', some).order('id')) : { data: [], error: null }
   if (pErr) throw new Error(pErr.message)
-  const diff = priceDifferences(o.items, rules, who, new Map(((data ?? []) as Row[]).map(p => [String(p.id), { price: Number(p.price) || 0, noList: !!p.is_weight_based || !!p.builder_type }])))
+  const diff = priceDifferences(o.items, rules, who, new Map(((data ?? []) as Row[]).map(p => [String(p.id), { price: Number(p.price) || 0, noList: !!p.is_weight_based || !!p.builder_type }])), { now: o.queuedAt ? Date.parse(o.queuedAt) : undefined, outlet: o.outletId })
   if (diff.length === 0) return 0
   const { writeAuditLog } = await import('@/lib/pos/check-permission'), { logActivity } = await import('@/lib/aria/brain')
   const gap = diff.reduce((s, d) => s + (d.charged - d.set_price) * d.quantity, 0)

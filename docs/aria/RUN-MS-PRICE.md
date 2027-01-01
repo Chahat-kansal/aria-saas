@@ -40,5 +40,36 @@ The real app on the pretend shop at 384 (`scripts/phone-pass/prices-flow.mjs`): 
 ## Not proved, not done
 - Not seen: speech on a real device; a real competitor price or cheaper delivery.
 - With no signal, a customer the till has not looked up before pays the normal price, and it says so. Customers cannot be searched with no signal.
-- The phone selling page (/pos/mobile), kiosk and online orders do not charge customer prices.
+- The kiosk and online orders do not charge customer prices (left for the founder). The phone till does now, see part two.
 - A member who joins a table after ordering pays the ordered price for what was already sent.
+
+# Part two: the phone till, price sets, closing the day
+
+## 4. The phone till (/pos/mobile)
+It charges by the same function, through the same hook as the main till, and keeps the rules for no signal. In a shop where somebody has their own price it has a
+"Customer" box; in every other shop nothing is shown or sent that was not before. The line says why, as on the main till.
+
+## 5. Price sets and prices for buying several: both work, no database change needed
+- A price set is saved, filled and started on /pos/price-sets. Its dates live on its prices (`pos_product_prices.valid_from`, `valid_until`, columns that were there and never used).
+  No start date = never charged, so every price a shop already has there stays as harmless as it was. The normal set has no dates and cannot be deleted.
+- A price point is charged when that many or more of the item are on the order (`quantity` of 2 or more). Older ones for one item say nothing about when, and are not charged; the page says so.
+- Both are for everyone, and sit in the one order between the member price and a timed price. A customer's own price is charged only when it is cheaper than what anybody pays.
+- The dates travel with the rules, so a till with no signal starts and stops them by its own clock. The server checks at the time the sale was made.
+- A set runs all day between its two dates. There is no column for "every day from 4 to 6": that is a timed price, and the page says so.
+- Deleting a set deletes its own prices, after a question.
+
+## 6. M34 Close the day
+| was there | so |
+|---|---|
+| count by coin and note on /pos/close, closing with no signal from the till, unpaid tables at close, the Z report | used, not built again |
+| waste and temperatures: only in the staff stock app | the same functions, from the till |
+| prep: a page; clocking out: a page; online orders: a page | the same routes, from the walk |
+| one walk over all of it, and one page to read after | built |
+- Opens from Close register on the till, and from the Close register page. No menu entry.
+- A step with nothing left answers itself. A list that could not be read is never shown as empty: staff say they looked, and the page says that.
+- Every step is done once however often it is sent (the till gives it its id), at the time on the till. An order that needs an ID check is not waved through: with no signal it is
+  kept, and if the server then says no, the owner's page names it.
+- The page is kept in the audit log (`day_closed`) and is at /pos/close/day/<id>; "Last closings" on the Close register page lists seven.
+- While a register is open the till reads the lists 5 minutes after opening and every 15 minutes, for a closing with no signal. It says how old they are.
+
+## Proof of part two
