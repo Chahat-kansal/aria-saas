@@ -23,6 +23,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'money_today'
   // MS-MONEY — supplier bills that came by email; the invoice chase; payment links.
   | 'email_bills' | 'invoice_chase' | 'payment_links'
+  // MS-MONEY (M93d) — the shop's own Stripe account: how far its set-up is, and refunds sent back to cards.
+  | 'shop_stripe'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
