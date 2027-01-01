@@ -5,6 +5,7 @@ import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { openXero, sealRenewedToken } from '@/lib/integrations/token-store'
 import { refreshXeroToken } from '@/lib/integrations/oauth-clients/xero'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -83,7 +84,8 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: `Cannot approve: status is ${queue.status}` }, { status: 409 })
   }
 
-  let accessToken = biz.xero_access_token as string
+  const held = await openXero(biz)
+  let accessToken = held.xero_access_token ?? ''
   const tenantId = biz.xero_tenant_id as string
 
   const attemptPush = async (): Promise<string> =>
@@ -94,11 +96,11 @@ async function _POST(req: Request) {
     xeroInvoiceId = await attemptPush()
   } catch (e) {
     if ((e as Error).message === 'XERO_401') {
-      const fresh = await refreshXeroToken(biz.xero_refresh_token as string)
+      const fresh = await refreshXeroToken(held.xero_refresh_token ?? '')
       accessToken = fresh.access_token
       await supabaseAdmin.from('businesses').update({
-        xero_access_token: fresh.access_token,
-        xero_refresh_token: fresh.refresh_token,
+        xero_access_token: sealRenewedToken(fresh.access_token, biz.id),
+        xero_refresh_token: sealRenewedToken(fresh.refresh_token, biz.id),
       }).eq('id', biz.id)
       try {
         xeroInvoiceId = await attemptPush()

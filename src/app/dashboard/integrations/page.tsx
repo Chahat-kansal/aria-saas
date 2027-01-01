@@ -1,5 +1,6 @@
 'use client'
 import { formatAuDate } from '@/lib/date-au'
+import { TOKEN_KEY_MISSING, TOKEN_KEY_MISSING_TEXT, TOKEN_KEY_WARNING_TEXT } from '@/lib/integrations/token-key'
 import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -24,6 +25,7 @@ interface AllStatus {
   shopify: ConnStatus
   lightspeed_x: ConnStatus
   kounta: ConnStatus
+  can_keep_sign_ins?: boolean
   csv: { product_count: number }
 }
 
@@ -99,6 +101,7 @@ export default function IntegrationsPage() {
   const [xeroApprovedItems, setXeroApprovedItems] = useState<Set<string>>(new Set())
   const [xeroApproving, setXeroApproving] = useState(false)
   const [toast, setToast] = useState('')
+  const [refused, setRefused] = useState(false)
   const [syncing, setSyncing] = useState<string | null>(null)
   const [bank, setBank] = useState<{ connected: boolean; accounts: Array<{ id: string; account_name: string | null; institution_name: string | null; balance: number | null; last_synced_at: string | null }>; total_balance: number } | null>(null)
   const [bankBusy, setBankBusy] = useState<'connect' | 'sync' | 'disconnect' | null>(null)
@@ -129,7 +132,8 @@ export default function IntegrationsPage() {
     const connected = params.get('connected') ?? params.get('success')
     const error = params.get('error')
     if (connected) showToast('Connected successfully!')
-    if (error) showToast(`Connection failed: ${error.replace(/_/g, ' ')}`)
+    if (error === TOKEN_KEY_MISSING) setRefused(true)
+    if (error && error !== TOKEN_KEY_MISSING) showToast(`Connection failed: ${error.replace(/_/g, ' ')}`)
     loadStatus()
   }, [loadStatus]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -291,6 +295,12 @@ export default function IntegrationsPage() {
           Connect your existing POS — products, customers, and sales sync automatically.
         </p>
       </header>
+
+      {(refused || status?.can_keep_sign_ins === false) && (
+        <p role="alert" className="text-sm rounded-xl p-4" style={{ border: '1px solid #b45309', color: 'var(--text-primary, #E8EDE7)' }}>
+          {refused ? TOKEN_KEY_MISSING_TEXT : TOKEN_KEY_WARNING_TEXT}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 

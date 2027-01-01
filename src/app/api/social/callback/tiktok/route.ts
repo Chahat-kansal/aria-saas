@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state'
 import { oauthRedirectUri, TIKTOK_CALLBACK_PATH } from '@/lib/integrations/oauth-redirect-uri'
 
@@ -33,6 +34,8 @@ async function _GET(req: Request) {
     return NextResponse.redirect(appUrl + '/dashboard/social?error=invalid_business')
   }
   if (!ownedBiz) return NextResponse.redirect(appUrl + '/dashboard/social?error=invalid_business')
+  // With no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/social?error=${TOKEN_KEY_MISSING}`)
 
   try {
     const tokenRes = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
@@ -67,7 +70,7 @@ async function _GET(req: Request) {
       platform: 'tiktok',
       platform_account_id: open_id,
       platform_account_name: displayName,
-      access_token,
+      access_token: sealNewToken(access_token, ownedBiz.id),
       token_expires_at: expiresAt,
       is_active: true,
     }, { onConflict: 'business_id,platform' })

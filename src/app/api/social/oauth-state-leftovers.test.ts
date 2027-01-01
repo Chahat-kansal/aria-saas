@@ -16,6 +16,7 @@ const FOREIGN = '22222222-2222-4222-8222-222222222222'
 const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ error: 'stop_here' }), { status: 400 }))
 let sessionUser: { id: string } | null = { id: 'victim' }
 
+process.env.ARIA_MASTER_ENCRYPTION_KEY = 'ab'.repeat(32) // M80 — a new sign-in is refused when there is no key to lock it with
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: async () => ({ data: { user: sessionUser }, error: null }) },

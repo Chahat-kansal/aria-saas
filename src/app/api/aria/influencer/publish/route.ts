@@ -6,6 +6,7 @@ import { noted } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ARIA_OWN, openTokens } from '@/lib/integrations/token-store'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { isAdminEmail } from '@/lib/admin'
 import { z } from 'zod'
@@ -54,6 +55,9 @@ async function _POST(req: NextRequest) {
       error: 'AriaOS Instagram not connected. Add ariaos_instagram_account_id and ariaos_page_access_token to aria_influencer_config.'
     }, { status: 400 })
   }
+
+  config.ariaos_page_access_token = (await openTokens('aria_influencer_config', { id: String(config.id) }, ARIA_OWN, { ariaos_page_access_token: config.ariaos_page_access_token })).ariaos_page_access_token
+  if (!config.ariaos_page_access_token) return NextResponse.json({ error: 'The saved AriaOS Instagram token can not be opened. Save it again in the influencer settings.' }, { status: 400 })
 
   const fullCaption = post.caption + (post.hashtags?.length
     ? '\n\n' + (post.hashtags as string[]).map((h: string) => `#${h}`).join(' ')

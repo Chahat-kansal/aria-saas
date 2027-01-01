@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { refreshXeroToken } from '@/lib/integrations/oauth-clients/xero'
+import { openXero, sealRenewedToken } from '@/lib/integrations/token-store'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
@@ -109,7 +110,8 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
 
   if (!lines.length) return NextResponse.json({ error: 'No approved items to sync' }, { status: 400 })
 
-  let accessToken = biz.xero_access_token as string
+  const held = await openXero(biz)
+  let accessToken = held.xero_access_token ?? ''
   const tenantId = biz.xero_tenant_id as string
 
   if (!tenantId) return NextResponse.json({ error: 'Xero organisation not set — reconnect Xero' }, { status: 400 })
@@ -122,11 +124,11 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
   } catch (e) {
     if ((e as Error).message === 'XERO_401') {
       try {
-        const fresh = await refreshXeroToken(biz.xero_refresh_token as string)
+        const fresh = await refreshXeroToken(held.xero_refresh_token ?? '')
         accessToken = fresh.access_token
         await supabaseAdmin.from('businesses').update({
-          xero_access_token: fresh.access_token,
-          xero_refresh_token: fresh.refresh_token,
+          xero_access_token: sealRenewedToken(fresh.access_token, bid),
+          xero_refresh_token: sealRenewedToken(fresh.refresh_token, bid),
           xero_token_expires_at: new Date(Date.now() + fresh.expires_in * 1000).toISOString(),
         }).eq('id', bid)
         journalId = await attempt()

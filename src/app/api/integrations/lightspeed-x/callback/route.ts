@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { exchangeLightspeedXCode, runLightspeedXFullSync } from '@/lib/integrations/lightspeed-x'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 
 async function _GET(req: Request) {
   const url = new URL(req.url)
@@ -32,6 +33,9 @@ async function _GET(req: Request) {
     return NextResponse.redirect(new URL('/dashboard/integrations?error=state_mismatch', req.url))
   }
 
+  // Asked before the code is spent: with no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(new URL(`/dashboard/integrations?error=${TOKEN_KEY_MISSING}`, req.url))
+
   const tokens = await exchangeLightspeedXCode(domainPrefix, code)
   if (!tokens) {
     return NextResponse.redirect(new URL('/dashboard/integrations?error=token_failed', req.url))
@@ -45,8 +49,8 @@ async function _GET(req: Request) {
     account_id: domainPrefix,
     domain_prefix: domainPrefix,
     integration_type: 'x_series',
-    access_token: tokens.access_token,
-    refresh_token: tokens.refresh_token,
+    access_token: sealNewToken(tokens.access_token, businessId),
+    refresh_token: sealNewToken(tokens.refresh_token, businessId),
     token_expires_at: expiresAt,
     sync_status: 'connected',
     connected_at: new Date().toISOString(),

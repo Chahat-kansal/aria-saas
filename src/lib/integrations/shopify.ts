@@ -1,5 +1,6 @@
 import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { openTokens } from '@/lib/integrations/token-store'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
 function shopifyBase(storeUrl: string): string {
@@ -228,13 +229,15 @@ export async function runShopifyFullSync(businessId: string): Promise<{ products
   const { data: conn } = await supabaseAdmin.from('shopify_connections')
     .select('store_url, access_token').eq('business_id', businessId).maybeSingle()
   if (!conn?.access_token) throw new Error('No Shopify connection found')
+  const token = (await openTokens('shopify_connections', { business_id: businessId }, businessId, { access_token: conn.access_token })).access_token
+  if (!token) throw new Error('No Shopify connection found')
 
   await supabaseAdmin.from('shopify_connections').update({ sync_status: 'syncing' }).eq('business_id', businessId)
 
   try {
     const [products, customers] = await Promise.all([
-      syncShopifyProducts(businessId, String(conn.store_url), String(conn.access_token)),
-      syncShopifyCustomers(businessId, String(conn.store_url), String(conn.access_token)),
+      syncShopifyProducts(businessId, String(conn.store_url), token),
+      syncShopifyCustomers(businessId, String(conn.store_url), token),
     ])
 
     await supabaseAdmin.from('shopify_connections').update({

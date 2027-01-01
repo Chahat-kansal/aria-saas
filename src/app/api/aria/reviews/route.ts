@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { openTokens } from '@/lib/integrations/token-store'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -124,12 +125,14 @@ async function _PATCH(req: Request) {
       const { data: conn } = await supabaseAdmin.from('social_connections')
         .select('access_token').eq('business_id', fullRev?.business_id).eq('platform', 'google_business').eq('is_active', true).maybeSingle()
 
-      if (conn?.access_token && fullRev?.review_id) {
+      const bizOf = String(fullRev?.business_id ?? '')
+      const held = conn?.access_token ? (await openTokens('social_connections', { business_id: bizOf, platform: 'google_business' }, bizOf, { access_token: conn.access_token })).access_token : null
+      if (held && fullRev?.review_id) {
         const gmbRes = await fetch(
           `https://mybusiness.googleapis.com/v4/accounts/-/locations/-/reviews/${fullRev.review_id}/reply`,
           {
             method: 'PUT',
-            headers: { 'Authorization': `Bearer ${conn.access_token}`, 'Content-Type': 'application/json' },
+            headers: { 'Authorization': `Bearer ${held}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ comment: reply_text }),
           },
         )

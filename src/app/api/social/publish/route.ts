@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
-import { decryptFieldSafe } from '@/lib/encryption'
+import { openTokens } from '@/lib/integrations/token-store'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -69,7 +69,7 @@ async function _POST(req: Request) {
   // per-business AES-256-GCM (encryptFieldSafe on write); decryptFieldSafe dual-reads both the new
   // ciphertext and any still-plaintext row untouched by this migration, so every downstream use of
   // conn.access_token below keeps working through the transition with no separate code path.
-  ;(conn as { access_token: string | null }).access_token = decryptFieldSafe((conn as { access_token: string | null }).access_token, business_id)
+  ;(conn as { access_token: string | null }).access_token = (await openTokens('social_connections', { business_id, platform: post.platform }, business_id, { access_token: (conn as { access_token: string | null }).access_token })).access_token
 
   const fullCaption = post.caption + (post.hashtags?.length
     ? '\n\n' + (post.hashtags as string[]).map((h: string) => `#${h}`).join(' ')
