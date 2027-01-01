@@ -9,6 +9,7 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { shopWords } from '@/lib/public/shop-words'
 import { openingStatus } from '@/lib/public/opening-status'
 import type { HoursRow } from '@/lib/trading-hours'
+import { LICENCE_COLUMNS, onOfferNow } from '@/lib/licence/online'
 import { isUnavailable } from '@/lib/products/availability'
 
 // WIRE-6 — PUBLIC storefront data by store_slug (canonical pos_online_settings). No auth: public
@@ -41,7 +42,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
 
   const [{ data: biz }, { data: products, error: prodErr }, { data: hours }] = await Promise.all([
     sb.from('businesses').select('name, slug, timezone, is_active, logo_url, industry, industry_subtype').eq('id', settings.business_id).maybeSingle(),
-    allRows(sb.from('pos_products').select('id, name, price, category, image_url, status, track_stock, track_inventory, stock_quantity').eq('business_id', settings.business_id).eq('is_active', true).is('deleted_at', null).order('category').order('name').order('id')),
+    allRows(sb.from('pos_products').select('id, name, price, category, image_url, status, track_stock, track_inventory, stock_quantity, ' + LICENCE_COLUMNS).eq('business_id', settings.business_id).eq('is_active', true).is('deleted_at', null).order('category').order('name').order('id')),
     sb.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', settings.business_id),
   ])
   if (!biz?.is_active) return NextResponse.json({ error: 'Store not found' }, { status: 404 })
@@ -49,10 +50,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     console.error('[public/store] products read failed:', prodErr.message)
     return NextResponse.json({ error: 'The store could not be loaded. Please try again.' }, { status: 500 })
   }
+  type Row = { id: string; name: string; price: number; category: string | null; image_url: string | null; status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }
+  // M224 — outside the licence hours alcohol is not offered here, and the page says why.
+  const now = await onOfferNow(settings.business_id as string, (products ?? []) as unknown as Row[], settings.accept_orders === true)
   const opening = openingStatus((hours ?? []) as HoursRow[], biz.timezone as string | null)
 
   // Size, milk and extras: this page took a coffee without asking which.
-  const options = await loadModifierGroups(sb, (products ?? []).map(p => p.id as string), await outToday(settings.business_id as string, biz.timezone as string | null))
+  const options = await loadModifierGroups(sb, now.rows.map(p => p.id), await outToday(settings.business_id as string, biz.timezone as string | null))
 
   return NextResponse.json({
     store: {
@@ -63,6 +67,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       logo_url: (biz.logo_url as string | null) ?? null,
       food: shopWords(biz.industry as string | null, biz.industry_subtype as string | null).food,
       description: ((settings.settings as { description?: unknown } | null)?.description as string | undefined)?.toString().slice(0, 300) || null,
+      alcohol_note: now.note,
       opening: opening.state === 'closed' ? opening.label : null,
       accept_orders: settings.accept_orders,
       delivery_enabled: settings.delivery_enabled,
@@ -72,6 +77,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       prep_time_minutes: settings.prep_time_minutes ?? null,
       theme: (settings.settings as { theme_color?: string } | null)?.theme_color ?? null,
     },
-    products: (products ?? []).map(({ status, track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, options: options.get(p.id as string) ?? [], sold_out: isUnavailable({ status, track_stock, track_inventory, stock_quantity }) })),
+    products: now.rows.map(({ status, track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, options: options.get(p.id as string) ?? [], sold_out: isUnavailable({ status, track_stock, track_inventory, stock_quantity }) })),
   })
 }

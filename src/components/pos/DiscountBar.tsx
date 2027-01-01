@@ -9,10 +9,14 @@ export interface DiscountBarCartItem {
   category_id: string | null
   qty: number
   unit_price: number
+  /** M107 — at a customer, group or member price: promotions leave it alone. */
+  alone?: boolean
 }
 
 interface Props {
   cart: DiscountBarCartItem[]
+  /** Who the sale is for: promotions for a group need it. It was read from a place nothing wrote to, so they never came off. */
+  customerId?: string | null
   appliedDiscounts: AppliedDiscount[]
   onApply: (discount: AppliedDiscount) => void
   onRemove: (promotionId: string) => void
@@ -26,7 +30,7 @@ interface Props {
 }
 
 function toEngineCart(cart: DiscountBarCartItem[]): EngineCartItem[] {
-  return cart.map(i => ({
+  return cart.filter(i => !i.alone).map(i => ({
     product_id: i.product_id,
     product_name: i.product_name,
     category_id: i.category_id,
@@ -38,7 +42,7 @@ function toEngineCart(cart: DiscountBarCartItem[]): EngineCartItem[] {
 
 const REASONS = ['Staff discount', 'Manager override', 'Customer complaint', 'Damaged goods', 'Promotional', 'Other']
 
-export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove, manualDiscountAmount, onManualDiscount, businessType, outsideFood, takenOff: given }: Props) {
+export default function DiscountBar({ cart, customerId, appliedDiscounts, onApply, onRemove, manualDiscountAmount, onManualDiscount, businessType, outsideFood, takenOff: given }: Props) {
   const own = useRef(new Set<string>())
   const takenOff = given ?? own.current
   const [autoDiscounts, setAutoDiscounts]   = useState<AppliedDiscount[]>([])
@@ -62,10 +66,11 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
   const fetchAuto = useCallback(async () => {
     const mine = ++asked.current // an older cart's answer must not land on this one
     if (!cart.length) { setAutoDiscounts([]); setManualDiscounts([]); return }
+    if (cart.every(i => i.alone)) { setAutoDiscounts([]); setManualDiscounts([]); setAnswer({ auto: [], manual: [], coupons: [] }); return }
     try {
       const res = await fetch('/api/pos/promotions/applicable', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cart: toEngineCart(cart), customer_id: (typeof window !== 'undefined' ? (JSON.parse(localStorage.getItem('aria_pos_customer') || 'null')?.id ?? null) : null) }),
+        body: JSON.stringify({ cart: toEngineCart(cart), customer_id: customerId ?? null }),
       })
       const d = await res.json()
       if (mine !== asked.current || !res.ok) return
@@ -73,7 +78,7 @@ export default function DiscountBar({ cart, appliedDiscounts, onApply, onRemove,
       setAutoDiscounts(d.auto ?? [])
       setManualDiscounts(d.manual ?? [])
     } catch { /* silent */ }
-  }, [cart.map(i => `${i.product_id}:${i.qty}:${i.unit_price}`).join(',')])
+  }, [cart.map(i => `${i.product_id}:${i.qty}:${i.unit_price}${i.alone ? ':a' : ''}`).join(','), customerId])
 
   useEffect(() => { fetchAuto() }, [fetchAuto])
 

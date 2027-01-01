@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { whyHeld } from './hold'
 import { pointReward, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 
 /**
@@ -35,6 +36,9 @@ export async function takeReward(p: {
     points = reward.cost; stamps = 0; label = reward.label
   }
   if (points === 0 && stamps === 0) return { ok: false, status: 400, error: 'This reward has no price in points or stamps.' }
+
+  // On hold for the owner to look at (hold.ts). A sale already made has given the reward, so its points are still taken.
+  if (!p.saleId) { const held = await whyHeld(p.businessId, p.customerId); if (held) return { ok: false, ...held } }
 
   const readCustomer = () => supabaseAdmin.from('pos_customers').select('points_balance, stamps_count').eq('id', p.customerId).eq('business_id', p.businessId).maybeSingle()
   const first = await readCustomer()

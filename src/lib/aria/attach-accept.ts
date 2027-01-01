@@ -82,6 +82,9 @@ export function buildAskRequest(body: Record<string, unknown>, files?: Array<Blo
   if (typeof body.depth === 'string') fd.append('depth', body.depth)
   // PARITY-FEAT-1 P4 — a new chat started inside a goal.
   if (typeof body.goal_id === 'string' && body.goal_id) fd.append('goal_id', body.goal_id)
+  // MS-BRAND — a named record was dropped, without a word, when the question had a file with it. The server already read both.
+  if (Array.isArray(body.mentions) && body.mentions.length) fd.append('mentions', JSON.stringify(body.mentions))
+  if (body.page_context) fd.append('page_context', JSON.stringify(body.page_context))
   for (const f of files.slice(0, ATTACH_MAX)) fd.append('files', f, f.name)
   // No Content-Type: the browser sets the multipart boundary itself.
   return { headers: { Accept: 'text/event-stream' }, body: fd }

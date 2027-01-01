@@ -9,9 +9,9 @@
 // written the way the live data already writes one (Sip's Sunday): is_closed true, both times null.
 //
 // WHAT EVERY READER PARSES (sibling sweep, 12 readers): `^(\d{1,2}):(\d{2})` or `split(':')` of
-// open_time / close_time, and `is_closed` as a boolean. The menu pages' open-now pill tests
-// `open <= now < close` and does NOT understand overnight trading, so this editor refuses a close
-// time at or before the open time rather than write a row two readers would misread.
+// open_time / close_time, and `is_closed` as a boolean. MS-MONEY (1 Jan 2027) — a close at or before the
+// open is the next morning. Every reader takes that from daySpan / lastNight / spanAt below; never compare
+// the two times yourself.
 // A missing row means UNKNOWN to till-fraud-watch and export-watch (never "closed") — so the editor
 // always writes all seven days.
 
@@ -63,6 +63,33 @@ function minutesOf(hhmm: string): number {
   return h * 60 + m
 }
 
+/**
+ * MS-MONEY — THE one reading of a day's opening hours, in minutes from that day's midnight. A closing time at or before the opening one is the next
+ * morning, so 17:00 to 02:00 is 1020 to 1560. null = closed, or not known. Ordinary hours come out exactly as they are stored.
+ */
+export type HoursSpan = { open: number; close: number }
+type Times = Pick<HoursRow, 'open_time' | 'close_time' | 'is_closed'>
+export function daySpan(row: Times | null | undefined): HoursSpan | null {
+  if (!row || row.is_closed) return null
+  const o = normaliseTime(row.open_time), c = normaliseTime(row.close_time)
+  if (!o || !c) return null
+  const open = minutesOf(o), close = minutesOf(c)
+  return { open, close: close <= open ? close + 1440 : close }
+}
+export const isOvernight = (row: Times | null | undefined): boolean => (daySpan(row)?.close ?? 0) > 1440
+/** Last night's hours, while they are still running (or up to `after` minutes past them). `minute` is counted from last night's midnight. */
+export function lastNight(rows: HoursRow[], dow: number, minute: number, after = 0): { row: HoursRow; span: HoursSpan; minute: number } | null {
+  const row = rows.find(r => Number(r.day_of_week) === (dow + 6) % 7), span = daySpan(row)
+  return row && span && span.close > 1440 && minute + 1440 < span.close + after ? { row, span, minute: minute + 1440 } : null
+}
+/** The hours running at this moment of the shop's own week, last night's first. null = shut, or not known. */
+export function spanAt(rows: HoursRow[], dow: number, minute: number): { dow: number; span: HoursSpan } | null {
+  const late = lastNight(rows, dow, minute)
+  if (late) return { dow: (dow + 6) % 7, span: late.span }
+  const span = daySpan(rows.find(r => Number(r.day_of_week) === dow))
+  return span && minute >= span.open && minute < span.close ? { dow, span } : null
+}
+
 /** '17:30' → '5:30 pm', '00:00' → '12:00 am', '12:00' → '12:00 pm'. */
 export function formatAuTime(hhmm: string): string {
   const n = normaliseTime(hhmm)
@@ -96,6 +123,8 @@ export function rowsToEditorDays(rows: HoursRow[]): EditorDay[] {
   })
 }
 
+/** The latest a night may end, and the longest it may run, in minutes. */
+const LATEST_CLOSE = 6 * 60, LONGEST_NIGHT = 18 * 60
 export type ValidatedHours = { ok: true; rows: HoursRow[] } | { ok: false; error: string }
 
 /**
@@ -119,12 +148,17 @@ export function validateHoursPayload(days: unknown): ValidatedHours {
     }
     const open = normaliseTime(d?.open), close = normaliseTime(d?.close)
     if (!open || !close) return { ok: false, error: `${DAY_NAMES[dow]}: set an opening and a closing time, or mark it closed.` }
-    if (minutesOf(close) <= minutesOf(open)) {
-      return { ok: false, error: `${DAY_NAMES[dow]}: closing time must be after opening time (trading past midnight isn't supported yet — use 11:59 pm).` }
+    // After midnight is allowed for a real late night only: 9 am to 5 am is a slip for 5 pm.
+    if (open === close || (minutesOf(close) < minutesOf(open) && (minutesOf(close) > LATEST_CLOSE || minutesOf(close) + 1440 - minutesOf(open) > LONGEST_NIGHT))) {
+      return { ok: false, error: `${DAY_NAMES[dow]}: closing time must be after opening time, or up to 6:00 am the next morning. Check am and pm.` }
     }
     rows.push({ day_of_week: dow, open_time: open, close_time: close, is_closed: false })
   }
   if (seen.size !== 7) return { ok: false, error: 'Send all seven days.' }
+  for (const r of rows) {
+    const mine = daySpan(r), next = daySpan(rows.find(x => x.day_of_week === (r.day_of_week + 1) % 7))
+    if (mine && next && mine.close - 1440 > next.open) return { ok: false, error: `${DAY_NAMES[r.day_of_week]} closes after ${DAY_NAMES[(r.day_of_week + 1) % 7]} opens. Check both days.` }
+  }
   return { ok: true, rows: rows.sort((a, b) => a.day_of_week - b.day_of_week) }
 }
 

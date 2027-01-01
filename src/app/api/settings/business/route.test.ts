@@ -11,6 +11,8 @@ import { join } from 'path'
 
 const updates: Array<Record<string, unknown>> = []
 
+// Who may save is owner-only.test.ts; here the owner is signed in.
+vi.mock('@/lib/staff/owner-only', () => ({ requireOwner: async () => ({ ok: true, user_id: 'user-1', business_id: 'biz-1' }) }))
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },

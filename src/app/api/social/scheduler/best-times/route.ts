@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { venueHm, venueYmd } from '@/lib/ui/venue-time'
+import { weekdayOf } from '@/lib/social/post-time'
 import { getBestSlotForPlatform, analyzeBestTimes } from '@/lib/social/smart-scheduler'
 import type { BestTimeSlot } from '@/types/scheduler'
 import { z } from 'zod'
@@ -25,7 +27,7 @@ async function _GET(req: Request) {
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase
-    .from('businesses').select('id, industry')
+    .from('businesses').select('id, industry, timezone')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
@@ -41,10 +43,9 @@ async function _GET(req: Request) {
     const date = new Date(now)
     date.setDate(date.getDate() + i)
 
-    const datetime = getBestSlotForPlatform(platform, biz.industry ?? 'other', date, platformBuckets)
-    const dt       = new Date(datetime)
-    const hour     = dt.getUTCHours()
-    const dayOfWeek = dt.getUTCDay()
+    const datetime = getBestSlotForPlatform(platform, biz.industry ?? 'other', date, platformBuckets, biz.timezone)
+    const hour     = Number(venueHm(datetime, biz.timezone).slice(0, 2)) // the shop's hour; it was the server's
+    const dayOfWeek = weekdayOf(venueYmd(datetime, biz.timezone))
 
     const matchingBucket = platformBuckets.find(b => b.dayOfWeek === dayOfWeek && b.hour === hour)
     const score = totalSamples >= 10 && matchingBucket

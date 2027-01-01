@@ -46,8 +46,12 @@ interface WasteParams {
   quantity: number
   unit?: string | null
   reason?: string | null
-  staffId: string
+  /** null = not one of pos_staff (a till login). */
+  staffId: string | null
   staffName: string
+  /** M34 — kept on a till with no signal first: this id twice is the same waste, and it has the time it was written down. */
+  id?: string
+  at?: string
 }
 
 export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promise<WasteResult> {
@@ -58,9 +62,10 @@ export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promis
   // Idempotency: a re-submit of the same staff+product+qty within a minute is a no-op (no dup row / no double
   // decrement). recorded_by carries the staff name; we match on it.
   const minuteAgo = new Date(Date.now() - 60_000).toISOString()
-  const { data: dup } = await supabase.from('pos_waste_log').select('id')
-    .eq('business_id', p.businessId).eq('product_id', p.productId).eq('recorded_by', p.staffName)
-    .eq('quantity', quantity).gte('recorded_at', minuteAgo).limit(1).maybeSingle()
+  const same = supabase.from('pos_waste_log').select('id').eq('business_id', p.businessId)
+  const { data: dup, error: dupErr } = await (p.id ? same.eq('id', p.id) : same.eq('product_id', p.productId).eq('recorded_by', p.staffName)
+    .eq('quantity', quantity).gte('recorded_at', minuteAgo)).limit(1).maybeSingle()
+  if (p.id && dupErr) throw new Error(dupErr.message) // not knowing is not "new": stock would go down twice
   if (dup?.id) {
     const { data: inv } = await supabase.from('pos_outlet_inventory').select('items_on_hand')
       .eq('business_id', p.businessId).eq('product_id', p.productId).eq('outlet_id', outletId ?? '').maybeSingle()
@@ -80,10 +85,11 @@ export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promis
   // 1) The waste record — recorded_by (text name) kept for legacy rows; staff_id is the stable UUID.
   const { data: wrow } = noted(await supabase.from('pos_waste_log').insert({
     business_id: p.businessId, product_id: p.productId, product_name: p.productName ?? 'Item',
-    quantity, unit: p.unit ?? 'unit', reason, recorded_by: p.staffName, recorded_at: new Date().toISOString(),
-    cost_cents: costCents, staff_id: p.staffId,
+    quantity, unit: p.unit ?? 'unit', reason, recorded_by: p.staffName, recorded_at: p.at ?? new Date().toISOString(),
+    cost_cents: costCents, staff_id: p.staffId, ...(p.id ? { id: p.id } : {}),
   }).select('id').maybeSingle(), 'pos_waste_log insert')
   const wasteId = (wrow?.id as string) ?? null
+  if (p.id && !wasteId) throw new Error('The waste was not saved.') // it is sent again, so the stock must not move yet
 
   // 2) THE SINGLE stock mutation — waste is a real loss, so items_on_hand drops (atomic, never negative).
   const newOnHand = outletId ? await adjustOutletStock(supabase, { businessId: p.businessId, outletId, productId: p.productId, delta: -quantity }) : null

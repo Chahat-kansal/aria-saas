@@ -66,6 +66,14 @@ describe('BAS wages', () => {
     sheets(); for (const s of rowsOf('pos_timesheets')) s.clock_in = '2026-05-12T00:00:00Z';
     (rowsOf('staff_members')[1] as Record<string, unknown>).pay_rate_cents = 2500; await agent(BasAgent as never).generateBasDraft('b1', new Date('2026-04-01'), new Date('2026-06-30'))
     expect(rowsOf('super_obligations').map(s => s.staff_member_id).sort()).toEqual(['1', '2'])
+  })
+  it('a quarter before Payday Super keeps the date it had', async () => {
+    rowsOf('pos_timesheets').push({ id: 'old', business_id: 'b1', staff_member_id: '1', staff_name: '1', clock_in: '2026-05-12T00:00:00Z', hours_worked: 10, staff_members: { id: '1', first_name: 'Mia', last_name: 'T' } })
+    await agent(BasAgent as never).generateBasDraft('b1', new Date('2026-04-01'), new Date('2026-06-30'))
+    expect(rowsOf('super_obligations')).toHaveLength(1); expect(rowsOf('super_obligations')[0].payment_due_date).toMatch(/^2026-08-/)
+  })
+  it('and nobody in it is reported as unsaved', async () => {
+    sheets(); (rowsOf('staff_members')[1] as Record<string, unknown>).pay_rate_cents = 2500; await run()
     expect((rowsOf('bas_drafts')[0].reconciliation_gaps as string[]).join()).not.toContain('Super was not recorded')
   })
   it('a failed timesheet read stops the draft instead of reporting no wages', async () => { sheets(); state.fail = t => (t === 'pos_timesheets' ? 'boom' : null); await expect(run()).rejects.toThrow('timesheets could not be read'); expect(rowsOf('bas_drafts')).toEqual([]) })

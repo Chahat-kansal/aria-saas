@@ -1,4 +1,5 @@
 'use client'
+import { isOvernight } from '@/lib/trading-hours'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -123,7 +124,7 @@ export default function BookingsPage() {
       return {
         day_of_week,
         start_time: h?.open_time ?? '09:00',
-        end_time: h?.close_time ?? '17:00',
+        end_time: isOvernight(h) ? '23:59' : h?.close_time ?? '17:00',
         is_available: h ? !h.is_closed : (day_of_week >= 1 && day_of_week <= 5),
         buffer_minutes: 15,
         max_bookings_per_day: null,

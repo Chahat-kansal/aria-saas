@@ -50,6 +50,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/publish-scheduled",
+        "schedule": "*/5 * * * *"
+      },
+      {
       "path": "/api/cron/campaigns-due",
       "schedule": "*/5 * * * *"
     },

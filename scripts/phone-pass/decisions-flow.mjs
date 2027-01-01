@@ -7,11 +7,12 @@ await api('DELETE', 'agent_settings?agent_type=in.(team_rules,auto_roster,early_
 await p.addLocatorHandler(p.getByRole('button', { name: 'Dismiss for today' }), async x => { await x.click() })
 await p.addLocatorHandler(p.getByText('Skip tour', { exact: true }), async x => { await x.click() }, { noWaitAfter: true })
 const snap = async name => { await p.waitForTimeout(900); const h = await p.locator('#main-content').evaluate(e => e.scrollHeight + innerHeight - e.clientHeight); await p.setViewportSize({ width, height: Math.max(812, Math.min(h, 3600)) }); await p.waitForTimeout(400); await p.screenshot({ path: `${out}/${name}.png` }); await p.setViewportSize({ width, height: 812 }) }
-const on = () => p.getByTestId('decision').evaluateAll(a => a.filter(x => x.dataset.on === 'true').length)
-await step('everything off', async () => { await p.goto(BASE + '/dashboard/compliance/decisions', { waitUntil: 'domcontentloaded', timeout: 240000 }); await see('Aria decides nothing about people by itself'); await see(/nothing to add for Aria/); is('on', await on(), 0); await snap('1-off') })
+const on = () => p.getByTestId('decision').evaluateAll(a => a.filter(x => x.dataset.decides === 'aria').length)
+let before = 0
+await step('everything off', async () => { await p.goto(BASE + '/dashboard/compliance/decisions', { waitUntil: 'domcontentloaded', timeout: 240000 }); await see(/kinds of decision about people by itself/); await see(/None of the decisions these words cover/); before = await on(); await snap('1-off') })
 await step('two on', async () => {
   await api('POST', 'agent_settings', { business_id: biz, agent_type: 'team_rules', config: { timesheet_auto_approve: true, timesheet_tolerance_min: 5, block_rest: true } })
-  await p.reload(); await see('Aria makes 2 kinds of decision about people by itself'); is('on', await on(), 2)
+  await p.reload(); await see(/kinds of decision about people by itself/); is('two more', await on(), before + 2)
   const w = await p.getByTestId('policy-words').innerText(); is('words', [/approving a staff timesheet/.test(w), /refusing a shift swap/.test(w), /applicant|roster,/.test(w)].join(), 'true,true,false'); await snap('2-on')
 })
 await step('reached from Compliance', async () => { await p.goto(BASE + '/dashboard/compliance', { waitUntil: 'domcontentloaded' }); await p.getByRole('link', { name: 'What Aria decides about people' }).click(); await see(/kinds of decision about people/) })

@@ -148,6 +148,10 @@ describe('the whole path, against the fake database', () => {
     const seen = await loadCheckedDays('b1', '2026-12-14', '2026-12-20', { now: RUN_AT })
     expect(seen.sheets.find(s => s.id === T1)!.history).toEqual(['Approved by your rule on 17/12/2026: inside 10 minutes of the roster.'])
   })
+  it('MS-OFF-SWITCH: switched on and then off through the route, nothing approves itself', async () => {
+    state.user = { id: 'u-owner' }; const put = (auto_approve: boolean) => (rulesPut as (r: Request) => Promise<Response>)(new Request('http://t/x', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ auto_approve, tolerance_min: 10 }) }))
+    expect((await put(true)).status).toBe(200); expect((await put(false)).status).toBe(200); const was = JSON.stringify(rowsOf('pos_timesheets')); expect(await runAutoApprove('b1', RUN_AT)).toMatchObject({ on: false, approved: 0 }); expect(JSON.stringify(rowsOf('pos_timesheets'))).toBe(was)
+  })
   it('a question about the hours holds the timesheet from both approvals, before and after it is answered', async () => {
     rowsOf('pos_timesheets').forEach(t => { t.updated_at = '2026-12-16T00:00:00Z' })
     await saveTeamRules('b1', { timesheet_auto_approve: true, timesheet_tolerance_min: 10 })

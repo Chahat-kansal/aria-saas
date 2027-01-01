@@ -6,7 +6,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+import { categoryOf, isPaperKind, kindOf, PAPERS } from '@/lib/licence/papers'
+import { validateBody, validateOptionalBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ action: z.string().optional(), business_id: z.string().optional(), industry: z.string().optional() }).passthrough()
@@ -19,7 +20,13 @@ const CompliancePatchBody = z.object({
   evidence_url: z.string().nullish(),
   document_url: z.string().nullish(),
   reminder_enabled: zFlag.nullish(),
+  // M277 — the end date could be read here but never typed in, so nothing ever warned about one.
+  expiry_date: z.string().nullish(),
+  title: z.string().max(120).nullish(),
 }).passthrough()
+const YMD = /^\d{4}-\d{2}-\d{2}$/
+const realDay = (v: unknown): v is string => typeof v === 'string' && YMD.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + 'T12:00:00Z').toISOString().slice(0, 10) === v
+const PaperBody = z.object({ business_id: z.string(), kind: z.string(), title: z.string().max(120).nullish(), expiry_date: z.string().nullish(), evidence_note: z.string().max(400).nullish() }).passthrough()
 
 const SEED: Record<string, Array<{ title: string; description: string; category: string; priority: 'high' | 'medium' | 'low' }>> = {
   liquor_store: [
@@ -93,12 +100,17 @@ async function _PATCH(req: Request) {
   const { id, ...rest } = body
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const { data: item } = await supabaseAdmin.from('compliance_items').select('business_id').eq('id', id).maybeSingle()
+  if (rest.expiry_date != null && !realDay(rest.expiry_date)) return NextResponse.json({ error: 'Please check the end date.' }, { status: 400 })
+
+  const { data: item, error: itemErr } = await supabaseAdmin.from('compliance_items').select('business_id, category').eq('id', id).maybeSingle()
+  if (itemErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!item) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', item.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const allowed = ['status', 'evidence_note', 'evidence_url', 'document_url', 'reminder_enabled']
+  const allowed = ['status', 'evidence_note', 'evidence_url', 'document_url', 'reminder_enabled', 'expiry_date']
+  // The name is the owner's own only on their licences; the checklist's items keep theirs.
+  if (kindOf(item.category as string | null)) allowed.push('title')
   const update: Record<string, unknown> = {}
   for (const k of allowed) if (k in rest) update[k] = rest[k]
   if (Object.keys(update).length === 0) return NextResponse.json({ ok: true })
@@ -108,5 +120,28 @@ async function _PATCH(req: Request) {
   return NextResponse.json({ ok: true })
 }
 
+/** M277 — add a licence, registration, insurance or lease. */
+async function _POST(req: Request) {
+  const supabase = createServerSupabaseClient()
+  const { data: { user }, error } = await supabase.auth.getUser()
+  if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const parsed = await validateBody(req, PaperBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, kind, title, expiry_date, evidence_note } = parsed.data
+  if (!isPaperKind(kind)) return NextResponse.json({ error: 'Choose what it is.' }, { status: 400 })
+  if (expiry_date != null && !realDay(expiry_date)) return NextResponse.json({ error: 'Please check the end date.' }, { status: 400 })
+  if (kind === 'other' && !title?.trim()) return NextResponse.json({ error: 'Give it a name.' }, { status: 400 })
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id, industry').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
+  if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const { data, error: e } = await supabaseAdmin.from('compliance_items').insert({
+    business_id, industry: (biz.industry as string | null) || 'retail', category: categoryOf(kind), title: title?.trim() || PAPERS[kind].label, description: PAPERS[kind].stops ?? '',
+    status: 'pending', priority: PAPERS[kind].stops ? 'high' : 'medium', expiry_date: expiry_date ?? null, evidence_note: evidence_note?.trim() || null, reminder_enabled: true,
+  }).select('id,title,description,category,status,priority,due_date,expiry_date,evidence_note,evidence_url,document_url,reminder_enabled').single()
+  if (e) return NextResponse.json({ error: 'That was not saved. Please try again.' }, { status: 500 })
+  return NextResponse.json({ item: data })
+}
+
+export const POST = withErrorCapture('compliance', _POST)
 export const GET = withErrorCapture('compliance', _GET)
 export const PATCH = withErrorCapture('compliance', _PATCH)

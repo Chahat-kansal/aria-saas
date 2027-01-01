@@ -1,3 +1,5 @@
+import { addDaysYmd, businessToday } from '@/lib/date-au'
+import { shopTime, weekdayOf } from './post-time'
 import { getSocialIndustryConfig } from './industry-prompts'
 import type { EngagementBucket, BestTimeSlot } from '@/types/scheduler'
 
@@ -25,10 +27,13 @@ export function getBestSlotForPlatform(
   platform: string,
   industry: string,
   date: Date,
-  engagementBuckets: EngagementBucket[] = []
+  engagementBuckets: EngagementBucket[] = [],
+  tz?: string | null
 ): string {
   const cfg = getSocialIndustryConfig(industry)
-  const dayOfWeek = date.getDay()
+  // M180 — the day and the hour are the shop's. This took 10 hours off, whatever the zone and the season.
+  const ymd = businessToday(tz, date)
+  const dayOfWeek = weekdayOf(ymd)
 
   // 1. Industry default hour
   const times = cfg.bestPostingTimes.filter(t => {
@@ -57,15 +62,10 @@ export function getBestSlotForPlatform(
     bestMinute = 0
   }
 
-  // 3. Convert Melbourne local time to UTC for storage
-  const utcHour = ((bestHour - MELBOURNE_OFFSET_HOURS) + 24) % 24
-  const slot = new Date(date)
-  slot.setUTCHours(utcHour, bestMinute, 0, 0)
-
-  // If in the past, push to next day
-  if (slot <= new Date()) slot.setUTCDate(slot.getUTCDate() + 1)
-
-  return slot.toISOString()
+  // 3. That time on the shop's clock; if it has passed, tomorrow's.
+  const hm = `${String(bestHour).padStart(2, '0')}:${String(bestMinute).padStart(2, '0')}`
+  const slot = shopTime(ymd, hm, tz)!
+  return new Date(slot) <= new Date() ? shopTime(addDaysYmd(ymd, 1), hm, tz)! : slot
 }
 
 /**

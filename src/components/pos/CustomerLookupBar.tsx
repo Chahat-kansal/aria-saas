@@ -1,5 +1,6 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { heldAtTill } from '@/lib/loyalty/held'
 import { currentTillPerson } from '@/lib/pos/till-user'
 import { affordable, type PointReward, paysFor, type RewardItems } from '@/lib/loyalty/point-rewards'
 
@@ -42,6 +43,8 @@ interface LoyaltyConfig {
   rewards?: PointReward[]
   /** What a full stamp card pays for. null = the owner has not said. */
   stamp_items?: RewardItems | null
+  /** Members whose points are on hold for the owner to look at. They still earn. */
+  held?: string[]
 }
 
 interface HereNowEntry {
@@ -279,8 +282,9 @@ export default function CustomerLookupBar({
   // TILL-FIX-1 P2 — what this customer's points pay for, however they were attached. The price is the
   // rule's own (it used to be read from a column that is 0 on every reward).
   // The till keeps only the stamp count, not the lookup's own flag, so the button never showed (POS-1).
-  const stampReady = !!selected && !!loyaltyConfig && (selected.stamp_reward_ready || (selected.stamps_count ?? 0) >= (loyaltyConfig.stamps_to_reward || Infinity))
-  const redeemRules = selected ? affordable(loyaltyConfig?.rewards ?? [], selected.points_balance ?? 0) : []
+  const onHold = !!selected && heldAtTill(loyaltyConfig, selected.id)
+  const stampReady = !onHold && !!selected && !!loyaltyConfig && (selected.stamp_reward_ready || (selected.stamps_count ?? 0) >= (loyaltyConfig.stamps_to_reward || Infinity))
+  const redeemRules = selected && !onHold ? affordable(loyaltyConfig?.rewards ?? [], selected.points_balance ?? 0) : []
   function handleRedeem(rule: PointReward) {
     if (!onRedeem || !paysFor(rule.items)) return
     onRedeem({
@@ -427,6 +431,7 @@ export default function CustomerLookupBar({
           </div>
 
           {/* ── Redeemable reward chips ── */}
+          {onHold && <div role="status" style={{ fontSize: 14, padding: '6px 0', color: 'var(--text-secondary)' }}>Points on hold. The owner can release them under Loyalty.</div>}
           {!pendingRedemption && (redeemRules.length > 0 || stampReady) && (
             <div style={{ marginTop: 7, display: 'flex', flexWrap: 'wrap', gap: 5 }}>
               {stampReady && cfg && showStamps && (

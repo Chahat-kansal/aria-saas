@@ -5,6 +5,7 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { agentOn } from '@/lib/agents/switch'
 import { runCouncilSession } from '@/lib/agents/proposal-council'
 
 export async function GET(req: Request) {
@@ -25,11 +26,12 @@ export async function GET(req: Request) {
   }
 
   const errors: string[] = []
-  let sessionsCreated = 0
+  let sessionsCreated = 0, switchedOff = 0
 
   await Promise.allSettled(
     bizIds.map(async (bizId: string) => {
       try {
+        if (!(await agentOn(bizId, 'council'))) { switchedOff++; return }
         const result = await Promise.race([
           runCouncilSession(bizId),
           // Was 30 s for the whole session, less than the agents plus the chair's own 22 s plan. Shops run side by
@@ -58,6 +60,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     processed: bizIds.length,
     sessions_created: sessionsCreated,
+    switched_off: switchedOff,
     errors,
   })
 }

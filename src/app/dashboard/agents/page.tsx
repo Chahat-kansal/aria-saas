@@ -184,6 +184,7 @@ const AGENT_CARDS: AgentCard[] = [
   { type: 'labour_optimisation', label: 'Labour Optimisation', color: '#0D9488', description: 'Keeps labour % within target and flags roster inefficiencies.', icon: '⏱️' },
   { type: 'waste_elimination', label: 'Waste Elimination', color: '#7FB897', description: 'Promotes near-expiry stock and reduces write-offs.', icon: '♻️' },
   { type: 'supplier_negotiation', label: 'Supplier Negotiation', color: '#EF4444', description: 'Identifies supplier price anomalies and negotiation opportunities.', icon: '🤝' },
+  { type: 'social_posts', label: 'Scheduled Posts', color: '#1877F2', description: 'Sends the posts you approved at the time you picked. Switched off, they wait. One that is more than a day late is not sent.', icon: '📣' },
   { type: 'bas_compliance', label: 'BAS Compliance', color: '#6366F1', description: 'Flags GST and BAS obligations based on cash flow patterns.', icon: '📋' },
   { type: 'reputation_defence', label: 'Reputation Defence', color: '#EC4899', description: 'Monitors reviews and triggers response workflows.', icon: '⭐' },
   { type: 'reconciliation', label: 'Reconciliation', color: '#64748B', description: 'Matches bank transactions to POS sales and flags gaps.', icon: '🔍' },
@@ -397,7 +398,9 @@ export default function AgentsPage() {
     setAgentSettings(settings)
     const r = await fetch('/api/agents/council/settings').catch(() => null)
     if (r?.ok) {
-      const d = await r.json() as { settings: Record<string, unknown> }
+      const d = await r.json() as { settings: Record<string, unknown> | null; off?: string[] }
+      // What is saved, not a guess: an agent the owner stopped used to show as Active after a reload.
+      setAgentSettings(prev => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, { ...v, enabled: !(d.off ?? []).includes(k) }])))
       if (d.settings?.mode) setMode(String(d.settings.mode) as 'suggest' | 'auto')
     }
   }, [bid])
@@ -693,11 +696,13 @@ export default function AgentsPage() {
 
   const toggleAgent = async (agentType: string, enabled: boolean) => {
     setAgentSettings(prev => ({ ...prev, [agentType]: { ...prev[agentType], enabled } }))
-    await saveFetch('/api/agents/council/settings', {
+    const saved = await saveFetch('/api/agents/council/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agent_type: agentType, config: { enabled } }),
-    }).catch(() => {})
+    }).then(r => r.ok).catch(() => false)
+    // Not saved, so not switched: show what is true.
+    if (!saved) setAgentSettings(prev => ({ ...prev, [agentType]: { ...prev[agentType], enabled: !enabled } }))
   }
 
   const runAgent = async (agentType: string) => {
@@ -963,7 +968,7 @@ export default function AgentsPage() {
                     </div>
                   </div>
                   {/* Toggle */}
-                  <button onClick={() => toggleAgent(agent.type, !settings.enabled)} style={{
+                  <button role="switch" aria-checked={settings.enabled} aria-label={agent.label} onClick={() => toggleAgent(agent.type, !settings.enabled)} style={{
                     width: 40, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer',
                     background: settings.enabled ? '#2D5240' : 'rgba(255,255,255,0.15)',
                     position: 'relative', transition: 'background 0.2s',
@@ -988,7 +993,7 @@ export default function AgentsPage() {
                     {isRunning ? 'Running...' : runResult ?? 'Run now'}
                   </button> : <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>No manual run</span>}
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
-                    {mode === 'auto' ? '⚡ Auto' : '✋ Suggest'}
+                    {agent.type === 'social_posts' ? 'You approve each post' : mode === 'auto' ? '⚡ Auto' : '✋ Suggest'}
                   </span>
                 </div>
               </div>

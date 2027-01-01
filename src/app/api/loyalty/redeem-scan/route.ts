@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { whyHeld } from '@/lib/loyalty/hold'
 import { decryptCustomerPII } from '@/lib/aria/customer-pii'
 import { createHash } from 'crypto'
 
@@ -39,6 +40,12 @@ async function _POST(req: Request) {
   // A raw customer_id (or any non-token) simply won't hash to a stored redeem_token_hash → not found.
   const hash = createHash('sha256').update(token).digest('hex')
   const nowIso = new Date().toISOString()
+
+  // On hold (lib/loyalty/hold.ts): said before the customer's code is used up, on the look and on the confirm.
+  const { data: owner, error: ownerErr } = await supabaseAdmin.from('loyalty_identity').select('id').eq('redeem_token_hash', hash).maybeSingle()
+  if (ownerErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
+  const { data: member } = owner?.id ? await supabaseAdmin.from('pos_customers').select('id').eq('loyalty_identity_id', owner.id as string).eq('business_id', bid).is('deleted_at', null).order('created_at').limit(1).maybeSingle() : { data: null }
+  if (member?.id) { const held = await whyHeld(bid, member.id as string); if (held) return NextResponse.json({ error: held.error }, { status: held.status }) }
 
   if (action === 'consume') {
     // Atomic single-use: burn the token on the global identity only if UNCONSUMED + UNEXPIRED.

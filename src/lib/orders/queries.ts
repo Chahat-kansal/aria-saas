@@ -1,5 +1,7 @@
-import { allRows } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
+import { applyPackSizeChange, type ProductUnitInfo } from '@/lib/inventory/uom'
+import { caseSize, keepOnLine, type OrderLineFigures } from './case-lines'
 import type { PurchaseOrder, PurchaseOrderLine, ReorderSchedule, MarketPriceResult } from './types'
 
 type SB = ReturnType<typeof import('@/lib/supabase-server').createServerSupabaseClient>
@@ -59,7 +61,12 @@ export async function getPurchaseOrder(supabase: SB, id: string, businessId: str
     .eq('order_id', id)
     .order('sort_order')
 
-  return { ...(order as PurchaseOrder), lines: (lines ?? []) as PurchaseOrderLine[] }
+  // M116 — with how many are in a case of each, so the page can say what an order in cases comes to.
+  const ids = [...new Set((lines ?? []).map(l => l.product_id as string | null).filter((x): x is string => !!x))]
+  const { data: prods, error: pErr } = ids.length ? await allRowsFor(ids, some => supabase.from('pos_products').select('id, unit, purchase_uom, purchase_uom_qty').eq('business_id', businessId).in('id', some).order('id')) : { data: [], error: null }
+  if (pErr) console.error('[orders] case sizes not read:', pErr.message)
+  const size = new Map((prods ?? []).map(p => [p.id as string, caseSize(p)]))
+  return { ...(order as PurchaseOrder), lines: (lines ?? []).map(l => ({ ...l, case_size: size.get(l.product_id as string) ?? null })) as PurchaseOrderLine[] }
 }
 
 export async function createPurchaseOrder(
@@ -99,12 +106,31 @@ export async function deletePurchaseOrder(supabase: SB, id: string, businessId: 
   return !error
 }
 
+/**
+ * M116 — the line in single units, worked out once and kept on it (lib/orders/case-lines.ts). `told` is a case size the
+ * person has just typed: it is recorded on the product when the product has none, so nobody is asked again.
+ */
+export async function inUnits(supabase: SB, businessId: string, line: Record<string, unknown>, told?: unknown): Promise<Record<string, unknown>> {
+  const figures = line as OrderLineFigures & { product_id?: string | null }
+  if (!figures.product_id) return line
+  const { data: prod, error } = await supabase.from('pos_products').select('id, name, unit, purchase_uom, purchase_uom_qty').eq('id', figures.product_id).eq('business_id', businessId).maybeSingle()
+  if (error) { console.error('[orders] case size not read:', error.message); return line }
+  let size = caseSize(prod as ProductUnitInfo | null)
+  if (prod && !size && Number.isInteger(Number(told)) && Number(told) > 0) {
+    size = Number(told)
+    const change = applyPackSizeChange('case', size)
+    if (change.ok) noted(await supabase.from('pos_products').update(change.patch).eq('id', figures.product_id).eq('business_id', businessId), 'the case size')
+  }
+  return { ...line, ...keepOnLine(figures, size) }
+}
+
 export async function addOrderLine(
   supabase: SB, orderId: string, businessId: string, line: Partial<PurchaseOrderLine>
 ): Promise<PurchaseOrderLine | null> {
+  const row = await inUnits(supabase, businessId, { unit: 'case', ...pickWritable(line, PURCHASE_ORDER_LINE_WRITABLE) }, (line as { case_size?: unknown }).case_size)
   const { data, error } = await supabase
     .from('pos_purchase_order_lines')
-    .insert({ unit: 'case', ...pickWritable(line, PURCHASE_ORDER_LINE_WRITABLE), order_id: orderId, business_id: businessId })
+    .insert({ ...row, order_id: orderId, business_id: businessId })
     .select().single()
   if (error) {
     console.error('[addOrderLine] insert failed:', error.message)

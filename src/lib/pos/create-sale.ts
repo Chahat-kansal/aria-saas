@@ -478,12 +478,21 @@ export async function createSale(
     supabase, businessId, params.outletId, params.customerId, items, params.taxAmount ?? 0, productTaxCodeMap, Number(params.discountAmount) || 0, new Set(dbProducts.filter(p => p.gst_exempt).map(p => p.id)),
   )
 
+  let sessionClosed = false
   let openSession: { id: string; register_id?: string | null } | null = params.sessionId ? { id: params.sessionId } : null
   if (!openSession) {
     const { data: open, error: openErr } = await supabase.from('pos_cash_sessions').select('id, register_id')
       .eq('business_id', businessId).eq('status', 'open').order('opened_at', { ascending: false }).limit(20)
     if (openErr) logger.error('createSale open session unread', { businessId, error: openErr.message })
-    openSession = open?.find((s: { id: string }) => s.id === params.sessionHint) ?? open?.[0] ?? null
+    openSession = open?.find((s: { id: string }) => s.id === params.sessionHint) ?? null
+    // M62 — sold with no signal, and its register was closed elsewhere before it arrived. The cash is in that drawer, so
+    // the sale belongs to that register, not to whichever is open now. Its count is not touched: the till asks a person.
+    if (!openSession && params.synced && params.sessionHint) {
+      const { data: own, error: ownErr } = await supabase.from('pos_cash_sessions').select('id, register_id').eq('id', params.sessionHint).eq('business_id', businessId).maybeSingle()
+      if (ownErr) logger.error('createSale own session unread', { businessId, error: ownErr.message })
+      if (own) { openSession = own; sessionClosed = true }
+    }
+    if (!openSession) openSession = open?.[0] ?? null
   }
 
   let resolvedRegisterId: string | null = (typeof params.registerId === 'string' && params.registerId) ? params.registerId : null
@@ -696,7 +705,7 @@ export async function createSale(
   await recordSaleMovements(supabase, { businessId, saleId: sale.id, saleNumber, lines: movementLines, outletId: saleOutletId, writtenBy: 'lib/pos/create-sale' })
 
   // Session totals — atomic RPC (avoids the concurrent-sale race a plain read-then-update has).
-  if (openSession?.id) {
+  if (openSession?.id && !sessionClosed) {
     const pm = params.paymentMethod
     const cashAmt = pm === 'cash' ? params.totalAmount : pm === 'split' ? (params.splitCash ?? 0) : 0
     const cardAmt = pm === 'eftpos' || pm === 'card' ? params.totalAmount : pm === 'split' ? (params.splitCard ?? 0) : 0

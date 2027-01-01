@@ -23,6 +23,7 @@ import { loadFacts } from './notices-store'
 import { ownerDrafts, staffDrafts } from './notices'
 import { askBank, askSuper, checkBank, decideMoney, moneyRequests, myDetails, saveDetails, saveTaxForm, trusted, withdraw } from './self-service'
 import { saveBankText, saveOpenRule } from './team-settings'
+import { POST as openRoute } from '@/app/api/staff/open-shifts/route'
 import { POST as decide } from '@/app/api/staff/money-details/route'
 import { B, db, seed, type Row } from './test-db'
 
@@ -74,6 +75,16 @@ describe('who may have an open shift', () => {
     expect(db.t.shift_swaps.map(r => [r.requester_id, r.status, JSON.parse(String(r.notes)).closed])).toEqual([['s2', 'declined', 'filled'], ['s1', 'approved', 'approved']])
     expect(staffDrafts(await loadFacts(B), 's2', new Map()).filter(d => d.kind === 'answer')[0].body).toContain('went to someone else')
     expect(await claim('s3')).toMatchObject({ ok: false, status: 404 })
+  })
+})
+
+describe('MS-OFF-SWITCH: “first who fits” is chosen on the shift itself', () => {
+  it('on, it is theirs; off, it waits for the owner and stays open', async () => {
+    person('s1').date_of_birth = '2000-01-01'; person('s2').date_of_birth = '2000-01-01'
+    const make = async (auto: boolean) => { const r = await (openRoute as (r: Request) => Promise<Response>)(new Request('http://t', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date: day, start: auto ? '12:00' : '18:00', end: auto ? '15:00' : '21:00', role: 'Barista', people: 1, rule: { auto } }) })), j = await r.json() as { ids?: string[] }; expect(r.status, JSON.stringify(j)).toBe(201); return j.ids![0] }
+    const yes = await make(true), no = await make(false)
+    expect(await createRequest(B, 's1', { kind: 'claim', shift_id: yes })).toMatchObject({ ok: true, got_it: true })
+    const was = JSON.stringify(db.t.pos_rosters), r = await createRequest(B, 's2', { kind: 'claim', shift_id: no }); expect(r).toMatchObject({ ok: true, waiting_on: ['your manager picks who gets this one'] }); expect(JSON.stringify(db.t.pos_rosters)).toBe(was); expect(db.t.staff_shifts.find(s => s.id === no)!.status).toBe('open')
   })
 })
 

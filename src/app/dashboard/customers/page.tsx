@@ -1,4 +1,5 @@
 'use client'
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { usePageRecord } from '@/lib/ui/page-record'
 import CatchInput from '@/components/catch/CatchInput'
@@ -488,6 +489,7 @@ export default function CustomersPage() {
           {selected.notes && <div style={{ marginBottom: 16, fontSize: 13 }}><p style={{ fontSize: 12, color: C.muted, marginBottom: 4 }}>Notes</p><p style={{ lineHeight: 1.5 }}>{selected.notes}</p></div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={() => openForm('edit')} style={BTN('primary')}>Edit</button>
+            <AskAboutLink type="crm_customer" id={selected.id} label={selected.name || 'this customer'} />
             {!selected.archived && <button onClick={() => archiveCustomer(selected.id)} style={BTN('danger')}>Archive</button>}
           </div>
         </div>

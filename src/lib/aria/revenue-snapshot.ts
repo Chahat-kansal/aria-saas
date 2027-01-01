@@ -31,11 +31,13 @@ export interface RevenueSnapshot {
 export const REVENUE_PAGE_SIZE = 1000
 const MAX_PAGES = 500
 
+const MONEY_COLUMNS = 'id, total_amount, created_at, tax_amount, tax_total, outlet_id, payment_method, split_card, original_sale_id, parent_sale_id' as const
 interface SaleSeen { id: string; total_amount: number | string | null; created_at?: string }
 /** The one paged read of completed sales. `each` sees every sale in the window once. */
 async function readCompletedSales(
   businessId: string, window_start: string, window_end: string, label: string,
-  columns: 'id, total_amount' | 'id, total_amount, created_at', each: (sale: SaleSeen) => void, outletId: string | null = null,
+  columns: 'id, total_amount' | 'id, total_amount, created_at' | typeof MONEY_COLUMNS, each: (sale: SaleSeen) => void, outletId: string | null = null,
+  status: 'completed' | 'refunded' = 'completed',
 ): Promise<void> {
   let lastId: string | null = null
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -43,7 +45,7 @@ async function readCompletedSales(
       .from('pos_sales')
       .select(columns)
       .eq('business_id', businessId)
-      .eq('status', 'completed')
+      .eq('status', status)
       .gte('created_at', window_start)
       .lte('created_at', window_end)
     if (outletId) q = q.or(`outlet_id.eq.${outletId},outlet_id.is.null`)
@@ -184,6 +186,22 @@ export async function getRevenueByDay(businessId: string, startDate: string, end
   const cents = (n: number) => Math.round(n * 100) / 100
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date))
     .map(d => ({ ...d, revenue: cents(d.revenue), by_hour: Object.fromEntries(Object.entries(d.by_hour).map(([h, v]) => [h, cents(v)])) }))
+}
+
+/** One sale, or one refund, with what the money sums need. Refunds are their own rows with a minus total, on the day they were given. */
+export interface MoneySaleRow {
+  id: string; total_amount: number | string | null; created_at: string; tax_amount: number | string | null; tax_total: number | string | null; outlet_id: string | null
+  payment_method: string | null; split_card: number | string | null; original_sale_id: string | null; parent_sale_id: string | null; refund: boolean
+}
+/** MS-MONEY — the same sales getRevenueByDay adds up (same rule, same pages, same throw), row by row, and the refunds beside them. Never a voided or parked bill. */
+export async function readMoneySales(businessId: string, startIso: string, endIso: string): Promise<MoneySaleRow[]> {
+  const out: MoneySaleRow[] = [], label = `readMoneySales(${businessId}, ${startIso}..${endIso})`
+  const take = (refund: boolean) => (r: SaleSeen) => { if (!refund || Number(r.total_amount) < 0) out.push({ ...(r as unknown as MoneySaleRow), refund }) }
+  await Promise.all([
+    readCompletedSales(businessId, startIso, endIso, label, MONEY_COLUMNS, take(false)),
+    readCompletedSales(businessId, startIso, endIso, label, MONEY_COLUMNS, take(true), null, 'refunded'),
+  ])
+  return out
 }
 
 export interface RevenueComparison {

@@ -44,6 +44,10 @@ describe('dayAvailability', () => {
     expect(await span('06:00:00', '22:00:00')).toEqual(['07:00', '19:00']) // shorter booking hours still count
     expect(await span('17:00:00', '01:00:00')).toEqual(['17:00', '19:00']) // closes after midnight
     expect(await span(null, null)).toEqual(['07:00', '19:00'])
+    db.booking_availability = [{ day_of_week: 5, start_time: '17:00:00', end_time: '23:59:00', buffer_minutes: 0, is_available: true }]
+    expect(await span('17:00:00', '02:00:00')).toEqual(['17:00', '23:30']) // the last start is before midnight, and finishes by closing
+    expect(await span('17:00:00', '00:30:00')).toEqual(['17:00', '23:30'])
+    expect(await span('09:00:00', '23:59:00')).toEqual(['17:00', '22:30']) // an ordinary late close is as it was
   })
   it('a taken time is not free, but does not block its own move', async () => {
     db.bookings = [{ id: 'k', booking_time: '14:00:00', duration_minutes: 60, table_id: null, status: 'confirmed' }]

@@ -2,9 +2,10 @@
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { lineCost, orderedWords, unitCostOf, unitsOrdered } from '@/lib/orders/case-lines'
 import { ArrowLeft, Send, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 
-interface Line { id: string; product_name: string; product_sku: string | null; product_id: string | null; quantity_cases: number; quantity_items: number; quantity_ordered: number; quantity_received: number | null; receive_status: 'pending' | 'received' | 'partial' | 'not_received' | null; last_purchase_price: number | null; open_market_low: number | null; open_market_high: number | null; open_market_source: string | null; confirmed_price: number | null; line_total: number | null; supplier_name: string | null; is_estimated_cost?: boolean }
+interface Line { id: string; /** M116 — how many are in a case, from the item. */ case_size?: number | null; quantity?: number | string | null; unit_cost?: number | string | null; total_cost?: number | string | null; product_name: string; product_sku: string | null; product_id: string | null; quantity_cases: number; quantity_items: number; quantity_ordered: number; quantity_received: number | null; receive_status: 'pending' | 'received' | 'partial' | 'not_received' | null; last_purchase_price: number | null; open_market_low: number | null; open_market_high: number | null; open_market_source: string | null; confirmed_price: number | null; line_total: number | null; supplier_name: string | null; is_estimated_cost?: boolean }
 interface Order { id: string; order_number: string; status: string; source: string; supplier_name: string | null; notes: string | null; total_estimated: number | null; created_by: string | null; created_at: string; sent_at: string | null; received_at: string | null; lines?: Line[] }
 
 const STATUS_COL: Record<string, string> = { draft: 'var(--warning)', sent: '#6B96B0', received: 'var(--success)', cancelled: 'var(--destructive)' }
@@ -16,35 +17,33 @@ export default function OrderDetailPage() {
   const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
   const [showReceiveModal, setShowReceiveModal] = useState(false)
+  const sizeOf = (l: Line) => l.case_size ?? null
   const [receiveLines, setReceiveLines] = useState<Array<{
+    /** M116 — the line is in cases and nobody has recorded how many are in one. */
+    line: Line; ask_size: boolean; case_size: string;
     line_id: string; product_id: string | null; product_name: string;
     quantity_ordered: number; quantity_received: number;
     not_received: boolean; expiry_date: string;
   }>>([])
 
+  /** What arrived is counted in single units, whatever the order was typed in. */
   function openReceiveModal() {
-    setReceiveLines((order!.lines ?? []).map(l => ({
-      line_id: l.id,
-      product_id: l.product_id ?? null,
-      product_name: l.product_name,
-      quantity_ordered: l.quantity_ordered ?? l.quantity_cases ?? 0,
-      quantity_received: l.quantity_ordered ?? l.quantity_cases ?? 0,
-      not_received: false,
-      expiry_date: '',
-    })))
+    setReceiveLines((order!.lines ?? []).map(l => {
+      const u = unitsOrdered(l, sizeOf(l)), n = u.ok ? u.units : 0
+      return { line: l, ask_size: !u.ok, case_size: '', line_id: l.id, product_id: l.product_id ?? null, product_name: l.product_name, quantity_ordered: n, quantity_received: n, not_received: false, expiry_date: '' }
+    }))
     setShowReceiveModal(true)
   }
 
   async function handleReceiveAll() {
     if (!order) return
+    // A case size nobody has recorded has to be asked for, not guessed.
+    if ((order.lines ?? []).some(l => l.product_id && !unitsOrdered(l, sizeOf(l)).ok)) { openReceiveModal(); return }
     setActing(true)
-    const items = (order.lines ?? []).map(l => ({
-      line_id: l.id,
-      product_id: l.product_id ?? null,
-      received_qty: l.quantity_ordered ?? l.quantity_cases ?? 0,
-      expiry_date: null,
-      quantity_ordered: l.quantity_ordered ?? l.quantity_cases ?? 0,
-    })).filter(i => i.product_id && i.received_qty > 0)
+    const items = (order.lines ?? []).map(l => {
+      const u = unitsOrdered(l, sizeOf(l)), n = u.ok ? u.units : 0
+      return { line_id: l.id, product_id: l.product_id ?? null, received_qty: n, in_units: true, expiry_date: null, quantity_ordered: n }
+    }).filter(i => i.product_id && i.received_qty > 0)
 
     const res = await fetch('/api/pos/orders/receive', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -70,6 +69,8 @@ export default function OrderDetailPage() {
         line_id: l.line_id,
         product_id: l.product_id,
         received_qty: l.quantity_received,
+        in_units: true,
+        ...(l.ask_size && Number(l.case_size) > 0 ? { case_size: Number(l.case_size) } : {}),
         expiry_date: l.expiry_date || null,
         quantity_ordered: l.quantity_ordered,
       }))
@@ -101,7 +102,7 @@ export default function OrderDetailPage() {
     const patch: Record<string, string> = { status }
     if (status === 'received') patch.received_at = new Date().toISOString()
     const res = await fetch(`/api/pos/orders/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).then(r => r.json())
-    if (res.order) setOrder(res.order)
+    if (res.order) setOrder(o => ({ ...res.order, lines: res.order.lines ?? o?.lines })) // the answer has no lines, so they went off the page and could not be received
     setActing(false)
   }
 
@@ -114,7 +115,8 @@ export default function OrderDetailPage() {
   if (loading) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-tertiary)', fontFamily: "'Manrope',sans-serif" }}>Loading…</div>
   if (!order) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-tertiary)', fontFamily: "'Manrope',sans-serif" }}>Order not found. <Link href="/pos/orders" style={{ color: 'var(--violet)' }}>Back</Link></div>
 
-  const grandTotal = (order.lines ?? []).reduce((s, l) => s + (l.quantity_cases * (l.confirmed_price ?? l.last_purchase_price ?? 0)), 0)
+  const grandTotal = (order.lines ?? []).reduce((s, l) => s + (lineCost(l, sizeOf(l)) ?? 0), 0)
+  const costUnknown = (order.lines ?? []).filter(l => lineCost(l, sizeOf(l)) == null).length
   const grandTotalIsEstimated = (order.lines ?? []).some(l => !l.confirmed_price && l.last_purchase_price)
 
   return (
@@ -186,7 +188,7 @@ export default function OrderDetailPage() {
                       <div style={{ fontWeight: 600 }}>{l.product_name}</div>
                       {l.product_sku && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{l.product_sku}</div>}
                     </td>
-                    <td style={{ padding: '10px 12px' }}>{l.quantity_cases}</td>
+                    <td style={{ padding: '10px 12px' }}>{l.quantity_cases}{l.quantity_cases > 0 && <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{unitsOrdered(l, sizeOf(l)).ok ? orderedWords(l, sizeOf(l)) : 'Case size not recorded'}</div>}</td>
                     <td style={{ padding: '10px 12px', color: 'var(--text-tertiary)' }}>{l.quantity_items || '—'}</td>
                     <td style={{ padding: '10px 12px', color: 'var(--text-tertiary)' }}>{l.last_purchase_price != null ? `$${Number(l.last_purchase_price).toFixed(2)}` : '—'}</td>
                     <td style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text-tertiary)', fontStyle: 'italic' }} title="Public retail shelf price — not your wholesale cost. Wholesale is typically 55-65% of this figure.">
@@ -200,10 +202,8 @@ export default function OrderDetailPage() {
                           : '—'}
                     </td>
                     <td style={{ padding: '10px 12px', fontFamily: "'Instrument Serif',Georgia,serif", fontStyle: 'italic', fontSize: 15, color: 'var(--violet)' }}>
-                      {(() => {
-                        const price = l.confirmed_price ?? l.last_purchase_price
-                        return price != null ? `$${(l.quantity_cases * price).toFixed(2)}` : '—'
-                      })()}
+{(() => { const t = lineCost(l, sizeOf(l)); return t != null ? `$${t.toFixed(2)}` : 'Unknown' })()}
+                      {(() => { const one = unitCostOf(l, sizeOf(l)); return one != null && l.quantity_cases > 0 ? <div style={{ fontSize: 12, fontStyle: 'normal', fontFamily: 'inherit', color: 'var(--text-tertiary)' }}>{`$${one.toFixed(2)} each`}</div> : null })()}
                     </td>
                   </tr>
                 ))}
@@ -217,6 +217,7 @@ export default function OrderDetailPage() {
               <div style={{ fontFamily: "'Instrument Serif',Georgia,serif", fontStyle: 'italic', fontWeight: 500, fontSize: 28, background: 'linear-gradient(135deg,#9FC9B0,#7FB897)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
                 ${grandTotal.toFixed(2)}
               </div>
+              {costUnknown > 0 && <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{`${costUnknown} ${costUnknown === 1 ? 'line has' : 'lines have'} no known cost and ${costUnknown === 1 ? 'is' : 'are'} not in this.`}</div>}
             </div>
           </div>
         )}
@@ -229,7 +230,7 @@ export default function OrderDetailPage() {
               <h2 style={{ fontFamily: "'Instrument Serif',Georgia,serif", fontStyle: 'italic', fontSize: 22, margin: 0 }}>Receive Delivery</h2>
               <button onClick={() => setShowReceiveModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', fontSize: 22, cursor: 'pointer' }}>×</button>
             </div>
-            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 20 }}>Tick items as received, adjust quantities if partial, and optionally add expiry dates.</p>
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 20 }}>Count single items, not cases. Change a number if less came. Expiry dates are optional.</p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }}>
               {receiveLines.map((line, idx) => (
@@ -244,11 +245,19 @@ export default function OrderDetailPage() {
                       Not received
                     </label>
                   </div>
+                  {!line.not_received && line.ask_size && (
+                    <label style={{ fontSize: 13, color: 'var(--text-primary)', display: 'block', marginBottom: 10 }}>
+                      {`${line.line.quantity_cases} ${line.line.quantity_cases === 1 ? 'case' : 'cases'} ordered. How many are in a case?`}
+                      <input type="number" min={1} inputMode="numeric" value={line.case_size}
+                        onChange={e => { const v = e.target.value; setReceiveLines(prev => prev.map((l, i) => { if (i !== idx) return l; const u = unitsOrdered(l.line, Number(v) > 0 ? Math.round(Number(v)) : null), n = u.ok ? u.units : 0; return { ...l, case_size: v, quantity_ordered: n, quantity_received: n } })) }}
+                        style={{ width: '100%', marginTop: 4, padding: '8px 10px', minHeight: 44, borderRadius: 8, border: '1px solid var(--divider)', background: 'var(--bg-base)', color: 'var(--text-primary)', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }} />
+                    </label>
+                  )}
                   {!line.not_received && (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <div>
                         <label style={{ fontSize: 11, color: 'var(--text-tertiary)', display: 'block', marginBottom: 4 }}>
-                          Qty received <span style={{ color: 'var(--text-tertiary)' }}>(ordered: {line.quantity_ordered})</span>
+                          How many single items came <span style={{ color: 'var(--text-tertiary)' }}>(ordered: {line.ask_size && !line.quantity_ordered ? 'type the case size' : orderedWords(line.line, line.ask_size ? Number(line.case_size) || null : sizeOf(line.line))})</span>
                         </label>
                         <input type="number" min={0} value={line.quantity_received}
                           onChange={e => setReceiveLines(prev => prev.map((l, i) =>
@@ -276,7 +285,7 @@ export default function OrderDetailPage() {
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowReceiveModal(false)}
                 style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-              <button onClick={handleReceive} disabled={acting}
+              <button onClick={handleReceive} disabled={acting || receiveLines.some(l => !l.not_received && l.ask_size && !(Number(l.case_size) > 0))}
                 style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--success,#65B179)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                 {acting ? '…' : '✓ Confirm Receipt'}
               </button>

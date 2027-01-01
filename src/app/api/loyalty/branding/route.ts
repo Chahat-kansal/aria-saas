@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
+import { chosenRewardsName, rewardsName } from '@/lib/brand/brand';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -19,9 +20,13 @@ async function _GET() {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ branding: null });
   const { data } = await supabase.from('businesses')
-    .select('loyalty_program_name, loyalty_points_name, loyalty_points_expiry_months')
+    .select('name, loyalty_program_name, loyalty_points_name, loyalty_points_expiry_months')
     .eq('id', bid).maybeSingle();
-  return NextResponse.json({ branding: data ?? { loyalty_program_name: 'Aria Rewards', loyalty_points_name: 'points', loyalty_points_expiry_months: 12 } });
+  // An empty name means nobody has chosen one; `shown_as` is what customers read until they do.
+  const { data: till, error: tillErr } = await supabase.from('pos_settings').select('loyalty_program_name').eq('business_id', bid).maybeSingle();
+  if (tillErr) console.warn('[branding] till could not be read:', tillErr.message)
+  const { name: _shop, ...saved } = data ?? { name: null, loyalty_program_name: null, loyalty_points_name: 'points', loyalty_points_expiry_months: 12 };
+  return NextResponse.json({ branding: { ...saved, loyalty_program_name: chosenRewardsName(saved.loyalty_program_name) ?? '' }, shown_as: rewardsName(data, till?.loyalty_program_name) });
 }
 
 async function _PATCH(req: Request) {

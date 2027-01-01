@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/pos/announce';
 import { useState, useEffect } from 'react';
 import { currentTillUserId } from '@/lib/pos/till-user';
 
@@ -49,6 +50,7 @@ export default function SalesPage() {
     const d = await res?.json().catch(() => null);
     if (!res?.ok) { setProblem(d?.error ?? 'The sale was not voided. Please try again.'); return; }
     if (Array.isArray(d?.warnings) && d.warnings.length) setProblem(d.warnings.join(' '));
+    announce({ kind: 'void' });
     setSales(ss => ss.map(s => s.id === id ? { ...s, status: 'voided' } : s));
     if (selected?.id === id) setSelected(s => s ? { ...s, status: 'voided' } : null);
   };

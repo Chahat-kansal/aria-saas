@@ -6,6 +6,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
+import { requireOwner } from '@/lib/staff/owner-only'
 
 // M21 — the business profile as the four settings screens send it. Each screen sends only its
 // own handful of keys; keys this route does not read pass
@@ -37,13 +39,6 @@ const BusinessSettingsBody = z.object({
   alert_sms_enabled: zFlag.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
-
 async function _GET() {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -64,12 +59,10 @@ async function _GET() {
 export const GET = withErrorCapture('settings/business', _GET)
 
 async function _PATCH(req: Request) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const bid = await getBid(supabase, user.id)
-  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // Written with the service role, so the check is here: only the business's own owner changes its name, address, alert phone or target.
+  const who = await requireOwner()
+  if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status })
+  const bid = who.business_id
 
   const parsed = await validateBody(req, BusinessSettingsBody)
   if ('error' in parsed) return parsed.error

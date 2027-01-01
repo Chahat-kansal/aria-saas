@@ -1,3 +1,4 @@
+import { daySpan, lastNight } from '@/lib/trading-hours'
 import type { FigureReceipt } from '@/lib/aria/figure-receipt'
 import { toAESTWallClock } from '@/lib/date-au'
 
@@ -90,12 +91,6 @@ export const CONCENTRATION_MIN_SHARE = 0.6
 
 const money = (n: number) => '$' + (Number(n) || 0).toFixed(2)
 
-function toMinutes(t: string | null): number | null {
-  if (!t) return null
-  const m = /^(\d{1,2}):(\d{2})/.exec(t)
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null
-}
-
 export type HoursVerdict = 'open' | 'closed_day' | 'before_open' | 'soon_after_close' | 'after_close' | 'unknown'
 
 /** Where an instant falls against the venue's trading hours, in the venue's own clock. */
@@ -103,21 +98,18 @@ export function hoursVerdict(iso: string, hours: HoursRow[], tz: string): HoursV
   if (hours.length === 0) return 'unknown'
   const wall = toAESTWallClock(iso, tz)
   if (!Number.isFinite(wall.getTime())) return 'unknown'
+  const now = wall.getUTCHours() * 60 + wall.getUTCMinutes()
+  // The small hours belong to last night while its hours run, and for an hour after.
+  const late = lastNight(hours, wall.getUTCDay(), now, SOON_AFTER_CLOSE_MIN)
+  if (late) return late.minute < late.span.close ? 'open' : 'soon_after_close'
   const row = hours.find(h => h.day_of_week === wall.getUTCDay())
   if (!row) return 'unknown'
   if (row.is_closed) return 'closed_day'
-  const open = toMinutes(row.open_time)
-  const close = toMinutes(row.close_time)
-  if (open == null || close == null) return 'unknown'
-  const now = wall.getUTCHours() * 60 + wall.getUTCMinutes()
-  if (close > open) {
-    if (now >= open && now < close) return 'open'
-    if (now >= close) return now - close < SOON_AFTER_CLOSE_MIN ? 'soon_after_close' : 'after_close'
-    return 'before_open'
-  }
-  // Overnight trading (close past midnight): open when after opening OR before closing.
-  if (now >= open || now < close) return 'open'
-  return now - close < SOON_AFTER_CLOSE_MIN ? 'soon_after_close' : 'after_close'
+  const span = daySpan(row)
+  if (!span) return 'unknown'
+  if (now >= span.open && now < span.close) return 'open'
+  if (now >= span.close) return now - span.close < SOON_AFTER_CLOSE_MIN ? 'soon_after_close' : 'after_close'
+  return 'before_open'
 }
 
 export function detectTillFlags(input: TillWatchInput): TillWatchResult {

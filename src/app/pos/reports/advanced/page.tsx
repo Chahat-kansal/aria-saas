@@ -180,6 +180,7 @@ export default function AdvancedReportPage() {
         )}
         {!loading && data.length > 0 && (
         <ReportTable
+          ask={{ report: reportType.toLowerCase() + ' report, ' + rangeYmd(range.from) + ' to ' + rangeYmd(range.to), line: r => String(r.name ?? r.sku ?? r.category ?? '') }}
           columns={columns}
           rows={data}
           loading={false}

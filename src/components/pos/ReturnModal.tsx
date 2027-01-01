@@ -3,6 +3,7 @@ import { DAY_SKU } from '@/lib/pos/sale-lines'
 import { useState, useRef } from 'react'
 import { addUp } from '@/lib/pos/sale-lines'
 import { refundWorth } from '@/lib/pos/refund-math'
+import { announce } from '@/lib/pos/announce'
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
 import { shouldPauseRefund, logScamPause, SCAM_PAUSE_QUESTION } from '@/lib/pos/scam-pause'
 import { currentTillUserId } from '@/lib/pos/till-user'
@@ -132,6 +133,7 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
         setSaving(false); return
       }
       if (!res.ok) { setError(d.error || 'Return failed'); setSaving(false); return }
+      announce({ kind: 'refund', amount: Number(d.total_refund) || 0 })
       onSuccess({ return_number: d.return_number, total_refund: Number(d.total_refund) || 0, store_credit_code: d.store_credit_code ?? null, tenders: d.tenders ?? {}, warnings: d.warnings ?? [] })
     } catch { setError('No answer from the server, so this refund may not be saved yet. Press again: it is never made twice.'); setSaving(false) }
   }

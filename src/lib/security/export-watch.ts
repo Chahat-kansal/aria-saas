@@ -13,6 +13,7 @@
 //   day_of_week 0 = Sunday, matching query_calendar in aria-tools.ts), with a 60-minute grace either
 //   side for opening/closing admin. Unknown hours → "outside hours" is NEVER claimed (GROUNDING-TEETH).
 
+import { daySpan, lastNight } from '@/lib/trading-hours'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logAuditEvent } from '@/lib/audit'
 import { createDecision } from '@/lib/decisions/createDecision'
@@ -112,17 +113,14 @@ export function localClock(at: Date, timezone: string | null): { dow: number; mi
  */
 export function isOutsideTradingHours(at: Date, timezone: string | null, hours: HoursRow[]): boolean | null {
   const { dow, minutes } = localClock(at, timezone)
+  // At 1 am a bar is still in last night's hours.
+  if (lastNight(hours, dow, minutes, HOURS_GRACE_MINUTES + 1)) return false
   const row = hours.find(h => Number(h.day_of_week) === dow)
   if (!row) return null
   if (row.is_closed) return true
-  const open = toMinutes(row.open_time)
-  const close = toMinutes(row.close_time)
-  if (open === null || close === null) return null
-  const g = HOURS_GRACE_MINUTES
-  if (close > open) return minutes < open - g || minutes > close + g
-  // Overnight trading (close past midnight): inside if after open OR before close.
-  const inside = minutes >= open - g || minutes <= close + g
-  return !inside
+  const span = daySpan(row), g = HOURS_GRACE_MINUTES
+  if (!span) return null
+  return minutes < span.open - g || minutes > span.close + g
 }
 
 export function evaluateExport(

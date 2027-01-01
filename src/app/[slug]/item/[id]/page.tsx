@@ -1,8 +1,9 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { LICENCE_COLUMNS, onOfferNow } from '@/lib/licence/online'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { customerPageMetadata } from '@/lib/public/metadata'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
@@ -78,12 +79,12 @@ export async function generateMetadata({ params }: { params: { slug: string; id:
   if (!bid || !/^[0-9a-f-]{36}$/i.test(params.id)) return {}
   const [{ data: p }, { data: biz }] = await Promise.all([
     supabaseAdmin.from('pos_products').select('name, description, image_url').eq('id', params.id).eq('business_id', bid).eq('is_active', true).is('deleted_at', null).maybeSingle(),
-    supabaseAdmin.from('businesses').select('name').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).maybeSingle(),
   ])
   if (!p || !biz) return {}
   return customerPageMetadata({
     title: p.name + ' at ' + biz.name, description: (p.description as string | null)?.slice(0, 160) || p.name + ' from ' + biz.name + '.',
-    path: '/' + slug + '/item/' + params.id, image: p.image_url as string | null, siteName: biz.name as string,
+    path: '/' + slug + '/item/' + params.id, image: (p.image_url as string | null) || (biz.logo_url as string | null), shop: slug, siteName: biz.name as string,
   })
 }
 
@@ -96,15 +97,20 @@ export default async function ItemDetailPage({ params, searchParams }: { params:
   const bid = await resolveBusinessId(supabaseAdmin, slug)
   if (!bid) notFound()
 
-  const { data: product } = await supabaseAdmin
+  const { data: found, error: foundErr } = await supabaseAdmin
     .from('pos_products')
-    .select('id, name, description, price, image_url, category, is_active, tags, allergens, status, track_stock, track_inventory, stock_quantity')
+    .select('id, name, description, price, image_url, category, is_active, tags, allergens, status, track_stock, track_inventory, stock_quantity, ' + LICENCE_COLUMNS)
     .eq('id', id)
     .eq('business_id', bid)
     .is('deleted_at', null)
     .maybeSingle()
+  if (foundErr) console.warn('[item page] the item could not be read:', foundErr.message)
 
-  if (!product) notFound()
+  if (!found) notFound()
+  // M224 — outside the licence hours alcohol cannot be ordered: the menu says why.
+  const now = await onOfferNow(bid, [found as unknown as Product], (await loadPublicOrdering(bid)).enabled)
+  if (!now.rows.length) redirect('/' + slug + '/menu')
+  const product = now.rows[0]
 
   const [app, { data: biz }] = await Promise.all([loadApp(bid), supabaseAdmin.from('businesses').select('timezone').eq('id', bid).maybeSingle()])
   const out = outOn(app, businessToday(biz?.timezone as string | null | undefined))

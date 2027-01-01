@@ -7,6 +7,7 @@ import { publishStoredWeek } from '@/lib/staff/roster-store';
 import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
+import { mergeSwitch } from '@/lib/agents/switch';
 import { runAgent } from '@/lib/agents/orchestrator';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AgentType } from '@/lib/agents/types';
@@ -343,11 +344,15 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
 
     if (action === 'update_settings') {
       const { enabled, auto_approve_below_cents, config } = body;
-      await supabase.from('agent_settings').upsert({
+      const { data: existing, error: readErr } = await supabase.from('agent_settings').select('config').eq('business_id', bid).eq('agent_type', type).limit(1).maybeSingle();
+      if (readErr) return NextResponse.json({ error: 'Your settings could not be read, so nothing was saved. Try again.' }, { status: 500 });
+      // MS-OFF-SWITCH — on or off goes in both places (lib/agents/switch.ts), and what is not sent is kept.
+      const { error: saveErr } = await supabase.from('agent_settings').upsert({
         business_id: bid, agent_type: type,
-        enabled, auto_approve_below_cents, config,
+        ...mergeSwitch(existing, { enabled, config }), auto_approve_below_cents,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'business_id,agent_type' });
+      if (saveErr) return NextResponse.json({ error: saveErr.message }, { status: 500 });
       try { track('agent_settings_changed', { agent_type: type, setting: 'bulk', value: enabled }); } catch { /* analytics is optional */ }
       return NextResponse.json({ ok: true });
     }

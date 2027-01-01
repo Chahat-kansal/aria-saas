@@ -13,6 +13,8 @@ import { resolveMembership, requireDecisionAction } from '@/lib/access/membershi
 import { maskDecisionsForMember, maskDecisionForMember } from '@/lib/access/mask'
 import { PATCH as hypothesisPatch } from '@/app/api/aria/hypotheses/[id]/route'
 import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
+import { OWED_KIND } from '@/lib/payments/owed'
+import { refundOnline } from '@/lib/payments/refund'
 import { REWARD_WINDOW_KIND, runApprovedRewardWindow } from '@/lib/loyalty/reward-calendar-store'
 
 // OWNER-APP PH-1 — the one read+act route the phone app calls. Method-switched (GET list, POST
@@ -108,6 +110,16 @@ async function _POST(req: Request) {
     if (!stepup_token || !verifyStepupToken(stepup_token, user.id)) {
       return NextResponse.json({ error: 'step_up_required' }, { status: 428 })
     }
+  }
+
+  // MS-MONEY (M93d) — a refund still owed. A yes sends the money, and the card closes only when it went; a no cannot make it not owed.
+  if (row.kind === OWED_KIND) {
+    if (action === 'decline') return NextResponse.json({ error: 'This money still belongs to the customer, so it stays here until it is refunded.' }, { status: 422 })
+    const r = await refundOnline(business_id, 'order', String((row.action_data as { order_id?: string } | null)?.order_id ?? ''), user.id)
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 422 })
+    await auditDecisionAction({ business_id, actor_user_id: user.id, decision_id: id, verb: 'approve', before_status: 'pending', after_status: 'executed' })
+    await recordEvent({ business_id, entity_type: 'decision', entity_id: id, event_type: 'approved', domain: 'money', amount_cents: Math.round(r.amount * 100), actor: 'owner', payload_summary: { kind: OWED_KIND, domain: 'money', amount_cents: Math.round(r.amount * 100), decided_vs_proposed: false } })
+    return NextResponse.json({ decision: { ...toOwnerDecision(row), status: 'executed' }, refund_result: r })
   }
 
   const before_status = row.status as string

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { appIcon } from '@/lib/brand/customer-manifest'
 import { customerPageMetadata } from '@/lib/public/metadata'
 import { shopWords } from '@/lib/public/shop-words'
 import { VenueProvider } from '@/components/public/venue'
@@ -19,8 +20,9 @@ const venue = cache(async (raw: string) => {
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const biz = await venue(params.slug)
   if (!biz) return {}
-  const base = customerPageMetadata({ title: biz.name, description: shopWords(biz.industry, biz.industry_subtype).list + (biz.bookings_enabled ? ', bookings' : '') + ' and rewards at ' + biz.name + '.', image: biz.logo_url, siteName: biz.name })
-  return { ...base, title: { absolute: biz.name, template: '%s · ' + biz.name.replace(/%/g, '') } }
+  const base = customerPageMetadata({ title: biz.name, description: shopWords(biz.industry, biz.industry_subtype).list + (biz.bookings_enabled ? ', bookings' : '') + ' and rewards at ' + biz.name + '.', image: biz.logo_url, shop: biz.slug, siteName: biz.name })
+  // Kept on a phone, it is this shop's app: its name, its icon, its own address.
+  return { ...base, manifest: '/' + encodeURIComponent(biz.slug) + '/manifest.webmanifest', icons: { icon: appIcon(biz.slug, biz.logo_url), apple: appIcon(biz.slug, biz.logo_url) }, appleWebApp: { capable: true, title: biz.name, statusBarStyle: 'default' }, title: { absolute: biz.name, template: '%s · ' + biz.name.replace(/%/g, '') } }
 }
 
 export default async function VenueLayout({ children, params }: { children: React.ReactNode; params: { slug: string } }) {
