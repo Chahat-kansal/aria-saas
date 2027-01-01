@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { memoryDb, type MemoryDb } from '@/lib/aria/test-fakes/memory-db'
 
 type Row = Record<string, unknown>
-const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb, docs: {} as Record<string, unknown>, calls: [] as Array<[string, unknown, unknown?]>, accounts: {} as Record<string, Record<string, unknown>>, pis: {} as Record<string, Record<string, unknown>>, fail: null as unknown, cards: [] as Array<Record<string, unknown>>, owner: true, kds: [] as string[], returned: [] as Array<Record<string, unknown>>, back: [] as Array<Record<string, unknown>>, limit: false, session: { identity_id: 'i1' } as unknown, n: 0 }))
+const h = vi.hoisted(() => ({ alerts: {} as Record<string, Record<string, unknown>>, db: null as unknown as MemoryDb, docs: {} as Record<string, unknown>, calls: [] as Array<[string, unknown, unknown?]>, accounts: {} as Record<string, Record<string, unknown>>, pis: {} as Record<string, Record<string, unknown>>, fail: null as unknown, cards: [] as Array<Record<string, unknown>>, owner: true, kds: [] as string[], returned: [] as Array<Record<string, unknown>>, back: [] as Array<Record<string, unknown>>, limit: false, session: { identity_id: 'i1' } as unknown, n: 0 }))
 const gone = (c = 'resource_missing') => Object.assign(new Error('gone'), { code: c, type: 'StripeInvalidRequestError' })
 vi.mock('stripe', () => ({ default: class {
   accounts = { create: async (p: Row, o: Row) => { h.calls.push(['account', p, o]); if (h.fail) throw h.fail; const id = 'acct_' + ++h.n; h.accounts[id] = { id, metadata: p.metadata, charges_enabled: false, details_submitted: false, requirements: { currently_due: ['x'] } }; return h.accounts[id] }, retrieve: async (id: string) => { if (!h.accounts[id]) throw gone('account_invalid'); return h.accounts[id] } }
@@ -17,6 +17,8 @@ vi.mock('stripe', () => ({ default: class {
   paymentMethods = { retrieve: async (...a: unknown[]) => { h.calls.push(['method', a[0], a[2]]); return { type: 'card', card: {} } } }
   checkout = { sessions: { create: async (p: Row, o: Row) => { h.calls.push(['checkout', p, o]); return { url: 'https://checkout.stripe.com/x' } } } }
   refunds = { create: async (p: Row, o: Row) => { h.calls.push(['refund', p, o]); if (h.fail) throw h.fail; if (!h.back.some(r => r.key === o.idempotencyKey)) h.back.push({ id: 're_a' + h.back.length, amount: p.amount, status: 'succeeded', metadata: p.metadata, key: o.idempotencyKey }); return { id: 're_1', status: 'succeeded' } }, list: async () => ({ data: h.back }) }
+  disputes = { retrieve: async (id: string, _p?: unknown, o?: unknown) => { h.calls.push(['dispute', id, o]); if (!h.alerts[id]) throw gone(); return h.alerts[id] } }
+  radar = { earlyFraudWarnings: { retrieve: async (id: string, _p?: unknown, o?: unknown) => { h.calls.push(['warning', id, o]); if (!h.alerts[id]) throw gone(); return h.alerts[id] } } }
   webhooks = { constructEvent: (b: string, sig: string, secret: string) => { if (sig !== 'signed-with-' + secret) throw new Error('bad signature'); return JSON.parse(b) } }
 } }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.client.from(t), rpc: (f: string, a: Row) => h.db.client.rpc(f, a) } }))
@@ -60,7 +62,7 @@ const say = (e: Row, sig = 'signed-with-whsec_c') => connectHook(post(e, sig))
 const order = () => T().pos_online_orders[0]
 beforeEach(() => {
   Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_x', NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_x', STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_c', STRIPE_WEBHOOK_SECRET_ORDERS: 'whsec_o', STRIPE_WEBHOOK_SECRET_PRELOAD: 'whsec_p', MANAGER_TOKEN_SECRET: 'test-secret' }); delete process.env.STRIPE_CONNECT_CLIENT_ID
-  Object.assign(h, { docs: {}, calls: [], accounts: {}, pis: {}, fail: null, cards: [], owner: true, kds: [], returned: [], back: [], limit: false, n: 0 })
+  Object.assign(h, { alerts: {}, docs: {}, calls: [], accounts: {}, pis: {}, fail: null, cards: [], owner: true, kds: [], returned: [], back: [], limit: false, n: 0 })
   h.db = memoryDb({
     pos_outlets: [{ id: 'oa', business_id: A, stripe_account_id: null, is_default: true }, { id: 'ob', business_id: B, stripe_account_id: null, is_default: true }],
     businesses: [{ id: A, timezone: 'Australia/Melbourne' }], pos_loyalty_config: [{ business_id: A, preload_enabled: true, preload_amounts: [50] }],
@@ -242,4 +244,31 @@ describe('calling off an order that was paid', () => {
     process.env.STRIPE_SECRET_KEY = 'sk_live_x'; await inStripe('acct_1', 'refund.created'); expect(minus()).toBe(0)
   })
   it('a payment on Aria’s account refunded there is read back through the older address', async () => { await paid(); h.pis = { 'aria:pi_1': payment() }; h.back = [{ id: 're_x', amount: 2550, status: 'succeeded', metadata: {} }]; expect((await ariaHook(post({ type: 'charge.refunded', livemode: false, data: { object: { payment_intent: 'pi_1' } } }, 'signed-with-whsec_o'))).status).toBe(200); expect(minus()).toBe(-25.5) })
+})
+
+// MS-WATCH (M102b) — Stripe's fraud warnings and disputes on online orders.
+describe('a fraud warning or a dispute on an online order', () => {
+  const warn = (o: Row = {}) => ({ id: 'issfr_1', payment_intent: 'pi_1', actionable: true, fraud_type: 'made_with_stolen_card', ...o }), fight = (o: Row = {}) => ({ id: 'dp_1', payment_intent: 'pi_1', amount: 2550, currency: 'aud', reason: 'product_not_received', status: 'needs_response', evidence_details: { due_by: Date.parse('2027-01-12T12:59:00Z') / 1000 }, ...o })
+  const alert = async (account: string | null, type: string, x: Row, o: Row = {}) => { h.alerts[x.id as string] = x; return (await say({ type, livemode: false, ...(account ? { account } : {}), data: { object: { id: x.id, payment_intent: x.payment_intent, status: 'whatever the message says' } }, ...o })).json() }
+  const waiting = () => (T().aria_autopilot_actions ?? []).filter(a => a.status === 'pending').map(a => a.kind)
+  it('a warning is raised once, says what can be done, and nothing is refunded', async () => {
+    const id = await join(); expect(await alert(id, 'radar.early_fraud_warning.created', warn())).toMatchObject({ result: 'raised' }); expect(await alert(id, 'radar.early_fraud_warning.updated', warn())).toMatchObject({ result: 'known' })
+    expect(h.cards).toHaveLength(1); expect(h.cards[0]).toMatchObject({ business_id: A, kind: 'card_fraud_warning', amount_cents: 2550, domain: 'money', priority: 'urgent' }); expect(h.cards[0].subtitle).toMatch(/order ONL-1 \(Sam\).*a stolen card.*not proof.*hold it.*no set date/); expect(on('refund')).toEqual([]); expect(on('warning')[0][2]).toEqual({ stripeAccount: id })
+    await alert(id, 'radar.early_fraud_warning.updated', warn({ actionable: false })); expect(waiting()).toEqual([]) // refunded, or disputed since
+  })
+  it('a dispute says by when in the shop’s own time, replaces the warning, and closes when the bank decides', async () => {
+    const id = await join(); await alert(id, 'radar.early_fraud_warning.created', warn()); await alert(id, 'charge.dispute.created', fight()); expect(waiting()).toEqual(['card_dispute'])
+    expect(h.cards[1].subtitle).toMatch(/^Answer by Tuesday,? 12 January(,| at) 11:59\s?pm\. .*never got the order.*Do not refund it as well/); expect(on('refund')).toEqual([])
+    await alert(id, 'charge.dispute.updated', fight({ status: 'under_review' })); expect(waiting()).toEqual([]); expect(h.cards).toHaveLength(2)
+  })
+  it('a bank’s question that becomes a full dispute is a new thing to be told', async () => {
+    const id = await join(); await alert(id, 'charge.dispute.created', fight({ status: 'warning_needs_response', evidence_details: { due_by: null }, reason: 'never_heard_of_it' })); expect(h.cards[0].subtitle).toMatch(/^Stripe gives no date.*no clear reason.*No money has been taken/)
+    await alert(id, 'charge.dispute.updated', fight()); expect(h.cards).toHaveLength(2); expect(waiting()).toEqual(['card_dispute'])
+  })
+  it('another shop’s account, a practice message, an unknown payment and an unsigned message raise nothing; a failed look is asked for again', async () => {
+    const id = await join(), other = await join(B); await alert(other, 'charge.dispute.created', fight()); await alert(id, 'charge.dispute.created', fight({ payment_intent: 'pi_else' })); await alert(id, 'charge.dispute.created', fight(), { livemode: true })
+    expect((await say({ type: 'charge.dispute.created', account: id, livemode: false, data: { object: fight() } }, 'nobody')).status).toBe(400); expect(h.cards).toEqual([])
+    h.alerts = {}; expect((await say({ type: 'charge.dispute.created', account: id, livemode: false, data: { object: fight() } })).status).toBe(500)
+  })
+  it('a payment on Aria’s account comes through the older address', async () => { h.alerts.dp_1 = fight(); await ariaHook(post({ type: 'charge.dispute.created', livemode: false, data: { object: { id: 'dp_1', payment_intent: 'pi_1' } } }, 'signed-with-whsec_o')); expect(waiting()).toEqual(['card_dispute']) })
 })
