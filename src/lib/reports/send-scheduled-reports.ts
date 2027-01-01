@@ -11,7 +11,8 @@
 
 import { allRows, orStop } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { addDaysYmd, businessToday, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { sendExtras, sendOnce } from '@/lib/reports/deliveries-store'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 import { isDeliverableSchedule, STAFF_REPORT } from '@/lib/reports/schedule-due'
 
@@ -46,10 +47,10 @@ function esc(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-function buildReportHtml(biz: { name: string | null; trading_name: string | null; city: string | null }, report: { label: string; pages_allowed: string[]; frequency: string }, metrics: { yesterday_revenue: number; monthly_revenue: number; yesterday_count: number }): string {
+function buildReportHtml(biz: { name: string | null; trading_name: string | null; city: string | null }, report: { label: string; pages_allowed: string[]; frequency: string }, metrics: { yesterday_revenue: number; monthly_revenue: number; yesterday_count: number }, on: Date = new Date()): string {
   const bizName = esc(biz.trading_name ?? biz.name ?? 'Your Business')
   const label = esc(report.label)
-  const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const today = on.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const freqLabel = report.frequency === 'daily' ? 'Daily' : report.frequency === 'weekly' ? 'Weekly' : 'Monthly'
 
   const pagesHtml = report.pages_allowed.map(p =>
@@ -170,9 +171,9 @@ async function generatePDF(html: string): Promise<Buffer> {
   }
 }
 
-async function sendEmail(to: { name: string; email: string }[], subject: string, html: string, pdfBuffer: Buffer, filename: string, once: string): Promise<boolean> {
+async function sendEmail(to: { name: string; email: string }[], subject: string, html: string, pdfBuffer: Buffer, filename: string, once: string): Promise<{ ok: boolean; ref?: string | null; error?: string }> {
   const resendKey = process.env.RESEND_API_KEY
-  if (!resendKey) { console.warn('[send-scheduled-reports] RESEND_API_KEY not set'); return false }
+  if (!resendKey) { console.warn('[send-scheduled-reports] RESEND_API_KEY not set'); return { ok: false, error: 'not configured' } }
 
   const toAddresses = to.map(r => r.email)
   const b64 = pdfBuffer.toString('base64')
@@ -190,12 +191,58 @@ async function sendEmail(to: { name: string; email: string }[], subject: string,
         attachments: [{ content: b64, filename, type: 'application/pdf', disposition: 'attachment' }],
       }),
     })
-    if (!res.ok) { console.error('[send-scheduled-reports] Resend error:', await res.text().catch(() => res.statusText)); return false }
-    return true
+    if (!res.ok) { console.error('[send-scheduled-reports] Resend error:', await res.text().catch(() => res.statusText)); return { ok: false, error: 'refused ' + res.status } }
+    // M267 — the sender's own number for it, to ask later whether it arrived.
+    return { ok: true, ref: (await res.json().catch(() => null) as { id?: string } | null)?.id ?? null }
   } catch (e) {
     console.error('[send-scheduled-reports] send failed:', (e as Error).message)
-    return false
+    return { ok: false, error: 'fetch: ' + (e as Error).message }
   }
+}
+
+export interface Metrics { yesterday_revenue: number; monthly_revenue: number; yesterday_count: number }
+/** The three figures of the plain summary, as they stood at `at`. The same sums for the PDF, for the page a text links to, and for a second sending. */
+async function metricsAt(businessId: string, at: Date): Promise<Metrics> {
+  const yday = addDaysYmd(businessToday(null, at), -1), thirtyDaysAgo = new Date(at.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()
+  const [ytdRes, monthRes] = await Promise.all([
+    // INTEL-COMPUTE-3 — was neq('voided') + hardcoded UTC boundary. status='completed' +
+    // toAESTStart/toAESTEnd matches getRevenueSnapshot()'s canonical rule.
+    orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
+    orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).lte('created_at', at.toISOString()).order('id'))),
+  ])
+  const sum = (rows: Array<{ total_amount?: unknown }> | null) => (rows ?? []).reduce((t, r) => t + Number(r.total_amount ?? 0), 0)
+  return { yesterday_revenue: sum(ytdRes.data), monthly_revenue: sum(monthRes.data), yesterday_count: (ytdRes.data ?? []).length }
+}
+
+interface Biz { id: string; name: string | null; trading_name: string | null; city: string | null }
+const shopName = (b: Biz) => b.trading_name ?? b.name ?? 'Business'
+/** M267 — one saved report as a page, as it stood at `at`; null when it is not this shop's or no longer there. An inventory report is always today's stock. */
+export async function reportPage(businessId: string, reportId: string, at: Date): Promise<{ html: string; label: string; frequency: string; shop: string; recipients: string[]; live: boolean } | null> {
+  const [biz, pdf, daily] = await Promise.all([
+    supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', businessId).maybeSingle(),
+    supabaseAdmin.from('scheduled_pdf_reports').select('label, frequency, page_path, recipients').eq('id', reportId).eq('business_id', businessId).maybeSingle(),
+    supabaseAdmin.from('aria_scheduled_reports').select('name, frequency, report_type, recipients').eq('id', reportId).eq('business_id', businessId).maybeSingle(),
+  ])
+  if (biz.error || pdf.error || daily.error) throw new Error('report read failed: ' + (biz.error ?? pdf.error ?? daily.error)!.message)
+  const b = biz.data as Biz | null, d = daily.data as { name: string; frequency: string | null; report_type: string; recipients: unknown } | null
+  if (!b || (!pdf.data && (!d || isDeliverableSchedule(d.report_type) || d.report_type === STAFF_REPORT))) return null
+  const label = String(pdf.data?.label ?? d!.name), frequency = String(pdf.data?.frequency ?? d!.frequency ?? 'daily'), path = String(pdf.data?.page_path ?? '')
+  const recipients = ((pdf.data?.recipients ?? d?.recipients ?? []) as unknown[]).map(r => (typeof r === 'string' ? r : String((r as { email?: unknown } | null)?.email ?? ''))).filter(Boolean)
+  const live = path.startsWith('/inventory/reports')
+  const html = live ? await inventoryHtml(businessId, path) : buildReportHtml(b, { label, pages_allowed: [], frequency }, await metricsAt(businessId, at), at)
+  return { html, label, frequency, shop: shopName(b), recipients, live }
+}
+async function inventoryHtml(businessId: string, pagePath: string): Promise<string> {
+  const qs = new URLSearchParams(pagePath.split('?')[1] ?? '')
+  const { generateReport } = await import('@/lib/inventory/reports')
+  const { renderReportHtml } = await import('@/lib/inventory/report-pdf')
+  return renderReportHtml(await generateReport(supabaseAdmin, businessId, (qs.get('type') ?? 'sold_vs_stock') as Parameters<typeof generateReport>[2], (qs.get('period') === 'weekly' ? 'weekly' : 'daily'), null))
+}
+/** M267 — the same report emailed again, to the addresses of the line it is sent from. */
+export async function emailAgain(businessId: string, d: { report_id: string; to: string }, at: Date, once: string): Promise<{ ok: boolean; ref?: string | null; error?: string }> {
+  const p = await reportPage(businessId, d.report_id, at)
+  if (!p) return { ok: false, error: 'the report is gone' }
+  return sendEmail(d.to.split(', ').map(email => ({ name: '', email })), `${p.label} (sent again)`, buildEmailHtml(p.shop, p.label, p.frequency, null), await generatePDF(p.html), 'aria-report-' + p.label.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.pdf', once)
 }
 
 /**
@@ -250,32 +297,19 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://ariaos.site'
   let sent = 0
-  // INTEL-COMPUTE-3 — was server-local (UTC) yesterday, feeding both report loops below. Real
-  // AEST calendar date via date-au.ts.
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-  const yday = addDaysYmd(todayAEST(), -1)
 
   for (const report of due) {
     const dueAt = report.next_send_at as string, held = new Date(Date.now() + CLAIM_MS).toISOString()
     if (!(await claim('scheduled_pdf_reports', report.id as string, 'next_send_at', dueAt, held))) continue
     let sending = false
     try {
-      const [bizRes, ytdRes, monthRes] = await Promise.all([
+      const [bizRes, { yesterday_revenue, monthly_revenue, yesterday_count }] = await Promise.all([
         supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', report.business_id as string).maybeSingle(),
-        // INTEL-COMPUTE-3 — was neq('voided') + hardcoded UTC boundary. status='completed' +
-        // toAESTStart/toAESTEnd matches getRevenueSnapshot()'s canonical rule.
-        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', report.business_id as string).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
-        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', report.business_id as string).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).order('id'))),
+        metricsAt(report.business_id as string, now),
       ])
 
       const biz = bizRes.data
       if (!biz) { await release('scheduled_pdf_reports', report.id as string, 'next_send_at', dueAt, held); continue }
-
-      const ytdSales = ytdRes.data ?? []
-      const monthSales = monthRes.data ?? []
-      const yesterday_revenue = ytdSales.reduce((s: number, r: { total_amount?: unknown }) => s + Number(r.total_amount ?? 0), 0)
-      const monthly_revenue = monthSales.reduce((s: number, r: { total_amount?: unknown }) => s + Number(r.total_amount ?? 0), 0)
-      const yesterday_count = ytdSales.length
 
       // Get or create an internal share link for this business
       let shareUrl: string | null = null
@@ -298,11 +332,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       const pagePath = (report.page_path as string) ?? ''
       let pdfBuffer: Buffer
       if (pagePath.startsWith('/inventory/reports')) {
-        const qs = new URLSearchParams(pagePath.split('?')[1] ?? '')
-        const { generateReport } = await import('@/lib/inventory/reports')
-        const { renderReportHtml, generateReportPdf } = await import('@/lib/inventory/report-pdf')
-        const invData = await generateReport(supabaseAdmin, report.business_id as string, (qs.get('type') ?? 'sold_vs_stock') as Parameters<typeof generateReport>[2], (qs.get('period') === 'weekly' ? 'weekly' : 'daily'), null)
-        pdfBuffer = await generateReportPdf(renderReportHtml(invData))
+        const { generateReportPdf } = await import('@/lib/inventory/report-pdf')
+        pdfBuffer = await generateReportPdf(await inventoryHtml(report.business_id as string, pagePath))
       } else {
         const html = buildReportHtml(biz as { name: string | null; trading_name: string | null; city: string | null }, { label: report.label as string, pages_allowed: [], frequency: report.frequency as string }, { yesterday_revenue, monthly_revenue, yesterday_count })
         pdfBuffer = await generatePDF(html)
@@ -316,7 +347,11 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
 
       const recipients = (report.recipients as { name: string; email: string }[]) ?? []
       sending = true
-      const ok = await sendEmail(recipients, subject, emailHtml, pdfBuffer, filename, `scheduled-pdf/${report.id}/${now.toISOString().slice(0, 10)}`)
+      // M267 — written down before it goes, under the day it was due: a run that is killed and comes round again does not send it a second time.
+      const what = { report_id: report.id as string, label: report.label as string, day: businessToday(null, new Date(dueAt)) }, bid = report.business_id as string
+      const mails = recipients.filter(r => r?.email)
+      const ok = mails.length > 0 && (await sendOnce(bid, what, 'email', mails.map(r => r.email).join(', '), () => sendEmail(mails, subject, emailHtml, pdfBuffer, filename, `scheduled-pdf/${report.id}/${now.toISOString().slice(0, 10)}`))) === 'sent'
+      await sendExtras(bid, bizName, what)
 
       const nextSend = computeNextSend(report.frequency as string, report.day_of_week as number | null, report.day_of_month as number | null, report.send_hour_aest as number ?? 8)
       await supabaseAdmin.from('scheduled_pdf_reports').update({
@@ -378,21 +413,13 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       claimed = await claim('aria_scheduled_reports', String(sched.id), 'last_sent_at', before, stamp)
       if (!claimed) continue
 
-      const [bizRes, ytdRes, monthRes] = await Promise.all([
+      const [bizRes, metrics] = await Promise.all([
         supabaseAdmin.from('businesses').select('id, name, trading_name, city').eq('id', String(sched.business_id)).maybeSingle(),
-        // INTEL-COMPUTE-3 — same fix as the scheduled_pdf_reports loop above.
-        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', String(sched.business_id)).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
-        orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', String(sched.business_id)).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).order('id'))),
+        metricsAt(String(sched.business_id), now),
       ])
 
       const biz = bizRes.data
       if (!biz) { await release('aria_scheduled_reports', String(sched.id), 'last_sent_at', before, stamp); continue }
-
-      const ytdSales2 = ytdRes.data ?? []
-      const monthSales2 = monthRes.data ?? []
-      const yrev = ytdSales2.reduce((s: number, r: { total_amount?: unknown }) => s + Number(r.total_amount ?? 0), 0)
-      const mrev = monthSales2.reduce((s: number, r: { total_amount?: unknown }) => s + Number(r.total_amount ?? 0), 0)
-      const ycnt = ytdSales2.length
 
       const reportLabel = String(sched.name)
       const reportFreq = String(sched.frequency ?? 'daily')
@@ -400,7 +427,7 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       const reportHtml = buildReportHtml(
         biz as { name: string | null; trading_name: string | null; city: string | null },
         { label: reportLabel, pages_allowed: [], frequency: reportFreq },
-        { yesterday_revenue: yrev, monthly_revenue: mrev, yesterday_count: ycnt }
+        metrics
       )
       const pdfBuffer = await generatePDF(reportHtml)
 
@@ -412,7 +439,9 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
 
       const recips = recipients.map((e: string) => ({ name: 'Report Recipient', email: e }))
       sending = true
-      const ok = await sendEmail(recips, subject, emailHtml, pdfBuffer, filename, `aria-scheduled/${sched.id}/${todayStr}`)
+      const what = { report_id: String(sched.id), label: reportLabel, day: businessToday(null, now) }, bid = String(sched.business_id)
+      const ok = (await sendOnce(bid, what, 'email', recipients.join(', '), () => sendEmail(recips, subject, emailHtml, pdfBuffer, filename, `aria-scheduled/${sched.id}/${todayStr}`))) === 'sent'
+      await sendExtras(bid, bizName, what)
 
       await supabaseAdmin.from('aria_scheduled_reports').update({
         last_sent_at: now.toISOString(),

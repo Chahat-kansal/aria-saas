@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 55
 
+import { noteEmail } from '@/lib/reports/deliveries-store'
+import { businessToday } from '@/lib/date-au'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { verifyCronAuth } from '@/lib/auth/cron'
@@ -205,6 +207,8 @@ export async function GET(req: Request) {
               if (emailRes.ok) sent = true
           }
         }
+        // M267 — on the same list of what was sent as the other reports.
+        await noteEmail(businessId, { report_id: String(schedule.id), label: String(schedule.name ?? 'Report'), day: businessToday(null, now) }, recipients.join(', '), sent)
         if (sent) {
           await supabaseAdmin.from('aria_scheduled_reports').update({
             last_sent_at: now.toISOString(),
