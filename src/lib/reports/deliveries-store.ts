@@ -1,7 +1,7 @@
 /** M267 — the sends themselves, each written down before it goes (deliveries.ts has the rules). Two agent_settings documents, no new table. Server only. */
 import { randomUUID } from 'node:crypto'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
-import { sendSMS } from '@/lib/clicksend'
+import { sendSMS, smsReceipt } from '@/lib/clicksend'
 import { normalisePhone } from '@/lib/phone'
 import { pushToDevices } from '@/lib/push/notifyOwner'
 import { makeLink } from '@/lib/staff/private-link'
@@ -87,8 +87,7 @@ export async function checkArrivals(bid: string): Promise<Delivery[]> {
   const found = await Promise.all(due.map(async d => {
     try {
       if (d.way === 'email') { const k = process.env.RESEND_API_KEY; return { d, x: k ? emailEvent((await ask(`https://api.resend.com/emails/${encodeURIComponent(d.ref!)}`, `Bearer ${k}`))?.last_event) : null } }
-      const u = process.env.CLICKSEND_USERNAME, k = process.env.CLICKSEND_API_KEY
-      return { d, x: u && k ? textReceipt((await ask(`https://rest.clicksend.com/v3/sms/receipts/${encodeURIComponent(d.ref!)}`, 'Basic ' + Buffer.from(u + ':' + k).toString('base64')))?.data) : null }
+      return { d, x: textReceipt(await smsReceipt(d.ref!)) }
     } catch { return { d, x: null } }
   }))
   const at = new Date().toISOString()
