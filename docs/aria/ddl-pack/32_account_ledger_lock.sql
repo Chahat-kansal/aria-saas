@@ -1,4 +1,4 @@
--- MS-BOOK (M103), draft, NOT RUN. In plain words: nobody can change or take away a line on a customer account, only add one.
+-- MS-BOOK (M103), APPLIED 1 Jan 2027 as 20270101101658_account_ledger_lock. In plain words: nobody can change or take away a line on a customer account, only add one.
 -- Trade accounts use pos_customer_transactions, which is already in the database, so accounts work before and after this.
 -- Aria's own code only ever adds lines. But the table's present rule (own_customer_tx, FOR ALL) also lets the owner's own login
 -- change or delete one straight through the database address. After this, that login can read lines and nothing more.
