@@ -32,3 +32,14 @@ Founder's ask: a phone OS for business, where every Aria feature is its own app,
 - Aria's character (ARIA-LIVE-1) went live after this branch was cut. Merged. She is on the lock screen, stands on the dock, and is on her own icon. Tap her for the day; "Ask" there also opens an app by name, including ones installed on the phone. She shows only on the shop the owner is working in, because what she finds and fixes belongs to that shop.
 - The older floating "A" button is off the phone screen, and the back strip no longer covers the owner app's tabs.
 - Checked by `scripts/phone-pass/aria-phone-flow.mjs`: the real page, signed in, pretend database, real touch events, 390x800 and 360x640.
+
+## The new look: iOS's discipline, Aria's own drawing (1 Jan 2027)
+He rejected a cartoon look ("beautiful not childish"), then asked for iOS's rules as the inspiration, not a copy. He approved the picture and asked for a check against the design skills before the build.
+- From Apple's guidelines: one four-column grid; glass only on controls that float, never on content; filled, simple icon shapes; 44-point taps; sheets that rise from the bottom and pull down to close; hold an icon for its quick actions; large titles and grouped lists; light and dark follow the phone.
+- What the design check changed from the picture: colour now means the area (the same areas as the menu) and the phone's own apps are plain; the home screen has a card for what is waiting; wallpaper edges were darkened under white text; Aria's icon carries a ring that fills with the steps of the job she is doing.
+- Her character is inside the Aria app (empty chat), not on the home or lock screen. The older floating "A" stays off the phone screen.
+- Four wallpapers, each with a dark version (`scripts/aria-phone/wallpaper.py`); icons in `icons.tsx`. All drawn here. The neon wallpapers and icon shapes of the first version, which only ever existed on this branch, are gone.
+- An iPhone uses its own font. Others get Inter (SIL OFL 1.1), kept in the repo.
+- Android app: the wallpaper now runs behind the phone's own bars.
+- Found while testing: at 3x Chrome left the corners behind a rounded sheet undrawn; a hold menu closed when the thumb lifted.
+- Pages inside apps keep their present look.

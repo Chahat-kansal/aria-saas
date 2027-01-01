@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync } from 'node:fs'
-import { dockApps, HOME_APPS, systemApps, phoneKind, libraryLinks, readArrangement, showGlance, GLANCE_AFTER_MS, badgeText, EMPTY, rowsThatFit } from './apps'
+import { existsSync, readFileSync } from 'node:fs'
+import { dockApps, HOME_APPS, systemApps, phoneKind, libraryLinks, readArrangement, showGlance, GLANCE_AFTER_MS, badgeText, EMPTY, fitRows, paginate } from './apps'
 
 describe('ARIA-PHONE-1 — every icon opens something real', () => {
   it('each Aria icon points at a page that exists in this repo', () => {
@@ -62,9 +62,22 @@ describe('glance screen and badges', () => {
   it('caps long counts', () => { expect(badgeText(361)).toBe('99+'); expect(badgeText(3)).toBe('3') })
 })
 
-describe('rows on a turned page', () => {
-  it('only as many as fit, so none is cut off below', () => {
-    for (const [h, icon] of [[540, 62], [400, 54], [330, 46]]) { const n = rowsThatFit(h, icon); expect(20 + n * (icon + 24) + (n - 1) * 18).toBeLessThanOrEqual(h) }
-    expect(rowsThatFit(0, 46)).toBe(2)
+describe('pages', () => {
+  it('rows always fit the screen, on a tall phone and a short one', () => {
+    for (const [h, row] of [[612, 81], [489, 72], [430, 69], [380, 69]]) { const { rows, gap } = fitRows(h, row); expect(rows * row + (rows - 1) * gap, h + '').toBeLessThanOrEqual(h); expect(rows).toBeGreaterThanOrEqual(4) }
+    expect(fitRows(NaN, 0)).toEqual({ rows: 3, gap: 6 }) // measured while the page is being left
+  })
+  it('keeps every app, in order, and keeps a card’s page even with no apps left for it', () => {
+    const items = Array.from({ length: 23 }, (_, i) => i), p = paginate(items, 6, [2, 2])
+    expect(p.flat()).toEqual(items); expect(p.map(x => x.length)).toEqual([16, 7])
+    expect(paginate([1], 6, [2, 2]).length).toBe(2)
+  })
+})
+describe('icons', () => {
+  it('every app and every quick action leads to a drawing and a page that exist', () => {
+    const drawn = readFileSync('src/components/owner-phone/icons.tsx', 'utf8')
+    const all = [...HOME_APPS, ...dockApps('x'), ...systemApps('android')]
+    for (const a of all) expect(drawn, a.id).toMatch(new RegExp("^  '?" + a.id + "'?: ", 'm'))
+    for (const x of HOME_APPS.flatMap(a => a.quick ?? [])) expect(existsSync('src/app' + x.href + '/page.tsx'), x.href).toBe(true)
   })
 })

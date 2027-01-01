@@ -3,10 +3,14 @@ import AnswerMarkdown from '@/components/ask-aria-ax/AnswerMarkdown'
 import StagedActionCard from '@/components/aria/StagedActionCard'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { useOwnerBusiness } from '../OwnerBusinessContext'
 import { INK, SUBTEXT, BORDER, FONT_MONO } from '@/app/owner/theme'
 import type { ChatAction, SuggestedChip } from '@/lib/owner-app/chat'
+
+// Her character greets an empty chat and steps aside once there is something to read.
+const AriaStand = dynamic(() => import('@/components/aria-live/AriaStand'), { ssr: false })
 
 interface Turn {
   role: 'user' | 'assistant'
@@ -112,6 +116,7 @@ export default function OwnerAriaChatPage() {
       </div>
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, marginTop: 20 }}>
+        {turns.length === 0 && !thinking && <AriaStand height={150} />}
         {turns.length === 0 && !thinking && (
           <div style={{ padding: 20, textAlign: 'center', color: SUBTEXT, fontSize: 13, border: '1px dashed ' + BORDER, borderRadius: 12 }}>
             Ask me anything about the business — I&apos;ll answer from your real numbers.

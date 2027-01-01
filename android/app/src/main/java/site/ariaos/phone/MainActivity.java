@@ -36,6 +36,7 @@ import android.widget.TextView;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
@@ -70,6 +71,8 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> files;
   private Uri photo;
   private PermissionRequest pageAsk;
+  private Insets bars = Insets.NONE;
+  private int keyboard = 0;
   private final ExecutorService work = Executors.newSingleThreadExecutor();
 
   @Override protected void onCreate(Bundle b) {
@@ -80,9 +83,12 @@ public class MainActivity extends Activity {
     web.setBackgroundColor(Color.parseColor("#06070D"));
     root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     setContentView(root);
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+    if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, in) -> {
-      Insets i = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.displayCutout());
-      v.setPadding(i.left, i.top, i.right, i.bottom);
+      bars = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+      keyboard = in.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+      fitBars();
       return WindowInsetsCompat.CONSUMED;
     });
     setUpWeb();
@@ -135,6 +141,9 @@ public class MainActivity extends Activity {
           PhoneApps.start(MainActivity.this, new Intent("tel".equals(sc) ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, u));
         return true;
       }
+      // Aria moves between its pages without loading a new one, so this is where a change of screen shows.
+      @Override public void doUpdateVisitedHistory(WebView v, String url, boolean again) { fitBars(); }
+      @Override public void onPageFinished(WebView v, String url) { fitBars(); }
       @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { if (offline != null) { root.removeView(offline); offline = null; } }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) showOffline(); }
       @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { recreate(); return true; }
@@ -272,6 +281,7 @@ public class MainActivity extends Activity {
     col.addView(again);
     col.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
     offline = col;
+    fitBars();
     root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
 
@@ -310,6 +320,14 @@ public class MainActivity extends Activity {
     String u = web.getUrl();
     String p = u == null ? null : Uri.parse(u).getPath();
     return p != null && p.matches("/owner/[^/]+/phone/?");
+  }
+
+  /** The home screen's wallpaper runs behind the phone's own bars, and the page is told how tall they are. Every other page sits between them. */
+  private void fitBars() {
+    boolean full = offline == null && onPhoneScreen();
+    root.setPadding(full ? 0 : bars.left, full ? 0 : bars.top, full ? 0 : bars.right, full ? keyboard : Math.max(keyboard, bars.bottom));
+    float d = getResources().getDisplayMetrics().density;
+    if (full) web.evaluateJavascript("document.documentElement.style.setProperty('--aria-top','" + Math.round(bars.top / d) + "px');document.documentElement.style.setProperty('--aria-bottom','" + (keyboard > 0 ? 0 : Math.round(bars.bottom / d)) + "px')", null);
   }
 
   @Override protected void onNewIntent(Intent i) {

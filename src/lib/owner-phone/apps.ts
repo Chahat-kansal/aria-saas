@@ -10,8 +10,8 @@ export interface PhoneApp {
   id: string
   label: string
   href: string
-  color: string
-  icon: string
+  /** long-press: straight to the two or three pages people open most in this area */
+  quick?: { label: string; href: string }[]
   /** decisions in this area badge this icon */
   domain?: Domain
   /** shown to a linked manager too. Dashboard pages are the owner's, so almost none are. */
@@ -22,27 +22,27 @@ const base = (slug: string) => '/owner/' + encodeURIComponent(slug)
 
 export function dockApps(slug: string): PhoneApp[] {
   return [
-    { id: 'aria', label: 'Aria', href: base(slug) + '/aria', color: '#3f9a72', icon: 'Sparkles', member: true },
-    { id: 'messages', label: 'Messages', href: '/dashboard/inbox/conversations', color: '#2f7bff', icon: 'MessageCircle' },
-    { id: 'today', label: 'Today', href: base(slug), color: '#d98a12', icon: 'Sun', member: true },
+    { id: 'aria', label: 'Aria', href: base(slug) + '/aria', member: true },
+    { id: 'messages', label: 'Messages', href: '/dashboard/inbox/conversations' },
+    { id: 'today', label: 'Today', href: base(slug), member: true },
     // Watch only: the phone never rings up a sale. This is the till overview, not the till.
-    { id: 'till', label: 'Till', href: '/dashboard/pos', color: '#0c8f8f', icon: 'Store' },
+    { id: 'till', label: 'Till', href: '/dashboard/pos' },
   ]
 }
 
 export const HOME_APPS: PhoneApp[] = [
-  { id: 'stock', label: 'Stock', href: '/dashboard/inventory', color: '#a9651f', icon: 'Package', domain: 'supply' },
-  { id: 'team', label: 'Team', href: '/dashboard/staff', color: '#7d4df0', icon: 'Users', domain: 'people' },
-  { id: 'bookings', label: 'Bookings', href: '/dashboard/bookings', color: '#e8543f', icon: 'CalendarCheck' },
-  { id: 'loyalty', label: 'Loyalty', href: '/dashboard/loyalty', color: '#e23f7a', icon: 'Heart' },
-  { id: 'money', label: 'Money', href: '/dashboard/finance', color: '#0f9159', icon: 'DollarSign', domain: 'money' },
-  { id: 'reports', label: 'Reports', href: '/dashboard/weekly-reports', color: '#2f6fe0', icon: 'ChartColumn' },
-  { id: 'marketing', label: 'Marketing', href: '/dashboard/marketing', color: '#bd38d3', icon: 'Megaphone', domain: 'growth' },
-  { id: 'customers', label: 'Customers', href: '/dashboard/customers', color: '#1788cf', icon: 'UserRound' },
-  { id: 'invoices', label: 'Invoices', href: '/dashboard/invoices', color: '#566178', icon: 'FileText' },
-  { id: 'reviews', label: 'Reviews', href: '/dashboard/reviews', color: '#c68a00', icon: 'Star' },
-  { id: 'compliance', label: 'Compliance', href: '/dashboard/compliance', color: '#39708c', icon: 'ShieldCheck', domain: 'compliance' },
-  { id: 'settings', label: 'Settings', href: '/dashboard/settings', color: '#6c7587', icon: 'Settings' },
+  { id: 'stock', label: 'Stock', href: '/dashboard/inventory', domain: 'supply', quick: [{ label: 'Count stock', href: '/dashboard/stocktake' }, { label: 'What to reorder', href: '/dashboard/reorder' }, { label: 'Suppliers', href: '/dashboard/suppliers' }] },
+  { id: 'team', label: 'Team', href: '/dashboard/staff', domain: 'people', quick: [{ label: 'Roster', href: '/dashboard/staff/roster' }, { label: 'Leave', href: '/dashboard/staff/leave' }, { label: 'Timesheets', href: '/dashboard/staff/timesheets' }] },
+  { id: 'bookings', label: 'Bookings', href: '/dashboard/bookings' },
+  { id: 'loyalty', label: 'Loyalty', href: '/dashboard/loyalty', quick: [{ label: 'Win back regulars', href: '/dashboard/winback' }, { label: 'Gift cards', href: '/dashboard/gift-cards' }] },
+  { id: 'money', label: 'Money', href: '/dashboard/finance', domain: 'money', quick: [{ label: 'Cash flow', href: '/dashboard/cash-flow' }, { label: 'Profit leaks', href: '/dashboard/profit-leaks' }] },
+  { id: 'reports', label: 'Reports', href: '/dashboard/weekly-reports' },
+  { id: 'marketing', label: 'Marketing', href: '/dashboard/marketing', domain: 'growth', quick: [{ label: 'Aria Studio', href: '/dashboard/studio' }, { label: 'Social posts', href: '/dashboard/social' }] },
+  { id: 'customers', label: 'Customers', href: '/dashboard/customers' },
+  { id: 'invoices', label: 'Invoices', href: '/dashboard/invoices', quick: [{ label: 'Scan a receipt', href: '/dashboard/receipt-scan' }] },
+  { id: 'reviews', label: 'Reviews', href: '/dashboard/reviews' },
+  { id: 'compliance', label: 'Compliance', href: '/dashboard/compliance', domain: 'compliance' },
+  { id: 'settings', label: 'Settings', href: '/dashboard/settings' },
 ]
 
 export type PhoneKind = 'ios' | 'android' | 'other'
@@ -58,14 +58,14 @@ export const PHOTOS = '#photos'
 /** The phone's own apps that a web page is allowed to open. An iPhone has no link that opens an empty dialler. */
 export function systemApps(kind: PhoneKind): PhoneApp[] {
   const all: PhoneApp[] = [
-    { id: 'sys-phone', label: 'Phone', href: 'tel:', color: '#14a44d', icon: 'Phone', member: true },
-    { id: 'sys-sms', label: 'Texts', href: 'sms:', color: '#2f7bff', icon: 'MessageSquareText', member: true },
-    { id: 'sys-mail', label: 'Email', href: 'mailto:', color: '#5158dd', icon: 'Mail', member: true },
-    { id: 'sys-camera', label: 'Camera', href: CAMERA, color: '#4c5468', icon: 'Camera', member: true },
-    { id: 'sys-photos', label: 'Photos', href: PHOTOS, color: '#dd5596', icon: 'Image', member: true },
-    { id: 'sys-maps', label: 'Maps', href: 'https://www.google.com/maps', color: '#0e9470', icon: 'MapPin', member: true },
-    { id: 'sys-calendar', label: 'Calendar', href: 'https://calendar.google.com', color: '#dd6510', icon: 'Calendar', member: true },
-    { id: 'sys-web', label: 'Web', href: 'https://www.google.com', color: '#0b9db0', icon: 'Globe', member: true },
+    { id: 'sys-phone', label: 'Phone', href: 'tel:', member: true },
+    { id: 'sys-sms', label: 'Texts', href: 'sms:', member: true },
+    { id: 'sys-mail', label: 'Email', href: 'mailto:', member: true },
+    { id: 'sys-camera', label: 'Camera', href: CAMERA, member: true },
+    { id: 'sys-photos', label: 'Photos', href: PHOTOS, member: true },
+    { id: 'sys-maps', label: 'Maps', href: 'https://www.google.com/maps', member: true },
+    { id: 'sys-calendar', label: 'Calendar', href: 'https://calendar.google.com', member: true },
+    { id: 'sys-web', label: 'Web', href: 'https://www.google.com', member: true },
   ]
   return kind === 'ios' ? all.filter(a => a.id !== 'sys-phone') : kind === 'other' ? all.filter(a => a.id !== 'sys-phone' && a.id !== 'sys-sms') : all
 }
@@ -103,8 +103,17 @@ export function readArrangement(raw: string | null): Arrangement {
   } catch { return EMPTY }
 }
 
-/** Rows of icons a turned page can hold, from its height and the size of an icon. Label and gap add 42, the top margin 20. */
-export const rowsThatFit = (height: number, icon: number) => Math.max(2, Math.min(6, Math.floor((height - 2) / (icon + 42))))
+/** How many rows a page holds and the gap between them, from its height and the height of one icon with its name. */
+export function fitRows(height: number, row: number): { rows: number; gap: number } {
+  const rows = Math.max(3, Math.min(8, Math.floor((height + 10) / (row + 10)) || 3))
+  return { rows, gap: Math.max(6, Math.min(26, Math.floor((height - rows * row) / (rows - 1)) || 6)) }
+}
+/** Home screen pages. `tops[i]` is how many rows the cards at the top of page i take. Nothing is ever cut off: the pages turn sideways. */
+export function paginate<T>(items: T[], rows: number, tops: number[]): T[][] {
+  const out: T[][] = []
+  for (let i = 0, p = 0; i < items.length || p < tops.length; p++) { const n = Math.max(1, rows - (tops[p] ?? 0)) * 4; out.push(items.slice(i, i + n)); i += n }
+  return out
+}
 export const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
 /** Show the glance screen when the phone was last used a while ago, not on every tap back to home. */
