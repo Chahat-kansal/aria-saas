@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { ONE_MOMENT, WHOLE_MS, patientFetch, type Watch } from '@/lib/auth/patient-fetch'
+import { ONE_MOMENT, WHOLE_MS, briefFetch, patientFetch, type Watch } from '@/lib/auth/patient-fetch'
 import { countVerifiedFactors, decodeJwtPayload, safeRedirectPath, sessionSatisfiesMfa } from '@/lib/auth/strong-auth'
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -113,7 +113,7 @@ async function guard(request: NextRequest, watch: Watch): Promise<NextResponse> 
     pathname.startsWith('/chat') ||
     pathname.startsWith('/settings')
 
-  function makeSupabase() {
+  function makeSupabase(ask = patientFetch(watch)) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
     if (!url || !key) throw new Error('middleware: NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY not configured')
@@ -121,7 +121,7 @@ async function guard(request: NextRequest, watch: Watch): Promise<NextResponse> 
       url,
       key,
       {
-        global: { fetch: patientFetch(watch) },
+        global: { fetch: ask },
         cookies: {
           getAll() { return request.cookies.getAll() },
           setAll(cookiesToSet) {
@@ -221,7 +221,9 @@ async function guard(request: NextRequest, watch: Watch): Promise<NextResponse> 
     const isAlwaysAllowed = ALWAYS_ALLOWED.some(p => pathname.startsWith(p))
 
     if (!isAlwaysAllowed && pathname.startsWith('/dashboard')) {
-      const supabase = makeSupabase()
+      // STALL-2 — the person is already let in here; these two reads only label the answer with the trial. On 2 Jan at 1:12 am the database
+      // was full, and a page that had passed its check waited 16 seconds for this label and then showed "One moment" instead of opening.
+      const supabase = makeSupabase(briefFetch(watch))
       const { data: activeBizRow } = await supabase
         .from('user_active_business')
         .select('business_id')

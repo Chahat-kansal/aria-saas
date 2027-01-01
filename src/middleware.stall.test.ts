@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const state = { mode: 'out' as 'out' | 'in' | 'stuck' | 'dead', fetch: null as null | typeof fetch }
+const state = { mode: 'out' as 'out' | 'in' | 'stuck' | 'dead', label: 'none' as 'none' | 'stuck' | 'ended', fetch: null as null | typeof fetch }
 vi.mock('@supabase/ssr', () => ({
   createServerClient: (_u: string, _k: string, o: { global?: { fetch?: typeof fetch } }) => {
-    state.fetch = o.global?.fetch ?? null
+    const own = o.global?.fetch ?? null; state.fetch = own
     return {
       auth: {
         getUser: async () => {
@@ -15,17 +15,21 @@ vi.mock('@supabase/ssr', () => ({
         },
         getSession: async () => ({ data: { session: null }, error: null }),
       },
-      from: () => { const q: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'limit', 'order']) q[k] = () => q; q.maybeSingle = async () => ({ data: null, error: null }); return q },
+      from: () => { const q: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'limit', 'order']) q[k] = () => q; q.maybeSingle = async () => {
+        if (state.label === 'ended') return { data: { id: 'b1', business_id: 'b1', subscription_status: 'trial', trial_ends_at: '2020-01-01' }, error: null }
+        if (state.label === 'stuck') return own!('https://x.supabase.co/rest/v1/businesses').then(() => ({ data: null, error: null }), () => ({ data: null, error: { message: 'aborted' } }))
+        return { data: null, error: null }
+      }; return q },
     }
   },
 }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ ok: true, reset: 0 }) }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: {} }))
 import { middleware } from './middleware'
-import { patientFetch } from './lib/auth/patient-fetch'
+import { briefFetch, patientFetch } from './lib/auth/patient-fetch'
 
 const go = (path: string) => middleware(new NextRequest(new URL(path, 'https://ariaos.site')))
-beforeEach(() => { process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co'; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'; vi.spyOn(console, 'error').mockImplementation(() => {}) })
+beforeEach(() => { state.label = 'none'; process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co'; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'; vi.spyOn(console, 'error').mockImplementation(() => {}) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('a stuck sign-in check', () => {
@@ -46,6 +50,28 @@ describe('a stuck sign-in check', () => {
   it('the till and the login page open anyway', async () => {
     vi.useFakeTimers(); state.mode = 'stuck'
     for (const path of ['/pos/terminal', '/login', '/']) { const p = go(path); await vi.advanceTimersByTimeAsync(18_001); expect((await p).status).toBe(200) }
+  })
+})
+
+describe('STALL-2: the trial label', () => {
+  const hang = (_: unknown, i?: RequestInit) => new Promise<Response>((_ok, no) => { if (i!.signal!.aborted) return no(i!.signal!.reason); i!.signal!.addEventListener('abort', () => no(i!.signal!.reason)) })
+  it('a full database does not keep a checked person out: the page opens without the label', async () => {
+    state.mode = 'in'; state.label = 'stuck'; const ask = vi.fn(hang); vi.stubGlobal('fetch', ask)
+    const began = Date.now(), r = await go('/dashboard/approvals')
+    expect(r.status).toBe(200); expect(r.headers.get('location')).toBeNull(); expect(r.headers.get('x-trial-expired')).toBeNull()
+    expect(Date.now() - began).toBeLessThan(4_000); expect(ask.mock.calls.length).toBeLessThanOrEqual(2)
+  }, 20_000)
+  it('the label is still there when the database answers', async () => {
+    state.mode = 'in'; state.label = 'ended'; expect((await go('/dashboard')).headers.get('x-trial-expired')).toBe('1')
+  })
+  it('a full database still never opens a page whose check failed', async () => {
+    state.mode = 'dead'; state.label = 'stuck'; vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('stuck') }))
+    expect((await go('/dashboard/approvals')).status).toBe(503)
+  })
+  it('a new token is never cut short by it', async () => {
+    const w = { slow: false }, f = briefFetch(w, ((_u: unknown, i?: RequestInit) => new Promise<Response>((ok, no) => { i!.signal!.addEventListener('abort', () => no(new Error('cut'))); setTimeout(() => ok(new Response('token')), 60) })) as typeof fetch, 10)
+    expect(await (await f('https://x', { method: 'POST' })).text()).toBe('token')
+    await expect(f('https://x')).rejects.toThrow('cut'); expect(w.slow).toBe(false)
   })
 })
 

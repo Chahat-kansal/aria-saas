@@ -17,5 +17,21 @@ export function patientFetch(watch: Watch, ask: typeof fetch = (...a) => fetch(.
   }
 }
 
+/**
+ * STALL-2 (2 Jan 2027) — for a read the page can do without (the trial label). All such reads on one page share `LABEL_MS`, asked once each, and
+ * giving up never marks the check as slow. Anything that changes something (a new token) still goes the patient way, so a token is never lost.
+ */
+export const LABEL_MS = 2_000
+export function briefFetch(watch: Watch, ask: typeof fetch = (...a) => fetch(...a), ms = LABEL_MS): typeof fetch {
+  const patient = patientFetch(watch, ask)
+  let whole: AbortSignal | undefined
+  return async (input, init) => {
+    const method = (init?.method ?? 'GET').toUpperCase()
+    if (method !== 'GET' && method !== 'HEAD') return patient(input, init)
+    whole ??= AbortSignal.timeout(ms)
+    return ask(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, whole]) : whole })
+  }
+}
+
 /** Shown instead of the login page when the check could not be made. It tries again by itself; nobody is let in and nobody is signed out. */
 export const ONE_MOMENT = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="3"><title>One moment</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#faf9f5;color:#1c2b22;font:17px/1.5 system-ui,sans-serif;text-align:center}main{padding:24px;max-width:320px}a{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:999px;background:#2d5240;color:#fff;text-decoration:none}</style></head><body><main><p>This is taking longer than it should. You have not been signed out. Trying again in a few seconds.</p><a href="">Try now</a></main></body></html>`

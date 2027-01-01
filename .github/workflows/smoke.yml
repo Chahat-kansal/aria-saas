@@ -63,6 +63,11 @@ on:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
+    # STALL-2 — e2e-local and smoke both use the live database, so for one commit they take turns. Exactly two jobs share this lane on
+    # purpose: GitHub keeps one waiting and CANCELS an older one when a third arrives, so do not add another job to it.
+    concurrency:
+      group: live-database-${{ github.event_name }}-${{ github.sha }}
+      cancel-in-progress: false
     # CI-REDIS-1 — the login limiter counts in a throwaway Redis that lives and dies with this job.
     # It used to share one hosted Upstash database through two GitHub secrets; that database went
     # away on 18 Dec 2026, Vercel was moved to a new one, these secrets were not, and every login in
