@@ -7,13 +7,13 @@ Branch ms-watch, not pushed. No database change, no model call, nothing sent, ch
 - **M96.** Owner's phone, Today, "See each sale". The push is off until the owner turns it on; smallest sale ($50 to start) and quiet hours (9 pm to 7 am to start) are theirs to set; at most one message every 5 minutes. New timed job: `/api/cron/live-sales`.
 - **M95b.** "Play today's minute" on the page after Close the day. Figures come from `loadMoney`, as on Made today. On a till it is there only when the owner or a manager is signed in with their PIN.
 - **M54.** A total for each kind of thing waiting. What gives no amount is named. Approving is unchanged.
-- **M102b.** Early fraud warnings and disputes on online orders, through both signed addresses, read again from Stripe, matched to the order, shown in Needs you with the date to answer by. Nothing is refunded.
+- **M102b.** Early fraud warnings and disputes on online orders, invoices, payment links, booking deposits, gift cards and top-ups, through both signed addresses, read again from Stripe, and matched in one place (`thingFor`). One that fits nothing is still shown, with its amount and date. Shown in Needs you with the date to answer by. Nothing is refunded.
 
 **Who sees the facts about people and the live list:** the owner, and a manager with "View reports" ticked.
 
 **Found and fixed:** the Cashier report showed 0 cancelled sales and 0 drawer openings for everybody. It read `pos_action_log`, which nothing writes those to. It now reads `pos_audit_log`, and counts discounts taken off a line.
 
-**Not done:** disputes on invoices, payment links, deposits, gift cards and top-ups are not matched. An end-of-day markdown is saved like any discount, so it counts as one; the page says so. A cancelled sale, refund or drawer opening can only be compared from the day the till began to write it down.
+**Not done:** a dispute on Aria's own account (payments from before a shop connected its Stripe) has to be answered by Aria; the card tells the owner to contact Aria. An end-of-day markdown is saved like any discount, so it counts as one; the page says so. A cancelled sale, refund or drawer opening can only be compared from the day the till began to write it down.
 
 **Proof:** the real app on the pretend shop at 384 and 1280 (`scripts/phone-pass/watch-flow.mjs`), pictures looked at. Eight deliberate breaks each turned a test red. Not proved: a push arriving on a real phone, the sound, a real message from Stripe, the speed for a very busy shop.
 
