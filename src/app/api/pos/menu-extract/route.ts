@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { NextRequest, NextResponse } from 'next/server'
+import { aiFetch } from '@/lib/ai/outbound'
 import sharp from 'sharp'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { callGemini } from '@/lib/aria/providers/gemini'
@@ -71,7 +72,7 @@ async function callOpenAIVision(imageBase64: string, mimeType: string): Promise<
   if (!apiKey) throw new Error('no_openai_key')
 
   const { default: OpenAI } = await import('openai')
-  const openai = new OpenAI({ apiKey })
+  const openai = new OpenAI({ apiKey, fetch: aiFetch as never })
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const content: any[] = [

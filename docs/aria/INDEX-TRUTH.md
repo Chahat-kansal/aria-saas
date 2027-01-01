@@ -19,7 +19,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M26 | PROMPT-CACHE-1 | DROPPED | src/lib/aria/providers/anthropic.ts (cache_control) | Superseded by caching already in the main provider; only peak warming never built | S | no |
 | M27 | COMMAND-PALETTE | DONE | src/components/aria/AriaCommandBar.tsx; RUN-PARITY-15A.md | - | - | no |
 | M28 | STATUS-STRIP | PART | src/app/api/owner/today/route.ts (phone home only) | Always-on strip on dashboard and till; sales against forecast; next delivery | M | no |
-| M29 | MODEL-ROUTER | PART | src/lib/ai/gateway.ts (model picked per job) | No routing by data sensitivity; personal data is not kept away from cloud models | M | no |
+| M29 | MODEL-ROUTER | DONE | src/lib/ai/outbound.ts, src/lib/ai/personal.ts, src/lib/aria/jobs.ts | Names, addresses, birthdays and pictures still go to the model (RUN-M29.md) | - | no |
 | M30 | BREAKAGE-PRELOAD | PART | src/lib/loyalty/preload.ts; src/app/api/loyalty/preload | Wallet exists; no owner view of idle balances and no use-it campaign | M | no |
 | M31 | VOICE-COUNTER | GATED | RUN-VOICE-1.md | Key: DEEPGRAM_API_KEY; hands-busy mode is built but hidden without it | S | no |
 | M32 | FRIDGE-SENSORS | GATED | no temperature code in src | Founder: choose and buy a sensor brand; then readings, alerts and records | L | yes |

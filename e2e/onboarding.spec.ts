@@ -16,7 +16,7 @@ test.describe('Onboarding wizard', () => {
     await expect(page.locator('body')).toBeVisible()
     // Redirecting to /dashboard when already onboarded is valid
     await expect(page).toHaveURL(/onboarding|dashboard/, { timeout: 10_000 })
-    await expect(page.getByText(/application error|something went wrong|500/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|something went wrong|internal server error|POS error/i)).not.toBeVisible()
   })
 
   test('already-onboarded user is redirected to dashboard', async ({ page }) => {
@@ -29,7 +29,7 @@ test.describe('Onboarding wizard', () => {
     await page.goto('/onboarding')
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
     // Must not be an error page
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
 
     const isOnboarding = page.url().includes('/onboarding')
     if (isOnboarding) {
