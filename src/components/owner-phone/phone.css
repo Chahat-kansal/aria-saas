@@ -3,7 +3,7 @@
    never for content; colour means the area (icons.tsx). Text sizes: 34 title, 20 heading, 17 body, 15 detail, 12 icon names. */
 /* --sat and --sab: how tall the phone's own bars are. The Android app tells the page (--aria-top, --aria-bottom); everywhere else the browser does. */
 .ap{--wi:#fff;--sh:0 1px 6px #0006;--sat:var(--aria-top,env(safe-area-inset-top,0px));--sab:var(--aria-bottom,env(safe-area-inset-bottom,0px));--is:clamp(48px,min(15.4vw,7.6dvh),64px);--mx:max(20px,6.9vw);--row:calc(var(--is) + 21px);--bg:#f2f2f7;--cell:#fff;--ink:#000;--mu:#5b5b61;--sep:#3c3c4333;--fill:#7676801f;--acc:#2b7558;--bad:#d32f2b;--tile:#fff;--glyph:#2b2f37;--on:#fff;
-position:fixed;inset:0;z-index:40;overflow:hidden;background:#1a5557;color:#fff;font:400 17px/22px -apple-system,BlinkMacSystemFont,var(--font-phone),system-ui,sans-serif;letter-spacing:-.02em;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+position:fixed;inset:0;z-index:40;overflow:hidden;overflow:clip;background:#1a5557;color:#fff;font:400 17px/22px -apple-system,BlinkMacSystemFont,var(--font-phone),system-ui,sans-serif;letter-spacing:-.02em;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
 @media (prefers-color-scheme:dark){:is(.ap):not([data-theme=light]){--bg:#1c1c1e;--cell:#2c2c2e;--ink:#fff;--mu:#aeaeb4;--sep:#54545899;--fill:#7676803d;--acc:#7fd0ad;--bad:#ff7a73;--tile:#2a2d31;--on:#636368;--glyph:#f2f3f5;background:#0d1c22;color-scheme:dark}}
 :is(.ap)[data-theme=dark]{--bg:#1c1c1e;--cell:#2c2c2e;--ink:#fff;--mu:#aeaeb4;--sep:#54545899;--fill:#7676803d;--acc:#7fd0ad;--bad:#ff7a73;--tile:#2a2d31;--on:#636368;--glyph:#f2f3f5;background:#0d1c22;color-scheme:dark}
 :where(.ap button,.ap input){font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;margin:0}:where(.ap button){cursor:pointer;text-align:left}
@@ -19,7 +19,7 @@ position:fixed;inset:0;z-index:40;overflow:hidden;background:#1a5557;color:#fff;
 @media (prefers-reduced-transparency:reduce){.ap-gl{background:#2c5a5c;}}
 /* icons */
 .ap-ic{position:relative;display:block;width:var(--is);height:var(--is);flex:none}.ap-ic.s{width:30px;height:30px}.ap-i{display:block;flex:none}.ap-ic>.ap-i{width:100%;height:100%}
-.ap-ic img{width:100%;height:100%;object-fit:cover;border-radius:25%}
+.ap-ic img{width:100%;height:100%;object-fit:cover;object-view-box:inset(3.5%);border-radius:25%}
 .ap-n{position:absolute;top:-7px;right:-7px;min-width:23px;height:23px;border-radius:12px;background:#dd2c2c;color:#fff;font-size:14px;font-weight:500;line-height:23px;text-align:center;padding:0 6px;letter-spacing:0}
 .ap-ring{position:absolute;inset:-9%;width:118%;height:118%;overflow:visible}.ap-ring path{transition:stroke-dasharray .5s}.ap-ring[data-turning] path{animation:ap-dash 2.4s linear infinite}@keyframes ap-dash{to{stroke-dashoffset:-100}}
 .ap-app{display:block;width:var(--is)}.ap-app .ap-ic{transition:transform .28s cubic-bezier(.3,1.5,.5,1)}.ap-app:active .ap-ic{transform:scale(.9);transition-duration:.08s}.ap button.ap-app{text-align:center}.ap-app>span:last-child{font-size:12px;font-weight:500;line-height:16px;letter-spacing:0;margin:5px -11px 0;display:block;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ap-app:active .ap-i,.ap-app:active img{filter:brightness(.72)}

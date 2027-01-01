@@ -58,11 +58,11 @@ export const AppWindows = forwardRef<Deck, { who: string; home: RefObject<HTMLEl
       // the frame of a page is not a page: wait for something to read in it, though not for ever
       const main = d?.getElementById('main-content'), filled = !main || (main.textContent ?? '').trim().length > 24 || performance.now() - t0 > 6000
       if (root && filled && w && pathOf(w.location.pathname) === pathOf(href)) {
-        window.clearInterval(t)
+        window.clearInterval(t); box.removeAttribute('data-lost')
         const c = getComputedStyle(root).backgroundColor, n = (c.match(/[\d.]+/g) ?? []).map(Number), solid = n.length >= 3 && (n[3] ?? 1) > 0.5, light = solid ? n[0] * 0.3 + n[1] * 0.59 + n[2] * 0.11 > 140 : true
         box.style.setProperty('--top', solid ? c : light ? '#fff' : '#0f0f13'); tint.current.set(id, light); if (top.current === id && modeNow.current === 'app') onTint(light)
         window.setTimeout(() => box.setAttribute('data-up', ''), 50)
-      } else if (performance.now() - t0 > 15_000) { window.clearInterval(t); box.setAttribute('data-lost', '') }
+      } else if (performance.now() - t0 > 15_000 && !box.hasAttribute('data-lost')) box.setAttribute('data-lost', '') // it may still come: keep looking
     }, 40)
     waits.current.set(id, t)
   }, [onTint])

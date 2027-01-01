@@ -105,7 +105,17 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const show = (n: Layer, p = 0) => { if (layerNow.current && layerNow.current !== n) { panel.current!.grab(); panel.current!.p = 1; p = 1 } layerNow.current = n; if (n === 'library') setQ(''); panel.current!.grab(); panel.current!.p = p; setMenu(null); setLayer(n) }
   // a panel that is not drawn yet starts to move as soon as it is
   const openPanel = (n: Layer) => { const same = layerNow.current === n; show(n); if (same) panel.current!.go(true); else going.current = true }
-  const shut = useCallback(() => panel.current!.go(false), [])
+  /** The keyboard goes before the panel does. A search box that still has the keyboard while it slides away makes the browser drag the whole phone after it. */
+  const quiet = () => (document.activeElement as HTMLElement | null)?.blur?.()
+  const shut = useCallback(() => { quiet(); panel.current!.go(false) }, [])
+  // and nothing may ever scroll the phone itself: its home screen would be left half way up
+  useEffect(() => {
+    const r = root.current
+    if (!r) return
+    const back = () => { for (const e of [r, home.current]) if (e && (e.scrollTop || e.scrollLeft)) e.scrollTo(0, 0) }
+    back(); r.addEventListener('scroll', back, { capture: true, passive: true }); window.visualViewport?.addEventListener('resize', back)
+    return () => { r.removeEventListener('scroll', back, { capture: true }); window.visualViewport?.removeEventListener('resize', back) }
+  }, [])
   const going = useRef(false)
   useLayoutEffect(() => { const s = panel.current!; if (going.current) { going.current = false; s.set(s.p); s.go(true) } else if (layer) s.set(s.grab()) }, [layer, warm])
   // a panel that opens is where reading and the keyboard carry on
@@ -353,7 +363,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     }
   }
   const slidePanel = (s: Slider, size: number, sign: 1 | -1, open?: Layer): Drag => {
-    if (open) show(open)
+    if (open) show(open); else quiet()
     const p0 = s.grab()
     return { move: (_x, dy) => { const p = p0 + (sign * dy) / size; s.set(p > 1 ? 1 + rubber(p - 1, 0.12) * (open === 'library' || layerNow.current === 'library' ? 0 : 0.3) : Math.max(0, p)) }, end: (_x, vy) => s.release((sign * vy) / size, p0) }
   }

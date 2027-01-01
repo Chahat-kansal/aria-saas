@@ -81,3 +81,4 @@ He sent a video of ten Android launchers ("a combo of all these... features, ani
 - An app's cover lifted when the page's frame existed, seconds before anything was in it: it waits for something to read. The cover is the home screen's own colour, not the app's, with a thin line if it takes longer than a second.
 - The two round buttons of the dashboard run off a phone's edge: folded away inside the phone, as Canopy does.
 - His real apps' icons were square beside Aria's rounded ones; two cards were both called Today; some decisions had stars in the text or no name.
+- 7:52 am, a screenshot with the home screen pushed up by a keyboard's height: Search was pulled away while the keyboard was open, and the browser scrolled the phone itself to keep the box in view. The keyboard now goes first, the phone cannot be scrolled (`overflow: clip`), and anything that still moves it is put back.
