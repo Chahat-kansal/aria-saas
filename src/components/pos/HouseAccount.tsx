@@ -8,8 +8,12 @@ import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
 import { tillAsk, type TillAccount, type TillAsk } from '@/lib/accounts/rules'
 import type { UnsavedSales } from '@/lib/pos/unsaved-sales'
 
+/** What of a sale goes on the account: all of it, or some shares of a split bill. */
+export function onAccountCents(s: { payment_method: string; total: number; shares?: Array<{ method: string; amount: number }> }): number {
+  let n = s.payment_method === 'account' ? Math.round(s.total * 100) : 0; for (const x of s.shares ?? []) if (x.method === 'account') n += Math.round(x.amount * 100); return n
+}
 export interface House { account: TillAccount | null; ask: (total: number) => TillAsk | null; sold: (customerId: string, cents: number, ref: string) => void; find: (q: string) => TillAccount[] }
-export function useHouseAccounts(o: { on: boolean; customerId: string | null; load: () => Promise<Response>; sales: UnsavedSales | null }): House {
+export function useHouseAccounts(o: { on: boolean; customerId: string | null; load: () => Promise<Response>; sales: UnsavedSales | null; /** The phone till keeps its unsent sales in its own list. */ unsent?: () => Array<{ ref: string; customerId: string | null; cents: number }> }): House {
   const [list, setList] = useState<{ rows: TillAccount[]; at: number } | null>(null), [live, setLive] = useState(false)
   const sold = useRef<Array<{ id: string; cents: number; ref: string; at: number }>>([]), now = useRef(o); now.current = o
   const fetchList = useCallback(() => {
@@ -32,7 +36,8 @@ export function useHouseAccounts(o: { on: boolean; customerId: string | null; lo
       if (!account || !list) return null
       let waiting = 0
       const counted = new Set<string>()
-      for (const s of now.current.sales?.all() ?? []) if (s.state !== 'saved' && s.after.payment_method === 'account' && s.after.customer?.id === account.id) { counted.add(s.ref); waiting += Math.round(s.after.total * 100) }
+      for (const s of now.current.sales?.all() ?? []) { const cents = s.state !== 'saved' && s.after.customer?.id === account.id ? onAccountCents(s.after) : 0; if (cents > 0) { counted.add(s.ref); waiting += cents } }
+      for (const s of now.current.unsent?.() ?? []) if (s.customerId === account.id) { counted.add(s.ref); waiting += s.cents }
       for (const s of sold.current) if (s.id === account.id && s.at > list.at && !counted.has(s.ref)) waiting += s.cents
       return tillAsk(account, Math.round(total * 100), waiting, list.at, live && navigator.onLine !== false, Date.now())
     },

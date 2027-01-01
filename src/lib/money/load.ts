@@ -15,6 +15,7 @@ import { loadTeamDays } from '@/lib/staff/rostered'
 import { shiftInstant } from '@/lib/staff/roster-shape'
 import { paidOn } from '@/lib/staff/pay-paid-notes'
 import { loadSuper } from '@/lib/staff/super-due-load'
+import { keptDeposits } from '@/lib/bookings/deposit-store'
 import { tradingDate } from './trading-day'
 import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
 
@@ -71,7 +72,7 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
       .then(q => rows<{ staff_member_id: string | null; staff_id: string | null; staff_name: string | null; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked: number | null; pay_rate_cents: number | null; total_pay_cents: number | null; outlet_id: string | null }>('pos_timesheets', q)),
     loadTeamDays(businessId, first, addDaysYmd(day, 1), tz),
   ])
-  const [origins, putBack] = await Promise.all([originals(businessId, sold), returnedToStock(businessId, sold)])
+  const [origins, putBack, kept] = await Promise.all([originals(businessId, sold), returnedToStock(businessId, sold), keptDeposits(businessId, a, z)])
 
   // Each shop's own cost of an item; a sale with no shop on it uses the business's cost.
   const books = new Map<string | null, Map<string, ResolvedCost>>()
@@ -105,7 +106,7 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
   const sales: MoneySale[] = sold.map(s => ({ id: s.id, total: Number(s.total_amount) || 0, at: Date.parse(s.created_at), outlet_id: s.outlet_id ?? null, refund: s.refund, card: s.refund ? 0 : cardPart(s), tax: s.refund ? refundTax(s, origins, noTax) : saleGstOf(s) }))
   const x: MoneyInput = {
     sales, items: moneyItems, work, fixed: fixedCosts(expenses), shut: hours.length ? hours.filter(h => h.is_closed).map(h => h.day_of_week) : null, card_fee_pct: typed.card_fee_pct,
-    has_staff: staff.some(s => !s.status || s.status === 'active'), bounds, now: now.getTime(),
+    has_staff: staff.some(s => !s.status || s.status === 'active'), bounds, now: now.getTime(), kept: kept.map(k => ({ at: Date.parse(k.at), cents: k.cents })),
   }
   const weekday = WEEKDAYS[new Date(day + 'T12:00:00Z').getUTCDay()], yesterday = addDaysYmd(day, -1)
   const shops = outlets.length > 1 ? [...outlets.map(o => ({ name: o.name, today: madeIn(x, 'shop', o.name, day, day, o.id) })), { name: 'No shop recorded', today: madeIn(x, 'shop', 'No shop recorded', day, day, null) }].filter((s, i) => i < outlets.length || s.today.transactions > 0 || s.today.costs > 0) : []

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { keptOn } from '@/lib/money/kept'
 import { readDay } from '@/lib/pos/close-day-server'
 
 const Query = z.object({ id: z.string().uuid().optional(), list: z.string().optional() })
@@ -30,6 +31,8 @@ async function _GET(req: Request, _c: unknown, { supabase, businessId }: Busines
   ])
   if (session.error ?? late.error) return NextResponse.json({ error: (session.error ?? late.error)!.message }, { status: 500 })
   const not_done = (late.data ?? []).map(r => r.metadata as { label?: string; not_done?: string }).filter(m => m.not_done).map(m => `${m.label ?? 'One thing'}: ${m.not_done}`)
-  return NextResponse.json({ report, register: session.data ?? null, not_done })
+  // MS-BOOK — deposits kept that trading day, as its own line: they are not sales and not in the register's count.
+  const kept = await keptOn(businessId, String(data!.created_at)).catch((e: Error) => { console.error('[close-day] kept deposits not read:', e.message); return null })
+  return NextResponse.json({ report, register: session.data ?? null, not_done, kept_deposits: kept })
 }
 export const GET = withBusinessContext('pos/close-day', _GET)

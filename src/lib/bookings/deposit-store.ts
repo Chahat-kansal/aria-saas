@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRowsFor } from '@/lib/pos/read-all'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import type { GiftCardResult } from '@/lib/pos/gift-card'
+import { NO_SHOW_REASON } from './no-show'
 import { amount, HOLD_MIN, leftOn, normaliseDeposits, type Deposit, type DepositsDoc } from './deposit-rules'
 
 export const loadDeposits = async (bid: string): Promise<DepositsDoc> => normaliseDeposits((await loadDoc(bid, 'booking_deposits')).config)
@@ -80,4 +81,18 @@ export async function endHolds(bid: string, now = new Date()): Promise<void> {
   const { error } = await supabaseAdmin.from('bookings').update({ status: 'cancelled', cancellation_reason: NOT_PAID, cancelled_at: now.toISOString(), updated_at: now.toISOString() })
     .eq('business_id', bid).eq('status', 'pending').eq('source', 'public_form').eq('deposit_paid', false).gt('deposit_amount', 0).lt('created_at', new Date(now.getTime() - HOLD_MIN * 60_000).toISOString())
   if (error) console.error('[deposits] unpaid bookings not released:', error.message)
+}
+
+export interface Kept { id: string; name: string; cents: number; at: string; no_show: boolean }
+/**
+ * Deposits the shop has earned: the guest did not come, or cancelled too late. Worked out each time from the deposit and its booking, so one that is sent back after all is
+ * gone from here, and one that came off a bill was never here. Counted on the moment the booking was called off. Not a sale.
+ */
+export async function keptDeposits(bid: string, from: string, to: string): Promise<Kept[]> {
+  const d = await loadDeposits(bid), mine = Object.entries(d.deposits).filter(([, x]) => !x.owed && leftOn(x) > 0); if (!mine.length) return []
+  const { data, error } = await allRowsFor(mine.map(([id]) => id), some => supabaseAdmin.from('bookings').select('id, customer_name, status, cancellation_reason, cancelled_at').eq('business_id', bid).in('id', some).order('id'))
+  if (error) throw new Error('bookings read failed: ' + error.message)
+  return ((data ?? []) as Array<{ id: string; customer_name: string | null; status: string | null; cancellation_reason: string | null; cancelled_at: string | null }>)
+    .filter(b => b.status === 'cancelled' && !!b.cancelled_at && Date.parse(b.cancelled_at) >= Date.parse(from) && Date.parse(b.cancelled_at) < Date.parse(to))
+    .map(b => ({ id: b.id, name: b.customer_name || 'No name', cents: leftOn(d.deposits[b.id]), at: b.cancelled_at!, no_show: b.cancellation_reason === NO_SHOW_REASON }))
 }

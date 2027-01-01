@@ -1,13 +1,14 @@
 /**
  * MS-MONEY (M93d) — a refund made inside Stripe, read back into Aria. Stripe's signed message only says "look again": the refunds themselves are then read from
  * Stripe, so a late, repeated or out-of-order message changes nothing. Each refund has Stripe's own id, which the database takes once. Refunds Aria sent are marked
- * and are written down by refund.ts, not here. Orders only: a gift card or top-up refunded in Stripe is not matched. Server only.
+ * and are written down by refund.ts, not here. Orders and booking deposits: a gift card or top-up refunded in Stripe is not matched. Server only.
  */
 import { NextResponse } from 'next/server'
 import type Stripe from 'stripe'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRows } from '@/lib/pos/read-all'
 import { processReturn } from '@/lib/pos/return-engine'
+import { readBackDeposit } from '@/lib/bookings/deposit-pay'
 import { closeOwed, cardMoney, isOver, PAID_COLUMNS, raiseOwed, type PaidOrder } from './owed'
 import { changeShop, findPayment, isShopsAccount, refundsOf, wrongMode, type Refunded } from './shop-stripe'
 
@@ -23,6 +24,13 @@ export async function refundChanged(event: Stripe.Event): Promise<NextResponse> 
     const { data, error } = await supabaseAdmin.from('pos_online_orders').select(COLS).eq('stripe_payment_intent_id', pi).limit(1).maybeSingle()
     if (error) throw new Error('order not read: ' + error.message)
     const o = data as unknown as Order | null
+    if (!o) {
+      // MS-BOOK — a booking deposit, by the payment it was confirmed with.
+      const { data: bk, error: bkErr } = await supabaseAdmin.from('bookings').select('id, business_id').eq('stripe_payment_intent_id', pi).limit(1).maybeSingle()
+      if (bkErr) throw new Error('booking not read: ' + bkErr.message)
+      const b = bk as { id: string; business_id: string } | null
+      if (b && (!event.account || await isShopsAccount(b.business_id, event.account))) return NextResponse.json({ ok: true, result: await readBackDeposit(b.business_id, b.id) })
+    }
     if (!o || (event.account && !(await isShopsAccount(o.business_id, event.account)))) return NextResponse.json({ ok: true, ignored: 'no order of this shop’s' })
     return NextResponse.json({ ok: true, result: await readBack(o) })
   } catch (e) { console.error('[read-back] not finished, Stripe will send it again:', (e as Error).message); return NextResponse.json({ error: 'not finished' }, { status: 500 }) }

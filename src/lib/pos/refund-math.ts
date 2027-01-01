@@ -58,6 +58,8 @@ export function tendersOf(sale: RefundSaleRow, payments: Array<{ method: string;
   if (payments.length > 0) for (const p of payments) add(p.method, p.amount != null ? Math.abs(c(p.amount)) : Math.abs(Number(p.amount_cents) || 0))
   else if (tenderOf(sale) === 'split') {
     add(codeTender(sale.gift_card_code), Math.abs(c(sale.gift_card_amount))); add('cash', Math.abs(c(sale.split_cash))); add('card', Math.abs(c(sale.split_card)))
+    // MS-BOOK — a split with a part on a trade account says so in its subtype; that part is what the other columns do not explain.
+    if (sale.payment_subtype === 'account') { let told = 0; for (const n of Object.values(out)) told += c(n); add('account', Math.max(0, total - told)) }
   } else add(tenderOf(sale), total)
   return out
 }

@@ -161,7 +161,7 @@ describe('M22 sale path — processSale never waits for the network', () => {
       unsavedRef: { current: createUnsavedSales({ send: b => terminalActions.sendSale(b), afterSave: async () => {}, currentBusiness: () => 'b1' }) },
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
-      businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
+      businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, accountTokenRef: { current: null }, onAccountCents: () => 0, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
       sayBigDiscount: () => {}, manualDiscountAmt: 0, // M95: says nothing unless the owner turned it on (announce.test.ts)
       sentPrice: () => ({}), // M107: nothing for an ordinary line (customer-price.test.ts)
       hw: { sold: () => events.push('printer and drawer') }, // M66: after everything, and nothing waits for it

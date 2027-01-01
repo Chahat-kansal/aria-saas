@@ -9,10 +9,10 @@ import { allRowsFor } from '@/lib/pos/read-all'
 import { publicOrigin } from '@/lib/public/site-url'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { shiftInstant } from '@/lib/staff/roster-shape'
-import { start, type Settled, type Started } from '@/lib/payments/pay'
-import { findPayment, sendBack, shopAccount } from '@/lib/payments/shop-stripe'
+import { closePage, start, type Settled, type Started } from '@/lib/payments/pay'
+import { findPayment, refundsOf, sendBack, shopAccount } from '@/lib/payments/shop-stripe'
 import { sendConfirmationEmail } from '@/lib/booking/guest-email'
-import { amount, depositCents, inTime, leftOn, ruleWords, toSendBack, usedCents, type Deposit } from './deposit-rules'
+import { amount, depositCents, inTime, leftOn, PAGE_SEC, ruleWords, toSendBack, usedCents, type Deposit } from './deposit-rules'
 import { changeDeposits, codeFor, holdEnded, loadDeposits, NOT_PAID, tidy } from './deposit-store'
 
 export const BOOKING_KIND = 'booking_deposit'
@@ -40,24 +40,34 @@ export async function askFor(bid: string, b: { id: string; token: string; name: 
   try {
     await write(b.id, { status: 'pending', confirmed_at: null, deposit_amount: a.cents / 100, deposit_paid: false })
     await changeDeposits(bid, d => ({ doc: { ...tidy(d, now.getTime()), deposits: { ...tidy(d, now.getTime()).deposits, [b.id]: { code: codeFor(b.id), cents: a.cents, state: 'waiting', rule: a.rule, refund_hours: a.refund_hours, pi: null, made_at: now.toISOString(), paid_at: null, uses: [], refund: null, owed: false } } } }))
-    const page = await open(bid, b, a.cents, now); if ('error' in page) await give(NOT_PAID)
+    const page = await open(bid, b, a.cents, now, now); if ('error' in page) await give(NOT_PAID)
     return page
   } catch (e) { console.error('[deposits] could not start:', (e as Error).message); await give(NOT_PAID); return { error: 'The booking could not be made. Nothing was charged. Please try again.', status: 500 } }
 }
-const open = (bid: string, b: { id: string; token: string; name: string }, cents: number, now: Date) => start({ bid, ref: 'booking:' + b.id, cents, name: `Booking deposit, ${b.name}`, back: pageOf(b.token), metadata: { kind: BOOKING_KIND, business_id: bid, booking_id: b.id } }, now)
+const open = (bid: string, b: { id: string; token: string; name: string }, cents: number, made: Date, now: Date) => start({ until: Math.floor(made.getTime() / 1000) + PAGE_SEC, bid, ref: 'booking:' + b.id, cents, name: `Booking deposit, ${b.name}`, back: pageOf(b.token), metadata: { kind: BOOKING_KIND, business_id: bid, booking_id: b.id } }, now)
 /** The guest came back without paying and presses Pay again: the same page, for the same amount. */
 export async function payAgain(token: string, now = new Date()): Promise<Started> {
   const b = await read('booking_token', token), d = b ? (await loadDeposits(b.business_id)).deposits[b.id] : undefined; if (!b || !d) return { error: 'Not found', status: 404 }
   if (d.state === 'paid') return { error: 'This deposit is already paid.', status: 409 }
   if (b.status !== 'pending' || holdEnded(b, now.getTime())) return { error: 'The time to pay has run out and the table was given back. Nothing was charged. Please book again.', status: 409 }
-  return open(b.business_id, { id: b.id, token, name: b.businesses?.name ?? 'the venue' }, d.cents, now)
+  return open(b.business_id, { id: b.id, token, name: b.businesses?.name ?? 'the venue' }, d.cents, new Date(d.made_at), now)
+}
+/** "I do not want it": Stripe's page is closed first, so nobody can pay for a table that has gone, and then the table is free at once. */
+export async function giveUp(token: string): Promise<{ ok: true } | { error: string; status: number }> {
+  const b = await read('booking_token', token), d = b ? (await loadDeposits(b.business_id)).deposits[b.id] : undefined; if (!b || !d) return { error: 'Not found', status: 404 }
+  if (b.status === 'cancelled') return { ok: true }
+  if (d.state === 'paid' || b.status !== 'pending') return { error: 'This deposit is paid. Use the link in your booking email to cancel.', status: 409 }
+  if (!(await closePage(b.business_id, 'booking:' + b.id))) return { error: 'This has just been paid. Your booking will show as confirmed in a minute.', status: 409 }
+  const at = new Date().toISOString(), { error } = await supabaseAdmin.from('bookings').update({ status: 'cancelled', cancellation_reason: NOT_PAID, cancelled_at: at, updated_at: at }).eq('id', b.id).eq('status', 'pending').eq('deposit_paid', false)
+  if (error) throw new Error('table not released: ' + error.message)
+  return { ok: true }
 }
 
 export interface GuestView { cents: number; rule: string; state: 'waiting' | 'ended' | 'paid' | 'sending' | 'sent' | 'kept' | 'owed'; /** What cancelling now means. */ if_cancelled: string | null }
 export async function guestView(b: { id: string; business_id: string; status: string | null; deposit_amount?: number | null }, now = Date.now()): Promise<GuestView | undefined> {
   if (!(Number(b.deposit_amount) > 0)) return undefined
   const d = (await loadDeposits(b.business_id)).deposits[b.id], row = d ? await read('id', b.id, b.business_id) : null; if (!d || !row) return undefined
-  const gone = b.status === 'cancelled', state: GuestView['state'] = d.state !== 'paid' ? (gone || holdEnded(row, now) ? 'ended' : 'waiting') : d.refund?.state === 'sent' ? 'sent' : d.refund ? 'sending' : d.owed ? 'owed' : gone ? 'kept' : 'paid'
+  const gone = b.status === 'cancelled', state: GuestView['state'] = d.state !== 'paid' ? (gone || holdEnded(row, now) ? 'ended' : 'waiting') : d.refund?.state === 'sent' || (d.outside ?? 0) >= d.cents ? 'sent' : d.refund ? 'sending' : d.owed ? 'owed' : gone ? 'kept' : 'paid'
   const live = state === 'paid' && leftOn(d) > 0
   return { cents: d.cents, rule: d.rule, state, if_cancelled: !live ? null : inTime(d.refund_hours, startsAt(row), now) ? `If you cancel now, your ${amount(leftOn(d))} deposit goes back to your card.` : `It is too late for the deposit to go back. If you cancel now, ${row.businesses?.name ?? 'the venue'} keeps your ${amount(leftOn(d))}.` }
 }
@@ -116,7 +126,7 @@ export async function refundDeposit(bid: string, id: string, now = new Date()): 
   const { result } = await changeDeposits<{ d: Deposit; n: number; cents: number } | null>(bid, x => {
     const d = x.deposits[id]; if (!d || d.state !== 'paid' || !d.pi) return { doc: x, result: null }
     if (d.refund) return { doc: x, result: { d, n: d.refund.n, cents: d.refund.state === 'sent' ? 0 : d.refund.cents } }
-    const cents = d.cents - usedCents(d); if (cents <= 0) return { doc: x, result: { d, n: 0, cents: 0 } }
+    const cents = leftOn(d); if (cents <= 0) return { doc: x, result: { d, n: 0, cents: 0 } }
     const n = Math.floor(now.getTime() / 1000)
     return { doc: { ...x, deposits: { ...x.deposits, [id]: { ...d, refund: { state: 'sending', cents, n, at: now.toISOString() } } } }, result: { d, n, cents } }
   })
@@ -132,6 +142,28 @@ export async function refundDeposit(bid: string, id: string, now = new Date()): 
   }
   await set({ state: 'sent', cents: result.cents, n: result.n, at: now.toISOString() })
   return { ok: true, cents: result.cents }
+}
+
+/**
+ * A refund made inside Stripe, or one of Aria's that failed there, read back from Stripe's own list. Running it again changes nothing. What went back can no longer come
+ * off a bill. When it had already come off one, the shop has given it twice, and the owner is told once.
+ */
+export async function readBackDeposit(bid: string, id: string): Promise<'nothing' | 'part' | 'done' | 'owed'> {
+  const d0 = (await loadDeposits(bid)).deposits[id]; if (!d0?.pi) return 'nothing'
+  const f = await findPayment(bid, d0.pi); if (!f) return 'nothing'
+  const all = await refundsOf(f); let outside = 0, ours = 0; for (const r of all) if (r.live) { if (r.aria) ours += r.cents; else outside += r.cents }
+  const { result } = await changeDeposits<{ d: Deposit; failed: boolean }>(bid, x => {
+    const d = x.deposits[id], failed = d.refund?.state === 'sent' && ours < d.refund.cents, next: Deposit = { ...d, outside, ...(failed ? { refund: null, owed: true } : {}) }
+    if (!leftOn(next) && !next.refund) next.owed = false
+    return { doc: { ...x, deposits: { ...x.deposits, [id]: next } }, result: { d: next, failed } }
+  })
+  const { d, failed } = result!, twice = usedCents(d) + outside - d.cents
+  if (twice > 0) {
+    const ref = { ref: 'deposit-twice:' + id }, { data: had, error } = await supabaseAdmin.from('aria_autopilot_actions').select('id').eq('business_id', bid).eq('kind', 'card_payment_check').contains('action_data', ref).limit(1); if (error) throw new Error('card not looked up: ' + error.message)
+    const why = `${amount(outside)} of this deposit was sent back in Stripe, and ${amount(usedCents(d))} of it had already come off a bill. That is ${amount(twice)} more than the guest paid.`
+    if (!had?.length && !(await createDecision({ business_id: bid, domain: 'money', kind: 'card_payment_check', title: 'A booking deposit was given back twice', subtitle: why, amount_cents: twice, payload: ref, aria_reason: why, priority: 'high', category: 'payments' }))) throw new Error('the owner could not be told about ' + id)
+  }
+  return failed ? 'owed' : outside >= d.cents ? 'done' : all.length ? 'part' : 'nothing'
 }
 
 /** For "Needs you": guests' money, waiting for a person. */

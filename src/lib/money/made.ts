@@ -15,12 +15,13 @@ export interface MoneyInput {
   sales: MoneySale[]; items: MoneyItem[]; work: MoneyWork[]; fixed: FixedCosts
   /** Weekdays (0 Sunday) the shop is shut, from its opening hours. null = no opening hours on file. */ shut: number[] | null
   card_fee_pct: number | null; has_staff: boolean
+  /** MS-BOOK — booking deposits the shop kept, when each was kept. Not sales. */ kept?: Array<{ at: number; cents: number }>
   /** The two ends of a trading day, as instants. */ bounds: (ymd: string) => { from: number; to: number }
   now: number
 }
 export type Certain = 'exact' | 'at_most' | 'at_least' | 'not_known'
 export interface Missing { key: 'goods' | 'wages' | 'fixed' | 'gst' | 'fees'; says: string; /** The same in a few words. */ short: string; fix: { label: string; href: string } | null; /** Which way the real figure can be off. */ real_is: 'lower' | 'higher' }
-export interface MoneyLine { key: 'sales' | 'refunds' | 'gst' | 'goods' | 'wages' | 'super' | 'fixed' | 'fees'; label: string; /** What it adds (or takes, as a minus). null = not known at all. */ amount: number | null; source: string }
+export interface MoneyLine { key: 'sales' | 'refunds' | 'kept' | 'gst' | 'goods' | 'wages' | 'super' | 'fixed' | 'fees'; label: string; /** What it adds (or takes, as a minus). null = not known at all. */ amount: number | null; source: string }
 export interface Made {
   key: string; label: string; from: string; to: string
   /** Completed sales, before refunds: the same figure as every other sales screen. */ takings: number; refunds: number; transactions: number
@@ -97,6 +98,8 @@ export function madeIn(x: MoneyInput, key: string, label: string, from: string, 
   const fixed = whole ? days.reduce((t, d) => t + (x.shut?.includes(weekday(d)) ? 0 : month / Math.max(1, tradingDays(d, x.shut))), 0) : 0
   const fees = x.card_fee_pct === null ? 0 : card * x.card_fee_pct / 100
 
+  // Kept deposits belong to the whole business: a booking does not say which shop it is for.
+  const keptHere = whole ? (x.kept ?? []).filter(k => k.at >= a && k.at < z) : []; let kept = 0; for (const k of keptHere) kept += k.cents / 100
   const missing: Missing[] = [], notes: string[] = []
   const noGoods = [noCost.size ? many(noCost.size, 'item sold has', 'items sold have') + ` no cost recorded: ${some([...noCost.values()])}` : '', bare ? many(bare, 'sale has', 'sales have') + ' no items listed' : ''].filter(Boolean)
   if (noGoods.length) missing.push({ key: 'goods', says: noGoods.join('. ') + '.', short: noCost.size ? many(noCost.size, 'item has no cost', 'items have no cost') : many(bare, 'sale has no items listed', 'sales have no items listed'), fix: noCost.size ? { label: 'Add the costs', href: '/dashboard/inventory?tab=valuation#costs' } : null, real_is: 'lower' })
@@ -104,6 +107,7 @@ export function madeIn(x: MoneyInput, key: string, label: string, from: string, 
   if (noPay.length) missing.push({ key: 'wages', says: noPay.join('. ') + '.', short: noRate.size ? `${some([...noRate])} ${noRate.size === 1 ? 'has' : 'have'} no pay rate` : stuck.size ? `${some([...stuck])} never clocked out` : 'nobody clocked in', fix: noRate.size ? { label: 'Add the pay rate', href: '/dashboard/staff' } : { label: 'Fix the hours', href: '/dashboard/staff/timesheets' }, real_is: 'lower' })
   if (whole && (!x.fixed.rows.length || x.fixed.blank.length)) missing.push({ key: 'fixed', says: !x.fixed.rows.length ? 'Your rent and other monthly costs are not entered.' : `${some(x.fixed.blank)} ${x.fixed.blank.length === 1 ? 'has' : 'have'} no amount on your monthly list. Enter it, or remove the line.`, short: 'monthly costs are not entered', fix: { label: 'Add monthly costs', href: '/dashboard/cash-flow#monthly-costs' }, real_is: 'lower' })
   if (noGst) missing.push({ key: 'gst', says: many(noGst, 'sale has', 'sales have') + ' no GST recorded.', short: 'GST is missing on some sales', fix: null, real_is: 'lower' })
+  if (kept > 0) missing.push({ key: 'gst', says: 'No GST is taken off kept deposits. Ask your accountant whether some is owed.', short: 'GST on kept deposits is not taken off', fix: null, real_is: 'lower' })
   if (noGstBack || backUnknown) missing.push({ key: noGstBack ? 'gst' : 'goods', says: noGstBack ? many(noGstBack, 'refund has', 'refunds have') + ' no GST recorded.' : 'Something came back to stock with no cost recorded.', short: 'a refund is missing its GST or cost', fix: null, real_is: 'higher' })
   if (x.card_fee_pct === null && card > 0) missing.push({ key: 'fees', says: 'Card fees are not taken off: Aria does not know what your card machine charges.', short: 'card fees are not entered', fix: { label: 'Add your card fee', href: '/dashboard/cash-flow#money' }, real_is: 'lower' })
 
@@ -115,11 +119,12 @@ export function madeIn(x: MoneyInput, key: string, label: string, from: string, 
   const goodsUnknown = (noCost.size > 0 || bare > 0) && costed === 0, payUnknown = (noRate.size + stuck.size > 0 && pay === 0) || (dark.length > 0 && worked === 0)
   const lower = missing.some(m => m.real_is === 'lower'), higher = missing.some(m => m.real_is === 'higher')
   const certain: Certain = goodsUnknown || payUnknown || (noGst > 0 && noGst === transactions) || (lower && higher) ? 'not_known' : lower ? 'at_most' : higher ? 'at_least' : 'exact'
-  const costs = r2(goods + pay + sup + fixed + fees), sum = r2(r2(takings) - r2(refunds) - r2(gst) - r2(goods) - r2(pay) - r2(sup) - r2(fixed) - r2(fees)), made = certain === 'not_known' ? null : sum
+  const costs = r2(goods + pay + sup + fixed + fees), sum = r2(r2(takings) + r2(kept) - r2(refunds) - r2(gst) - r2(goods) - r2(pay) - r2(sup) - r2(fixed) - r2(fees)), made = certain === 'not_known' ? null : sum
   const open = (k: Missing['key']) => missing.some(m => m.key === k) ? ' Not complete.' : ''
   const lines: MoneyLine[] = [
     { key: 'sales', label: 'Sales', amount: r2(takings), source: `${many(transactions, 'completed sale', 'completed sales')} on your till.` },
     ...(refunds ? [{ key: 'refunds' as const, label: 'Refunds', amount: r2(-refunds), source: 'Counted on the day the money went back.' }] : []),
+    ...(kept > 0 ? [{ key: 'kept' as const, label: 'Kept deposits', amount: r2(kept), source: `${many(keptHere.length, 'booking', 'bookings')} where the guest did not come or cancelled too late. Not in your sales. Stripe’s fee is not taken off.` }] : []),
     { key: 'gst', label: 'GST', amount: transactions && noGst === transactions ? null : r2(-gst), source: 'As recorded on each sale.' + open('gst') },
     { key: 'goods', label: 'Cost of what you sold', amount: goodsUnknown ? null : r2(-goods), source: 'Your latest recorded cost for each item.' + open('goods') },
     { key: 'wages', label: 'Wages', amount: payUnknown ? null : r2(-pay), source: (fromRoster ? 'Clock-ins, and the roster where nobody clocked in.' : 'Hours clocked so far, at each pay rate.') + open('wages') },

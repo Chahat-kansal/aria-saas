@@ -36,6 +36,11 @@ describe('made today', () => {
     expect(madeIn(input({ work: [], has_staff: false }), 't', 'T', DAY, DAY).certain).toBe('exact')
     expect(madeIn(input({ work: [...input().work, { ...input().work[0], name: 'Sam', stuck: true, cents: 99999 }] }), 't', 'T', DAY, DAY)).toMatchObject({ certain: 'at_most', made: 331.2 })
   })
+  it('a kept deposit is its own line on the day it was kept: not in sales, once, and GST on it is said, not guessed', () => {
+    const kept = [{ at: at(DAY, '12:00'), cents: 4000 }, { at: at(addDaysYmd(DAY, -1), '12:00'), cents: 9900 }], m = madeIn(input({ kept }), 't', 'T', DAY, DAY)
+    expect([m.takings, m.transactions, line(m, 'sales'), line(m, 'kept'), m.made, m.certain]).toEqual([1100, 1, 1100, 40, 371.2, 'at_most']); expect(m.missing.map(x => x.says).join()).toContain('Ask your accountant')
+    expect(line(madeIn(input({ kept }), 't', 'T', DAY, DAY, 'A'), 'kept')).toBeUndefined(); expect(line(madeIn(input(), 't', 'T', DAY, DAY), 'kept')).toBeUndefined()
+  })
   it('a refund comes off on the day it was given, with its GST and the goods put back', () => {
     const sales = [...input().sales, { ...sale('r', -110, at(DAY, '12:00'), { refund: true }), tax: -10 }]
     const m = madeIn(input({ sales, items: [...input().items, { sale_id: 'r', product_id: 'p', name: 'Coffee', quantity: -10, unit_cost: 3 }] }), 't', 'T', DAY, DAY)

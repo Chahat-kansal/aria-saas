@@ -6,7 +6,7 @@ export const INK = '#1a1a16', SOFT = '#55554c', LINE = '#dcdcd2', GREEN = '#2D52
 /** This page is light on a dark till too, and the till's own rules colour plain text by these names. */
 export const LIGHT = { color: INK, '--text-primary': INK, '--text-secondary': INK, '--text-tertiary': SOFT } as React.CSSProperties
 export interface RegisterFigures { status: string; opening_float: number | null; actual_cash_cents: number | null; expected_cash_cents: number | null; variance_cents: number | null }
-export default function ClosingPage({ report: r, register, notDone }: { report: DayReport; register?: RegisterFigures | null; notDone?: string[] }) {
+export default function ClosingPage({ report: r, register, notDone, kept }: { report: DayReport; register?: RegisterFigures | null; notDone?: string[]; /** MS-BOOK — deposits kept that day. null = could not be read. */ kept?: { cents: number; bookings: number } | null }) {
   const look = r.lines.filter(l => l.look).length + (notDone?.length ?? 0), v = register?.variance_cents
   return (
     <div data-own style={{ ...LIGHT, fontSize: 15, lineHeight: 1.5 }}>
@@ -21,6 +21,8 @@ export default function ClosingPage({ report: r, register, notDone }: { report: 
           <dt style={{ fontWeight: 700, color: l.look ? WARN : INK }}>{l.title}{l.look ? ': look at this' : ''}</dt>
           <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{l.text}</dd>
         </div>))}</dl>
+      {kept === null && <p style={{ borderTop: `1px solid ${LINE}`, padding: '10px 0', margin: 0 }}>Kept deposits could not be read just now.</p>}
+      {!!kept?.cents && <dl style={{ margin: 0 }}><div style={{ borderTop: `1px solid ${LINE}`, padding: '10px 0' }}><dt style={{ fontWeight: 700 }}>Kept deposits</dt><dd style={{ margin: 0 }}>{money(kept.cents / 100)} from {kept.bookings} {kept.bookings === 1 ? 'booking' : 'bookings'} where the guest did not come or cancelled too late, on this day. It is not in your sales or your drawer.</dd></div></dl>}
       {!!notDone?.length && <div style={{ borderTop: `1px solid ${LINE}`, padding: '10px 0' }}><strong style={{ color: WARN }}>Could not be done when the till came back online</strong>{notDone.map(t => <p key={t} style={{ margin: 0 }}>{t}</p>)}</div>}
     </div>
   )

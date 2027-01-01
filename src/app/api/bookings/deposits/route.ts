@@ -22,7 +22,7 @@ async function _GET(_req: Request, _c: unknown, { supabase, userId, businessId: 
   return NextResponse.json({
     settings, may_change: may.ok, owner: may.owner, cards: cards.ok ? { ok: true } : { ok: false, why: cards.why },
     guest_reads: ruleWords(d.per_person_cents * (d.mode === 'groups' ? d.over + 1 : 2), d.refund_hours, (biz.data as { name?: string } | null)?.name ?? 'your shop'),
-    deposits: Object.fromEntries(Object.entries(deposits).map(([id, x]) => [id, { code: x.code, cents: x.cents, state: x.state, used: usedCents(x), left: leftOn(x), to_send: toSendBack(x), sent: x.refund?.state === 'sent' ? x.refund.cents : 0, sending: x.refund?.state === 'sending' }])),
+    deposits: Object.fromEntries(Object.entries(deposits).map(([id, x]) => [id, { code: x.code, cents: x.cents, state: x.state, used: usedCents(x), left: leftOn(x), to_send: toSendBack(x), sent: (x.refund?.state === 'sent' ? x.refund.cents : 0) + (x.outside ?? 0), sending: x.refund?.state === 'sending' }])),
   })
 }
 async function _PATCH(req: Request, _c: unknown, { userId, businessId: bid }: BusinessContext) {

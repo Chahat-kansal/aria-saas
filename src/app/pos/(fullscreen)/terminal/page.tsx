@@ -67,7 +67,7 @@ import type { SplitShare } from '@/components/pos/SplitModal';
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import GiftCardRest from '@/components/pos/GiftCardRest';
-import { HouseAccountPay, useHouseAccounts } from '@/components/pos/HouseAccount';
+import { HouseAccountPay, onAccountCents, useHouseAccounts } from '@/components/pos/HouseAccount';
 import BookingDepositPick from '@/components/pos/BookingDepositPick';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -2051,8 +2051,8 @@ export default function TerminalPage() {
     const t0Sale = performance.now();
     const cartSnapshot = [...cart, ...dayCart];
     const customerSnapshot = customer;
-    const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
-    const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
+    const shared = (m: 'cash' | 'card' | 'account') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
+    const capturedTotal = shares ? Math.round((shared('cash') + shared('card') + shared('account')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
     const capturedTip = shares ? addUp(shares, x => x.tip) : gift ? 0 : tipAmt;
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
@@ -2131,7 +2131,7 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
-      ...(capturedPayMethod === 'account' && accountTokenRef.current ? { account_manager_token: accountTokenRef.current } : {}),
+      ...(accountTokenRef.current ? { account_manager_token: accountTokenRef.current } : {}),
       ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label, ...(x.prior ? { prior: true } : {}) })) } : {}),
       ...(bill ? { open_bill: { id: bill.id } } : {}),
       ...orderContext,
@@ -2204,7 +2204,7 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
-    if (capturedPayMethod === 'account' && customerSnapshot) { house.sold(customerSnapshot.id, Math.round(capturedTotal * 100), capturedIdempotencyKey); accountTokenRef.current = null; setPayMethod('card'); } // the next customer does not start on somebody's account
+    { const on = onAccountCents({ payment_method: capturedPayMethod, total: capturedTotal, ...(shares ? { shares } : {}) }); if (on > 0 && customerSnapshot) house.sold(customerSnapshot.id, on, capturedIdempotencyKey); accountTokenRef.current = null; if (capturedPayMethod === 'account') setPayMethod('card'); } // the next customer does not start on somebody's account
     sayBigDiscount(cartSnapshot, manualDiscountAmt);
     hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
       ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
@@ -2870,7 +2870,7 @@ export default function TerminalPage() {
               <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {showReceipt.is_training
                   ? 'Not recorded · Training mode is on'
-                  : `via ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'} · R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
+                  : `via ${showReceipt.payment_subtype && showReceipt.payment_method !== 'split' ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'} · R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
               </div>
             </div>
             {/* Receipt card */}
@@ -4550,7 +4550,8 @@ export default function TerminalPage() {
           cartItems={[...cart, ...dayCart].map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
           tips={tips.on}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
-          onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
+          house={house}
+          onPay={(shares, token) => { accountTokenRef.current = token ?? null; splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}
         />
       )}

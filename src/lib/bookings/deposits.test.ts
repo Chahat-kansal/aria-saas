@@ -1,7 +1,7 @@
 /** MS-BOOK (M198) — a booking deposit: agreed to, paid once and exactly, off the bill once, and back to the card only when it should be. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { memoryDb, type MemoryDb } from '@/lib/aria/test-fakes/memory-db'
-const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb, cards: [] as Array<Record<string, unknown>>, mails: [] as unknown[], made: [] as Array<[Record<string, unknown>, string]>, sent: [] as Array<[number, string]>, refuse: '' as string, connected: true }))
+const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb, cards: [] as Array<Record<string, unknown>>, mails: [] as unknown[], made: [] as Array<[Record<string, unknown>, string]>, sent: [] as Array<[number, string]>, refuse: '' as string, connected: true, page: 'open', back: [] as Array<{ id: string; cents: number; live: boolean; aria: boolean }> }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.client.from(t), rpc: (f: string, a: Record<string, unknown>) => h.db.client.rpc(f, a) } }))
 vi.mock('@vercel/functions', () => ({ waitUntil: () => {} }))
 vi.mock('@/lib/aria/brain', () => ({ logActivity: async () => {}, ariaObserve: async () => {} }))
@@ -10,14 +10,14 @@ vi.mock('@/lib/inventory/record-sale-movement', () => ({ recordSaleMovements: as
 vi.mock('@/lib/loyalty/reverseEarnOnSale', () => ({ reverseEarnOnSale: async () => {} }))
 vi.mock('@/lib/decisions/createDecision', () => ({ createDecision: async (d: Record<string, unknown>) => { h.cards.push(d); h.db.tables.aria_autopilot_actions.push({ id: 'c' + h.cards.length, business_id: d.business_id, kind: d.kind, action_data: d.payload }); return 'card' } }))
 vi.mock('@/lib/booking/guest-email', () => ({ sendConfirmationEmail: async (m: unknown) => { h.mails.push(m); return true }, sendCancellationEmail: async () => true }))
-vi.mock('stripe', () => ({ default: class { checkout = { sessions: { create: async (p: Record<string, unknown>, o: { stripeAccount: string }) => { h.made.push([p, o.stripeAccount]); if (h.refuse === 'page') throw new Error('no'); return { id: 'cs_00000001', url: 'https://checkout.stripe.com/x' } }, retrieve: async () => ({ status: 'open', url: 'https://checkout.stripe.com/x' }), expire: async () => {} } } } }))
-vi.mock('@/lib/payments/shop-stripe', async o => ({ ...(await o<object>()), shopAccount: async () => (h.connected ? { ok: true, account: 'acct_shop' } : { ok: false, why: 'Your Stripe account is not connected' }), findPayment: async (_b: string, id: string) => ({ pi: { id }, account: 'acct_shop' }), sendBack: async (_f: unknown, cents: number, key: string) => { if (h.refuse) throw Object.assign(new Error('x'), { type: h.refuse }); h.sent.push([cents, key]) } }))
+vi.mock('stripe', () => ({ default: class { checkout = { sessions: { create: async (p: Record<string, unknown>, o: { stripeAccount: string }) => { h.made.push([p, o.stripeAccount]); if (h.refuse === 'page') throw new Error('no'); return { id: 'cs_00000001', url: 'https://checkout.stripe.com/x' } }, retrieve: async () => ({ status: h.page, url: 'https://checkout.stripe.com/x' }), expire: async () => { h.page = 'expired' } } } } }))
+vi.mock('@/lib/payments/shop-stripe', async o => ({ ...(await o<object>()), shopAccount: async () => (h.connected ? { ok: true, account: 'acct_shop' } : { ok: false, why: 'Your Stripe account is not connected' }), refundsOf: async () => h.back, findPayment: async (_b: string, id: string) => ({ pi: { id }, account: 'acct_shop' }), sendBack: async (_f: unknown, cents: number, key: string) => { if (h.refuse) throw Object.assign(new Error('x'), { type: h.refuse }); h.sent.push([cents, key]) } }))
 import { createSale } from '@/lib/pos/create-sale'
 import { tendersOf } from '@/lib/pos/refund-math'
 import { voidSale } from '@/lib/pos/void-sale'
-import { askFor, calledOff, depositFor, depositsOwed, guestView, mayMove, payAgain, refundDeposit, settleDeposit } from './deposit-pay'
-import { changeDeposits, codeFor, findDeposit, heldOn, holdEnded, loadDeposits, spendDeposit } from './deposit-store'
-import { depositCents, normaliseDeposits, ruleWords } from './deposit-rules'
+import { askFor, calledOff, depositFor, depositsOwed, giveUp, guestView, mayMove, payAgain, readBackDeposit, refundDeposit, settleDeposit } from './deposit-pay'
+import { changeDeposits, codeFor, findDeposit, heldOn, holdEnded, keptDeposits, loadDeposits, spendDeposit } from './deposit-store'
+import { depositCents, HOLD_MIN, normaliseDeposits, ruleWords } from './deposit-rules'
 import { noShowDates } from './no-show'
 
 const B = '11111111-1111-4111-8111-111111111111', K = '22222222-2222-4222-8222-222222222222', now = new Date('2027-01-01T01:00:00Z')
@@ -26,7 +26,7 @@ const pi = (o: Record<string, unknown> = {}) => ({ id: 'pi_1', status: 'succeede
 const ask = () => askFor(B, { id: K, token: 'tok-12345678', name: 'Sip' }, { cents: 8000, rule: 'the words', refund_hours: 24 }, now), paid = async () => { await ask(); expect(await settleDeposit(pi(), now)).toBe('paid') }
 const pay = (n: number, total: number, off: number, rest = total - off) => createSale(h.db.client as never, { businessId: B, userId: 'u', paymentMethod: rest > 0 ? 'split' : 'booking_deposit', splitPayments: [{ method: 'booking_deposit', amount: off, reference: code }, ...(rest > 0 ? [{ method: 'card', amount: rest }] : [])], splitCard: rest, splitCash: 0, giftCard: { code, amount: off }, subtotal: total, totalAmount: total, taxAmount: 1, idempotencyKey: 'sale-' + n, items: [{ product_id: 'custom-1', product_name: 'Lunch', quantity: 1, unit_price: total, line_total: total }] } as never)
 beforeEach(async () => {
-  process.env.STRIPE_SECRET_KEY = 'sk_test_x'; Object.assign(h, { cards: [], mails: [], made: [], sent: [], refuse: '', connected: true })
+  process.env.STRIPE_SECRET_KEY = 'sk_test_x'; Object.assign(h, { cards: [], mails: [], made: [], sent: [], refuse: '', connected: true, page: 'open', back: [] })
   h.db = memoryDb({ agent_settings: [], aria_autopilot_actions: [], pos_sales: [], pos_sale_items: [], pos_sale_payments: [], pos_products: [], pos_cash_sessions: [], pos_customer_transactions: [], businesses: [{ id: B, name: 'Sip' }],
     bookings: [{ id: K, business_id: B, status: 'confirmed', booking_token: 'tok-12345678', booking_date: '2027-01-10', booking_time: '19:00:00', party_size: 8, customer_name: 'Kim', customer_email: 'kim@x.test', customer_phone: null, source: 'public_form', created_at: now.toISOString(), deposit_amount: null, deposit_paid: false, stripe_payment_intent_id: null, cancellation_reason: null, businesses: { name: 'Sip', slug: 'sip', booking_link_slug: 'sip', timezone: 'Australia/Melbourne' } }] }, { pos_sales: [['business_id', 'idempotency_key']] })
   await changeDeposits(B, d => ({ doc: normaliseDeposits({ ...d, mode: 'groups', per_person_cents: 1000, over: 6, refund_hours: 24 }) }))
@@ -43,8 +43,8 @@ describe('asking', () => {
     h.refuse = 'page'; h.db.tables.agent_settings = []; expect(await ask()).toMatchObject({ status: 502 }); expect(row()).toMatchObject({ status: 'cancelled', cancellation_reason: 'deposit_not_paid' })
   })
   it('an unpaid booking holds its table for a while and no longer', async () => {
-    await ask(); const b = row() as never; expect(holdEnded(b, now.getTime() + 64 * 60_000)).toBe(false); expect(holdEnded(b, now.getTime() + 66 * 60_000)).toBe(true); expect(holdEnded({ ...(row() as object), deposit_paid: true } as never, now.getTime() + 9e9)).toBe(false)
-    expect(await payAgain('tok-12345678', now)).toHaveProperty('url'); expect(await payAgain('tok-12345678', new Date(now.getTime() + 66 * 60_000))).toMatchObject({ status: 409 })
+    await ask(); const b = row() as never; expect(holdEnded(b, now.getTime() + 31 * 60_000)).toBe(false); expect(holdEnded(b, now.getTime() + 33 * 60_000)).toBe(true); expect(holdEnded({ ...(row() as object), deposit_paid: true } as never, now.getTime() + 9e9)).toBe(false)
+    expect(await payAgain('tok-12345678', now)).toHaveProperty('url'); expect(await payAgain('tok-12345678', new Date(now.getTime() + 33 * 60_000))).toMatchObject({ status: 409 })
   })
 })
 describe('Stripe says it was paid', () => {
@@ -91,6 +91,31 @@ describe('back to the card', () => {
     await paid(); h.refuse = 'StripeInvalidRequestError'; expect(await refundDeposit(B, K, early)).toMatchObject({ status: 409 }); expect(await findDeposit(B, code)).toHaveProperty('left', 8000)
     h.refuse = 'StripeConnectionError'; expect(await refundDeposit(B, K, early)).toMatchObject({ status: 502 }); expect(await findDeposit(B, code)).toHaveProperty('why'); h.refuse = ''; await refundDeposit(B, K, late); expect(h.sent).toEqual([[8000, `pi_1:${Math.floor(early.getTime() / 1000)}`]])
   })
+})
+describe('a guest who gives up, and the page', () => {
+  it('Stripe’s page is open 30 minutes, and closes before the table is given away', async () => { await ask(); const ends = Number((h.made[0][0] as { expires_at: number }).expires_at) * 1000; expect(ends - now.getTime()).toBeGreaterThan(30 * 60_000); expect(ends - now.getTime()).toBeLessThan(HOLD_MIN * 60_000) })
+  it('the page is closed, then the table is free at once; not when it was just paid', async () => {
+    await ask(); h.page = 'complete'; expect(await giveUp('tok-12345678')).toMatchObject({ status: 409 }); expect(row().status).toBe('pending'); h.page = 'open'; expect(await giveUp('tok-12345678')).toEqual({ ok: true }); expect(h.page).toBe('expired'); expect(row()).toMatchObject({ status: 'cancelled' }); expect(await payAgain('tok-12345678', now)).toMatchObject({ status: 409 })
+  })
+  it('a confirmed booking is not given up this way', async () => { await paid(); expect(await giveUp('tok-12345678')).toMatchObject({ status: 409 }); expect(row().status).toBe('confirmed') })
+})
+describe('refunded inside Stripe', () => {
+  it('part: that much can no longer come off a bill. All: nothing is left, and nothing is owed', async () => {
+    await paid(); h.back = [{ id: 're1', cents: 3000, live: true, aria: false }]; expect(await readBackDeposit(B, K)).toBe('part'); await readBackDeposit(B, K); expect(await findDeposit(B, code)).toHaveProperty('left', 5000)
+    row().status = 'cancelled'; await calledOff(B, K, 'shop', now); expect((await depositsOwed(B))[0].cents).toBe(5000); h.back.push({ id: 're2', cents: 5000, live: true, aria: false }); expect(await readBackDeposit(B, K)).toBe('done'); expect(await depositsOwed(B)).toEqual([]); expect(h.cards).toEqual([])
+  })
+  it('one of Aria’s that fails later is owed again; one still on its way is left alone', async () => {
+    await paid(); h.back = [{ id: 're1', cents: 8000, live: true, aria: true }]; await refundDeposit(B, K, now); expect(await readBackDeposit(B, K)).toBe('part'); expect((await dep()).refund?.state).toBe('sent'); h.back[0].live = false; expect(await readBackDeposit(B, K)).toBe('owed'); expect(await depositsOwed(B)).toHaveLength(1)
+  })
+  it('after it came off a bill: the owner is told once', async () => { await paid(); await pay(1, 200, 80); h.back = [{ id: 're1', cents: 8000, live: true, aria: false }]; await readBackDeposit(B, K); await readBackDeposit(B, K); expect(h.cards).toHaveLength(1); expect(h.cards[0].subtitle).toContain('A$80.00 more than the guest paid') })
+})
+describe('kept deposits', () => {
+  const day = () => keptDeposits(B, '2027-01-10T00:00:00Z', '2027-01-11T00:00:00Z'), off = (x: object) => Object.assign(row(), { status: 'cancelled', cancelled_at: '2027-01-10T09:00:00Z', ...x })
+  it('a no-show and a late cancellation count, once, on the day; what is owed, used or sent back does not', async () => {
+    await paid(); expect(await day()).toEqual([]); off({ cancellation_reason: 'no_show' }); expect(await day()).toMatchObject([{ cents: 8000, no_show: true }]); expect(await keptDeposits(B, '2027-01-11T00:00:00Z', '2027-01-12T00:00:00Z')).toEqual([])
+    await calledOff(B, K, 'shop', now); expect(await day()).toEqual([]); await changeDeposits(B, d => ({ doc: { ...d, deposits: { ...d.deposits, [K]: { ...d.deposits[K], owed: false } } } })); expect(await day()).toHaveLength(1); await refundDeposit(B, K, now); expect(await day()).toEqual([])
+  })
+  it('an unpaid one that lapsed is not money', async () => { await ask(); off({}); expect(await day()).toEqual([]) })
 })
 describe('guests who did not come', () => {
   const b = (id: string, x: object) => ({ id, booking_date: '2026-12-0' + id, status: 'no_show', customer_phone: null, customer_email: null, ...x })

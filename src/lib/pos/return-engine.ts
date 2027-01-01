@@ -218,7 +218,7 @@ export async function processReturn(
     const depositBack = refund_method === 'original_payment' ? tenders.booking_deposit ?? 0 : 0
     const noteBack = refund_method === 'original_payment' ? tenders.store_credit ?? 0 : 0
     const head = used.length > 1
-      ? { payment_method: 'split', split_cash: -(tenders.cash ?? 0), split_card: -((tenders.card ?? 0) + (tenders.eftpos ?? 0)) }
+      ? { payment_method: 'split', split_cash: -(tenders.cash ?? 0), split_card: -((tenders.card ?? 0) + (tenders.eftpos ?? 0)), ...(tenders.account ? { payment_subtype: 'account' } : {}) }
       : saleMethod(used[0] ?? 'card')
     const { data: openRows, error: openErr } = await supabase.from('pos_cash_sessions').select('id').eq('business_id', business_id).eq('status', 'open').order('opened_at', { ascending: false }).limit(1)
     if (openErr) console.error('[return-engine] open session unread:', openErr.message)

@@ -197,7 +197,7 @@ async function _POST(req: Request) {
     ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, tip: Math.max(0, Number(t?.tip) || 0), reference: t?.method === 'gift_card' ? code : typeof t?.reference === 'string' ? t.reference.slice(0, 60) : null, ...(t?.prior === true ? { prior: true } : {}) })).filter(t => t.amount > 0 || (t.tip ?? 0) > 0)
     : []
   if (tenders.length > 0) {
-    const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit', 'booking_deposit'])
+    const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit', 'booking_deposit', 'account'])
     if (tenders.some(t => !allowed.has(t.method))) return NextResponse.json({ error: 'Unknown way of paying on this bill.' }, { status: 400 })
     let paid = addUp(tenders, t => t.amount)
     // The reward check above may have put money back on the bill: the part not on the gift card carries it.
@@ -249,7 +249,7 @@ async function _POST(req: Request) {
     tipAmount: tenders.length === 0 && ['cash', 'card', 'eftpos'].includes(payment_method) ? Math.min(MAX_TIP, Math.max(0, Number(body.tip_amount) || 0)) : 0,
     sessionHint: session_id ?? null,
     // M103 — who said yes to a sale over the account limit. Not there, or too old, is written down for the owner; the sale is never refused for it.
-    accountApprovedBy: payment_method === 'account' && typeof body.account_manager_token === 'string' ? verifyManagerToken(body.account_manager_token) : null,
+    accountApprovedBy: typeof body.account_manager_token === 'string' ? verifyManagerToken(body.account_manager_token) : null,
     openBill: isUuid(body.open_bill?.id) ? { id: body.open_bill.id } : null,
     customerName: typeof customer_name === 'string' ? customer_name.trim().slice(0, 120) || null : null,
     customerPhone: typeof customer_phone === 'string' ? customer_phone.trim().slice(0, 40) || null : null,

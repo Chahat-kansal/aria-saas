@@ -54,6 +54,13 @@ describe('a sale on account', () => {
     const s = (await sell(1)).sale!; const r = await voidSale(h.db.client as never, { businessId: B, sale: { ...s, customer_id: null } as never, userId: 'u', reason: null, writtenBy: 't' })
     expect(r).toEqual({ ok: true, warnings: [] }); expect(await owes()).toBe(0); expect(ledger()).toHaveLength(2)
   })
+  it('one part of a split bill: only that part is owed, the till count adds up, and a void or refund takes it off again', async () => {
+    const split = { paymentMethod: 'split', splitCash: 20, splitCard: 10, splitPayments: [{ method: 'cash', amount: 20 }, { method: 'card', amount: 10 }, { method: 'account', amount: 30 }] }
+    const s = (await sell(1, 60, split)).sale!; await sell(1, 60, split); expect(h.db.tables.pos_sales).toHaveLength(1); expect(ledger()).toMatchObject([{ amount_cents: 3000 }]); expect(await owes()).toBe(3000)
+    for (const x of h.db.tables.pos_sales) Object.assign(x, { created_at: new Date().toISOString(), session_id: null }); expect(await till()).toMatchObject({ takings: 60, tenders: { cash: 20, card: 10, account: 30 }, expectedCash: 120 })
+    expect(await sell(2, 60, { ...split, customerId: null })).toMatchObject({ status: 400 })
+    await voidSale(h.db.client as never, { businessId: B, sale: s as never, userId: 'u', reason: null, writtenBy: 't' }); expect(await owes()).toBe(0)
+  })
   it('a refund comes off what they owe; cash or a credit note is refused, because nothing was paid', async () => {
     h.db.rpc.claim_return_qty = () => 1; Object.assign(h.db.tables, { pos_returns: [], pos_return_lines: [], pos_return_items: [], pos_return_policies: [], activity_log: [] })
     const s = (await sell(1)).sale!, item = h.db.tables.pos_sale_items[0]; item.id ??= u(70)

@@ -1,6 +1,6 @@
 'use client'
 /** MS-BOOK (M103) — one customer's account: take a payment, see every line, change the limit, send a statement. Lines are only ever added; a mistake is put right with another line. */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRead } from '@/lib/query/use-read'
 import { money } from '@/lib/accounts/rules'
 import type { Statement } from '@/lib/accounts/ledger'
@@ -14,9 +14,12 @@ export function AccountPanel({ row, days, may, busy, post, onClose }: { row: Acc
   const [kind, setKind] = useState<'credit' | 'charge' | 'adjustment'>('credit'), [less, setLess] = useState(true), [amt, setAmt] = useState(''), [why, setWhy] = useState('')
   // One press is one line, however often it is sent: the id stays until it has been saved.
   const id = useRef(crypto.randomUUID()), once = async (b: Record<string, unknown>, done: string) => { const ok = await post({ ...b, id: id.current, customer_id: row.id }, done); if (ok) { id.current = crypto.randomUUID(); s.reload() } return ok }
+  // On a phone the account opens under the whole list, so it is brought to the top of the screen.
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) box.current?.scrollIntoView({ block: 'start' }) }, [])
   const p = toCents(paid), a = toCents(amt), lim = toCents(limit), day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }), h3 = { fontSize: 15, fontWeight: 700, margin: '20px 0 8px' } as const
   return (
-    <section aria-label={row.name} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 16 }}>
+    <section ref={box} aria-label={row.name} style={{ scrollMarginTop: 72, background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{row.name}</h2><button type="button" onClick={onClose} style={btn()}>Close</button></div>
       <p style={{ fontSize: 15, margin: '6px 0 0' }}>{row.standing.owes > 0 ? `Owes ${money(row.standing.owes)}.` : row.standing.owes < 0 ? `${money(-row.standing.owes)} in credit.` : 'Owes nothing.'}{row.on ? ` Limit ${money(row.limit_cents)}.` : ' The account is off.'}</p>
       {row.standing.owes > 0 && <><h3 style={h3}>Payment received</h3>

@@ -12,6 +12,7 @@ import { isStockTracked } from '@/lib/products/availability'
 import { cannotPay, chargeGiftCard, cleanCode, findGiftCard, type GiftCardRow } from '@/lib/pos/gift-card'
 import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/credit-note'
 import { spendPreload } from '@/lib/loyalty/preload'
+import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
 import { isCreditNoteCode, isDepositCode, saleMethod } from '@/lib/pos/tenders'
 import { spendDeposit } from '@/lib/bookings/deposit-store'
 import { cannotCharge, chargeSale } from '@/lib/accounts/ledger'
@@ -334,11 +335,11 @@ async function writeBillPayments(params: CreateSaleParams, saleId: string): Prom
   } catch (e) { return (e as Error).message }
 }
 
-/** M103 — a sale paid "On account" goes on the customer's ledger, once for each sale. Returns what went wrong, or null. */
+/** M103 — a sale paid "On account", or the part of a split one that is, goes on the customer's ledger, once for each sale. Returns what went wrong, or null. */
 async function putOnAccount(params: CreateSaleParams, sale: Record<string, unknown>): Promise<string | null> {
-  if (sale.payment_subtype !== 'account' || sale.payment_method !== 'other' || !sale.customer_id) return null
+  const onIt = sale.payment_subtype === 'account' && sale.customer_id ? tendersOf(sale as unknown as RefundSaleRow, []).account ?? 0 : 0; if (!(onIt > 0)) return null
   try {
-    await chargeSale(params.businessId, { saleId: String(sale.id), customerId: String(sale.customer_id), cents: Math.round((Number(sale.total_amount) || 0) * 100), saleNumber: (sale.sale_number as string | null) ?? null, approvedBy: params.accountApprovedBy ?? null, late: !!params.synced, user: params.userId })
+    await chargeSale(params.businessId, { saleId: String(sale.id), customerId: String(sale.customer_id), cents: Math.round(onIt * 100), saleNumber: (sale.sale_number as string | null) ?? null, approvedBy: params.accountApprovedBy ?? null, late: !!params.synced, user: params.userId })
     return null
   } catch (e) { logger.error('createSale account charge not written', { businessId: params.businessId, saleId: String(sale.id), error: (e as Error).message }); return 'The sale is saved, but it is not on the customer’s account yet. Trying again.' }
 }
@@ -547,7 +548,8 @@ export async function createSale(
   const onAccount = params.paymentMethod === 'preload' ? Number(params.totalAmount) || 0 : 0
   if (onAccount > 0 && !params.customerId) return { sale: null, error: 'Store credit needs a customer on the sale.', status: 402, voided: false }
 
-  if (params.paymentMethod === 'account') {
+  const someOnAccount = params.paymentMethod === 'account' || !!params.splitPayments?.some(s => s.method === 'account')
+  if (someOnAccount) {
     const no = await cannotCharge(businessId, params.customerId)
     if (no) return { sale: null, error: no, status: 400, voided: false }
   }
@@ -558,6 +560,7 @@ export async function createSale(
     customer_id: params.customerId || null,
     session_id: openSession?.id || null,
     ...saleMethod(params.paymentMethod),
+    ...(someOnAccount ? { payment_subtype: 'account' } : {}),
     subtotal: +Number(params.subtotal ?? 0).toFixed(2),
     // POS-1 — computeTax() always answers now. Its 0 is a real 0 (GST-free, tax-exempt customer, a bill a
     // reward paid for); it used to be read as "unknown" and replaced with 10%.
