@@ -228,8 +228,11 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
     : await allRows(supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).order('id'))
   const oiMap = new Map<string, { item_cost?: unknown; last_item_cost?: unknown }>()
   if (outletId) {
-    const inventory = () => supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost').eq('business_id', businessId).eq('outlet_id', outletId)
-    const { data: inv } = only ? await allRowsFor(only, some => inventory().in('product_id', some).order('id')) : await allRows(inventory().order('id'))
+    const { data: inv } = only
+      ? await allRowsFor(only, some => supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost')
+        .eq('business_id', businessId).eq('outlet_id', outletId).in('product_id', some).order('id'))
+      : await allRows(supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost')
+        .eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
     for (const r of inv ?? []) oiMap.set(r.product_id as string, { item_cost: r.item_cost, last_item_cost: r.last_item_cost })
   }
 

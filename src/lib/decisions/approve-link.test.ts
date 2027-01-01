@@ -17,7 +17,7 @@ import { normalisePrefs } from '@/lib/aria/proactive/channels'
 
 const ID = '22222222-2222-4222-8222-222222222222', NOW = new Date('2027-01-02T01:00:00Z') // noon in Melbourne
 const row = (o: Record<string, unknown> = {}) => ({ id: ID, business_id: 'b1', status: 'pending', domain: 'supply', kind: 'purchase_order', action_type: null, title: 'Order milk from Riverina', description: 'Two crates', amount_cents: 84000, requires_stepup: false, expires_at: null, action_data: { rows: [{ name: 'Milk 2L', qty: 24 }] }, created_at: '2027-01-02T00:00:00Z', ...o })
-const seed = (o: Record<string, unknown> = {}, config: Record<string, unknown> = { approve_links: { on: true } }) => { h.db = makeTestDb({ aria_autopilot_actions: [row(o)], businesses: [{ id: 'b1', user_id: 'u1', name: 'Sip', slug: 'sip', timezone: 'Australia/Melbourne' }], agent_settings: [{ business_id: 'b1', agent_type: 'owner_channels', config }], owner_notifications: [] }); return h.db.tables.aria_autopilot_actions[0] }
+const seed = (o: Record<string, unknown> = {}, config: Record<string, unknown> = { approve_links: { on: true } }) => { h.db = makeTestDb({ aria_autopilot_actions: [row(o)], businesses: [{ id: 'b1', user_id: 'u1', name: 'Sip', slug: 'sip', timezone: 'Australia/Melbourne' }], agent_settings: [{ business_id: 'b1', agent_type: 'owner_channels', config }], owner_notifications: [] }, { owner_notifications: [['subject_type', 'subject_id', 'reason']] }); return h.db.tables.aria_autopilot_actions[0] }
 beforeEach(() => { process.env.MANAGER_TOKEN_SECRET = 'test-secret'; h.sms.length = h.email.length = 0 })
 
 describe('M188 — approve from a link', () => {

@@ -38,6 +38,6 @@ Branch ms-net, not pushed. No database change, no model call, nothing sent, char
 - Money, pay, bank details, prices, bills, refunds, security and anything Aria carries out itself say "sign in".
 - **Found and fixed:** a YES by text could mark a connected-app request as approved while nothing was carried out. It now asks for the app, by the same rule (`src/lib/decisions/link-rule.ts`). The labels in Rules & alerts were almost invisible on a phone.
 
-**Proof:** the real app on the pretend shop at 384 wide (`scripts/phone-pass/net-flow.mjs`), pictures looked at. Nine deliberate breaks each turned a test red. Not proved: a real text or email arriving, a real Xero or Kounta sign-in, a real dispute.
+**Proof:** the real app on the pretend shop at 384 wide (`scripts/phone-pass/net-flow.mjs`), pictures looked at. Eight deliberate breaks each turned a test red. Not proved: a real text or email arriving, a real Xero or Kounta sign-in, a real dispute.
 
 **A person must check:** that ARIA_MASTER_ENCRYPTION_KEY is set in Vercel as 64 or more hex characters. If it is not, no new service can be connected, and the page will say so.
