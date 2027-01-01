@@ -26,6 +26,9 @@ import { loadSuperPays } from './super-due-load'
 import { loadUnmarked } from '@/lib/bookings/unmarked'
 import type { Unmarked } from '@/lib/bookings/no-show'
 import { refundsOwed } from '@/lib/payments/owed'
+import { depositsOwed } from '@/lib/bookings/deposit-pay'
+import { readyToOffer } from '@/lib/bookings/waitlist'
+import { overdueAccounts } from '@/lib/accounts/ledger'
 import type { SuperPay } from './super-due'
 
 const CONFIRM_WITHIN_H = 48
@@ -49,6 +52,10 @@ export interface Attention {
   shop_papers?: NeedsPaper[] | null
   /** MS-MONEY (M93d) — online orders paid by card, called off, and not refunded. null = could not be read. */
   refunds_owed?: Array<{ id: string; order_number: string; cents: number }> | null
+  /** MS-BOOK — deposits of cancelled bookings nobody has sent back; people waiting who could have a table now; trade accounts past their date. null = could not be read. */
+  deposits_owed?: Array<{ id: string; name: string; cents: number }> | null
+  waitlist?: Array<{ id: string; name: string; party: number; kind: 'online' | 'door'; date: string; time: string | null }> | null
+  accounts_late?: { accounts: number; cents: number; worst: string; late: number } | null | 'unread'
   /** TEAM-3 — dates about people that are due within a week or already past (people.ts). null = could not be read. */
   dates: DueDate[] | null
   sheets: { look: number; clean: number; weeks: string[] }
@@ -157,8 +164,10 @@ export async function loadAttention(businessId: string, now = new Date()): Promi
   const waiting = checked.sheets.filter(s => !s.approved && !s.running)
   const shopPapers = await papersOf(businessId).then(r => needsYou(r, today)).catch(e => { console.error('[attention] shop papers not read:', (e as Error).message); return null })
   const owed = await refundsOwed(businessId, now).catch(e => { console.error('[attention] owed refunds not read:', (e as Error).message); return null })
+  const missed = (what: string) => (e: unknown) => { console.error(`[attention] ${what} not read:`, (e as Error).message); return null }
+  const [depositsBack, waiting4table, accountsLate] = await Promise.all([depositsOwed(businessId).catch(missed('deposits')), readyToOffer(businessId, now).catch(missed('waitlist')), overdueAccounts(businessId, now.getTime()).catch(e => { missed('accounts')(e); return 'unread' as const })])
   return {
-    refunds_owed: owed,
+    refunds_owed: owed, deposits_owed: depositsBack, waitlist: waiting4table, accounts_late: accountsLate,
     built, super: superDue, unmarked,
     shop_papers: shopPapers,
     today, timezone: tz,

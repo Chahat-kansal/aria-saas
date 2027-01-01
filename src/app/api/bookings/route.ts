@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 
 import { allRows } from '@/lib/pos/read-all'
 import { NO_SHOW_REASON, bookingStatus, noShowUpdate } from '@/lib/bookings/no-show'
+import { backOn, calledOff } from '@/lib/bookings/deposit-pay'
+import { sweepSoon } from '@/lib/bookings/waitlist'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -94,6 +96,10 @@ async function _PATCH(req: Request) {
 
   const { data, error: e } = await supabaseAdmin.from('bookings').update(update).eq('id', id as string).eq('business_id', business_id as string).select().single();
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
+  // MS-BOOK — the shop called it off: the guest's deposit is theirs, and waits in Needs you until somebody sends it. A no-show keeps it with the shop.
+  if (status === 'cancelled') await calledOff(business_id as string, id as string, 'shop').catch((x: Error) => console.error('[bookings] deposit after a cancellation:', x.message))
+  else if (status && status !== 'no_show') await backOn(business_id as string, id as string).catch((x: Error) => console.error('[bookings] deposit of a booking put back:', x.message))
+  if (status === 'cancelled' || status === 'no_show') sweepSoon(business_id as string)
   const cleaned = data ? { ...data, status: bookingStatus(data), booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date } : data;
   return NextResponse.json({ booking: cleaned });
 }

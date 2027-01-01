@@ -3,8 +3,10 @@ import { Booking } from './types'
 
 const STATUS_COLOR: Record<string, string> = { confirmed: '#7FB897', pending: '#f59e0b', cancelled: '#ef4444', no_show: '#6b7280', completed: '#A8B5A8' }
 
-export function BookingCard({ b, onStatus, onRemind, sending, onClick }: {
+export function BookingCard({ b, missed = [], onStatus, onRemind, sending, onClick }: {
   b: Booking
+  /** MS-BOOK — the days this guest did not come. A number and dates, never a score. */
+  missed?: string[]
   onStatus: (id: string, s: string) => void
   onRemind: (b: Booking) => void
   sending: boolean
@@ -25,7 +27,8 @@ export function BookingCard({ b, onStatus, onRemind, sending, onClick }: {
           <p style={{ fontWeight: 700, fontSize: 14, color: C.text }}>{b.customer_name}</p>
           <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: sc + '20', color: sc, fontWeight: 600, textTransform: 'capitalize' as const }}>{b.status}</span>
           {b.booking_services && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: b.booking_services.color + '20', color: b.booking_services.color }}>📋 {b.booking_services.name}</span>}
-          {b.no_show_score !== null && b.no_show_score !== undefined && b.no_show_score >= 70 && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', color: C.red, fontWeight: 600 }}>⚠ No-show risk {b.no_show_score}%</span>}
+{/* Nothing ever worked out no_show_score, so the "risk %" that stood here never showed. */}
+          {missed.length > 0 && <span style={{ fontSize: 13, color: C.text }}>Did not come {missed.length} {missed.length === 1 ? 'time' : 'times'}, last on {new Date(missed[0] + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
           {b.reminder_sent_at && <span style={{ fontSize: 10, color: C.muted }}>✉️ reminder sent</span>}
         </div>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, color: C.muted }}>

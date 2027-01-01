@@ -5,6 +5,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { BookingCard } from './BookingCard'
 import { ExtraSwitch } from '@/components/booking/ExtraSwitch'
+import { BookingDeposit, DepositSettings } from '@/components/booking/Deposits'
+import { WaitlistBoard } from '@/components/booking/WaitlistBoard'
+import { noShowDates } from '@/lib/bookings/no-show'
 import { FloorPlan } from '@/components/pos/FloorPlan'
 import { VenueView3D } from '@/components/venue/VenueView3D'
 import type { Service, Booking, Availability, BusinessHours } from './types'
@@ -23,6 +26,7 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 // PREVIOUS day's bookings, and the week ran Sun–Sat under Mon–Sun headings.
 function dateStr(d: Date) { return calendarYmd(d) }
 function fmtDate(s: string) { return new Date(s + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) }
+const calendarWords = (s: string) => new Date(s + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 function fmtTime(t: string | null) { if (!t) return '—'; const [h, m] = t.split(':'); const hr = parseInt(h); return `${hr > 12 ? hr - 12 : hr || 12}:${m}${hr >= 12 ? 'pm' : 'am'}` }
 function addDays(d: Date, n: number) { const r = new Date(d); r.setDate(r.getDate() + n); return r }
 function weekStart(d: Date) { const r = new Date(d); r.setDate(r.getDate() - ((r.getDay() + 6) % 7)); return r }
@@ -40,7 +44,7 @@ export default function BookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [availability, setAvailability] = useState<Availability[]>([])
-  const [tab, setTab] = useState<'calendar' | 'list' | 'services' | 'availability' | 'tables'>('calendar')
+  const [tab, setTab] = useState<'calendar' | 'list' | 'services' | 'availability' | 'tables' | 'waitlist' | 'deposits'>('calendar')
   const [calView, setCalView] = useState<'week' | 'month'>('week')
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
@@ -72,6 +76,9 @@ export default function BookingsPage() {
   // VENUE-VIEW-1 — which surface the tables tab shows. Defaults to 'edit', so the tab opens on the
   // existing layout editor exactly as it did before this sprint.
   const [floorSurface, setFloorSurface] = useState<'edit' | 'venue'>('edit')
+
+  // MS-BOOK — "Needs you" opens the waitlist straight away.
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'waitlist' || t === 'deposits') setTab(t) }, [])
 
   const load = useCallback(async (businessId: string) => {
     const [bkRes, svcRes] = await Promise.all([
@@ -374,7 +381,7 @@ export default function BookingsPage() {
 
       {/* Tabs */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 16, borderBottom: '1px solid ' + C.border }}>
-        {([['calendar', '📅 Calendar'], ['list', '📋 List'], ['services', '🛎 Services'], ['availability', '⚙️ Availability'], ['tables', '🪑 Tables']] as const).map(([t, label]) => (
+        {([['calendar', '📅 Calendar'], ['list', '📋 List'], ['services', '🛎 Services'], ['availability', '⚙️ Availability'], ['tables', '🪑 Tables'], ['waitlist', 'Waitlist'], ['deposits', 'Deposits']] as const).map(([t, label]) => (
           <button key={t} onClick={() => { setTab(t); if (t === 'availability') loadAvailability(); if (t === 'tables') loadTableCounts() }}
             style={{ padding: '8px 16px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 700 : 400, color: tab === t ? C.green : C.muted, borderBottom: '2px solid ' + (tab === t ? C.green : 'transparent'), marginBottom: -1 }}>
             {label}
@@ -440,7 +447,7 @@ export default function BookingsPage() {
                   {bookings.filter(b => b.booking_date === selectedDate && b.status !== 'cancelled').length === 0
                     ? <p style={{ color: C.muted, fontSize: 13 }}>No bookings this day.</p>
                     : bookings.filter(b => b.booking_date === selectedDate && b.status !== 'cancelled').map(b => (
-                      <BookingCard key={b.id} b={b} onStatus={updateStatus} onRemind={sendReminder} sending={!!sending[b.id]} onClick={setSelectedBooking} />
+                      <BookingCard key={b.id} b={b} missed={noShowDates(bookings, b)} onStatus={updateStatus} onRemind={sendReminder} sending={!!sending[b.id]} onClick={setSelectedBooking} />
                     ))}
                 </div>
               )}
@@ -486,10 +493,13 @@ export default function BookingsPage() {
           {loading ? <p style={{ color: C.muted }}>Loading…</p> :
             filteredBookings.length === 0 ? <p style={{ color: C.muted, fontSize: 13 }}>No bookings found.</p> :
               filteredBookings.sort((a, b) => a.booking_date.localeCompare(b.booking_date)).map(b => (
-                <BookingCard key={b.id} b={b} onStatus={updateStatus} onRemind={sendReminder} sending={!!sending[b.id]} onClick={setSelectedBooking} />
+                <BookingCard key={b.id} b={b} missed={noShowDates(bookings, b)} onStatus={updateStatus} onRemind={sendReminder} sending={!!sending[b.id]} onClick={setSelectedBooking} />
               ))}
         </div>
       )}
+
+      {tab === 'waitlist' && <WaitlistBoard />}
+      {tab === 'deposits' && <DepositSettings />}
 
       {/* SERVICES TAB */}
       {tab === 'services' && (
@@ -679,6 +689,8 @@ export default function BookingsPage() {
               {selectedBooking.customer_email && <span>✉️ {selectedBooking.customer_email}</span>}
               {selectedBooking.notes && <span style={{ fontStyle: 'italic' }}>💬 "{selectedBooking.notes}"</span>}
             </div>
+            {(missed => missed.length > 0 && <p style={{ fontSize: 14, color: C.text, margin: '0 0 12px' }}>Did not come {missed.length} {missed.length === 1 ? 'time' : 'times'} before: {missed.slice(0, 6).map(d => calendarWords(d)).join(', ')}{missed.length > 6 ? ` and ${missed.length - 6} more` : ''}.</p>)(noShowDates(bookings, selectedBooking))}
+            <BookingDeposit bookingId={selectedBooking.id} cancelled={selectedBooking.status === 'cancelled' || selectedBooking.status === 'no_show'} />
             {selectedBooking.aria_notes && (
               <div style={{ padding: '10px 14px', background: 'rgba(45,82,64,0.1)', borderRadius: 8, marginBottom: 16, border: '1px solid rgba(45,82,64,0.2)' }}>
                 <p style={{ fontSize: 11, fontWeight: 600, color: C.darkGreen, marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Aria Notes</p>

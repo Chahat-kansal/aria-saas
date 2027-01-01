@@ -5,7 +5,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
-import { fmtDateInTz } from '@/components/booking/tokens'
+import { sendCancellationEmail, sendConfirmationEmail } from '@/lib/booking/guest-email'
+import { askFor, calledOff, depositFor, guestView, mayMove } from '@/lib/bookings/deposit-pay'
+import { endHolds, loadDeposits } from '@/lib/bookings/deposit-store'
+import { takesCards } from '@/lib/payments/shop-stripe'
+import { loadWait, sweepSoon } from '@/lib/bookings/waitlist'
 import { dayAvailability, tableFor } from '@/lib/booking/availability'
 import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
 import { z } from 'zod'
@@ -21,11 +25,10 @@ const PublicBookingBody = z.object({
   customer_email: z.string().nullish(), customer_phone: zId.nullish(), booking_date: z.string().nullish(),
   booking_time: z.string().nullish(), notes: z.string().nullish(), party_size: zNumeric.nullish(),
   table_id: zId.nullish(), seating_area: z.string().nullish(), turnstile_token: z.string().nullish(),
+  deposit_cents: zNumeric.nullish(), // MS-BOOK — the deposit the guest read about and agreed to
   extra_product_id: zId.nullish(), // STEAL-1 P3 — the optional extra the guest ticked
   action: z.string().nullish(), cancellation_reason: z.string().nullish(),
 }).passthrough()
-
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site'
 
 /**
  * What the guest holding the link may see. These routes returned the whole row, which also carries the
@@ -37,53 +40,6 @@ function publicBooking(row: Record<string, unknown>): Record<string, unknown> {
   for (const k of GUEST_FIELDS) if (k in row) out[k] = row[k]
   out.booking_date = row.booking_date ? String(row.booking_date).slice(0, 10) : row.booking_date
   return out
-}
-
-/** The guest types their own name into an email sent from our domain, so it goes in as text, not HTML. */
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
-
-/** true only when the mail service accepted it, so the page never says "sent" for a mail that was not. */
-async function sendResendEmail(to: string, subject: string, html: string, businessName?: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY
-  if (!key) return false
-  const from = `${businessName ?? 'Bookings'} <bookings@${process.env.RESEND_FROM_DOMAIN ?? 'ariaos.site'}>`
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, subject, html }),
-    })
-    if (!res.ok) console.error('[bookings/public] email refused:', res.status)
-    return res.ok
-  } catch (e) { console.error('[bookings/public] email failed:', (e as Error).message); return false }
-}
-
-async function sendConfirmationEmail(opts: {
-  to: string; customerName: string; businessName: string
-  bookingDate: string; bookingTime: string | null; timezone: string
-  slug: string | null; token: string
-}): Promise<boolean> {
-  const manageUrl = opts.slug ? APP_URL + '/book/' + opts.slug + '/manage?token=' + opts.token : null
-  const cancelUrl = APP_URL + '/book/cancel/' + opts.token
-  // BOOKINGS-POLISH-1 — the same fmtDateInTz used by the booking flow and manage/cancel pages, so
-  // the weekday shown in the email can never disagree with what the customer saw on-screen.
-  const dateLabel = fmtDateInTz(opts.bookingDate, opts.timezone)
-  return sendResendEmail(
-    opts.to,
-    'Booking confirmed — ' + opts.businessName,
-    '<p>Hi ' + esc(opts.customerName) + ',</p><p>Your booking at <strong>' + esc(opts.businessName) + '</strong> is confirmed.</p><p>📅 ' + dateLabel + (opts.bookingTime ? ' at ' + opts.bookingTime : '') + '</p>' + (manageUrl ? '<p><a href="' + manageUrl + '">Reschedule your booking</a></p>' : '') + '<p><a href="' + cancelUrl + '">Cancel your booking</a></p><p>See you soon!</p>',
-    opts.businessName
-  )
-}
-
-async function sendCancellationEmail(to: string, customerName: string, businessName: string, bookingDate: string, timezone: string) {
-  const dateLabel = fmtDateInTz(bookingDate, timezone)
-  await sendResendEmail(
-    to,
-    'Booking cancelled — ' + businessName,
-    '<p>Hi ' + esc(customerName) + ',</p><p>Your booking at <strong>' + esc(businessName) + '</strong> on ' + dateLabel + ' has been cancelled.</p><p>We hope to see you again soon!</p>',
-    businessName
-  )
 }
 
 export async function GET(req: Request) {
@@ -101,7 +57,9 @@ export async function GET(req: Request) {
       .maybeSingle()
     if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const cleaned = publicBooking(data)
-    return NextResponse.json({ booking: cleaned })
+    // MS-BOOK — what was paid, and what cancelling now would mean for it, before they press anything.
+    const deposit = await guestView(data as never).catch((e: Error) => { console.error('[bookings/public] deposit not read:', e.message); return undefined })
+    return NextResponse.json({ booking: cleaned, ...(deposit ? { deposit } : {}) })
   }
 
   if (slug) {
@@ -134,7 +92,10 @@ export async function GET(req: Request) {
       .eq('business_id', (biz as { id: string }).id)
       .eq('is_active', true)
       .order('name')
-    return NextResponse.json({ business: biz, services: services ?? [] })
+    // MS-BOOK — left out when it is off, or cannot be read: the page then works as it did.
+    const ask = await loadDeposits((biz as { id: string }).id).then(async d => (d.mode !== 'off' && (await takesCards((biz as { id: string }).id)) ? { mode: d.mode, per_person_cents: d.per_person_cents, over: d.over, refund_hours: d.refund_hours } : null)).catch((e: Error) => { console.error('[bookings/public] deposit settings:', e.message); return null })
+    const wait = await loadWait((biz as { id: string }).id).then(w => (w.on ? { minutes: w.minutes } : null)).catch((e: Error) => { console.error('[bookings/public] waitlist settings:', e.message); return null })
+    return NextResponse.json({ business: biz, services: services ?? [], ...(ask ? { deposit: ask } : {}), ...(wait ? { waitlist: wait } : {}) })
   }
 
   return NextResponse.json({ error: 'slug or token required' }, { status: 400 })
@@ -176,11 +137,15 @@ export async function POST(req: Request) {
   if (party < 1 || party > 50) return NextResponse.json({ error: 'Please choose how many people are coming.' }, { status: 400 })
   if (!booking_time) return NextResponse.json({ error: 'Please choose a time.' }, { status: 400 })
   const time = String(booking_time).slice(0, 5)
+  await endHolds(business_id as string)
   const day = await dayAvailability({ businessId: business_id as string, date: String(booking_date), serviceId: (service_id as string) || null, partySize: party })
   if (!day.ok) return NextResponse.json({ error: day.error }, { status: day.status })
   if (!day.open) return NextResponse.json({ error: 'The venue is not taking bookings on that day. Please choose another date.' }, { status: 409 })
   if (!day.times.some(t => t.time === time && t.available)) return NextResponse.json({ error: 'That time is not available. Please choose another one.' }, { status: 409 })
   const duration_minutes = day.duration
+  // MS-BOOK (M198) — the guest must have read and agreed to this very amount. A page opened before the owner changed it is told, and shown the new one.
+  const deposit = await depositFor(business_id as string, party, (biz as { name: string }).name)
+  if (deposit && Math.round(Number(body.deposit_cents)) !== deposit.cents) return NextResponse.json({ error: 'This booking needs a deposit. Please read the terms below, then confirm again. If you do not see them, reload the page.', deposit }, { status: 409 })
 
   // FLOOR-1 — atomic table assignment + insert in one Postgres function (same discipline as the
   // sale-path atomics: row-locks candidate tables FOR UPDATE SKIP LOCKED so two concurrent
@@ -220,6 +185,12 @@ export async function POST(req: Request) {
 
   const b = biz as { name: string; slug: string; booking_link_slug: string | null; timezone: string | null }
   const cleaned = publicBooking(data)
+
+  if (deposit) {
+    // Not confirmed until the payment arrives: the signed message from Stripe does that, and sends the email.
+    const page = await askFor(business_id as string, { id: String(data.id), token: String(data.booking_token), name: b.name }, deposit)
+    return 'url' in page ? NextResponse.json({ booking: { ...cleaned, status: 'pending' }, deposit, pay_url: page.url }) : NextResponse.json({ error: page.error }, { status: page.status })
+  }
 
   let email_sent: boolean | undefined
   if (customer_email && data.booking_token) {
@@ -290,12 +261,16 @@ export async function PATCH(req: Request) {
     }
 
     const cleaned = publicBooking(data)
-    return NextResponse.json({ booking: cleaned })
+    const deposit = await calledOff(ex.business_id, ex.id, 'guest').catch((e: Error) => { console.error('[bookings/public] deposit after a cancellation:', e.message); return null })
+    sweepSoon(ex.business_id) // somebody may be waiting for this table
+    return NextResponse.json({ booking: cleaned, ...(deposit ? { deposit_says: deposit } : {}) })
   }
 
   if (action === 'reschedule') {
     if (!booking_date) return NextResponse.json({ error: 'booking_date required' }, { status: 400 })
     if (ex.status === 'completed') return NextResponse.json({ error: 'This booking has already happened.' }, { status: 400 })
+    if (ex.status === 'pending') return NextResponse.json({ error: 'Pay the deposit first, then you can move the booking.' }, { status: 409 })
+    if (!(await mayMove(ex.business_id, ex.id))) return NextResponse.json({ error: 'It is too late to move this booking online, because its deposit can no longer go back. Please contact the venue.' }, { status: 409 })
     const time = String(booking_time ?? ex.booking_time ?? '').slice(0, 5)
     const day = await dayAvailability({ businessId: ex.business_id, date: String(booking_date), serviceId: ex.service_id, partySize: ex.party_size ?? 1, ignoreBookingId: ex.id })
     if (!day.ok) return NextResponse.json({ error: day.error }, { status: day.status })
