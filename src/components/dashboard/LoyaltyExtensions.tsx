@@ -754,10 +754,11 @@ export function ChallengesSection() {
   const [reward, setReward] = useState(50)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  const [kept, setKept] = useState<Array<{ item: string; count: number }> | null>([])
 
   useEffect(() => {
     fetch('/api/loyalty/challenges?owner=1').then(r => r.json())
-      .then(d => { setEnabled(!!d.enabled); if (Number(d.reward_points) > 0) setReward(Number(d.reward_points)) })
+      .then(d => { setKept(Array.isArray(d.kept_back) ? d.kept_back : d.kept_back === null ? null : []); setEnabled(!!d.enabled); if (Number(d.reward_points) > 0) setReward(Number(d.reward_points)) })
       .catch(() => {})
   }, [])
 
@@ -790,7 +791,9 @@ export function ChallengesSection() {
           style={{ width: 120, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 13, fontFamily: 'inherit' }} />
         <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>points each</span>
       </div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 8 }}>Every goal is grounded in real purchases — no invented products. Progress only counts real in-store sales.</p>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 8 }}>Every goal is grounded in real purchases — no invented products. Progress only counts real in-store sales. Alcohol and other 18+ items are never asked for and never count.</p>
+      {kept === null && <p style={{ fontSize: 13, color: 'var(--text-primary)', marginTop: 8 }}>Aria could not check whether any running challenge asks for an 18+ item. Until it can, item challenges are not shown to customers.</p>}
+      {!!kept?.length && <div data-kept-back style={{ marginTop: 10, padding: 12, borderRadius: 10, border: '1px solid var(--divider)', fontSize: 13, lineHeight: 1.5, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}><b>Hidden from customers:</b> {kept.map(k => `${k.item} (${k.count} ${k.count === 1 ? 'challenge' : 'challenges'})`).join(', ')}. A challenge cannot ask anyone to buy more alcohol or another 18+ item, or an item Aria cannot find. They earn no points and run out by themselves. If an item is not 18+, correct its strength, 18+ tick or category in Products.</div>}
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
     </div>
   )
