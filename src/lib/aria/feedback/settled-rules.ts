@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { memoryWriteGate, classifySensitivity } from '@/lib/aria/memory/write-gate'
 import { HOUSE_RULE_KIND } from '@/lib/aria/house-rules'
@@ -59,8 +60,8 @@ export async function answeredByOwner(businessId: string, now = new Date()): Pro
   const owner = (biz as Row | null)?.user_id
   if (e0 || !owner) return { ok: false, error: e0?.message ?? 'no owner' }
   const [a, b] = await Promise.all([
-    supabaseAdmin.from('agent_decisions').select('id, agent_type, decision_data, status, reviewed_at').eq('business_id', businessId).eq('reviewed_by', owner).in('status', ['approved', 'executed', 'rejected']).gte('reviewed_at', since).order('reviewed_at', { ascending: false }).limit(200),
-    supabaseAdmin.from('aria_autopilot_actions').select('id, kind, action_type, title, action_data, status, resolved_at, outcome_note').eq('business_id', businessId).eq('resolved_by', owner).in('status', ['approved', 'executed', 'rejected']).gte('resolved_at', since).order('resolved_at', { ascending: false }).limit(200),
+    supabaseAdmin.from('agent_decisions').select('id, agent_type, decision_data, status, reviewed_at').eq('business_id', businessId).eq('reviewed_by', owner).in('status', ['approved', 'executed', 'rejected']).gte('reviewed_at', since).order('reviewed_at', { ascending: false }).limit(100),
+    supabaseAdmin.from('aria_autopilot_actions').select('id, kind, action_type, title, action_data, status, resolved_at, outcome_note').eq('business_id', businessId).eq('resolved_by', owner).in('status', ['approved', 'executed', 'rejected']).gte('resolved_at', since).order('resolved_at', { ascending: false }).limit(100),
   ])
   if (a.error || b.error) return { ok: false, error: (a.error ?? b.error)!.message }
   return { ok: true, rows: [
@@ -78,7 +79,7 @@ export async function proposeRulesFromAnswers(businessId: string, now = new Date
     const got = await answeredByOwner(businessId, now)
     if (!got.ok) return { proposed: 0, error: got.error }
     const found = patterns(got.rows); if (!found.length) return { proposed: 0 }
-    const { data, error } = await supabaseAdmin.from('aria_business_memory').select('topic, deleted_at').eq('business_id', businessId).eq('kind', HOUSE_RULE_KIND).like('topic', SETTLED_PREFIX + '%')
+    const { data, error } = await allRows(supabaseAdmin.from('aria_business_memory').select('topic, deleted_at').eq('business_id', businessId).eq('kind', HOUSE_RULE_KIND).like('topic', SETTLED_PREFIX + '%').order('id'))
     if (error) return { proposed: 0, error: error.message }
     const rows = found.flatMap(p => {
       const had = ((data ?? []) as Array<{ topic: string | null; deleted_at: string | null }>).filter(r => r.topic === p.topic)

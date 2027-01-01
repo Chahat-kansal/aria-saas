@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { writeDown } from '@/lib/undo/store'
 import { aud } from './words'
@@ -18,6 +19,6 @@ export async function priceNow(businessId: string, productId: string): Promise<u
   return error || !data ? undefined : (data as { price: unknown }).price
 }
 export async function costsNow(businessId: string, productId: string): Promise<Map<string, unknown> | undefined> {
-  const { data, error } = await supabaseAdmin.from('pos_outlet_inventory').select('id, item_cost').eq('product_id', productId).eq('business_id', businessId).limit(200)
-  return error ? undefined : new Map(((data ?? []) as Array<{ id: string; item_cost: unknown }>).map(r => [r.id, r.item_cost]))
+  const { data, error } = await allRows(supabaseAdmin.from('pos_outlet_inventory').select('id, item_cost').eq('product_id', productId).eq('business_id', businessId).order('id'))
+  return error ? undefined : new Map(((data ?? []) as unknown as Array<{ id: string; item_cost: unknown }>).map(r => [r.id, r.item_cost]))
 }
