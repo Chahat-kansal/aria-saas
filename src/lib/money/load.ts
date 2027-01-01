@@ -110,7 +110,9 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
   const weekday = WEEKDAYS[new Date(day + 'T12:00:00Z').getUTCDay()], yesterday = addDaysYmd(day, -1)
   const shops = outlets.length > 1 ? [...outlets.map(o => ({ name: o.name, today: madeIn(x, 'shop', o.name, day, day, o.id) })), { name: 'No shop recorded', today: madeIn(x, 'shop', 'No shop recorded', day, day, null) }].filter((s, i) => i < outlets.length || s.today.transactions > 0 || s.today.costs > 0) : []
   const cashAccounts = bank.filter(b => b.balance !== null && !/credit|loan|mortgage/i.test(String(b.account_type ?? '')))
-  const cash = cashAccounts.length ? { balance: cashAccounts.reduce((t, b) => t + Number(b.balance), 0), as_of: cashAccounts.map(b => b.last_synced_at).filter((d): d is string => !!d && Number.isFinite(Date.parse(d))).map(d => toAESTWallClock(d, tz).toISOString().slice(0, 10)).sort()[0] ?? null, from: 'bank' as const, accounts: cashAccounts.length }
+  let inBank = 0
+  for (const b of cashAccounts) inBank += Number(b.balance)
+  const cash = cashAccounts.length ? { balance: inBank, as_of: cashAccounts.map(b => b.last_synced_at).filter((d): d is string => !!d && Number.isFinite(Date.parse(d))).map(d => toAESTWallClock(d, tz).toISOString().slice(0, 10)).sort()[0] ?? null, from: 'bank' as const, accounts: cashAccounts.length }
     : typed.cash ? { balance: typed.cash.amount, as_of: typed.cash.on, from: 'typed' as const, accounts: 0 } : null
   return {
     day, weekday, as_of: z, day_note: over ? `Your day runs past midnight, from your opening hours, so late sales count for the night they belong to.` : null, day_words: tradingDayWords(over / 60_000),

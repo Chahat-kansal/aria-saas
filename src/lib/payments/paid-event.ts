@@ -210,12 +210,13 @@ async function linkOrAutoAttachCard(
   const customerId = meta.customer_id || null
 
   if (customerId) {
-    const { data: cust } = await supabaseAdmin
+    const { data: cust, error: custErr } = await supabaseAdmin
       .from('pos_customers')
       .select('loyalty_identity_id')
       .eq('id', customerId)
       .eq('business_id', businessId)
       .maybeSingle()
+    if (custErr) { console.error('[card-link] customer not read, card not linked:', custErr.message); return }
     const identityId = (cust as { loyalty_identity_id: string | null } | null)?.loyalty_identity_id
     if (!identityId) return // no loyalty identity on this customer — nothing to link
 
@@ -232,23 +233,26 @@ async function linkOrAutoAttachCard(
   }
 
   // Auto-attach branch — see function header comment for why this is currently unreachable.
-  const { data: order } = await supabaseAdmin
+  const { data: order, error: orderErr } = await supabaseAdmin
     .from('pos_online_orders')
     .select('customer_id')
     .eq('id', orderId)
     .maybeSingle()
+  // Not knowing who is on the order is not the same as nobody: never attach over an unread one.
+  if (orderErr) { console.error('[card-link] order not read, nobody attached:', orderErr.message); return }
   if ((order as { customer_id: string | null } | null)?.customer_id) return // already attached — never override
 
   const match = await resolveIdentityByCardFingerprint({ businessId, fingerprint })
   if (!match) return
 
-  const { data: existingCust } = await supabaseAdmin
+  const { data: existingCust, error: existingErr } = await supabaseAdmin
     .from('pos_customers')
     .select('id')
     .eq('business_id', businessId)
     .eq('loyalty_identity_id', match.identityId)
     .is('deleted_at', null)
     .maybeSingle()
+  if (existingErr) { console.error('[card-link] customer not read, nobody attached:', existingErr.message); return }
   const matchedCustomerId = (existingCust as { id: string } | null)?.id
   if (!matchedCustomerId) return // no existing membership at this business to attach to
 

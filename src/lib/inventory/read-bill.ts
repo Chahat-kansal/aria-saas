@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRows } from '@/lib/pos/read-all'
 import { getBusinessItems } from '@/lib/business-data'
-import { geminiVision } from '@/lib/gemini'
+import { readWithGemini } from '@/lib/gemini'
 import { runVisionOrMedia } from '@/lib/aria/grounded'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { checkScannedBill, readPayment, type BillCheck } from './bill-checks'
@@ -102,7 +102,7 @@ export async function readBillFile({ businessId, base64, type }: { businessId: s
 Copy payment details exactly as printed; never complete or correct them. All amounts in dollars. If unclear, use null. If not an invoice, return empty lines array.
 ${DATA_ONLY}`
 
-    const geminiResult = await geminiVision.generateContent([
+    const geminiResult = await readWithGemini([
       geminiPrompt,
       { inlineData: { data: base64, mimeType: isPdf ? 'application/pdf' : mediaType } },
     ])
@@ -124,7 +124,7 @@ ${DATA_ONLY}`
   // The fallback reader takes pictures only.
   if (extractedLines.length === 0 && isPdf) return { ok: false, body: { extracted_lines: [], supplier_name: null, invoice_date: null, invoice_total_aud: null, line_count: 0, error: 'Aria could not read this PDF. Open it and take a photo of the bill instead.' } };
   if (extractedLines.length === 0) try {
-    // AI-GROUNDING-1 — was a raw `new Anthropic()` call logged only to console/Sentry via
+    // AI-GROUNDING-1 — this was once its own model client, logged only to console/Sentry via
     // trackAICall, invisible in the aria_ai_calls cost ledger and with no circuit-breaker/Gemini
     // failover. Routed through the canonical vision entry point (same call shape, same prompt).
     const resp = await runVisionOrMedia<{ supplier_name: string | null; invoice_date: string | null; invoice_total_aud: number | null; lines: unknown[] }>({

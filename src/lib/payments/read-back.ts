@@ -31,7 +31,7 @@ export async function refundChanged(event: Stripe.Event): Promise<NextResponse> 
 /** What Stripe has sent back for this order, written into Aria. Safe to run at any time. */
 export async function readBack(o: Order): Promise<'nothing' | 'part' | 'done' | 'owed'> {
   const bid = o.business_id, pi = o.stripe_payment_intent_id!, f = await findPayment(bid, pi); if (!f) return 'nothing'
-  const all = await refundsOf(f), good = all.filter(r => r.live), theirs = good.filter(r => !r.aria), sum = (l: typeof all) => l.reduce((n, r) => n + r.cents, 0)
+  const all = await refundsOf(f), good = all.filter(r => r.live), theirs = good.filter(r => !r.aria), sum = (l: typeof all) => { let n = 0; for (const r of l) n += r.cents; return n }
   const whole = f.pi.amount_received, full = sum(good) >= whole
   for (const r of theirs) await book(o, r, whole, good.length === 1 && r.cents >= whole)
   const { result } = await changeShop<{ reopened: boolean; now: Refunded }>(bid, d => {
