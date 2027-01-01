@@ -500,10 +500,8 @@ const COST_READ_ALLOWLIST = [
   'src/app/api/pos/products/[id]/route.ts',
   'src/app/api/pos/products/route.ts',
   'src/app/api/pos/products/scan/route.ts',
-  // The figure sets what is charged, so moving it changes a price: the founder decides (RUN-MS-NET).
-  'src/app/api/wholesale/orders/[id]/items/route.ts',
-  'src/app/api/wholesale/orders/from-email/route.ts',
-  'src/lib/aria/ask/action-executor.ts',
+  // Looks for lines an older rule charged at exactly this figure, to ask the customer's price instead.
+  'src/app/api/wholesale/orders/from-last/route.ts',
 ]
 
 /** M112 — a cost_price column of ANOTHER table: what the item cost when it was sold (pos_sale_items), or a supplier's
