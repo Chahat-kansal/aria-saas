@@ -73,3 +73,10 @@ It charges by the same function, through the same hook as the main till, and kee
 - While a register is open the till reads the lists 5 minutes after opening and every 15 minutes, for a closing with no signal. It says how old they are.
 
 ## Proof of part two
+16 deliberate breaks in part two, all red (one test was too weak and was made stricter). tsc 0. Full suite 9838 of 9838. Replay 68 of 68, and 68 of 68 in Docket, Counter and Tiles.
+The real app at 384 (`scripts/phone-pass/prices-flow.mjs`): 13 of 13, with a closing done offline that arrived once when the signal was back.
+That flow found four faults the tests did not: a list still loading could be skipped, a late list was thrown away, closing the register took the last page off the screen,
+and the till stopped sending while the walk was open. All fixed.
+`price-sets/dead-gets.test.ts` said price sets could not be saved; two of its checks were replaced, because they can.
+
+Not proved or done: 1280 and the other designs in a browser; iPhone; the kiosk and online orders; a shop's own clock that differs from the till's.
