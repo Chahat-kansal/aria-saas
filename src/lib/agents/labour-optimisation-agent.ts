@@ -161,7 +161,7 @@ export class LabourOptimisationAgent extends BaseAgent {
       const minimumStaff = Number(cfg.minimum_staff ?? 1)
       const labourPctThreshold = Number(cfg.labour_pct_threshold ?? 38)
       const targetLabourPct = Number(cfg.target_labour_pct ?? 30)
-      const mayText = String(cfg.mode ?? 'suggest') === 'auto' && cfg.send_texts === true
+      const mayText = settings.mayAct && cfg.send_texts === true
 
       // STEP 1: the business and its people
       const { data: biz, error: bizErr } = await supabaseAdmin

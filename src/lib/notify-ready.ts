@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { senderName } from '@/lib/brand/brand'
 import { runLater } from '@/lib/db/run-later'
 import { sendSMS } from '@/lib/clicksend'
 
@@ -109,7 +110,7 @@ export async function notifyReady(
           method: 'POST',
           headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            from: 'Aria <orders@ariaos.site>',
+            from: senderName(bizName, 'Your order') + ' <orders@ariaos.site>',
             to: [email!],
             subject: emailSubject,
             html: emailHtml,

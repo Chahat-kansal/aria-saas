@@ -1,7 +1,7 @@
 'use client'
 
 import { buildDrawerPulseBytes } from './escpos'
-import { sendBytesToPrinter, getActivePrinter } from './printer-client'
+import { sendBytesToPrinter, getActivePrinter, NO_NETWORK_PRINTING } from './printer-client'
 
 export interface DrawerPulseOptions {
   pulseMs?: number
@@ -15,15 +15,7 @@ export async function openCashDrawer(opts: DrawerPulseOptions = {}): Promise<voi
 }
 
 export async function openCashDrawerViaNetwork(address: string, port = 9100, opts: DrawerPulseOptions = {}): Promise<void> {
-  const bytes = buildDrawerPulseBytes(opts.pulseMs ?? 60)
-  const resp = await fetch('/api/pos/hardware-proxy', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'x-printer-host': address,
-      'x-printer-port': String(port),
-    },
-    body: bytes.buffer as BodyInit,
-  })
-  if (!resp.ok) throw new Error(`Cash drawer pulse failed: ${resp.status}`)
+  // There is no such route and there cannot be one: see NO_NETWORK_PRINTING.
+  void address; void port; void opts
+  throw new Error(NO_NETWORK_PRINTING)
 }

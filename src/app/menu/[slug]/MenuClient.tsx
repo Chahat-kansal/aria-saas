@@ -12,6 +12,7 @@ import { StripePaymentModal } from '@/components/order/StripePaymentModal'
 import type { PublicOrdering } from '@/lib/ordering/public-ordering'
 import type { OpeningStatus } from '@/lib/public/opening-status'
 import type { ShopWords } from '@/lib/public/shop-words'
+import { AgeAsk, ageNeeded, type AgeNeeded } from '@/components/licence/AgeAsk'
 import { ItemLetter } from '@/components/public/ItemPicture'
 import { useBackCloses } from '@/components/public/useBackCloses'
 
@@ -366,6 +367,9 @@ export default function MenuClient({
     }
   }
 
+  // M222 — 18+ goods: asked when the shop says so; kept in this page only.
+  const [age, setAge] = useState<AgeNeeded | null>(null), [birth, setBirth] = useState('')
+  useEffect(() => setAge(null), [cart])
   async function placeOrder() {
     if (!checkoutForm.name.trim() || !checkoutForm.phone.trim()) {
       setCheckoutError('Please enter your name and phone number'); return
@@ -388,6 +392,7 @@ export default function MenuClient({
         delivery_address: checkoutForm.fulfillment_type === 'delivery' ? checkoutForm.address.trim() : undefined,
         menu_key: menuKey ?? undefined,
         source: 'web',
+        ...(age && birth ? { date_of_birth: birth } : {}),
         items: cart.map(i => ({
           product_id: i.product.id, product_name: i.product.name,
           quantity: i.qty, unit_price: i.unit_price,
@@ -426,6 +431,8 @@ export default function MenuClient({
       setOrdering(false)
       return
     }
+    const need = ageNeeded(res)
+    if (need) { setAge(need); setCheckoutError(birth ? res.error : ''); setOrdering(false); return }
     if (res.error) { setCheckoutError(res.error); setOrdering(false); return }
 
     // Persist the moment it is known, before anything else can throw. If the customer closes the
@@ -1148,6 +1155,7 @@ export default function MenuClient({
             {opening?.state === 'closed' && <p style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px' }}>{opening.label + '. The venue will see your order when it opens.'}</p>}
 
             {unpaid && !stripeModal && <p role="status" style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px', lineHeight: 1.45 }}>{'Order ' + unpaid.orderNumber + ' is not paid yet. Press the button below to pay for it.'}</p>}
+            {age && <AgeAsk need={age} value={birth} onChange={v => { setBirth(v); setCheckoutError('') }} delivery={checkoutForm.fulfillment_type === 'delivery'} />}
             {checkoutError && <p role="alert" style={{ color: '#ef4444', fontSize: 13, marginBottom: 12 }}>{checkoutError}</p>}
 
             {/* ARIA-LOYALTY-AUDIT-1 §3 — the way out of the dead end. Sends the customer into the
@@ -1178,7 +1186,7 @@ export default function MenuClient({
 
             <button
               onClick={placeOrder}
-              disabled={ordering || cartTotal < venue.minOrder}
+              disabled={ordering || cartTotal < venue.minOrder || (age !== null && !birth)}
               style={{ width: '100%', padding: '16px 0', borderRadius: 9999, border: 'none', background: ordering ? BORDER : LIME, color: INK, fontSize: 16, fontWeight: 800, cursor: ordering ? 'not-allowed' : 'pointer', fontFamily: SANS }}
             >
               {ordering ? 'Placing order…' : (unpaid && unpaid.basket === JSON.stringify([cart, checkoutForm.fulfillment_type, checkoutForm.address, checkoutForm.payment_method]) ? 'Pay ' + fmtPrice(unpaid.total) + ' now' : 'Place order · ' + fmtPrice(orderTotal))}

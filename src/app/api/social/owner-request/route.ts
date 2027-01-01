@@ -36,7 +36,7 @@ async function _POST(req: Request) {
   // Verify ownership
   const { data: biz } = await supabase
     .from('businesses')
-    .select('id, name, industry')
+    .select('id, name, industry, timezone')
     .eq('id', business_id)
     .eq('user_id', user.id)
     .maybeSingle()
@@ -85,7 +85,7 @@ async function _POST(req: Request) {
     // Pick the next optimal slot for the first connected platform
     const firstPlatform = activePlatforms[0]
     if (firstPlatform) {
-      scheduledFor = getBestSlotForPlatform(firstPlatform, biz.industry ?? 'other', new Date())
+      scheduledFor = getBestSlotForPlatform(firstPlatform, biz.industry ?? 'other', new Date(), [], biz.timezone)
     }
   }
 
@@ -167,7 +167,8 @@ Only output the JSON array. No preamble.`
         caption: p.caption,
         hashtags: p.hashtags ?? [],
         image_url: imageUrl,
-        scheduled_for: p.scheduled_for && p.scheduled_for !== 'null' ? p.scheduled_for : null,
+        // M180 — the time the owner picked, never one the model wrote back.
+        scheduled_for: scheduledFor ?? (p.scheduled_for && !Number.isNaN(Date.parse(p.scheduled_for)) ? p.scheduled_for : null),
         status: 'draft',
         approval_status: 'pending',
         owner_request: request_text,

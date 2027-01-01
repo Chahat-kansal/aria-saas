@@ -6,7 +6,7 @@ export const metadata: Metadata = {
 }
 
 export default function PrivacyPage() {
-  const updated = '20 May 2026'
+  const updated = '1 January 2027'
   return (
     <div style={{ boxSizing: 'border-box', minHeight: '100vh', background: '#ffffff', boxShadow: '0 0 0 100vmax #ffffff', clipPath: 'inset(0 -100vmax)', maxWidth: 760, margin: '0 auto', padding: '40px 24px 120px', fontFamily: 'Inter, system-ui, sans-serif', color: '#1a1a2e', lineHeight: 1.7 }}>
       <div style={{ marginBottom: 48 }}>
@@ -36,7 +36,11 @@ export default function PrivacyPage() {
         ]},
         { title: '3. AI and Automated Processing', items: [
           'Aria OS uses AI (Anthropic Claude, Google Gemini, OpenAI) to analyse your business data and generate insights.',
-          'AI-generated content is always a suggestion — you remain in control of all decisions.',
+          'You remain in control of all decisions, unless you choose to have Aria do something automatically. Aria’s advice, drafts and forecasts are only suggestions.',
+          'When you switch on an automatic rule, Aria follows the limits you set, using the information you and your team have put into Aria or connected to it. You can switch it off at any time. The decisions about people that can be automatic are: approving a timesheet that matches the roster, approving a shift swap both people agreed to, approving or refusing a request for early pay against limits the owner set, publishing a roster, and refusing a shift that breaks a rule the owner made firm.',
+          'Aria also helps people decide: it drafts rosters, picks out what a job applicant wrote, and flags unusual activity on a loyalty account. A person makes those decisions.',
+          'To do this Aria uses rosters, availability, leave, clock-in and clock-out times, hours, pay, certificates and training, age where it limits pay, job applications, and loyalty activity.',
+          'If one of these decisions affects you, ask the business you deal with to have a person look at it again, or email privacy@ariaos.site.',
           'Your data is sent to AI providers only to generate responses. They do not train on your data under enterprise API terms.',
         ]},
         { title: '4. Data Sharing', items: [
@@ -53,7 +57,7 @@ export default function PrivacyPage() {
           'We do not share your Facebook data with third parties beyond what is required to operate posting.',
         ]},
         { title: '6. Data Storage and Security', items: [
-          'Data is stored on servers in the United States (Supabase, Vercel).',
+          'Business data is stored in Sydney, Australia (Supabase). Some of the services listed above, including the AI providers, handle data in other countries.',
           'All data in transit is encrypted using TLS/SSL.',
           'Database access is protected by row-level security policies.',
         ]},

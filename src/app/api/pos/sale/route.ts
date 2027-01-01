@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { lateForRegister } from '@/lib/pos/register-sync';
 import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -253,7 +254,13 @@ async function _POST(req: Request) {
 
   logger.info('pos/sale completed', { route: 'pos/sale', businessId: business.id, saleId: result.sale?.id, total: verifiedTotalAmount })
   // The receipt has to mark the taxable items on a mixed bill; only the server knows them.
-  return NextResponse.json({ sale: result.taxFreeLines && result.sale ? { ...result.sale, tax_free_lines: result.taxFreeLines } : result.sale });
+  // M62 — it was made with no signal and its register is closed. The till shows a person what that does to the count.
+  let late: Record<string, unknown> = {}
+  if (queuedAt && result.sale?.session_id) {
+    try { const l = await lateForRegister(supabase, business.id, String(result.sale.session_id)); if (l) late = { register_closed: l } }
+    catch (e) { logger.error('pos/sale late sale not checked against its register', { route: 'pos/sale', businessId: business.id, saleId: result.sale.id, error: (e as Error).message }) }
+  }
+  return NextResponse.json({ sale: result.sale && (result.taxFreeLines || late.register_closed) ? { ...result.sale, ...(result.taxFreeLines ? { tax_free_lines: result.taxFreeLines } : {}), ...late } : result.sale });
 }
 
 export const POST = withErrorCapture('pos/sale', _POST)

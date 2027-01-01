@@ -1,7 +1,10 @@
 'use client';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import ConfettiCanvas from '@/components/pos/ConfettiCanvas';
-import LogoMark from '@/components/pos/LogoMark';
+import { ShopLogo } from '@/components/brand/ShopLogo';
+import { shopName } from '@/lib/brand/brand';
+import { useRead } from '@/lib/query/use-read';
+import { useBusiness } from '@/components/providers/BusinessProvider';
 import { CAT_META, fmt } from '@/lib/pos-utils';
 import { SaleCelebration } from '@/components/customer-display/SaleCelebration';
 import { pickCelebrationAnimation } from '@/lib/customer-display/pick-animation';
@@ -94,6 +97,23 @@ export default function CustomerDisplayPage() {
       setGreetingLoading(false);
     }
   }, []);
+
+  // MS-BRAND — this screen faces the customer, so it carries the shop's name and logo, not ours. Kept on the device,
+  // so a screen opened with no internet still knows whose it is.
+  const [brand, setBrand] = useState<{ name: string; logo: string | null }>({ name: '', logo: null });
+  const mine = useBusiness();
+  const shop = useRead<{ business?: { id: string; name: string | null; logo_url: string | null } }>(mine ? '/api/public/business/' + mine.id : null, { what: 'your shop' }).data?.business;
+  useEffect(() => {
+    const key = 'aria_display_brand';
+    if (shop) {
+      const b = { name: String(shop.name ?? ''), logo: shop.logo_url ?? null };
+      setBrand(b);
+      try { localStorage.setItem(key, JSON.stringify({ id: shop.id, ...b })); } catch { /* a full device still shows it now */ }
+      return;
+    }
+    // Not read yet, or no internet: what was kept, if it is this shop's.
+    try { const kept = JSON.parse(localStorage.getItem(key) ?? 'null'); if (kept && kept.id === localStorage.getItem('aria_active_business_id')) setBrand({ name: String(kept.name ?? ''), logo: kept.logo ?? null }); } catch { /* nothing kept */ }
+  }, [shop]);
 
   // Keep phaseRef in sync (canvas draw loop reads it without re-creating the loop)
   useEffect(() => { phaseRef.current = phase; }, [phase]);
@@ -355,7 +375,7 @@ export default function CustomerDisplayPage() {
   const change       = state.change_cents ? state.change_cents / 100 : null;
   const loyaltyEarned = state.loyalty_earned ?? 0;
   const customerName  = state.customer_name;
-  const bizName       = state.business_name ?? 'AriaPOS';
+  const bizName       = shopName(state.business_name, brand.name);
 
   return (
     <div style={{
@@ -389,10 +409,8 @@ export default function CustomerDisplayPage() {
 
       {/* Logo */}
       <div style={{ position: 'absolute', top: 20, left: 24, display: 'flex', alignItems: 'center', gap: 9, zIndex: 2 }}>
-        <LogoMark size={28} />
-        <span style={{ fontSize: 15, fontWeight: 800, color: 'rgba(237,232,255,0.7)', letterSpacing: '-0.03em', fontFamily: "'Manrope', sans-serif" }}>
-          aria<span style={{ fontSize: 10, color: '#8B5CF6', marginLeft: 2, letterSpacing: '0.06em' }}>POS</span>
-        </span>
+        <ShopLogo src={brand.logo} size={36} />
+        <span style={{ fontSize: 15, fontWeight: 800, color: 'rgba(237,232,255,0.7)', letterSpacing: '-0.03em', fontFamily: "'Manrope', sans-serif" }}>{bizName}</span>
       </div>
 
       {/* Time */}
@@ -406,15 +424,14 @@ export default function CustomerDisplayPage() {
           <div style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 44, fontStyle: 'italic', color: 'rgba(237,232,255,0.12)', letterSpacing: '-0.02em', textAlign: 'center', lineHeight: 1.1, animation: 'idle-float 4s ease-in-out infinite' }}>
             Welcome
           </div>
-          <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 60px rgba(139,92,246,0.15)', animation: 'orb-breathe 3s ease-in-out infinite' }}>
-            <LogoMark size={38} />
-          </div>
+          <ShopLogo src={brand.logo} size={132} round style={{ boxShadow: '0 0 60px rgba(139,92,246,0.15)', animation: 'orb-breathe 3s ease-in-out infinite' }}
+            fallback={bizName ? <div data-shop-name style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 'clamp(40px, 7vw, 84px)', color: 'rgba(237,232,255,0.92)', letterSpacing: '-0.02em', lineHeight: 1.05, textAlign: 'center', maxWidth: '86vw', overflowWrap: 'anywhere' }}>{bizName}</div> : null} />
           <div style={{ fontSize: 13, color: 'rgba(139,133,168,0.3)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
             Ready for your order
           </div>
-          <div style={{ fontSize: 15, color: 'rgba(237,232,255,0.4)', fontWeight: 600, marginTop: 8 }}>
+          {brand.logo && <div style={{ fontSize: 15, color: 'rgba(237,232,255,0.4)', fontWeight: 600, marginTop: 8 }}>
             {bizName}
-          </div>
+          </div>}
           <AdRotator businessId={typeof window !== 'undefined' ? (localStorage.getItem('aria_active_business_id') ?? null) : null} variant="display" />
         </div>
       )}
@@ -425,15 +442,15 @@ export default function CustomerDisplayPage() {
           {/* Aria customer greeting */}
           {greetingLoading && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(29,158,117,0.2)', border: '1px solid rgba(29,158,117,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#1D9E75' }}>A</div>
-              <span style={{ fontSize: 12, color: 'rgba(29,158,117,0.6)', letterSpacing: '0.05em', animation: 'aria-pulse 1.4s ease-in-out infinite' }}>Aria is saying hi…</span>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(29,158,117,0.2)', border: '1px solid rgba(29,158,117,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#1D9E75' }}>{bizName[0] ?? ''}</div>
+              <span style={{ fontSize: 12, color: 'rgba(29,158,117,0.6)', letterSpacing: '0.05em', animation: 'aria-pulse 1.4s ease-in-out infinite' }}>{bizName ? bizName + ' is saying hi…' : 'Saying hi…'}</span>
             </div>
           )}
           {greeting && !greetingLoading && (
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, maxWidth: 420, animation: 'aria-greet-in 0.4s cubic-bezier(0.16,1,0.3,1)' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(29,158,117,0.2)', border: '1px solid rgba(29,158,117,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#1D9E75', flexShrink: 0, marginTop: 2 }}>A</div>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(29,158,117,0.2)', border: '1px solid rgba(29,158,117,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#1D9E75', flexShrink: 0, marginTop: 2 }}>{bizName[0] ?? ''}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span style={{ fontSize: 9, color: 'rgba(29,158,117,0.6)', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Aria</span>
+                <span style={{ fontSize: 9, color: 'rgba(29,158,117,0.6)', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{bizName}</span>
                 <p style={{ fontFamily: "'Instrument Serif', serif", fontSize: 16, fontStyle: 'italic', color: 'rgba(237,232,255,0.9)', lineHeight: 1.4, margin: 0 }}>
                   {greeting}
                 </p>
@@ -541,7 +558,7 @@ export default function CustomerDisplayPage() {
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '12px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'linear-gradient(transparent, rgba(4,3,10,0.8))', zIndex: 2 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#22C55E', boxShadow: '0 0 6px #22C55E', display: 'inline-block' }} />
-          <span style={{ fontSize: 10, color: 'rgba(139,133,168,0.3)', letterSpacing: '0.06em' }}>ARIA POS · SECURE TRANSACTION</span>
+          <span style={{ fontSize: 10, color: 'rgba(139,133,168,0.3)', letterSpacing: '0.06em' }}>{bizName ? bizName.toUpperCase() + ' · ' : ''}SECURE TRANSACTION</span>
         </div>
         <span style={{ fontSize: 10, color: 'rgba(139,133,168,0.2)' }}>Prices incl. GST · AUD</span>
       </div>
@@ -551,6 +568,7 @@ export default function CustomerDisplayPage() {
         <SaleCelebration
           visible={celebration.visible}
           animationType={celebration.animationType}
+          shop={bizName}
           customerName={celebration.customerName}
           total={celebration.total}
           pointsEarned={celebration.pointsEarned}

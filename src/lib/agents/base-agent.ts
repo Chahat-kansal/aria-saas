@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { actsAlone, agentSwitch } from './switch';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { computeCostCents } from '@/lib/aria/cost';
 import { resolveBackgroundModelId, roomFor, textOfContent } from '@/lib/ai/model-rules';
@@ -55,26 +56,10 @@ export abstract class BaseAgent {
     apiKey: process.env.ANTHROPIC_API_KEY!,
   });
 
-  protected async getSettings(business_id: string): Promise<AgentSettings> {
-    try {
-      const { data, error } = await this.supabase
-        .from('agent_settings')
-        .select('enabled,auto_approve_below_cents,config')
-        .eq('business_id', business_id)
-        .eq('agent_type', this.type)
-        .maybeSingle();
-      // M13C phase 2, sibling sweep. A failed read falls through to enabled:true — so a broken
-      // query silently RUNS an agent the owner switched off. Still non-fatal, no longer silent.
-      if (error) console.error('[base-agent] agent_settings read failed, defaulting to enabled', { agent: this.type, reason: error.message });
-      return {
-        enabled: data?.enabled ?? true,
-        auto_approve_below_cents: data?.auto_approve_below_cents ?? 0,
-        config: (data?.config as Record<string, unknown>) ?? {},
-      };
-    } catch (e) {
-      console.error('[base-agent] agent_settings read threw, defaulting to enabled', { agent: this.type, reason: (e as Error)?.message });
-      return { enabled: true, auto_approve_below_cents: 0, config: {} };
-    }
+  /** switch.ts decides: off if either place says off, and off when it cannot be read. `mayAct` = may it act without asking the owner. */
+  protected async getSettings(business_id: string, modeKey: 'mode' | 'response_mode' = 'mode'): Promise<AgentSettings> {
+    const s = await agentSwitch(business_id, this.type);
+    return { enabled: s.on, auto_approve_below_cents: s.auto_approve_below_cents, config: s.config, mayAct: actsAlone(s, modeKey) };
   }
 
   protected async saveDecisions(decisions: AgentDecisionInput[]): Promise<AgentDecision[]> {

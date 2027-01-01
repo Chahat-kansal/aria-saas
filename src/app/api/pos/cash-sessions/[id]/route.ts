@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { allRows } from '@/lib/pos/read-all'
 import { waitUntil } from '@vercel/functions'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -14,11 +15,11 @@ async function _GET(_req: Request, { params }: Params, { supabase, businessId: b
   if (error?.code === '42P01') return NextResponse.json({ session: null, sales: [] })
   if (!session) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: sales } = await supabase.from('pos_sales')
+  const { data: sales } = await allRows(supabase.from('pos_sales')
     .select('id, sale_number, total_amount, payment_method, status, created_at')
     .eq('business_id', bid)
     .eq('session_id', id)
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false }).order('id'))
 
   let till: TillMoney | null = null
   try { till = await readTillMoney(supabase, bid, session) } catch (e) { console.error('[pos/cash-sessions] register count failed', (e as Error).message) }
@@ -46,7 +47,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
   const variance_cents = computeVarianceCents(expected_cash_cents, actual_cash_cents)
   const classification = classifyVariance(variance_cents, total_cash_sales)
 
-  const { error: updateErr } = await supabase.from('pos_cash_sessions').update({
+  const { data: closedRows, error: updateErr } = await supabase.from('pos_cash_sessions').update({
     status: 'closed',
     closed_at: new Date().toISOString(),
     closed_by,
@@ -58,9 +59,11 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
     actual_cash_cents,
     variance_cents,
     closure_note,
-  }).eq('id', id).eq('business_id', bid)
+  }).eq('id', id).eq('business_id', bid).eq('status', 'open').select('id')
 
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
+  // M62 — another till closed it while this one was counting. Its figures are never written over.
+  if (!closedRows?.length) return NextResponse.json({ error: 'This register was closed on another screen just now. Nothing was changed. Reload to see its count.' }, { status: 409 })
 
   if (classification === 'significant_short' || classification === 'significant_over') {
     // FIX-SWEEP-A P9 — the observation awaits a model call (ariaInsight) and createDecision; it no

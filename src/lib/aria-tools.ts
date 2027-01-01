@@ -643,7 +643,9 @@ async function queryInventory(
     .eq('is_active', true)
     .eq('track_stock', true).not('track_inventory', 'is', false);
 
-  const { data: products } = await query.order('stock_quantity').limit(input.limit ?? 200);
+  // ROWS-1 — "what is low?" looked only at the 200 products with the least stock, so a fast seller with 300 left and a
+  // reorder point of 400 was never named, and dead stock, which sits in the products with the most left, was looked for in the wrong end of the list.
+  const { data: products } = input.low_stock_only || input.dead_stock_only ? await allRows(query.order('stock_quantity').order('id')) : await query.order('stock_quantity').limit(input.limit ?? 200);
   const rows = products ?? [];
 
   let filtered = rows;

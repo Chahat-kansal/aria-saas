@@ -1,6 +1,7 @@
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { caseSize, unitCostOf, type OrderLineFigures } from '@/lib/orders/case-lines'
 import type { Grounding } from '@/lib/aria/compute/provenance'
 
 // INV-COST-1 — one trustworthy "current unit cost" per (product, outlet). GROUNDING-TEETH: a cost is only
@@ -119,6 +120,17 @@ export function resolveCost(input: { item_cost?: unknown; last_item_cost?: unkno
   return { cost: null, source: 'unknown', grounding: null }
 }
 
+// M116 — the prices on an order line are for a CASE when the line is in cases. They were used as the cost of one.
+// A case line whose case size is not recorded has no known unit cost, so it answers nothing.
+const PO_LINE = 'product_id, unit, quantity_cases, quantity_items, quantity, unit_cost, total_cost, confirmed_price, last_purchase_price, created_at, pos_products(unit, purchase_uom, purchase_uom_qty)'
+type PoLine = OrderLineFigures & { pos_products?: unknown }
+function perUnit(l: PoLine): { confirmed_price: number | null; last_purchase_price: number | null } {
+  const p = (Array.isArray(l.pos_products) ? l.pos_products[0] : l.pos_products) as Parameters<typeof caseSize>[0]
+  const size = caseSize(p), single = l.unit !== 'case'
+  const one = (price: unknown) => (single ? pos(price) : unitCostOf({ ...l, unit_cost: null }, size, price as number | null))
+  return { confirmed_price: pos(l.unit_cost) ?? one(l.confirmed_price), last_purchase_price: one(l.last_purchase_price) }
+}
+
 /**
  * Latest PO price for a product, only queried when outlet/catalogue costs are both unknown.
  *
@@ -140,11 +152,12 @@ export function resolveCost(input: { item_cost?: unknown; last_item_cost?: unkno
  */
 async function latestPoLinePrice(supabase: SupabaseClient, businessId: string, productId: string): Promise<{ po_confirmed_price?: unknown; po_last_purchase_price?: unknown }> {
   const { data: line } = await supabase.from('pos_purchase_order_lines')
-    .select('confirmed_price, last_purchase_price')
+    .select(PO_LINE)
     .eq('business_id', businessId).eq('product_id', productId)
     .order('created_at', { ascending: false }).limit(1).maybeSingle()
-  if (line?.confirmed_price != null || line?.last_purchase_price != null) {
-    return { po_confirmed_price: line?.confirmed_price, po_last_purchase_price: line?.last_purchase_price }
+  const per = line ? perUnit(line as unknown as PoLine) : null
+  if (per && (per.confirmed_price != null || per.last_purchase_price != null)) {
+    return { po_confirmed_price: per.confirmed_price, po_last_purchase_price: per.last_purchase_price }
   }
 
   const { data: item } = await supabase.from('pos_purchase_order_items')
@@ -239,13 +252,14 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
   // newer schema), then items (where the data actually lives today — MS8 phase 2).
   const poByProduct = new Map<string, { confirmed_price?: unknown; last_purchase_price?: unknown }>()
   if (needPo.length) {
-    const { data: lines } = await supabase.from('pos_purchase_order_lines')
-      .select('product_id, confirmed_price, last_purchase_price, created_at')
+    const { data: lines } = await allRows(supabase.from('pos_purchase_order_lines')
+      .select(PO_LINE)
       .eq('business_id', businessId).in('product_id', needPo)
-      .order('created_at', { ascending: false }).limit(5000)
-    for (const l of lines ?? []) {
-      const pid = l.product_id as string
-      if (!poByProduct.has(pid)) poByProduct.set(pid, { confirmed_price: l.confirmed_price, last_purchase_price: l.last_purchase_price })
+      .order('created_at', { ascending: false }).order('id'))
+    for (const l of (lines ?? []) as unknown as Array<PoLine & { product_id: string }>) {
+      const pid = l.product_id
+      const per = perUnit(l)
+      if (!poByProduct.has(pid) && (per.confirmed_price != null || per.last_purchase_price != null)) poByProduct.set(pid, per)
     }
 
     const missingFromLines = needPo.filter(pid => !poByProduct.has(pid))

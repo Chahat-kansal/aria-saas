@@ -1,11 +1,12 @@
 'use client'
 /** The pickup board: a name on flip tiles, like the departures board at an airport. Lime is ready, grey is being made. */
 import { useEffect, useRef, useState } from 'react'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { nameOn, sizeFor, tilesFor, widthFor } from './tiles'
 import './pickup-board.css'
 
 export interface PickupOrder { id: string; order_number: string; customer_name: string; status: string; updated_at: string }
-export interface PickupProps { bizName: string; now: string; problem: string; preparing: PickupOrder[]; ready: PickupOrder[]; change: React.ReactNode }
+export interface PickupProps { bizName: string; logo?: string | null; now: string; problem: string; preparing: PickupOrder[]; ready: PickupOrder[]; change: React.ReactNode }
 
 const SPIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 /** One tile. It turns through a few letters before it lands, a little later than the tile on its left. */
@@ -28,10 +29,10 @@ function Rows({ orders, width }: { orders: PickupOrder[]; width: number }) {
   </li>)}</ul>
 }
 
-export default function FlipBoard({ bizName, now, problem, preparing, ready, change }: PickupProps) {
+export default function FlipBoard({ bizName, logo, now, problem, preparing, ready, change }: PickupProps) {
   const width = widthFor([...ready, ...preparing].map(nameOn))
   return <main className="pb" data-size={sizeFor(Math.max(ready.length, preparing.length))} style={{ ['--pb-n' as string]: width }}>
-    <header><h1>{bizName}</h1>{change}<time>{now}</time></header>
+    <header><h1 style={{ display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo src={logo} size={48} />{bizName}</h1>{change}<time>{now}</time></header>
     {problem && <p role="alert" className="pb-problem">{problem}</p>}
     <div className="pb-sides">
       <section className="pb-ready" aria-live="polite"><h2>Ready to collect</h2>{ready.length ? <Rows orders={ready} width={width} /> : <p>Nothing ready yet</p>}</section>

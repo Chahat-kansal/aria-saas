@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
+import { ShopLogo } from '@/components/brand/ShopLogo'
+import { AgeAsk, ageNeeded, type AgeNeeded } from '@/components/licence/AgeAsk'
 import { ItemLetter } from '@/components/public/ItemPicture'
 
 interface Product  { id: string; name: string; price: number; image_url: string | null; category_id: string | null; sold_out?: boolean; modifier_groups: Array<{ id: string; name: string; required: boolean; max_select: number; pos_modifiers: Array<{ id: string; name: string; price_adjustment: number }> }> }
@@ -15,6 +17,7 @@ export default function KioskPage() {
   const tableId = searchParams.get('table')
   const [bizId,    setBizId]    = useState('')
   const [bizName,  setBizName]  = useState('')
+  const [logo,     setLogo]     = useState<string | null>(null)
   const [cats,     setCats]     = useState<Category[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [catTab,   setCatTab]   = useState<string | null>(null)
@@ -27,6 +30,7 @@ export default function KioskPage() {
   const [orderNum, setOrderNum] = useState('')
   const [loadErr,  setLoadErr]  = useState('')
   const [orderErr, setOrderErr] = useState('')
+  const [note, setNote] = useState('') // M224 — why alcohol is not listed just now
 
   // Loyalty scan
   interface KioskLoyaltyCustomer { id: string; name: string; points_balance: number; stamps_count: number; loyalty_tier: string | null }
@@ -58,9 +62,11 @@ export default function KioskPage() {
     const menuBizId = res.business?.id ?? outlet_id
     setBizId(menuBizId)
     setBizName(res.business?.name ?? '')
+    setLogo(res.business?.logo_url ?? null)
     const menuRes = await fetch(`/api/public/menu/${menuBizId}`).then(r => r.json()).catch(() => ({ error: true }))
     if (menuRes.error || !(menuRes.products ?? []).length) setLoadErr(menuRes.error ? 'The menu could not be loaded. Please ask staff, or reload this screen.' : 'There is nothing on the menu yet.')
     else setLoadErr('')
+    setNote(menuRes.alcohol_note ?? '')
     setCats(menuRes.categories ?? [])
     setProducts(menuRes.products ?? [])
     if (menuRes.categories?.[0]) setCatTab(menuRes.categories[0].id)
@@ -105,6 +111,10 @@ export default function KioskPage() {
     setModal(null)
   }
 
+  // M222 — 18+ goods: asked when the shop says so. The next person at a shared screen must not find it.
+  const [age, setAge] = useState<AgeNeeded | null>(null), [birth, setBirth] = useState('')
+  useEffect(() => { if (step !== 'checkout') { setAge(null); setBirth('') } }, [step])
+  useEffect(() => setAge(null), [cart])
   async function placeOrder() {
     if (!form.customer_name.trim() && !tableId) return
     setOrdering(true); setOrderErr('')
@@ -115,6 +125,7 @@ export default function KioskPage() {
         customer_phone: form.customer_phone || null,
         table_id: tableId ?? null,
         source: 'kiosk',
+        ...(age && birth ? { date_of_birth: birth } : {}),
         loyalty_customer_id: loyaltyCustomer?.id ?? null,
         items: cart.map(i => ({
           product_id: i.product.id, product_name: i.product.name,
@@ -126,7 +137,7 @@ export default function KioskPage() {
     if (res.ok) {
       setOrderNum(res.order_number); setStep('done'); setCart([])
       setLoyaltyCustomer(null); setLoyaltyCode(''); setLoyaltyError(null)
-    } else setOrderErr(res.error ?? 'The order was not placed. Please ask staff.') // it used to fail without a word
+    } else if (ageNeeded(res)) { setAge(ageNeeded(res)); setOrderErr(birth ? res.error : '') } else setOrderErr(res.error ?? 'The order was not placed. Please ask staff.') // it used to fail without a word
     setOrdering(false)
   }
 
@@ -153,7 +164,7 @@ export default function KioskPage() {
 
   return (
     <div style={{ minHeight: '100dvh', background: '#f8f9fa', color: '#0f1a26', fontFamily: "'Manrope',system-ui,sans-serif" }}>
-      {bizName && <h1 style={{ margin: 0, background: '#0f1a26', color: '#fff', padding: '18px 20px 4px', fontSize: 'clamp(20px, 3vw, 30px)', fontWeight: 800 }}>{bizName}</h1>}
+      {bizName && <h1 style={{ margin: 0, background: '#0f1a26', color: '#fff', padding: '18px 20px 4px', fontSize: 'clamp(20px, 3vw, 30px)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo src={logo} size={48} />{bizName}</h1>}
       {/* Category bar */}
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#0f1a26', padding: '12px 16px', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none' }}>
         {[...cats, ...(loose ? [{ id: 'other', name: 'More' }] : [])].map(c => (
@@ -164,6 +175,7 @@ export default function KioskPage() {
         ))}
       </div>
 
+      {note && step === 'menu' && <p style={{ margin: 0, padding: '14px 20px 0', fontSize: 17, lineHeight: 1.45 }}>{note}</p>}
       {loadErr && <p role="alert" style={{ padding: 32, textAlign: 'center', fontSize: 18, color: '#374151' }}>{loadErr}</p>}
 
       {step === 'menu' && (
@@ -281,10 +293,11 @@ export default function KioskPage() {
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', fontSize: 18, fontWeight: 800 }}><span>Total</span><span>A${cartTotal.toFixed(2)}</span></div>
           </div>
+          {age && <AgeAsk need={age} value={birth} onChange={v => { setBirth(v); setOrderErr('') }} delivery={false} />}
           {orderErr && <p role="alert" style={{ color: '#b42318', fontSize: 15, fontWeight: 600, margin: '0 0 14px' }}>{orderErr}</p>}
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={() => { setOrderErr(''); setStep('menu') }} style={{ flex: 1, padding: '16px', borderRadius: 12, border: '1px solid #e5e7eb', background: '#fff', color: '#0f1a26', fontSize: 16, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Back</button>
-            <button onClick={placeOrder} disabled={ordering || (!tableId && !form.customer_name.trim())} style={{ flex: 2, padding: '16px', borderRadius: 12, border: 'none', background: '#7FB897', color: '#0f1a26', fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: ordering || (!tableId && !form.customer_name.trim()) ? 0.6 : 1 }}>{ordering ? 'Placing…' : 'Place order'}</button>
+            <button onClick={placeOrder} disabled={ordering || (age !== null && !birth) || (!tableId && !form.customer_name.trim())} style={{ flex: 2, padding: '16px', borderRadius: 12, border: 'none', background: '#7FB897', color: '#0f1a26', fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: ordering || (!tableId && !form.customer_name.trim()) ? 0.6 : 1 }}>{ordering ? 'Placing…' : 'Place order'}</button>
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { senderName } from '@/lib/brand/brand'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { writeAuditLog } from '@/lib/pos/check-permission'
@@ -28,11 +29,13 @@ async function _POST(req: Request, { params }: Params) {
     const resendKey = process.env.RESEND_API_KEY
     const domain = process.env.RESEND_FROM_DOMAIN ?? 'ariaos.site'
     if (resendKey) {
+      const { data: biz, error: bizErr } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
+      if (bizErr) console.warn('[reprint] biz could not be read:', bizErr.message)
       await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          from: `Aria POS <aria@${domain}>`,
+          from: `${senderName(biz?.name as string | null, 'Your receipt')} <aria@${domain}>`,
           to: email,
           subject: `Receipt #${(sale.sale_number ?? id.slice(-6)).toString().toUpperCase()}`,
           html: `<p>Thank you for your purchase. Total: A$${Number(sale.total_amount ?? 0).toFixed(2)}</p>`,

@@ -1,6 +1,6 @@
 // EXTERNAL-1 — the route itself: a refused order writes nothing and asks Stripe for nothing.
 import { beforeEach, expect, it, vi } from 'vitest'
-const h = vi.hoisted(() => ({ writes: [] as Array<[string, string, Record<string, unknown>]>, intents: [] as unknown[], tables: {} as Record<string, unknown[]>, sale: vi.fn(), refuse: null as string | null }))
+const h = vi.hoisted(() => { process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'http://db.test'; process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'k'; return { writes: [] as Array<[string, string, Record<string, unknown>]>, intents: [] as unknown[], tables: {} as Record<string, unknown[]>, sale: vi.fn(), refuse: null as string | null } })
 vi.mock('stripe', () => ({ default: class { paymentIntents = { create: async (a: unknown) => { h.intents.push(a); return { id: 'pi', client_secret: 's', status: 'requires_payment_method' } } } } }))
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: string) => {
   const q: Record<string, unknown> = {}
@@ -58,4 +58,37 @@ it('an item that sells out while the order is being placed: no card payment, and
   expect(r.status).toBe(409); expect(r.body.error).toMatch(/^Acai Bowl has just sold out\. You have not been charged/)
   expect(h.intents).toEqual([])
   expect(h.writes.at(-1)).toMatchObject(['pos_online_orders', 'update', { status: 'cancelled' }])
+})
+
+// M222 — 18+ goods online. Mutation: take the age question out of the route and these go red.
+const wine = { id: 'w', name: 'Shiraz', price: 20, is_active: true, alcohol_percentage: '14.5' }
+const order = (more: Record<string, unknown> = {}) => send({ payment_method: 'pay_online', items: [{ product_id: 'w', product_name: 'x', quantity: 1 }], ...more })
+it('asks for a date of birth before an 18+ item is ordered, and nothing is written or charged until then', async () => {
+  h.tables.pos_products = [wine]
+  expect(await order()).toMatchObject({ status: 409, body: { age_needed: ['Shiraz'] } })
+  expect(await order({ date_of_birth: 'soon' })).toMatchObject({ status: 409, body: { age_needed: ['Shiraz'], error: 'Please check your date of birth.' } })
+  expect([h.writes, h.intents, h.sale.mock.calls]).toEqual([[], [], []])
+})
+it('18 or over: the order is placed, the line is marked 18+, and the date is nowhere', async () => {
+  h.tables.pos_products = [wine]
+  expect((await order({ date_of_birth: '1990-05-17' })).status).toBe(200)
+  expect(h.writes.find(w => w[0] === 'pos_online_orders' && w[1] === 'insert')![2]).toMatchObject({ items: [{ product_name: 'Shiraz', age_restricted: true }] })
+  expect(JSON.stringify([h.writes, h.intents, h.sale.mock.calls])).not.toContain('1990')
+})
+it('under 18: refused, on the refusal list without the date, and no order', async () => {
+  h.tables.pos_products = [wine]
+  const birth = `${new Date().getFullYear() - 10}-01-02`
+  expect(await order({ date_of_birth: birth })).toMatchObject({ status: 403, body: { under_18: true } })
+  expect(h.writes).toEqual([['pos_audit_log', 'insert', expect.objectContaining({ action: 'age_refused', reason_code: 'under_18', metadata: expect.objectContaining({ where: 'online', items: ['Shiraz'] }) })]])
+  expect(JSON.stringify(h.writes)).not.toContain(birth)
+})
+it('M224 — outside the licence hours alcohol is refused with the reason; everything else is not', async () => {
+  h.tables.pos_products = [wine]
+  const no = Array.from({ length: 7 }, () => null) as unknown[]; no[(new Date().getUTCDay() + 3) % 7] = { open: '10:00', close: '10:01' }
+  h.tables.businesses = [{ id: 'biz', timezone: 'Australia/Melbourne', enterprise_policies: { alcohol_hours: { mode: 'warn', days: no } } }]
+  const r = await order({ date_of_birth: '1990-05-17' })
+  expect(r.status).toBe(409); expect(r.body.error).toMatch(/^The liquor licence does not allow alcohol to be sold on .+\. Please take Shiraz out/)
+  expect(h.writes).toEqual([])
+  h.tables.pos_products = [{ id: 'w', name: 'Acai Bowl', price: 15, is_active: true }]
+  expect((await order()).status).toBe(200)
 })

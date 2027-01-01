@@ -26,10 +26,10 @@ function client(kind: 'session' | 'admin') {
         return { data: null, error: null } // no active connection
       }
       const q: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'update']) q[m] = (...a: unknown[]) => { c.ops.push([m, a]); return q }
+      for (const m of ['select', 'eq', 'in', 'update']) q[m] = (...a: unknown[]) => { c.ops.push([m, a]); return q }
       q.single = async () => { c.ops.push(['single', []]); return result() }
       q.maybeSingle = async () => { c.ops.push(['maybeSingle', []]); return result() }
-      q.then = (res: (v: unknown) => void) => res({ error: null })
+      q.then = (res: (v: unknown) => void) => res({ data: [{ id: 'p1' }], error: null })
       return q
     },
   }
@@ -53,7 +53,9 @@ describe('POST /api/social/posts/[id]/publish', () => {
     const res = await publish({ authorization: 'Bearer test-cron-secret' })
     // Post found; this fixture has no active connection, so the route stops at 400.
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toBe('No active connection for platform')
+    expect((await res.json()).error).toBe('Facebook is not connected. Connect it under Social first, then pick a time.')
+    // M180 — and the post says so itself, instead of being tried again every five minutes until it is too old.
+    expect(calls.some(c => c.ops.some(([m, a]) => m === 'update' && (a[0] as { status?: string }).status === 'failed'))).toBe(true)
     const postRead = calls.find(c => c.table === 'social_posts')!
     expect(postRead.client).toBe('admin')
     expect(postRead.ops.map(o => o[0])).toContain('maybeSingle')

@@ -40,6 +40,10 @@ export interface PurchaseOrderLine {
   line_total: number | null
   notes: string | null
   sort_order: number
+  /** M116 — single units, what one costs and what the line costs: worked out when the line is saved. */
+  quantity?: number | null
+  unit_cost?: number | null
+  total_cost?: number | null
 }
 
 export interface ReorderSchedule {

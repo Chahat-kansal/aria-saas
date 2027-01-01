@@ -37,6 +37,12 @@ async function _GET(req: Request) {
     .select('id, loyalty_points_expiry_months')
     .eq('is_active', true);
 
+  // MS-OFF-SWITCH — the Loyalty page has a second box, "Points expiry (days, 0 = never)", which this job never read. Where the months were never
+  // set and the owner saved 0 there, "never" is the only thing they have said, so nothing expires. Unread, nobody loses points.
+  const { data: neverRows, error: neverErr } = await allRows(supabaseAdmin.from('pos_loyalty_config').select('business_id').eq('points_expiry_days', 0).order('business_id'));
+  if (neverErr) console.error('[loyalty-expiry] expiry settings not read, shops with no months set are skipped:', neverErr.message);
+  const saidNever = new Set((neverRows ?? []).map(r => r.business_id as string));
+
   let warned = 0, expired = 0, failed = 0;
 
   // BROKEN-WRITES-1 (B18) — the ledger accepts earn | redeem | birthday | winback | adjustment. 'expired' and
@@ -46,6 +52,7 @@ async function _GET(req: Request) {
   for (const biz of businesses ?? []) {
     const months = Number(biz.loyalty_points_expiry_months ?? 12);
     if (months <= 0) continue;
+    if (biz.loyalty_points_expiry_months == null && (neverErr || saidNever.has(biz.id))) continue;
     const expiryCutoff = new Date(Date.now() - months * 30 * 86400_000).toISOString();
     const warnCutoff = new Date(Date.now() - (months * 30 - 30) * 86400_000).toISOString();
 

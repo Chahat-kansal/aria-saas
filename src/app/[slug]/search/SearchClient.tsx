@@ -16,7 +16,9 @@ const CARD_BG = '#fff'
 const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
-export function SearchClient({ slug, products }: {
+export function SearchClient({ slug, products, note = null }: {
+  /** M224 — why alcohol is not listed just now. */
+  note?: string | null
   slug: string
   products: SearchProduct[]
 }) {
@@ -57,6 +59,7 @@ export function SearchClient({ slug, products }: {
         }}>
           Search
         </h1>
+        {note && <p style={{ margin: '0 0 14px', fontSize: 15, lineHeight: 1.45 }}>{note}</p>}
 
         <div style={{ position: 'relative' }}>
           <svg

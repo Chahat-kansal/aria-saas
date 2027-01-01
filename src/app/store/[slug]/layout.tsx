@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const { data: biz } = bid ? await supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).eq('is_active', true).maybeSingle() : { data: null }
   if (!biz) return customerPageMetadata({ title: 'Online store', description: 'This store is not available.', noindex: true })
   const name = (set?.store_name as string | null) || (biz.name as string)
-  return customerPageMetadata({ title: name + ' online store', description: 'Order online from ' + name + '.', path: '/store/' + slug, image: biz.logo_url as string | null, siteName: name })
+  return customerPageMetadata({ title: name + ' online store', description: 'Order online from ' + name + '.', path: '/store/' + slug, image: biz.logo_url as string | null, shop: bid, siteName: name })
 }
 
 export default function StoreLayout({ children }: { children: React.ReactNode }) { return children }

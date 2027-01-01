@@ -3,6 +3,7 @@
 // and [slug]/booking (CX tab). Same markup, same API calls, same design system either way — see
 // BOOKINGS-UI-SPEC.md for the extracted values and the REUSE/EXTEND/NEW decisions this follows.
 import { useState, useEffect, useCallback } from 'react'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 import { CxTabBar } from '@/app/[slug]/CxTabBar'
 import { FloorCanvas, type FloorElement } from './FloorCanvas'
@@ -12,7 +13,7 @@ import { businessToday } from '@/lib/date-au'
 import { shopWords } from '@/lib/public/shop-words'
 import { useBackCloses } from '@/components/public/useBackCloses'
 
-interface Business { id: string; name: string; booking_link_slug: string | null; booking_table_mode?: 'auto' | 'area' | 'table'; timezone?: string | null; industry?: string | null; industry_subtype?: string | null }
+interface Business { id: string; name: string; logo_url?: string | null; booking_link_slug: string | null; booking_table_mode?: 'auto' | 'area' | 'table'; timezone?: string | null; industry?: string | null; industry_subtype?: string | null }
 interface Service { id: string; name: string; duration_minutes: number; price: number | null; color: string; description: string | null; max_party_size?: number }
 interface AreaRow { area: string; free: number; total: number }
 
@@ -312,6 +313,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
 
   return wrap(
     <div>
+      <ShopLogo src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
       <h1 style={{ ...h1Style, marginBottom: 6 }}>{biz.name}</h1>
       <p style={{ textAlign: 'center', fontFamily: FB, fontSize: 13, color: INK_MUTED, marginBottom: 20 }}>{words.book} online</p>
 
