@@ -1,5 +1,6 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
+import Link from 'next/link'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -251,6 +252,7 @@ export default function CompliancePage() {
       </div>
 
       {business?.id && !loading && <Licences businessId={business.id} timezone={business.timezone} rows={papers} onChanged={load} />}
+      {business?.id && <p style={{ margin: '0 0 16px' }}><Link href="/dashboard/compliance/food" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: C.text, fontSize: 15, fontWeight: 600, textDecoration: 'underline' }}>Food safety record: temperatures, cooling, cleaning and deliveries</Link></p>}
       {business?.id && <AlcoholHoursCard />}
 
       {checks.length > 0 && (

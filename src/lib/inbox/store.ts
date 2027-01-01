@@ -25,6 +25,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'email_bills' | 'invoice_chase' | 'payment_links'
   // MS-MONEY (M93d) — the shop's own Stripe account: how far its set-up is, and refunds sent back to cards.
   | 'shop_stripe'
+  // M33 — what the shop checks for food safety, as dated lists (lib/food/record-server.ts).
+  | 'food_safety'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
