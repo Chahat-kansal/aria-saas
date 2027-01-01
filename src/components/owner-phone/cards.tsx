@@ -18,7 +18,7 @@ export function Ask({ say, scan, bar }: { say: (el: HTMLElement) => void; scan?:
   return (
     <div className="ap-ask" data-bar={bar || undefined}>
       {!bar && <button type="button" className="ap-orbb" aria-label="Open Aria" onClick={e => say(e.currentTarget)}><Orb /></button>}
-      <div><button type="button" className="ap-say" onClick={e => say(e.currentTarget)}>{bar && <Orb />}<span>{bar ? 'Ask Aria anything' : 'Ask Aria'}</span><Mic size={20} strokeWidth={2} aria-hidden="true" /></button>
+      <div><button type="button" className="ap-say" onClick={e => say(e.currentTarget)}>{bar && <Orb />}<span>Ask Aria</span><Mic size={20} strokeWidth={2} aria-hidden="true" /></button>
         {scan && <button type="button" className="ap-scan" aria-label="Scan a receipt" onClick={e => scan(e.currentTarget)}><ScanLine size={20} strokeWidth={2} aria-hidden="true" /></button>}</div>
     </div>
   )

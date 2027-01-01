@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 import { NextResponse } from 'next/server'
+import { INFORMATIONAL_KINDS } from '@/lib/decisions/informational'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -29,7 +30,6 @@ import { runInboxFlowsTick } from '@/lib/inbox/flow-runner'
  * a rule or approval exists. Quiet hours: a held message is NOT claimed, so the next tick after the window
  * delivers it — nothing is dropped and nothing goes at 2am.
  */
-const INFORMATIONAL_KINDS = new Set(['brain_observation', 'aeo_profile_gaps'])
 
 async function _GET(req: Request) {
   const denied = verifyCronAuth(req)

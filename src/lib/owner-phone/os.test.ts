@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { springStep, project, Speed, curve } from './motion'
 import { appFor, atCard, atIcon, maxLive, readWins, shown, trim, type Win } from './windows'
-import { cardHeight, CARDS, DESIGNS, START, wearing, pack, inOrder, moveKey, suggest, countOpen, partOfDay, readSaved, FRESH, laterUntil } from './layout'
+import { cardHeight, CARDS, FIRST, DESIGNS, START, wearing, pack, inOrder, moveKey, suggest, countOpen, partOfDay, readSaved, FRESH, laterUntil } from './layout'
 import { searchTerm } from './search-term'
-import { comingUp, dueWord, liveLine, quickApprove, readable, versus, type Facts } from './live'
+import { ahead, asked, comingUp, dueWord, hours, isNews, liveLine, oneTap, openWords, piles, quickApprove, readable, sortWaiting, under, versus, week, type Facts } from './live'
+import type { TileData } from '@/lib/owner-app/phone-data'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 
 const d = (o: Partial<OwnerDecision>) => ({ id: 'x', domain: 'supply', requires_stepup: false, amount_cents: null, kind: null, title: 'Order milk', ...o }) as OwnerDecision
@@ -54,7 +55,7 @@ describe('where things sit', () => {
   it('a broken save shows the normal phone, and one bad field does not lose the rest', () => {
     for (const bad of [null, '', '[]', '{', '5']) expect(readSaved(bad)).toEqual(FRESH)
     const r = readSaved(JSON.stringify({ look: 'evil', theme: 'dark', cards: ['w:sales', 'w:nope'], tile: { stock: [9, 9], team: [2, 1] }, later: { a: 'x', b: 5 }, habits: { a: [1], b: [1, 0, 0, 0] } }))
-    expect(r).toMatchObject({ look: 'grid', theme: 'dark', cards: ['w:sales'], tile: { team: [2, 1] }, later: { b: 5 }, habits: { b: [1, 0, 0, 0] } })
+    expect(r).toMatchObject({ look: 'grid', theme: 'dark', cards: ['w:date', 'w:sales'], tile: { team: [2, 1] }, later: { b: 5 }, habits: { b: [1, 0, 0, 0] } })
   })
 })
 
@@ -100,10 +101,61 @@ describe('what an app says without being opened', () => {
   it('names the day', () => { expect(dueWord('2027-01-01', '2027-01-01')).toBe('today'); expect(dueWord('2027-01-05', '2027-01-01')).toBe('on Tuesday') })
 })
 
+describe('ARIA-PHONE-4 — sales first', () => {
+  it('a home screen from before gets the new cards at the front and loses nothing he arranged', () => {
+    const r = readSaved(JSON.stringify({ design: 'pearl', order: ['stock', 'w:weather', 'team', 'w:shift'], cards: ['w:weather', 'w:waiting', 'w:ask', 'w:sales', 'w:shift'], wide: ['w:ask'], kept: { canopy: { order: ['a'], cards: ['w:sales'], wide: [] } } }))
+    expect(r.cards).toEqual([...FIRST, 'w:shift']); expect(r.order.slice(0, 4)).toEqual(FIRST); expect(r.order.filter(k => !k.startsWith('w:'))).toEqual(['stock', 'team']); expect(r.kept.canopy).toEqual({ order: ['a'], cards: ['w:sales'], wide: [] })
+    // and only once: what he changes afterwards is his
+    const again = readSaved(JSON.stringify({ ...r, cards: ['w:weather'], order: ['team'] })); expect(again.cards).toEqual(['w:weather']); expect(again.order).toEqual(['team'])
+  })
+  it('a card he had taken away stays away', () => { expect(readSaved(JSON.stringify({ cards: ['w:ask'] })).cards).toEqual(['w:date', 'w:ask']) })
+  it('on the shortest phone one row of icons still fits under the cards', () => { for (const k of ['pearl', 'aqua'] as const) expect(FIRST.reduce((t, c) => t + cardHeight(c, k, true, 5), 0)).toBeLessThanOrEqual(8) })
+
+  const at = (id: string, n: number, o: Partial<OwnerDecision>) => d({ id, created_at: '2027-01-0' + n + 'T00:00:00Z', subtitle: null, ...o })
+  it('a repeat is one question with a true count, and the newest is the one that opens', () => {
+    const l = [1, 2, 3, 4].map(n => at('b' + n, n, { kind: 'bas_reminder', domain: 'compliance', title: 'BAS due in ' + (9 - n) + ' days', subtitle: 'BAS due in ' + (9 - n) + ' days (2027-02-28). Status: draft.' })), p = piles(l)
+    expect(p).toHaveLength(1); expect(p[0].d.id).toBe('b4'); expect(asked(p[0])).toBe('28 Feb 2027. Status: draft. Asked 4 times.')
+    // the next quarter is another question
+    expect(piles([...l, at('n', 5, { kind: 'bas_reminder', domain: 'compliance', title: 'BAS due in 5 days', subtitle: 'BAS due in 5 days (2027-05-28).' })])).toHaveLength(2)
+  })
+  it('two bills are never one bill, and every sign-in is its own', () => {
+    const bill = { kind: 'supplier_bills', domain: 'money' as const, title: 'Pay 3 supplier bills', amount_cents: 500, requires_stepup: true }
+    expect(piles([at('a', 1, bill), at('b', 2, { ...bill, amount_cents: 600 })])).toHaveLength(2); expect(piles([at('a', 1, bill), at('b', 2, { ...bill, subtitle: 'Due Friday' })])).toHaveLength(2); expect(piles([at('a', 1, bill), at('b', 2, bill)])).toHaveLength(1)
+    expect(piles([1, 2].map(n => at('s' + n, n, { kind: 'security_new_sign_in', title: 'Was this you?' })))).toHaveLength(2); expect(piles([at('x', 1, { title: null }), at('y', 2, { title: null })])).toHaveLength(2)
+  })
+  it('only something nobody has to answer is news: never money, a PIN, a sign-in or the law', () => {
+    expect(isNews(d({ kind: 'brain_observation', domain: 'growth' }))).toBe(true)
+    for (const o of [{ kind: 'leave_request' }, { kind: null }, { kind: 'bas_reminder' }, { kind: 'brain_observation', domain: 'money' as const }, { kind: 'brain_observation', amount_cents: 5 }, { kind: 'brain_observation', requires_stepup: true }, { kind: 'brain_observation', domain: 'compliance' as const }]) expect(isNews(d(o)), JSON.stringify(o)).toBe(false)
+  })
+  it('nothing is ever lost: what is hidden or put off is still counted somewhere', () => {
+    const l = [at('1', 1, {}), at('2', 2, { kind: 'brain_observation', domain: 'growth', title: 'Seen' }), at('3', 3, { title: 'Other' }), at('4', 4, { kind: 'brain_observation', domain: 'growth', title: 'Seen too' })]
+    const s = sortWaiting(l, { '3': 10 }, ['4', 'gone'], 5), ids = [...s.ask, ...s.news, ...s.later].flatMap(p => p.all.map(x => x.id)).concat(s.hidden.map(x => x.id)).sort()
+    expect(ids).toEqual(['1', '2', '3', '4']); expect(s.hidden.map(x => x.id)).toEqual(['4']); expect(sortWaiting(l, { '3': 10 }, [], 11).later).toEqual([])
+  })
+  it('does not say the name twice, and leaves a date it cannot read alone', () => { expect(under(d({ title: 'Seen', subtitle: 'Seen: 3 left' }))).toBe('3 left'); expect(under(d({ title: 'x y', subtitle: 'Due 2027-13-45' }))).toBe('Due 2027-13-45') })
+
+  const t = (o: Partial<TileData>) => ({ takings: 100, typical_by_now: 60, weekday: 'Saturday', ...o }) as TileData
+  it('says how today compares in dollars, and nothing when there is nothing to compare with', () => {
+    expect(ahead(t({}))).toBe('$40 ahead of a usual Saturday'); expect(ahead(t({ takings: 20 }))).toBe('$40 behind a usual Saturday'); expect(ahead(t({ typical_by_now: null }))).toBeNull()
+  })
+  it('the week adds up, and only names a best day when there is one', () => {
+    const w = week([0, 10, 90, 20, 5, 5, 30], '2027-01-02'); expect(w.total).toBe(160); expect(w.line).toBe('Last 7 days, best on Tuesday'); expect(w.bars.map(b => b.label).join('')).toBe('SMTWTFS')
+    expect(week([0, 0, 0, 0, 0, 0, 0], '2027-01-02').line).toBe('No sales in the last 7 days'); expect(week([5, 5, 0, 0, 0, 0, 0], '2027-01-02').line).toBe('Last 7 days')
+  })
+  it('draws the day from opening until now, and from an earlier sale if there was one', () => {
+    expect(hours({ 9: 20 }, 7, 10).map(b => b.value)).toEqual([0, 0, 20, 0]); expect(hours({ 5: 20 }, 7, 8).map(b => b.label).join()).toBe('5,6,7,8'); expect(hours({}, null, 10)).toEqual([]); expect(hours({}, 9, 7)).toEqual([])
+  })
+  it('opening hours are the saved ones, and nothing when none are saved', () => {
+    const r = [{ day_of_week: 6, open_time: '07:00:00', close_time: '15:30:00', is_closed: false }, { day_of_week: 0, open_time: null, close_time: null, is_closed: true }, { day_of_week: 5, open_time: '17:00', close_time: '02:00', is_closed: false }]
+    expect(openWords(r, 6, 600)).toBe('Open since 7:00'); expect(openWords(r, 6, 300)).toBe('Opens at 7:00'); expect(openWords(r, 6, 1000)).toBe('Closed at 3:30'); expect(openWords(r, 6, 60)).toBe('Open since 5:00'); expect(openWords(r, 0, 600)).toBe('Closed today'); expect(openWords(r, 2, 600)).toBeNull()
+  })
+})
+
 describe('safety', () => {
   it('money, anything with a PIN and a sign-in warning can never be approved from the list', () => {
     expect(quickApprove(d({}))).toBe(true)
-    for (const o of [{ amount_cents: 0 }, { amount_cents: 500 }, { requires_stepup: true }, { domain: 'money' as const }, { kind: 'security_new_sign_in' }]) expect(quickApprove(d(o)), JSON.stringify(o)).toBe(false)
+    for (const o of [{ amount_cents: 0 }, { amount_cents: 500 }, { requires_stepup: true }, { domain: 'money' as const }, { kind: 'security_new_sign_in' }, { kind: 'security_data_export' }]) { expect(quickApprove(d(o)), JSON.stringify(o)).toBe(false); expect(oneTap(d(o))).toBe(false) }
+    expect(oneTap(d({ kind: 'connector_write' }))).toBe(false); expect(quickApprove(d({ kind: 'connector_write' }))).toBe(true)
   })
   it('a search cannot carry a wildcard or a second filter', () => {
     expect(searchTerm('oat%')).toBe('oat'); expect(searchTerm('a,last_name.eq.x)')).toBe('a last name eq x'); expect(searchTerm('x')).toBeNull(); expect(searchTerm("O'Brien")).toBe("O'Brien"); expect(searchTerm('__')).toBeNull()

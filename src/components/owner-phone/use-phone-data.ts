@@ -9,8 +9,8 @@ import { readable } from '@/lib/owner-phone/live'
 import { useReader } from '@/lib/query/use-read'
 
 export interface Today { sales: number; covers: number; labour_pct: number; labour_known?: boolean; active_staff_names: string[]; waiting_count: number; handled_today?: number; _cached_at?: string }
-interface Snap { today: Today | null; todayFailed: boolean; decisions: OwnerDecision[]; counts: Record<string, number>; queueFailed: boolean; running: OwnerJob[]; done: OwnerJob[]; tile: TileData | null; acts: PhoneActions | null; disabled: string[] }
-const NONE: Snap = { today: null, todayFailed: false, decisions: [], counts: {}, queueFailed: false, running: [], done: [], tile: null, acts: null, disabled: [] }
+interface Snap { today: Today | null; todayFailed: boolean; decisions: OwnerDecision[]; counts: Record<string, number>; queueFailed: boolean; /** The list has been read at least once. */ queueRead: boolean; running: OwnerJob[]; done: OwnerJob[]; tile: TileData | null; acts: PhoneActions | null; disabled: string[] }
+const NONE: Snap = { today: null, todayFailed: false, decisions: [], counts: {}, queueFailed: false, queueRead: false, running: [], done: [], tile: null, acts: null, disabled: [] }
 /** The last answers, so coming home shows the phone as it was and not an empty one filling up. One person and one shop at a time, in memory only. */
 let kept: { who: string; snap: Snap } | null = null
 
@@ -24,7 +24,7 @@ export function usePhoneData(businessId: string, isOwner: boolean, covered = fal
     const get = <T,>(u: string, ok: (v: T) => Partial<Snap>, bad: Partial<Snap> = {}, more = '') => ask<T>('/api/owner/' + u + q + more, o).then(v => put(ok(v)), () => put(bad))
     const jobs = [
       get<Today>('today', v => ({ today: v, todayFailed: false }), { todayFailed: true }),
-      get<{ decisions?: OwnerDecision[]; counts?: Record<string, number> }>('decisions', v => ({ decisions: (v.decisions ?? []).map(readable), counts: v.counts ?? {}, queueFailed: false }), { queueFailed: true }),
+      get<{ decisions?: OwnerDecision[]; counts?: Record<string, number> }>('decisions', v => ({ decisions: (v.decisions ?? []).map(readable), counts: v.counts ?? {}, queueFailed: false, queueRead: true }), { queueFailed: true }),
       get<{ running?: OwnerJob[]; done_today?: OwnerJob[] }>('jobs', v => ({ running: v.running ?? [], done: v.done_today ?? [] })),
     ]
     // these move slowly, so they are read every few minutes and not every minute

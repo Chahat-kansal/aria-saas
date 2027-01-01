@@ -1,8 +1,10 @@
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
+import { getRevenueByDay, getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
+import { openWords } from '@/lib/owner-phone/live'
+import { daySpan, type HoursRow } from '@/lib/trading-hours'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { addDaysYmd, todayAEST, toAESTStart, toAESTHourStart } from '@/lib/date-au'
+import { addDaysYmd, todayAEST, toAESTStart, toAESTHourStart, toAESTWallClock } from '@/lib/date-au'
 import {
   findLateStaff, lateStaffDraft, normaliseAuMobile, shiftsFromHourBlocks, shiftsFromRoster, smsHref, typicalSoFar, vsTypical,
   type ClockIn, type ScheduledShift,
@@ -30,6 +32,12 @@ export interface TileData {
   alerts: number
   /** ARIA-PHONE-2 — takings of the last seven days, oldest first, today so far last. Only when asked for. */
   days?: number[]
+  /** With `days`: today's takings by the shop's own clock hour, the hour it is now, and its saved opening hours in words (null = none saved). */
+  by_hour?: Record<string, number>
+  hour?: number
+  date?: string
+  opens_hour?: number | null
+  open?: string | null
 }
 
 export async function loadTile(businessId: string, now: Date = new Date(), opts: { days?: boolean } = {}): Promise<TileData> {
@@ -47,6 +55,12 @@ export async function loadTile(businessId: string, now: Date = new Date(), opts:
     }),
   ])
   const before = opts.days ? await Promise.all([6, 5, 4, 3, 2, 1].map(n => getRevenueForWindow(businessId, toAESTStart(addDaysYmd(today, -n), tz), toAESTStart(addDaysYmd(today, -n + 1), tz)))) : null
+  const [hourly, hoursRes] = opts.days ? await Promise.all([
+    getRevenueByDay(businessId, today, today, tz),
+    supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', businessId),
+  ]) : [null, null]
+  if (hoursRes?.error) throw new Error('opening hours failed: ' + hoursRes.error.message)
+  const wall = toAESTWallClock(now.toISOString(), tz), dow = wall.getUTCDay(), rows = (hoursRes?.data ?? []) as HoursRow[], opens = daySpan(rows.find(r => Number(r.day_of_week) === dow))
   const typical = typicalSoFar(prior.map(p => (p.transaction_count > 0 ? p.revenue : null)))
 
   const [waiting, leaks] = await Promise.all([
@@ -61,6 +75,7 @@ export async function loadTile(businessId: string, now: Date = new Date(), opts:
   return {
     as_of: now.toISOString(),
     ...(before ? { days: [...before, todayRev].map(r => Math.round(r.revenue * 100) / 100) } : {}),
+    ...(hourly ? { by_hour: hourly[0]?.by_hour ?? {}, hour: wall.getUTCHours(), date: today, opens_hour: opens ? Math.floor(opens.open / 60) : null, open: openWords(rows, dow, wall.getUTCHours() * 60 + wall.getUTCMinutes()) } : {}),
     takings: Math.round(todayRev.revenue * 100) / 100,
     sales_count: todayRev.transaction_count,
     typical_by_now: typical === null ? null : Math.round(typical * 100) / 100,

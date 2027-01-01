@@ -27,7 +27,7 @@ const Pic = ({ t, size }: { t: Tile; size?: number }) => (t.img ? <img src={t.im
 export function AppTile({ t, onHold, onTouch, ring }: { t: Tile; onHold?: OnHold; onTouch?: (t: Tile) => void; ring?: number | null }) {
   return (
     <button type="button" className="ap-app" aria-label={t.label + (t.badge ? ', ' + t.badge + ' waiting' : '')} {...useHold(t, onHold, onTouch)}>
-      <span className="ap-ic"><Pic t={t} />{ring !== undefined && <WorkRing part={ring} />}{!!t.badge && <span className="ap-n" aria-hidden="true">{badgeText(t.badge)}</span>}</span>
+      <span className="ap-ic" data-up={!!t.badge || undefined}><Pic t={t} />{ring !== undefined && <WorkRing part={ring} />}{!!t.badge && <span className="ap-n" aria-hidden="true">{badgeText(t.badge)}</span>}</span>
       <span>{t.label}</span>
     </button>
   )
@@ -93,7 +93,7 @@ function LiveTile({ t, w, h, p }: { t: Tile; w: number; h: number; p: HomeProps 
   )
 }
 export function TilesHome(p: HomeProps) {
-  const cells = useMemo(() => pack(p.order.map(key => (p.cards[key] ? { key, w: p.saved.wide.includes(key) ? 4 : 2, h: 2 } : { key, w: tileSize(key, p.saved)[0], h: tileSize(key, p.saved)[1] })), 90)[0] ?? [], [p.order, p.saved, p.cards])
+  const cells = useMemo(() => pack(p.order.map(key => (p.cards[key] ? { key, w: p.saved.wide.includes(key) ? 4 : 2, h: key === 'w:date' || (key === 'w:ask' && p.saved.design !== 'canopy') ? 1 : 2 } : { key, w: tileSize(key, p.saved)[0], h: tileSize(key, p.saved)[1] })), 90)[0] ?? [], [p.order, p.saved, p.cards])
   useSlide(p.scroller, cells.map(c => c.key + c.w + c.h).join(), p.editing)
   return (
     <div ref={p.scroller} className="ap-tiles" onScroll={p.onScroll}><div>
@@ -144,7 +144,7 @@ function ListRow({ t, k, p }: { t: Tile; k?: string; p: HomeProps }) {
   return (
     <div className="ap-slot row" data-k={k} style={p.editing && k ? { order: p.order.indexOf(k) + 1 } : undefined}>
       <button type="button" className="ap-lr" data-t={t.key} aria-label={spoken(t)} {...useHold(t, p.onHold, p.onTouch)}>
-        <span className="ap-ic"><Pic t={t} /></span><span><b>{t.label}</b>{t.line && <small>{t.line}</small>}</span>{!!t.badge && <em aria-hidden="true">{badgeText(t.badge)}</em>}
+        <span className="ap-ic" data-up={!!t.badge || undefined}><Pic t={t} /></span><span><b>{t.label}</b>{t.line && <small>{t.line}</small>}</span>{!!t.badge && <em aria-hidden="true">{badgeText(t.badge)}</em>}
       </button>
       {p.editing && k && p.canRemove(k) && <button type="button" className="ap-rm" aria-label={'Remove ' + t.label} onClick={() => p.remove(k)}><Minus size={16} strokeWidth={3} aria-hidden="true" /></button>}
     </div>

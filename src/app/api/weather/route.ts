@@ -14,13 +14,14 @@ const RouteQuery = z.object({ lat: z.string().optional(), lng: z.string().option
 // mode=forecast → next 2 days (weather code + rain chance)
 // mode=history  → last 30 days precipitation
 // mode=now      → the temperature now, and today's high and low (ARIA-PHONE-2)
+// mode=full     → now, the next hours and seven days (ARIA-PHONE-4)
 async function _GET(req: Request) {
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error
   const searchParams = qp.params
   const lat = Number(searchParams.get('lat') ?? '-37.8136')   // default Melbourne
   const lng = Number(searchParams.get('lng') ?? '144.9631')
-  const asked = searchParams.get('mode'), mode = asked === 'history' || asked === 'now' ? asked : 'forecast'
+  const asked = searchParams.get('mode'), mode = asked === 'history' || asked === 'now' || asked === 'full' ? asked : 'forecast'
   // FIX-ROUND-3A P2 — optional venue timezone so "tomorrow" is the venue's tomorrow. IANA names only.
   const tzParam = searchParams.get('tz')
   const tz = tzParam && /^[A-Za-z_]+(\/[A-Za-z_+-]+){1,2}$/.test(tzParam) ? tzParam : 'Australia/Melbourne'
@@ -34,6 +35,8 @@ async function _GET(req: Request) {
     ? `${base}&daily=precipitation_sum&past_days=30&forecast_days=0`
     : mode === 'now'
     ? `${base}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1`
+    : mode === 'full'
+    ? `${base}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7`
     : `${base}&daily=weathercode,precipitation_probability_max&forecast_days=2`
 
   try {

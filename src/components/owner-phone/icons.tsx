@@ -16,11 +16,14 @@ export const toneTop = (t: Tone) => TONE[t][0]
 export const toneColor = (t: Tone) => (t === 'Phone' ? '#3a3f47' : TONE[t][1])
 
 const SQ = (() => { const f = (v: number) => Math.sign(v) * Math.abs(v) ** 0.4; let p = ''; for (let i = 0; i < 96; i++) { const t = (i / 96) * 2 * Math.PI; p += (i ? 'L' : 'M') + (50 + 50 * f(Math.cos(t))).toFixed(1) + ' ' + (50 + 50 * f(Math.sin(t))).toFixed(1) } return p + 'Z' })()
+/** The lower edge of the same shape, for the frosted band (Lilac and Green). */
+const BAND = (() => { const p = SQ.slice(1, -1).split('L').map(x => x.split(' ').map(Number)); return 'M' + p.map(([x, y]) => x + ' ' + Math.max(y, 69)).join('L') + 'Z' })()
 /** Once per screen: the shape and colours every icon points at. */
 export function IconDefs() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><defs>
-      <path id="ap-sq" d={SQ} />
+      <path id="ap-sq" d={SQ} /><path id="ap-band" d={BAND} />
+      <linearGradient id="ap-frost" x2="0" y2="1"><stop stopColor="#fff" stopOpacity=".46" /><stop offset="1" stopColor="#fff" stopOpacity=".16" /></linearGradient>
       {(Object.keys(TONE) as Tone[]).filter(t => t !== 'Phone').map(t => <linearGradient key={t} id={'ap-t-' + t} x2="0" y2="1"><stop stopColor={'var(--a-' + t + ',' + TONE[t][0] + ')'} /><stop offset="1" stopColor={'var(--b-' + t + ',' + TONE[t][1] + ')'} /></linearGradient>)}
       <linearGradient id="ap-edge" x2=".4" y2="1"><stop stopColor="#fff" stopOpacity=".7" /><stop offset=".35" stopColor="#fff" stopOpacity=".06" /><stop offset="1" stopColor="#fff" stopOpacity=".26" /></linearGradient>
       <linearGradient id="ap-gold" x2="0" y2="1"><stop stopColor="#ffe3a6" /><stop offset="1" stopColor="#e0a84e" /></linearGradient>
@@ -62,10 +65,11 @@ const OF_AREA: Record<Area, string> = { Home: 'aria', Till: 'till', Stock: 'stoc
 export function PhoneIcon({ id, tone, size }: { id?: string; tone: Tone; size?: number }) {
   const draw = G[id ?? ''] ?? G[tone === 'Phone' ? 'sys-web' : OF_AREA[tone]], plain = tone === 'Phone'
   return (
-    <svg className={'ap-i' + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+    <svg className={'ap-i' + (plain ? ' plain' : '') + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
       <use href="#ap-sq" fill={plain ? 'var(--tile)' : 'url(#ap-t-' + tone + ')'} />
       <use href="#ap-sq" fill="none" stroke="url(#ap-edge)" strokeWidth="1.5" transform="translate(.75 .75) scale(.985)" />
-      <g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g>
+      <g className="ap-pic"><g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g></g>
+      <g className="ap-frost"><use href="#ap-band" /><path d="M1 69H99" /></g>
     </svg>
   )
 }

@@ -2,7 +2,7 @@
 import './phone.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import localFont from 'next/font/local'
-import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Lock, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
+import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Lock, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, SlidersHorizontal, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
 import { useOwnerBusiness } from '@/app/owner/[slug]/OwnerBusinessContext'
 import { DecisionSheet } from '@/components/owner-app/DecisionSheet'
 import { PushOptIn } from '@/components/owner-app/PushOptIn'
@@ -10,8 +10,8 @@ import { ALL_ITEMS, ALWAYS_SECTIONS } from '@/components/dashboard/Sidebar'
 import { areaOf, AREAS, UNLISTED } from '@/components/dashboard/next/areas'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import { badgeText, CAMERA, dockApps, EMPTY, fitRows, HOME_APPS, PICTURE_DOCK, libraryLinks, PHOTOS, phoneKind, readArrangement, showGlance, systemApps, type Arrangement, type PhoneApp, type PhoneKind } from '@/lib/owner-phone/apps'
-import { cardHeight, CARDS, countOpen, START, wearing, type Design, FRESH, inOrder, laterUntil, moveKey, pack, PART, partOfDay, readSaved, suggest, type Look, type Saved, type Theme } from '@/lib/owner-phone/layout'
-import { comingUp, liveLine, quickApprove, versus, type Facts } from '@/lib/owner-phone/live'
+import { ACROSS, cardHeight, CARDS, FIRST, countOpen, START, wearing, type Design, FRESH, inOrder, laterUntil, moveKey, pack, PART, partOfDay, readSaved, suggest, type Look, type Saved, type Theme } from '@/lib/owner-phone/layout'
+import { asked, comingUp, liveLine, oneTap, quickApprove, sortWaiting, under, versus, type Facts, type Pile } from '@/lib/owner-phone/live'
 import { buzz, reduced, rubber, Slider, spring, type Part } from '@/lib/owner-phone/motion'
 import { isNative, native, type InstalledApp } from '@/lib/owner-phone/native'
 import { AppWindows, type Deck } from './AppWindows'
@@ -19,6 +19,7 @@ import { AMark, Ask, Bars, Hello, Orb, Ring, WeatherFace, type Weather } from '.
 import { IconDefs, PhoneIcon, toneColor, type Tone } from './icons'
 import { AppTile, Done, GridHome, LibraryRow, ListHome, LookPicture, TilesHome, tileSize, useHold, type OnHold, type Tile } from './looks'
 import { Chev, SwipeRow } from './panels'
+import { DateRow, HoldToClear, SalesCard, useDock, WaitingCard, WeatherFull, WeatherPill, type FullWeather } from './polish'
 import { PHONE_KEY } from './PhoneHomeBar'
 import { useDrag, type Drag } from './use-drag'
 import { usePhoneData } from './use-phone-data'
@@ -31,7 +32,9 @@ const WEAR: [Design, string][] = [['pearl', 'Lilac'], ['aqua', 'Green'], ['canop
 const LOOKS: [Look, string][] = [['grid', 'Grid'], ['list', 'List'], ['tiles', 'Tiles']]
 const THEMES: [Theme, string][] = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]
 const toneOf = (href: string): Tone => (href.startsWith('/') ? areaOf(href) : 'Phone')
-type Layer = 'shade' | 'control' | 'library' | 'add'
+type Layer = 'shade' | 'control' | 'library' | 'add' | 'weather'
+/** Panels that come up from the bottom. */
+const fromBelow = (l: Layer | null) => l === 'library' || l === 'add' || l === 'weather'
 interface Found { products: { id: string; name: string; price: number | null; stock: number | null }[]; customers: { id: string; name: string; last_visit_at: string | null }[]; staff: { id: string; name: string; position: string | null }[] }
 
 const store = {
@@ -79,10 +82,10 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Found | null>(null)
   const [menu, setMenu] = useState<{ t: Tile; at: DOMRect } | null>(null)
-  const [open, setOpen] = useState<OwnerDecision | null>(null)
+  const [open, setOpen] = useState<Pile | null>(null)
   const [editing, setEditing] = useState(false)
   const deck = useRef<Deck>(null), [apps, setApps] = useState({ mode: 'home' as 'home' | 'app' | 'deck', count: 0 }), [topLight, setTopLight] = useState<boolean | null>(null)
-  const { today, todayFailed, decisions, counts, queueFailed, running, done, tile: usual, acts, disabled, load, decide, ask } = usePhoneData(business.id, isOwner, apps.mode === 'app')
+  const { today, todayFailed, decisions, queueFailed, queueRead, running, done, tile: usual, acts, disabled, load, decide, ask } = usePhoneData(business.id, isOwner, apps.mode === 'app')
   const [acting, setActing] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, string>>({})
   const before = useRef<{ saved: Saved; arr: Arrangement } | null>(null)
@@ -93,7 +96,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const panelParts = useCallback((): Part[] => {
     const n = layerNow.current, r = root.current
     if (!n || !r) return []
-    const el = r.querySelector<HTMLElement>('[data-panel=' + n + ']'), dim = r.querySelector<HTMLElement>('.ap-dim'), up = n === 'library' || n === 'add', out: Part[] = []
+    const el = r.querySelector<HTMLElement>('[data-panel=' + n + ']'), dim = r.querySelector<HTMLElement>('.ap-dim'), up = fromBelow(n), out: Part[] = []
     if (el) out.push([el, p => ({ transform: 'translate3d(0,' + (up ? 1 - p : p - 1) * 100 + '%,0)' })])
     if (dim) out.push([dim, p => ({ opacity: String(Math.min(1, Math.max(0, p))) })])
     return out
@@ -162,6 +165,9 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     return () => window.clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a shop does not move
   }, [where?.lat, where?.lng, ask])
+  const [full, setFull] = useState<FullWeather | null>(null)
+  const readFull = () => { if (!where) return; setFull(null); ask<FullWeather>('/api/weather?mode=full&lat=' + where.lat + '&lng=' + where.lng + (where.tz ? '&tz=' + encodeURIComponent(where.tz) : '')).then(setFull, () => setFull({})) }
+  const seeWeather = () => { readFull(); openPanel('weather') }
   const saveArr = (a: Arrangement) => { setArr(a); store.set(K + '_icons', JSON.stringify(a)) }
   const savePaper = (w: Paper) => { setPaper(w); store.set(K + '_paper', w) }
   const saveOs = useCallback((f: (s: Saved) => Saved) => setSaved(s => { const n = f(s); store.set(K + '_os', JSON.stringify(n)); return n }), [K])
@@ -224,11 +230,11 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
 
   /* ── what there is ── */
   const day = ymd(now ?? new Date(0)), t0 = now?.getTime() ?? 0
-  const later = decisions.filter(d => (saved.later[d.id] ?? 0) > t0), fresh = decisions.filter(d => !later.includes(d))
-  const waiting = Math.max(0, (counts.all ?? decisions.length) - later.length)
+  const sorted = useMemo(() => sortWaiting(decisions, saved.later, saved.hidden, t0), [decisions, saved.later, saved.hidden, t0])
+  // one question is counted once, however often it was asked, and news is not a question
+  const { ask: toAnswer, news, later, hidden: away } = sorted, fresh = toAnswer.map(p => p.d), waiting = toAnswer.length
   const facts: Facts = { sales: isOwner && today ? today.sales : null, tile: isOwner ? usual : null, acts, onShift: today ? today.active_staff_names ?? [] : null, waiting: fresh, working: running[0]?.title ?? null }
-  const less = (domain?: string) => later.filter(d => d.domain === domain).length
-  const tile = (a: PhoneApp): Tile => ({ key: a.id, label: a.label, tone: toneOf(a.href), icon: a.id, badge: a.domain ? Math.max(0, (counts[a.domain] ?? 0) - less(a.domain)) : undefined, line: liveLine(a.id, facts, day), app: a, run: el => openApp(a, el) })
+  const tile = (a: PhoneApp): Tile => ({ key: a.id, label: a.label, tone: toneOf(a.href), icon: a.id, badge: a.domain ? fresh.filter(d => d.domain === a.domain).length : undefined, line: liveLine(a.id, facts, day), app: a, run: el => openApp(a, el) })
   const allowed = (a: PhoneApp) => isOwner || a.member
   const sys = systemApps(kind), aria = dockApps(business.slug).filter(allowed), picture = design !== 'canopy'
   // an iPhone has no empty dialler to open and a computer has no texts: the next of its own apps takes that place
@@ -263,16 +269,17 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const toAria = (el: HTMLElement) => openApp({ href: '/owner/' + business.slug + '/aria' }, el)
   const cards: Record<string, { label: string; owner?: boolean; off?: boolean; still?: boolean; view: (wide: boolean) => JSX.Element }> = {
     'w:hello': { label: 'Greeting', still: true, view: () => <Hello hour={now?.getHours() ?? null} name={name} shop={business.name} /> },
-    'w:ask': { label: 'Ask Aria', still: true, view: () => <Ask bar={design === 'aqua'} say={toAria} scan={isOwner ? el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el) : undefined} /> },
-    'w:weather': { label: 'Weather', off: !where, view: wide => <Card wide={wide} onHold={hold} t={cardTile('w:weather', 'Weather', el => openApp({ href: '/owner/' + business.slug }, el))}><WeatherFace w={weather} label={where?.label || business.name} /></Card> },
-    'w:sales': { label: 'Today', owner: true, view: wide => (
+    'w:ask': { label: 'Ask Aria', still: true, view: () => <Ask bar={picture} say={toAria} scan={isOwner ? el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el) : undefined} /> },
+    'w:date': { label: 'Date and weather', still: true, view: () => { const said = (month: 'long' | 'short') => now?.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month }).replace(',', '') ?? ' ', date = said('long').length > 19 ? said('short') : said('long'), h = now?.getHours() ?? null; return <DateRow title={design === 'aqua' && h !== null ? (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') : date} sub={design === 'aqua' ? date : undefined}><WeatherPill w={weather} place={!!where} open={seeWeather} /></DateRow> } },
+    'w:weather': { label: 'Weather', off: !where, view: wide => <Card wide={wide} onHold={hold} t={cardTile('w:weather', 'Weather', seeWeather)}><WeatherFace w={weather} label={where?.label || business.name} /></Card> },
+    'w:sales': { label: 'Today', owner: true, view: wide => (wide && picture ? <SalesCard onHold={hold} sales={today && { total: today.sales, count: today.covers }} tile={usual} failed={todayFailed} asOf={asOf} t={cardTile('w:sales', business.name, el => openApp({ href: '/owner/' + business.slug + '/tile', label: 'Today so far' }, el))} /> :
       <Card wide={wide} onHold={hold} t={cardTile('w:sales', business.name, el => openApp({ href: '/owner/' + business.slug + '/tile', label: 'Today so far' }, el))}>
         <small>{wide && picture ? 'Business performance' : 'Sales today'}</small>
         {wide && usual?.days && <Bars days={usual.days} />}
         {today ? <strong>{dollars(today.sales)}</strong> : <strong>{todayFailed ? 'No signal' : '…'}</strong>}
         <em className="two mu" data-up={today && usual?.vs_typical_pct != null ? usual.vs_typical_pct >= 0 : undefined}>{today ? (versus(usual) ?? today.covers + (today.covers === 1 ? ' sale' : ' sales')) + (asOf ? '. ' + asOf : '') : todayFailed ? 'Could not read sales' : 'Reading the till'}</em>
       </Card>) },
-    'w:waiting': { label: 'For you', view: wide => (
+    'w:waiting': { label: 'For you', view: wide => (wide && picture ? <WaitingCard seeAll={() => openPanel('shade')} more={Math.max(0, waiting - 2)} rows={toAnswer.slice(0, 2).map(p => ({ key: p.key, icon: decisionIcon(p.d, 40), title: p.d.title ?? 'Something needs you', sub: [money(p.d), p.all.length > 1 ? 'Asked ' + p.all.length + ' times' : null, under(p.d)].filter(Boolean).join('. '), run: () => setOpen(p) }))} empty={queueFailed ? { title: 'Could not check', sub: 'Something may be waiting. Tap to try again' } : waiting ? null : !queueRead ? { title: 'Checking', sub: 'Reading what is waiting' } : { title: 'All caught up', sub: [news.length ? news.length + ' just for news' : '', later.length ? later.length + ' put off for later' : ''].filter(Boolean).join(', ') || 'Nothing is waiting for you' }} /> :
       <Card wide={wide} onHold={hold} waiting={waiting > 0} label={queueFailed ? 'Could not check what is waiting' : waiting ? waiting + ' waiting for you' : 'Nothing is waiting for you'} t={cardTile('w:waiting', 'Decisions', () => openPanel('shade'))}>
         {wide && picture && !queueFailed && <Ring done={today?.handled_today ?? 0} left={waiting} />}
         <small>{picture ? 'Today' : 'For you'}</small>{picture && !queueFailed && waiting > 0 ? <ul>{fresh.slice(0, 3).map(d => <li key={d.id}><i aria-hidden="true" /><b>{d.title ?? 'Something needs you'}</b>{wide && money(d) && <em>{money(d)}</em>}</li>)}{waiting > 3 && <li className="more">{waiting - 3} more</li>}</ul> : queueFailed ? <em>Could not check. Tap to try again</em> : waiting ? <><strong>{badgeText(waiting)}</strong><em className="two">{fresh[0]?.title ?? 'Something needs you'}</em></> : <><Done size={34} /><em>{later.length ? later.length + ' put off for later' : 'Nothing is waiting'}</em></>}
@@ -294,25 +301,22 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         <small>Aria’s jobs</small>{running[0] ? <><strong>{running.length}</strong><em className="two">{running[0].title}</em></> : <em>{done.length ? done.length + ' finished today' : 'Nothing running'}</em>}
       </Card>) },
   }
-  // with no address there is no weather to show: takings stand in its place
-  const noSky = design === 'pearl' && !where && isOwner && saved.cards.includes('w:weather')
   const shownCards = CARDS.filter(c => saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner))
 
   /* ── order ── */
   const usualOrder = (() => {
-    const [a, b] = design === 'pearl' ? [[noSky ? 'w:sales' : 'w:weather', 'w:waiting', 'w:ask'], ['w:sales', 'w:shift', 'w:next', 'w:jobs', 'w:hello'].filter(c => !noSky || c !== 'w:sales')] : design === 'aqua' ? [['w:hello', 'w:ask'], ['w:shift', 'w:next', 'w:jobs', 'w:weather']] : isOwner ? [['w:sales', 'w:waiting'], ['w:shift', 'w:next', 'w:jobs']] : [['w:shift', 'w:waiting'], ['w:next', 'w:jobs']]
-    const mid = design === 'aqua' ? ['w:waiting', 'w:sales'] : []
-    const has = (l: string[]) => l.filter(c => (shownCards as string[]).includes(c)), keys = [...tiles.keys()], n = design === 'pearl' ? Math.max(1, fit.rows - 4) * 4 : design === 'aqua' ? 4 : Math.max(0, fit.rows - 2) * 4, m = design === 'aqua' ? 4 : 0
+    const [a, b] = picture ? [FIRST, ['w:shift', 'w:next', 'w:jobs', 'w:weather', 'w:hello']] : isOwner ? [['w:sales', 'w:waiting'], ['w:shift', 'w:next', 'w:jobs']] : [['w:shift', 'w:waiting'], ['w:next', 'w:jobs']]
+    const has = (l: string[]) => l.filter(c => (shownCards as string[]).includes(c)), keys = [...tiles.keys()], taken = has(a).reduce((t, c) => t + cardHeight(c, design, saved.wide.includes(c), fit.rows), 0), n = picture ? Math.max(1, Math.floor((fit.rows * 2 - taken) / 2)) * 4 : Math.max(0, fit.rows - 2) * 4
     // a card of a kind this design does not place itself goes on the second page
-    const rest = has(CARDS.filter(c => ![...a, ...mid, ...b].includes(c)))
-    return [...has(a), ...keys.slice(0, n), ...has(mid), ...has(b), ...rest, ...keys.slice(n, n + m), ...keys.slice(n + m)]
+    const rest = has(CARDS.filter(c => ![...a, ...b].includes(c)))
+    return [...has(a), ...keys.slice(0, n), ...has(b), ...rest, ...keys.slice(n)]
   })()
-  const wideNow = noSky && !saved.order.length ? saved.wide.filter(k => k !== 'w:sales') : isOwner || saved.order.length || picture ? saved.wide : saved.wide.filter(k => k !== 'w:shift')
+  const wideNow = isOwner || saved.order.length || picture ? saved.wide : saved.wide.filter(k => k !== 'w:shift')
   const order = saved.order.length ? inOrder(usualOrder, saved.order) : usualOrder
   const orderNow = useRef(order); orderNow.current = order
   const dom = useRef(order); if (!editing) dom.current = order; else for (const k of order) if (!dom.current.includes(k)) dom.current = [...dom.current, k]
   // counted in half rows, so a card can be one and a half icons tall
-  const sheets = pack(order.map(key => { const wide = wideNow.includes(key) || key === 'w:hello' || key === 'w:ask'; return key.startsWith('w:') ? { key, w: wide ? 4 : 2, h: cardHeight(key, design, wide) } : { key, w: 1, h: 2 } }), fit.rows * 2)
+  const sheets = pack(order.map(key => { const wide = wideNow.includes(key) || ACROSS.includes(key); return key.startsWith('w:') ? { key, w: wide ? 4 : 2, h: cardHeight(key, design, wide, fit.rows) } : { key, w: 1, h: 2 } }), fit.rows * 2)
 
   /* As many rows as this phone has room for, evenly spaced. */
   const look = saved.look
@@ -325,6 +329,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     ro.observe(el)
     return () => ro.disconnect()
   }, [look])
+  const { name: dockName, on: dockOn } = useDock()
   const turnTimer = useRef(0)
   const onTurn = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
@@ -383,7 +388,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     if (layer) {
       const l = t.closest<HTMLElement>('[data-panel]')
       if (!upright || !l) return null
-      if (layer === 'library' || layer === 'add') return dy > 0 && (t.closest('.ap-sh') || l.scrollTop <= 0) ? slidePanel(panel.current!, H, -1) : null
+      if (fromBelow(layer)) return dy > 0 && (t.closest('.ap-sh') || l.scrollTop <= 0) ? slidePanel(panel.current!, H, -1) : null
       return dy < 0 && (t.closest('.ap-grab') || l.scrollTop >= l.scrollHeight - l.clientHeight - 2) ? slidePanel(panel.current!, H * 0.9, 1) : null
     }
     const sc = t.closest<HTMLElement>('.ap-list,.ap-tiles')
@@ -408,7 +413,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const foundApps = libShown ? library.filter(l => hit(l.label) || hit(known.get(l.href)?.label)) : []
   const foundReal = libShown ? [...phoneTiles, ...realTiles].filter(t => hit(t.label)) : []
   const actions = needle && isOwner ? HOME_APPS.flatMap(a => (a.quick ?? []).map(x => ({ ...x, a }))).filter(x => hit(x.label)) : []
-  const foundWaiting = needle ? decisions.filter(d => hit(d.title) || hit(d.subtitle)).slice(0, 4) : []
+  const foundWaiting = needle ? [...toAnswer, ...news, ...later].filter(p => hit(p.d.title) || hit(p.d.subtitle)).slice(0, 4) : []
   const nowPart = partOfDay(now?.getHours() ?? 9)
   const likely = suggest(saved.habits, nowPart).map(k => tiles.get(k) ?? dock.find(t => t.key === k)).filter((t): t is Tile => !!t)
   const likelyWhen = 'You usually open these ' + PART[nowPart]
@@ -426,21 +431,29 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     setActing(d.id)
     const r = await decide(d, what)
     setActing(null)
-    if (r === 'ask') setOpen(d); else if (r !== 'done') setNotes(n => ({ ...n, [d.id]: r })); else buzz(14)
+    if (r === 'ask') setOpen({ key: d.id, d, all: [d] }); else if (r !== 'done') setNotes(n => ({ ...n, [d.id]: r })); else buzz(14)
   }
-  const putOff = (d: OwnerDecision, until: number | null) => { buzz(); saveOs(s => { const l = { ...s.later }; if (until) l[d.id] = until; else delete l[d.id]; for (const k of Object.keys(l)) if (l[k] < Date.now()) delete l[k]; return { ...s, later: l } }) }
-  const decisionRow = (d: OwnerDecision) => (
-    <SwipeRow key={d.id} busy={acting === d.id} note={notes[d.id]} onOpen={() => setOpen(d)} actions={[{ label: 'Later', run: () => putOff(d, laterUntil(new Date())) }, ...(quickApprove(d) ? [{ label: 'Decline', kind: 'no' as const, run: () => void answer(d, 'decline') }, { label: 'Approve', kind: 'go' as const, run: () => void answer(d, 'approve') }] : [{ label: 'Open', kind: 'go' as const, run: () => setOpen(d) }])]}>
-      {rowIn(decisionIcon(d, 36), d.title ?? 'Something needs you', d.subtitle, money(d))}
+  const putOff = (p: Pile, until: number | null) => { buzz(); saveOs(s => { const l = { ...s.later }; for (const d of p.all) if (until) l[d.id] = until; else delete l[d.id]; for (const k of Object.keys(l)) if (l[k] < Date.now()) delete l[k]; return { ...s, later: l } }) }
+  /* ── clearing news: out of sight on this phone, never answered and never deleted ── */
+  const hide = (ids: string[]) => saveOs(s => { const still = new Set(decisions.map(d => d.id)); return { ...s, hidden: [...new Set([...s.hidden.filter(x => still.has(x)), ...ids])] } })
+  const bringBack = () => { buzz(); saveOs(s => ({ ...s, hidden: [] })) }
+  /** Answered once is answered: its older copies go out of sight with it, and can be brought back. Never money, a PIN or a sign-in: each of those is its own answer. */
+  const answeredOnce = (p: Pile) => { if (quickApprove(p.d) && p.all.length > 1) hide(p.all.slice(1).map(d => d.id)) }
+  const newsBox = useRef<HTMLDivElement>(null), [allNews, setAllNews] = useState(false), [sifting, setSifting] = useState(false), [sift, setSift] = useState<string | null>(null)
+  const areaName = (d: OwnerDecision) => forDomain(d)?.label ?? 'Other', areas = [...new Set(toAnswer.map(p => areaName(p.d)))], listed = sift && areas.includes(sift) ? toAnswer.filter(p => areaName(p.d) === sift) : toAnswer
+  const decisionRow = (p: Pile) => { const d = p.d, one = p.all.length === 1, tap = one && oneTap(d), putLater = { label: 'Later', run: () => putOff(p, laterUntil(new Date())) }; return (
+    <SwipeRow key={p.key} busy={acting === d.id} note={notes[d.id]} stack={!one} onOpen={() => setOpen(p)} actions={[putLater, ...(one && quickApprove(d) ? [{ label: 'Decline', kind: 'no' as const, run: () => void answer(d, 'decline') }, { label: 'Approve', kind: 'go' as const, run: () => void answer(d, 'approve') }] : [{ label: 'Open', kind: 'go' as const, run: () => setOpen(p) }])]}
+      foot={<div className="ap-do">{tap ? <><button type="button" className="main" disabled={acting === d.id} aria-label={'Yes, ' + d.title} onClick={() => void answer(d, 'approve')}>Yes</button><button type="button" disabled={acting === d.id} aria-label={'No, ' + d.title} onClick={() => void answer(d, 'decline')}>No</button></> : <button type="button" className="main" aria-label={'Open ' + d.title} onClick={() => setOpen(p)}>Open</button>}<button type="button" aria-label={'Later, ' + d.title} onClick={putLater.run}>Later</button></div>}>
+      {rowIn(decisionIcon(d, 38), d.title ?? 'Something needs you', asked(p), money(d))}
     </SwipeRow>
-  )
+  ) }
   const grab = <div className="ap-grab"><button type="button" aria-label="Close" onClick={shut}><i /></button></div>
   const ctl = (label: string, icon: JSX.Element, run: (el: HTMLElement) => void, on?: boolean) => <button type="button" className="ap-ct" aria-pressed={on} onClick={e => run(e.currentTarget)}><i>{icon}</i><span>{label}</span></button>
   const pill = (label: string, sub: string, icon: JSX.Element, run: () => void, on?: boolean) => <button type="button" className="ap-pill" data-on={on || undefined} onClick={run}>{icon}<span><b>{label}</b><small>{sub}</small></span></button>
   const I = { size: 24, strokeWidth: 2, 'aria-hidden': true } as const
 
   const flat = look === 'grid' ? order : order.filter(k => k !== 'w:hello')
-  const shared = { dom: look === 'grid' ? dom.current : dom.current.filter(k => k !== 'w:hello'), order: flat, tiles, cards, saved: { ...saved, wide: [...wideNow, 'w:ask'] }, editing, onHold: hold, onTouch: touch, remove, resize, canRemove, scroller: pages, onScroll: onTurn }
+  const shared = { dom: look === 'grid' ? dom.current : dom.current.filter(k => k !== 'w:hello'), order: flat, tiles, cards, saved: { ...saved, wide: [...wideNow, ...ACROSS] }, editing, onHold: hold, onTouch: touch, remove, resize, canRemove, scroller: pages, onScroll: onTurn }
   const inLibrary = menu ? menu.t.key.startsWith('/') && !homeTiles.some(x => x.app?.href === menu.t.key) : false
   const offCards = CARDS.filter(c => !saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner)), offApps = [...[...HOME_APPS, ...(picture ? aria : [])].filter(a => allowed(a)).map(tile), ...phoneTiles, ...realTiles].filter(t => arr.hidden.includes(t.key))
 
@@ -453,37 +466,42 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         onPointerDown={e => { window.clearTimeout(blank.current); if (!editing && !(e.target as HTMLElement).closest('button,input,.ap-az,.ap-dock')) { const x = e.clientX, y = e.clientY; blank.current = window.setTimeout(() => { buzz(12); startEdit() }, 520); const off = (m: PointerEvent) => { if (m.type !== 'pointermove' || Math.hypot(m.clientX - x, m.clientY - y) > 6) { window.clearTimeout(blank.current); ['pointermove', 'pointerup', 'pointercancel'].forEach(n => window.removeEventListener(n, off as EventListener)) } }; ['pointermove', 'pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, off as EventListener)) } }}>
         {look === 'grid' && <GridHome {...shared} rows={fit.rows} sheets={sheets} />}
         {look === 'tiles' && <TilesHome {...shared} />}
-        {look === 'list' && <ListHome {...shared} every={every} likely={likely} likelyWhen={likelyWhen} head={
+        {look === 'list' && <ListHome {...shared} every={every} likely={likely} likelyWhen={likelyWhen} head={<div className="ap-headw">{picture && <WeatherPill w={weather} place={!!where} open={seeWeather} />}
           <button type="button" className="ap-head" onClick={e => openApp(isOwner ? { href: '/owner/' + business.slug + '/tile', label: 'Today so far' } : { href: '/owner/' + business.slug }, e.currentTarget)}>
             <time>{now ? clock(now) : ' '}</time><span>{now?.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             {isOwner && <b>{today ? dollars(today.sales) + ' so far today' : todayFailed ? 'Could not read sales' : 'Reading the till'}</b>}{isOwner && versus(usual) && <span>{versus(usual)}</span>}
-          </button>} />}
+          </button></div>} />}
         {editing
           ? <div className="ap-mid edit"><button type="button" className="ap-gl" onClick={() => { if (before.current) { const b = before.current; saveOs(() => b.saved); saveArr(b.arr) } }}><Undo2 size={17} strokeWidth={2.4} aria-hidden="true" />Undo</button><button type="button" className="ap-gl" onClick={() => openPanel('add')}><Plus size={17} strokeWidth={2.6} aria-hidden="true" />Add</button><button type="button" className="ap-gl main" onClick={() => setEditing(false)}>Done</button></div>
           : <div className="ap-mid" data-turning={turning || undefined}>
             <button type="button" className="ap-find ap-gl" aria-label="Search and all apps" onClick={() => openPanel('library')}><Search size={14} strokeWidth={2.6} aria-hidden="true" />Search</button>
             {look === 'grid' && <div className="ap-dots">{sheets.map((_, i) => <button type="button" key={i} aria-label={'Page ' + (i + 1)} aria-current={i === page} onClick={() => goTo(i)}><i /></button>)}</div>}
           </div>}
-        <nav className="ap-dock ap-gl" aria-label="Dock">{dock.map(t => design === 'aqua' && t.key === 'aria' ? <button type="button" key="aria" className="ap-app orb" aria-label={running[0] ? 'Aria, working on ' + running[0].title : 'Aria'} onClick={e => openApp(t.app!, e.currentTarget)}><span className="ap-ic"><Orb /></span><span>Aria</span></button> : <AppTile key={t.key} t={t.key === 'aria' && running[0] ? { ...t, label: 'Aria, working on ' + running[0].title } : t} onTouch={touch} ring={t.key === 'aria' ? part : undefined} />)}{design === 'aqua' && <button type="button" className="ap-app" aria-label="All apps" onClick={() => openPanel('library')}><span className="ap-ic ap-all"><Grip size={28} strokeWidth={3.4} aria-hidden="true" /></span><span>All apps</span></button>}</nav>
+        <nav className="ap-dock ap-gl" aria-label="Dock" {...dockOn}>{dock.map(t => design === 'aqua' && t.key === 'aria' ? <button type="button" key="aria" className="ap-app orb" aria-label={running[0] ? 'Aria, working on ' + running[0].title : 'Aria'} onClick={e => openApp(t.app!, e.currentTarget)}><span className="ap-ic"><Orb /></span><span>Aria</span></button> : <AppTile key={t.key} t={t.key === 'aria' && running[0] ? { ...t, label: 'Aria, working on ' + running[0].title } : t} onTouch={touch} ring={t.key === 'aria' ? part : undefined} />)}{design === 'aqua' && <button type="button" className="ap-app" aria-label="All apps" onClick={() => openPanel('library')}><span className="ap-ic ap-all"><Grip size={28} strokeWidth={3.4} aria-hidden="true" /></span><span>All apps</span></button>}<span ref={dockName} className="ap-nm" aria-hidden="true" /></nav>
       </main>
 
       {layer && layer !== 'library' && <div className="ap-dim" onClick={shut} />}
       {layer === 'shade' && (
         <section className="ap-layer down" data-panel="shade" role="dialog" tabIndex={-1} aria-label="What needs you">
-          <div className="ap-sh"><h1>{queueFailed ? 'Could not check' : waiting ? 'Waiting for you' : 'All caught up'}</h1><button type="button" className="ap-x" aria-label="Control panel" onClick={() => { layerNow.current = 'control'; setLayer('control') }}><Settings2 size={20} strokeWidth={2.2} aria-hidden="true" /></button><button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
+          <div className="ap-sh"><h1>{queueFailed ? 'Could not check' : waiting ? 'Waiting for you' : queueRead ? 'All caught up' : 'Checking'}{!queueFailed && waiting + news.length > 0 && <small>{[waiting ? waiting + (waiting === 1 ? ' needs an answer' : ' need an answer') : '', news.length ? news.length + (news.length === 1 ? ' is' : ' are') + ' just news' : ''].filter(Boolean).join(', ')}</small>}</h1><button type="button" className="ap-x" aria-label="Filter" aria-expanded={sifting} onClick={() => setSifting(v => !v)}><SlidersHorizontal size={20} strokeWidth={2.2} aria-hidden="true" /></button><button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
+          {sifting && <div className="ap-sift">{areas.length > 1 && <div role="group" aria-label="Show">{[null, ...areas].map(a => <button type="button" key={a ?? 'all'} aria-pressed={(listed === toAnswer ? null : sift) === a} onClick={() => { buzz(4); setSift(a) }}>{a ?? 'Everything'}</button>)}</div>}
+            <div className="ap-ls">{isOwner && row('reach', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Choose what reaches you', 'Your rules and alerts', null, el => openApp({ href: '/owner/' + business.slug + '/autopilot', label: 'Rules and alerts' }, el))}{row('ctl', <i className="ap-st"><Settings2 size={19} strokeWidth={2.2} aria-hidden="true" /></i>, 'Control panel', null, null, () => { layerNow.current = 'control'; setLayer('control') })}</div></div>}
           {queueFailed && <><p className="ap-mu">The list did not load, so something may be waiting.</p><button type="button" className="ap-btn" onClick={() => void load()}>Try again</button></>}
-          {fresh.length > 0 && <div className="ap-ls">
-            {fresh.slice(0, 8).map(decisionRow)}
-            {waiting > 8 && <button type="button" className="ap-r" onClick={e => openApp({ href: '/owner/' + business.slug + '/decisions', label: 'Decisions' }, e.currentTarget)}><span><span><b>See all {waiting}</b></span><Chev /></span></button>}
+          {listed.length > 0 && <div className="ap-cards">{listed.slice(0, 8).map(decisionRow)}</div>}
+          {(waiting > 8 || decisions.length > 8) && <div className="ap-ls see"><button type="button" className="ap-r" onClick={e => openApp({ href: '/owner/' + business.slug + '/decisions', label: 'Decisions' }, e.currentTarget)}><span><span><b>{waiting > 8 ? 'See all ' + waiting : 'See every item'}</b>{decisions.length > waiting && <small>{decisions.length} with repeats, news and what you put off</small>}</span><Chev /></span></button></div>}
+          {(news.length > 0 || away.length > 0) && <div className="ap-news"><h2>{news.length ? 'Just so you know' : 'Nothing else to read'}</h2>
+            {news.length > 0 && <div ref={newsBox}>{news.slice(0, allNews ? 60 : 5).map(p => <button type="button" key={p.key} className="ap-nw" onClick={() => setOpen(p)}><i style={{ background: 'var(--g-' + toneOf(forDomain(p.d)?.href ?? '/') + ',var(--b-' + toneOf(forDomain(p.d)?.href ?? '/') + ',' + toneColor(toneOf(forDomain(p.d)?.href ?? '/')) + '))' }} aria-hidden="true" /><span>{p.d.title ?? p.d.subtitle}</span>{p.all.length > 1 && <em>{p.all.length} times</em>}</button>)}</div>}
+            {news.length > 5 && !allNews && <button type="button" className="ap-more" onClick={() => setAllNews(true)}>Show {news.length - 5} more</button>}
+            {news.length > 0 && <HoldToClear count={news.length} rows={() => [...(newsBox.current?.children ?? [])] as HTMLElement[]} clear={() => { hide(news.flatMap(p => p.all.map(d => d.id))); setAllNews(false) }} />}
+            {away.length > 0 && <button type="button" className="ap-more" onClick={bringBack}>Bring {news.length ? 'the others' : 'them'} back</button>}
           </div>}
-          {fresh.length > 0 && <p className="ap-mu">Push one to the left to put it off or answer it here.</p>}
           {next.length > 0 && <><h2>Coming up</h2><div className="ap-ls">{next.slice(0, 6).map(n => (n.kind === 'late' && n.href
             ? <a key={n.key} className="ap-r" href={n.href}><PhoneIcon id="sys-sms" tone="Phone" size={36} /><span><span><b>{n.title}</b><small>{n.when}</small></span><em className="go">Text</em></span></a>
             : row(n.key, <PhoneIcon id={n.kind === 'delivery' ? 'stock' : 'team'} tone={n.kind === 'delivery' ? 'Stock' : 'Team'} size={36} />, n.title, n.when + (n.kind === 'late' ? '. No mobile number on file' : ''), null, el => openApp({ href: isOwner ? (n.kind === 'delivery' ? '/dashboard/suppliers' : '/dashboard/staff') : '/owner/' + business.slug }, el))))}</div></>}
           {(running.length > 0 || done.length > 0) && <><h2>Aria’s jobs</h2><div className="ap-ls">
             {[...running, ...done.slice(0, 4)].map(j => row(j.id, j.status === 'done' ? <i className="ap-st ok"><Done /></i> : j.status === 'failed' ? <i className="ap-st bad"><X size={18} strokeWidth={2.6} aria-hidden="true" /></i> : <i className="ap-st"><span className="ap-spin" /></i>, j.title, j.status === 'done' ? 'Done' : j.status === 'failed' ? 'Did not finish. Open to see why' : j.status === 'needs_input' ? 'Waiting for your answer' : j.steps[j.progress_step]?.label ?? 'Working', null, el => openApp({ href: '/owner/' + business.slug + '/jobs', label: 'Aria’s jobs' }, el)))}
           </div></>}
-          {later.length > 0 && <><h2>Put off for later</h2><div className="ap-ls">{later.map(d => row(d.id, decisionIcon(d, 36), d.title ?? 'Something needs you', 'Comes back at ' + new Date(saved.later[d.id]).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }), null, () => putOff(d, null)))}</div><p className="ap-mu">Tap one to bring it back now.</p></>}
+          {later.length > 0 && <><h2>Put off for later</h2><div className="ap-ls">{later.map(p => row(p.key, decisionIcon(p.d, 36), p.d.title ?? 'Something needs you', 'Comes back at ' + new Date(saved.later[p.d.id]).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }), null, () => putOff(p, null)))}</div><p className="ap-mu">Tap one to bring it back now.</p></>}
           {!isNative() && <div className="ap-sheet"><PushOptIn businessId={business.id} /></div>}
           {grab}
         </section>
@@ -524,7 +542,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           <div className="ap-ls gap">
             {can.includes('panel') && row('phone', <PhoneIcon id="settings" tone="Phone" size={30} />, 'Phone settings', null, null, () => void native('panel', 'settings'))}
             {isNative() && isHome === false && row('home', <PhoneIcon id="aria" tone="Home" size={30} />, 'Make this my home screen', 'You can switch back in Android settings', null, () => void native('setHome'))}
-            {row('reset', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Put everything back as it was', 'Icons, cards, sizes and their order', null, () => { saveArr(EMPTY); saveOs(s => ({ ...FRESH, design: s.design, ...START[s.design], kept: s.kept, look: s.look, theme: s.theme, later: s.later, habits: s.habits })) })}
+            {row('reset', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Put everything back as it was', 'Icons, cards, sizes and their order', null, () => { saveArr(EMPTY); saveOs(s => ({ ...FRESH, design: s.design, ...START[s.design], kept: s.kept, look: s.look, theme: s.theme, later: s.later, hidden: s.hidden, habits: s.habits })) })}
           </div>
           {grab}
         </section>
@@ -536,7 +554,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           <label className="ap-in"><Search size={17} strokeWidth={2.4} aria-hidden="true" /><input value={q} onChange={e => setQ(e.target.value)} placeholder={isOwner ? 'Apps, products, customers, staff' : 'Apps'} aria-label="Search" autoComplete="off" enterKeyHint="search" /></label>
           {!needle && likely.length > 0 && <><h2>{likelyWhen}</h2><div className="ap-grid">{likely.map(t => <AppTile key={t.key} t={t} onTouch={touch} />)}</div></>}
           {needle && <div className="ap-ls">{row('ask', <PhoneIcon id="aria" tone="Home" size={30} />, 'Ask Aria “' + q.trim() + '”', null, null, el => openApp({ href: '/dashboard/ask-aria?draft=' + encodeURIComponent(q.trim()), label: 'Ask Aria' }, el))}{actions.map(x => row(x.href, <PhoneIcon id={x.a.id} tone={toneOf(x.a.href)} size={30} />, x.label, null, x.a.label, el => openApp({ href: x.href, label: x.label }, el)))}</div>}
-          {foundWaiting.length > 0 && <><h2>Waiting for you</h2><div className="ap-ls">{foundWaiting.map(d => row(d.id, decisionIcon(d, 30), d.title ?? '', d.subtitle, money(d), () => setOpen(d)))}</div></>}
+          {foundWaiting.length > 0 && <><h2>Waiting for you</h2><div className="ap-ls">{foundWaiting.map(p => row(p.key, decisionIcon(p.d, 30), p.d.title ?? '', asked(p), money(p.d), () => setOpen(p)))}</div></>}
           {found && found.products.length > 0 && <><h2>Products</h2><div className="ap-ls">{found.products.map(p => row(p.id, <PhoneIcon id="stock" tone="Stock" size={30} />, p.name, p.stock === null ? 'Stock is not counted' : p.stock + ' in stock', p.price != null ? '$' + (Number(p.price) || 0).toFixed(2) : null, el => openApp({ href: '/dashboard/inventory' }, el)))}</div></>}
           {found && found.customers.length > 0 && <><h2>Customers</h2><div className="ap-ls">{found.customers.map(c => row(c.id, <PhoneIcon id="customers" tone="Customers" size={30} />, c.name, c.last_visit_at ? 'Last here ' + new Date(c.last_visit_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : null, null, el => openApp({ href: '/dashboard/customers/' + c.id, label: c.name }, el)))}</div></>}
           {found && found.staff.length > 0 && <><h2>Staff</h2><div className="ap-ls">{found.staff.map(s => row(s.id, <PhoneIcon id="team" tone="Team" size={30} />, s.name, s.position, null, el => openApp({ href: '/dashboard/staff/' + s.id, label: s.name }, el)))}</div></>}
@@ -556,14 +574,21 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         </section>
       )}
 
+      {layer === 'weather' && (
+        <section className="ap-layer sheet" data-panel="weather" role="dialog" tabIndex={-1} aria-label="Weather">
+          <header className="ap-sh"><h1>Weather</h1><button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></header>
+          {where ? <WeatherFull w={full} label={where.label || business.name} again={readFull} /> : <><p className="ap-mu">There is no weather because the shop’s address is not saved.</p>{isOwner && <button type="button" className="ap-btn" onClick={e => openApp({ href: '/dashboard/settings', label: 'Settings' }, e.currentTarget)}>Add the address</button>}</>}
+        </section>
+      )}
+
       <AppWindows ref={deck} who={business.id + (isOwner ? ':owner' : ':member')} home={home} onMode={onMode} onTint={setTopLight} />
 
       {menu && (() => {
-        const { t, at } = menu, h = root.current?.clientHeight ?? 800, w = root.current?.clientWidth ?? 390, left = Math.max(16, Math.min(at.left, w - 280)), below = at.top < h * 0.45, mine = t.app?.domain ? fresh.filter(d => d.domain === t.app!.domain).slice(0, 2) : [], card = t.key.startsWith('w:')
+        const { t, at } = menu, h = root.current?.clientHeight ?? 800, w = root.current?.clientWidth ?? 390, left = Math.max(16, Math.min(at.left, w - 280)), below = at.top < h * 0.45, mine = t.app?.domain ? toAnswer.filter(p => p.d.domain === t.app!.domain).slice(0, 2) : [], card = t.key.startsWith('w:')
         return (
           <div className="ap-menu" role="dialog" tabIndex={-1} aria-label={t.label} /* closes on a new tap beside it, never on lifting the thumb that opened it */ onPointerDown={() => { menuTap.current = true }} onClick={e => { if (menuTap.current && e.target === e.currentTarget) setMenu(null) }}>
             <div className="ap-cm" style={below ? { left, top: at.bottom + 10 } : { left, bottom: h - at.top + 12 }}>
-              {mine.map(d => <button type="button" key={d.id} className="ap-wm" onClick={() => { setMenu(null); setOpen(d) }}><b>{d.title}</b><small>{d.subtitle ?? 'Waiting for you'}</small></button>)}
+              {mine.map(p => <button type="button" key={p.key} className="ap-wm" onClick={() => { setMenu(null); setOpen(p) }}><b>{p.d.title}</b><small>{asked(p) || 'Waiting for you'}</small></button>)}
               {mine.length > 0 && <hr />}
               {!card && <button type="button" onClick={() => { setMenu(null); t.run() }}>Open {t.label}</button>}
               {t.app?.quick?.map(x => <button type="button" key={x.href} onClick={() => { setMenu(null); openApp({ href: x.href, label: x.label }) }}>{x.label}</button>)}
@@ -586,7 +611,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           <time>{now ? clock(now) : ' '}</time>
           <p className="s">{business.name}{isOwner && today ? ', ' + dollars(today.sales) + ' so far' : ''}{asOf ? '. ' + asOf : ''}</p>
           <div className="ap-nt">
-            {fresh.slice(0, 3).map(d => <div key={d.id}>{decisionIcon(d, 38)}<span><b>{d.title ?? 'Something needs you'}</b>{d.subtitle && <small>{d.subtitle}</small>}</span>{money(d) && <em>{money(d)}</em>}</div>)}
+            {toAnswer.slice(0, 3).map(p => <div key={p.key}>{decisionIcon(p.d, 38)}<span><b>{p.d.title ?? 'Something needs you'}</b>{asked(p) && <small>{asked(p)}</small>}</span>{money(p.d) && <em>{money(p.d)}</em>}</div>)}
             {waiting > 3 && <p>{waiting - 3} more waiting</p>}
           </div>
           <div className="ap-ft">
@@ -604,7 +629,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         </form>
       ))}
 
-      {open && <div className="ap-sheet"><DecisionSheet decision={open} business_id={business.id} onClose={() => setOpen(null)} onResolved={() => { setOpen(null); void load() }} /></div>}
+      {open && <div className="ap-sheet"><DecisionSheet decision={open.d} business_id={business.id} onClose={() => setOpen(null)} onResolved={() => { answeredOnce(open); setOpen(null); void load() }} /></div>}
     </div>
   )
 }
