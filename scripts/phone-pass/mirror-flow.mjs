@@ -13,7 +13,9 @@ await step('the shop sends nothing while nobody watches', async () => {
   is('messages', (await live()).length, 0); is('no notice', await pill().count(), 0)
 })
 await step('the owner opens Watch the shop and sees the desktop', async () => {
-  await o.goto(BASE + '/dashboard/watch'); await o.getByText('Store computer, live').waitFor(); await has('dock', /All apps/); await pill().waitFor(); await wait(1200); await shot('shop-watched'); await oshot('desktop')
+  await o.goto(BASE + '/dashboard/watch'); await o.getByText('Store computer, live').waitFor(); await has('dock', /All apps/)
+  for (let i = 0; i < 20 && !await o.evaluate(() => [...document.querySelectorAll('.replayer-wrapper iframe')].at(-1).contentDocument.querySelector('.al-stage canvas[data-pic]')); i++) await wait(1000)
+  is('Aria’s character is there', await o.evaluate(() => { const d = [...document.querySelectorAll('.replayer-wrapper iframe')].at(-1).contentDocument, c = d.querySelector('.al-stage canvas'); return !c || (d.getElementById('mirror-pic-' + c.dataset.pic)?.textContent.length ?? 0) > 6000 }), true); await pill().waitFor(); await wait(1200); await shot('shop-watched'); await oshot('desktop')
 })
 await step('what happens in the shop happens on the owner’s phone: a window, then an item in the order', async () => {
   await dock('Till').click(); await wait(6000); await p.locator('.os-win').getByRole('button', { name: 'Fill the screen' }).click(); await wait(1500); await has('the Till', /Almond Croissant/)

@@ -35,3 +35,26 @@
 **Also fixed:** the picture ran on the shop's clock, so one slow moment made everything after it late: an item now shows in about 0.2 s in the test, not 1 s. A PIN pad hides only itself, not the whole screen.
 **Tested:** `mirror-flow.mjs`: 18 apps compared word for word, 3D view, tapping, typing, scrolling, refusals.
 **Can't be done from afar:** typing PINs, unlocking, dragging windows, turning the 3D view, and answering a browser's own yes/no box.
+
+## CANOPY-WAYS-1 (1 Jan 2027) — fit to run a shop on
+**Why:** looked at as an owner would: side by side the Till folded into a phone layout with no products; three screens gave three counts of what needs the owner; the desktop was empty; windows piled up; dock icons had no names; Aria stood on window buttons; "Orders" opened purchase orders.
+**Built:** an app can say how narrow it still works (`min`, the Till 800) and every move of a window keeps to it, or gives it the whole desktop. Ways of working (`lib/canopy/ways.ts`): Selling, Ordering, Roster, Closing, and the owner's own ("Keep this layout", kept per computer); other windows wait in the dock, nothing is closed. The bare desktop (`Home.tsx`): sales against a usual day up to now (from 2 such days), people, bookings, the top three things with their fix, and the ways. One count (`lib/aria-live/needs.ts`) for badge, desktop, Today and Aria's list; the finds list now also holds the empty shift, what goes out of date and the decisions. Names under dock icons. Aria's corner is beside the dock; on a page she points, then steps back; in Canopy only what belongs to the page or cannot wait (85+) is brought up by itself. Orders opens customer orders; purchase orders are an app of their own.
+**Left as it is:** pages and the Till keep their own colours (founder). A calmer look is to be shown as a picture first.
+
+## CANOPY-AIR-1 (1 Jan 2027) — the founder's final design
+From his two pictures: "the new canopy design final, not changing any feature or functionality, just design". Two looks, Lilac (the start) and Mint: light glass, side menu, greeting, ask bar, drawn icons, round windows, Aria's mark (`air.tsx`, `themes.ts` `air`, the last part of `canopy.css`). Forest and Ribbons stay as they were. Every computer starts on Lilac once (`Look.v`).
+**Not copied from the pictures, because Canopy does not do them:** weather, music, focus timer, CPU and memory. The shop's own sales, people, bookings, kitchen and stock stand in those places.
+**Done 2 Jan 2027 (CANOPY-AIR-2, below):** light pages inside windows, in the light looks only.
+
+## CANOPY-AIR-2 (2 Jan 2027): light pages, and room to work
+
+Founder: "yes for the light pages", then with two pictures of his laptop: the screen is too small, it cuts half, the border is too thick, everything must fit in one screen with nothing to scroll.
+
+- `src/lib/ui/page-theme.ts`: one reader for light or dark. In Lilac and Mint a page starts light and a choice made there is kept for Canopy alone (`canopy.pos_theme`, `canopy.aria-theme`). Outside Canopy, and in Forest and Ribbons, nothing changes.
+- `src/lib/canopy/relight.ts`: 391 files have colours written straight into them. Inside a light window this reads what is on screen and marks it with light colours. It never runs on the Till or a customer screen; the Till gets a few plain CSS rules.
+- His browser gives Canopy about 1280 x 585. Measured there: the page went from about 1262 x 367 to 1280 x 501, and is drawn at 86% so more fits. Home, All apps and Today no longer scroll. Below 720 px of height a page opens filled and the dock waits under the edge.
+- The black window in his picture was Settings still loading: the preview server took about 7 seconds to wake (logs 14:33:10 to 14:33:17 UTC). A window now says "Opening Settings" on a light ground until there is something to read.
+- Long pages (Settings, Stock) still scroll inside their own window. Charts drawn on a canvas keep their own colours.
+- Not checked: real shop data signed in, a real phone.
+
+**On the new design (2 Jan):** joined with CANOPY-AIR-1/2. Aria's character draws only on some frames, so a drawn picture that comes out empty is tried again on the next.

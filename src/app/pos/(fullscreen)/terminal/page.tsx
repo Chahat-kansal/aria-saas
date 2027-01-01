@@ -1,5 +1,6 @@
 // force-recompile:1779337019
 'use client'
+import { savedTheme } from '@/lib/ui/page-theme'
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost';
 import { useEffect, useCallback, useRef, useMemo } from 'react';
 import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
@@ -651,7 +652,7 @@ export default function TerminalPage() {
 
   /* ── Apply saved theme on terminal mount ─────────────────────── */
   useEffect(() => {
-    const stored = localStorage.getItem('pos_theme') || 'dark'
+    const stored = savedTheme('pos_theme') ?? 'dark'
     document.documentElement.setAttribute('data-theme', stored)
   }, [])
 

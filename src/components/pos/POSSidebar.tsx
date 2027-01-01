@@ -1,4 +1,5 @@
 'use client'
+import { savedTheme, themeKey } from '@/lib/ui/page-theme'
 import { forgetTill } from '@/lib/pos/till-memory'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
@@ -199,13 +200,13 @@ export default function POSSidebar({
   const [theme, setTheme] = useState<'dark'|'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
     // The till's own choice first: coming from the dashboard, the page still wears the dashboard's.
-    const saved = localStorage.getItem('pos_theme');
+    const saved = savedTheme('pos_theme');
     if (saved === 'light' || saved === 'dark') return saved;
     return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   });
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('pos_theme', theme);
+    localStorage.setItem(themeKey('pos_theme'), theme);
   }, [theme]);
   // Light or dark can also be picked beside the till designs: follow it, so this switch never needs two taps.
   useEffect(() => {

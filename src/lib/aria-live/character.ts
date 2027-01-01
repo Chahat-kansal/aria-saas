@@ -248,7 +248,7 @@ function idle(){const ps=plats().filter(p=>p.el.dataset.p!=='nav'&&p.r.w>120&&to
  pose({},'open')});lastTouch=keep}
 const dressed=(e:Event)=>wear((e as CustomEvent<Dress>).detail);window.addEventListener(DRESS_EVENT,dressed);{let v:string|null=null;try{v=localStorage.getItem(DRESS_KEY)}catch{/* private window: the usual */}wear(readDress(v))}
 const ro=new ResizeObserver(resize);ro.observe(stage);resize();raf=requestAnimationFrame(t=>{last=t;frame(t)});
-gl.addEventListener('webglcontextlost',e=>{e.preventDefault();o.onLost?.()});
+gl.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!dead)o.onLost?.()/* putting her away loses it too, and that is not a fault */});
 return{A,T,scene,fx,icons,crate,M,std,act,jump,walk,say,hush,pose,wait,burst,beep,wake,rect,Q,PV,
  get busy(){return busy},set busy(v:boolean){busy=v;if(!v)idleAt=now+3},get now(){return now},get still(){return still},
  set shake(v:number){shake=v},cancel(){run++},

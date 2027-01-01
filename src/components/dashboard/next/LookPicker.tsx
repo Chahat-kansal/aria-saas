@@ -9,7 +9,7 @@ const LOOKS: { id: Look; name: string; about: string }[] = [
 ]
 const line = (x: number, y: number, w: number, fill: string, h = 3) => <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} rx="1" fill={fill} />
 const Drawing = ({ id }: { id: Look }) => (
-  <svg viewBox="0 0 120 62" width="100%" aria-hidden="true" style={{ display: 'block', borderRadius: 8, background: id === 'next' ? '#090B0A' : '#0f0f13' }}>
+  <svg data-own-colours="" viewBox="0 0 120 62" width="100%" aria-hidden="true" style={{ display: 'block', borderRadius: 8, background: id === 'next' ? '#090B0A' : '#0f0f13' }}>
     {id === 'next'
       ? <><rect width="28" height="62" fill="#101312" />{[8, 16, 24, 32, 40].map((y, i) => line(5, y, i ? 14 : 18, i ? '#5C665E' : '#D9F54E'))}<rect x="35" y="8" width="78" height="34" rx="3" fill="#161A18" /><path d="M39 36c10-2 12-14 22-12s12 8 20 2 14-12 28-10" fill="none" stroke="#D9F54E" strokeWidth="1.8" />{[35, 62, 89].map(x => line(x, 47, 24, '#161A18', 9))}</>
       : <><rect width="28" height="62" fill="#000" />{[8, 14, 20, 26, 32, 38, 44, 50].map(y => line(5, y, 16, '#2F5B47', 2.5))}{[35, 62, 89].map(x => line(x, 8, 24, '#1C2A24', 14))}{[35, 75].map(x => line(x, 27, 38, '#1C2A24', 27))}</>}
