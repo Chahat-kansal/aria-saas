@@ -37,4 +37,15 @@
 ## CANOPY-AIR-1 (1 Jan 2027) — the founder's final design
 From his two pictures: "the new canopy design final, not changing any feature or functionality, just design". Two looks, Lilac (the start) and Mint: light glass, side menu, greeting, ask bar, drawn icons, round windows, Aria's mark (`air.tsx`, `themes.ts` `air`, the last part of `canopy.css`). Forest and Ribbons stay as they were. Every computer starts on Lilac once (`Look.v`).
 **Not copied from the pictures, because Canopy does not do them:** weather, music, focus timer, CPU and memory. The shop's own sales, people, bookings, kitchen and stock stand in those places.
-**Asked, not done:** pages inside windows are still dark when Aria is set to dark (founder, 26 Dec: Canopy does not change their colours).
+**Done 2 Jan 2027 (CANOPY-AIR-2, below):** light pages inside windows, in the light looks only.
+
+## CANOPY-AIR-2 (2 Jan 2027): light pages, and room to work
+
+Founder: "yes for the light pages", then with two pictures of his laptop: the screen is too small, it cuts half, the border is too thick, everything must fit in one screen with nothing to scroll.
+
+- `src/lib/ui/page-theme.ts`: one reader for light or dark. In Lilac and Mint a page starts light and a choice made there is kept for Canopy alone (`canopy.pos_theme`, `canopy.aria-theme`). Outside Canopy, and in Forest and Ribbons, nothing changes.
+- `src/lib/canopy/relight.ts`: 391 files have colours written straight into them. Inside a light window this reads what is on screen and marks it with light colours. It never runs on the Till or a customer screen; the Till gets a few plain CSS rules.
+- His browser gives Canopy about 1280 x 585. Measured there: the page went from about 1262 x 367 to 1280 x 501, and is drawn at 86% so more fits. Home, All apps and Today no longer scroll. Below 720 px of height a page opens filled and the dock waits under the edge.
+- The black window in his picture was Settings still loading: the preview server took about 7 seconds to wake (logs 14:33:10 to 14:33:17 UTC). A window now says "Opening Settings" on a light ground until there is something to read.
+- Long pages (Settings, Stock) still scroll inside their own window. Charts drawn on a canvas keep their own colours.
+- Not checked: real shop data signed in, a real phone.

@@ -1,6 +1,6 @@
 'use client'
 /** CANOPY-AIR-1 — the founder's final Canopy design (1 Jan 2027): light glass, a side menu, a greeting, round windows. Looks only: every button here does what it already did, and every figure is the shop's own. */
-import { createContext, useContext, useId } from 'react'
+import { createContext, useContext, useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { BarChart3, CalendarDays, ChefHat, ClipboardList, Coins, Folder, Gift, Heart, Home as House, LayoutGrid, Lock as Padlock, Mail, Megaphone, Package, Paintbrush, Palette, Puzzle, ScanBarcode, Search, Settings, ShoppingBag, Star, Store, Sun, Truck, Users, type LucideIcon } from 'lucide-react'
 import type { ShiftView } from '@/lib/canopy/shift'
 import { againstUsual, type Way } from '@/lib/canopy/ways'
@@ -27,6 +27,14 @@ export function Tile({ icon, s }: { icon: string; s: number }) {
   return <span className="air-tile" aria-hidden="true" style={{ width: s, height: s, borderRadius: s * 0.3, background: `linear-gradient(150deg, ${a}, ${b})` }}><I size={s * 0.54} strokeWidth={1.9} color="#fff" /></span>
 }
 export const useAir = () => useContext(Air)
+/** Nothing on the desktop scrolls: what is taller than the room it has is drawn a little smaller until all of it fits (founder, 2 Jan 2027). A phone still scrolls. */
+export function useFit(ref: RefObject<HTMLElement>, on = true, least = 0.6) {
+  useLayoutEffect(() => {
+    const e = ref.current; if (!e || !on) return
+    const fit = () => { let z = 1; e.style.setProperty('zoom', '1'); if (window.innerWidth <= 900) return; for (let n = 0; n < 5 && z > least && e.scrollHeight > e.clientHeight + 1; n++) { z = Math.max(least, z * Math.min(0.97, (e.clientHeight / e.scrollHeight) ** 0.6)); e.style.setProperty('zoom', String(z)) } }
+    fit(); window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit)
+  })
+}
 
 const WAY_DOTS = ['#8b5cf6', '#2f8fd8', '#d04fa8', '#ef8a3c', '#1fa38f', '#e0587a']
 export interface AirHomeProps { v: ShiftView | null; now: Date; owner: string; needs: Needs; ways: Way[]; using: string | null; bare: boolean; onWay: (w: Way) => void; onOpen: (app: string) => void; onAll: () => void; onFind: () => void; onHome: () => void; onLock: () => void }
@@ -34,8 +42,9 @@ export function AirHome({ v, now, owner, needs, ways, using, bare, onWay, onOpen
   const part = (id: string) => v?.parts.find(p => p.id === id), vs = v ? againstUsual(v) : null, day = now.toLocaleDateString('en-AU', { weekday: 'long' }), h = now.getHours(), name = owner.trim().split(/\s+/)[0] || v?.business.name || ''
   const side: Array<[string, LucideIcon, () => void]> = [['Home', House, onHome], ['Today', Sun, () => onOpen('today')], ['Apps', LayoutGrid, onFind], ['Inbox', Mail, () => onOpen('inbox')], ['Reports', BarChart3, () => onOpen('reports')], ['Files', Folder, () => onOpen('files')], ['Studio', Palette, () => onOpen('studio')], ['Settings', Settings, () => onOpen('settings')]]
   const widget = (id: string, title: string, app: string, icon: string) => { const p = part(id); return p ? <button key={id} className={'os-card air-w' + (p.state === 'look' ? ' hot' : '')} onClick={() => onOpen(app)}><Tile icon={icon} s={38} /><span><b>{title}</b><span>{p.line}</span></span></button> : null }
+  const box = useRef<HTMLDivElement>(null); useFit(box)
   const first = new Date(now); first.setDate(now.getDate() - ((now.getDay() + 6) % 7))
-  return <div className="os-home air-home">
+  return <div ref={box} className="os-home air-home">
     <nav className="air-side" aria-label="Menu">{side.map(([n, I, go], i) => <button key={n} aria-current={i === 0 && bare ? 'page' : undefined} onClick={go}><I size={19} strokeWidth={1.8} />{n}</button>)}
       <hr />{ways.map((w, i) => <button key={w.id} aria-pressed={using === w.id} onClick={() => onWay(w)}><i style={{ background: WAY_DOTS[i % WAY_DOTS.length] }} />{w.name}</button>)}
       <div><button onClick={() => onOpen('look')} aria-label="Look" title="Look"><Paintbrush size={19} strokeWidth={1.8} /></button><button onClick={onLock} aria-label="Lock Canopy" title="Lock"><Padlock size={19} strokeWidth={1.8} /></button></div></nav>

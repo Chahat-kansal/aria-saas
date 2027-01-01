@@ -1,6 +1,6 @@
 // CANOPY-SHIFT-1 + CANOPY-OS-1 — a whole day on the desktop, in a real browser against the pretend database.
 //   node scripts/phone-pass/fake-supabase.mjs 54399  ·  next start -p 3199  ·  node scripts/phone-pass/canopy-flow.mjs --all --width 1440
-import { p, c, BASE, FAKE, shot, step, rows, is, finish } from './till-browser.mjs'
+import { p, c, BASE, FAKE, shot, step, rows, is, until, finish } from './till-browser.mjs'
 const H = { apikey: 'stub', 'content-type': 'application/json' }, biz = '11111111-1111-4111-8111-111111111111'
 const del = (t, q = 'id=not.is.null') => fetch(`${FAKE}/rest/v1/${t}?${q}`, { method: 'DELETE', headers: H })
 const add = async (t, d) => { const r = await fetch(`${FAKE}/rest/v1/${t}`, { method: 'POST', headers: { ...H, prefer: 'return=representation' }, body: JSON.stringify(d) }); if (!r.ok) throw new Error(t + ' ' + await r.text()) }
@@ -27,7 +27,7 @@ await step('a click inside an app brings it forward', async () => { await raise(
 await step('drag, snap to a half, let go, and resize', async () => {
   await raise('Till'); const a = await box('Till'); await dragTo('Till', a.x + 330, a.y + 90); await p.mouse.up(); await wait(400); const b = await box('Till'); is('moved', b.x > a.x + 40, true); is('same size', [b.width, b.height], [a.width, a.height])
   await dragTo('Till', 3, 300); is('hint', await p.locator('.os-hint.left').count(), 1); await p.mouse.up(); await wait(500); const s = await box('Till'); is('left, with room to sell', s.x < 20 && s.width >= 800 && s.width < 830, true)
-  await dragTo('Till', 700, 200); await p.mouse.up(); await wait(400); is('own size back', (await box('Till')).width, a.width)
+  await dragTo('Till', 560, 88); await p.mouse.up(); await wait(400); is('own size back', (await box('Till')).width, a.width)
   const z = await box('Till'); await p.mouse.move(z.x + z.width - 6, z.y + z.height - 6); await p.mouse.down(); await p.mouse.move(z.x + z.width - 126, z.y + z.height - 86, { steps: 6 }); await p.mouse.up(); await wait(400); const q = await box('Till'); is('smaller', [q.width, q.height], [z.width - 120, z.height - 80])
 })
 await step('hide to the dock and back, without reloading the app', async () => { const f = () => p.locator('iframe[title="Till"]').evaluate(e => (e.contentWindow.__mark ??= Math.random())); await raise('Till'); const m = await f(); await dock('Till').click(); await wait(500); is('hidden', await win('Till').isVisible(), false); await dock('Till').click(); await wait(500); is('same page', await f(), m) })
@@ -86,4 +86,16 @@ await step('close: count the cash, read the record', async () => {
   const s = (await rows('pos_cash_sessions'))[0], d = (await rows('canopy_shifts'))[0]; is('expected 237.50, counted 235', [s.expected_cash_cents, s.actual_cash_cents, s.variance_cents, s.status], [23750, 23500, -250, 'closed']); is('record', [d.status, d.record.sales.total, d.record.sales.count, d.record.tills[0].difference, d.record.note, d.record.unread, ...(new Date().getHours() < 7 ? [] : [d.record.wages.cost > 0, d.record.people.names])], ['closed', 449.5, 2, -2.5, 'Milk comes at 6', [], ...(new Date().getHours() < 7 ? [] : [true, ['Ben Lee']])]) // before 7 am his 5.8 hours began yesterday, which is yesterday's record
 })
 await step('no other site can put Aria in a frame', async () => { for (const [site, want] of [['same-origin', 'SAMEORIGIN'], ['cross-site', 'DENY'], ['same-site', 'DENY']]) for (const u of ['/dashboard/staff', '/pos/orders', '/login']) is(u + ' ' + site, (await fetch(BASE + u, { redirect: 'manual', headers: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': site } })).headers.get('x-frame-options'), want) })
+await step('light pages: light in the light looks, the owner’s own choice everywhere else', async () => {
+  await p.evaluate(() => { localStorage.setItem('canopy.windows', '[]'); localStorage.setItem('canopy.look', '{"theme":"aurora","v":2}'); localStorage.setItem('pos_theme', 'dark'); localStorage.removeItem('canopy.pos_theme'); localStorage.setItem('canopy.locked', '0') }); await p.goto(BASE + '/canopy'); await p.getByRole('button', { name: 'Just look around' }).click({ timeout: 4000 }).catch(() => {})
+  await dock('Stock').click(); const inside = f => p.frames().find(x => x.url().includes(f)); await until('stock is light', async () => inside('/dashboard/inventory')?.evaluate(() => document.documentElement.dataset.theme === 'light' && !!document.querySelector('[data-cl]')), true)
+  await dock('Till').click(); await until('till is light', async () => inside('/pos/terminal')?.evaluate(() => document.documentElement.dataset.theme === 'light'), true); is('nothing runs beside a sale', await inside('/pos/terminal').evaluate(() => document.querySelectorAll('[data-cl]').length), 0)
+  is('the choice outside Canopy is untouched', await p.evaluate(() => localStorage.getItem('pos_theme')), 'dark')
+})
+await step('a low screen: nothing scrolls, and a page gets the dock’s room', async () => {
+  await p.setViewportSize({ width: 1280, height: 585 }); await wait(600); await p.evaluate(() => localStorage.setItem('canopy.windows', '[]')) /* after the resize: fitting the windows again saves them again */; await p.goto(BASE + '/canopy'); await wait(3500); await p.getByRole('button', { name: 'Just look around' }).click({ timeout: 6000 }).catch(() => {}); await p.locator('.air-home').waitFor(); await wait(1500)
+  is('home fits', await p.locator('.air-home').evaluate(e => e.scrollHeight <= e.clientHeight + 1), true); await dock('Stock').click(); await wait(1500)
+  is('the page has the room', await p.locator('.os-win.front iframe').evaluate(e => e.getBoundingClientRect().height > 480), true); is('the dock waits', await p.locator('.os').getAttribute('data-tuck'), 'true')
+  await p.getByRole('button', { name: 'Show the dock' }).click(); await dock('Money').click(); await win('Money').waitFor()
+})
 await finish()

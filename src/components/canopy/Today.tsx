@@ -1,4 +1,5 @@
 'use client'
+import { useAir, useFit } from './air'
 import { useEffect, useRef, useState } from 'react'
 import type { ClosingRecord, ShiftView } from '@/lib/canopy/shift'
 import type { Part } from '@/lib/canopy/shift-parts'
@@ -58,6 +59,7 @@ function Record({ r, onOpen }: { r: ClosingRecord; onOpen: (route: string, name:
 
 
 export function Today({ d, onOpen, needs = null, onNeeds }: { d: ShiftDesk; onOpen: (route: string, name: string) => void; /** The one count of what needs the owner, when it is known. */ needs?: number | null; onNeeds?: () => void }) {
+  const page = useRef<HTMLDivElement>(null); useFit(page, useAir(), 0.74)
   const { v, err, busy } = d, [closing, setClosing] = useState(false), [float, setFloat] = useState(''), [cash, setCash] = useState(''), [note, setNote] = useState(''), [leave, setLeave] = useState(false), sheet = useRef<HTMLFormElement>(null)
   useEffect(() => { if (closing) sheet.current?.scrollIntoView({ block: 'end' }) }, [closing])
   if (!v) return <div className="cn-pad" role="status">{err || 'Reading the shop…'}</div>
@@ -65,7 +67,7 @@ export function Today({ d, onOpen, needs = null, onNeeds }: { d: ShiftDesk; onOp
   const head = v.phase === 'before' ? 'Closed' : v.phase === 'closed' ? 'Closed for the day' : v.overdue ? `${longDate(v.date)} was never closed` : v.sales ? money(v.sales.total) : 'Open'
   const sub = !v.ready ? 'Opening from Canopy isn’t switched on yet. Everything here is live.' : v.phase === 'before' ? (v.hours ? `Doors at ${clock(v.hours.open)}.${usual ? ` A usual day like this brings about ${money(usual)}.` : ''}` : 'Your hours say you’re closed today. You can still open.')
     : v.phase === 'closed' ? `Closed at ${new Date(v.shift!.closed_at!).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}.` : v.overdue ? 'Count the till and close it, then open today.' : `${v.sales ? `${v.sales.count} ${v.sales.count === 1 ? 'sale' : 'sales'} so far.` : 'Sales couldn’t be read just now.'} ${needs !== null ? '' : looks ? `${looks} ${looks === 1 ? 'thing needs' : 'things need'} a look.` : 'Everything is running.'}`
-  return <div className="cn">
+  return <div ref={page} className="cn">
     <header className="cn-head"><div><h1>{head}</h1><p>{sub}{needs !== null && v.phase === 'running' && !v.overdue && (needs ? <button className="cn-go" onClick={onNeeds}>{needs} {needs === 1 ? 'thing needs' : 'things need'} you</button> : 'Nothing needs you right now.')}</p></div>
       {!closing && v.phase === 'running' && <button className="os-btn" onClick={() => { d.setErr(''); setClosing(true) }}>{v.overdue ? 'Close that day' : 'Close for the day'}</button>}
       {v.phase !== 'running' && v.ready && <div className="cn-row">{d.needsFloat && <label>Cash in the drawer<input inputMode="decimal" placeholder={(v.last_float ?? 0).toFixed(2)} value={float} onChange={e => setFloat(digits(e.target.value))} /></label>}<button className="os-btn os-hot" disabled={busy} onClick={() => void d.open(float)}>{busy ? 'Opening…' : v.phase === 'closed' ? 'Open again' : 'Open the shop'}</button></div>}

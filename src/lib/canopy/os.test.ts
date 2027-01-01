@@ -64,8 +64,8 @@ describe('what is sent to the server', () => {
 })
 
 describe('a page in a window', () => {
-  it('keeps its own colours: the window folds away menus and changes nothing else (founder, 26 Dec 2026)', () => {
+  it('the window only folds away menus; light pages come from Aria’s own light mode, and only with a light look (founder, 26 Dec 2026 and 2 Jan 2027)', () => {
     const f = readFileSync('src/components/canopy/Frame.tsx', 'utf8'), css = f.slice(f.indexOf('const FOLD'), f.indexOf('export default'))
-    expect(css).not.toMatch(/background|--bg-|--violet|--terminal/); expect(f).not.toMatch(/dataset\.theme|data-ax-dark/)
+    expect(css.slice(0, css.indexOf('const pick'))).not.toMatch(/background|--bg-|--violet|--terminal/); expect(f).not.toMatch(/data-ax-dark/); expect(readFileSync('src/components/canopy/Desktop.tsx', 'utf8')).toContain('light={theme.air ? inkOf(theme) : null}')
   })
 })

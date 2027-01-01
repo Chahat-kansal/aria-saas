@@ -10,6 +10,9 @@ export const THEMES: CanopyTheme[] = [
   { id: 'ribbons', name: 'Ribbons', art: '/canopy/ribbons.webp', soft: '/canopy/ribbons-soft.webp', dock: 'left', tone: 'light',
     vars: { '--c-deep': '#0c0714', '--c-glass': 'rgba(255,250,252,.93)', '--c-solid': '#fdf9fb', '--c-edge': 'rgba(255,255,255,.55)', '--c-ink': '#21142e', '--c-soft': '#5f506d', '--c-hot': '#5a2ea6', '--c-hot-ink': '#ffffff', '--c-cool': '#a8336f', '--c-orb2': '#ff8a5c' } },
 ]
+/** What a page needs to be light with a look: one object per look, so an open window is only dressed again when the look changes. */
+const inks = new Map<string, { accent: string; ink: string; base: string }>()
+export const inkOf = (t: CanopyTheme) => { let i = inks.get(t.id); if (!i) inks.set(t.id, i = { accent: t.vars['--c-hot'], ink: t.vars['--c-ink'], base: t.id === 'mint' ? '#f4f9fc' : '#f8f6fd' }); return i }
 export const themeOf = (id: string | null | undefined) => THEMES.find(t => t.id === id) ?? THEMES[0]
 export type Effects = 'auto' | 'full' | 'light'
 export interface Look { theme: string; dock: 'theme' | 'bottom' | 'left'; big: boolean; effects: Effects; /** 2: picked since the light glass design came. Anything older starts on it once; Forest and Ribbons are still there to pick. */ v: 2 }

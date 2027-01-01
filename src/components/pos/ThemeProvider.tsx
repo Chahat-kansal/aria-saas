@@ -1,5 +1,6 @@
 'use client'
 import React, { createContext, useContext, useState, useEffect } from 'react'
+import { savedTheme, themeKey } from '@/lib/ui/page-theme'
 import { POSTheme, getTheme, ThemeColors, DARK_THEME } from '@/lib/pos-theme'
 
 interface ThemeContextValue {
@@ -98,7 +99,7 @@ export function POSThemeProvider({ children }: { children: React.ReactNode }) {
 
     // Read saved preference
     const saved = (() => {
-      try { return localStorage.getItem('pos_theme') as POSTheme } catch { return 'dark' }
+      try { return savedTheme('pos_theme') } catch { return 'dark' }
     })()
     const initial: POSTheme = saved === 'light' ? 'light' : 'dark'
 
@@ -133,7 +134,7 @@ export function POSThemeProvider({ children }: { children: React.ReactNode }) {
       // Leaving the till: its light colours and its choice stay behind, the dashboard goes back to its own
       removeLightVars()
       let own: string | null = null
-      try { own = localStorage.getItem('aria-theme') } catch { /* storage blocked: dark */ }
+      try { own = savedTheme('aria-theme') } catch { /* storage blocked: dark */ }
       document.documentElement.setAttribute('data-theme', own === 'light' ? 'light' : 'dark')
     }
   }, [])
@@ -143,7 +144,7 @@ export function POSThemeProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute('data-theme', t)
     if (t === 'light') applyLightVars()
     else removeLightVars()
-    try { localStorage.setItem('pos_theme', t) } catch (e) { console.warn('[non-fatal]', e) }
+    try { localStorage.setItem(themeKey('pos_theme'), t) } catch (e) { console.warn('[non-fatal]', e) }
   }
 
   const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark')

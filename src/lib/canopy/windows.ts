@@ -10,7 +10,7 @@ export type Act =
   /** A way of working: these open, in these places, and everything else steps into the dock. */
   | { do: 'arrange'; wins: OpenAsk[]; share?: number; at?: Box[] }
 
-export const MIN = { w: 340, h: 280 }, NARROW = 720, GAP = 10
+export const MIN = { w: 340, h: 280 }, NARROW = 720, GAP = 10, LOW = 600
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), n))
 /** Room an app needs to be used at all, as far as this desktop has it. */
 const least = (w: { min?: number }, a: Area) => Math.min(Math.max(MIN.w, w.min ?? 0), Math.max(MIN.w, a.w - GAP * 2))
@@ -38,10 +38,11 @@ export function step(wins: Win[], act: Act, a: Area): Win[] {
     case 'open': {
       const has = wins.find(w => w.id === act.win.id)
       if (has) return up(has.id, () => ({ hidden: false, z: topZ(wins) + 1, route: act.win.route ?? has.route, min: act.win.min ?? has.min }))
-      const w = Math.round(clamp(Math.min(act.win.w, a.w * 0.68), least(act.win, a), a.w - 40)), h = Math.round(clamp(Math.min(act.win.h, a.h * 0.84), MIN.h, a.h - 24)), n = wins.filter(x => !x.hidden).length
+      // On a low screen (a laptop with the browser’s own bars above it) a page gets all the room there is, and Smaller still makes it a window.
+      const page = !!act.win.route, w = Math.round(clamp(page ? Math.min(Math.max(act.win.w, a.w * 0.74), a.w * 0.82) : Math.min(act.win.w, a.w * 0.68), least(act.win, a), a.w - 40)), h = Math.round(clamp(page ? a.h * 0.93 : Math.min(act.win.h, a.h * 0.93), MIN.h, a.h - 16)), n = wins.filter(x => !x.hidden).length
       // Each new window sits a little down and across from the last, and starts again before it runs out of room.
       const x = clamp((a.w - w) / 2 + ((n % 5) - 1) * 84, 12, a.w - w - 12), y = clamp((a.h - h) / 2 + ((n % 5) - 1) * 34, 8, a.h - h - 8)
-      return [...wins, { ...act.win, x: Math.round(x), y: Math.round(y), w, h, z: topZ(wins) + 1, hidden: false, fill: null }]
+      return [...wins, { ...act.win, x: Math.round(x), y: Math.round(y), w, h, z: topZ(wins) + 1, hidden: false, fill: (page || act.win.app === 'today') && a.h < LOW ? 'full' : null }]
     }
     case 'focus': return front(wins)?.id === act.id ? wins : up(act.id, () => ({ hidden: false, z: topZ(wins) + 1 }))
     case 'close': return wins.filter(w => w.id !== act.id)
