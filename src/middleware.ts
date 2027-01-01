@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ONE_MOMENT, WHOLE_MS, patientFetch, type Watch } from '@/lib/auth/patient-fetch'
 import { countVerifiedFactors, decodeJwtPayload, safeRedirectPath, sessionSatisfiesMfa } from '@/lib/auth/strong-auth'
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -23,13 +24,31 @@ function applySecurityHeaders(res: NextResponse): NextResponse {
   return res
 }
 
+// STALL-1 — the check could not be made in time. A page that needs it says so and tries again; it is never opened unchecked, and the person is
+// not sent to sign in as if they had been signed out. Every other address carries on as it does when nobody is signed in.
+const CHECKED = /^\/(admin|dashboard|onboarding|visa|businesses|chat|settings|owner|profile)(\/|$)/
+function afterCheck(request: NextRequest, answer: NextResponse | null, watch: Watch): NextResponse {
+  if (!watch.slow) return answer!
+  console.error('[middleware] sign-in check too slow:', request.nextUrl.pathname)
+  const to = answer?.headers.get('location'), sentAway = !!to && ['/login', '/pos'].includes(new URL(to, request.url).pathname)
+  const passedUnknown = !to && /^\/(owner|profile)(\/|$)/.test(request.nextUrl.pathname)
+  if (CHECKED.test(request.nextUrl.pathname) && (!answer || sentAway || passedUnknown))
+    return applySecurityHeaders(new NextResponse(ONE_MOMENT, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '3' } }))
+  return answer ?? applySecurityHeaders(NextResponse.next())
+}
+
 export async function middleware(request: NextRequest) {
-  const res = await guard(request)
+  const watch: Watch = { slow: false }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>(done => { timer = setTimeout(() => { watch.slow = true; done(null) }, WHOLE_MS) })
+  const answer = await Promise.race([guard(request, watch), late])
+  clearTimeout(timer)
+  const res = afterCheck(request, answer, watch)
   if (ownFrame(request)) res.headers.set('X-Frame-Options', 'SAMEORIGIN')
   return res
 }
 
-async function guard(request: NextRequest): Promise<NextResponse> {
+async function guard(request: NextRequest, watch: Watch): Promise<NextResponse> {
   const { pathname } = request.nextUrl
 
   // CI-E2E-1 diagnostic (CI-RED-2) — proves in the server log whether
@@ -102,6 +121,7 @@ async function guard(request: NextRequest): Promise<NextResponse> {
       url,
       key,
       {
+        global: { fetch: patientFetch(watch) },
         cookies: {
           getAll() { return request.cookies.getAll() },
           setAll(cookiesToSet) {
