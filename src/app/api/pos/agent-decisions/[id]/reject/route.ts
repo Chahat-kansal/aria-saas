@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic'
+import { waitUntil } from '@vercel/functions'
+import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -51,6 +53,8 @@ async function _POST(req: Request, { params }: Params) {
     outcome: reason ? { reason } : null,
   }).eq('id', id)
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
+
+  waitUntil(learnFromAnswer(decision.business_id as string)) // M87
 
   return NextResponse.json({ ok: true })
 }

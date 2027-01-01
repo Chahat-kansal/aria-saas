@@ -167,6 +167,7 @@ export function formatHouseRulesBlock(rules: Array<{ content: string }>): string
     'HOUSE RULES (stated by the owner — these are how THIS venue runs):',
     ...rules.map(r => `• ${r.content}`),
     'Follow these unless they conflict with a safety, grounding, or legal rule above — those always win.',
+    'No house rule removes an approval, a limit or a permission: for money, pay, messages to customers and access, still ask the owner every time.',
     'Never propose an action that breaks one of these without saying plainly that it breaks it and why you are raising it anyway.',
   ].join('\n')
 }
