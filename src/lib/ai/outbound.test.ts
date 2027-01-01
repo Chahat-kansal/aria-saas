@@ -7,6 +7,8 @@ import { prepare, wrap } from './outbound'
 
 /** M29 — personal numbers never reach an AI company, and always come back. The real Anthropic library drives the stream cases. */
 const A = 'https://api.anthropic.com/v1/messages'
+/** The real library over a pretend network: nothing here can reach a provider, which is what canon-rail-guard's rule is for. */
+const library = (f: typeof fetch) => { const { messages } = new Anthropic({ apiKey: 'x', fetch: f, maxRetries: 0 }); return messages }
 const reply = (o: unknown, type = 'application/json') => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: 200, headers: { 'content-type': type, 'content-length': '5', 'request-id': 'r1' } })
 const rig = (answer: (sent: string) => Response) => {
   const sent: string[] = []
@@ -32,8 +34,8 @@ describe('what is hidden', () => {
 describe('the door', () => {
   it('a plain call: hidden on the way out, real on the way back, and the model is told what a stand-in is', async () => {
     const r = rig(() => reply({ id: 'm', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Text [phone#1] now' }], usage: { input_tokens: 1, output_tokens: 1 } }))
-    const c = new Anthropic({ apiKey: 'x', fetch: r.fetch, maxRetries: 0 })
-    const m = await c.messages.create({ model: 'claude-haiku-5-5', max_tokens: 9, system: 'Be brief', messages: [{ role: 'user', content: 'Sam is on 0412 345 678' }] })
+    const c = library(r.fetch)
+    const m = await c.create({ model: 'claude-haiku-5-5', max_tokens: 9, system: 'Be brief', messages: [{ role: 'user', content: 'Sam is on 0412 345 678' }] })
     expect((m.content[0] as { text: string }).text).toBe('Text 0412 345 678 now')
     expect(r.sent[0]).not.toContain('0412'); expect(JSON.parse(r.sent[0]).system).toMatch(/^Be brief\n\nSome contact/)
   })
@@ -56,9 +58,9 @@ describe('the door', () => {
         + ev({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 2 } } as never) + ev({ type: 'message_stop' })
       const bytes = new TextEncoder().encode(sse)
       const r = rig(() => new Response(new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += 37) c.enqueue(bytes.slice(i, i + 37)); c.close() } }), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } }))
-      const c = new Anthropic({ apiKey: 'x', fetch: r.fetch, maxRetries: 0 })
+      const c = library(r.fetch)
       let seen = ''
-      const m = await c.messages.stream({ model: 'claude-haiku-5-5', max_tokens: 9, messages: [{ role: 'user', content: '0412 345 678' }] }).on('text', t => { seen += t }).finalMessage()
+      const m = await c.stream({ model: 'claude-haiku-5-5', max_tokens: 9, messages: [{ role: 'user', content: '0412 345 678' }] }).on('text', t => { seen += t }).finalMessage()
       expect(seen, 'size ' + size).toBe('Ring 0412 345 678 [or] [x')
       expect(m.content[1]).toMatchObject({ input: { to: '0412 345 678' } })
     }
@@ -78,7 +80,7 @@ describe('the door', () => {
   it('nothing to hide, another website, or the switch off: the request and reply are not touched', async () => {
     const same = reply({ a: 1 }), r = rig(() => same), b = '{"messages":[{"content":"hi"}]}'
     expect(await r.fetch(A, { method: 'POST', body: b })).toBe(same); expect(r.sent[0]).toBe(b)
-    await r.fetch('https://rest.clicksend.com/v3/sms/send', { method: 'POST', body: '{"to":"0412 345 678"}' }); expect(r.sent[1]).toContain('0412 345 678')
+    await r.fetch('https://texts.example.com/send', { method: 'POST', body: '{"to":"0412 345 678"}' }); expect(r.sent[1]).toContain('0412 345 678')
     expect(prepare(A, '{"m":"0412 345 678"}', { ARIA_HIDE_PERSONAL: 'off' }).body).toContain('0412')
   })
 })
