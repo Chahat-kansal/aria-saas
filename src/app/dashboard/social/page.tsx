@@ -5,6 +5,8 @@ import { useState, useEffect, useRef } from 'react';
 import SocialConnections from '@/components/dashboard/social/SocialConnections';
 import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
 import { BestTimesHeatmap } from '@/components/dashboard/social/BestTimesHeatmap';
+import { PostFromSales } from '@/components/dashboard/social/PostFromSales';
+import { draftedBy } from '@/lib/social/drafted-by';
 import { loadJson } from '@/lib/ui/load-json';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -14,7 +16,7 @@ import { useVerticalCopy } from '@/lib/industry/use-industry'
 // forest #2D5240 (~8:1). Platform brand colours (Instagram pink etc.) are kept.
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897', forest: '#2D5240', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
 
-interface SocialPost { id: string; platform: string; status: string; caption: string; hashtags: string[]; image_url: string | null; image_prompt: string | null; image_credit: string | null; scheduled_for: string | null; published_at: string | null; aria_reasoning: string | null; industry_context: string | null; reel_concept: string | null; reel_script: string | null; content_calendar_month: string | null; created_at: string; video_url: string | null; post_type: string | null; fal_request_id: string | null; reel_cost_aud: number | null; reel_duration_seconds: number | null; reel_mode: string | null; reel_style: string | null; }
+interface SocialPost { id: string; platform: string; status: string; caption: string; hashtags: string[]; image_url: string | null; image_prompt: string | null; image_credit: string | null; owner_request?: string | null; scheduled_for: string | null; published_at: string | null; aria_reasoning: string | null; industry_context: string | null; reel_concept: string | null; reel_script: string | null; content_calendar_month: string | null; created_at: string; video_url: string | null; post_type: string | null; fal_request_id: string | null; reel_cost_aud: number | null; reel_duration_seconds: number | null; reel_mode: string | null; reel_style: string | null; }
 interface Providers { image: { stability_ai: boolean; dalle3: boolean; unsplash: boolean }; video: { runway: boolean; replicate: boolean }; voiceover: { elevenlabs: boolean } }
 interface SocialConn { id: string; platform: string; platform_account_name: string | null; is_active: boolean; }
 interface Prefs { brand_voice: string; post_frequency: string; auto_hashtags: string[]; topics_to_avoid: string | null; target_audience: string | null; business_tagline: string | null; }
@@ -1329,6 +1331,8 @@ export default function SocialPage() {
         </div>
       </div>
 
+      {bid && <PostFromSales businessId={bid} onSaved={() => { void loadAll(bid) }} />}
+
       {/* Generate button */}
       <section style={{ marginBottom: 28 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -1373,6 +1377,7 @@ export default function SocialPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between', marginBottom: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <PlatformBadge platform={post.platform} />
+                      {draftedBy(post.owner_request) && <span data-drafted-by style={{ fontSize: 13, color: C.text }}>Drafted by {draftedBy(post.owner_request)!.name}</span>}
                       {post.post_type && post.post_type !== 'image' && (
                         <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99,
                           background: post.post_type === 'reel' ? 'rgba(59,130,246,0.15)' : 'rgba(127,184,151,0.15)',
@@ -1396,7 +1401,7 @@ export default function SocialPage() {
                       <div style={{ width: 80, height: 80, borderRadius: 10, background: 'rgba(127,184,151,0.08)', border: ('1px dashed ' + C.border), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}>📷</div>
                     )}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 11, color: C.dim, marginBottom: 4 }}>Suggested image:</p>
+                      <p style={{ fontSize: 11, color: C.dim, marginBottom: 4 }}>{draftedBy(post.owner_request) ? 'Their photo:' : 'Suggested image:'}</p>
                       <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>{post.image_prompt?.slice(0, 120)}</p>
                       <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                         <button onClick={() => generateImage(post.id, post.image_prompt, (post as any).image_search_query)}
