@@ -33,6 +33,9 @@ const eqVal = (c: Call, col: string) => c.ops.find((o) => o[0] === 'eq' && o[1][
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => fakeClient }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeClient }))
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, fn: unknown) => fn }))
+// STUDIO-SPEND-GATE — these tests are about the URL guard, so the business is unlocked here. The lock has its own tests.
+vi.mock('@/lib/community/resolveOwnerBusinessId', () => ({ resolveOwnerBusinessId: async () => 'b1' }))
+vi.mock('@/lib/studio/paid-media-gate', () => ({ requireStudioVideo: async () => null, isStudioVideoUnlocked: async () => true }))
 
 vi.mock('@vercel/blob', () => ({ put: async () => ({ url: 'https://blob.example/v.mp4' }) }))
 const fetched: string[] = []
