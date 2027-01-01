@@ -15,6 +15,7 @@ import { loadTeamDays } from '@/lib/staff/rostered'
 import { shiftInstant } from '@/lib/staff/roster-shape'
 import { paidOn } from '@/lib/staff/pay-paid-notes'
 import { loadSuper } from '@/lib/staff/super-due-load'
+import { tradingDate } from './trading-day'
 import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
 
 /** Clocked in longer ago than this and never out: somebody forgot. */
@@ -57,7 +58,7 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
     supabaseAdmin.from('bank_accounts').select('balance, account_type, last_synced_at').eq('business_id', businessId).eq('is_active', true).then(q => rows<{ balance: number | null; account_type: string | null; last_synced_at: string | null }>('bank_accounts', q)),
   ])
   const over = dayEndsAfterMidnight(hours) * 60_000
-  const day = toAESTWallClock(new Date(now.getTime() - over).toISOString(), tz).toISOString().slice(0, 10), first = addDaysYmd(day, -7)
+  const day = tradingDate(now, tz, over / 60_000), first = addDaysYmd(day, -7)
   const at = (ymd: string) => Date.parse(toAESTStart(ymd, tz)) + over
   const bounds = (ymd: string) => ({ from: at(ymd), to: at(addDaysYmd(ymd, 1)) })
   const a = new Date(at(first)).toISOString(), z = now.toISOString()

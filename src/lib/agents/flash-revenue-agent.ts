@@ -1,3 +1,4 @@
+import { isOvernight, spanAt, type HoursRow } from '@/lib/trading-hours'
 import { offerBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
@@ -97,10 +98,18 @@ export class FlashRevenueAgent extends BaseAgent {
     };
 
     // STEP 1 — Trading hours check, on the shop's own clock
-    const aestHour = nowAEST(await resolveBusinessTimezone(business_id)).getUTCHours();
+    const wall = nowAEST(await resolveBusinessTimezone(business_id)), aestHour = wall.getUTCHours();
     const tradingStart = config.trading_hours_start ?? 7;
     const tradingEnd = config.trading_hours_end ?? 22;
-    if (aestHour < tradingStart || aestHour >= tradingEnd) {
+    let trading = tradingEnd > tradingStart ? aestHour >= tradingStart && aestHour < tradingEnd : aestHour >= tradingStart || aestHour < tradingEnd;
+    if (config.trading_hours_start == null && config.trading_hours_end == null) {
+      // A shop that closes after midnight goes by its own hours. Every other shop keeps 7 to 22.
+      const { data: hours, error: hoursErr } = await supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', business_id);
+      if (hoursErr) console.error('[flash-revenue] opening hours unread, 7 to 22 used:', hoursErr.message);
+      const rows = (Array.isArray(hours) ? hours : []) as HoursRow[];
+      if (rows.some(isOvernight)) trading = !!spanAt(rows, wall.getUTCDay(), aestHour * 60 + wall.getUTCMinutes());
+    }
+    if (!trading) {
       return { decisions: [], errors: [], duration_ms: Date.now() - t0 };
     }
 

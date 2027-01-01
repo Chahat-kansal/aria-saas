@@ -22,6 +22,7 @@ vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async 
 vi.mock('@/lib/staff/rostered', () => ({ loadTeamDays: async () => ({ shifts: h.t.roster ?? [], open: [], removed: [], publishedWeeks: new Set() }) }))
 vi.mock('@/lib/staff/cover', () => ({ payFor: async (_b: string, _s: string, list: Array<{ id: string }>) => new Map(list.map(s => [s.id, 8000])) }))
 vi.mock('@/lib/staff/super-due-load', () => ({ loadSuper: async () => ({ aside: { total_cents: 5000, unknown: [] }, next: null, coming: { building_wages_cents: 10000, unpriced_hours: 0 } }) }))
+import { salesToday } from './trading-day'
 import { loadMoney, loadPhoneMoney } from './load'
 import { getRevenueByDay } from '@/lib/aria/revenue-snapshot'
 
@@ -61,6 +62,14 @@ describe('the reads behind Made today', () => {
     const none = await loadPhoneMoney(B, now); expect(none.cash_days.days).toBeNull(); expect(none.safe.amount).toBeNull(); expect(none.parts.bills_due).toBe(80); expect(none.bills[0].late).toBe(true)
     h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }, { id: 'c', business_id: B, is_active: true, balance: 400, account_type: 'credit-card' }]
     expect((await loadPhoneMoney(B, now)).safe.amount).toBe(770)
+  })
+  it('the phone’s Sales tile is the shop’s own day: its zone, and its late closing', async () => {
+    const t = async (at: string) => { const s = await salesToday(B, new Date(at)); return [s.day, s.revenue] }
+    expect(await t('2026-12-17T15:45:00Z')).toEqual(['2026-12-17', 55]) // 11.45 pm Thursday in Perth; Melbourne is already on Friday
+    expect((await loadMoney(B, now)).today.takings).toBe((await salesToday(B, now)).revenue)
+    h.t.business_hours = [0, 1, 2, 3, 4, 5, 6].map(d => ({ id: 'h' + d, business_id: B, day_of_week: d, open_time: '17:00:00', close_time: '02:00:00', is_closed: false }))
+    h.t.pos_sales.push(sale('small', 11, '2026-12-17T17:00:00Z')) // 1 am Friday is still Thursday night
+    expect(await t('2026-12-17T17:30:00Z')).toEqual(['2026-12-17', 66]); expect((await loadMoney(B, now)).yesterday.takings).toBe(66); expect((await t('2026-12-18T10:00:00Z'))[1]).toBe(330)
   })
   it('a read that fails is an error, not $0', async () => { h.fail = 'pos_timesheets'; await expect(loadMoney(B, now)).rejects.toThrow('pos_timesheets') })
   it('the chat, the cards and the phone use this one sum', () => {

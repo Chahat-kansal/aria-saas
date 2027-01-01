@@ -25,7 +25,7 @@
  * Pure: no database, no clock, no randomness beyond the injected id.
  */
 import { addDaysYmd } from '@/lib/date-au'
-import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
+import { daySpan, type HoursRow } from '@/lib/trading-hours'
 import { auPublicHolidaysFor, isAuPublicHoliday, type AuState } from '@/lib/au-public-holidays'
 import type { VerifiedAwardKind } from './award-pay'
 import { isUnavailable, type LeaveRow, type Unavailability } from './roster-cover'
@@ -179,6 +179,8 @@ export interface ScheduleResult {
   total_hours: number
 }
 
+/** The clock time of a minute that may be past midnight. Midnight itself stays 23:59, the end of its own day. */
+const clockPast = (min: number): string => (min > 1440 ? hhmm(min - 1440) : hhmm(min))
 export const hhmm = (min: number): string =>
   min >= 1440 ? '23:59' : String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0')
 const minutes = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
@@ -206,9 +208,8 @@ interface OpenDay { date: string; dow: number; open: number; close: number; slot
 function openingFor(dow: number, hours: HoursRow[]): { open: number; close: number } | 'closed' | null {
   const row = hours.find(h => Number(h.day_of_week) === dow)
   if (row?.is_closed) return 'closed'
-  const o = normaliseTime(row?.open_time), c = normaliseTime(row?.close_time)
-  if (o && c && minutes(c) > minutes(o)) return { open: minutes(o), close: minutes(c) === 1439 ? 1440 : minutes(c) }
-  return null
+  const s = daySpan(row)
+  return s && { open: s.open, close: s.close === 1439 ? 1440 : s.close }
 }
 
 const sum = (o: Record<number, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + b, 0)
@@ -274,18 +275,20 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     const more = (input.noticed ?? []).filter(n => n.dow === dow && !n.staff).reduce((a, n) => a + (n.kind === 'more' ? 1 : n.kind === 'fewer' ? -1 : 0), 0)
     const slots = Math.ceil((to - from) / SLOT), why: OpenDay['why'] = [], dollars: number[] = []
     const need: number[] = [], roles: Array<string | null> = [], needs: NonNullable<ScheduledDay['needs']> = []
-    const inAreas = new Map([...new Set(areaRules.map(r => r.area_id!))].map(id => [id, new Map(areaRules.filter(r => r.area_id === id && Number(r.day_of_week) === dow).map(r => [Number(r.hour_of_day), Number(r.min_staff) || 0]))]))
+    const inAreas = new Map([...new Set(areaRules.map(r => r.area_id!))].map(id => [id, new Map(areaRules.filter(r => r.area_id === id).flatMap((r): Array<[number, number]> => Number(r.day_of_week) === dow ? [[Number(r.hour_of_day), Number(r.min_staff) || 0]] : Number(r.day_of_week) === (dow + 1) % 7 && hours.close > 1440 ? [[Number(r.hour_of_day) + 24, Number(r.min_staff) || 0]] : []))]))
     for (let i = 0; i < slots; i++) {
       const at = from + i * SLOT, hour = Math.floor(at / 60), trading = at >= hours.open && at < hours.close, jobs = works.filter(w => at >= w.a && at < w.z)
-      const rules = shopRules.filter(r => Number(r.day_of_week) === dow && Number(r.hour_of_day) === hour)
+      // Past midnight the rules and the usual sales are the next weekday's small hours.
+      const on = hour < 24 ? dow : (dow + 1) % 7, h = hour % 24
+      const rules = shopRules.filter(r => Number(r.day_of_week) === on && Number(r.hour_of_day) === h)
       const ruled = Math.max(0, ...rules.map(r => Number(r.min_staff) || 0))
-      const demand = enough ? Math.ceil(((sales.byDowHour[dow]?.[hour] ?? 0) * scale) / perPerson - 1e-9) : 0
+      const demand = enough ? Math.ceil(((sales.byDowHour[on]?.[h] ?? 0) * scale) / perPerson - 1e-9) : 0
       // Jobs come on top of the people the shop needs. What Aria noticed moves the sales figure only: never below the minimum or a cover rule.
       const byArea = [...inAreas.values()].reduce((a, m) => a + (m.get(hour) ?? 0), 0)   // the shop needs at least what its areas need between them
       const shop = trading ? Math.max(minCover, ruled, byArea, demand > 0 || more > 0 ? Math.max(demand, minCover) + more : 0) : 0
       need.push(shop + jobs.reduce((a, w) => a + w.people, 0))
       why.push(jobs.length && !trading ? 'work' : Math.max(ruled, byArea) > 0 && Math.max(ruled, byArea) >= shop ? 'rule' : demand > 0 && demand >= shop - Math.max(0, more) && shop > minCover ? 'sales' : 'minimum')
-      dollars.push(enough ? Math.round((sales.byDowHour[dow]?.[hour] ?? 0) * scale) : 0)
+      dollars.push(enough ? Math.round((sales.byDowHour[on]?.[h] ?? 0) * scale) : 0)
       roles.push((trading ? rules.find(r => r.required_role)?.required_role : null) ?? jobs.find(w => w.role)?.role ?? null)
       const n = needs.find(x => x.hour === hour)
       if (!n) needs.push({ hour, people: need[i], role: roles[i], why: why[i] })
@@ -293,7 +296,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     }
     open.push({ date, dow, open: from, close: to, slots, need, cover: need.map(() => 0), roles, why, dollars, works: works.map(w => ({ name: w.name, from: w.a, to: w.z })), areas: new Map([...inAreas].map(([id, m]) => [id, need.map((_, i) => { const at = from + i * SLOT; return at >= hours.open && at < hours.close ? m.get(Math.floor(at / 60)) ?? 0 : 0 })])) })
     days.push({
-      ...base, status: 'open', open: hhmm(hours.open), close: hhmm(hours.close),
+      ...base, status: 'open', open: hhmm(hours.open), close: clockPast(hours.close),
       predicted_revenue: enough ? Math.round(daySales * scale) : null, recommended_staff: Math.max(...need), needs,
       ...(inAreas.size ? { areas: [...inAreas].flatMap(([area_id, m]) => needs.map(n => ({ area_id, hour: n.hour, people: m.get(n.hour) ?? 0 }))) } : {}),
     })
@@ -343,8 +346,8 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     if (approved.some(l => l.staff_id === p.s.id && date >= l.start_date && date <= l.end_date)) return 'leave'
     if (lapsedOn(p, date)) return 'certificate'
     if (nightsOf(p) && !atNight(date, start, end)) return 'nights'
-    if (isUnavailable(input.unavailable, p.s.id, date, hhmm(start), end >= 1440 ? '24:00' : hhmm(end))) return 'unavailable'
-    if (end > 1440 && isUnavailable(input.unavailable, p.s.id, addDaysYmd(date, 1), '00:00', hhmm(end - 1440))) return 'unavailable'
+    if (start < 1440 && isUnavailable(input.unavailable, p.s.id, date, hhmm(start), end >= 1440 ? '24:00' : hhmm(end))) return 'unavailable'
+    if (end > 1440 && isUnavailable(input.unavailable, p.s.id, addDaysYmd(date, 1), hhmm(Math.max(0, start - 1440)), hhmm(end - 1440))) return 'unavailable'
     if (others.some(x => x.date === date)) return 'already_working'
     const s = instant(date, start), e = instant(date, end)
     if (others.some(x => (s >= x.endMs ? s - x.endMs : x.startMs - e) < restMs)) return 'rest'
@@ -422,8 +425,8 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   // ── 2b. Steady hours: last week's shifts first, where the day is open, the person still can, and somebody is needed. ──
   const least = (d: OpenDay) => Math.min(MIN_SHIFT_MIN, d.close - d.open)
   for (const b of [...(input.steady?.last ?? [])].sort((a, z) => Number(!!input.steady?.contract?.[z.staff_member_id]) - Number(!!input.steady?.contract?.[a.staff_member_id]) || a.start_time.localeCompare(z.start_time) || a.staff_member_id.localeCompare(z.staff_member_id))) {
-    const p = people.find(x => x.s.id === b.staff_member_id), d = open.find(o => o.date === addDaysYmd(b.start_time.slice(0, 10), 7)), a = minutes(b.start_time.slice(11, 16)), z = minutes(b.end_time.slice(11, 16))
-    if (!p || !d || b.end_time.slice(0, 10) !== b.start_time.slice(0, 10) || a < d.open || z > d.close || z - a < least(d) || habit(p, d.dow, 'avoid') || refusal(p, d.date, a, z)) continue
+    const p = people.find(x => x.s.id === b.staff_member_id), d = open.find(o => o.date === addDaysYmd(b.start_time.slice(0, 10), 7)), a = minutes(b.start_time.slice(11, 16)), z = minutes(b.end_time.slice(11, 16)) + (b.end_time.slice(0, 10) === addDaysYmd(b.start_time.slice(0, 10), 1) ? 1440 : 0)
+    if (!p || !d || z <= a || a < d.open || z > d.close || z - a < least(d) || habit(p, d.dow, 'avoid') || refusal(p, d.date, a, z)) continue
     if (asksOff(p, d.date)) continue   // somebody else first: they are looked at again when the day is filled
     if (p.s.wants?.max != null && (paidMin(p) + z - a - breakFor(z - a)) / 60 > p.s.wants.max + 1e-9) continue
     const slots = d.need.map((_, i) => i).filter(i => d.open + i * SLOT >= a && d.open + i * SLOT < z)
@@ -555,7 +558,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
     if (x.from === 'nights') return x.who ?? ''
     let top = -1
     for (let i = 0; i < d.slots; i++) { const t = d.open + i * SLOT; if (t >= x.start && t < x.end && (top < 0 || d.need[i] > d.need[top])) top = i }
-    const need = top < 0 ? '' : `${plural(d.need[top], 'person', 'people')} needed at ${hhmm(d.open + top * SLOT)} ${needWords(d, top)}.`
+    const need = top < 0 ? '' : `${plural(d.need[top], 'person', 'people')} needed at ${clockPast(d.open + top * SLOT)} ${needWords(d, top)}.`
     return [x.who, x.from === 'contract' ? 'The shop was already covered then.' : need].filter(Boolean).join(' ')
   }
 
@@ -582,7 +585,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
       const nobody = d.cover[i] === 0
       let j = i
       while (j < d.slots && d.need[j] - d.cover[j] === by && (d.cover[j] === 0) === nobody) j++
-      gaps.push({ date: d.date, from: hhmm(d.open + i * SLOT), to: hhmm(Math.min(d.close, d.open + j * SLOT)), short_by: by, nobody, why: gapWords(d, i, j, by) })
+      gaps.push({ date: d.date, from: d.open + i * SLOT === 1440 ? '00:00' : clockPast(d.open + i * SLOT), to: clockPast(Math.min(d.close, d.open + j * SLOT)), short_by: by, nobody, why: gapWords(d, i, j, by) })
       i = j
     }
   }
@@ -615,7 +618,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
         let a = Math.max(d.open, Math.floor((d.open + i * SLOT) / 60) * 60), z = Math.min(d.close, Math.ceil((d.open + j * SLOT) / 60) * 60)
         z = Math.min(z, a + Math.floor(PLANNED_ON_SITE_MIN / 60) * 60)
         if (z - a < size) { z = Math.min(d.close, a + size); a = Math.max(d.open, Math.min(a, (z === d.close ? d.close : top) - size)) }
-        openings.push({ date: d.date, start: hhmm(a), end: z >= 1440 ? '00:00' : hhmm(z), break_minutes: breakFor(z - a), area_id })
+        openings.push({ date: a >= 1440 ? addDaysYmd(d.date, 1) : d.date, start: hhmm(a % 1440), end: hhmm(z % 1440), break_minutes: breakFor(z - a), area_id })
         for (const k of spanOf(d, a, z)) { lack[k]--; if (lack !== total) total[k]-- }
       }
     }
@@ -627,7 +630,7 @@ export function scheduleWeek(input: ScheduleInput): ScheduleResult {
   const shifts: DraftedShift[] = people.flatMap(p => p.placed.filter(x => x.drafted).map(x => ({
     id: x.id, staff_member_id: p.s.id, staff_name: p.s.name, staff_color: p.s.color || '#6366f1',
     outlet_id: input.outletId ?? null, area_id: areaOf.get(x.id) ?? null, area_name: areaName(areaOf.get(x.id)), role: p.s.position ?? null,
-    start_time: `${x.date}T${hhmm(x.start)}:00`, end_time: x.end > 1440 ? `${addDaysYmd(x.date, 1)}T${hhmm(x.end - 1440)}:00` : `${x.date}T${hhmm(x.end)}:00`,
+    start_time: x.start >= 1440 ? `${addDaysYmd(x.date, 1)}T${hhmm(x.start - 1440)}:00` : `${x.date}T${hhmm(x.start)}:00`, end_time: x.end > 1440 ? `${addDaysYmd(x.date, 1)}T${hhmm(x.end - 1440)}:00` : `${x.date}T${hhmm(x.end)}:00`,
     break_minutes: x.brk ?? breakFor(x.end - x.start), hours: +(x.paidMin / 60).toFixed(2),
     notes: null, ai_generated: true, confirmed_by_staff: false, status: 'scheduled' as const,
   }))).map(s => {

@@ -4,6 +4,7 @@
  * A cost nobody has recorded is never filled in. It is named, and the figure becomes "at most" (the real one can only be lower), "at least", or not known yet.
  */
 import { addDaysYmd } from '@/lib/date-au'
+import { daySpan } from '@/lib/trading-hours'
 
 export interface MoneySale { id: string; total: number; /** null = not recorded. */ tax: number | null; at: number; outlet_id: string | null; refund: boolean; /** What of it was paid by card. */ card: number }
 /** `quantity` is minus for goods that went back on the shelf. */
@@ -35,12 +36,14 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 
 const PAY = /\b(wages?|payroll|salar(y|ies)|staff pay|super|superannuation)\b/i, GOODS = /\b(cogs|cost of goods|stock|ingredients|suppliers?)\b/i
 export interface ExpenseRow { label: string | null; amount: number | string | null; expense_date?: string | null; date?: string | null; supplier_invoice_id?: string | null; created_at?: string | null }
+/** On the monthly list: no date and no bill behind it. A receipt Aria saved is stamped at midnight on its own day; a typed line never is. */
+export const isMonthly = (r: Omit<ExpenseRow, 'label' | 'amount'>): boolean => !(r.expense_date || r.date || r.supplier_invoice_id || /T00:00:00(\.0+)?(Z|\+00:00)$/.test(String(r.created_at ?? '')))
 /** The monthly list on the Cash flow page. Dated bills, and receipts Aria saved (stamped at midnight on the receipt's day), are one-offs and are left out. */
 export function fixedCosts(rows: ExpenseRow[]): FixedCosts {
   const out: FixedCosts = { rows: [], blank: [], counted: [] }
   for (const r of rows) {
+    if (!isMonthly(r)) continue
     const label = String(r.label ?? '').trim() || 'No name', monthly = Number(r.amount)
-    if (r.expense_date || r.date || r.supplier_invoice_id || /T00:00:00(\.0+)?(Z|\+00:00)$/.test(String(r.created_at ?? ''))) continue
     if (PAY.test(label) || GOODS.test(label)) { if (monthly > 0) out.counted.push(label); continue }
     if (monthly > 0) out.rows.push({ label, monthly }); else out.blank.push(label)
   }
@@ -56,8 +59,7 @@ export function tradingDays(ymd: string, shut: number[] | null): number {
 }
 /** Opening hours that run past midnight move the end of the day: open 17:00 to 02:00 means sales at 1 am are still last night's. Minutes after midnight, 0 when nothing runs over. */
 export function dayEndsAfterMidnight(hours: Array<{ open_time: string | null; close_time: string | null; is_closed: boolean | null }>): number {
-  const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5)
-  return Math.max(0, ...hours.filter(h => !h.is_closed && h.open_time && h.close_time && min(h.close_time) < min(h.open_time) && min(h.close_time) <= 6 * 60).map(h => min(h.close_time!)))
+  return Math.max(0, ...hours.map(h => (daySpan(h)?.close ?? 0) - 1440).filter(m => m <= 6 * 60))
 }
 
 /** `outlet` leaves out the fixed costs: they are kept for the whole business. undefined = everything; null = only what has no shop on it. */

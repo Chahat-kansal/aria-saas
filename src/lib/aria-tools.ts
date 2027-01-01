@@ -1,3 +1,4 @@
+import { isOvernight } from '@/lib/trading-hours'
 import { bookingStatus } from '@/lib/bookings/no-show'
 import { readAll, readAllFor, allRows, allRowsFor } from '@/lib/pos/read-all';
 import { localWallClock } from '@/lib/staff/award-pay';
@@ -1046,7 +1047,7 @@ async function saveExtractedReceipt(input: Record<string, unknown>, businessId: 
     label: vendor,
     amount: total,
     sort_order: 0,
-    created_at: new Date(date).toISOString(),
+    created_at: new Date(new Date(date).setUTCHours(0, 0, 0, 0)).toISOString(), // midnight on its own day is how a receipt is told from a monthly cost (isMonthly)
   }).select('id').single();
 
   if (error) return { error: error.message };
@@ -1707,7 +1708,7 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       ])
       const trading_hours = (hoursRes.data ?? []).map(h => {
         const hr = h as Record<string, unknown>
-        return { day: DOW[Number(hr.day_of_week) % 7] ?? String(hr.day_of_week), closed: !!hr.is_closed, open: hr.is_closed ? null : hr.open_time, close: hr.is_closed ? null : hr.close_time }
+        return { day: DOW[Number(hr.day_of_week) % 7] ?? String(hr.day_of_week), closed: !!hr.is_closed, open: hr.is_closed ? null : hr.open_time, close: hr.is_closed ? null : hr.close_time, ...(isOvernight(hr as { open_time: string | null; close_time: string | null; is_closed: boolean | null }) ? { closes_next_morning: true } : {}) }
       })
       const upcoming_bookings = (bookingsRes.data ?? []).map(b => {
         const br = b as Record<string, unknown>
