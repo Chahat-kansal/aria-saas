@@ -89,7 +89,8 @@ export async function pushToDevices(
     .eq('business_id', business_id)
     .eq('disabled', false)
   if (userId) q = q.eq('user_id', userId)
-  const { data: subs } = await q
+  const { data: subs, error: subsErr } = await q
+  if (subsErr) throw new Error('phones not read: ' + subsErr.message) // not the same as having none
 
   const list = (subs ?? []) as Array<{ id: string; endpoint: string; keys: { p256dh?: string; auth?: string } }>
   if (list.length === 0) return { status: 'no_devices', delivered: 0, pruned: 0 }
@@ -109,8 +110,9 @@ export async function pushToDevices(
       const code = (err as { statusCode?: number })?.statusCode
       if (code === 404 || code === 410) {
         // Endpoint gone / subscription expired — prune so a dead device stops costing sends.
-        await supabaseAdmin.from('push_subscriptions').delete().eq('id', s.id)
-        pruned++
+        const { error: goneErr } = await supabaseAdmin.from('push_subscriptions').delete().eq('id', s.id)
+        if (goneErr) console.error('[notifyOwner] dead phone not removed:', goneErr.message)
+        else pruned++
       } else {
         console.warn('[notifyOwner] send failed', code, (err as Error)?.message)
       }
