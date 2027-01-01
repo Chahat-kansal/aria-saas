@@ -5,7 +5,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { salesToday } from '@/lib/money/trading-day'
-import { allRowsFor } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { tableName } from '@/lib/pos/open-bills'
 import { pushToDevices } from '@/lib/push/notifyOwner'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -47,12 +47,11 @@ async function items(rows: SaleRow[], bid: string): Promise<LiveItem[]> {
   const where = new Map(((t.data ?? []) as Array<{ id: string; name: string | null; table_number: string | null; display_name: string | null }>).map(x => [x.id, tableName(x)])), online = new Map(((o.data ?? []) as Array<{ sale_id: string; order_number: string | null }>).map(x => [x.sale_id, x.order_number ?? '']))
   return rows.map(r => ({ id: r.id, at: r.created_at, text: liveText(r, r.table_id ? where.get(r.table_id) ?? null : null, online.get(r.id) ?? null), back: r.status === 'refunded', amount: Math.abs(Number(r.total_amount) || 0) }))
 }
-const sales = () => supabaseAdmin.from('pos_sales').select('id, created_at, status, served_by, total_amount, table_id, order_type, source')
-const SHOWN = 60
+const SHOWN = 60, COLS = 'id, created_at, status, served_by, total_amount, table_id, order_type, source'
 /** The newest of today's, and the day's own total from the same place every other screen gets it. */
 export async function liveToday(bid: string, now = new Date()): Promise<{ items: LiveItem[]; revenue: number; sales: number; more: boolean }> {
   const day = await salesToday(bid, now)
-  const { data, error } = await sales().eq('business_id', bid).in('status', ['completed', 'refunded']).not('is_training', 'is', true).gte('created_at', day.start).order('created_at', { ascending: false }).limit(SHOWN + 1)
+  const { data, error } = await supabaseAdmin.from('pos_sales').select(COLS).eq('business_id', bid).in('status', ['completed', 'refunded']).not('is_training', 'is', true).gte('created_at', day.start).order('created_at', { ascending: false }).limit(61) // one more than is shown, to know if there are more
   if (error) throw new Error('sales not read: ' + error.message)
   const rows = (data ?? []) as SaleRow[]
   return { items: await items(rows.slice(0, SHOWN), bid), revenue: day.revenue, sales: day.transaction_count, more: rows.length > SHOWN }
@@ -66,15 +65,15 @@ export async function tellOne(bid: string, slug: string, now = new Date()): Prom
   const { s } = claim, hm = toAESTWallClock(now.toISOString(), await resolveBusinessTimezone(bid)).toISOString().slice(11, 16)
   if (isQuiet(s, hm)) return 'quiet' // not kept for the morning: they are all in the list
   const from = new Date(Math.max(Date.parse(claim.from), now.getTime() - 20 * 60_000)).toISOString()
-  const { data, error } = await sales().eq('business_id', bid).eq('status', 'completed').not('is_training', 'is', true).gte('total_amount', Math.max(s.min, 0.01)).gt('created_at', from).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).limit(50)
+  const { data, error } = await allRows(supabaseAdmin.from('pos_sales').select(COLS).eq('business_id', bid).eq('status', 'completed').not('is_training', 'is', true).gte('total_amount', Math.max(s.min, 0.01)).gt('created_at', from).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).order('id'))
   if (error) throw new Error('sales not read: ' + error.message)
   const rows = (data ?? []) as SaleRow[]; if (!rows.length) return 'none'
-  const list = await items(rows, bid), title = list.length === 1 ? list[0].text : `${list.length === 50 ? '50 or more' : list.length} sales${s.min > 0 ? ` of ${dollars(s.min)} or more` : ''}`
+  const list = await items(rows, bid), title = list.length === 1 ? list[0].text : `${list.length} sales${s.min > 0 ? ` of ${dollars(s.min)} or more` : ''}`
   const r = await pushToDevices(bid, { title, body: list.length === 1 ? 'Tap to see today’s sales.' : list.slice(0, 3).map(i => i.text).join('. ') + (list.length > 3 ? '…' : '.'), url: `/owner/${slug}/live`, tag: 'live-sales' }, s.user_id!)
   return r.status === 'sent' ? 'sent' : 'no_phone'
 }
 export async function tellAll(now = new Date()): Promise<{ shops: number; sent: number; failed: number }> {
-  const { data, error } = await supabaseAdmin.from('agent_settings').select('business_id').eq('agent_type', 'live_sales').contains('config', { on: true }).limit(1000)
+  const { data, error } = await allRows(supabaseAdmin.from('agent_settings').select('business_id').eq('agent_type', 'live_sales').contains('config', { on: true }).order('business_id'))
   if (error) throw new Error('live sales settings not read: ' + error.message)
   const out = { shops: 0, sent: 0, failed: 0 }
   for (const { business_id: bid } of (data ?? []) as Array<{ business_id: string }>) {
