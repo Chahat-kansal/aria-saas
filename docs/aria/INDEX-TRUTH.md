@@ -2,7 +2,7 @@
 
 Read this before starting any row. The index itself says "not started" for many rows that are live. DONE = built, reachable, tested on paper. PART = what is missing is said. GATED = needs the founder. Verdicts come from code searches and run logs, not from use.
 
-**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Next, being built in the same chat (branches ms-food, ms-book): M33, M276, M123, M103, M198, M199.
+**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Built and joined on ms-book, waiting for the founder's yes: M33, M276, M123 (grams and ml wait for database drafts 20 and 33), M103, M198, M199.
 
 ## Phases A to E
 
