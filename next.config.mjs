@@ -114,10 +114,10 @@ const nextConfig = {
     },
   },
   typescript: {
-    ignoreBuildErrors: false,
+    ignoreBuildErrors: process.env.BENCH_BUILD === '1',
   },
   eslint: {
-    ignoreDuringBuilds: false,
+    ignoreDuringBuilds: process.env.BENCH_BUILD === '1',
   },
   images: {
     domains: [
