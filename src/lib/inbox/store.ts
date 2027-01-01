@@ -29,6 +29,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'house_accounts' | 'booking_deposits' | 'booking_waitlist'
   // M33 — what the shop checks for food safety, as dated lists (lib/food/record-server.ts).
   | 'food_safety'
+  // MS-WATCH — the live sales push: on or off, from how many dollars, the quiet hours, and how far it has told.
+  | 'live_sales'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

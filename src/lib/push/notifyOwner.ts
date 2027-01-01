@@ -75,6 +75,51 @@ export function isQuietHours(timezone: string | null | undefined, now = new Date
 export const QUIET_HOURS_LABEL = '9:00pm – 7:00am'
 
 /**
+ * The sending itself: to every phone that turned push on for this business, or only to one person's (`userId`).
+ * MS-WATCH — moved out of notifyOwner so the live-sales push uses the same one. It decides nothing about whether to send.
+ */
+export async function pushToDevices(
+  business_id: string, message: { title: string; body: string; url: string; tag: string }, userId?: string,
+): Promise<{ status: 'sent' | 'no_devices' | 'not_configured'; delivered: number; pruned: number }> {
+  if (!configure()) return { status: 'not_configured', delivered: 0, pruned: 0 }
+
+  let q = supabaseAdmin
+    .from('push_subscriptions')
+    .select('id, endpoint, keys')
+    .eq('business_id', business_id)
+    .eq('disabled', false)
+  if (userId) q = q.eq('user_id', userId)
+  const { data: subs } = await q
+
+  const list = (subs ?? []) as Array<{ id: string; endpoint: string; keys: { p256dh?: string; auth?: string } }>
+  if (list.length === 0) return { status: 'no_devices', delivered: 0, pruned: 0 }
+
+  const payload = JSON.stringify(message)
+  let delivered = 0
+  let pruned = 0
+  await Promise.all(list.map(async s => {
+    if (!s.keys?.p256dh || !s.keys?.auth) return
+    try {
+      await webpush.sendNotification(
+        { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } },
+        payload,
+      )
+      delivered++
+    } catch (err: unknown) {
+      const code = (err as { statusCode?: number })?.statusCode
+      if (code === 404 || code === 410) {
+        // Endpoint gone / subscription expired — prune so a dead device stops costing sends.
+        await supabaseAdmin.from('push_subscriptions').delete().eq('id', s.id)
+        pruned++
+      } else {
+        console.warn('[notifyOwner] send failed', code, (err as Error)?.message)
+      }
+    }
+  }))
+  return { status: 'sent', delivered, pruned }
+}
+
+/**
  * Notify the owner about ONE subject, at most ONCE per (subject, reason) — ever.
  *
  * Dedupe is enforced by the DATABASE (owner_notifications' unique(subject_type, subject_id,
@@ -120,46 +165,14 @@ export async function notifyOwner(params: NotifyOwnerParams): Promise<NotifyResu
       return { status: 'quiet_hours_held' }
     }
 
-    if (!configure()) return { status: 'not_configured' }
-
-    const { data: subs } = await supabaseAdmin
-      .from('push_subscriptions')
-      .select('id, endpoint, keys')
-      .eq('business_id', params.business_id)
-      .eq('disabled', false)
-
-    const list = (subs ?? []) as Array<{ id: string; endpoint: string; keys: { p256dh?: string; auth?: string } }>
-    if (list.length === 0) return { status: 'no_devices' }
-
-    const payload = JSON.stringify({
+    const { status, delivered, pruned } = await pushToDevices(params.business_id, {
       title: params.title,
       body: params.body,
       url: params.url,
       // tag collapses any same-subject notification in the tray (belt-and-braces on top of the DB dedupe)
       tag: params.subject_type + ':' + params.subject_id,
     })
-
-    let delivered = 0
-    let pruned = 0
-    await Promise.all(list.map(async s => {
-      if (!s.keys?.p256dh || !s.keys?.auth) return
-      try {
-        await webpush.sendNotification(
-          { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } },
-          payload,
-        )
-        delivered++
-      } catch (err: unknown) {
-        const code = (err as { statusCode?: number })?.statusCode
-        if (code === 404 || code === 410) {
-          // Endpoint gone / subscription expired — prune so a dead device stops costing sends.
-          await supabaseAdmin.from('push_subscriptions').delete().eq('id', s.id)
-          pruned++
-        } else {
-          console.warn('[notifyOwner] send failed', code, (err as Error)?.message)
-        }
-      }
-    }))
+    if (status !== 'sent') return { status }
 
     if (delivered > 0) {
       await supabaseAdmin.from('owner_notifications').update({ delivered: true }).eq('id', inserted.id)
