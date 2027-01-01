@@ -3,6 +3,14 @@ import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import type { PhoneActions, TileData } from '@/lib/owner-app/phone-data'
 import { HOME_APPS } from './apps'
 
+/** A decision as one plain line: no stars or hashes from the text it was made from, and a name for one that came without. */
+export const plain = (s: string | null | undefined) => (s ?? '').replace(/\*\*|__|`|^\s*#+\s*/gm, '').replace(/\s+/g, ' ').trim()
+export function readable(d: OwnerDecision): OwnerDecision {
+  const sub = plain(d.subtitle), why = plain(d.aria_reason), title = plain(d.title)
+  if (title) return { ...d, title, subtitle: sub || null }
+  const from = sub || why, cut = from.length > 70 ? from.slice(0, 70).replace(/\s+\S*$/, '') + '…' : from
+  return { ...d, title: cut || null, subtitle: sub && sub !== cut ? sub : null }
+}
 export interface Facts { sales: number | null; tile: TileData | null; acts: PhoneActions | null; onShift: string[] | null; waiting: OwnerDecision[]; working: string | null }
 const money = (n: number) => '$' + Math.round(Number(n) || 0).toLocaleString('en-AU')
 const first = (n: string) => n.trim().split(/\s+/)[0]

@@ -5,6 +5,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import type { OwnerJob } from '@/lib/owner-app/jobs'
 import type { PhoneActions, TileData } from '@/lib/owner-app/phone-data'
+import { readable } from '@/lib/owner-phone/live'
 import { useReader } from '@/lib/query/use-read'
 
 export interface Today { sales: number; covers: number; labour_pct: number; labour_known?: boolean; active_staff_names: string[]; waiting_count: number; handled_today?: number; _cached_at?: string }
@@ -23,7 +24,7 @@ export function usePhoneData(businessId: string, isOwner: boolean, covered = fal
     const get = <T,>(u: string, ok: (v: T) => Partial<Snap>, bad: Partial<Snap> = {}, more = '') => ask<T>('/api/owner/' + u + q + more, o).then(v => put(ok(v)), () => put(bad))
     const jobs = [
       get<Today>('today', v => ({ today: v, todayFailed: false }), { todayFailed: true }),
-      get<{ decisions?: OwnerDecision[]; counts?: Record<string, number> }>('decisions', v => ({ decisions: v.decisions ?? [], counts: v.counts ?? {}, queueFailed: false }), { queueFailed: true }),
+      get<{ decisions?: OwnerDecision[]; counts?: Record<string, number> }>('decisions', v => ({ decisions: (v.decisions ?? []).map(readable), counts: v.counts ?? {}, queueFailed: false }), { queueFailed: true }),
       get<{ running?: OwnerJob[]; done_today?: OwnerJob[] }>('jobs', v => ({ running: v.running ?? [], done: v.done_today ?? [] })),
     ]
     // these move slowly, so they are read every few minutes and not every minute

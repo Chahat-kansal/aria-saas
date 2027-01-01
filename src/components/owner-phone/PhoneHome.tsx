@@ -98,8 +98,10 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     if (dim) out.push([dim, p => ({ opacity: String(Math.min(1, Math.max(0, p))) })])
     return out
   }, [])
+  /** What to do once the panel is gone: one big movement at a time, never two over each other. */
+  const then = useRef<(() => void) | null>(null)
   const panel = useRef<Slider | null>(null)
-  panel.current ??= new Slider(0, panelParts, isOpen => { if (isOpen) return; layerNow.current = null; setLayer(null); (document.activeElement as HTMLElement | null)?.blur?.() })
+  panel.current ??= new Slider(0, panelParts, isOpen => { if (isOpen) return; layerNow.current = null; setLayer(null); (document.activeElement as HTMLElement | null)?.blur?.(); const f = then.current; then.current = null; f?.() })
   const show = (n: Layer, p = 0) => { if (layerNow.current && layerNow.current !== n) { panel.current!.grab(); panel.current!.p = 1; p = 1 } layerNow.current = n; if (n === 'library') setQ(''); panel.current!.grab(); panel.current!.p = p; setMenu(null); setLayer(n) }
   // a panel that is not drawn yet starts to move as soon as it is
   const openPanel = (n: Layer) => { const same = layerNow.current === n; show(n); if (same) panel.current!.go(true); else going.current = true }
@@ -255,7 +257,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     'w:weather': { label: 'Weather', off: !where, view: wide => <Card wide={wide} onHold={hold} t={cardTile('w:weather', 'Weather', el => openApp({ href: '/owner/' + business.slug }, el))}><WeatherFace w={weather} label={where?.label || business.name} /></Card> },
     'w:sales': { label: 'Today', owner: true, view: wide => (
       <Card wide={wide} onHold={hold} t={cardTile('w:sales', business.name, el => openApp({ href: '/owner/' + business.slug + '/tile', label: 'Today so far' }, el))}>
-        <small>{wide && picture ? 'Business performance' : 'Today'}</small>
+        <small>{wide && picture ? 'Business performance' : 'Sales today'}</small>
         {wide && usual?.days && <Bars days={usual.days} />}
         {today ? <strong>{dollars(today.sales)}</strong> : <strong>{todayFailed ? 'No signal' : '…'}</strong>}
         <em className="two mu" data-up={today && usual?.vs_typical_pct != null ? usual.vs_typical_pct >= 0 : undefined}>{today ? (versus(usual) ?? today.covers + (today.covers === 1 ? ' sale' : ' sales')) + (asOf ? '. ' + asOf : '') : todayFailed ? 'Could not read sales' : 'Reading the till'}</em>
@@ -480,18 +482,18 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
       {layer === 'control' && (
         <section className="ap-layer down" data-panel="control" role="dialog" tabIndex={-1} aria-label="Control panel">
           <div className="ap-sh clock"><h1><time>{now ? clock(now) : ' '}</time><small>{now?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</small></h1>
-            <button type="button" className="ap-x" aria-label="Arrange home screen" onClick={() => { shut(); startEdit() }}><Pencil size={20} strokeWidth={2} aria-hidden="true" /></button>
+            <button type="button" className="ap-x" aria-label="Arrange home screen" onClick={() => { then.current = startEdit; shut() }}><Pencil size={20} strokeWidth={2} aria-hidden="true" /></button>
             {can.includes('panel') && <button type="button" className="ap-x" aria-label="Phone settings" onClick={() => void native('panel', 'settings')}><Settings size={21} strokeWidth={2} aria-hidden="true" /></button>}
             <button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
           <div className="ap-pills">
             {can.includes('panel') && <>{pill('Wi-Fi', net.wifi ? 'Connected' : 'Off or not in range', <Wifi {...I} />, () => void native('panel', 'internet'), net.wifi)}{pill('Bluetooth', net.bluetooth ? 'On' : 'Off', <Bluetooth {...I} />, () => void native('panel', 'bluetooth'), net.bluetooth)}{pill('Mobile data', net.mobile ? 'In use' : net.wifi ? 'Ready' : 'Off', <Signal {...I} />, () => void native('panel', 'internet'), net.mobile)}</>}
-            {pill('Open apps', apps.count ? apps.count + ' open' : 'None yet', <AppWindow {...I} />, () => { if (!apps.count) return; shut(); deck.current?.show() }, !can.length && apps.count > 0)}
+            {pill('Open apps', apps.count ? apps.count + ' open' : 'None yet', <AppWindow {...I} />, () => { if (!apps.count) return; then.current = () => deck.current?.show(); shut() }, !can.length && apps.count > 0)}
             {!can.length && pill('Search', 'Apps and shop', <Search {...I} />, () => openPanel('library'))}
           </div>
           <div className="ap-cts">
             {ctl(dark ? 'Light' : 'Dark', dark ? <Sun {...I} /> : <Moon {...I} />, () => saveOs(s => ({ ...s, theme: dark ? 'light' : 'dark' })), dark)}
             {ctl('For you', <Bell {...I} />, () => { layerNow.current = 'shade'; setLayer('shade') })}
-            {ctl('Lock', <Lock {...I} />, () => { shut(); lockNow(true) })}
+            {ctl('Lock', <Lock {...I} />, () => { then.current = () => lockNow(true); shut() })}
             {can.includes('torch') ? ctl('Torch', <Flashlight {...I} />, () => void native<boolean>('torch').then(v => { if (v !== null) setTorch(v) }), torch) : ctl('Photos', <Images {...I} />, () => openApp({ href: PHOTOS }))}
           </div>
           {can.includes('level') && <div className="ap-sliders">{([['bright', 'Brightness', <Sun key="b" {...I} />], ['volume', 'Volume', <Volume2 key="v" {...I} />]] as const).map(([k, n, i]) => <label key={k}><input type="range" min={0} max={100} value={level[k]} aria-label={n} style={{ ['--v' as string]: level[k] + '%' }} onChange={e => { const v = Number(e.target.value); setLevel(l => ({ ...l, [k]: v })); void native('level', { which: k, value: v }) }} />{i}</label>)}</div>}
@@ -499,7 +501,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
             {ctl('Camera', <Camera {...I} />, () => openApp({ href: CAMERA }))}
             {isOwner && ctl('Scan a receipt', <ScanLine {...I} />, el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el))}
             {can.length ? ctl('Photos', <Images {...I} />, () => openApp({ href: PHOTOS })) : ctl('Texts', <MessageSquare {...I} />, el => { (phoneTiles.find(x => x.key === 'sys-sms') ?? phoneTiles.find(x => x.key === 'sys-mail'))?.run(el) })}
-            {ctl('Arrange', <LayoutGrid {...I} />, () => { shut(); startEdit() })}
+            {ctl('Arrange', <LayoutGrid {...I} />, () => { then.current = startEdit; shut() })}
           </div>
           <h2>Design</h2>
           <div className="ap-wears" role="group" aria-label="Design">{WEAR.map(([d, n]) => <button type="button" key={d} aria-pressed={design === d} onClick={() => { buzz(); pages.current?.scrollTo({ left: 0, top: 0 }); setPage(0); saveOs(s => wearing(s, d)) }}><i data-paper={d === 'canopy' ? PAPERS[paper] : d}></i>{n}</button>)}</div>

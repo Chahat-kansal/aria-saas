@@ -3,7 +3,7 @@ import { springStep, project, Speed, curve } from './motion'
 import { appFor, atCard, atIcon, maxLive, readWins, shown, trim, type Win } from './windows'
 import { cardHeight, CARDS, DESIGNS, START, wearing, pack, inOrder, moveKey, suggest, countOpen, partOfDay, readSaved, FRESH, laterUntil } from './layout'
 import { searchTerm } from './search-term'
-import { comingUp, dueWord, liveLine, quickApprove, versus, type Facts } from './live'
+import { comingUp, dueWord, liveLine, quickApprove, readable, versus, type Facts } from './live'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 
 const d = (o: Partial<OwnerDecision>) => ({ id: 'x', domain: 'supply', requires_stepup: false, amount_cents: null, kind: null, title: 'Order milk', ...o }) as OwnerDecision
@@ -91,6 +91,11 @@ describe('what an app says without being opened', () => {
     expect(liveLine('stock', { ...none, acts }, '2027-01-01')).toBe('Milk Co due tomorrow')
     expect(liveLine('stock', { ...none, acts, waiting: [d({})] }, '2027-01-01')).toBe('Order milk')
     expect(comingUp(acts, '2027-01-01').map(n => n.kind)).toEqual(['late', 'delivery'])
+  })
+  it('shows no stars, and names a decision that came without a name', () => {
+    expect(readable(d({ title: '**Lock** prices', subtitle: '**The $56 in revenue** is low' }))).toMatchObject({ title: 'Lock prices', subtitle: 'The $56 in revenue is low' })
+    expect(readable(d({ title: null, subtitle: null, aria_reason: '## Three staff have no start date' })).title).toBe('Three staff have no start date')
+    expect(readable(d({ title: null, subtitle: null, aria_reason: null })).title).toBeNull()
   })
   it('names the day', () => { expect(dueWord('2027-01-01', '2027-01-01')).toBe('today'); expect(dueWord('2027-01-05', '2027-01-01')).toBe('on Tuesday') })
 })

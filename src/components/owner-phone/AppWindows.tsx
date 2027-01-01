@@ -55,7 +55,9 @@ export const AppWindows = forwardRef<Deck, { who: string; home: RefObject<HTMLEl
       const f = frames.current.get(id), d = (() => { try { return f?.contentDocument } catch { return null } })(), w = nw(id), box = els.current.get(id)
       if (!f || !box) { window.clearInterval(t); return }
       const root = d?.querySelector<HTMLElement>('.aria-shell') ?? d?.querySelector<HTMLElement>('[data-owner-app]') ?? (d?.readyState === 'complete' && d.body?.childElementCount ? d.body : null)
-      if (root && w && pathOf(w.location.pathname) === pathOf(href)) {
+      // the frame of a page is not a page: wait for something to read in it, though not for ever
+      const main = d?.getElementById('main-content'), filled = !main || (main.textContent ?? '').trim().length > 24 || performance.now() - t0 > 6000
+      if (root && filled && w && pathOf(w.location.pathname) === pathOf(href)) {
         window.clearInterval(t)
         const c = getComputedStyle(root).backgroundColor, n = (c.match(/[\d.]+/g) ?? []).map(Number), solid = n.length >= 3 && (n[3] ?? 1) > 0.5, light = solid ? n[0] * 0.3 + n[1] * 0.59 + n[2] * 0.11 > 140 : true
         box.style.setProperty('--top', solid ? c : light ? '#fff' : '#0f0f13'); tint.current.set(id, light); if (top.current === id && modeNow.current === 'app') onTint(light)
@@ -84,6 +86,8 @@ export const AppWindows = forwardRef<Deck, { who: string; home: RefObject<HTMLEl
       w.__apHold = on2 => { stopped = on2; if (!on2) { const all = [...q.values()]; q.clear(); all.forEach(cb => ask(cb)) } }
     }
     w.__apHold(!(modeNow.current === 'app' && top.current === id && !runs.current.has(id)))
+    // the two round buttons float over the page and run off a phone's edge; Ask is on the page's own tab bar and on the home screen (Canopy folds them away too)
+    if (!d.getElementById('ap-in')) { const s = d.createElement('style'); s.id = 'ap-in'; s.textContent = '.aria-fab-talk,.aria-fab-brain,.ask-aria-fab{display:none!important}'; d.head.append(s) }
     // the owner app's own "Phone" link means home, not a phone inside the phone
     d.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null; if (a && /^\/owner\/[^/]+\/phone\/?$/.test(a.pathname)) { e.preventDefault(); e.stopPropagation(); api.current!.home() } }, true)
   }
@@ -100,7 +104,7 @@ export const AppWindows = forwardRef<Deck, { who: string; home: RefObject<HTMLEl
   const api = useRef<Deck | null>(null)
   const front = (id: number) => { top.current = id; for (const [i, el] of els.current) el.style.zIndex = i === id ? '2' : '1' }
   /** Only the page in front, standing still, may animate. */
-  const wake = (id: number | null) => { for (const i of frames.current.keys()) try { nw(i)?.__apHold?.(i !== id) } catch { /* not ours */ } }
+  const wake = (id: number | null) => { for (const [i, el] of els.current) el.toggleAttribute('data-rest', i === id); for (const i of frames.current.keys()) try { nw(i)?.__apHold?.(i !== id) } catch { /* not ours */ } }
   const arrive = (id: number) => { if (top.current !== id || modeNow.current !== 'app') return; wake(id); hide(); seen([id]); onTint(tint.current.get(id) ?? null); window.setTimeout(spare, 2500) }
   const pending = useRef<{ id: number; from: Pose } | null>(null)
   const raise = (id: number, start: Pose) => {
@@ -226,7 +230,7 @@ export const AppWindows = forwardRef<Deck, { who: string; home: RefObject<HTMLEl
           {!w.spare && <p className="ap-cap" aria-hidden="true"><PhoneIcon id={w.icon} tone={w.tone as Tone} size={42} /><b>{w.label}</b></p>}
           <div className="ap-pane">
             {w.live && <iframe ref={e => { if (!e) { frames.current.delete(w.id); return } frames.current.set(w.id, e); /* given once, by hand: a changed address here would load the page again */ if (!e.getAttribute('src')) e.setAttribute('src', w.spare ? STARTER : w.href) }} title={w.label || 'Aria'} onLoad={() => loaded(w.id)} tabIndex={w.spare ? -1 : undefined} allow="camera; microphone; clipboard-write; fullscreen" />}
-            <div className="ap-cover" style={{ background: w.color }}>{!w.spare && <PhoneIcon id={w.icon} tone={w.tone as Tone} size={118} />}<p role="status"><span>This did not load. Check the connection.</span><button type="button" onClick={() => { const f = frames.current.get(w.id); if (f) { f.src = w.href; watch(w.id, w.href) } }}>Try again</button></p></div>
+            <div className="ap-cover"><i aria-hidden="true" />{!w.spare && <PhoneIcon id={w.icon} tone={w.tone as Tone} size={118} />}<p role="status"><span>This did not load. Check the connection.</span><button type="button" onClick={() => { const f = frames.current.get(w.id); if (f) { f.src = w.href; watch(w.id, w.href) } }}>Try again</button></p></div>
             <button type="button" className="ap-bar in" aria-label="Back to the phone home screen" onPointerDown={e => bar(e, w)} onClick={e => { if (e.detail === 0) goHome() }} />
           </div>
         </div>
