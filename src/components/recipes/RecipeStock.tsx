@@ -41,9 +41,9 @@ export function RecipeGaps({ data: d, error, onAdd }: { data: Coverage | null | 
   return (
     <section aria-label="Recipes and stock" style={box}>
       {!d.fractions_on && <p style={{ margin: '0 0 8px', color: 'var(--text-secondary)' }}>Selling an item does not take grams or millilitres off stock yet: stock is still kept in whole numbers. Recipes you link now are ready for when it does.</p>}
-      <button type="button" aria-expanded={open === 'none'} onClick={() => toggle('none')} style={head}>{d.no_recipe.length === 0 ? 'Every item you make has a recipe' : `${d.no_recipe.length} ${d.no_recipe.length === 1 ? 'item has' : 'items have'} no recipe`}</button>
+      <button type="button" aria-expanded={open === 'none'} onClick={() => toggle('none')} style={head}>{d.no_recipe.length === 0 ? 'Every item you make has a recipe' : `${d.no_recipe.length} ${d.no_recipe.length === 1 ? 'item has' : 'items have'} no recipe`}{d.no_recipe.length > 0 && <span style={{ fontWeight: 400, textDecoration: 'underline', marginLeft: 8 }}>{open === 'none' ? 'Hide' : 'Show'}</span>}</button>
       {open === 'none' && <>{d.no_recipe.map(i => <div key={i.id} style={line}><span>{i.name}{i.category ? <span style={{ color: 'var(--text-secondary)' }}>, {i.category}</span> : null}</span><button type="button" onClick={() => onAdd(i)} style={{ ...head, width: 'auto', textDecoration: 'underline', flexShrink: 0 }}>Add recipe</button></div>)}<p style={{ margin: '8px 0 0', color: 'var(--text-secondary)' }}>{d.sold_as_is} more {d.sold_as_is === 1 ? 'item is' : 'items are'} counted in stock and sold as they are.</p></>}
-      {d.lines.length > 0 && <button type="button" aria-expanded={open === 'lines'} onClick={() => toggle('lines')} style={head}>{d.lines.length} {d.lines.length === 1 ? 'ingredient does' : 'ingredients do'} not come off stock</button>}
+      {d.lines.length > 0 && <button type="button" aria-expanded={open === 'lines'} onClick={() => toggle('lines')} style={head}>{d.lines.length} {d.lines.length === 1 ? 'ingredient does' : 'ingredients do'} not come off stock<span style={{ fontWeight: 400, textDecoration: 'underline', marginLeft: 8 }}>{open === 'lines' ? 'Hide' : 'Show'}</span></button>}
       {open === 'lines' && d.lines.map((l, i) => <div key={i} style={line}><span><b>{l.recipe}: {l.ingredient}.</b> {l.why}</span></div>)}
     </section>
   )

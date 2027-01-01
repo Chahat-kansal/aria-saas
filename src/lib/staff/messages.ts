@@ -20,8 +20,11 @@ export async function sendStaffMessage(opts: {
   subject: string
   body: string
   isBroadcast: boolean
+  /** Made by the phone, so the same message sent twice is one message. */
+  id?: string
 }): Promise<string | null> {
   const { data, error } = await supabaseAdmin.from('staff_messages').insert({
+    ...(opts.id ? { id: opts.id } : {}),
     business_id: opts.businessId,
     sender_id: opts.senderId,
     recipient_id: opts.recipientId,
