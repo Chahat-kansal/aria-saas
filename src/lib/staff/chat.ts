@@ -88,7 +88,7 @@ const preview = (r: Row) => (r.held_reason === REMOVED ? 'Message removed' : r.b
 
 export interface ThreadRow { key: string; name: string; last: string | null; last_from: string | null; at: string | null; unread: number; must: number }
 export interface PollView { id: string; title: string; decision: boolean; options: Array<{ key: string; label: string; votes: number | null }>; closes_at: string | null; mine: string | null; voted: number; can_close: boolean }
-export interface ChatHome { me: string; owner: boolean; threads: ThreadRow[]; /** Only when asked for apart. */ musts?: MustRead[]; people: Person[]; polls: PollView[]; language: string | null; mood: { ask: boolean; weeks: Array<{ week_start: string; avg_score: number; responses: number }> } }
+export interface ChatHome { me: string; owner: boolean; threads: ThreadRow[]; /** Only when asked for apart. */ musts?: MustRead[]; /** M150 — the owner's page only. Null = could not be read. */ thanks?: Thanks[] | null; people: Person[]; polls: PollView[]; language: string | null; mood: { ask: boolean; weeks: Array<{ week_start: string; avg_score: number; responses: number }> } }
 
 /** TEAM-8 — a must-read this person has not confirmed yet. */
 export interface MustRead { id: string; title: string | null; body: string; from: string; at: string }
@@ -127,7 +127,7 @@ export async function chatHome(a: Actor, now = new Date(), apart = false): Promi
   const week = mondayOf(venueToday(tz, now)), { data: moods, error: moodErr } = await supabaseAdmin.from('team_mood_weekly').select('week_start,avg_score,responses').eq('business_id', a.business_id).lt('week_start', week).order('week_start', { ascending: false }).limit(6)
   if (moodErr) console.error('[chat] mood view read failed:', moodErr.message)
   return {
-    me: a.me, owner: a.owner, threads, ...(apart ? { musts } : {}), people: team.filter(p => p.active && p.id !== a.me), polls: await loadPolls(a, now),
+    me: a.me, owner: a.owner, threads, ...(apart ? { musts } : {}), ...(a.owner && !apart ? { thanks: await privateThanks(a.business_id).catch((e: unknown) => { console.error('[chat] thanks unread:', (e as Error).message); return null }) } : {}), people: team.filter(p => p.active && p.id !== a.me), polls: await loadPolls(a, now),
     language: (langQ.data as { preferred_language?: string | null } | null)?.preferred_language ?? null,
     // Only weeks that have finished, and only with four or more answers (the database view enforces that): a figure that moves as each answer arrives would give the last one away.
     mood: { ask: !a.owner && own.mood_week !== week, weeks: ((moods ?? []) as Array<{ week_start: string; avg_score: number | string; responses: number }>).map(m => ({ week_start: m.week_start, avg_score: Number(m.avg_score), responses: m.responses })) },
@@ -229,9 +229,9 @@ export async function confirmRead(a: Actor, id: string): Promise<Did> {
 }
 /** Hidden from everyone, kept in the record with who removed it. The copy inside people's notices is hidden too. */
 export async function removeMessage(a: Actor, id: string, now = new Date()): Promise<Did> {
-  const v = await visible(a, id)
-  if (!v.ok) return v
-  if (!a.owner && v.row.sender_id !== a.me) return no('You can remove your own messages. Ask your manager about someone else’s.', 403)
+  const v = await visible(a, id), thanks = !v.ok && a.owner ? (await privateThanks(a.business_id)).some(t => t.id === id) : false
+  if (!v.ok && !thanks) return v
+  if (v.ok && !a.owner && v.row.sender_id !== a.me) return no('You can remove your own messages. Ask your manager about someone else’s.', 403)
   const { error } = await supabaseAdmin.from('staff_messages').update({ held_reason: REMOVED, override_reason: `removed by ${a.me} at ${now.toISOString()}` }).eq('id', id).eq('business_id', a.business_id)
   if (error) return no(error.message, 500)
   const { error: e } = await supabaseAdmin.from('staff_messages').update({ body: 'This message was removed.' }).eq('business_id', a.business_id).in('thread_id', NOTICE_THREADS).in('subject', [`message|${id}`, `o_message|${id}`])
@@ -252,14 +252,23 @@ export async function leaveGroup(a: Actor, id: string): Promise<Did> {
   return { ok: true }
 }
 
-/** Thanks from one person to another, once a day (the database holds that), said in the team chat. */
-export async function giveKudos(a: Actor, to: string, words: string, now = new Date()): Promise<Did> {
+/** M150 — thanks said to one person only. The owner sees these, and nothing else staff write to each other, so one can be taken down. */
+export interface Thanks { id: string; from: string; to: string; body: string; at: string }
+export async function privateThanks(businessId: string): Promise<Thanks[]> {
+  const [{ data, error }, team] = await Promise.all([supabaseAdmin.from('staff_messages').select(COLS).eq('business_id', businessId).eq('subject', KUDOS).eq('is_broadcast', false).is('thread_id', null).order('created_at', { ascending: false }).limit(50), people(businessId)])
+  if (error) throw new Error('staff_messages read failed: ' + error.message)
+  const name = (id: string | null) => team.find(p => p.id === id)?.name ?? 'Someone'
+  return ((data ?? []) as Row[]).filter(r => r.held_reason !== REMOVED && r.recipient_id).map(r => ({ id: r.id, from: name(r.sender_id), to: name(r.recipient_id), body: r.body, at: r.created_at }))
+}
+
+/** Thanks from one person to another, once a day (the database holds that): said in the team chat, or to that person only. */
+export async function giveKudos(a: Actor, to: string, words: string, now = new Date(), only = false): Promise<Did> {
   const them = (await people(a.business_id)).find(p => p.id === to && p.active)
   if (!them || to === a.me) return no('Pick someone on the team.', 400)
   const { error } = await supabaseAdmin.from('team_kudos').insert({ business_id: a.business_id, from_staff_id: a.me, to_staff_id: to, shift_date: venueToday(await resolveBusinessTimezone(a.business_id), now) })
   if (error) return (error as { code?: string }).code === '23505' ? no('You have already thanked someone today. Tomorrow you can again.') : no(error.message, 500)
   const w = words.trim().slice(0, 200)
-  const r = await insert(a, 'team', `Thank you, ${them.name}${w ? ': ' + w : '.'}`, KUDOS)
+  const r = await insert(a, only ? 'dm:' + to : 'team', `Thank you, ${them.name}${w ? ': ' + w : '.'}`, KUDOS)
   return r.ok ? { ok: true } : r
 }
 
