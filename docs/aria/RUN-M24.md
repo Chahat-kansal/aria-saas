@@ -152,6 +152,7 @@ Sentry's source map upload.
 | aria-health-monitor | raises alerts and support tickets |
 | ai-failover-alert-check | sends an alert, and marks it only afterwards |
 | silent-blank-check | sends an alert and keeps no record that it did |
+| invoice-chase | texts and emails customers about overdue invoices (added 1 Jan 2027, M109) |
 | timed-prices | changes shelf prices; it has its own schedule every five minutes, which is the retry |
 | price-schedules | changes shelf prices and adds a note about it each time |
 | loyalty-expiry | takes points off customers and writes the ledger in a second step |

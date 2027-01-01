@@ -57,6 +57,7 @@ export const JOB_SAFETY: Record<string, JobSafety> = {
   'timed-prices': once('changes shelf prices; it has its own schedule every five minutes, which is the retry'),
   'price-schedules': once('changes shelf prices and adds a note about it each time'),
   'loyalty-expiry': once('takes points off customers and writes the ledger in a second step'),
+  'invoice-chase': once('texts and emails customers about overdue invoices; each step is claimed first, and a missed one goes the next day'),
   'xero-auto-sync': once('posts a journal to Xero; a second one would be a second entry in the books'),
   'xero-sync': once('queues the day’s figures for Xero'),
   'timesheet-auto-approve': once('approves hours that become pay'),
