@@ -15,6 +15,7 @@ const EscalateBody = z.object({
   category: z.string().nullish(),
   conversation_id: z.string().nullish(),
   aria_diagnosis: z.string().nullish(),
+  from_support_page: z.boolean().nullish(),
 }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -47,6 +48,7 @@ async function _POST(req: Request) {
     category: body.category ?? undefined,
     conversationId: body.conversation_id ?? undefined,
     ariaDiagnosis: body.aria_diagnosis ?? undefined,
+    byOwner: body.from_support_page === true,
   })
 
   return NextResponse.json({ ticket_id: ticket.id })

@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import WriteToSupport from '@/components/help/WriteToSupport'
 import { supabase } from '@/lib/supabase'
 
 interface Ticket {
@@ -79,9 +80,10 @@ export default function SupportPage() {
   return (
     <div className="flex h-full" style={{ background: '#0d0d14', color: '#e5e7eb' }}>
       {/* Sidebar */}
-      <div className="w-80 flex-shrink-0 flex flex-col border-r" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
+      <div className={`${selected ? 'hidden md:flex' : 'flex'} w-full md:w-80 flex-shrink-0 flex-col md:border-r`} style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
         <div className="px-5 py-4 border-b flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
-          <h1 className="font-semibold text-white text-base">Support Inbox</h1>
+          <h1 className="font-semibold text-white text-base">Support</h1>
+          <WriteToSupport onSent={load} />
           <div className="flex gap-1 mt-3 flex-wrap">
             {statusOptions.map(s => (
               <button
@@ -94,7 +96,7 @@ export default function SupportPage() {
                   border: `1px solid ${filterStatus === s ? 'rgba(127,184,151,0.3)' : 'rgba(255,255,255,0.08)'}`,
                 }}
               >
-                {s}
+                {s.replace('_', ' ')}
               </button>
             ))}
           </div>
@@ -108,7 +110,7 @@ export default function SupportPage() {
               ))}
             </div>
           ) : tickets.length === 0 ? (
-            <p className="p-5 text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>No tickets</p>
+            <p className="p-5 text-sm" style={{ color: 'rgba(255,255,255,0.6)' }}>{filterStatus === 'open' ? 'No open questions.' : 'No questions here.'}</p>
           ) : tickets.map(t => (
             <button
               key={t.id}
@@ -138,8 +140,9 @@ export default function SupportPage() {
 
       {/* Detail pane */}
       {selected ? (
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="px-6 py-4 border-b flex items-start justify-between flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
+        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+          <button type="button" onClick={() => setSelected(null)} className="md:hidden text-left px-6 text-sm" style={{ minHeight: 44, color: '#7FB897' }}>← All questions</button>
+          <div className="px-6 py-4 border-b flex flex-wrap gap-3 items-start justify-between flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
             <div>
               <h2 className="font-semibold text-white">{selected.subject}</h2>
               <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>
@@ -230,7 +233,7 @@ export default function SupportPage() {
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex items-center justify-center">
+        <div className="hidden md:flex flex-1 items-center justify-center">
           <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>Select a ticket</p>
         </div>
       )}
