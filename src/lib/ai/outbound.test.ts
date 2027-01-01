@@ -94,7 +94,9 @@ describe('no way round it', () => {
   })
   it('no Anthropic client is given a fetch of its own, and the rule is switched on at start-up', () => {
     expect(files.filter(([, t]) => /new Anthropic\(\{[^}]*fetch/.test(t)).map(([f]) => f)).toEqual([])
-    expect(readFileSync('src/instrumentation.ts', 'utf8')).toContain('installOutbound()')
+    expect(readFileSync('src/instrumentation.ts', 'utf8')).toMatch(/=== 'nodejs'\) \{[^}]*installOutbound\(\)/)
+    // The edge gate is left alone, so nothing that runs there may call a model.
+    expect(files.filter(([f, t]) => (f === 'middleware.ts' || /runtime ?= ?'edge'/.test(t)) && /anthropic|openai|callModel/i.test(t)).map(([f]) => f)).toEqual([])
     expect(readFileSync('next.config.mjs', 'utf8')).toMatch(/^\s*instrumentationHook: true/m)
   })
 })

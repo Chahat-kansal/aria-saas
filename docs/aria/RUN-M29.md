@@ -19,3 +19,7 @@ No LLM call added: +$0.0000/business/day
 ## KEYLESS-1 (same evening)
 
 Watching M29 go live showed OpenAI answering jobs that belong to Claude. Cause, older than M29: the browser tests on GitHub use the real database and have no AI key. The library's "could not resolve authentication" was recorded as "Claude is down" for everyone, for an hour, on every push. `circuit-breaker.ts` no longer writes or obeys an incident with that cause. A key Claude itself refuses still counts.
+
+Follow-up: Ask reports a keyless outage as "all providers returned empty", so a total outage is not recorded at all from a machine with no key. The hiding rule is now installed in the Node server only; the edge gate calls no AI.
+
+**Seen, not fixed (needs the founder):** the same GitHub tests run against the live database. On 1 Jan at 20:46-20:48 Melbourne they used up its connections (PGRST003, statement timeouts) and four live pages and one product list timed out. `e2e.yml` asks for a separate test database; its secrets point at the live one.

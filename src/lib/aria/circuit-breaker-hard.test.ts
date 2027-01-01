@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 /**
  * M18B · PHASE 1 — THE REAL CLASSIFIER AND THE REAL TWO TTLs.
@@ -175,7 +175,10 @@ describe('M18B phase 1 · recordAnthropicHardDown — opens on the FIRST occurre
 
 describe('KEYLESS-1 · a machine with no key does not switch Claude off for everybody else', () => {
   const NO_KEY = 'Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set.'
+  afterEach(() => vi.unstubAllEnvs())
   it('writes no incident, whichever way the failure is reported', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', ''); await recordTotalOutage('all providers returned empty')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'k')
     await recordAnthropicHardDown(NO_KEY); await recordAnthropicFailure(NO_KEY)
     await recordTotalOutage('anthropic(claude-haiku-4-5-20251001): ' + NO_KEY + ' | google fallback: failed')
     expect(inserted).toEqual([])

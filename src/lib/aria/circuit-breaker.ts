@@ -235,7 +235,8 @@ export async function recordAnthropicFallbackProvider(incidentId: string, provid
  *  mark it 'none_all_down' so total outages are distinguishable from ordinary single-provider failovers.
  *  Reuses an already-open incident if present; otherwise inserts one. Best-effort. */
 export async function recordTotalOutage(triggerError: string): Promise<void> {
-  if (noKeyHere(triggerError)) return
+  // Ask reports this one as "all providers returned empty", so the words alone do not give a keyless machine away.
+  if (noKeyHere(triggerError) || !(process.env.ANTHROPIC_API_KEY ?? '').trim()) return
   try {
     const open = await isAnthropicCircuitOpen()
     if (open.open && open.incidentId) {
