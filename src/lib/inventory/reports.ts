@@ -6,6 +6,7 @@ import { computeStockValue } from '@/lib/inventory/stock-value'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
 import { getVisibleTiles, type InvCapability, type InvCapabilities } from '@/lib/inventory/tile-manifest'
 import { computeAvT } from '@/lib/inventory/avt'
+import { abcClass } from '@/lib/inventory/velocity'
 import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 
 // INV-REPORTS — the inventory reporting spine. Deterministic, GROUNDED generators (NO LLM for any number —
@@ -412,9 +413,8 @@ async function rTopSellers(sb: SupabaseClient, bid: string, range: { start: stri
   const totalRev = arr.reduce((s, d) => s + d.revenue, 0)
   let cum = 0
   const rows = arr.map(d => {
+    const cls = totalRev > 0 ? abcClass(cum / totalRev) : 'C'
     cum += d.revenue
-    const pct = totalRev > 0 ? cum / totalRev : 1
-    const cls = pct <= 0.8 ? 'A' : pct <= 0.95 ? 'B' : 'C'
     return [d.name, d.units, money(d.revenue), cls]
   })
   return {
@@ -509,6 +509,7 @@ async function rFoodCostVariance(sb: SupabaseClient, bid: string, outletId: stri
     const ingRows = r.ingredients.map(i => {
       const gapStr = i.gap_dollars != null ? (i.gap_dollars < 0 ? '-' : '+') + money(Math.abs(i.gap_dollars)) : '—'
       const dirStr = i.direction === 'over' ? 'OVER' : i.direction === 'under' ? 'under' : 'on-spec'
+      if (i.not_comparable) return [i.ingredient_name, i.unit, i.theoretical_qty, '—', '—', '—', 'units differ'] as Array<string | number>
       return [i.ingredient_name, i.unit, i.theoretical_qty, i.actual_qty, i.gap_qty > 0 ? `+${i.gap_qty}` : String(i.gap_qty), gapStr, dirStr] as Array<string | number>
     })
     const thinBadge = r.thin_data && r.thin_reason ? ` ⚠ thin data` : ''
@@ -531,7 +532,7 @@ async function rFoodCostVariance(sb: SupabaseClient, bid: string, outletId: stri
 
   return {
     sections,
-    note: 'Theoretical = recipe spec × units sold (incl. wastage%). Actual = stock adjustments with reason recipe_depletion + waste log. Gap = theoretical − actual (+ = under-used, − = over-used). Food cost % = actual ingredient cost ÷ revenue. Only stock-linked ingredients tracked. Thin data shown honestly — AvT accuracy grows as depletion history builds. No numbers fabricated: all figures from real rows.',
+    note: 'Theoretical = recipe spec × units sold (incl. wastage%). Actual = stock adjustments with reason recipe_depletion + waste log. An ingredient used by several recipes is shared out by how much each should have used. Gap = theoretical − actual (+ = under-used, − = over-used). Food cost % = actual ingredient cost ÷ revenue. Only stock-linked ingredients tracked. Thin data shown honestly — AvT accuracy grows as depletion history builds. No numbers fabricated: all figures from real rows.',
   }
 }
 

@@ -61,7 +61,7 @@ interface ScanMatch { id: string; name: string; sku: string | null; price: numbe
 // INV-OFFLINE-2: in-session product catalog shape (cost_price from pos_products, not enriched).
 interface CatalogProduct { id: string; name: string; sku: string | null; price: number; on_hand: number; cost_price: number | null }
 interface WasteItem { id: string; product_name: string; quantity: number; unit: string; reason: string; recorded_by: string; recorded_at: string; cost_cents: number | null }
-interface WasteToday { acting: { id: string; name: string }; reasons: string[]; items: WasteItem[]; total_cost_cents: number; count: number }
+interface WasteToday { acting: { id: string; name: string }; reasons: string[]; items: WasteItem[]; total_cost_cents: number; count: number; uncosted?: number }
 interface AdjustRecent { id: string; product_id: string; product_name: string; delta: number; reason: string; adjusted_by: string; created_at: string; value_dollars: number | null }
 interface AdjustData { acting: { id: string; name: string }; role: string; can_adjust: boolean; reasons: string[]; recent: AdjustRecent[] }
 interface ReportSection { title: string; columns: string[]; rows: Array<Array<string | number>>; empty?: string; total_row?: Array<string | number> }
@@ -1829,7 +1829,7 @@ export default function InventoryStaffApp() {
 
             <div style={{ margin: '18px 2px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 14, fontWeight: 600 }}>Waste today</b>
-              {wasteTodayState === 'ok' && wasteToday && <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{dollars(wasteToday.total_cost_cents)} lost</span>}
+              {wasteTodayState === 'ok' && wasteToday && <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{dollars(wasteToday.total_cost_cents)} lost{wasteToday.uncosted ? `, plus ${wasteToday.uncosted} with no cost on file` : ''}</span>}
             </div>
             {wasteTodayState === 'loading' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>{[...Array(2)].map((_, i) => <div key={i} style={{ height: 52, borderRadius: 13, background: '#fff', border: `1.5px solid ${T.line}` }} />)}</div>
